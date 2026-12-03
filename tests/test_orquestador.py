@@ -1,0 +1,347 @@
+# -*- coding: utf-8 -*-
+"""Pruebas del flujo completo de ConfigParser (procesar.py -> motor/orquestador.py -> Netcap + ACP).
+
+Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
+Cada prueba arma una copia del producto en una carpeta temporal (procesar.py, motor/, config/, entrada/).
+"""
+
+import contextlib
+import csv
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(HERE)
+if RAIZ not in sys.path:
+    sys.path.insert(0, RAIZ)
+
+from motor import netcap_parser as N  # noqa: E402
+from motor import orquestador as O  # noqa: E402
+from motor.manejador_acp import ManejadorACP  # noqa: E402
+
+MUESTRAS = os.path.join(HERE, 'netcap', 'samples')
+ACP = os.path.join(HERE, 'acp', 'fixture', 'acp_sintetico.pdf')
+NAT = os.path.join(HERE, 'acp', 'fixture', 'nat_sintetico.pdf')
+LIMPIAS = ['01_ftd_lab-ftd-01.txt', '08_fmc_connection_events_lab-ftd-01.csv']   # código 0 por sí solas
+IP_COMUN = '10.10.10.21'           # aparece en 08_fmc_... y en el ACP sintético
+SECRETO = 'CANARY-ftd-failover-key'  # valor que Netcap redacta en 01_ftd_...
+
+
+def _texto(path, encoding='utf-8'):
+    with open(path, encoding=encoding) as fh:
+        return fh.read()
+
+
+def _sha_arbol(d):
+    out = {}
+    for root, _dirs, files in os.walk(d):
+        for f in files:
+            p = os.path.join(root, f)
+            with open(p, 'rb') as fh:
+                out[os.path.relpath(p, d)] = hashlib.sha256(fh.read()).hexdigest()
+    return out
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.raiz = tempfile.mkdtemp(prefix='cp_')
+        shutil.copy(os.path.join(RAIZ, 'procesar.py'), self.raiz)
+        shutil.copytree(os.path.join(RAIZ, 'motor'), os.path.join(self.raiz, 'motor'),
+                        ignore=shutil.ignore_patterns('__pycache__'))
+        os.makedirs(os.path.join(self.raiz, 'config'))
+        self.entrada = os.path.join(self.raiz, 'entrada')
+
+    def tearDown(self):
+        shutil.rmtree(self.raiz, ignore_errors=True)
+
+    def poner(self, *rutas):
+        os.makedirs(self.entrada, exist_ok=True)
+        for r in rutas:
+            if not os.path.isabs(r):
+                r = os.path.join(MUESTRAS, 'inputs', r)
+            shutil.copy(r, self.entrada)
+
+    def config(self, nombre, texto):
+        with open(os.path.join(self.raiz, 'config', nombre), 'w', encoding='utf-8') as fh:
+            fh.write(texto)
+
+    def correr(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = O.main(self.raiz)
+        return code, out.getvalue(), err.getvalue()
+
+    def corridas(self):
+        base = os.path.join(self.raiz, 'salida')
+        return sorted(os.path.join(base, d) for d in os.listdir(base) if os.path.isdir(os.path.join(base, d)))
+
+    def mapa(self, salida):
+        with open(os.path.join(salida, 'local_only', 'pseudonym_map.csv'), encoding='utf-8-sig') as fh:
+            return dict(r for r in csv.reader(fh))
+
+
+class TestEntradaYConfig(Base):
+    def test_entrada_inexistente_se_crea(self):
+        code, out, err = self.correr()
+        self.assertEqual(code, 1)
+        self.assertTrue(os.path.isdir(self.entrada))
+        self.assertIn('No hay archivos', err)
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+
+    def test_entrada_vacia_ignora_ocultos(self):
+        os.makedirs(os.path.join(self.entrada, '.oculta'))
+        for n in ('.gitkeep', '~$borrador.docx', '.oculta/x.txt'):
+            open(os.path.join(self.entrada, n), 'w').close()
+        code, _out, err = self.correr()
+        self.assertEqual(code, 1)
+        self.assertIn('No hay archivos', err)
+
+    def test_deteccion_de_cada_archivo_de_config(self):
+        cfg = os.path.join(self.raiz, 'config')
+        shutil.copy(os.path.join(MUESTRAS, 'maps', 'zones_map.csv'), cfg)
+        shutil.copy(os.path.join(MUESTRAS, 'maps', 'networks_map.csv'), cfg)
+        shutil.copy(os.path.join(HERE, 'netcap', 'fixtures_v12', 'inputs', 'p6_lifecycle.csv'),
+                    os.path.join(cfg, 'ciclo.csv'))
+        with open(os.path.join(cfg, 'logo.png'), 'wb') as fh:
+            fh.write(b'\x89PNG\r\n\x1a\n' + b'\0' * 16)
+        self.config('opciones.ini', '[general]\norganizacion = Org de prueba\nproyecto = -Proyecto\n'
+                                    'seudonimizar = no\n')
+        for n in ('zones_map.ejemplo.csv', 'networks_map.ejemplo.csv'):
+            self.config(n, 'basura que no se lee\n')
+        args, usados, seudo = O.leer_config(cfg)
+        self.assertEqual(usados, ['zones_map.csv', 'networks_map.csv', 'ciclo.csv', 'logo.png', 'opciones.ini'])
+        self.assertFalse(seudo)
+        self.assertIn('--org-label=Org de prueba', args)
+        self.assertIn('--project-label=-Proyecto', args)
+        for b in ('--zones', '--networks', '--lifecycle', '--logo'):
+            self.assertIn(b, args)
+        self.poner(*LIMPIAS)
+        code, out, _ = self.correr()
+        self.assertIn('Configuración: zones_map.csv, networks_map.csv, ciclo.csv, logo.png, opciones.ini; '
+                      'seudonimización: no', out)
+        self.assertIn(code, (0, 2))
+        man = json.loads(_texto(os.path.join(self.corridas()[0], 'export', 'manifest.json')))
+        self.assertEqual((man['arguments']['zones'], man['arguments']['networks']),
+                         ('zones_map.csv', 'networks_map.csv'))
+        self.assertEqual(man['ip_addresses'], 'reales')
+        html = _texto(os.path.join(self.corridas()[0], 'export', 'reporte.html'), 'utf-8')
+        self.assertIn('Org de prueba', html)
+
+    def test_sin_config_seudonimiza_por_defecto(self):
+        args, usados, seudo = O.leer_config(os.path.join(self.raiz, 'config'))
+        self.assertEqual((args, usados, seudo), ([], [], True))
+
+    def test_opciones_invalidas(self):
+        casos = ['[general]\nseudonimizar = tal vez\n', '[general]\ncolor = azul\n', '[otra]\nx = 1\n',
+                 'sin seccion = 1\n']
+        self.poner(*LIMPIAS)
+        for texto in casos:
+            self.config('opciones.ini', texto)
+            code, _out, err = self.correr()
+            self.assertEqual(code, 1, texto)
+            self.assertIn('opciones.ini', err)
+            self.assertNotIn('Traceback', err)
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+
+    def test_mapa_invalido_cita_el_archivo_de_config(self):
+        self.poner(*LIMPIAS)
+        self.config('zones_map.csv', 'device,interface_or_zone,domain\n*,OUTSIDE,MARTE\n')
+        code, _out, err = self.correr()
+        self.assertEqual(code, 1)
+        self.assertIn('config/zones_map.csv', err)
+        self.assertNotIn('--zones', err)
+
+    def test_llave_invalida(self):
+        self.poner(*LIMPIAS)
+        os.makedirs(os.path.join(self.raiz, 'salida'))
+        with open(os.path.join(self.raiz, 'salida', O.LLAVE), 'w') as fh:
+            fh.write('no es hex\n')
+        code, _out, err = self.correr()
+        self.assertEqual(code, 1)
+        self.assertIn(O.LLAVE, err)
+
+
+class TestCorrida(Base):
+    def test_codigo_0_y_paquete_unico(self):
+        self.poner(*LIMPIAS)
+        self.poner(ACP)
+        antes = _sha_arbol(self.entrada)
+        code, out, err = self.correr()
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(_sha_arbol(self.entrada), antes)   # entrada/ intacta
+        s = self.corridas()[0]
+        self.assertTrue(os.path.isfile(os.path.join(s, 'export', 'acp', 'acp_sintetico.xlsx')))
+        man = json.loads(_texto(os.path.join(s, 'export', 'manifest.json')))
+        self.assertIn('acp/acp_sintetico.xlsx', [o['path'] for o in man['outputs']])
+        self.assertEqual((man['product'], man['product_version']), ('ConfigParser', '1.0.0'))
+        self.assertEqual(man['engine_versions'], {'netcap_parser': '1.3.0', 'fmc_acp': '1.2.0'})
+        self.assertEqual(sorted(man['product_files_sha256']),
+                         ['motor/__init__.py', 'motor/fmc_acp.py', 'motor/manejador_acp.py',
+                          'motor/netcap_parser.py', 'motor/orquestador.py', 'procesar.py'])
+        self.assertIn('script_sha256', man)
+        with zipfile.ZipFile(os.path.join(s, 'export.zip')) as z:
+            nombres = z.namelist()
+            self.assertIn('export/acp/acp_sintetico.xlsx', nombres)
+            self.assertFalse([n for n in nombres if 'local_only' in n or 'llave' in n or 'pseudonym' in n])
+            xlsx = z.read('export/acp/acp_sintetico.xlsx')
+        # misma IP -> mismo seudónimo en las capturas y en el ACP; ninguna IP real en el ACP
+        tok = self.mapa(s)[IP_COMUN]
+        with zipfile.ZipFile(io.BytesIO(xlsx)) as x:
+            sst = x.read('xl/sharedStrings.xml').decode('utf-8')
+        self.assertIn(tok, sst)
+        self.assertNotIn(IP_COMUN, sst)
+        flows = _texto(os.path.join(s, 'export', 'tables', 'flows.csv'), 'utf-8-sig')
+        self.assertIn(tok, flows)
+        self.assertNotIn(IP_COMUN, flows)
+        for rel in ('reports/resumen.md', '00_LEEME_REVISION.md', 'reporte.html'):
+            self.assertIn('acp/acp_sintetico.xlsx', _texto(os.path.join(s, 'export', rel), 'utf-8'),
+                          rel)
+        self.assertIn('Reportes ACP: 1 (CORRECTO 1, ADVERTENCIA 0, ERROR 0)', out)
+        self.assertNotIn(self.raiz, _texto(os.path.join(s, 'export', 'manifest.json'), 'utf-8'))
+        # la llave persistente nunca va en el paquete
+        self.assertTrue(os.path.isfile(os.path.join(self.raiz, 'salida', O.LLAVE)))
+
+    def test_codigo_2_con_nat(self):
+        self.poner(*LIMPIAS)
+        self.poner(NAT)
+        code, out, _ = self.correr()
+        self.assertEqual(code, 2)
+        self.assertIn('nat_sintetico.pdf: skipped_unsupported', out)
+        files = _texto(os.path.join(self.corridas()[0], 'export', 'tables', 'files.csv'), 'utf-8-sig')
+        self.assertIn('NAT Policy Report', files)
+
+    def test_carpeta_nueva_y_llave_persistente(self):
+        self.poner(*LIMPIAS)
+        self.poner(ACP)
+        self.correr()
+        with mock.patch.object(O, 'datetime') as dt:   # misma hora: sufijo _2
+            dt.datetime.now.return_value.strftime.return_value = os.path.basename(self.corridas()[0])
+            code, out, _ = self.correr()
+        self.assertEqual(code, 0)
+        a, b = self.corridas()
+        self.assertEqual(b, a + '_2')
+        self.assertIn('(reutilizada)', out)
+        self.assertEqual(self.mapa(a)[IP_COMUN], self.mapa(b)[IP_COMUN])
+        with open(os.path.join(self.raiz, 'salida', O.LLAVE)) as fh:
+            llave = fh.read()
+        with open(os.path.join(b, 'local_only', 'pseudonym_key.txt')) as fh:
+            self.assertEqual(fh.read(), llave)
+
+    def test_sin_seudonimizar_no_crea_llave(self):
+        self.poner(*LIMPIAS)
+        self.config('opciones.ini', '[general]\nseudonimizar = no\n')
+        code, _, _ = self.correr()
+        self.assertEqual(code, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', O.LLAVE)))
+
+    def _con_manejador(self, clase):
+        with mock.patch.object(O, 'ManejadorACP', clase):
+            return self.correr()
+
+    def test_secreto_redactado_en_el_acp(self):
+        class Inyecta(ManejadorACP):
+            def procesar(self, ruta, nombre):
+                res = ManejadorACP.procesar(self, ruta, nombre)
+                res['carga']['rep'].rules[0].fields['Comments'] = ['clave ' + SECRETO]
+                return res
+        self.poner(*LIMPIAS)
+        self.poner(ACP)
+        code, out, err = self._con_manejador(Inyecta)
+        self.assertEqual(code, 0, out + err)
+        with zipfile.ZipFile(os.path.join(self.corridas()[0], 'export', 'acp', 'acp_sintetico.xlsx')) as z:
+            sst = z.read('xl/sharedStrings.xml').decode('utf-8')
+        self.assertNotIn(SECRETO, sst)
+        self.assertIn('&lt;REDACTED:', sst)
+
+    def test_secreto_sin_redactar_en_acp_codigo_3(self):
+        class Fuga(ManejadorACP):
+            def procesar(self, ruta, nombre):
+                res = ManejadorACP.procesar(self, ruta, nombre)
+                res['carga']['rep'].rules[0].fields['Comments'] = ['clave ' + SECRETO]
+                return res
+
+            def escribir(self, carga, transformar):   # simula un manejador que no aplica la redacción
+                return ManejadorACP.escribir(self, carga, None)
+        self.poner(*LIMPIAS)
+        self.poner(ACP)
+        code, out, _ = self._con_manejador(Fuga)
+        self.assertEqual(code, 3)
+        s = self.corridas()[0]
+        self.assertFalse(os.path.exists(os.path.join(s, 'export')))
+        self.assertFalse(os.path.exists(os.path.join(s, 'export.zip')))
+        self.assertIn('acp/acp_sintetico.xlsx', out)
+        self.assertNotIn(SECRETO, out)
+
+    def test_ctrl_c_no_deja_paquete(self):
+        self.poner(*LIMPIAS)
+        self.poner(ACP)
+        orig = N.write_zip
+
+        def zip_interrumpido(src, dst):
+            orig(src, dst)   # el zip ya existe cuando llega la interrupción
+            raise KeyboardInterrupt
+        with mock.patch.object(N, 'write_zip', zip_interrumpido):
+            code, out, err = self.correr()
+        self.assertEqual(code, 1)
+        self.assertIn('Interrumpido', err)
+        self.assertNotIn('Traceback', out + err)
+        s = self.corridas()[0]
+        self.assertFalse(os.path.exists(os.path.join(s, 'export')))
+        self.assertFalse(os.path.exists(os.path.join(s, 'export.zip')))
+        self.assertFalse(os.path.exists(os.path.join(s, 'export.zip.sha256')))
+
+    def test_ctrl_c_al_procesar_un_archivo(self):
+        self.poner(*LIMPIAS)
+        with mock.patch.object(N.FileProcessor, 'process', side_effect=KeyboardInterrupt):
+            code, _out, err = self.correr()
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(os.path.join(self.corridas()[0], 'export')))
+
+    def test_error_interno_sin_traza(self):
+        self.poner(*LIMPIAS)
+        with mock.patch.object(N, 'build_html_report', side_effect=ValueError('CANARY-contenido')):
+            code, out, err = self.correr()
+        self.assertEqual(code, 1)
+        self.assertIn('ERROR interno: ValueError', err)
+        self.assertNotIn('CANARY', out + err)
+        self.assertNotIn('Traceback', out + err)
+        self.assertFalse(os.path.exists(os.path.join(self.corridas()[0], 'export')))
+
+    def test_procesar_py_de_punta_a_punta(self):
+        """procesar.py como lo corre el cliente (sin TTY: no espera Enter)."""
+        import subprocess   # solo en la prueba: el producto nunca lanza procesos
+        self.poner(*LIMPIAS)
+        p = subprocess.run([sys.executable, os.path.join(self.raiz, 'procesar.py')], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), timeout=600)
+        self.assertEqual(p.returncode, 0, p.stderr.decode('utf-8', 'replace'))
+        self.assertNotIn(b'Presione Enter', p.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'motor', '__pycache__')))
+        self.assertEqual(sorted(os.listdir(self.raiz)), ['config', 'entrada', 'motor', 'procesar.py', 'salida'])
+
+
+class TestPausa(unittest.TestCase):
+    def test_sin_tty_no_espera(self):
+        with mock.patch('builtins.input') as inp, mock.patch.object(sys, 'stdin', io.StringIO()):
+            O.pausa()
+        inp.assert_not_called()
+
+    def test_con_tty_espera_y_tolera_eof_y_ctrl_c(self):
+        tty = mock.Mock()
+        tty.isatty.return_value = True
+        for efecto in (None, EOFError, KeyboardInterrupt):
+            with mock.patch('builtins.input', side_effect=efecto) as inp, \
+                    mock.patch.object(sys, 'stdin', tty), mock.patch.object(sys, 'stdout', tty):
+                O.pausa()
+            inp.assert_called_once()
+
+
+if __name__ == '__main__':
+    unittest.main()
