@@ -2,6 +2,38 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
+## 1.1.0 (2026-12-03)
+
+Fase 2: la Access Control Policy del FMC dentro de las verificaciones (diseño: `docs/ARQUITECTURA.md` §13; reemplaza
+la decisión D4).
+
+**Para el cliente**
+- Las reglas del PDF "Access Control Policy Report" se revisan con las mismas verificaciones de firewall que
+  `show access-control-config` del FTD: FW-01, FW-03, FW-04, FW-05, FW-06, FW-09 y FW-10. Cada política aparece como
+  un equipo virtual `acp-<política>` (plataforma `cisco_fmc_acp`) y la evidencia cita `archivo.pdf:p.N` (página).
+- Con el CSV de eventos de conexión del FMC: FL-03 reconoce las reglas any-any del PDF en los equipos destino y la
+  verificación nueva **FL-05** señala las reglas con registro activo sin conexiones en los eventos exportados
+  (catálogo de 44 verificaciones).
+- Varias versiones de la misma política: solo se evalúa la más reciente (las demás: "reemplazada por <archivo>").
+  Si la CLI del FTD destino trae la misma política, gana la CLI. Un PDF con validación ERROR no se evalúa.
+- Reglas con "(disable)" en el nombre: el PDF no indica si la regla está habilitada; se evalúan con severidad
+  informativa y la nota "regla marcada como deshabilitada en su nombre", y no participan en el sombreado.
+- `files.csv`, el resumen, el informe HTML, la guía de revisión y la consola dicen qué pasó con cada política.
+
+**Motores**
+- Nuevo `motor/acp_politica.py`: conversión pura del reporte analizado a la política normalizada (expansión de
+  grupos con tope 8 y detección de ciclos, rangos a CIDR exactos; FQDN, geolocalización, negados, IPv6 y objetos
+  desconocidos quedan sin resolver y nunca son "any").
+- Netcap 1.3.0 → 1.4.0: equipos virtuales, vistas de reglas desde el PDF, compuertas de FW-03/05/06/09 para
+  `cisco_fmc_acp`, FL-05, D14/D16 en un solo lugar (`CheckEngine.add`), glosario. Sin PDF, las tablas de las muestras
+  son las de la 1.3.0 (salvo `clock_offset_s`) y el selftest sigue en 608/608.
+- Manejador ACP: `politicas(carga)`. Motor ACP sin cambios (1.2.0).
+
+**Pruebas**
+- Fixture sintético v2 (htmldoc): dos versiones de una política, una segunda política con acción por defecto
+  permisiva, la política del FTD de muestra (la CLI gana) y un CSV de eventos; `tests/acp/test_fase2.py` con los
+  resultados esperados por verificación y `tests/acp/test_acp_politica.py` con la conversión.
+
 ## 1.0.0 (2026-12-03)
 
 Primera versión del producto unificado (diseño: `docs/ARQUITECTURA.md`).

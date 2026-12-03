@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 1.4.0 (2026-12-03) — motor de ConfigParser 1.1.0
+
+- Políticas del PDF "Access Control Policy Report" del FMC (vía `manejador.politicas(carga)`): una evaluación por
+  política en un equipo virtual `acp-<política>` (plataforma `cisco_fmc_acp`), con FW-01, FW-03, FW-04, FW-05, FW-06,
+  FW-09 y FW-10; FW-02 no evaluable (sin contadores); FL-03 con las reglas any-any del PDF en cada destino; nueva
+  **FL-05** (regla con registro activo sin conexiones en los eventos exportados del FMC). Versión más reciente por
+  política, la CLI gana, reglas "(disable)" informativas, referencias `archivo.pdf:p.N`. Especificación: sección 12
+  de `ESPECIFICACION_v1.2.5.md`; diseño: `docs/ARQUITECTURA.md` §13.
+- Sin manejadores con `politicas()`, el comportamiento y las tablas de las muestras son los de la 1.3.0 (los equipos
+  reales no reciben fila FL-05 en `checks_coverage.csv`). Selftest 608/608.
+
 ## 1.3.0 (2026-12-03) — motor de ConfigParser 1.0.0
 
 - Punto de extensión por extensión de archivo (`Options.external_handlers`): las salidas de un manejador externo

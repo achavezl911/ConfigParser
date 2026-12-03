@@ -1,6 +1,6 @@
 # ConfigParser: arquitectura unificada
 
-Versión del documento: 1.0 (3 de diciembre de 2026). Autor: arquitecto del proyecto.
+Versión del documento: 1.1 (3 de diciembre de 2026; §13 agregado para ConfigParser 1.1.0). Autor: arquitecto del proyecto.
 Este documento es el contrato de diseño. Cualquier desviación se consulta con el arquitecto antes de implementarla.
 
 ## 1. Objetivo
@@ -29,7 +29,7 @@ Motores de origen:
 | D1 | Un solo punto de entrada, `procesar.py`, sin banderas ni diálogos | Lo más sencillo para el cliente |
 | D2 | Entradas en `entrada/` junto al script; resultado en `salida/<AAAAMMDD_HHMMSS>/` | Predecible con doble clic o desde cualquier carpeta; cada corrida en su carpeta, nunca se sobrescribe |
 | D3 | **Paquete único**: los PDF de ACP se convierten dentro de la misma corrida de Netcap y su Excel va en `export/acp/`, cubierto por el autochequeo de secretos, el manifiesto y `export.zip` | Un solo entregable y una sola garantía de no-fuga |
-| D4 | Las reglas del ACP **no** alimentan todavía las verificaciones FW de Netcap | Fase 2 (ver §12) |
+| D4 | ~~Las reglas del ACP **no** alimentan todavía las verificaciones FW de Netcap~~ — **reemplazada en la 1.1.0 por D11-D19 (§13)** | Fase 2 (ver §12 y §13) |
 | D5 | Seudonimización de IPv4 **activa por defecto**, también en el Excel de ACP y con el mismo seudónimo para la misma IP en todo el paquete | Pedido del propietario; se puede apagar en `config/opciones.ini` |
 | D6 | Pausa "Presione Enter para cerrar" al terminar, solo si stdin y stdout son una consola interactiva | Con doble clic la ventana no se cierra sola; en automatización no bloquea |
 | D7 | Ajustes opcionales en `config/`, detectados por nombre exacto; si un archivo no existe, se ignora | Sin banderas, pero configurable por nosotros antes de entregar |
@@ -57,10 +57,11 @@ Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y e
 ConfigParser/
 ├── procesar.py                 # único punto de entrada (delgado: valida Python y llama al orquestador)
 ├── motor/
-│   ├── __init__.py             # versión del producto: __version__ = '1.0.0'
+│   ├── __init__.py             # versión del producto: __version__ = '1.1.0'
 │   ├── orquestador.py          # flujo sin banderas (§6)
-│   ├── manejador_acp.py        # adaptador entre Netcap y el motor ACP (§7)
-│   ├── netcap_parser.py        # motor Netcap (de 1.2.5 → 1.3.0)
+│   ├── manejador_acp.py        # adaptador entre Netcap y el motor ACP (§7, §13)
+│   ├── acp_politica.py         # 1.1.0: reporte ACP -> política normalizada para las verificaciones (§13)
+│   ├── netcap_parser.py        # motor Netcap (1.2.5 → 1.3.0 → 1.4.0)
 │   └── fmc_acp.py              # motor ACP (de fmc_acp_pdf_a_excel.py 1.1.0 → 1.2.0)
 ├── entrada/.gitkeep            # vacía; el cliente deja aquí sus archivos
 ├── config/
@@ -258,8 +259,152 @@ Antes del primer push se eliminan de **todo** el repositorio (código, documento
 7. **Compatibilidad**: sintaxis válida para Python 3.8 (`ast.parse(..., feature_version=(3, 8))`).
 8. **Windows**: el arquitecto corre la entrega en Windows 11 con Python 3.13 antes de aprobar.
 
-## 12. Fase 2 (fuera de esta entrega)
+## 12. Fase 2 (fuera de la 1.0.0)
 
-- Reglas del ACP → `policy_rules` de Netcap para que FW-01..FW-12 evalúen el FTD.
-- Cruce de eventos de conexión del FMC con las reglas del ACP (reglas sin uso, reglas sombra).
+- Reglas del ACP → `policy_rules` de Netcap para que FW-01..FW-12 evalúen el FTD. **Hecho en la 1.1.0 (§13).**
+- Cruce de eventos de conexión del FMC con las reglas del ACP (reglas sin uso, reglas sombra). **Hecho en la 1.1.0
+  (FL-03 con el PDF y FL-05, §13).**
 - Comparación automática de reportes ACP de la misma política y `--diff` automático contra la corrida anterior.
+  Sigue fuera de alcance.
+
+## 13. Fase 2: la ACP del FMC dentro de las verificaciones (ConfigParser 1.1.0)
+
+Diseño del arquitecto del 3 de diciembre de 2026. Reemplaza la decisión D4. Netcap pasa a 1.4.0; el motor ACP
+(`fmc_acp.py` 1.2.0) no cambia. Las notas de implementación están en §13.7.
+
+### 13.1. Objetivo
+
+1. Las reglas del PDF "Access Control Policy Report" se evalúan con las mismas verificaciones de firewall que hoy
+   se aplican a `show access-control-config` del FTD: FW-01, FW-03, FW-04, FW-05, FW-06, FW-09 y FW-10.
+2. Se cruzan con los eventos de conexión del FMC (CSV): FL-03 reconoce las reglas any-any del PDF y una
+   verificación nueva, **FL-05**, señala las reglas sin conexiones en los eventos exportados.
+
+Fuera de alcance: comparación automática de reportes ACP y `--diff` automático.
+
+### 13.2. Hechos medidos en reportes reales (reportes de clientes no incluidos en el repositorio; solo estructura)
+
+- El encabezado de cada regla es `N: <nombre>`. **El reporte no indica si la regla está habilitada.** Una parte importante de las reglas
+  lleva "(disable)" en el nombre (convención de los administradores; coincide con `fmc_acp._DISABLE_MARK`).
+- Redes: 85 % son referencias a objetos (`Network`, `Object Groups`); los objetos contienen IP, CIDR, rangos
+  `a.b.c.d-e.f.g.h`, FQDN y, en grupos, nombres de otros objetos (algunos nombres empiezan con una IP, p. ej.
+  `10.1.1.1_srv`: un nombre se busca primero como objeto y solo después se interpreta como literal, con
+  coincidencia exacta). Hay geolocalizaciones.
+- Puertos: objetos `TCP (6)/443`, `TCP (6)/1-65535`, `ICMP (1)`; literales en la regla `TCP (6):443` y `TCP (6)`.
+  Hay grupos de puertos y reglas con `Source Ports`.
+- Zonas: nombres literales y grupos (`Object Groups`).
+- Acciones: Allow, Block, Trust, Monitor (y las variantes Block with reset / Interactive Block del FMC).
+- Registro: `Log at Beginning of Connection`, `Log at End of Connection`, `Send Events to Defense Center` con
+  Yes/No; en muchas reglas los campos de registro no aparecen.
+- Acción por defecto en `rep.config` (`Default Action`), p. ej. `Access Control: Block All Traffic`.
+- Cada reporte trae los equipos destino (`rep.devices`).
+- Varios reportes son versiones de la **misma política** en fechas distintas.
+
+El implementador debe confirmar con el código del motor ACP cómo queda un campo ausente después de `analyze`
+(clave ausente, `'-'` o `'any'`) y tratar los tres como "cualquiera".
+
+### 13.3. Decisiones
+
+| # | Decisión |
+|---|---|
+| D11 | **Una evaluación por política.** Cada política se evalúa una vez, en un equipo virtual `acp-<política>` (plataforma `cisco_fmc_acp`, `manager` = FMC, `hostname` = nombre de la política, destinos = `rep.devices`). Los hallazgos llevan ese `device_id`. |
+| D12 | **Versión más reciente.** Si llegan varios PDF de la misma política (mismo `Name` y `Domain`), solo se evalúa el de `Last Modified` más reciente (si no se puede leer la fecha: fecha de creación del PDF; empate: nombre de archivo). Los demás generan su Excel pero no se evalúan; `files.csv` y el resumen dicen "reemplazada por <archivo>". |
+| D13 | **La CLI gana.** Si un FTD capturado (plataforma `cisco_ftd`) cuyo hostname coincide (sin mayúsculas, nombre corto) con un destino de la política trae `show access-control-config` de la misma política, el PDF no se evalúa (se anota en cobertura y resumen). |
+| D14 | **Reglas marcadas "(disable)"** (decisión del propietario): se evalúan, pero cada hallazgo de esas reglas baja a severidad **informativa** con la nota "regla marcada como deshabilitada en su nombre"; no participan en el sombreado (ni como cubridoras ni como cubiertas). La cobertura del equipo virtual dice cuántas hay y que el PDF no trae el estado habilitado. |
+| D15 | **Lo no resuelto nunca es "any".** Solo un campo ausente o el literal `any` significan cualquiera. FQDN, geolocalización, objeto desconocido, valor negado (`!`), IPv6 o profundidad de grupos excedida → `unknown` (dominio DESCONOCIDO; nunca dispara FW-01; nunca cubre ni es cubierto). Los rangos IPv4 se convierten en CIDR exactos (`ipaddress.summarize_address_range`). |
+| D16 | **Confianza:** hallazgos del PDF = `confirmado por config`, salvo que el dominio sea DESCONOCIDO o INFERIDO (`inferido`, como hoy). FL-05 siempre `inferido`. |
+| D17 | **FL-05 (nueva):** "Regla sin conexiones en los eventos exportados del FMC" — recomendación "confirmar el uso y retirar la regla si no se necesita"; severidad baja (informativa si D14). Se evalúa solo para políticas evaluadas desde el PDF y solo si el CSV trae eventos de al menos un equipo destino. Solo reglas con registro activo (`Log at Beginning` o `Log at End` = Yes **y** `Send Events to Defense Center` = Yes); las demás no son evaluables (la cobertura las cuenta). La descripción incluye el número de eventos de los destinos y el periodo (mínimo `first_seen` – máximo `last_seen`). Con CLI hay contadores reales (FW-02): FL-05 no aplica. |
+| D18 | **FL-03 con el PDF:** los nombres de las reglas FW-01 de una política se agregan a los de cada equipo destino (`host_key(destino)`), para que un flujo del CSV permitido por esa regla dispare FL-03. |
+| D19 | **FW-02** no es evaluable desde el PDF (no trae contadores); la cobertura remite a FL-05. |
+
+### 13.4. Diseño
+
+#### 13.4.1 Conversión ACP → Netcap (`motor/acp_politica.py`, nuevo, solo biblioteca estándar)
+
+Funciones puras sobre un `ParsedReport` ya analizado; sin E/S. Produce la política normalizada:
+
+- `politica`, `dominio`, `ultima_modificacion`, `destinos`, `accion_por_defecto` (sin el prefijo
+  `Access Control: `), referencias `(archivo, página)`.
+- Por regla: número, nombre, sección/categoría, acción, marca "(disable)", zonas origen/destino (grupos
+  expandidos), redes origen/destino (conjuntos de `IPv4Network` + `any` + `unknown`), puertos origen/destino
+  (`(proto, lo, hi)` + `any` + `unknown`), registro `{dc, begin, end}` (ausente = No), política de intrusión,
+  criterios de capa 7/identidad presentes (Applications, Application Filters, Users, URLs, VLAN Tags, ISE,
+  Security Group Tag, Time Range, Source Tunnels), valores originales para mostrar y página.
+- Expansión recursiva de objetos con tope de profundidad (8) y detección de ciclos; nombres primero, literales
+  después (coincidencia exacta).
+- Objetos para `objects.csv` (`kind`, `name`, `members`).
+
+#### 13.4.2 Netcap 1.4.0
+
+- **Punto de extensión:** el manejador puede exponer `politicas(carga)`. Después de procesar todos los archivos y
+  antes de `finalize_device`, Netcap aplica D12 y D13 y registra un equipo virtual por política evaluada.
+- **`build_rule_views`:** nueva rama `cisco_fmc_acp` → `build_acp_views(run, dev)`, que arma las vistas
+  reutilizando `_new_view`, `NAce` y la resolución de dominios existente:
+  - dominios por zona (`iface_domain`, buscando el mapa por equipo virtual, por cada destino y por `*`) y, si la
+    zona no resuelve, por red (`networks_map`);
+  - `services` desde los puertos; `any_any_ip` solo si acción de permiso, origen y destino `any`, puertos `any` y
+    sin criterios de capa 7/identidad (las zonas no lo impiden, igual que con la CLI);
+  - permiso = Allow o Trust; Monitor no es permiso ni termina la evaluación;
+  - ACE para el sombreado: zona origen × zona destino × red origen × red destino × servicio, con `src_if`/`dst_if`
+    = zona; tope `ACE_EXPANSION_CAP` (si se excede, la regla queda fuera de FW-03 y la cobertura lo cuenta);
+    `conditional = True` (no puede cubrir) si la regla tiene criterios de capa 7/identidad o es Monitor; las
+    marcadas "(disable)" no generan ACE.
+- **Compuertas de las verificaciones:** `cisco_fmc_acp` entra en `FIREWALL_PLATFORMS` y en las compuertas de
+  FW-03, FW-05, FW-06 y FW-09; FW-03 se evalúa con las ACE del PDF; `vconf` devuelve `confirmado por config` para
+  vistas del PDF. Las verificaciones de plataforma (MG, ST, RT…) quedan "no aplica".
+- **D14:** la rebaja a informativa y la nota se aplican en un solo lugar (no en cada verificación).
+- **FL-05 y D18** en `evaluate_checks` / `CheckEngine.flows`. El catálogo pasa a 44 verificaciones.
+- **Tablas:** `policy_rules` (valores originales unidos con `; `, `hits_*` vacíos, `source_ref` = `archivo.pdf:p.N`),
+  `objects` y `devices` (fila del equipo virtual con `fuente_plataforma` = PDF ACP). Para filas del PDF, la
+  "línea" de las referencias es la página; se documenta.
+- **Seudonimización:** ningún nombre de archivo ni texto de `export/` puede llevar una IPv4 real (el `device_id`
+  virtual se deriva del nombre de la política ya seudonimizado si hace falta).
+
+#### 13.4.3 Manejador ACP
+
+`politicas(carga)` devuelve la política normalizada de §13.4.1 (solo para reportes con validación distinta de ERROR;
+un reporte con ERROR genera su Excel pero no se evalúa, y el resumen lo dice).
+
+### 13.5. Pruebas y aceptación
+
+1. Todo lo de la 1.0.0 sigue verde; sin PDF, las tablas de las muestras son idénticas a las de la 1.0.0.
+2. Unitarias de `acp_politica.py`: grupos anidados, ciclo, profundidad, rango → CIDR, FQDN, geolocalización,
+   negado, nombre que empieza con IP, objeto desconocido, IPv6, cada forma de puerto, zonas en grupo, campo
+   ausente.
+3. Fixture sintético v2 (htmldoc), con nombres genéricos e IPs de documentación o privadas, y un CSV de eventos
+   sintético con los nombres de los destinos. Debe ejercitar, con resultados esperados explícitos por verificación:
+   any-any IT→OT (FW-01 crítica) y any-any con Users/URL (no FW-01); objeto FQDN en destino (no FW-01); Telnet entre
+   dominios (FW-04); Modbus IT→OT (FW-10); permiso sin registro (FW-05); permiso entre dominios sin IPS (FW-06);
+   regla sombreada redundante y en conflicto (FW-03), una no sombreada por diferencia de zona y una no sombreada
+   porque la anterior tiene capa 7; Monitor; Trust; regla "(disable)" con hallazgo informativo y fuera del sombreado;
+   acción por defecto permisiva en una segunda política (FW-09); dos versiones de la misma política (solo la más
+   reciente evaluada); regla con eventos y regla con registro sin eventos (FL-05) y una sin registro (no evaluable);
+   flujo por la regla any-any (FL-03).
+4. D13: FTD de muestra con `show access-control-config` de la misma política → el PDF no se evalúa.
+5. Seudonimización y autochequeo cubren las tablas, reportes y Excel nuevos.
+6. El arquitecto valida localmente con los reportes reales: tiempo, conteos por verificación y muestreo de
+   hallazgos.
+
+### 13.6. Versiones
+
+ConfigParser 1.1.0; Netcap 1.4.0; motor ACP sin cambios de lógica (si hace falta tocarlo, 1.2.1).
+
+### 13.7. Notas de implementación (1.1.0)
+
+- **Campo ausente.** Después de `fmc_acp.analyze`, un campo de regla que no figura en el PDF es una **clave ausente**
+  en `Rule.fields`; uno que figura sin valor es una lista vacía; `any` llega como el texto literal `any`. Los tres se
+  tratan como "cualquiera" (`acp_politica.resolver_*`). El motor no produce `'-'` para los campos de regla.
+- **Sin import de `acp_politica` en Netcap.** La política normalizada trae su propia clave de versión
+  (`clave_version`, `base_version`) para D12; Netcap solo consume el diccionario que devuelve
+  `manejador.politicas(carga)`.
+- **Empate en D12.** Con la misma fecha, gana el último nombre de archivo en orden alfabético.
+- **Dominio de una zona con varios destinos.** Si los destinos mapean la misma zona a dominios distintos, la regla
+  lleva todos (conjunto de dominios, como en la CLI).
+- **Cobertura del equipo virtual.** Una fila por verificación del catálogo (44): las de firewall con el motivo
+  "evaluada desde el PDF (...)" (cuántas reglas y cuántas "(disable)"); FW-02 no evaluable (D19); FW-07 y FW-08 no
+  aplican (sin NAT en el PDF); el resto "no aplica". Los equipos reales no reciben fila FL-05 (no aplica con CLI,
+  D17), así que sus tablas no cambian.
+- **Estado de cada PDF.** `files.csv` (mensaje), `resumen.md`, `reporte.html` y `00_LEEME_REVISION.md` (columna
+  Evaluación de "Reportes ACP") y la consola ("Políticas ACP evaluadas: ...") dicen si cada política se evaluó, se
+  reemplazó por una versión más reciente (D12), la evaluó la CLI (D13) o no se evaluó por validación ERROR.
+- **Descripciones.** Los nombres de reglas van entre comillas: el criterio de frontera de la redacción de Netcap
+  trata el punto como parte de un valor, así que un valor seguido directamente de un punto no se reconocería.

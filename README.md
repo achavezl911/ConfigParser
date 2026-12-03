@@ -14,18 +14,26 @@ La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en
 
 | Motor | Archivo | Versión | Qué hace |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` | 1.3.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos |
+| Netcap | `motor/netcap_parser.py` | 1.4.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP |
 | ACP | `motor/fmc_acp.py` | 1.2.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
 
 `motor/orquestador.py` arma la corrida sin banderas y `motor/manejador_acp.py` conecta los PDF con el punto de
 extensión de Netcap: el Excel de cada ACP va en `export/acp/`, cubierto por la seudonimización, el autochequeo de
 secretos, el manifiesto y `export.zip`.
 
+Desde ConfigParser 1.1.0 (diseño: `docs/ARQUITECTURA.md` §13) las reglas del PDF también se evalúan:
+`motor/acp_politica.py` convierte el reporte analizado en una política normalizada (zonas, redes y puertos
+resueltos; lo no resuelto nunca es "any") y Netcap evalúa cada política una vez, en un equipo virtual
+`acp-<política>` (plataforma `cisco_fmc_acp`), con FW-01, FW-03, FW-04, FW-05, FW-06, FW-09 y FW-10, FL-03 en los
+equipos destino y la verificación nueva FL-05 (regla sin conexiones en los eventos exportados del FMC). Solo se
+evalúa la versión más reciente de cada política y, si la CLI del FTD trae la misma política, gana la CLI. Las
+reglas marcadas "(disable)" en su nombre se informan como hallazgos informativos.
+
 ## Estructura
 
 ```
 procesar.py            punto de entrada (valida Python >= 3.8 y llama al orquestador)
-motor/                 orquestador, manejador ACP y los dos motores
+motor/                 orquestador, manejador ACP, conversión ACP -> política (acp_politica.py) y los dos motores
 entrada/               el cliente deja aquí sus archivos (vacía en el repositorio)
 config/                ajustes opcionales (ver config/LEEME.txt); solo se versionan opciones.ini y los ejemplos
 salida/                una carpeta <AAAAMMDD_HHMMSS> por corrida y la llave de seudónimos (ignorada por git)
@@ -40,7 +48,8 @@ tools/armar_entrega.py arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
   dinámicos (ver garantías en `docs/ARQUITECTURA.md` §3).
 - Pruebas: solo biblioteca estándar. `tests/acp/verificacion/` (verificadores independientes del motor ACP) usa
   pdfplumber y openpyxl; no forma parte de la suite.
-- Regenerar el fixture ACP sintético: `htmldoc` (`python tests/acp/fixture/generar_fixture.py`).
+- Regenerar los fixtures ACP sintéticos: `htmldoc` (`python tests/acp/fixture/generar_fixture.py` y
+  `python tests/acp/fixture/generar_fixture_v2.py`).
 
 ## Pruebas
 
@@ -52,7 +61,9 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
 ```
 
 - `tests/netcap/`: pruebas y autochequeo de Netcap (muestras y fixtures sintéticos de laboratorio).
-- `tests/acp/`: motor ACP 1.2.0 y manejador, sobre PDF sintéticos generados con htmldoc (`tests/acp/fixture/`).
+- `tests/acp/`: motor ACP 1.2.0 y manejador, sobre PDF sintéticos generados con htmldoc (`tests/acp/fixture/`);
+  `test_acp_politica.py` (conversión) y `test_fase2.py` (fixture v2: resultados esperados por verificación, versión
+  más reciente, la CLI gana, "(disable)", FL-05, seudonimización y autochequeo).
 - `tests/test_orquestador.py`: flujo completo (entrada, config, salida, llave persistente, códigos de salida,
   Ctrl+C, paquete único y autochequeo sobre `export/acp/`).
 
@@ -84,6 +95,13 @@ ejecuciones sobre el mismo árbol dan el mismo archivo.
   bomb) podría agotar la memoria. `--max-file-mb` (500 MB) solo limita el tamaño del archivo.
 - **Ctrl+C después de escrito el paquete:** si la interrupción llega tras verificar y escribir `export.zip` (al
   copiar la llave o imprimir el resumen), la corrida sale con código 1 aunque el paquete está completo y verificado.
+- **Políticas del PDF:** el reporte no indica si una regla está habilitada (ver "(disable)" en `LEEME.txt`); FL-05
+  depende de que el CSV de eventos cubra a todos los destinos y un periodo representativo; un objeto de sistema del
+  FMC que no figura en "Referenced Objects" (p. ej. `any-ipv4`) queda sin resolver, así que una regla con él no se
+  marca como any-any (FW-01).
+- **Frontera de la redacción:** la redacción y el autochequeo de Netcap tratan el punto como parte de un valor
+  (`clave.com` no es `clave`): un secreto seguido directamente de un punto en un texto libre no se reconoce. Las
+  descripciones del producto citan los nombres entre comillas.
 - **Determinismo:** `clock_offset_s` de `tables/devices.csv` depende de la hora de corrida, así que dos corridas
   sobre la misma entrada difieren ahí además de en las fechas.
 

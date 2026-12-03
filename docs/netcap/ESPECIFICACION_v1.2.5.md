@@ -1,7 +1,7 @@
 # netcap_parser 1.2.5: especificación vigente
 
-> **Nota (ConfigParser 1.0.0).** Este documento describe el motor Netcap tal como se entregaba por separado. En ConfigParser el cliente no usa banderas: copia sus archivos en `entrada/` y ejecuta `python procesar.py` (ver `LEEME.txt` y `README.md` en la raíz del repositorio). El motor está en `motor/netcap_parser.py` (versión 1.3.0) y su línea de comandos se conserva para desarrollo y pruebas. La huella SHA-256 vigente de cada archivo está en el `SHA256SUMS.txt` de cada entrega.
-> Los cambios de la 1.3.0 (punto de extensión `external_handlers` e interrupciones) están en `docs/ARQUITECTURA.md` §7.1 y en `CHANGELOG.md` de la raíz.
+> **Nota (ConfigParser 1.0.0).** Este documento describe el motor Netcap tal como se entregaba por separado. En ConfigParser el cliente no usa banderas: copia sus archivos en `entrada/` y ejecuta `python procesar.py` (ver `LEEME.txt` y `README.md` en la raíz del repositorio). El motor está en `motor/netcap_parser.py` (versión 1.4.0 desde ConfigParser 1.1.0) y su línea de comandos se conserva para desarrollo y pruebas. La huella SHA-256 vigente de cada archivo está en el `SHA256SUMS.txt` de cada entrega.
+> Los cambios de la 1.3.0 (punto de extensión `external_handlers` e interrupciones) están en `docs/ARQUITECTURA.md` §7.1 y en `CHANGELOG.md` de la raíz. Los de la 1.4.0 (políticas del PDF de la ACP como equipos virtuales `cisco_fmc_acp`, FL-05 y referencias por página) están en la sección 12 de este documento y en `docs/ARQUITECTURA.md` §13.
 
 
 Este documento consolida la especificación original (`PROMPT.md` del kit v1.0) con las correcciones de las versiones 1.2.0, 1.2.1, 1.2.2, 1.2.3, 1.2.4 y 1.2.5. Todo lo de v1.0 sigue vigente salvo lo que aquí se cambia. El detalle de cada cambio está en `CHANGELOG.md` y los supuestos de interpretación, en `SUPUESTOS.md`.
@@ -164,6 +164,7 @@ Desde la 1.2.4, una verificación que afirma una ausencia (FW-09, FW-11, FW-12, 
 | FL-02 | Flujo permitido de administración en claro | deshabilitar protocolo |
 | FL-03 | Flujo permitido por una regla any-any (FW-01) | restringir regla |
 | FL-04 | Flujos bloqueados entre dominios con OT u OT-DMZ | validar origen de los intentos bloqueados |
+| FL-05 | Regla sin conexiones en los eventos exportados del FMC (1.4.0; solo políticas evaluadas desde el PDF de la ACP, sección 12) | confirmar el uso y retirar la regla si no se necesita |
 | MG-01 | Telnet habilitado para administración | deshabilitar protocolo |
 | MG-02 | Administración desde cualquier origen o por interfaz EXTERNAL | restringir origen de administración |
 | MG-03 | Servidor HTTP sin cifrar habilitado (ip http server) | deshabilitar servicio |
@@ -275,3 +276,45 @@ El paquete debe traer todo lo que el cliente capturó, salvo los secretos.
 - **`--diff`.** Compara el valor actual ya depurado con el de la exportación previa (antes, un secreto reusado en una descripción daba siempre «modificado»).
 - **Certificados.** Son públicos y se conservan completos: el volcado hexadecimal de `crypto pki|ca certificate chain` y los bloques PEM `CERTIFICATE`, `TRUSTED CERTIFICATE`, `PUBLIC KEY`, `RSA PUBLIC KEY`, `CERTIFICATE REQUEST`, `X509 CRL`, `PKCS7`, `DH|EC PARAMETERS`. Cualquier otro bloque PEM (llaves privadas, llaves de OpenVPN, tipos desconocidos) se reemplaza por `<REDACTED:private_key>`, cuenta como secreto y sus líneas se omiten (en `configs_sanitized`, `! <omitido: llave privada>`). Un certificado o un bloque PEM cortado (sin `quit` o sin `END`) termina en la primera línea que no es hexadecimal o base64; esa línea pasa por las reglas (antes se omitía todo lo que seguía).
 - **Lo que sigue sin copiarse, a propósito.** Los secretos y las llaves privadas; los bloques omitidos de la lista anterior; el texto sin prompt; las imágenes de Word.
+
+## 12. Políticas del PDF de la ACP (1.4.0, ConfigParser 1.1.0)
+
+Solo con un manejador externo que exponga `politicas(carga)` (en ConfigParser, el de los PDF "Access Control Policy
+Report" del FMC). Sin manejadores, nada de esta sección se ejecuta y las tablas de las muestras son las de la 1.3.0.
+Diseño completo y decisiones D11-D19 en `docs/ARQUITECTURA.md` §13.
+
+- **Plataforma `cisco_fmc_acp`.** Cada política evaluada es un equipo virtual `acp-<política>` (en minúsculas; con
+  seudonimización, derivado del nombre ya seudonimizado). `devices.csv`: `hostname` = nombre de la política,
+  `platform` = `cisco_fmc_acp`, `manager` = `host=FMC`, `fuente_hostname` = `PDF ACP (Name)`, `fuente_plataforma` =
+  `PDF ACP`, `source_files` = el PDF. Sus destinos son los Device Targets del PDF.
+- **Qué PDF se evalúa.** Varias versiones de la misma política (mismo `Name` y `Domain`): solo la de `Last Modified`
+  más reciente (si no se puede leer: fecha de creación del PDF; empate: el último nombre de archivo en orden
+  alfabético); las demás quedan "reemplazada por <archivo>" en `files.csv` y en los reportes. Si un FTD capturado
+  (`cisco_ftd`) con el hostname de un destino trae `show access-control-config` de la misma política, gana la CLI
+  y el PDF no se evalúa. Un PDF con validación ERROR genera su Excel pero no se evalúa.
+- **Verificaciones del equipo virtual.** FW-01, FW-03, FW-04, FW-05, FW-06, FW-09 y FW-10 con las mismas reglas que
+  `show access-control-config`; FW-02 no es evaluable (el PDF no trae contadores; ver FL-05); FW-07 y FW-08 no
+  aplican (el PDF no trae NAT); el resto (MG, ST, RT, HA, SEC, L2, FW-11, FW-12, FL-01 a FL-04) queda "no aplica".
+- **Resolución de campos.** Solo un campo ausente o el literal `any` son "cualquiera". FQDN, geolocalización, objeto
+  desconocido, valor negado (`!`), IPv6 o grupos de más de 8 niveles (o en ciclo) quedan sin resolver: dominio
+  DESCONOCIDO, nunca disparan FW-01 y nunca cubren ni son cubiertos en FW-03. Los rangos IPv4 se convierten en los
+  CIDR exactos. Un nombre se busca primero como objeto (coincidencia exacta) y después como literal.
+- **Dominios.** Por zona con `--zones` (fila del equipo virtual, de cada destino o `*`) o la heurística por nombre
+  (INFERIDO); si la zona no resuelve, por red con `--networks`.
+- **FW-01**: permiso (Allow o Trust) con redes y puertos de origen y destino `any` y sin criterios de capa 7 o
+  identidad (Applications, Application Filters, Users, URLs, VLAN Tags, ISE, Security Group Tag, Time Range,
+  Source Tunnels). Monitor no es permiso.
+- **FW-03** con las ACE del PDF (zona × red × servicio, tope de 512 por regla). Una regla con capa 7/identidad o
+  Monitor no puede cubrir; una que supera el tope queda fuera (la cobertura lo cuenta).
+- **Reglas "(disable)".** La marca en el nombre (`(disable)`, `(disabled)`, `[disable]`, `-disable`, ` disabled`)
+  es una convención de los administradores: el PDF no indica si la regla está habilitada. Sus hallazgos se informan
+  con severidad `informativa` y la nota "regla marcada como deshabilitada en su nombre"; no participan en FW-03.
+- **Confianza.** `confirmado por config`, salvo dominio DESCONOCIDO o INFERIDO (`inferido`). FL-05 siempre `inferido`.
+- **FL-05** (baja): regla con registro activo (`Log at Beginning` o `Log at End` = Yes y `Send Events to Defense
+  Center` = Yes; un campo ausente es No) sin conexiones con su nombre en los eventos del CSV del FMC de sus
+  destinos. Solo si el CSV trae eventos de al menos un destino; la descripción da el número de eventos y el periodo.
+  La cobertura cuenta las reglas sin registro activo (no evaluables).
+- **FL-03** también reconoce las reglas FW-01 del PDF en los flujos de cada destino.
+- **Referencias por página.** En las filas del PDF (`policy_rules`, `objects`, hallazgos) la evidencia es
+  `archivo.pdf:p.N`: la "línea" es la página del PDF (en `finding_items.csv`, `line` = `p.N`). `policy_rules.csv`
+  trae los valores originales del PDF unidos con `; ` y `hits_acl`/`hits_policy` vacíos.
