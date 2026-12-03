@@ -30,7 +30,7 @@ Motores de origen:
 | D2 | Entradas en `entrada/` junto al script; resultado en `salida/<AAAAMMDD_HHMMSS>/` | Predecible con doble clic o desde cualquier carpeta; cada corrida en su carpeta, nunca se sobrescribe |
 | D3 | **Paquete único**: los PDF de ACP se convierten dentro de la misma corrida de Netcap y su Excel va en `export/acp/`, cubierto por el autochequeo de secretos, el manifiesto y `export.zip` | Un solo entregable y una sola garantía de no-fuga |
 | D4 | ~~Las reglas del ACP **no** alimentan todavía las verificaciones FW de Netcap~~ — **reemplazada en la 1.1.0 por D11-D19 (§13)** | Fase 2 (ver §12 y §13) |
-| D5 | Seudonimización de IPv4 **activa por defecto**, también en el Excel de ACP y con el mismo seudónimo para la misma IP en todo el paquete | Pedido del propietario; se puede apagar en `config/opciones.ini` |
+| D5 | ~~Seudonimización de IPv4 **activa por defecto**~~ — **reemplazada en la 1.2.0 por D20 (§14)**: por defecto el paquete lleva las IP reales; con `seudonimizar = si` se seudonimiza todo el paquete, también el Excel de ACP, con el mismo seudónimo para la misma IP | Pedido del propietario (inventario de IP) |
 | D6 | Pausa "Presione Enter para cerrar" al terminar, solo si stdin y stdout son una consola interactiva | Con doble clic la ventana no se cierra sola; en automatización no bloquea |
 | D7 | Ajustes opcionales en `config/`, detectados por nombre exacto; si un archivo no existe, se ignora | Sin banderas, pero configurable por nosotros antes de entregar |
 | D8 | Sin comparación automática de reportes ACP en el flujo del cliente | El propietario no la eligió; el código de comparación se conserva en el motor |
@@ -101,10 +101,10 @@ No se usa ningún módulo llamado `configparser.py`: taparía el módulo estánd
 Consola (solo conteos y nombres de archivo, en español):
 
 ```
-ConfigParser 1.0.0 (Netcap 1.3.0, ACP 1.2.0)
+ConfigParser 1.2.0 (Netcap 1.5.0, ACP 1.2.0)
 Entradas: C:\...\entrada (12 archivos)
-Configuración: zones_map.csv, networks_map.csv; seudonimización: sí
-... resumen de Netcap ...
+Configuración: zones_map.csv, networks_map.csv; seudonimización: no (el paquete lleva las direcciones IP reales)
+... resumen de Netcap (incluye "Inventario de IP: N hosts y M redes únicos (K filas)") ...
 Reportes ACP: 2 (CORRECTO 1, ADVERTENCIA 1, ERROR 0)
 Paquete: C:\...\salida\20261203_154210\export.zip
 SHA-256: ...
@@ -130,7 +130,7 @@ Flujo de `main()`:
    | `networks_map.csv` | `--networks` |
    | `ciclo.csv` | `--lifecycle` |
    | `logo.png` | `--logo` |
-   | `opciones.ini` | sección `[general]`: `organizacion` → `--org-label`, `proyecto` → `--project-label`, `seudonimizar = si|no` (por defecto `si`) |
+   | `opciones.ini` | sección `[general]`: `organizacion` → `--org-label`, `proyecto` → `--project-label`, `seudonimizar = si|no` (por defecto `no` desde la 1.2.0, D20) |
 
    Un `opciones.ini` con una clave desconocida o un valor inválido es error de configuración: mensaje claro y código 1.
    Los archivos `*.ejemplo.*` nunca se usan.
@@ -138,7 +138,9 @@ Flujo de `main()`:
 5. **Llave de seudónimos persistente**: si la seudonimización está activa y existe `salida/llave_seudonimos.txt`,
    se pasa como `--pseudo-key-file`; si no existe, al terminar la corrida se copia ahí la llave generada
    (`local_only/pseudonym_key.txt`). Así la misma IP recibe el mismo seudónimo entre corridas. Esta llave **nunca** va
-   en `export/` ni en `export.zip` (con ella se pueden revertir los seudónimos) y `LEEME.txt` lo advierte.
+   en `export/` ni en `export.zip` (con ella se pueden revertir los seudónimos) y `LEEME.txt` lo advierte. Sin
+   seudonimización (el valor por defecto desde la 1.2.0) la llave no se crea, no se lee ni se valida; si existe de
+   una corrida anterior, queda intacta.
 6. **Ejecución**: construye las opciones de Netcap con su propio `build_arg_parser()` (para heredar valores por
    defecto y validaciones) y llama a la función de corrida de Netcap pasando el manejador ACP (§7). No se
    reimplementa nada de Netcap.
@@ -209,7 +211,8 @@ Cambios mínimos; **no se toca** el lector PDF, la reconstrucción del diseño, 
 
 ## 8. Seudonimización
 
-- Activa por defecto (D5). `opciones.ini` → `seudonimizar = no` la apaga.
+- Desactivada por defecto desde la 1.2.0 (D20, que reemplaza a D5): el paquete lleva las IP reales y lo avisa. En
+  `opciones.ini`, `seudonimizar = si` la activa con el comportamiento de la 1.1.0 (llave persistente, mapa local).
 - Reglas de Netcap sin cambio: formato `N<6 hex>.<último octeto>`; no se reemplazan `127.0.0.1`, `0.0.0.0` ni
   máscaras/wildcards contiguas.
 - El Excel de ACP usa la misma instancia: misma IP → mismo seudónimo en tablas, HTML, configuraciones y ACP.
@@ -411,3 +414,87 @@ ConfigParser 1.1.0; Netcap 1.4.0; motor ACP sin cambios de lógica (si hace falt
 - **Descripciones.** Los nombres de reglas van entre comillas. Hasta la 1.3.0 de Netcap era necesario (la frontera
   de la redacción trataba el punto como parte de un valor); desde la 1.4.0 la redacción reconoce un secreto seguido
   de cualquier signo, y las comillas quedan solo por legibilidad.
+
+## 14. IP reales por defecto e inventario de IP (ConfigParser 1.2.0)
+
+### 14.1. Objetivo
+
+El propietario necesita armar un inventario de IP con lo que entrega el cliente. Para eso el paquete lleva las
+direcciones reales, salvo que el cliente pida lo contrario, y una tabla nueva consolida todas las IPv4 que ya están
+en las demás tablas.
+
+### 14.2. Decisiones
+
+| # | Decisión |
+|---|---|
+| D20 | **IP reales por defecto** (reemplaza D5). `seudonimizar` vale `no` por defecto (`config/opciones.ini` lo documenta). Con `seudonimizar = si` el comportamiento es exactamente el de la 1.1.0 (llave persistente `salida/llave_seudonimos.txt`, mapa en `local_only/`). Sin seudonimización la llave no se crea ni se usa; si existe, no se toca. La consola dice `seudonimización: no (el paquete lleva las direcciones IP reales)`; `00_LEEME_REVISION.md` y `reporte.html` (portada) llevan un aviso visible para el revisor del cliente (con seudonimización, el aviso dice lo contrario); el manifiesto ya decía `ip_addresses: reales\|seudonimizadas`. |
+| D21 | **Tabla `inventario_ip`** (Netcap 1.5.0). Solo lee las tablas ya construidas (no agrega parsers ni cambia las otras 47). Una fila por (dirección, equipo, rol, contexto). Con seudonimización sale seudonimizada como las demás. |
+
+### 14.3. La tabla `inventario_ip`
+
+Columnas, en este orden: `ip`, `prefix_len`, `tipo` (`host` \| `red`), `rol`, `device_id`, `interfaz`, `vrf`, `mac`,
+`red`, `dominio`, `detalle`, `tabla_origen`, `source_ref`.
+
+- `host`: `ip` = la dirección, `prefix_len` = 32, `red` = la red conectada del mismo equipo que la contiene (de
+  `interfaces`, dirección principal y secundarias con prefijo; la más específica, a igualdad la de la misma VRF), o
+  vacío.
+- `red`: `ip` = dirección de red, `prefix_len` = longitud, `red` = el mismo CIDR.
+- `dominio`: el de la interfaz para las filas de `interfaces`; si no, por IP con `networks_map`; si no, el dominio
+  conocido de la interfaz de la fila en el mismo equipo; si no, `DESCONOCIDO`.
+
+| Tabla origen | Rol | Columnas |
+|---|---|---|
+| `interfaces` | `interfaz`, `secundaria`, `standby`, `vip` (host); `red_conectada` (red, también de cada secundaria con prefijo) | `ipv4`/`prefix_len`, `secondary_ips`, `standby_ip`, `vip`, `interface`, `vrf`, `domain` |
+| `devices` | `gestion` | `management_ip` |
+| `arp` | `arp` | `ip`, `mac`, `interface`, `vrf` |
+| `neighbors` | `vecino`; HSRP/VRRP: `vip` (IP del grupo) y `standby` (`standby=<ip>` de `show standby brief`) | `neighbor_ip`, `local_interface`; `detalle` = protocolo y `remote_name` |
+| `routes` | `next_hop` (host); `red_enrutada` (red, sin `0.0.0.0/0`) | `next_hop`, `prefix`/`prefix_len`, `interface`, `table` (en `vrf`); `detalle` = protocolo de la ruta |
+| `vpn_peers` | `vpn_par`, `vpn_local`; `red_remota_vpn` | `peer`, `local_address`, `remote_networks`, `interface`; `detalle` = tipo |
+| `ntp_associations` | `ntp` | `server` |
+| `mgmt_plane` | `servicio_gestion` | IPv4 en `value_sanitized`; `detalle` = `item`; `source_ref` = `evidence` |
+| `nat_rules` | `nat_original`, `nat_traducida` | `original`/`translated`; `detalle` = `sección <s>, línea <n>` |
+| `objects` | `objeto`; en equipos `cisco_fmc_acp` (`acp-*`), `objeto_acp` | `members` (rango → CIDR exactos); `detalle` = nombre del objeto |
+| `flows` | `flujo_origen`, `flujo_destino` | `src_ip`, `dst_ip`, `device`; una fila por (equipo, rol, IP) con `detalle` = `N conexiones en M flujos` |
+
+Reglas de extracción (`inv_addresses`):
+
+- Un valor de celda se separa en tokens por espacios y `; , ( ) [ ] { } < > " ' = |`. `.`, `-`, `_`, `:` y `/` no
+  separan, así que un nombre como `10.1.1.1_srv` o `10.1.1.1-srv` no es una IP.
+- Cuenta un token que es exactamente una IPv4, un CIDR (`a.b.c.d/n`), un rango (`a-b`, o `range a b` del ASA) o
+  `ip:puerto[/proto]` (NAT de pfSense). Un CIDR con bits de host (`10.1.1.5/24`, `203.0.113.2/29`) es la dirección
+  de ese host.
+- Una IPv4 seguida de una máscara o wildcard forma una red (`10.70.50.0 255.255.255.0` → `/24`;
+  `10.1.0.0 0.0.255.255` → `/16`); `0.0.0.0` después de una dirección es la wildcard de host.
+- Fuera: `0.0.0.0` (también `0.0.0.0/0`), `255.255.255.255`, `127.0.0.0/8`, IPv6 y los valores con forma de máscara o
+  wildcard que aparecen solos.
+- Un rango se convierte en sus CIDR exactos (`ipaddress.summarize_address_range`, tope 64 bloques).
+- Sin duplicados: filas con los mismos valores en todas las columnas menos `source_ref` se funden y juntan sus
+  referencias (hasta 4).
+- Orden: `tipo` (red primero), `ip` numérica, `prefix_len`, `device_id`, `rol`, `interfaz`, `detalle` (y el resto
+  de las columnas para desempatar).
+
+Integración: `TABLE_COLUMNS` / `TABLE_DESCRIPTIONS` → `tables/inventario_ip.csv`; hoja **"Inventario IP"** del Excel
+(después de Interfaces) con encabezados en español y entradas en el Diccionario; manifiesto y autochequeo
+automáticos. `resumen.md`, `reporte.html` (resumen ejecutivo), `00_LEEME_REVISION.md`, la hoja Resumen del Excel y
+la consola: `Inventario de IP: N hosts y M redes únicos (K filas)` (hosts = direcciones distintas de tipo host;
+redes = pares dirección/longitud distintos de tipo red).
+
+### 14.4. Notas de implementación (1.2.0)
+
+- **IOS y HSRP.** Netcap llena `standby_ip` solo en ASA/FTD (configuración y failover); en IOS el HSRP queda en
+  `neighbors` (`show standby brief`). Para no cambiar el parseo, las filas HSRP/VRRP de `neighbors` dan `vip` (la IP
+  del grupo) y `standby` (el router en espera); `activo=<ip>` da `vecino`.
+- **Rutas /32.** Una ruta a un /32 (p. ej. `local`) es `red_enrutada` con `tipo` = red y `prefix_len` = 32: el rol
+  viene de la tabla de rutas.
+- **Equipo de los flujos.** `device_id` = la columna `device` del CSV del FMC (puede ser un equipo no capturado).
+- **Secretos.** La tabla solo lee valores ya redactados; una IPv4 dentro de un secreto redactado no aparece.
+
+### 14.5. Pruebas y versiones
+
+- `tests/test_inventario_ip.py`: reglas de extracción y exclusiones; resultados esperados sobre las muestras y una
+  captura IOS sintética (interfaz, secundaria, HSRP, NTP, gestión, rutas); ASA/FTD (NAT, objetos), ARP, vecinos,
+  VPN y flujos; las 47 tablas idénticas sin la tabla nueva; objetos de la ACP del fixture v2 (`objeto_acp`, rangos a
+  CIDR).
+- `tests/test_orquestador.py`: IP reales por defecto (sin llave, avisos, manifiesto `reales`), llave previa intacta
+  y, con `seudonimizar = si`, ninguna IP real en el paquete (incluido el interior de los `.xlsx`).
+- ConfigParser 1.2.0; Netcap 1.5.0; motor ACP sin cambios (1.2.0).

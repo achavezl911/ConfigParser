@@ -147,6 +147,7 @@ Desde la 1.2.4, una verificación que afirma una ausencia (FW-09, FW-11, FW-12, 
 | `checks_coverage.csv` | `device_id`, `check`, `evaluated`, `reason` |
 | `redactions.csv` | `file`, `line`, `device_id`, `type`, `clasificacion` |
 | `rancid_inventory.csv` | `host`, `type`, `state`, `comment`, `format`, `captured`, `device_id`, `cruce`, `source_ref` |
+| `inventario_ip.csv` | `ip`, `prefix_len`, `tipo`, `rol`, `device_id`, `interfaz`, `vrf`, `mac`, `red`, `dominio`, `detalle`, `tabla_origen`, `source_ref` (1.5.0: consolida las IPv4 de las demás tablas; reglas en `docs/ARQUITECTURA.md` §14) |
 
 | ID | Verificación | Recomendación |
 |---|---|---|

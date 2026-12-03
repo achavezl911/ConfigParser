@@ -1,4 +1,4 @@
-ConfigParser 1.1.0 - guía de uso
+ConfigParser 1.2.0 - guía de uso
 ================================
 
 ConfigParser procesa, en SU equipo, las salidas de comandos que le pedimos y el
@@ -9,7 +9,8 @@ reporte PDF de la Access Control Policy del FMC, y deja un solo paquete
 - No modifica, mueve ni borra sus archivos: solo escribe en la carpeta salida\.
 - Quita contraseñas, llaves y comunidades SNMP antes de escribir el paquete y
   luego verifica que ninguna haya quedado. Si encuentra una, no genera el paquete.
-- Reemplaza las direcciones IPv4 por seudónimos (por ejemplo N3fa21c.15).
+- El paquete lleva las direcciones IP reales e incluye un inventario de IP.
+  Si su organización no puede enviarlas, active los seudónimos (ver abajo).
 
 
 REQUISITOS
@@ -21,7 +22,7 @@ REQUISITOS
 
 CÓMO SE USA
 -----------
-1. Descomprima ConfigParser_v1.1.0.zip en una carpeta.
+1. Descomprima ConfigParser_v1.2.0.zip en una carpeta.
 2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
    - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
    - exports CSV de eventos de conexión del FMC;
@@ -37,13 +38,20 @@ RESULTADO
 ---------
 Cada corrida crea una carpeta nueva; nunca se sobrescribe una anterior:
 
-  salida\<fecha_hora>\export\               lo que se envía (revíselo primero)
-  salida\<fecha_hora>\export.zip            el paquete
-  salida\<fecha_hora>\export.zip.sha256     su huella SHA-256
-  salida\<fecha_hora>\local_only\           bitácora y mapa de seudónimos: NO se envía
-  salida\llave_seudonimos.txt               llave de seudónimos: NO se envía
+  salida\<fecha_hora>\export\            lo que se envía (revíselo primero)
+  salida\<fecha_hora>\export.zip         el paquete
+  salida\<fecha_hora>\export.zip.sha256  su huella SHA-256
+  salida\<fecha_hora>\local_only\        bitácora y mapa de seudónimos: NO se
+                                         envía
+  salida\llave_seudonimos.txt            solo con seudónimos: NO se envía
 
 El Excel de cada Access Control Policy queda en export\acp\.
+
+El inventario de IP (export\tables\inventario_ip.csv y la hoja "Inventario IP"
+del Excel) reúne cada dirección IPv4 que aparece en las salidas: interfaces,
+gestión, ARP, vecinos, rutas, VPN, NTP, plano de gestión, NAT, objetos (también
+los del PDF de la ACP) y flujos del FMC, con el equipo, el rol, la interfaz y
+la red conectada a la que pertenece.
 
 
 EL PDF DE LA ACCESS CONTROL POLICY
@@ -74,15 +82,29 @@ Antes de enviar:
 2. Envíe export.zip junto con export.zip.sha256.
 
 
-LA LLAVE DE SEUDÓNIMOS
-----------------------
-La primera corrida guarda salida\llave_seudonimos.txt. Las siguientes la
-reutilizan, así una misma IP recibe el mismo seudónimo en todas las corridas.
+DIRECCIONES IP: REALES POR DEFECTO, SEUDÓNIMOS SI LOS PIDE
+---------------------------------------------------------
+Por defecto el paquete lleva las direcciones IP reales: las necesitamos para el
+inventario de IP. La consola lo dice ("seudonimización: no (el paquete lleva
+las direcciones IP reales)") y también 00_LEEME_REVISION.md y reporte.html, para
+que quien revise el paquete lo sepa antes de aprobar el envío.
+
+Si su organización no puede enviar las IP reales, active los seudónimos: en
+config\opciones.ini quite el ';' de la línea de seudonimizar y escriba
+
+  seudonimizar = si
+
+Con seudónimos, cada IPv4 se reemplaza por un seudónimo (por ejemplo
+N3fa21c.15) en todo el paquete, también en el inventario de IP y dentro de los
+Excel. La primera corrida guarda salida\llave_seudonimos.txt y las siguientes
+la reutilizan, así una misma IP recibe el mismo seudónimo en todas las corridas.
 
   ¡NUNCA envíe llave_seudonimos.txt ni la carpeta local_only\! Con la llave se
   pueden revertir los seudónimos y recuperar las IP reales.
 
-Si la borra, la próxima corrida crea una nueva y los seudónimos cambian.
+Si la borra, la próxima corrida con seudónimos crea una nueva y los seudónimos
+cambian. Sin seudónimos, la llave no se crea ni se usa (si existe de una corrida
+anterior, queda como está).
 
 
 CÓDIGO DE SALIDA (para automatización)
@@ -98,7 +120,7 @@ CÓDIGO DE SALIDA (para automatización)
 AJUSTES OPCIONALES
 ------------------
 La carpeta config\ admite archivos opcionales (mapas de zonas y redes, ciclo de
-vida, logo, organización, proyecto, apagar la seudonimización). Ver
+vida, logo, organización, proyecto, activar los seudónimos). Ver
 config\LEEME.txt. Normalmente no necesita tocar nada.
 
 

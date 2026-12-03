@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 1.5.0 (2026-12-03) — motor de ConfigParser 1.2.0
+
+- Tabla nueva `inventario_ip` (`tables/inventario_ip.csv`, hoja "Inventario IP", Diccionario): consolida las IPv4
+  de `interfaces`, `devices`, `arp`, `neighbors`, `routes`, `vpn_peers`, `ntp_associations`, `mgmt_plane`,
+  `nat_rules`, `objects` y `flows`, con una fila por (dirección, equipo, rol, contexto). No agrega parsers ni cambia
+  las otras 47 tablas. Reglas: solo tokens que son exactamente una IPv4, un CIDR, un rango o `ip:puerto`; dirección
+  seguida de máscara o wildcard = red; fuera `0.0.0.0`, `255.255.255.255`, `127.0.0.0/8` y máscaras o wildcards
+  solas; rangos a CIDR exactos. Detalle en `docs/ARQUITECTURA.md` §14.
+- `resumen.md`, `reporte.html`, `00_LEEME_REVISION.md`, la hoja Resumen y la consola:
+  `Inventario de IP: N hosts y M redes únicos (K filas)`.
+- `00_LEEME_REVISION.md` y la portada de `reporte.html` avisan si el paquete lleva las IP reales o seudónimos.
+- Selftest 608/608 (solo cambia la versión esperada).
+
 ## 1.4.0 (2026-12-03) — motor de ConfigParser 1.1.0
 
 - Políticas del PDF "Access Control Policy Report" del FMC (vía `manejador.politicas(carga)`): una evaluación por

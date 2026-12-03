@@ -2,7 +2,8 @@
 
 Producto que el cliente ejecuta en **su** equipo, con una sola instrucción y sin banderas, para convertir las salidas
 de comandos de sus equipos de red y seguridad y el PDF de la Access Control Policy del FMC en un solo paquete
-revisable (`export.zip`), sin secretos y con las IPv4 seudonimizadas.
+revisable (`export.zip`), sin secretos, con un inventario de IP y, por defecto, con las direcciones IP reales (con
+`seudonimizar = si` en `config/opciones.ini`, todas las IPv4 del paquete van seudonimizadas).
 
 ```
 python procesar.py
@@ -14,7 +15,7 @@ La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en
 
 | Motor | Archivo | Versión | Qué hace |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` | 1.4.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP |
+| Netcap | `motor/netcap_parser.py` | 1.5.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP |
 | ACP | `motor/fmc_acp.py` | 1.2.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
 
 `motor/orquestador.py` arma la corrida sin banderas y `motor/manejador_acp.py` conecta los PDF con el punto de
@@ -28,6 +29,12 @@ resueltos; lo no resuelto nunca es "any") y Netcap evalúa cada política una ve
 equipos destino y la verificación nueva FL-05 (regla sin conexiones en los eventos exportados del FMC). Solo se
 evalúa la versión más reciente de cada política y, si la CLI del FTD trae la misma política, gana la CLI. Las
 reglas marcadas "(disable)" en su nombre se informan como hallazgos informativos.
+
+Desde ConfigParser 1.2.0 (diseño: `docs/ARQUITECTURA.md` §14) el paquete lleva las IP reales por defecto (D20,
+reemplaza D5; la consola, `00_LEEME_REVISION.md` y `reporte.html` lo avisan) y Netcap agrega la tabla
+`inventario_ip` (hoja "Inventario IP" del Excel): cada IPv4 de las demás tablas (interfaces, gestión, ARP, vecinos,
+rutas, VPN, NTP, plano de gestión, NAT, objetos —también los de la ACP— y flujos), una fila por dirección, equipo,
+rol y contexto, con su red conectada y su dominio. No agrega parsers: solo lee las tablas ya construidas.
 
 ## Estructura
 
@@ -64,8 +71,10 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
 - `tests/acp/`: motor ACP 1.2.0 y manejador, sobre PDF sintéticos generados con htmldoc (`tests/acp/fixture/`);
   `test_acp_politica.py` (conversión) y `test_fase2.py` (fixture v2: resultados esperados por verificación, versión
   más reciente, la CLI gana, "(disable)", FL-05, seudonimización y autochequeo).
-- `tests/test_orquestador.py`: flujo completo (entrada, config, salida, llave persistente, códigos de salida,
-  Ctrl+C, paquete único y autochequeo sobre `export/acp/`).
+- `tests/test_orquestador.py`: flujo completo (entrada, config, salida, IP reales por defecto y avisos, llave
+  persistente con `seudonimizar = si`, códigos de salida, Ctrl+C, paquete único y autochequeo sobre `export/acp/`).
+- `tests/test_inventario_ip.py`: tabla `inventario_ip` (extracción y exclusiones, resultados esperados sobre las
+  muestras, una captura IOS sintética y el fixture v2 de la ACP).
 
 ## Códigos de salida
 
@@ -99,6 +108,9 @@ ejecuciones sobre el mismo árbol dan el mismo archivo.
   depende de que el CSV de eventos cubra a todos los destinos y un periodo representativo; un objeto de sistema del
   FMC que no figura en "Referenced Objects" (p. ej. `any-ipv4`) queda sin resolver, así que una regla con él (sin
   `any` en el mismo campo) no se marca como any-any (FW-01).
+- **Inventario de IP:** solo contiene lo que ya está en las tablas. Las IP que Netcap no guarda en una tabla (p. ej.
+  un `standby 1 ip` de IOS sin `show standby brief`, o una IP en una descripción) no aparecen; un objeto de grupo
+  nombrado exactamente como una IP se toma como esa IP.
 - **Determinismo:** `clock_offset_s` de `tables/devices.csv` depende de la hora de corrida, así que dos corridas
   sobre la misma entrada difieren ahí además de en las fechas.
 

@@ -2,6 +2,30 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
+## 1.2.0 (2026-12-03)
+
+IP reales por defecto e inventario de IP (diseño: `docs/ARQUITECTURA.md` §14; D20 reemplaza a D5).
+
+**Para el cliente**
+- `seudonimizar` pasa a `no` por defecto: el paquete lleva las direcciones IP reales. La consola lo dice
+  (`seudonimización: no (el paquete lleva las direcciones IP reales)`) y `00_LEEME_REVISION.md` y la portada de
+  `reporte.html` llevan un aviso para el revisor. Con `seudonimizar = si` en `config/opciones.ini` todo funciona como
+  en la 1.1.0 (llave persistente `salida/llave_seudonimos.txt`). Sin seudonimización la llave no se crea ni se toca.
+- Inventario de IP: `tables/inventario_ip.csv` y la hoja "Inventario IP" del Excel reúnen cada IPv4 de las demás
+  tablas con su equipo, rol (interfaz, secundaria, standby, vip, red conectada, gestión, ARP, vecino, next-hop, red
+  enrutada, VPN, NTP, servicio de gestión, NAT, objeto, objeto de la ACP, flujo), interfaz, VRF, MAC, red conectada y
+  dominio. `resumen.md`, `reporte.html`, la guía de revisión y la consola dicen
+  `Inventario de IP: N hosts y M redes únicos (K filas)`.
+
+**Motores**
+- Netcap 1.4.0 → 1.5.0: tabla `inventario_ip` (solo lee las tablas ya construidas; las otras 47 no cambian) y aviso
+  de IP reales o seudonimizadas. Motor ACP sin cambios (1.2.0).
+
+**Pruebas**
+- `tests/test_inventario_ip.py` (muestras, captura IOS sintética, fixture v2) y pruebas nuevas del orquestador
+  (aviso, llave previa intacta, ninguna IP real con `seudonimizar = si`, incluido el interior de los `.xlsx`). Las
+  pruebas que verifican la seudonimización la activan en `config/opciones.ini`.
+
 ## 1.1.0 (2026-12-03)
 
 Fase 2: la Access Control Policy del FMC dentro de las verificaciones (diseño: `docs/ARQUITECTURA.md` §13; reemplaza

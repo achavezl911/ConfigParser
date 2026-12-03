@@ -10,7 +10,8 @@ con el nombre exacto y edítelo.
   opciones.ini       Sección [general]:
                        organizacion = texto para la portada y el pie del informe
                        proyecto     = nombre del proyecto para la portada
-                       seudonimizar = si | no   (por defecto: si)
+                       seudonimizar = si | no   (por defecto: no; el
+                                      paquete lleva las IP reales)
                      Una clave desconocida o un valor inválido detiene la
                      corrida con un mensaje (código 1).
   zones_map.csv      Interfaz o zona -> dominio (IT, OT, OT-DMZ, MGMT,
