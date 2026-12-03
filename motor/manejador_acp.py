@@ -11,6 +11,7 @@ Una instancia por corrida: lleva los nombres de salida ya usados (sufijos _2, _3
 import os
 
 from . import __version__
+from . import acp_politica
 from . import fmc_acp
 from .netcap_parser import safe_name
 
@@ -24,7 +25,7 @@ HERRAMIENTA = 'ConfigParser %s (motor ACP %s)' % (__version__, fmc_acp.__version
 
 
 class ManejadorACP(object):
-    """Manejador de Netcap para .pdf: procesar(), escribir(), describir() y linea_consola()."""
+    """Manejador de Netcap para .pdf: procesar(), escribir(), politicas(), describir() y linea_consola()."""
 
     def __init__(self):
         self._usados = set()
@@ -70,6 +71,13 @@ class ManejadorACP(object):
         self._usados.add(nombre.lower())
         data, _book = fmc_acp.build_workbook_bytes(carga['rep'], transformar, HERRAMIENTA)
         return [(nombre, data)]
+
+    def politicas(self, carga):
+        """Política normalizada para las verificaciones de Netcap (1.1.0, §13). Un reporte con validación ERROR genera
+        su Excel pero no se evalúa: devuelve None."""
+        if carga['estado'] == 'ERROR':
+            return None
+        return acp_politica.politica(carga['rep'], carga['nombre'])
 
     def describir(self, carga):
         """Pares (encabezado, valor) para resumen.md, reporte.html y 00_LEEME_REVISION.md (pasan por Netcap)."""
