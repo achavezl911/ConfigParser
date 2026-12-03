@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 1.3.0 (2026-12-03) — motor de ConfigParser 1.0.0
+
+- Punto de extensión por extensión de archivo (`Options.external_handlers`): las salidas de un manejador externo
+  (en ConfigParser, el Excel de cada Access Control Policy) se escriben en `export/<kind>/` antes del autochequeo y
+  quedan cubiertas por la redacción, la seudonimización, el manifiesto y `export.zip`. Sin manejadores, el
+  comportamiento es el de la 1.2.5. También `Options.manifest_extra`, `options_from_args()` y `run_guarded()`: una
+  interrupción (Ctrl+C) ejecuta la limpieza de emergencia. Detalle en `docs/ARQUITECTURA.md` §7.1.
+- **Corregido (defecto heredado de la 1.2.x): fuga parcial de un secreto en el libro Excel con `--pseudonymize`.**
+  Si un valor redactado contenía una IPv4 (por ejemplo `standby 1 authentication K-10.20.30.40-z` reusado en una
+  `description`), el libro Excel aplicaba el seudónimo antes de la redacción: el valor dejaba de coincidir y quedaba
+  visible el resto (`K-N6d2b89.40-z`, incluido el último octeto). Los CSV y Markdown no estaban afectados (ya
+  redactaban primero). El autochequeo daba OK porque buscaba solo el valor completo. Ahora:
+  1. `XlsxWriter` redacta cada celda de texto (`scrub_text(..., False)`) **antes** del seudónimo; la redacción del XML
+     completo de cada miembro se conserva como segunda barrera.
+  2. Las salidas externas (`external_transform`) usan el mismo orden: redacción y después seudónimo.
+  3. Red de seguridad: con seudonimización, `SecretValueCheck` busca también la forma seudonimizada de cada valor
+     registrado y la decide con las mismas reglas que el valor original; cualquier salida que vuelva a seudonimizar
+     antes de redactar termina en código 3, sin paquete.
+  Sin cambios en el selftest (608/608) ni en las salidas de las muestras.
+
 ## 1.2.5 (2026-12-03)
 
 Objetivo: que el paquete traiga todo lo que el cliente capturó, salvo los secretos. Se probó con una captura real en Word (un switch IOS-XE, 2 128 líneas) y con tres juegos de capturas reales; el detalle está en `INFORME_PRUEBAS_v1.2.5.md`.

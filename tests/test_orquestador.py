@@ -40,6 +40,21 @@ def _texto(path, encoding='utf-8'):
         return fh.read()
 
 
+def _miembros_zip(path):
+    """{nombre: texto} de cada miembro de export.zip, incluido el interior de cada .xlsx (nombre!miembro)."""
+    out = {}
+    with zipfile.ZipFile(path) as z:
+        for n in z.namelist():
+            d = z.read(n)
+            if n.endswith('.xlsx'):
+                with zipfile.ZipFile(io.BytesIO(d)) as x:
+                    for m in x.namelist():
+                        out['%s!%s' % (n, m)] = x.read(m).decode('utf-8', 'replace')
+            else:
+                out[n] = d.decode('utf-8', 'replace')
+    return out
+
+
 def _sha_arbol(d):
     out = {}
     for root, _dirs, files in os.walk(d):
@@ -325,6 +340,101 @@ class TestCorrida(Base):
         self.assertNotIn(b'Presione Enter', p.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'motor', '__pycache__')))
         self.assertEqual(sorted(os.listdir(self.raiz)), ['config', 'entrada', 'motor', 'procesar.py', 'salida'])
+
+
+CAPTURA_SW90 = """lab-sw-90#show running-config
+Building configuration...
+!
+hostname lab-sw-90
+!
+interface Vlan10
+ description enlace clave K-10.20.30.40-z reusada
+ ip address 10.90.10.2 255.255.255.0
+ standby 1 ip 10.90.10.1
+ standby 1 authentication K-10.20.30.40-z
+!
+end
+
+lab-sw-90#exit
+"""
+SECRETO_IP = 'K-10.20.30.40-z'
+
+
+class TestSecretoConIp(Base):
+    """C1: un secreto que contiene una IPv4 no debe filtrarse por partes con la seudonimización (por defecto)."""
+
+    def setUp(self):
+        Base.setUp(self)
+        os.makedirs(self.entrada)
+        with open(os.path.join(self.entrada, 'lab-sw-90.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write(CAPTURA_SW90)
+
+    def _sin_fragmentos(self):
+        s = self.corridas()[0]
+        miembros = _miembros_zip(os.path.join(s, 'export.zip'))
+        self.assertTrue([n for n in miembros if '.xlsx!' in n])
+        con = sorted(n for n, txt in miembros.items() if 'K-' in txt)
+        self.assertEqual(con, [])
+        # tampoco en export/ fuera del zip ni con escape XML
+        for root, _d, files in os.walk(os.path.join(s, 'export')):
+            for f in files:
+                with open(os.path.join(root, f), 'rb') as fh:
+                    self.assertNotIn(b'10.20.30.40', fh.read())
+
+    def test_captura_sin_fragmentos_del_secreto(self):
+        code, out, err = self.correr()
+        self.assertEqual(code, 0, out + err)
+        self._sin_fragmentos()
+
+    def test_secreto_reusado_en_celda_acp(self):
+        class Inyecta(ManejadorACP):
+            def procesar(self, ruta, nombre):
+                res = ManejadorACP.procesar(self, ruta, nombre)
+                res['carga']['rep'].rules[0].fields['Comments'] = ['clave ' + SECRETO_IP + ' reusada']
+                res['carga']['rep'].policy['Description'] = SECRETO_IP
+                return res
+        self.poner(ACP)
+        with mock.patch.object(O, 'ManejadorACP', Inyecta):
+            code, out, err = self.correr()
+        self.assertEqual(code, 0, out + err)
+        self._sin_fragmentos()
+        sst = _miembros_zip(os.path.join(self.corridas()[0], 'export.zip'))[
+            'export/acp/acp_sintetico.xlsx!xl/sharedStrings.xml']
+        self.assertIn('clave &lt;REDACTED:', sst)
+
+    def test_forma_seudonimizada_en_acp_codigo_3(self):
+        """Red de seguridad: si una salida seudonimiza antes de redactar, el autochequeo la detecta."""
+        class Inyecta(ManejadorACP):
+            def procesar(self, ruta, nombre):
+                res = ManejadorACP.procesar(self, ruta, nombre)
+                res['carga']['rep'].rules[0].fields['Comments'] = ['clave ' + SECRETO_IP]
+                return res
+
+        def orden_viejo(run, pseudo):   # el orden de la 1.3.0 previa: seudónimo y luego redacción
+            return lambda t: N.scrub_text(run, pseudo.apply(t) if t else t, False)
+        self.poner(ACP)
+        with mock.patch.object(O, 'ManejadorACP', Inyecta), mock.patch.object(N, 'external_transform', orden_viejo):
+            code, out, _ = self.correr()
+        self._fallo_cerrado(code, out, 'acp/acp_sintetico.xlsx')
+
+    def test_forma_seudonimizada_en_excel_netcap_codigo_3(self):
+        orig = N.XlsxWriter.__init__
+
+        def sin_scrub_de_celda(self_, pseudo=None, scrub=None, scrub_cell=None):
+            orig(self_, pseudo, scrub=scrub, scrub_cell=None)   # el comportamiento de la 1.2.x
+        with mock.patch.object(N.XlsxWriter, '__init__', sin_scrub_de_celda):
+            code, out, _ = self.correr()
+        self._fallo_cerrado(code, out, 'netcap_')
+
+    def _fallo_cerrado(self, code, out, donde):
+        self.assertEqual(code, 3, out)
+        s = self.corridas()[0]
+        for n in ('export', 'export.zip', 'export.zip.sha256'):
+            self.assertFalse(os.path.exists(os.path.join(s, n)), n)
+        self.assertIn('Verificación de secretos: FALLÓ', out)
+        self.assertIn(donde, out)
+        self.assertNotIn('10.20.30.40', out)
+        self.assertNotIn('K-N', out)
 
 
 class TestPausa(unittest.TestCase):

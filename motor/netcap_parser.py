@@ -14045,12 +14045,15 @@ def _xlsx_value(v, allow_float=False):
 class XlsxWriter(object):
     """Escribe el libro hoja por hoja dentro de un ZipFile (en flujo: no arma el XML completo en memoria)."""
 
-    def __init__(self, pseudo=None, scrub=None):
+    def __init__(self, pseudo=None, scrub=None, scrub_cell=None):
         self.buf = io.BytesIO()
         self.zf = zipfile.ZipFile(self.buf, 'w', zipfile.ZIP_DEFLATED, compresslevel=1)
         self.sheets = []      # (nombre, id, filas_de_datos, columnas, autofiltro)
         self.pseudo = pseudo
-        self.scrub = scrub    # callable(xml) -> xml con los valores secretos conocidos redactados
+        self.scrub = scrub    # callable(xml) -> xml con los valores secretos conocidos redactados (segunda barrera)
+        # 1.3.0: callable(texto) -> texto redactado, por celda y ANTES del seudónimo: si el seudónimo se aplica
+        # primero, un secreto que contiene una IPv4 deja de coincidir y queda visible el resto del valor.
+        self.scrub_cell = scrub_cell
 
     def _sx(self, s):
         return self.scrub(s) if self.scrub is not None else s
@@ -14064,6 +14067,8 @@ class XlsxWriter(object):
         self.zf.writestr(zi, data)
 
     def _text(self, v):
+        if self.scrub_cell is not None and v:
+            v = self.scrub_cell(v)
         if self.pseudo is not None and v:
             return self.pseudo.apply(v)
         return v
@@ -14133,6 +14138,7 @@ class XlsxWriter(object):
             base = [((XlsxStyles.WRAP, XlsxStyles.WRAP_ALT) if c in XLSX_WRAP_COLS else
                      (XlsxStyles.CELL, XlsxStyles.CELL_ALT)) for c in columns]
             pseudo = self.pseudo
+            scrub_cell = self.scrub_cell
             batch = []
             cols = list(enumerate(columns))
             floats = [c in XLSX_FLOAT_COLS for c in columns]
@@ -14155,6 +14161,8 @@ class XlsxWriter(object):
                     if kind == 'n':
                         cells.append('<c r="%s%d" s="%d"><v>%s</v></c>' % (letters[j], rn, style, text))
                     else:
+                        if scrub_cell is not None:
+                            text = scrub_cell(text)
                         if pseudo is not None:
                             text = pseudo.apply(text)
                         cells.append('<c r="%s%d" s="%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>'
@@ -14246,7 +14254,7 @@ def _script_sha256():
 def build_xlsx(run, tables, devices, pseudo, scrub=None):
     """Libro netcap_<fecha>.xlsx: portada, resumen y una hoja por tabla (las grandes se dividen)."""
     opts = run.opts
-    xw = XlsxWriter(pseudo, scrub=scrub)
+    xw = XlsxWriter(pseudo, scrub=scrub, scrub_cell=lambda t: scrub_text(run, t, False))
     title = 'Análisis de configuración y estado de red'
     sev = collections.Counter(f['severity'] for f in tables['findings'])
     cmds = collections.Counter(c['status'] for c in tables['commands'])
@@ -15035,7 +15043,7 @@ class SecretValueCheck(object):
     Nunca se imprime ni se escribe un valor.
     """
 
-    def __init__(self, run):
+    def __init__(self, run, pseudo=None):
         self.run = run
         self.values = {}   # valor -> (tipo, posiciones secretas en la fuente, estricto)
         for v, e in run.secret_candidates.items():
@@ -15046,7 +15054,17 @@ class SecretValueCheck(object):
             self.values[v] = (e['type'], refs, True)
         self.short = sum(1 for v in self.values if len(v) < SECRET_MIN_LEN)
         self.checkable = sorted((v for v in self.values if len(v) >= SECRET_MIN_LEN), key=lambda x: (-len(x), x))
-        self.matcher = SecretMatcher(self.checkable)
+        # 1.3.0, red de seguridad: con seudonimización se busca también la forma seudonimizada de cada valor (por si
+        # alguna salida seudonimizó antes de redactar); un acierto se decide como el valor original. Se usa una copia
+        # del seudonimizador para no agregar al mapa las IP que solo aparecen dentro de secretos.
+        self.alias = {}    # forma seudonimizada -> valor original
+        if pseudo is not None:
+            tmp = Pseudonymizer(pseudo.key)
+            for v in self.checkable:
+                pv = tmp.apply(v)
+                if pv != v and len(pv) >= SECRET_MIN_LEN and pv not in self.values:
+                    self.alias[pv] = v
+        self.matcher = SecretMatcher(self.checkable + sorted(self.alias))
         self.files_scanned = 0
         self.ambiguous = set()
         self.weak_hits = []
@@ -15064,6 +15082,7 @@ class SecretValueCheck(object):
                 seen.add(rel)
                 self.files_scanned += 1
             for s, _e, v in self.matcher.find(text):
+                v = self.alias.get(v, v)
                 hits.append((rel, lb + text.count('\n', 0, s), self.values[v][0], len(v), v))
             m = SECRET_SCAN_ANY.search(text) if ('$' in text or 'private-key' in text) else None
             if m:  # una sola pasada; el patrón exacto se identifica solo si hay coincidencia
@@ -15472,7 +15491,7 @@ def write_outputs(run, opts, key, devices, tables):
         with open(fs_path(os.path.join(ex.export_dir, 'reports', 'resumen.md')), 'ab') as fh:
             fh.write(('\n' + v + '\n').encode('utf-8'))
     # Autochequeo por valor sobre todo lo escrito (export/ y local_only/)
-    checker = SecretValueCheck(run)
+    checker = SecretValueCheck(run, pseudo)
     if run.secret_overflow:
         _secret_failure(run, ex, [], checker, overflow=True)
         return
@@ -15516,12 +15535,14 @@ def write_outputs(run, opts, key, devices, tables):
 
 
 def external_transform(run, pseudo):
-    """Texto -> texto con la misma seudonimización (misma instancia) y la misma redacción de secretos conocidos que
-    el libro Excel de Netcap, en el mismo orden (seudónimo y luego scrub)."""
+    """Texto -> texto con la misma redacción de secretos conocidos y la misma seudonimización (misma instancia) que
+    Netcap. Orden: primero la redacción y después el seudónimo (si el seudónimo va primero, un secreto que contiene
+    una IPv4 deja de coincidir y queda visible el resto del valor)."""
     def transformar(text):
+        text = scrub_text(run, text, False)
         if pseudo is not None and text:
             text = pseudo.apply(text)
-        return scrub_text(run, text, False)
+        return text
     return transformar
 
 

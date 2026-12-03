@@ -32,3 +32,9 @@ Primera versión del producto unificado (diseño: `docs/ARQUITECTURA.md`).
   trae su `SHA256SUMS.txt`.
 - Fixture ACP sintético generado con htmldoc (`tests/acp/fixture/`), con validación CORRECTO.
 - `tools/armar_entrega.py`: `dist/ConfigParser_v1.0.0.zip` reproducible y `SHA256SUMS.txt`.
+
+**Correcciones de la auditoría (antes de la entrega)**
+- Seguridad: con la seudonimización (activa por defecto), un secreto que contenía una IPv4 quedaba visible en parte
+  en los Excel (el de Netcap y el de la ACP), porque se seudonimizaba antes de redactar. Ahora se redacta primero en
+  todas las salidas y el autochequeo busca además la forma seudonimizada de cada secreto (si aparece: código 3, sin
+  paquete). Defecto heredado de Netcap 1.2.x con `--pseudonymize`; ver `docs/netcap/CHANGELOG.md`.
