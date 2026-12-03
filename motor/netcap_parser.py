@@ -10463,7 +10463,12 @@ def acp_ref(par):
 
 
 def _acp_note(info, text):
-    info.message = (info.message + '; ' if info.message else '') + text
+    if not info.message:
+        info.message = text[:1].upper() + text[1:]
+    elif info.message.rstrip().endswith('.'):
+        info.message = '%s %s%s.' % (info.message.rstrip(), text[:1].upper(), text[1:])
+    else:
+        info.message = '%s; %s' % (info.message, text)
 
 
 def _acp_device_id(run, politica, taken):
@@ -10756,8 +10761,8 @@ def acp_check_reason(dev, views, check):
     dis = sum(1 for v in views if v['acp']['disable'])
     base = 'evaluada desde el PDF (%d reglas' % n
     if dis:
-        base += '; %d marcadas "(disable)" en su nombre se evalúan con severidad informativa: el PDF no indica ' \
-                'si la regla está habilitada' % dis
+        base += '; %d marcada(s) "(disable)" en su nombre, evaluada(s) con severidad informativa: el PDF no ' \
+                'indica si la regla está habilitada' % dis
     if check == 'FW-03':
         cap = sum(1 for v in views if v.get('acp_cap'))
         if dis:
@@ -11914,11 +11919,13 @@ class CheckEngine(CheckEngineV12):
             # 1.4.0: ACE del PDF (las reglas "(disable)" y las que superan el tope no tienen ACE)
             self.cover(did, 'FW-03', True, acp_check_reason(dev, views, 'FW-03'))
             compute_shadowing([v for v in views if v['aces']])
+            names = dict((v['object'], v['name']) for v in views)
             for v in user_views:
                 if v['shadowed_by']:
                     self.add('FW-03', 'media', did, v['object'],
                              'Regla "%s" sombreada (%s) por: %s.' % (v['name'] or v['object'], v['shadow_kind'],
-                                                                   ', '.join(v['shadowed_by'])), v['ref'])
+                                                                   ', '.join('%s "%s"' % (o, names.get(o, ''))
+                                                                             for o in v['shadowed_by'])), v['ref'])
         elif dev.platform in ('cisco_asa', 'cisco_ftd') and has_policy and any(v['acl_rows'] for v in views):
             self.cover(did, 'FW-03', True, 'evaluada')
             compute_shadowing([v for v in views if v['acl_rows']])
@@ -12020,6 +12027,10 @@ class CheckEngine(CheckEngineV12):
     def nat(self, dev):
         did = dev.device_id
         run = self.run
+        if dev.platform == ACP_PLATFORM:
+            for c in ('FW-07', 'FW-08'):
+                self.cover(did, c, False, 'no aplica: el PDF de la Access Control Policy no trae reglas NAT')
+            return
         if dev.nat:
             self.cover(did, 'FW-07', True, 'evaluada')
             for n in dev.nat:
