@@ -2300,10 +2300,15 @@ class TestV124(unittest.TestCase):
         self.assertNotEqual(run.exit_code, 3)
 
     def test_secret_matcher_is_linear_and_exact(self):
-        m = N.SecretMatcher(['Valor-1x', '$9$ab$cd', 'p@ss!'])
-        text = 'a Valor-1x b Valor-1xy $9$ab$cd x p@ss! Valor-1x.'
+        # 1.4.0 (C5): 8 caracteres o más, subcadena pura; menos de 8, frontera alfanumérica ASCII; forma débil,
+        # frontera de siempre (letra, dígito, _ . -)
+        m = N.SecretMatcher(['Valor-1x', '$9$ab$cd', 'p@ss!', 'Kq7_z', 'public'])
+        text = ('a Valor-1x b Valor-1xy $9$ab$cd x p@ss! Valor-1x. p@ss!. xp@ss! Kq7_z- Kq7_zz (Kq7_z) '
+                'public public. public_')
         found = sorted((text[s:e], v) for s, e, v in m.find(text))
-        self.assertEqual(found, [('$9$ab$cd', '$9$ab$cd'), ('Valor-1x', 'Valor-1x'), ('p@ss!', 'p@ss!')])
+        self.assertEqual(found, [('$9$ab$cd', '$9$ab$cd'), ('Kq7_z', 'Kq7_z'), ('Kq7_z', 'Kq7_z'),
+                                 ('Valor-1x', 'Valor-1x'), ('Valor-1x', 'Valor-1x'), ('Valor-1x', 'Valor-1x'),
+                                 ('p@ss!', 'p@ss!'), ('p@ss!', 'p@ss!'), ('public', 'public')])
 
     # --- salidas y archivos (S-08, ROB-01, ROB-07, C-01, C-05) ---
     def test_raw_block_that_shows_secrets_is_omitted(self):

@@ -15367,60 +15367,121 @@ def _weak_secret_shape(v):
     return len(v) <= 20 and bool(re.match(r'^(?:[a-z]+(?:-[a-z]+)*|\d+|[\d.:/]+)$', v))
 
 
+_ALNUM_RE = re.compile(r'[A-Za-z0-9]+')
+SECRET_SUBSTRING_LEN = 8   # 1.4.0: un valor con forma de secreto de esta longitud o más se busca como subcadena pura
+
+
+def _is_ascii_alnum(c):
+    return c.isalnum() and c.isascii()
+
+
+def _trie_pattern(words):
+    """Expresión regular en forma de árbol de prefijos para cadenas de la misma longitud: cada intento de
+    coincidencia recorre a lo sumo esa longitud, así que la búsqueda es lineal en el texto."""
+    root = {}
+    for w in words:
+        node = root
+        for ch in w:
+            node = node.setdefault(ch, {})
+
+    def emit(node):
+        if not node:
+            return ''
+        alts = [re.escape(ch) + emit(node[ch]) for ch in sorted(node)]
+        return alts[0] if len(alts) == 1 else '(?:%s)' % '|'.join(alts)
+    return emit(root)
+
+
 class SecretMatcher(object):
     """Busca un conjunto de valores (y sus formas con escape) en un texto, en tiempo lineal.
 
-    Cada forma se indexa por su tramo más largo de caracteres de valor (SECRET_BOUNDARY): en el texto ese tramo es
-    una palabra completa, así que basta intersecar el conjunto de palabras del texto con el índice y verificar solo
-    donde hay coincidencia. Mismo criterio de frontera que la búsqueda anterior por expresiones regulares.
+    Desde la 1.4.0 hay tres criterios de frontera según el valor:
+      - forma de palabra común, número o dirección (_weak_secret_shape): el de siempre; la aparición cuenta si
+        no la continúa un carácter de valor (SECRET_BOUNDARY: letra, dígito, _ . -). Índice: tramo más largo de
+        caracteres de valor, que en el texto es una palabra completa;
+      - forma de secreto de menos de SECRET_SUBSTRING_LEN caracteres: cuenta si el carácter anterior y el
+        siguiente no son alfanuméricos ASCII ('.', '-', '_', comillas o paréntesis ya no la impiden). Índice:
+        tramo alfanumérico más largo, que en el texto también es una palabra alfanumérica completa;
+      - forma de secreto de SECRET_SUBSTRING_LEN caracteres o más: cuenta cualquier aparición (subcadena pura).
+        Índice: sus primeros SECRET_SUBSTRING_LEN caracteres, buscados con un árbol de prefijos.
+    En los tres casos se verifica la forma completa solo donde coincide el índice.
     """
 
     def __init__(self, values):
-        self.anchor = {}
-        self.plain = []   # formas sin ningún carácter de valor (solo símbolos): búsqueda literal
+        self.anchor = {}      # criterio de siempre: tramo -> [(forma, desplazamiento, valor)]
+        self.plain = []       # formas sin ningún carácter de valor (solo símbolos): búsqueda literal
+        self.anchor_an = {}   # secreto corto: tramo alfanumérico -> [(forma, desplazamiento, valor)]
+        self.plain_an = []    # secreto corto sin alfanuméricos: búsqueda literal
+        self.grams = {}       # secreto largo: primeros caracteres -> [(forma, valor)]
         for v in values:
+            weak = _weak_secret_shape(v)
+            long_ = not weak and len(v) >= SECRET_SUBSTRING_LEN
             for var in _secret_variants(v):
-                runs = [(m.start(), m.group(0)) for m in _TOKEN_RE.finditer(var)]
+                if long_:
+                    lst = self.grams.setdefault(var[:SECRET_SUBSTRING_LEN], [])
+                    if (var, v) not in lst:
+                        lst.append((var, v))
+                    continue
+                anchor, plain = (self.anchor, self.plain) if weak else (self.anchor_an, self.plain_an)
+                runs = [(m.start(), m.group(0)) for m in (_TOKEN_RE if weak else _ALNUM_RE).finditer(var)]
                 if not runs:
-                    self.plain.append((var, v))
+                    if (var, v) not in plain:
+                        plain.append((var, v))
                     continue
                 off, tok = max(runs, key=lambda x: (len(x[1]), -x[0]))
-                lst = self.anchor.setdefault(tok, [])
+                lst = anchor.setdefault(tok, [])
                 if (var, off, v) not in lst:
                     lst.append((var, off, v))
         self.keys = frozenset(self.anchor)
+        self.keys_an = frozenset(self.anchor_an)
+        self.gram_rx = re.compile(_trie_pattern(self.grams)) if self.grams else None
 
     def __bool__(self):
-        return bool(self.keys or self.plain)
+        return bool(self.keys or self.plain or self.keys_an or self.plain_an or self.grams)
 
     __nonzero__ = __bool__
 
-    def find(self, text):
-        """[(inicio, fin, valor)] de cada aparición con frontera."""
-        out = []
-        if self.keys:
-            common = self.keys.intersection(_TOKEN_RE.findall(text))
-            for tok in common:
-                lst = self.anchor[tok]
-                for m in re.finditer(r'(?<![%s])%s(?![%s])' % (SECRET_BOUNDARY, re.escape(tok), SECRET_BOUNDARY),
-                                     text):
-                    for var, off, v in lst:
-                        s = m.start() - off
-                        if s < 0 or not text.startswith(var, s):
-                            continue
-                        e = s + len(var)
-                        if (s > 0 and _is_boundary_char(text[s - 1])) or \
-                                (e < len(text) and _is_boundary_char(text[e])):
-                            continue
-                        out.append((s, e, v))
-        for var, v in self.plain:
+    @staticmethod
+    def _by_anchor(text, keys, anchor, token_re, cls, is_cont, out):
+        for tok in keys.intersection(token_re.findall(text)):
+            lst = anchor[tok]
+            for m in re.finditer(r'(?<![%s])%s(?![%s])' % (cls, re.escape(tok), cls), text):
+                for var, off, v in lst:
+                    s = m.start() - off
+                    if s < 0 or not text.startswith(var, s):
+                        continue
+                    e = s + len(var)
+                    if (s > 0 and is_cont(text[s - 1])) or (e < len(text) and is_cont(text[e])):
+                        continue
+                    out.append((s, e, v))
+
+    @staticmethod
+    def _literal(text, plain, is_cont, out):
+        for var, v in plain:
             pos = text.find(var)
             while pos != -1:
                 e = pos + len(var)
-                if (pos == 0 or not _is_boundary_char(text[pos - 1])) and \
-                        (e >= len(text) or not _is_boundary_char(text[e])):
+                if (pos == 0 or not is_cont(text[pos - 1])) and (e >= len(text) or not is_cont(text[e])):
                     out.append((pos, e, v))
                 pos = text.find(var, pos + 1)
+
+    def find(self, text):
+        """[(inicio, fin, valor)] de cada aparición según el criterio de frontera de su valor."""
+        out = []
+        if self.keys:
+            self._by_anchor(text, self.keys, self.anchor, _TOKEN_RE, SECRET_BOUNDARY, _is_boundary_char, out)
+        self._literal(text, self.plain, _is_boundary_char, out)
+        if self.keys_an:
+            self._by_anchor(text, self.keys_an, self.anchor_an, _ALNUM_RE, 'A-Za-z0-9', _is_ascii_alnum, out)
+        self._literal(text, self.plain_an, _is_ascii_alnum, out)
+        if self.gram_rx is not None:
+            m = self.gram_rx.search(text)
+            while m:
+                s = m.start()
+                for var, v in self.grams[m.group(0)]:
+                    if text.startswith(var, s):
+                        out.append((s, s + len(var), v))
+                m = self.gram_rx.search(text, s + 1)
         return out
 
     def replace(self, text, marker_for):
@@ -15433,7 +15494,8 @@ class SecretMatcher(object):
         last = 0
         n = 0
         for s, e, v in found:
-            if s < last:
+            if s < last:   # 1.4.0: apariciones solapadas: se redacta también la parte que sobresale
+                last = max(last, e)
                 continue
             out.append(text[last:s])
             out.append(marker_for(v))

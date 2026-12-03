@@ -406,5 +406,6 @@ ConfigParser 1.1.0; Netcap 1.4.0; motor ACP sin cambios de lógica (si hace falt
 - **Estado de cada PDF.** `files.csv` (mensaje), `resumen.md`, `reporte.html` y `00_LEEME_REVISION.md` (columna
   Evaluación de "Reportes ACP") y la consola ("Políticas ACP evaluadas: ...") dicen si cada política se evaluó, se
   reemplazó por una versión más reciente (D12), la evaluó la CLI (D13) o no se evaluó por validación ERROR.
-- **Descripciones.** Los nombres de reglas van entre comillas: el criterio de frontera de la redacción de Netcap
-  trata el punto como parte de un valor, así que un valor seguido directamente de un punto no se reconocería.
+- **Descripciones.** Los nombres de reglas van entre comillas. Hasta la 1.3.0 de Netcap era necesario (la frontera
+  de la redacción trataba el punto como parte de un valor); desde la 1.4.0 la redacción reconoce un secreto seguido
+  de cualquier signo, y las comillas quedan solo por legibilidad.

@@ -10,6 +10,18 @@
   de `ESPECIFICACION_v1.2.5.md`; diseño: `docs/ARQUITECTURA.md` §13.
 - Sin manejadores con `politicas()`, el comportamiento y las tablas de las muestras son los de la 1.3.0 (los equipos
   reales no reciben fila FL-05 en `checks_coverage.csv`). Selftest 608/608.
+- **Corregido (defecto heredado de la 1.2.x): frontera de la redacción.** Un valor coincidía solo si ni antes ni
+  después había letra, dígito, `_`, `.` o `-`, así que un secreto reusado en un texto libre seguido de un punto,
+  un guion o un guion bajo (`description clave Zq9vLx7Kp3. reusada`, `Zq9vLx7Kp3-viejo`, `Zq9vLx7Kp3_bk`) quedaba
+  visible en `configs_sanitized`, `interfaces.csv`, `devices/*.md` y el Excel, y el autochequeo daba OK porque
+  usaba la misma frontera. Ahora, para los valores con forma de secreto (`SecretMatcher`, usado por la depuración
+  y por el autochequeo, con todas las formas con escape):
+  1. una aparición cuenta si el carácter anterior y el siguiente no son alfanuméricos ASCII;
+  2. si el valor tiene 8 caracteres o más, cuenta cualquier aparición, aunque esté pegada a letras o dígitos;
+  3. los valores con forma de palabra común, número o dirección (`public`, `1234`) conservan la regla anterior.
+  La búsqueda sigue siendo lineal: índice por el tramo alfanumérico más largo (4 a 7 caracteres) y por los primeros
+  8 caracteres en un árbol de prefijos (8 o más). Si dos apariciones se solapan, se redacta también la parte que
+  sobresale. Sin cambios en el selftest ni en las tablas de las muestras.
 
 ## 1.3.0 (2026-12-03) — motor de ConfigParser 1.0.0
 

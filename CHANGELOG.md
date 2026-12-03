@@ -27,6 +27,10 @@ la decisión D4).
 - Netcap 1.3.0 → 1.4.0: equipos virtuales, vistas de reglas desde el PDF, compuertas de FW-03/05/06/09 para
   `cisco_fmc_acp`, FL-05, D14/D16 en un solo lugar (`CheckEngine.add`), glosario. Sin PDF, las tablas de las muestras
   son las de la 1.3.0 (salvo `clock_offset_s`) y el selftest sigue en 608/608.
+- Netcap 1.4.0 corrige además un defecto heredado de la redacción: un secreto reusado en un texto libre y seguido
+  de `.`, `-` o `_` (`clave Zq9vLx7Kp3. reusada`) quedaba visible en las salidas y el autochequeo daba OK. Ahora un
+  valor con forma de secreto cuenta si no lo rodean alfanuméricos ASCII, y con 8 caracteres o más, en cualquier
+  aparición (detalle en `docs/netcap/CHANGELOG.md`).
 - Manejador ACP: `politicas(carga)`. Motor ACP sin cambios (1.2.0).
 
 **Pruebas**

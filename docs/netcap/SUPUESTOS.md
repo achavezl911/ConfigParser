@@ -51,7 +51,11 @@ El libro Excel y el autochequeo se leen en flujo. La memoria crece con los regis
 - **V-02. Agrupación y valores esperados.** `findings.csv` agrupa por (equipo, verificación); la severidad es la mayor de sus ocurrencias. Los valores de `expected_results.json` son por ocurrencia y no cambiaron: la autoprueba los compara contra `finding_items.csv`, filtrado al catálogo v1.0.
 - **V-03. Autochequeo por valor.**
   - Se verifican los valores de 4 caracteres o más; los más cortos se cuentan como `values_too_short`.
-  - Un valor coincide solo como token completo: ni antes ni después puede haber letra, dígito, `_`, `.` o `-`.
+  - Frontera de una aparición (1.4.0; la depuración del punto 3 de la sección 3.5 usa la misma regla):
+    - valor con forma de palabra común, número o dirección (`public`, `1234`, `10.0.0.1`): solo como token completo; ni antes ni después puede haber letra, dígito, `_`, `.` o `-`;
+    - valor con forma de secreto de 4 a 7 caracteres: cuenta si el carácter anterior y el siguiente no son alfanuméricos ASCII (`.`, `-`, `_`, espacios, comillas o paréntesis no la impiden);
+    - valor con forma de secreto de 8 caracteres o más: cuenta cualquier aparición, aunque esté pegada a letras o dígitos.
+    Lo mismo para sus formas con escape. Hasta la 1.3.0 todos los valores usaban la primera regla, así que `clave Zq9vLx7Kp3.` no se reconocía (defecto corregido en la 1.4.0).
   - Desde la 1.2.4 se decide por acierto (sección 3.5 de la especificación): en las salidas alineadas con la fuente, un acierto en la línea donde se registró el valor es fuga siempre; un valor redactado por regla con forma de secreto es fuga en cualquier salida. Solo es ambiguo un acierto en otra línea, un valor con forma de palabra común o un candidato que aparece además en la fuente fuera de sus posiciones secretas.
   - Los patrones de hash de alta confianza (`$1$`, `$9$`, `$sha512$`…) se conservan como segunda red.
 - **V-04. Fuente de la plataforma.** Los valores de `fuente_plataforma` son:

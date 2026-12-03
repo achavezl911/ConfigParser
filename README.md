@@ -99,9 +99,6 @@ ejecuciones sobre el mismo árbol dan el mismo archivo.
   depende de que el CSV de eventos cubra a todos los destinos y un periodo representativo; un objeto de sistema del
   FMC que no figura en "Referenced Objects" (p. ej. `any-ipv4`) queda sin resolver, así que una regla con él no se
   marca como any-any (FW-01).
-- **Frontera de la redacción:** la redacción y el autochequeo de Netcap tratan el punto como parte de un valor
-  (`clave.com` no es `clave`): un secreto seguido directamente de un punto en un texto libre no se reconoce. Las
-  descripciones del producto citan los nombres entre comillas.
 - **Determinismo:** `clock_offset_s` de `tables/devices.csv` depende de la hora de corrida, así que dos corridas
   sobre la misma entrada difieren ahí además de en las fechas.
 

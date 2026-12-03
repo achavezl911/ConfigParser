@@ -440,6 +440,106 @@ class TestSecretoConIp(Base):
         self.assertNotIn('K-N', out)
 
 
+CAPTURA_SW91 = """lab-sw-91#show running-config
+Building configuration...
+!
+hostname lab-sw-91
+!
+username operador privilege 15 password 0 Zq9vLx7Kp3
+username lector privilege 1 password 0 Tz4q9
+!
+interface Vlan11
+ description clave Zq9vLx7Kp3. reusada
+ ip address 10.91.11.2 255.255.255.0
+!
+interface Vlan12
+ description respaldo Zq9vLx7Kp3, anterior
+!
+interface Vlan13
+ description Zq9vLx7Kp3-viejo
+!
+interface Vlan14
+ description Zq9vLx7Kp3_bk
+!
+interface Vlan15
+ description (Zq9vLx7Kp3)
+!
+interface Vlan16
+ description "Zq9vLx7Kp3"
+!
+interface Vlan17
+ description claveZq9vLx7Kp3
+!
+interface Vlan18
+ description corto Tz4q9. y (Tz4q9) y Tz4q9-b
+!
+interface Vlan19
+ description pegado codigoTz4q9 y Tz4q9x
+!
+end
+
+lab-sw-91#exit
+"""
+SECRETO_LARGO = 'Zq9vLx7Kp3'   # 10 caracteres: cuenta cualquier aparición
+SECRETO_CORTO = 'Tz4q9'        # 5 caracteres: cuenta si no lo continúa un alfanumérico ASCII
+
+
+class TestFronteraDeSecretos(Base):
+    """C5: la frontera de la redacción ya no depende de . - _ ni de comillas o paréntesis; con 8 caracteres o más,
+    cualquier aparición se redacta."""
+
+    def setUp(self):
+        Base.setUp(self)
+        os.makedirs(self.entrada)
+        with open(os.path.join(self.entrada, 'lab-sw-91.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write(CAPTURA_SW91)
+
+    def test_ninguna_aparicion_en_el_paquete(self):
+        code, out, err = self.correr()
+        self.assertEqual(code, 0, out + err)
+        s = self.corridas()[0]
+        miembros = _miembros_zip(os.path.join(s, 'export.zip'))
+        self.assertTrue([n for n in miembros if '.xlsx!' in n])
+        self.assertEqual(sorted(n for n, t in miembros.items() if SECRETO_LARGO in t), [])
+        for root, _d, files in os.walk(os.path.join(s, 'export')):
+            for f in files:
+                with open(os.path.join(root, f), 'rb') as fh:
+                    self.assertNotIn(SECRETO_LARGO.encode(), fh.read(), f)
+        san = miembros['export/configs_sanitized/lab-sw-91.txt']
+        for forma in ('clave <REDACTED:user_password>. reusada', 'respaldo <REDACTED:user_password>, anterior',
+                      '<REDACTED:user_password>-viejo', '<REDACTED:user_password>_bk', '(<REDACTED:user_password>)',
+                      '"<REDACTED:user_password>"', 'description clave<REDACTED:user_password>'):
+            self.assertIn(forma, san)
+        # el corto: separado por . ( ) - se redacta; pegado a letras o dígitos, no
+        linea = [l for l in san.splitlines() if 'description corto' in l][0]
+        self.assertNotIn(SECRETO_CORTO, linea)
+        self.assertEqual(linea.count('<REDACTED:'), 3)
+        self.assertIn('description pegado codigo%s y %sx' % (SECRETO_CORTO, SECRETO_CORTO), san)
+        for nombre in ('export/tables/interfaces.csv',):
+            self.assertNotIn(SECRETO_LARGO, miembros[nombre])
+        self.assertTrue([n for n in miembros if n.startswith('export/devices/') and n.endswith('.md')])
+
+    def test_aparicion_con_punto_sin_redactar_codigo_3(self):
+        class Fuga(ManejadorACP):
+            def procesar(self, ruta, nombre):
+                res = ManejadorACP.procesar(self, ruta, nombre)
+                res['carga']['rep'].rules[0].fields['Comments'] = ['clave %s. reusada' % SECRETO_LARGO]
+                return res
+
+            def escribir(self, carga, transformar):   # simula un manejador que no aplica la redacción
+                return ManejadorACP.escribir(self, carga, None)
+        self.poner(ACP)
+        with mock.patch.object(O, 'ManejadorACP', Fuga):
+            code, out, _ = self.correr()
+        self.assertEqual(code, 3, out)
+        s = self.corridas()[0]
+        for n in ('export', 'export.zip', 'export.zip.sha256'):
+            self.assertFalse(os.path.exists(os.path.join(s, n)), n)
+        self.assertIn('Verificación de secretos: FALLÓ', out)
+        self.assertIn('acp/acp_sintetico.xlsx', out)
+        self.assertNotIn(SECRETO_LARGO, out)
+
+
 class TestPdfAjeno(Base):
     """C2: un PDF que no es un Access Control Policy Report no entra al paquete."""
 
