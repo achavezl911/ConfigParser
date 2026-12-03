@@ -27,7 +27,9 @@ Uso:
   python netcap_parser.py --selftest --samples DIR_SAMPLES
   python netcap_parser.py --version
 
-Versión 1.4.0 (ConfigParser 1.1.0): las políticas del PDF "Access Control Policy Report" del FMC se evalúan como
+Versión 1.5.0 (ConfigParser 1.2.0): tabla inventario_ip, que consolida las IPv4 de las demás tablas (una fila por
+dirección, equipo, rol y contexto) y aviso de IP reales o seudonimizadas para el revisor.
+1.4.0 (ConfigParser 1.1.0): las políticas del PDF "Access Control Policy Report" del FMC se evalúan como
 equipos virtuales (cisco_fmc_acp) con las verificaciones FW y la nueva FL-05. 1.3.0: punto de extensión por
 extensión de archivo (external_handlers) e interrupciones (Ctrl+C) con limpieza de emergencia. Ver CHANGELOG.md y
 docs/netcap/.
@@ -60,7 +62,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 import xml.parsers.expat
 
-__version__ = '1.4.0'
+__version__ = '1.5.0'
 
 # =============================================================================
 # CONSTANTES EDITABLES
@@ -388,6 +390,9 @@ TABLE_COLUMNS = collections.OrderedDict([
     ('redactions', ['file', 'line', 'device_id', 'type', 'clasificacion']),
     ('rancid_inventory', ['host', 'type', 'state', 'comment', 'format', 'captured', 'device_id', 'cruce',
                           'source_ref']),
+    # --- 1.5.0 (ConfigParser 1.2.0): consolida las IPv4 de las tablas anteriores ---
+    ('inventario_ip', ['ip', 'prefix_len', 'tipo', 'rol', 'device_id', 'interfaz', 'vrf', 'mac', 'red', 'dominio',
+                       'detalle', 'tabla_origen', 'source_ref']),
 ])
 
 # Nombres de puerto conocidos (ASA/IOS/pfSense) -> número
@@ -12875,6 +12880,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
     t['redactions'] = reds
     t['rancid_inventory'] = rancid_inventory_rows(run, devices)
     t['ospf_routers'] = ospf_router_rows(run, devices)
+    t['inventario_ip'] = inventario_ip_rows(run, t)   # 1.5.0: solo lee las tablas anteriores
     if getattr(run, 'prev_tables', None) is not None:
         build_scrubber(run)   # la exportación previa trae los valores reusados ya depurados
         t['cambios'] = diff_rows(run.prev_tables, t, norm=lambda v: scrub_text(run, v))
@@ -13006,6 +13012,250 @@ def mgmt_plane_rows(dev):
 
 
 # =============================================================================
+# 1.5.0: INVENTARIO DE IP (ConfigParser 1.2.0, ARQUITECTURA §14): solo lee las tablas ya construidas
+# =============================================================================
+
+# Separadores de un valor de celda; '_', '.', '-', ':' y '/' no separan (un nombre como 10.1.1.1_srv no es una IP).
+_INV_SPLIT_RE = re.compile(r'[\s;,()\[\]{}<>"\'=|]+')
+_INV_CIDR_RE = re.compile(r'^(\d{1,3}(?:\.\d{1,3}){3})/(\d{1,2})$')
+_INV_RANGE_RE = re.compile(r'^(\d{1,3}(?:\.\d{1,3}){3})-(\d{1,3}(?:\.\d{1,3}){3})$')
+_INV_PORT_RE = re.compile(r'^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}(?:/[A-Za-z0-9]+)?$')   # pfSense: ip:puerto[/proto]
+_INV_LOOPBACK = ipaddress.IPv4Network('127.0.0.0/8')
+INVENTARIO_RANGE_CAP = 64   # CIDR exactos de un rango (un rango absurdo no inunda la tabla)
+
+
+def _inv_mask_shape(ip):
+    return is_contiguous_mask(ip) or is_contiguous_wildcard(ip)
+
+
+def _inv_net(ip, plen):
+    """(tipo, entero, prefijo): un CIDR con bits de host (10.1.1.5/24) es la dirección de ese host."""
+    v = ip_to_int(ip)
+    if v is None or plen is None or not 0 <= plen <= 32:
+        return []
+    net = ipaddress.IPv4Network((v, plen), strict=False)
+    if plen == 32 or int(net.network_address) != v:
+        return [('host', v, 32)]
+    return [('red', v, plen)]
+
+
+def _inv_range(a, b):
+    lo, hi = ip_to_int(a), ip_to_int(b)
+    if lo is None or hi is None or lo > hi:
+        return []
+    nets = []
+    for n in ipaddress.summarize_address_range(ipaddress.IPv4Address(lo), ipaddress.IPv4Address(hi)):
+        nets.append(('host', int(n.network_address), 32) if n.prefixlen == 32
+                    else ('red', int(n.network_address), n.prefixlen))
+        if len(nets) >= INVENTARIO_RANGE_CAP:
+            break
+    return nets
+
+
+def inv_addresses(text):
+    """IPv4 de un valor de celda: [(tipo, entero, prefijo)].
+
+    Cuenta un token solo si es exactamente una IPv4, un CIDR, un rango a-b o ip:puerto. Una IPv4 seguida de una
+    máscara o wildcard forma una red (0.0.0.0 después de una dirección es la wildcard de host); un valor con forma de
+    máscara o wildcard que aparece solo no cuenta. 'range a b' (ASA) es un rango."""
+    toks = [t for t in _INV_SPLIT_RE.split(text or '') if t]
+    out = []
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        nxt = toks[i + 1] if i + 1 < len(toks) else ''
+        if t.lower() == 'range' and is_ipv4(nxt) and i + 2 < len(toks) and is_ipv4(toks[i + 2]):
+            out += _inv_range(nxt, toks[i + 2])
+            i += 3
+            continue
+        if is_ipv4(t):
+            if _inv_mask_shape(t):
+                i += 2 if is_ipv4(nxt) and _inv_mask_shape(nxt) else 1   # 0.0.0.0 0.0.0.0 (any): fuera
+                continue
+            if is_ipv4(nxt) and _inv_mask_shape(nxt):
+                if nxt == '0.0.0.0':
+                    plen = 32
+                elif is_contiguous_mask(nxt):
+                    plen = mask_to_len(nxt)
+                else:
+                    plen = 32 - bin(ip_to_int(nxt)).count('1')
+                out += _inv_net(t, plen)
+                i += 2
+                continue
+            out += _inv_net(t, 32)
+            i += 1
+            continue
+        m = _INV_CIDR_RE.match(t)
+        if m and is_ipv4(m.group(1)):
+            out += _inv_net(m.group(1), int(m.group(2)))
+        else:
+            m = _INV_RANGE_RE.match(t)
+            if m and is_ipv4(m.group(1)) and is_ipv4(m.group(2)):
+                out += _inv_range(m.group(1), m.group(2))
+            else:
+                m = _INV_PORT_RE.match(t)
+                if m and is_ipv4(m.group(1)) and not _inv_mask_shape(m.group(1)):
+                    out += _inv_net(m.group(1), 32)
+        i += 1
+    return [x for x in out if _inv_keep(*x)]
+
+
+def _inv_keep(kind, v, plen):
+    """Fuera: 0.0.0.0 (también 0.0.0.0/0), 255.255.255.255 y 127.0.0.0/8."""
+    if v == 0 or v == 0xFFFFFFFF:
+        return False
+    return not ipaddress.IPv4Network((v, plen), strict=False).subnet_of(_INV_LOOPBACK)
+
+
+def _inv_refs(*values):
+    refs = []
+    for v in values:
+        refs += [x for x in _cell(v).split(';') if x]
+    return ';'.join(_unique(refs)[:4])
+
+
+def inventario_ip_rows(run, tables):
+    """Tabla inventario_ip: una fila por (dirección, equipo, rol, contexto) a partir de las demás tablas."""
+    def g(r, k):
+        return _cell(r.get(k, ''))
+
+    resolver = getattr(run, 'resolver', None)
+    platform = dict((g(r, 'device_id'), g(r, 'platform')) for r in tables['devices'])
+    connected = {}     # device_id -> [(red, vrf, interfaz)]
+    if_domain = {}     # (device_id, interfaz) -> dominio
+    for r in tables['interfaces']:
+        did, ifname = g(r, 'device_id'), g(r, 'interface')
+        if g(r, 'domain') and g(r, 'domain') != UNKNOWN_DOMAIN:
+            if_domain[(did, ifname)] = g(r, 'domain')
+        cidrs = ['%s/%s' % (g(r, 'ipv4'), g(r, 'prefix_len'))] if g(r, 'prefix_len').isdigit() else []
+        cidrs += [x.strip() for x in g(r, 'secondary_ips').split(';') if '/' in x]
+        for c in cidrs:
+            m = _INV_CIDR_RE.match(c)
+            if m and is_ipv4(m.group(1)) and int(m.group(2)) < 32:
+                connected.setdefault(did, []).append((ipaddress.IPv4Network(c, strict=False), g(r, 'vrf'), ifname))
+    rows = {}
+
+    def add(did, kind, v, plen, rol, tabla, ref, interfaz='', vrf='', mac='', detalle='', domain=None):
+        net = ipaddress.IPv4Network((v, plen), strict=False)
+        if kind == 'red':
+            red = str(net)
+        else:
+            addr = ipaddress.IPv4Address(v)
+            cands = [c for c in connected.get(did, []) if addr in c[0]]
+            cands.sort(key=lambda c: (-c[0].prefixlen, c[1] != vrf, c[2]))
+            red = str(cands[0][0]) if cands else ''
+        if not domain:
+            domain = (resolver.by_ip(net) if resolver is not None else None) or \
+                if_domain.get((did, interfaz)) or UNKNOWN_DOMAIN
+        row = {'ip': str(ipaddress.IPv4Address(v)), 'prefix_len': str(plen), 'tipo': kind, 'rol': rol,
+               'device_id': did, 'interfaz': interfaz, 'vrf': vrf, 'mac': mac, 'red': red, 'dominio': domain,
+               'detalle': detalle, 'tabla_origen': tabla}
+        key = tuple(row[c] for c in TABLE_COLUMNS['inventario_ip'][:-1])
+        prev = rows.get(key)
+        row['source_ref'] = _inv_refs(prev['source_ref'] if prev else '', ref)
+        rows[key] = row
+
+    def add_text(did, text, rol, tabla, ref, **kw):
+        for kind, v, plen in inv_addresses(text):
+            add(did, kind, v, plen, rol, tabla, ref, **kw)
+
+    for r in tables['interfaces']:
+        did, ifname, ref = g(r, 'device_id'), g(r, 'interface'), g(r, 'source_ref')
+        kw = {'interfaz': ifname, 'vrf': g(r, 'vrf'), 'domain': g(r, 'domain') or UNKNOWN_DOMAIN}
+        add_text(did, g(r, 'ipv4'), 'interfaz', 'interfaces', ref, **kw)
+        cidrs = ['%s/%s' % (g(r, 'ipv4'), g(r, 'prefix_len'))] if g(r, 'prefix_len').isdigit() else []
+        for sec in [x.strip() for x in g(r, 'secondary_ips').split(';') if x.strip()]:
+            add_text(did, sec, 'secundaria', 'interfaces', ref, **kw)
+            cidrs.append(sec)
+        for c in cidrs:   # red conectada: la de la dirección principal y la de cada secundaria con prefijo
+            m = _INV_CIDR_RE.match(c)
+            if m and is_ipv4(m.group(1)) and int(m.group(2)) < 32:
+                n = ipaddress.IPv4Network(c, strict=False)
+                if _inv_keep('red', int(n.network_address), n.prefixlen):
+                    add(did, 'red', int(n.network_address), n.prefixlen, 'red_conectada', 'interfaces', ref, **kw)
+        add_text(did, g(r, 'standby_ip'), 'standby', 'interfaces', ref, **kw)
+        for vip in [x for x in g(r, 'vip').split(';') if x]:
+            add_text(did, vip, 'vip', 'interfaces', ref, **kw)
+    if_refs = dict(((g(r, 'device_id'), g(r, 'ipv4')), g(r, 'source_ref')) for r in tables['interfaces'])
+    for r in tables['devices']:
+        did, mip = g(r, 'device_id'), g(r, 'management_ip')
+        add_text(did, mip, 'gestion', 'devices', if_refs.get((did, mip.split('/')[0]), ''))
+    for r in tables['arp']:
+        add_text(g(r, 'device_id'), g(r, 'ip'), 'arp', 'arp', g(r, 'source_ref'), interfaz=g(r, 'interface'),
+                 vrf=g(r, 'vrf'), mac=g(r, 'mac'))
+    for r in tables['neighbors']:
+        did, ref, proto = g(r, 'device_id'), g(r, 'source_ref'), g(r, 'protocol')
+        kw = {'interfaz': g(r, 'local_interface'),
+              'detalle': ' '.join(x for x in (proto, g(r, 'remote_name')) if x)}
+        if proto in ('hsrp', 'vrrp'):
+            # IOS no llena standby_ip/vip de interfaces: la IP del grupo es la virtual y 'standby=<ip>' (show standby
+            # brief) es el router en espera; 'activo=<ip>' es un vecino.
+            add_text(did, g(r, 'neighbor_ip'), 'vip', 'neighbors', ref, **kw)
+            for part in g(r, 'remote_name').split(';'):
+                k, _s, val = part.strip().partition('=')
+                if k in ('standby', 'activo'):
+                    add_text(did, val, 'standby' if k == 'standby' else 'vecino', 'neighbors', ref, **kw)
+            continue
+        add_text(did, g(r, 'neighbor_ip'), 'vecino', 'neighbors', ref, **kw)
+    for r in tables['routes']:
+        did, ref, kw = g(r, 'device_id'), g(r, 'source_ref'), {'interfaz': g(r, 'interface'), 'vrf': g(r, 'table')}
+        if g(r, 'prefix_len').isdigit() and is_ipv4(g(r, 'prefix')) and int(g(r, 'prefix_len')) <= 32:
+            n = ipaddress.IPv4Network((ip_to_int(g(r, 'prefix')), int(g(r, 'prefix_len'))), strict=False)
+            if _inv_keep('red', int(n.network_address), n.prefixlen):   # fuera 0.0.0.0/0
+                add(did, 'red', int(n.network_address), n.prefixlen, 'red_enrutada', 'routes', ref,
+                    detalle=g(r, 'protocol'), **kw)
+        add_text(did, g(r, 'next_hop'), 'next_hop', 'routes', ref, **kw)
+    for r in tables['vpn_peers']:
+        did, ref = g(r, 'device_id'), g(r, 'source_ref')
+        kw = {'interfaz': g(r, 'interface'), 'detalle': g(r, 'kind')}
+        add_text(did, g(r, 'peer'), 'vpn_par', 'vpn_peers', ref, **kw)
+        add_text(did, g(r, 'local_address'), 'vpn_local', 'vpn_peers', ref, **kw)
+        add_text(did, g(r, 'remote_networks'), 'red_remota_vpn', 'vpn_peers', ref, **kw)
+    for r in tables['ntp_associations']:
+        add_text(g(r, 'device_id'), g(r, 'server'), 'ntp', 'ntp_associations', g(r, 'source_ref'))
+    for r in tables['mgmt_plane']:
+        add_text(g(r, 'device_id'), g(r, 'value_sanitized'), 'servicio_gestion', 'mgmt_plane', g(r, 'evidence'),
+                 detalle=g(r, 'item'))
+    for r in tables['nat_rules']:
+        did, ref, det = g(r, 'device_id'), g(r, 'source_ref'), 'sección %s, línea %s' % (g(r, 'section'), g(r, 'line'))
+        add_text(did, g(r, 'original'), 'nat_original', 'nat_rules', ref, detalle=det)
+        add_text(did, g(r, 'translated'), 'nat_traducida', 'nat_rules', ref, detalle=det)
+    for r in tables['objects']:
+        rol = 'objeto_acp' if platform.get(g(r, 'device_id')) == ACP_PLATFORM else 'objeto'
+        add_text(g(r, 'device_id'), g(r, 'members'), rol, 'objects', g(r, 'source_ref'), detalle=g(r, 'name'))
+    agg = collections.OrderedDict()   # flujos: (equipo, rol, ip) -> [conexiones, flujos, refs]
+    for r in tables['flows']:
+        for col, rol in (('src_ip', 'flujo_origen'), ('dst_ip', 'flujo_destino')):
+            for kind, v, _plen in inv_addresses(g(r, col)):
+                if kind != 'host':
+                    continue
+                a = agg.setdefault((g(r, 'device'), rol, v), [0, 0, []])
+                a[0] += to_int(g(r, 'connections'), 0) or 0
+                a[1] += 1
+                a[2].append(g(r, 'source_ref'))
+    for (did, rol, v), (conn, nflows, refs) in agg.items():
+        add(did, 'host', v, 32, rol, 'flows', _inv_refs(*refs),
+            detalle='%d conexiones en %d flujo%s' % (conn, nflows, '' if nflows == 1 else 's'))
+    out = list(rows.values())
+    out.sort(key=lambda r: (0 if r['tipo'] == 'red' else 1, ip_to_int(r['ip']), int(r['prefix_len']),
+                            r['device_id'], r['rol'], r['interfaz'], r['detalle'], r['vrf'], r['mac'], r['red'],
+                            r['dominio'], r['tabla_origen'], r['source_ref']))
+    return out
+
+
+def inventario_resumen(tables):
+    """(hosts únicos, redes únicas, filas) de inventario_ip."""
+    rows = tables.get('inventario_ip', [])
+    hosts = set(r['ip'] for r in rows if r['tipo'] == 'host')
+    redes = set((r['ip'], r['prefix_len']) for r in rows if r['tipo'] == 'red')
+    return len(hosts), len(redes), len(rows)
+
+
+def inventario_linea(tables):
+    return 'Inventario de IP: %d hosts y %d redes únicos (%d filas)' % inventario_resumen(tables)
+
+
+# =============================================================================
 # SEUDONIMIZACIÓN (sección 7)
 # =============================================================================
 
@@ -13073,6 +13323,7 @@ def report_resumen(run, tables, devices):
                  'topology_edges', 'findings', 'vlans', 'port_channels', 'arp', 'mac_table', 'span_sessions',
                  'vpn_peers', 'ntp_associations', 'ospf_lsdb_router', 'ospf_lsdb_external'):
         lines.append('- %s: %d filas' % (name, len(tables[name])))
+    lines.append('- ' + inventario_linea(tables) + ' (tables/inventario_ip.csv)')
     kl = collections.Counter(r['clasificacion'] for r in tables['redactions'])
     lines.append('- redacciones: %d secretos; %d bloque(s) de certificado conservados (son públicos); no '
                  'redactados por no ser secretos: %d referencia(s) a archivo, %d valor(es) fijo(s)'
@@ -13413,12 +13664,29 @@ def config_sanitized_files(dev):
     return out
 
 
+def ip_aviso(opts):
+    """1.5.0: (título, texto) del aviso para el revisor sobre las direcciones IP del paquete."""
+    producto = (opts.manifest_extra or {}).get('product') == 'ConfigParser'
+    if opts.pseudonymize:
+        return ('Las direcciones IP de este paquete están seudonimizadas',
+                'Las IPv4 se reemplazaron por seudónimos (N<6 hex>.<último octeto>) en todo el paquete, también en '
+                'el inventario de IP; el mapa y la llave quedaron fuera del paquete.')
+    return ('Aviso: este paquete contiene las direcciones IP reales',
+            'Las IPv4 de interfaces, rutas, vecinos, objetos, NAT, flujos y el inventario de IP (tables/'
+            'inventario_ip.csv) son las reales. Revise que puedan enviarse; si no, %s.'
+            % ('vuelva a correr con seudonimizar = si en config/opciones.ini' if producto
+               else 'vuelva a correr con --pseudonymize'))
+
+
 def leeme_revision(run, tables, outputs_info):
     pseudo = run.opts.pseudonymize
+    aviso_t, aviso_x = ip_aviso(run.opts)
     red = collections.Counter(r['type'] for r in tables['redactions'] if r['clasificacion'] == CLASS_SECRET)
     lines = ['# LÉAME - Revisión antes de enviar', '',
              'Este paquete lo generó netcap_parser %s en el equipo del cliente. El proveedor solo recibe la carpeta '
              '`export/` (o `export.zip`) **después** de que el área de seguridad la revise y la apruebe.' % __version__,
+             '', '**%s.** %s' % (aviso_t, aviso_x), '',
+             '- ' + inventario_linea(tables) + '.',
              '', '## Qué se quitó', '',
              '- Contraseñas, hashes, llaves precompartidas, llaves privadas y comunidades SNMP se reemplazaron por '
              '`<REDACTED:tipo>`. El valor nunca se escribió en ningún archivo.',
@@ -13434,7 +13702,9 @@ def leeme_revision(run, tables, outputs_info):
              '## Direcciones IP', '',
              ('- Las IPv4 son **seudónimos** (`N<6 hex>.<último octeto>`); el mapa y la llave quedaron solo en '
               '`local_only/`, que nunca se envía.' if pseudo else
-              '- Las IPv4 son **reales**. Para enviar seudónimos vuelva a correr con `--pseudonymize`.'),
+              '- Las IPv4 son **reales**. Para enviar seudónimos vuelva a correr con %s.'
+              % ('`seudonimizar = si` en `config/opciones.ini`'
+                 if (run.opts.manifest_extra or {}).get('product') == 'ConfigParser' else '`--pseudonymize`')),
              '- Límite conocido: una red /16 no queda relacionada con sus /24 al seudonimizar.', '',
              '## Cómo verificarlo', '',
              '1. Abra los CSV de `tables/` en Excel y busque: `password`, `secret`, `key`, `community`, `$1$`, `$9$`, '
@@ -13487,6 +13757,7 @@ TABLE_DESCRIPTIONS = {
     'ntp_associations': 'asociaciones NTP (fase 2, validado=no)',
     'ospf_lsdb_router': 'LSDB de OSPF: LSA de router por enlace (fase 2, validado=no)',
     'ospf_lsdb_external': 'LSDB de OSPF: LSA externas (fase 2, validado=no)',
+    'inventario_ip': 'inventario de IP: cada IPv4 de las demás tablas por equipo, rol y contexto (1.5.0)',
 }
 
 
@@ -14314,6 +14585,17 @@ COLUMN_LABELS = {
     'clasificacion': ('Clasificación', 'secreto, referencia_archivo, valor_fijo o bloque_publico'), 'host': ('Host', 'Equipo del inventario'),
     'comment': ('Comentario', 'Comentario del inventario'), 'format': ('Formato', 'rancid2 o rancid3'), 'captured': ('Capturado', 'Si hay captura del equipo'),
     'cruce': ('Cruce', 'capturado, sin_captura o fuera_del_inventario'), 'condition': ('Condición', 'Condición para pedir el comando'),
+    # 1.5.0: inventario_ip
+    'tipo': ('Tipo', 'host (una dirección) o red (dirección de red y longitud)'),
+    'rol': ('Rol', 'Papel de la dirección: interfaz, secundaria, standby, vip, red_conectada, gestion, arp, vecino, '
+            'next_hop, red_enrutada, vpn_par, vpn_local, red_remota_vpn, ntp, servicio_gestion, nat_original, '
+            'nat_traducida, objeto, objeto_acp, flujo_origen o flujo_destino'),
+    'interfaz': ('Interfaz', 'Interfaz del equipo asociada a la dirección'),
+    'red': ('Red', 'Host: red conectada del mismo equipo que lo contiene; red: el mismo CIDR'),
+    'dominio': ('Dominio', 'Dominio de la interfaz o, si no, por IP con networks_map; DESCONOCIDO si no se puede'),
+    'detalle': ('Detalle', 'Contexto: protocolo y vecino, objeto, sección y línea de NAT, elemento de gestión o '
+                'conexiones agregadas'),
+    'tabla_origen': ('Tabla de origen', 'Tabla de la que se tomó la dirección'),
 }
 
 
@@ -14339,7 +14621,7 @@ XLSX_SHEETS = [
     ('Hallazgos', 'findings'), ('Ocurrencias', 'finding_items'), ('Equipos', 'devices'),
     ('Cobertura', 'checks_coverage'), ('Comandos', 'commands'), ('Redacciones', 'redactions'),
     ('Unidades', 'units'), ('Inventario', 'inventory_components'), ('Interfaces', 'interfaces'),
-    ('VRF', 'vrfs'), ('Rutas', 'routes'), ('Consultas de ruta', 'route_lookups'), ('Resumen de rutas', 'route_summary'),
+    ('Inventario IP', 'inventario_ip'), ('VRF', 'vrfs'), ('Rutas', 'routes'), ('Consultas de ruta', 'route_lookups'), ('Resumen de rutas', 'route_summary'),
     ('Vecinos', 'neighbors'), ('ACL', 'acl_entries'), ('Políticas', 'policy_rules'), ('NAT', 'nat_rules'),
     ('Estadísticas NAT', 'nat_stats'), ('Objetos', 'objects'), ('VPN', 'vpn_peers'), ('VLAN', 'vlans'),
     ('Port-channels', 'port_channels'), ('STP', 'stp'), ('Transceptores', 'transceivers'),
@@ -14702,6 +14984,7 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
     for s in SEVERITIES:
         resumen.append(('Hallazgos %s' % SEVERITY_LABEL[s].lower(), sev.get(s, 0), None))
     resumen.append(('Ocurrencias (hoja Ocurrencias = finding_items.csv)', len(tables['finding_items']), None))
+    resumen.append(('Inventario de IP (hoja Inventario IP)', inventario_linea(tables).split(': ', 1)[1], None))
     resumen.append(('', '', None))
     for k in sorted(cmds):
         resumen.append(('Comandos %s' % k, cmds[k], None))
@@ -14828,6 +15111,8 @@ padding-left:24pt;break-after:page;page-break-after:always}
 .cover .sub{font-size:13pt;color:var(--muted)}
 .cover .meta{margin-top:28pt;color:var(--muted)}
 .cover img{max-height:70px;max-width:240px;margin-bottom:24pt}
+.aviso{margin-top:18pt;padding:8pt 10pt;border:2px solid var(--accent-dark);background:#FDF0E9}
+.aviso.ip-seudo{border-color:var(--muted);background:var(--card)}
 .toc ol{padding-left:18pt}.toc li{margin:2pt 0}
 .kpis{display:flex;flex-wrap:wrap;gap:8pt;margin:8pt 0}
 .kpi{flex:1 1 110px;background:var(--card);border:1px solid var(--line2);border-top:4px solid var(--accent);padding:8pt}
@@ -15026,6 +15311,7 @@ def build_html_report(run, tables, devices, leeme):
     by_dev = collections.Counter(f['device_id'] for f in tables['findings'])
     chart_sev = _svg_bars([(SEVERITY_LABEL[s], sev.get(s, 0)) for s in SEVERITIES], lambda l: SEV_COLOR.get(l, '#E8672A'))
     chart_dev = _svg_bars(sorted(by_dev.items(), key=lambda x: (-x[1], x[0]))[:15])
+    kpis += '<p>%s.</p>' % _h(inventario_linea(tables))
     body.append(sec('resumen', 'Resumen ejecutivo', kpis + '<h3>Hallazgos por severidad</h3>' + chart_sev +
                     '<h3>Hallazgos por equipo</h3>' + chart_dev))
     # Hallazgos en tarjetas
@@ -15116,10 +15402,13 @@ def build_html_report(run, tables, devices, leeme):
     body.append(sec('anexos', 'Anexos', ann))
     toc = '<nav class="toc"><h2>Índice</h2><ol>%s</ol></nav>' % ''.join(
         '<li><a href="#%s">%s</a></li>' % (a, html.escape(t.split('. ', 1)[1])) for a, t in sections)
-    cover = ('<div class="cover">%s<h1>%s</h1><div class="sub">%s</div><div class="meta">%s<br/>Fecha (UTC): %s<br/>'
+    aviso_t, aviso_x = ip_aviso(opts)
+    aviso = '<div class="aviso %s" id="aviso-ip"><b>%s.</b> %s</div>' % (
+        'ip-seudo' if opts.pseudonymize else 'ip-reales', html.escape(aviso_t), html.escape(aviso_x))
+    cover = ('<div class="cover">%s<h1>%s</h1><div class="sub">%s</div>%s<div class="meta">%s<br/>Fecha (UTC): %s<br/>'
              'Generado por %s<br/>Documento confidencial – Uso restringido</div></div>'
              % (logo, html.escape(title), html.escape(opts.project_label or 'Inventario, verificaciones y hallazgos'),
-                html.escape(opts.org_label or ''), html.escape(run.started_iso), html.escape(short)))
+                aviso, html.escape(opts.org_label or ''), html.escape(run.started_iso), html.escape(short)))
     foot = 'Documento confidencial – Uso restringido' + (' · ' + opts.org_label if opts.org_label else '')
     # C-19: encabezado y pie en thead/tfoot de una tabla marco: Chrome los repite en cada página sin solaparlos
     return ('<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8"/><meta name="viewport" '
@@ -16272,6 +16561,7 @@ def print_console_summary(run):
           'no redactados)' % (kl.get(CLASS_SECRET, 0), kl.get(CLASS_PUBLIC_BLOCK, 0), kl.get(CLASS_FILE_REF, 0),
                               kl.get(CLASS_FIXED, 0)))
     print('Hallazgos: %d (%s)' % (len(t['findings']), ', '.join('%s=%d' % (s, sev.get(s, 0)) for s in SEVERITIES)))
+    print(inventario_linea(t))
     handlers = []
     for x in run.external:
         if x['handler'] not in handlers:
