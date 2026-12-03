@@ -352,6 +352,106 @@ class TestCorrida(Base):
         self.assertEqual(sorted(os.listdir(self.raiz)), ['config', 'entrada', 'motor', 'procesar.py', 'salida'])
 
 
+class TestIpRealesPorDefecto(Base):
+    """D20 (1.2.0): sin opciones.ini el paquete lleva las IP reales y lo avisa; con seudonimizar = si, ninguna IP
+    real queda en el paquete, tampoco en el inventario de IP ni dentro de los .xlsx."""
+
+    AVISO_CONSOLA = 'seudonimización: no (el paquete lleva las direcciones IP reales)'
+
+    def _inventario(self, s):
+        return list(csv.DictReader(io.StringIO(_texto(os.path.join(s, 'export', 'tables', 'inventario_ip.csv'),
+                                                      'utf-8-sig'))))
+
+    def test_por_defecto_ip_reales_y_aviso(self):
+        self.poner(*LIMPIAS)
+        self.poner(ACP)
+        code, out, err = self.correr()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('Configuración: (ninguna); ' + self.AVISO_CONSOLA, out)
+        self.assertNotIn('Llave de seudónimos', out)
+        self.assertRegex(out, r'Inventario de IP: \d+ hosts y \d+ redes únicos \(\d+ filas\)')
+        s = self.corridas()[0]
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', O.LLAVE)))
+        self.assertFalse(os.path.exists(os.path.join(s, 'local_only', 'pseudonym_map.csv')))
+        man = json.loads(_texto(os.path.join(s, 'export', 'manifest.json')))
+        self.assertEqual(man['ip_addresses'], 'reales')
+        self.assertIn('tables/inventario_ip.csv', [o['path'] for o in man['outputs']])
+        leeme = _texto(os.path.join(s, 'export', '00_LEEME_REVISION.md'))
+        self.assertIn('**Aviso: este paquete contiene las direcciones IP reales.**', leeme)
+        self.assertIn('seudonimizar = si en config/opciones.ini', leeme)
+        html = _texto(os.path.join(s, 'export', 'reporte.html'))
+        self.assertIn('<div class="aviso ip-reales" id="aviso-ip"><b>Aviso: este paquete contiene las direcciones '
+                      'IP reales.</b>', html)
+        inv = self._inventario(s)
+        self.assertTrue([r for r in inv if r['ip'] == IP_COMUN and r['rol'] == 'flujo_origen'])
+        self.assertTrue([r for r in inv if r['rol'] == 'objeto_acp'])   # el ACP sintético es un equipo virtual
+
+    def test_llave_previa_no_se_toca(self):
+        self.poner(*LIMPIAS)
+        os.makedirs(os.path.join(self.raiz, 'salida'))
+        llave = os.path.join(self.raiz, 'salida', O.LLAVE)
+        with open(llave, 'w') as fh:
+            fh.write('0' * 64 + '\n')
+        os.utime(llave, (1000000000, 1000000000))
+        code, out, _ = self.correr()
+        self.assertEqual(code, 0)
+        self.assertIn(self.AVISO_CONSOLA, out)
+        self.assertEqual(_texto(llave), '0' * 64 + '\n')
+        self.assertEqual(os.stat(llave).st_mtime, 1000000000)
+        with open(llave, 'w') as fh:   # una llave inválida tampoco se lee sin seudonimización
+            fh.write('no es hex\n')
+        self.assertEqual(self.correr()[0], 0)
+
+    def test_secreto_con_ip_sin_seudonimizar(self):
+        """La IPv4 dentro de un secreto redactado (C1) no entra al inventario ni a ninguna salida."""
+        os.makedirs(self.entrada)
+        with open(os.path.join(self.entrada, 'lab-sw-90.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write(CAPTURA_SW90)
+        code, out, err = self.correr()
+        self.assertEqual(code, 0, out + err)
+        s = self.corridas()[0]
+        miembros = _miembros_zip(os.path.join(s, 'export.zip'))
+        self.assertEqual(sorted(n for n, txt in miembros.items() if '10.20.30.40' in txt or 'K-' in txt), [])
+        inv = self._inventario(s)
+        self.assertEqual(sorted(set(r['ip'] for r in inv)), ['10.90.10.0', '10.90.10.2'])
+
+    def test_seudonimizar_si_sin_ip_reales(self):
+        self.poner(*LIMPIAS)
+        self.poner(ACP)
+        self.correr()   # primero con IP reales: el inventario da la lista de direcciones a buscar
+        reales = set(r['ip'] for r in self._inventario(self.corridas()[0]))
+        self.assertIn(IP_COMUN, reales)
+        antes = _miembros_zip(os.path.join(self.corridas()[0], 'export.zip'))   # la búsqueda sí las encuentra
+        for pref in ('export/netcap_', 'export/acp/', 'export/tables/inventario_ip.csv'):
+            self.assertTrue([n for n, txt in antes.items() if n.startswith(pref) and set(N.find_ipv4(txt)) & reales],
+                            pref)
+        self.seudonimizar()
+        with mock.patch.object(O, 'datetime') as dt:
+            dt.datetime.now.return_value.strftime.return_value = '20990101_000000'
+            code, out, err = self.correr()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('seudonimización: sí', out)
+        self.assertIn('Llave de seudónimos', out)
+        s = self.corridas()[-1]
+        reales |= set(self.mapa(s))
+        miembros = _miembros_zip(os.path.join(s, 'export.zip'))
+        self.assertTrue([n for n in miembros if n.startswith('export/netcap_') and '.xlsx!' in n])
+        self.assertTrue([n for n in miembros if n.startswith('export/acp/') and '.xlsx!' in n])
+        con = sorted((n, ip) for n, txt in miembros.items() for ip in set(N.find_ipv4(txt)) & reales)
+        self.assertEqual(con, [])
+        inv = self._inventario(s)
+        self.assertTrue(inv)
+        self.assertTrue(all(r['ip'].startswith('N') for r in inv), [r['ip'] for r in inv][:5])
+        self.assertTrue(all(r['red'].startswith('N') for r in inv if r['red']))
+        self.assertIn(self.mapa(s)[IP_COMUN], [r['ip'] for r in inv])
+        man = json.loads(miembros['export/manifest.json'])
+        self.assertEqual(man['ip_addresses'], 'seudonimizadas')
+        self.assertIn('**Las direcciones IP de este paquete están seudonimizadas.**',
+                      miembros['export/00_LEEME_REVISION.md'])
+        self.assertIn('class="aviso ip-seudo"', miembros['export/reporte.html'])
+        self.assertNotIn('contiene las direcciones IP reales', miembros['export/reporte.html'])
+
+
 CAPTURA_SW90 = """lab-sw-90#show running-config
 Building configuration...
 !
