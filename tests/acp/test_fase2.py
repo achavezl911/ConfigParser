@@ -239,6 +239,40 @@ SECRETO = 'CANARY-ftd-failover-key'   # valor que Netcap redacta en 01_ftd_lab-f
 IP_POLITICA = '10.20.30.40'
 
 
+class AnyMasNoResuelto(ManejadorACP):
+    """C7: el destino de 7 Historiador-FQDN pasa a ser any más un FQDN (sin resolver)."""
+
+    def procesar(self, ruta, nombre):
+        res = ManejadorACP.procesar(self, ruta, nombre)
+        if res.get('carga') is not None:
+            for r in res['carga']['rep'].rules:
+                if r.name == 'Historiador-FQDN':
+                    r.fields['Destination Networks'] = ['any', 'FQDN-HISTORIADOR']
+        return res
+
+
+class TestAnyAbsorbeNoResuelto(unittest.TestCase):
+    """C7: un campo con any literal y un objeto sin resolver es any para FW-01, el sombreado y FL-03."""
+
+    def test_any_mas_no_resuelto(self):
+        tmp = tempfile.mkdtemp(prefix='fase2_')
+        try:
+            _run, code, consola = _correr(TODO_V2, os.path.join(tmp, 'out'), (), AnyMasNoResuelto)
+            self.assertEqual(code, 0, consola)
+            items = _leer_csv(os.path.join(tmp, 'out', 'export', 'tables', 'finding_items.csv'))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        obtenido = sorted((r['check'], r['device_id'], r['object'], r['severity']) for r in items
+                          if r['device_id'].startswith('acp-') or r['device_id'] in ('lab-ftd-11', 'lab-ftd-12'))
+        self.assertEqual(obtenido, sorted(ESPERADO + [
+            ('FW-01', PLANTA, '7', 'critica'),   # any-any de IT a OT
+            ('FW-03', PLANTA, '7', 'media'),     # sombreada (redundante) por 5 AnyAny-IT-OT
+            ('FL-03', 'lab-ftd-12', '10.10.10.41 -> 10.20.30.60/443', 'alta'),   # su flujo del CSV (D18)
+        ]))
+        fw03 = [r for r in items if r['check'] == 'FW-03' and r['object'] == '7'][0]
+        self.assertIn('5 "AnyAny-IT-OT"', fw03['description'])
+
+
 class Renombra(ManejadorACP):
     """Política con una IPv4 en el nombre y un secreto conocido de las capturas en el nombre de una regla."""
 

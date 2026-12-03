@@ -310,7 +310,7 @@ El implementador debe confirmar con el código del motor ACP cómo queda un camp
 | D12 | **Versión más reciente.** Si llegan varios PDF de la misma política (mismo `Name` y `Domain`), solo se evalúa el de `Last Modified` más reciente (si no se puede leer la fecha: fecha de creación del PDF; empate: nombre de archivo). Los demás generan su Excel pero no se evalúan; `files.csv` y el resumen dicen "reemplazada por <archivo>". |
 | D13 | **La CLI gana.** Si un FTD capturado (plataforma `cisco_ftd`) cuyo hostname coincide (sin mayúsculas, nombre corto) con un destino de la política trae `show access-control-config` de la misma política, el PDF no se evalúa (se anota en cobertura y resumen). |
 | D14 | **Reglas marcadas "(disable)"** (decisión del propietario): se evalúan, pero cada hallazgo de esas reglas baja a severidad **informativa** con la nota "regla marcada como deshabilitada en su nombre"; no participan en el sombreado (ni como cubridoras ni como cubiertas). La cobertura del equipo virtual dice cuántas hay y que el PDF no trae el estado habilitado. |
-| D15 | **Lo no resuelto nunca es "any".** Solo un campo ausente o el literal `any` significan cualquiera. FQDN, geolocalización, objeto desconocido, valor negado (`!`), IPv6 o profundidad de grupos excedida → `unknown` (dominio DESCONOCIDO; nunca dispara FW-01; nunca cubre ni es cubierto). Los rangos IPv4 se convierten en CIDR exactos (`ipaddress.summarize_address_range`). |
+| D15 | **Lo no resuelto nunca es "any".** Solo un campo ausente o el literal `any` significan cualquiera. FQDN, geolocalización, objeto desconocido, valor negado (`!`), IPv6 o profundidad de grupos excedida → `unknown` (dominio DESCONOCIDO; nunca dispara FW-01; nunca cubre ni es cubierto). Los rangos IPv4 se convierten en CIDR exactos (`ipaddress.summarize_address_range`). Fase 2b (C7): si el campo trae además el literal `any`, el campo es any (any absorbe a lo no resuelto); lo no resuelto solo sigue sin ser any. |
 | D16 | **Confianza:** hallazgos del PDF = `confirmado por config`, salvo que el dominio sea DESCONOCIDO o INFERIDO (`inferido`, como hoy). FL-05 siempre `inferido`. |
 | D17 | **FL-05 (nueva):** "Regla sin conexiones en los eventos exportados del FMC" — recomendación "confirmar el uso y retirar la regla si no se necesita"; severidad baja (informativa si D14). Se evalúa solo para políticas evaluadas desde el PDF y solo si el CSV trae eventos de al menos un equipo destino. Solo reglas con registro activo (`Log at Beginning` o `Log at End` = Yes **y** `Send Events to Defense Center` = Yes); las demás no son evaluables (la cobertura las cuenta). La descripción incluye el número de eventos de los destinos y el periodo (mínimo `first_seen` – máximo `last_seen`). Con CLI hay contadores reales (FW-02): FL-05 no aplica. |
 | D18 | **FL-03 con el PDF:** los nombres de las reglas FW-01 de una política se agregan a los de cada equipo destino (`host_key(destino)`), para que un flujo del CSV permitido por esa regla dispare FL-03. |
@@ -330,7 +330,9 @@ Funciones puras sobre un `ParsedReport` ya analizado; sin E/S. Produce la polít
   criterios de capa 7/identidad presentes (Applications, Application Filters, Users, URLs, VLAN Tags, ISE,
   Security Group Tag, Time Range, Source Tunnels), valores originales para mostrar y página.
 - Expansión recursiva de objetos con tope de profundidad (8) y detección de ciclos; nombres primero, literales
-  después (coincidencia exacta).
+  después (coincidencia exacta). Fase 2b (C6): los valores de un objeto simple (red, host, rango, puerto) son
+  siempre literales; solo los miembros de un grupo se buscan primero como nombre de objeto, y un miembro que ya está
+  en la pila de expansión se toma como literal si lo es (zonas: si hay una zona con ese nombre); si no, es ciclo.
 - Objetos para `objects.csv` (`kind`, `name`, `members`).
 
 #### 13.4.2 Netcap 1.4.0

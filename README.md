@@ -97,8 +97,8 @@ ejecuciones sobre el mismo árbol dan el mismo archivo.
   copiar la llave o imprimir el resumen), la corrida sale con código 1 aunque el paquete está completo y verificado.
 - **Políticas del PDF:** el reporte no indica si una regla está habilitada (ver "(disable)" en `LEEME.txt`); FL-05
   depende de que el CSV de eventos cubra a todos los destinos y un periodo representativo; un objeto de sistema del
-  FMC que no figura en "Referenced Objects" (p. ej. `any-ipv4`) queda sin resolver, así que una regla con él no se
-  marca como any-any (FW-01).
+  FMC que no figura en "Referenced Objects" (p. ej. `any-ipv4`) queda sin resolver, así que una regla con él (sin
+  `any` en el mismo campo) no se marca como any-any (FW-01).
 - **Determinismo:** `clock_offset_s` de `tables/devices.csv` depende de la hora de corrida, así que dos corridas
   sobre la misma entrada difieren ahí además de en las fechas.
 

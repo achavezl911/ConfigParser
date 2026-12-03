@@ -106,8 +106,16 @@ class Conjunto(object):
             self.unknown.append(motivo)
 
     def es_any(self):
-        """Cualquiera sin reservas: any y nada desconocido (lo no resuelto nunca es any)."""
-        return self.any and not self.unknown
+        """Cualquiera: el campo tiene any. any absorbe a lo no resuelto (fase 2b, C7); lo no resuelto solo nunca es
+        any (D15)."""
+        return self.any
+
+    def cerrar(self):
+        """any absorbe a los elementos concretos y a lo no resuelto."""
+        if self.any:
+            self.elementos = []
+            self.unknown = []
+        return self
 
     def __repr__(self):
         return 'Conjunto(any=%r, elementos=%r, unknown=%r)' % (self.any, self.elementos, self.unknown)
@@ -163,8 +171,13 @@ def _resolver_red(indice, nombre, out, prof, pila):
         out.desconocido('geolocalización (%s)' % nombre)
         return
     if obj is not None:
-        if nombre in pila:
-            out.desconocido('ciclo de grupos (%s)' % nombre)
+        if nombre in pila:   # miembro que ya está en la pila: literal si lo es; si no, ciclo
+            nets, motivo = literal_red(nombre)
+            if nets and not motivo:
+                for n in nets:
+                    out.agregar(n)
+            else:
+                out.desconocido('ciclo de grupos (%s)' % nombre)
             return
         if prof >= PROFUNDIDAD_MAX:
             out.desconocido('profundidad de grupos mayor que %d (%s)' % (PROFUNDIDAD_MAX, nombre))
@@ -172,13 +185,27 @@ def _resolver_red(indice, nombre, out, prof, pila):
         if not obj.values:
             out.desconocido('objeto sin valores (%s)' % nombre)
             return
-        for m in obj.values:
+        if _familia(obj) != 'group':   # objeto simple: sus valores son siempre literales
+            for m in obj.values:
+                _literal_red_en(out, m)
+            return
+        for m in obj.values:   # miembros de un grupo: primero como nombre de objeto
             _resolver_red(indice, m, out, prof + 1, pila + (nombre,))
         return
     if indice.buscar(nombre, ('port', 'url', 'otro')) is not None:
         out.desconocido('objeto de otro tipo (%s)' % nombre)
         return
-    nets, motivo = literal_red(nombre)
+    _literal_red_en(out, nombre)
+
+
+def _literal_red_en(out, v):
+    v = norm(v)
+    if not v:
+        return
+    if v.lower() == ANY:
+        out.any = True
+        return
+    nets, motivo = literal_red(v)
     if motivo:
         out.desconocido(motivo)
     for n in nets or []:
@@ -194,9 +221,7 @@ def resolver_redes(indice, valores):
         return out
     for v in vals:
         _resolver_red(indice, v, out, 0, ())
-    if out.any:
-        out.elementos = []   # any absorbe a las redes concretas
-    return out
+    return out.cerrar()
 
 
 # -----------------------------------------------------------------------------
@@ -239,8 +264,12 @@ def _resolver_puerto(indice, nombre, out, prof, pila):
         return
     obj = indice.buscar(nombre, ('port', 'group'))
     if obj is not None:
-        if nombre in pila:
-            out.desconocido('ciclo de grupos (%s)' % nombre)
+        if nombre in pila:   # miembro que ya está en la pila: literal si lo es; si no, ciclo
+            p, motivo = literal_puerto(nombre)
+            if motivo:
+                out.desconocido('ciclo de grupos (%s)' % nombre)
+            else:
+                out.agregar(p)
             return
         if prof >= PROFUNDIDAD_MAX:
             out.desconocido('profundidad de grupos mayor que %d (%s)' % (PROFUNDIDAD_MAX, nombre))
@@ -248,7 +277,21 @@ def _resolver_puerto(indice, nombre, out, prof, pila):
         if not obj.values:
             out.desconocido('objeto sin valores (%s)' % nombre)
             return
-        for m in obj.values:
+        if _familia(obj) != 'group':   # objeto simple: sus valores son siempre literales
+            for m in obj.values:
+                m = norm(m)
+                if not m:
+                    continue
+                if m.lower() == ANY:
+                    out.any = True
+                    continue
+                p, motivo = literal_puerto(m)
+                if motivo:
+                    out.desconocido(motivo)
+                else:
+                    out.agregar(p)
+            return
+        for m in obj.values:   # miembros de un grupo: primero como nombre de objeto
             _resolver_puerto(indice, m, out, prof + 1, pila + (nombre,))
         return
     p, motivo = literal_puerto(nombre)
@@ -267,9 +310,7 @@ def resolver_puertos(indice, valores):
         return out
     for v in vals:
         _resolver_puerto(indice, v, out, 0, ())
-    if out.any:
-        out.elementos = []
-    return out
+    return out.cerrar()
 
 
 # -----------------------------------------------------------------------------
@@ -285,8 +326,11 @@ def _resolver_zona(indice, nombre, out, prof, pila):
         return
     obj = indice.buscar(nombre, ('group',))
     if obj is not None:
-        if nombre in pila:
-            out.desconocido('ciclo de grupos (%s)' % nombre)
+        if nombre in pila:   # miembro que ya está en la pila: zona si hay una zona (objeto no grupo) con ese
+            if indice.buscar(nombre, ('network', 'port', 'url', 'geo', 'otro')) is not None:   # nombre; si no, ciclo
+                out.agregar(nombre)
+            else:
+                out.desconocido('ciclo de grupos (%s)' % nombre)
             return
         if prof >= PROFUNDIDAD_MAX:
             out.desconocido('profundidad de grupos mayor que %d (%s)' % (PROFUNDIDAD_MAX, nombre))
@@ -309,9 +353,7 @@ def resolver_zonas(indice, valores):
         return out
     for v in vals:
         _resolver_zona(indice, v, out, 0, ())
-    if out.any:
-        out.elementos = []
-    return out
+    return out.cerrar()
 
 
 # -----------------------------------------------------------------------------

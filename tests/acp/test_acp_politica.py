@@ -46,6 +46,20 @@ OBJETOS = [
     O('Port', 'SNMP', ['UDP (17)/161']),
     O('Object Groups', 'GRP-PUERTOS', ['HTTPS', 'SNMP']),
     O('Object Groups', 'ZG-PLANTA', ['ZONA-OT-1', 'ZONA-OT-2']),
+    # C6: objetos nombrados como su propio valor
+    O('Network', '192.0.2.20', ['192.0.2.20']),
+    O('Network', '192.0.2.30-192.0.2.33', ['192.0.2.30-192.0.2.33']),
+    O('Object Groups', 'GRP-PROPIO', ['192.0.2.20', '192.0.2.30-192.0.2.33', 'NET-A']),
+    O('Object Groups', '198.51.100.7', ['198.51.100.7', 'HOST-B']),
+    O('Port', 'TCP (6)/8443', ['TCP (6)/8443']),
+    O('Object Groups', 'GRP-PROPIO-P', ['TCP (6)/8443', 'SNMP']),
+    O('Object Groups', 'UDP (17)/514', ['UDP (17)/514']),
+    O('Object Groups', 'CICLO-P1', ['CICLO-P2']),
+    O('Object Groups', 'CICLO-P2', ['CICLO-P1', 'HTTPS']),
+    O('Security Zones', 'ZONA-DMZ', ['eth3']),
+    O('Object Groups', 'ZONA-DMZ', ['ZONA-DMZ', 'ZONA-IT']),
+    O('Object Groups', 'ZG-CICLO-1', ['ZG-CICLO-2']),
+    O('Object Groups', 'ZG-CICLO-2', ['ZG-CICLO-1', 'ZONA-OT-3']),
 ]
 # grupos encadenados más profundos que el tope (P0 -> P1 -> ... -> P9 -> HOST-B)
 for _i in range(10):
@@ -118,10 +132,39 @@ class TestRedes(unittest.TestCase):
         self.assertTrue(any('IPv6' in u for u in c.unknown))
         self.assertTrue(any('IPv6' in u for u in self.r('2001:db8::1').unknown))
 
-    def test_any_con_desconocido_no_es_any(self):
-        c = self.r('any', 'FQDN-D')
-        self.assertTrue(c.any)
-        self.assertFalse(c.es_any())
+    def test_any_con_desconocido_es_any(self):
+        # C7: any absorbe a lo no resuelto; lo no resuelto solo nunca es any (D15)
+        for vals in (('any', 'FQDN-D'), ('FQDN-D', 'any'), ('any', 'NO-EXISTE', '192.0.2.9')):
+            c = self.r(*vals)
+            self.assertTrue(c.es_any(), vals)
+            self.assertEqual((c.elementos, c.unknown), ([], []), vals)
+        self.assertFalse(self.r('FQDN-D').es_any())
+        self.assertFalse(self.r('NO-EXISTE').es_any())
+
+    def test_objeto_nombrado_como_su_ip(self):
+        # C6: los valores de un objeto simple son siempre literales
+        c = self.r('192.0.2.20')
+        self.assertEqual((c.elementos, c.unknown), ([N('192.0.2.20/32')], []))
+
+    def test_rango_nombrado_como_su_valor(self):
+        c = self.r('192.0.2.30-192.0.2.33')
+        self.assertEqual((c.elementos, c.unknown), ([N('192.0.2.30/31'), N('192.0.2.32/31')], []))
+
+    def test_grupo_con_objetos_nombrados_como_su_valor(self):
+        c = self.r('GRP-PROPIO')
+        self.assertEqual(c.unknown, [])
+        self.assertEqual(sorted(c.elementos), sorted([N('192.0.2.20/32'), N('192.0.2.30/31'), N('192.0.2.32/31'),
+                                                      N('10.1.0.0/24')]))
+
+    def test_miembro_en_la_pila_literal(self):
+        # grupo nombrado como una IP que se contiene a sí mismo: el miembro es literal, no ciclo
+        c = self.r('198.51.100.7')
+        self.assertEqual(c.unknown, [])
+        self.assertEqual(sorted(c.elementos), [N('192.0.2.10/32'), N('198.51.100.7/32')])
+
+    def test_ciclo_real_sigue_sin_resolver(self):
+        c = self.r('CICLO-1')
+        self.assertEqual(c.unknown, ['ciclo de grupos (CICLO-1)'])
 
     def test_literales(self):
         self.assertEqual(self.r('192.0.2.0/24').elementos, [N('192.0.2.0/24')])
@@ -153,6 +196,24 @@ class TestPuertos(unittest.TestCase):
         self.assertFalse(c.es_any())
         self.assertTrue(c.unknown)
 
+    def test_any_con_desconocido_es_any(self):
+        c = self.r('PUERTO-RARO', 'any')
+        self.assertTrue(c.es_any())
+        self.assertEqual(c.unknown, [])
+
+    def test_objetos_nombrados_como_su_valor(self):
+        self.assertEqual((self.r('TCP (6)/8443').elementos, self.r('TCP (6)/8443').unknown),
+                         ([('tcp', 8443, 8443)], []))
+        c = self.r('GRP-PROPIO-P')
+        self.assertEqual((c.elementos, c.unknown), ([('tcp', 8443, 8443), ('udp', 161, 161)], []))
+        c = self.r('UDP (17)/514')   # grupo que se contiene a sí mismo con nombre de literal
+        self.assertEqual((c.elementos, c.unknown), ([('udp', 514, 514)], []))
+
+    def test_ciclo_real(self):
+        c = self.r('CICLO-P1')
+        self.assertEqual(c.elementos, [('tcp', 443, 443)])
+        self.assertEqual(c.unknown, ['ciclo de grupos (CICLO-P1)'])
+
 
 class TestZonas(unittest.TestCase):
     def test_grupo_de_zonas(self):
@@ -161,6 +222,16 @@ class TestZonas(unittest.TestCase):
 
     def test_ausente(self):
         self.assertTrue(P.resolver_zonas(IDX, None).es_any())
+
+    def test_miembro_en_la_pila_que_es_zona(self):
+        c = P.resolver_zonas(IDX, ['ZONA-DMZ'])
+        self.assertEqual((c.elementos, c.unknown), (['ZONA-DMZ', 'ZONA-IT'], []))
+
+    def test_ciclo_real(self):
+        c = P.resolver_zonas(IDX, ['ZG-CICLO-1'])
+        self.assertEqual(c.elementos, ['ZONA-OT-3'])
+        self.assertEqual(c.unknown, ['ciclo de grupos (ZG-CICLO-1)'])
+        self.assertTrue(P.resolver_zonas(IDX, ['ZG-CICLO-1', 'any']).es_any())
 
 
 class TestRegla(unittest.TestCase):

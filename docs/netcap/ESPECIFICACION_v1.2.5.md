@@ -298,7 +298,10 @@ Diseño completo y decisiones D11-D19 en `docs/ARQUITECTURA.md` §13.
 - **Resolución de campos.** Solo un campo ausente o el literal `any` son "cualquiera". FQDN, geolocalización, objeto
   desconocido, valor negado (`!`), IPv6 o grupos de más de 8 niveles (o en ciclo) quedan sin resolver: dominio
   DESCONOCIDO, nunca disparan FW-01 y nunca cubren ni son cubiertos en FW-03. Los rangos IPv4 se convierten en los
-  CIDR exactos. Un nombre se busca primero como objeto (coincidencia exacta) y después como literal.
+  CIDR exactos. Un campo con el literal `any` es any aunque además tenga algo sin resolver. Un valor del campo o un
+  miembro de un grupo se busca primero como objeto (coincidencia exacta) y después como literal; los valores de un
+  objeto simple son siempre literales, y un miembro que ya está en la pila de expansión es literal si lo es (si no,
+  ciclo). Así un host nombrado como su IP o un rango nombrado como su valor se resuelven.
 - **Dominios.** Por zona con `--zones` (fila del equipo virtual, de cada destino o `*`) o la heurística por nombre
   (INFERIDO); si la zona no resuelve, por red con `--networks`.
 - **FW-01**: permiso (Allow o Trust) con redes y puertos de origen y destino `any` y sin criterios de capa 7 o
