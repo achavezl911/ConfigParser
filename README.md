@@ -75,6 +75,18 @@ Genera `dist/ConfigParser_v<versión>.zip` (solo `procesar.py`, `motor/*.py`, `e
 `opciones.ini` y ejemplos, `LEEME.txt` y `SHA256SUMS.txt`) y `dist/SHA256SUMS.txt`. El zip es reproducible: dos
 ejecuciones sobre el mismo árbol dan el mismo archivo.
 
+## Limitaciones conocidas
+
+- **Truncado en el Excel de la ACP:** el aviso de celdas que superan el límite de Excel (32,767 caracteres) se mide
+  antes de seudonimizar y redactar; si eso alarga una celda que estaba justo en el límite, se trunca sin figurar en
+  la hoja Validación (la celda sí muestra la marca `[... TEXTO TRUNCADO ...]`).
+- **PDF sin tope de descompresión:** el lector PDF no limita lo que descomprime (`zlib`); un PDF malicioso (zip
+  bomb) podría agotar la memoria. `--max-file-mb` (500 MB) solo limita el tamaño del archivo.
+- **Ctrl+C después de escrito el paquete:** si la interrupción llega tras verificar y escribir `export.zip` (al
+  copiar la llave o imprimir el resumen), la corrida sale con código 1 aunque el paquete está completo y verificado.
+- **Determinismo:** `clock_offset_s` de `tables/devices.csv` depende de la hora de corrida, así que dos corridas
+  sobre la misma entrada difieren ahí además de en las fechas.
+
 ## Repositorio público
 
 Este repositorio es público: no contiene datos de clientes, nombres de clientes, PDF reales ni capturas reales. Las

@@ -38,3 +38,12 @@ Primera versión del producto unificado (diseño: `docs/ARQUITECTURA.md`).
   en los Excel (el de Netcap y el de la ACP), porque se seudonimizaba antes de redactar. Ahora se redacta primero en
   todas las salidas y el autochequeo busca además la forma seudonimizada de cada secreto (si aparece: código 3, sin
   paquete). Defecto heredado de Netcap 1.2.x con `--pseudonymize`; ver `docs/netcap/CHANGELOG.md`.
+- Un PDF que no es un "Access Control Policy Report" (otro reporte del FMC o cualquier otro PDF) queda
+  `skipped_unsupported` (código 2) con un mensaje fijo que no cita nada del PDF, y nada de su contenido entra al
+  paquete. Antes, un PDF ajeno se procesaba como ACP con código 0.
+- La hoja Resumen y `docProps/app.xml` del Excel de la ACP dicen `ConfigParser 1.0.0 (motor ACP 1.2.0)` en lugar
+  del nombre del script anterior.
+
+**Limitaciones conocidas** (detalle en `README.md`): truncado ACP medido antes de seudonimizar y redactar (la celda
+muestra la marca de truncado); PDF sin tope de descompresión (zip bomb); Ctrl+C después de escrito el paquete sale
+con 1; `clock_offset_s` de `devices.csv` depende de la hora de corrida.

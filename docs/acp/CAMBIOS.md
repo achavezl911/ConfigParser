@@ -23,6 +23,11 @@ interpretación ni la validación.
    `build_workbook_bytes(rep, transformar=None)` devuelve `(bytes, libro)`.
 4. La comparación (`--comparar`), la línea de comandos y el modo gráfico se conservan para desarrollo; el flujo del
    cliente no los usa.
+5. El rechazo de otro reporte del FMC por su portada (p. ej. "NAT Policy Report") es la excepción `NoEsACP`,
+   subclase de `PdfError`, con el mismo mensaje. ConfigParser la captura por tipo y, además, solo acepta un PDF cuya
+   portada diga exactamente "Access Control Policy Report".
+6. `build_workbook`/`build_workbook_bytes` aceptan `herramienta` (opcional): texto de la fila "Herramienta" de la
+   hoja Resumen y de `docProps/app.xml`. Sin él se conserva el de la 1.1.0.
 
 **Verificación:** `tests/acp/test_fmc_acp.py` compara el libro de la 1.2.0 sin `transformar` con el que genera la 1.1.0
 para el PDF sintético (`tests/acp/fixture/esperado_v110.xlsx`): todos los miembros del .xlsx son iguales salvo la
