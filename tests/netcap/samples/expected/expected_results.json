@@ -2310,7 +2310,7 @@
   },
   "v125": {
     "_readme": "1.2.5: sin pérdida de información. Archivos 29 y 30, sintéticos: texto sin prompt con un señuelo junto a 'password' (no se copia); show version con ROM, imagen, licencia y registro de configuración; show interfaces status con err-disabled, disabled, dúplex, velocidad y tipo; show ip interface brief con método; CDP corto con interfaces abreviadas ('Ten 1/1/1'); CDP y LLDP en detalle con versión, capacidades y VLAN nativa; show license summary (antes se omitía); show snmp community y show standby (se omiten); show standby brief (se copia). /export de RouterOS sin prompt con llave de WireGuard, secreto PPP, script multilínea, scheduler y correo.",
-    "version": "1.2.5",
+    "version": "1.3.0",
     "devices": [
       "lab-sw-53",
       "lab-mt-54"

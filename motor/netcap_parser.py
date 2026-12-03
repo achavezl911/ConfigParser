@@ -27,7 +27,8 @@ Uso:
   python netcap_parser.py --selftest --samples DIR_SAMPLES
   python netcap_parser.py --version
 
-Versión 1.2.5: ver CHANGELOG.md y ESPECIFICACION_v1.2.5.md.
+Versión 1.3.0 (ConfigParser 1.0.0): punto de extensión por extensión de archivo (external_handlers) e
+interrupciones (Ctrl+C) con limpieza de emergencia. Ver CHANGELOG.md y docs/netcap/.
 Los parsers de prioridad 1 están validados contra samples/ (validado=si).
 Los parsers marcados validado=no se escribieron a partir de documentación pública
 del fabricante y NO están validados con salida real.
@@ -57,7 +58,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 import xml.parsers.expat
 
-__version__ = '1.2.5'
+__version__ = '1.3.0'
 
 # =============================================================================
 # CONSTANTES EDITABLES
@@ -8952,6 +8953,7 @@ class Run(object):
         self.line_maps = {}          # salida alineada con la fuente -> (archivo_fuente, [línea_fuente] o None)
         self.rancid_inventory = []   # filas de router.db de RANCID
         self.config_metas = []       # metadatos de configs_sanitized (manifest.json)
+        self.external = []           # 1.3.0: [{'info', 'handler', 'carga', 'outputs'}] de manejadores externos
         now = getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         self.started = now
         self.started_iso = now.strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -9015,10 +9017,13 @@ class Run(object):
             first = self.seen_sha256.get(info.sha256)
             if first is None:
                 self.seen_sha256[info.sha256] = info.name
+            handler = (getattr(self.opts, 'external_handlers', None) or {}).get(ext)
             if first is not None:
                 # Mismo contenido que otro archivo: procesarlo de nuevo duplicaría registros del mismo equipo
                 info.status = 'skipped_duplicate'
                 info.message = 'Contenido idéntico a %s (mismo SHA-256): no se procesa dos veces.' % first
+            elif handler is not None:
+                self.process_external(info, handler)
             elif head.startswith(b'{\\rtf'):
                 if info.size > self.opts.max_file_mb * 1024 * 1024:
                     info.status, info.message = 'error', 'Supera --max-file-mb.'
@@ -9112,6 +9117,27 @@ class Run(object):
             self.warn('Archivo %s: %s' % (info.name, info.status))
         info.docx_lines = None
         info.docx_tables = []
+
+    def process_external(self, info, handler):
+        """1.3.0: archivo cuya extensión tiene un manejador externo (p. ej. .pdf -> motor ACP).
+
+        El manejador devuelve {'status', 'message', 'advertencias', 'carga', 'kind'}; sus advertencias van a
+        run.warn (código 2) y la carga se guarda para write_outputs. Una excepción del manejador la captura
+        process_file (se registra solo el tipo)."""
+        if info.size > self.opts.max_file_mb * 1024 * 1024:
+            info.status = 'error'
+            info.message = 'Supera --max-file-mb (%s MB); aumente el límite si es una salida legítima.' \
+                % self.opts.max_file_mb
+            return
+        res = handler.procesar(info.path, info.name) or {}
+        status = res.get('status')
+        info.status = status if status in ('parsed', 'skipped_unsupported', 'skipped_corrupted', 'error') else 'error'
+        info.message = res.get('message') or ''
+        info.kind = res.get('kind') or 'externo'
+        for w in res.get('advertencias') or []:
+            self.warn('Archivo %s: %s' % (info.name, w))
+        if info.status == 'parsed' and res.get('carga') is not None:
+            self.external.append({'info': info, 'handler': handler, 'carga': res['carga'], 'outputs': []})
 
     def load_router_db(self, info):
         """router.db de RANCID: 'equipo;tipo;estado[;comentario]' (RANCID 3) o 'equipo:tipo:estado' (RANCID 2)."""
@@ -12639,6 +12665,11 @@ def report_resumen(run, tables, devices):
         lines.append(md_table(['file', 'status', 'message'], skipped, ['Archivo', 'Estado', 'Acción para recuperarlo']))
     else:
         lines.append('Ninguno.')
+    for kind, items in external_rows(run).items():
+        lines += ['', '## Reportes %s (%d)' % (kind.upper(), len(items)), '']
+        lines.append(md_table(['c%d' % i for i in range(len(items[0]))],
+                              [dict(('c%d' % i, v) for i, (_k, v) in enumerate(p)) for p in items],
+                              [k for k, _v in items[0]]))
     cmds = collections.Counter(c['status'] for c in tables['commands'])
     lines += ['', '## Comandos', '', ', '.join('%s: %d' % (k, cmds[k]) for k in sorted(cmds)), '']
     return '\n'.join(lines) + '\n'
@@ -14619,6 +14650,10 @@ def build_html_report(run, tables, devices, leeme):
     # Anexos
     ann = '<h3>Insumos</h3>' + _html_table(['file', 'sha256', 'size_bytes', 'status'], tables['files'],
                                            ['Archivo', 'SHA-256', 'Bytes', 'Estado'])
+    for kind, items in external_rows(run).items():
+        ann += '<h3>Reportes %s</h3>' % _h(kind.upper()) + _html_table(
+            ['c%d' % i for i in range(len(items[0]))],
+            [dict(('c%d' % i, v) for i, (_k, v) in enumerate(p)) for p in items], [k for k, _v in items[0]])
     red = collections.Counter((r['type'], r['clasificacion']) for r in tables['redactions'])
     ann += '<h3>Redacciones (sin valores)</h3>' + _html_table(
         ['type', 'clasificacion', 'n'], [{'type': k[0], 'clasificacion': k[1], 'n': v} for k, v in sorted(red.items())],
@@ -15211,7 +15246,10 @@ class Options(object):
     def __init__(self, inputs, output, zones=None, networks=None, pseudonymize=False, pseudo_key_file=None,
                  include_raw=False, overwrite=False, max_file_mb=500, quiet=False, logo=None, org_label='',
                  project_label='', diff=None, lifecycle=None, stale_days=7, bgp_drops=10, clock_skew=300,
-                 inject_secret_for_test=False, run_time=None):
+                 inject_secret_for_test=False, run_time=None, external_handlers=None, manifest_extra=None):
+        # 1.3.0: {extensión: manejador} (p. ej. {'.pdf': ManejadorACP}); sin manejadores, igual que la 1.2.5
+        self.external_handlers = dict(external_handlers or {})
+        self.manifest_extra = dict(manifest_extra or {})   # 1.3.0: claves que agrega el producto al manifiesto
         self.run_time = run_time  # solo pruebas: hora de corrida fija (determinismo)
         self.logo = logo
         self.org_label = org_label or ''
@@ -15304,7 +15342,11 @@ def run_pipeline(opts):
     return run
 
 
-def _output_desc(rel, tables):
+def _output_desc(rel, tables, external=None):
+    for e in external or []:
+        if rel in e['outputs']:
+            return '', 'Excel de %s: %s' % (e['info'].name, '; '.join('%s: %s' % kv for kv in
+                                                                      e['handler'].describir(e['carga'])))
     name = rel.split('/')[-1].rsplit('.', 1)[0]
     if rel.startswith('tables/'):
         return len(tables.get(name, [])), TABLE_DESCRIPTIONS.get(name, '')
@@ -15406,9 +15448,10 @@ def write_outputs(run, opts, key, devices, tables):
     for err in validate_xlsx(xdata, tables):
         run.warn('Validación del libro Excel: %s' % err)
     ex.binary(xlsx_rel, xdata)
+    write_external(run, ex, pseudo)
     outputs_info = []
     for rel in sorted(ex.written):
-        recs, desc = _output_desc(rel, tables)
+        recs, desc = _output_desc(rel, tables, run.external)
         outputs_info.append({'path': rel, 'records': recs, 'desc': desc})
     for rel in ('reporte.html', '00_LEEME_REVISION.md', 'manifest.json'):
         outputs_info.append({'path': rel, 'records': '', 'desc': {
@@ -15472,6 +15515,40 @@ def write_outputs(run, opts, key, devices, tables):
         fh.write('%s  export.zip\n' % run.zip_sha256)
 
 
+def external_transform(run, pseudo):
+    """Texto -> texto con la misma seudonimización (misma instancia) y la misma redacción de secretos conocidos que
+    el libro Excel de Netcap, en el mismo orden (seudónimo y luego scrub)."""
+    def transformar(text):
+        if pseudo is not None and text:
+            text = pseudo.apply(text)
+        return scrub_text(run, text, False)
+    return transformar
+
+
+def write_external(run, ex, pseudo):
+    """1.3.0: salidas de los manejadores externos en export/<kind>/ (p. ej. export/acp/), antes del autochequeo."""
+    transformar = external_transform(run, pseudo)
+    for e in run.external:
+        kind = safe_name(e['info'].kind or 'externo')
+        for rel, data in e['handler'].escribir(e['carga'], transformar):
+            rel = '%s/%s' % (kind, safe_name(rel))
+            if rel in ex.written:
+                run.warn('Salida %s repetida: se omitió la segunda.' % rel)
+                continue
+            ex.binary(rel, data)
+            e['outputs'].append(rel)
+
+
+def external_rows(run):
+    """Filas para los reportes: [(encabezados, [valores])] por tipo de manejador, con el archivo de salida."""
+    out = collections.OrderedDict()
+    for e in run.external:
+        pairs = [('Archivo', e['info'].name)] + list(e['handler'].describir(e['carga'])) + \
+            [('Salida', ', '.join(e['outputs']))]
+        out.setdefault(e['info'].kind, []).append(pairs)
+    return out
+
+
 def binascii_hex(b):
     return ''.join('%02x' % x for x in bytearray(b))
 
@@ -15499,7 +15576,7 @@ def build_manifest(run, opts, ex):
         script_sha = sha256_file(os.path.abspath(__file__))
     except (OSError, NameError):
         script_sha = ''
-    return {
+    manifest = {
         'tool': 'netcap_parser', 'version': __version__, 'script_sha256': script_sha,
         'arguments': {'input': [os.path.basename(os.path.normpath(p)) for p in opts.inputs],
                       'zones': os.path.basename(opts.zones) if opts.zones else '',
@@ -15516,6 +15593,8 @@ def build_manifest(run, opts, ex):
         'configs_sanitized': getattr(run, 'config_metas', []),
         'ip_addresses': 'seudonimizadas' if opts.pseudonymize else 'reales',
     }
+    manifest.update(getattr(opts, 'manifest_extra', None) or {})
+    return manifest
 
 
 # =============================================================================
@@ -15579,24 +15658,53 @@ def main(argv=None):
                        org_label=args.org_label, project_label=args.project_label, diff=args.diff,
                        lifecycle=args.lifecycle, stale_days=args.stale_days, bgp_drops=args.bgp_drops,
                        clock_skew=args.clock_skew)
-        run = run_pipeline(opts)
     except FatalError as exc:
         print('ERROR: %s' % exc, file=sys.stderr)
         return 1
     except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
-        where = ''
-        tb = exc.__traceback__
-        while tb is not None and tb.tb_next is not None:
-            tb = tb.tb_next
-        if tb is not None:
-            where = ' en %s (línea %d del script)' % (tb.tb_frame.f_code.co_name, tb.tb_lineno)
-        cleaned = _emergency_cleanup(locals().get('opts'))
-        print('ERROR interno: %s%s. %s' % (type(exc).__name__, where,
-                                           'Se borró export/ y no se generó el paquete.' if cleaned else
-                                           'No se generó el paquete.'), file=sys.stderr)
-        return 1
-    print_console_summary(run)
-    return run.exit_code
+        return _internal_error(exc, locals().get('opts'))
+    run, code = run_guarded(opts)
+    if run is not None:
+        print_console_summary(run)
+    return code
+
+
+def run_guarded(opts):
+    """Corre run_pipeline sin trazas en consola. Devuelve (run, código); run es None si falló o se interrumpió.
+
+    1.3.0: una interrupción (Ctrl+C) o cualquier BaseException que no sea SystemExit también ejecuta la limpieza
+    de emergencia: no queda nada sin verificar en export/ ni en export.zip."""
+    try:
+        run = run_pipeline(opts)
+    except FatalError as exc:
+        print('ERROR: %s' % exc, file=sys.stderr)
+        return None, 1
+    except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
+        return None, _internal_error(exc, opts)
+    except BaseException as exc:
+        if isinstance(exc, SystemExit):
+            _emergency_cleanup(opts)
+            raise
+        cleaned = _emergency_cleanup(opts)
+        print('Interrumpido (%s). %s' % (type(exc).__name__, 'Se borró export/ y no se generó el paquete.'
+                                         if cleaned else 'No se generó el paquete.'), file=sys.stderr)
+        return None, 1
+    return run, run.exit_code
+
+
+def _internal_error(exc, opts):
+    """Error inesperado: tipo y lugar (nunca el mensaje, que puede citar la entrada), limpieza y código 1."""
+    where = ''
+    tb = exc.__traceback__
+    while tb is not None and tb.tb_next is not None:
+        tb = tb.tb_next
+    if tb is not None:
+        where = ' en %s (línea %d del script)' % (tb.tb_frame.f_code.co_name, tb.tb_lineno)
+    cleaned = _emergency_cleanup(opts)
+    print('ERROR interno: %s%s. %s' % (type(exc).__name__, where,
+                                       'Se borró export/ y no se generó el paquete.' if cleaned else
+                                       'No se generó el paquete.'), file=sys.stderr)
+    return 1
 
 
 def _emergency_cleanup(opts):
@@ -15635,6 +15743,13 @@ def print_console_summary(run):
           'no redactados)' % (kl.get(CLASS_SECRET, 0), kl.get(CLASS_PUBLIC_BLOCK, 0), kl.get(CLASS_FILE_REF, 0),
                               kl.get(CLASS_FIXED, 0)))
     print('Hallazgos: %d (%s)' % (len(t['findings']), ', '.join('%s=%d' % (s, sev.get(s, 0)) for s in SEVERITIES)))
+    handlers = []
+    for x in run.external:
+        if x['handler'] not in handlers:
+            handlers.append(x['handler'])
+    for h in handlers:   # 1.3.0: una línea por manejador externo (solo conteos)
+        if hasattr(h, 'linea_consola'):
+            print(h.linea_consola([x['carga'] for x in run.external if x['handler'] is h]))
     if run.secret_scan.get('result') != 'ok':
         print('Verificación de secretos: FALLÓ; se borró export/ y no hay paquete (código 3). '
               'Valores secretos encontrados en:')

@@ -1741,7 +1741,7 @@ class TestV12Products(unittest.TestCase):
             N.run_pipeline(N.Options([b_in], os.path.join(work, 'oc'), quiet=True, diff=os.path.join(work, 'no')))
 
     def test_version(self):
-        self.assertEqual(N.__version__, '1.2.5')
+        self.assertEqual(N.__version__, '1.3.0')
 
 
 ALLOWED_MODULES = {'argparse', 'base64', 'html', 'codecs', 'difflib', 'collections', 'csv', 'datetime', 'hashlib', 'hmac', 'io', 'ipaddress',
