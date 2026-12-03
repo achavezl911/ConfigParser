@@ -15397,6 +15397,7 @@ def write_outputs(run, opts, key, devices, tables):
     pseudo = Pseudonymizer(key) if key is not None else None
     build_scrubber(run)
     ex = Exporter(opts.output, pseudo, scrub=lambda t, xml: scrub_text(run, t, xml))
+    write_external(run, ex, pseudo)   # 1.3.0: primero, para que los reportes citen sus archivos de salida
     for name, cols in TABLE_COLUMNS.items():
         ex.csv('tables/%s.csv' % name, cols, tables[name])
     ex.text('reports/resumen.md', report_resumen(run, tables, devices))
@@ -15448,7 +15449,6 @@ def write_outputs(run, opts, key, devices, tables):
     for err in validate_xlsx(xdata, tables):
         run.warn('Validación del libro Excel: %s' % err)
     ex.binary(xlsx_rel, xdata)
-    write_external(run, ex, pseudo)
     outputs_info = []
     for rel in sorted(ex.written):
         recs, desc = _output_desc(rel, tables, run.external)
@@ -15635,6 +15635,18 @@ def build_arg_parser():
     return p
 
 
+def options_from_args(args, **extra):
+    """Options a partir de los argumentos ya interpretados por build_arg_parser() (1.3.0: también la usa el
+    orquestador de ConfigParser; extra = external_handlers, manifest_extra...)."""
+    if args.include_raw and args.no_raw:
+        raise FatalError('--include-raw y --no-raw no se pueden usar juntas.')
+    return Options(args.input or [], args.output, args.zones, args.networks, args.pseudonymize,
+                   args.pseudo_key_file, not args.no_raw, args.overwrite, args.max_file_mb, logo=args.logo,
+                   org_label=args.org_label, project_label=args.project_label, diff=args.diff,
+                   lifecycle=args.lifecycle, stale_days=args.stale_days, bgp_drops=args.bgp_drops,
+                   clock_skew=args.clock_skew, **extra)
+
+
 def main(argv=None):
     """Punto de entrada. Devuelve 0 (todo procesado), 2 (advertencias) o 1 (error fatal)."""
     for stream in (sys.stdout, sys.stderr):
@@ -15651,13 +15663,7 @@ def main(argv=None):
             if not args.samples:
                 raise FatalError('--selftest requiere --samples DIR_SAMPLES.')
             return run_selftest(args.samples)
-        if args.include_raw and args.no_raw:
-            raise FatalError('--include-raw y --no-raw no se pueden usar juntas.')
-        opts = Options(args.input or [], args.output, args.zones, args.networks, args.pseudonymize,
-                       args.pseudo_key_file, not args.no_raw, args.overwrite, args.max_file_mb, logo=args.logo,
-                       org_label=args.org_label, project_label=args.project_label, diff=args.diff,
-                       lifecycle=args.lifecycle, stale_days=args.stale_days, bgp_drops=args.bgp_drops,
-                       clock_skew=args.clock_skew)
+        opts = options_from_args(args)
     except FatalError as exc:
         print('ERROR: %s' % exc, file=sys.stderr)
         return 1

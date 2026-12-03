@@ -1,0 +1,5 @@
+device,interface_or_zone,domain
+*,OUTSIDE,EXTERNAL
+*,INSIDE,IT
+lab-ftd-01,DMZ,OT-DMZ
+*,MGMT,MGMT

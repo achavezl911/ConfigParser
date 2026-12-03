@@ -1,0 +1,79 @@
+# -*- coding: utf-8 -*-
+"""Adaptador entre el punto de extensión de Netcap (archivos .pdf) y el motor ACP (fmc_acp.py).
+
+Netcap sigue siendo dueño del descubrimiento, el SHA-256, la deduplicación, files.csv, el manifiesto, la
+seudonimización, el autochequeo de secretos y el paquete. Este manejador solo convierte cada PDF "Access Control
+Policy Report" del FMC en un .xlsx que Netcap escribe en export/acp/.
+
+Una instancia por corrida: lleva los nombres de salida ya usados (sufijos _2, _3 deterministas).
+"""
+
+import os
+
+from . import fmc_acp
+from .netcap_parser import safe_name
+
+ESTADOS = (('OK', 'CORRECTO'), ('ADVERTENCIA', 'ADVERTENCIA'), ('ERROR', 'ERROR'))
+_NO_ES_ACP = 'no un "Access Control Policy Report"'
+
+
+class ManejadorACP(object):
+    """Manejador de Netcap para .pdf: procesar(), escribir(), describir() y linea_consola()."""
+
+    def __init__(self):
+        self._usados = set()
+
+    def procesar(self, ruta, nombre):
+        """Lee y valida el PDF. Nunca propaga una excepción ni copia contenido del PDF en el mensaje."""
+        try:
+            rep = fmc_acp.parse_report(ruta)
+            fmc_acp.analyze(rep)
+            # La ruta absoluta del equipo del cliente nunca va a las salidas (hoja Resumen: "Ruta del PDF").
+            rep.source = nombre
+            # Arma el libro una vez (sin escribirlo) para que el estado incluya las celdas que se truncarían.
+            fmc_acp.build_workbook(rep)
+        except fmc_acp.PdfError as exc:
+            if _NO_ES_ACP in str(exc):
+                # Otro reporte del FMC (p. ej. "NAT Policy Report"): el mensaje del motor ACP solo cita el título.
+                return {'status': 'skipped_unsupported', 'message': str(exc), 'kind': 'acp'}
+            return {'status': 'skipped_corrupted', 'kind': 'acp',
+                    'message': 'El PDF no se pudo leer como reporte del FMC (dañado o no exportado por el FMC). '
+                               'Vuelva a exportar el Access Control Policy Report desde el FMC.'}
+        except Exception as exc:   # se registra el tipo, nunca el contenido
+            return {'status': 'error', 'kind': 'acp',
+                    'message': 'Error del motor ACP al leer el PDF (tipo de excepción: %s).' % type(exc).__name__}
+        carga = {'nombre': nombre, 'rep': rep, 'estado': _estado(rep)}
+        msg = ('Access Control Policy Report: %d reglas, %d objetos, %d variables; validación %s (hoja Validación '
+               'del Excel en acp/).' % (len(rep.rules), len(rep.objects), len(rep.variables), carga['estado']))
+        adv = []
+        if carga['estado'] == 'ERROR':
+            adv.append('reporte ACP con validación ERROR; revise la hoja Validación de su Excel antes de usar '
+                       'los datos.')
+        return {'status': 'parsed', 'message': msg, 'advertencias': adv, 'carga': carga, 'kind': 'acp'}
+
+    def escribir(self, carga, transformar):
+        """[(nombre_xlsx, bytes)]; transformar = seudonimización y redacción de Netcap (también en el nombre)."""
+        stem = os.path.splitext(carga['nombre'])[0]
+        stem = safe_name(transformar(stem)) if transformar is not None else safe_name(stem)
+        nombre, n = stem + '.xlsx', 1
+        while nombre.lower() in self._usados:
+            n += 1
+            nombre = '%s_%d.xlsx' % (stem, n)
+        self._usados.add(nombre.lower())
+        data, _book = fmc_acp.build_workbook_bytes(carga['rep'], transformar)
+        return [(nombre, data)]
+
+    def describir(self, carga):
+        """Pares (encabezado, valor) para resumen.md, reporte.html y 00_LEEME_REVISION.md (pasan por Netcap)."""
+        rep = carga['rep']
+        return [('Política', rep.policy.get('Name', '') or '(sin nombre)'), ('Reglas', len(rep.rules)),
+                ('Objetos', len(rep.objects)), ('Variables', len(rep.variables)), ('Validación', carga['estado'])]
+
+    def linea_consola(self, cargas):
+        """Solo conteos (la consola nunca muestra contenido)."""
+        n = dict((e, sum(1 for c in cargas if c['estado'] == e)) for _k, e in ESTADOS)
+        return 'Reportes ACP: %d (%s)' % (len(cargas), ', '.join('%s %d' % (e, n[e]) for _k, e in ESTADOS))
+
+
+def _estado(rep):
+    return dict(ESTADOS)[fmc_acp.status_of(rep)[0]]
