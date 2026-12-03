@@ -1,5 +1,8 @@
 # netcap_parser: qué es y qué hace
 
+> **Nota (ConfigParser 1.0.0).** Este documento describe el motor Netcap tal como se entregaba por separado. En ConfigParser el cliente no usa banderas: copia sus archivos en `entrada/` y ejecuta `python procesar.py` (ver `LEEME.txt` y `README.md` en la raíz del repositorio). El motor está en `motor/netcap_parser.py` (versión 1.3.0) y su línea de comandos se conserva para desarrollo y pruebas. La huella SHA-256 vigente de cada archivo está en el `SHA256SUMS.txt` de cada entrega.
+
+
 Versión 1.2.5 (3 de diciembre de 2026).
 
 ## Para qué sirve

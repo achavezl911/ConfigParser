@@ -1,5 +1,8 @@
 # netcap_parser: guía de uso para el operador
 
+> **Nota (ConfigParser 1.0.0).** Este documento describe el motor Netcap tal como se entregaba por separado. En ConfigParser el cliente no usa banderas: copia sus archivos en `entrada/` y ejecuta `python procesar.py` (ver `LEEME.txt` y `README.md` en la raíz del repositorio). El motor está en `motor/netcap_parser.py` (versión 1.3.0) y su línea de comandos se conserva para desarrollo y pruebas. La huella SHA-256 vigente de cada archivo está en el `SHA256SUMS.txt` de cada entrega.
+
+
 `netcap_parser.py` lee en **su propio equipo** las salidas de comandos de solo lectura de sus equipos de red y seguridad (Cisco IOS/IOS-XE, ASA, Firepower/FTD, EdgeOS, MikroTik RouterOS, pfSense, Hirschmann HiOS) y los exports CSV de eventos de conexión del FMC. Hace esto:
 
 1. Quita contraseñas, llaves privadas y comunidades SNMP. Los certificados, que son públicos, se conservan.

@@ -1,0 +1,29 @@
+config\ - ajustes opcionales de ConfigParser
+============================================
+
+Todos los archivos son opcionales y se detectan por su nombre exacto. Si un
+archivo no existe, se ignora. Los archivos *.ejemplo.* nunca se usan: copie uno
+con el nombre exacto y edítelo.
+
+  Archivo            Para qué sirve
+  -----------------  ----------------------------------------------------------
+  opciones.ini       Sección [general]:
+                       organizacion = texto para la portada y el pie del informe
+                       proyecto     = nombre del proyecto para la portada
+                       seudonimizar = si | no   (por defecto: si)
+                     Una clave desconocida o un valor inválido detiene la
+                     corrida con un mensaje (código 1).
+  zones_map.csv      Interfaz o zona -> dominio (IT, OT, OT-DMZ, MGMT,
+                     EXTERNAL). Columnas: device,interface_or_zone,domain
+                     (device = * para todos los equipos).
+                     Ejemplo: zones_map.ejemplo.csv
+  networks_map.csv   Red -> dominio. Columnas: cidr,domain.
+                     Ejemplo: networks_map.ejemplo.csv
+  ciclo.csv          Fin de venta y de soporte por modelo o versión.
+                     Columnas: tipo,valor,fin_venta,fin_soporte,nota
+                     (tipo = modelo | version; fechas AAAA-MM-DD).
+                     Ejemplo: ciclo.ejemplo.csv (fechas de ejemplo: verifíquelas
+                     con el fabricante).
+  logo.png           Logo PNG para la portada de reporte.html.
+
+Los mapas describen la red del cliente: no los comparta fuera del proyecto.

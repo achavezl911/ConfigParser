@@ -2,11 +2,31 @@
 
 | Versión | Estado | SHA-256 del script |
 |---|---|---|
-| 1.1.0 | Actual | `ce53e709973386a4356341fad23457b80423e1dc324698a3f6fd757a185a54ac` |
+| 1.2.0 | Actual (`motor/fmc_acp.py` de ConfigParser 1.0.0) | Ver `SHA256SUMS.txt` de cada entrega |
+| 1.1.0 | Reemplazada por la 1.2.0 | `ce53e709973386a4356341fad23457b80423e1dc324698a3f6fd757a185a54ac` (histórico) |
 | 1.0.1 | Reemplazada por la 1.1.0 | |
 | 1.0.0 | Versión inicial | `c0b6286c…ca90e37` |
 
 Este historial es el mismo que aparece en la sección 1 de `EXPLICACION_PARA_AUDITORIA.md`. Las referencias a líneas del código corresponden a la versión 1.1.0.
+
+## Cambios de la versión 1.2.0 respecto de la 1.1.0
+
+El archivo pasa a llamarse `motor/fmc_acp.py` y lo usa el producto unificado ConfigParser 1.0.0 (ver
+`docs/ARQUITECTURA.md` §7.2). Cambios mínimos; **no se tocó** el lector PDF, la reconstrucción del diseño, la
+interpretación ni la validación.
+
+1. `XlsxBook` acepta `transformar` (opcional): una función que se aplica a **toda** cadena antes de la tabla de cadenas
+   compartidas (`_sid`), antes del control de truncado. ConfigParser la usa para seudonimizar las IPv4 y redactar los
+   secretos conocidos con la misma instancia que Netcap. Sin `transformar`, el libro es idéntico al de la 1.1.0.
+2. `XlsxBook.to_bytes()` arma el .xlsx en memoria; `save()` lo usa y conserva la escritura atómica (`.tmp` + `os.replace`).
+3. `build_workbook(rep, out_path=None, transformar=None)`: sin `out_path` no toca el disco. Nueva
+   `build_workbook_bytes(rep, transformar=None)` devuelve `(bytes, libro)`.
+4. La comparación (`--comparar`), la línea de comandos y el modo gráfico se conservan para desarrollo; el flujo del
+   cliente no los usa.
+
+**Verificación:** `tests/acp/test_fmc_acp.py` compara el libro de la 1.2.0 sin `transformar` con el que genera la 1.1.0
+para el PDF sintético (`tests/acp/fixture/esperado_v110.xlsx`): todos los miembros del .xlsx son iguales salvo la
+fecha y el número de versión.
 
 ## Cambios de la versión 1.1.0 respecto de la 1.0.1
 

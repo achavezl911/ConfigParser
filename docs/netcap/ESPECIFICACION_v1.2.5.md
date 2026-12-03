@@ -1,5 +1,9 @@
 # netcap_parser 1.2.5: especificación vigente
 
+> **Nota (ConfigParser 1.0.0).** Este documento describe el motor Netcap tal como se entregaba por separado. En ConfigParser el cliente no usa banderas: copia sus archivos en `entrada/` y ejecuta `python procesar.py` (ver `LEEME.txt` y `README.md` en la raíz del repositorio). El motor está en `motor/netcap_parser.py` (versión 1.3.0) y su línea de comandos se conserva para desarrollo y pruebas. La huella SHA-256 vigente de cada archivo está en el `SHA256SUMS.txt` de cada entrega.
+> Los cambios de la 1.3.0 (punto de extensión `external_handlers` e interrupciones) están en `docs/ARQUITECTURA.md` §7.1 y en `CHANGELOG.md` de la raíz.
+
+
 Este documento consolida la especificación original (`PROMPT.md` del kit v1.0) con las correcciones de las versiones 1.2.0, 1.2.1, 1.2.2, 1.2.3, 1.2.4 y 1.2.5. Todo lo de v1.0 sigue vigente salvo lo que aquí se cambia. El detalle de cada cambio está en `CHANGELOG.md` y los supuestos de interpretación, en `SUPUESTOS.md`.
 
 ## 1. Reglas que no cambian

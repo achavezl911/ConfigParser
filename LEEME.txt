@@ -1,0 +1,87 @@
+ConfigParser 1.0.0 - guía de uso
+================================
+
+ConfigParser procesa, en SU equipo, las salidas de comandos que le pedimos y el
+reporte PDF de la Access Control Policy del FMC, y deja un solo paquete
+(export.zip) para que su área de seguridad lo revise antes de enviarlo.
+
+- No se conecta a ningún equipo ni a Internet.
+- No modifica, mueve ni borra sus archivos: solo escribe en la carpeta salida\.
+- Quita contraseñas, llaves y comunidades SNMP antes de escribir el paquete y
+  luego verifica que ninguna haya quedado. Si encuentra una, no genera el paquete.
+- Reemplaza las direcciones IPv4 por seudónimos (por ejemplo N3fa21c.15).
+
+
+REQUISITOS
+----------
+- Python 3.8 o posterior (https://www.python.org/downloads/). En Windows marque
+  "Add python.exe to PATH" al instalar.
+- No necesita instalar nada más.
+
+
+CÓMO SE USA
+-----------
+1. Descomprima ConfigParser_v1.0.0.zip en una carpeta.
+2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
+   - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
+   - exports CSV de eventos de conexión del FMC;
+   - el PDF "Access Control Policy Report" exportado desde el FMC (sin abrirlo
+     ni volver a guardarlo con otro programa).
+3. Doble clic en procesar.py, o en una consola, desde la carpeta:
+       python procesar.py
+   (si "python" no se reconoce, use "py procesar.py").
+4. Al terminar, la ventana muestra un resumen y espera que presione Enter.
+
+
+RESULTADO
+---------
+Cada corrida crea una carpeta nueva; nunca se sobrescribe una anterior:
+
+  salida\<fecha_hora>\export\               lo que se envía (revíselo primero)
+  salida\<fecha_hora>\export.zip            el paquete
+  salida\<fecha_hora>\export.zip.sha256     su huella SHA-256
+  salida\<fecha_hora>\local_only\           bitácora y mapa de seudónimos: NO se envía
+  salida\llave_seudonimos.txt               llave de seudónimos: NO se envía
+
+El Excel de cada Access Control Policy queda en export\acp\.
+
+Antes de enviar:
+1. Lea export\00_LEEME_REVISION.md y siga su lista de revisión.
+2. Envíe export.zip junto con export.zip.sha256.
+
+
+LA LLAVE DE SEUDÓNIMOS
+----------------------
+La primera corrida guarda salida\llave_seudonimos.txt. Las siguientes la
+reutilizan, así una misma IP recibe el mismo seudónimo en todas las corridas.
+
+  ¡NUNCA envíe llave_seudonimos.txt ni la carpeta local_only\! Con la llave se
+  pueden revertir los seudónimos y recuperar las IP reales.
+
+Si la borra, la próxima corrida crea una nueva y los seudónimos cambian.
+
+
+CÓDIGO DE SALIDA (para automatización)
+--------------------------------------
+  0  todo procesado
+  2  terminó con advertencias (archivos omitidos, comandos sin parser,
+     reporte ACP con errores de validación, etc.): revise el resumen
+  1  error: Python antiguo, entrada\ vacía, configuración inválida,
+     error interno o interrupción (Ctrl+C); no queda paquete a medias
+  3  la verificación encontró un secreto: no se generó el paquete
+
+
+AJUSTES OPCIONALES
+------------------
+La carpeta config\ admite archivos opcionales (mapas de zonas y redes, ciclo de
+vida, logo, organización, proyecto, apagar la seudonimización). Ver
+config\LEEME.txt. Normalmente no necesita tocar nada.
+
+
+VERIFICAR LA ENTREGA (opcional)
+-------------------------------
+SHA256SUMS.txt trae la huella SHA-256 de cada archivo de la entrega. En
+PowerShell, desde la carpeta de ConfigParser:
+  Get-FileHash .\procesar.py -Algorithm SHA256
+y compare con la línea de procesar.py en SHA256SUMS.txt (igual para cada
+archivo de motor\ y config\).

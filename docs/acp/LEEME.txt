@@ -1,3 +1,9 @@
+NOTA (ConfigParser 1.0.0): esta guía es la de fmc_acp_pdf_a_excel.py 1.1.0.
+En ConfigParser el motor está en motor/fmc_acp.py (1.2.0) y el cliente no lo
+ejecuta directamente: deja el PDF en entrada\ y ejecuta python procesar.py
+(ver LEEME.txt en la raíz). La línea de comandos de abajo se conserva para
+desarrollo, con el nombre motor/fmc_acp.py.
+
 fmc_acp_pdf_a_excel.py - versión 1.1.0
 ======================================
 
@@ -69,8 +75,7 @@ evidencia de qué archivo se analizó.
 
 VERIFICACIÓN DEL SCRIPT (opcional)
 ----------------------------------
-Para confirmar que el archivo no fue alterado, ejecute en PowerShell, desde
-la carpeta del script:
-  Get-FileHash .\fmc_acp_pdf_a_excel.py -Algorithm SHA256
-El resultado debe ser:
-  CE53E709973386A4356341FAD23457B80423E1DC324698A3F6FD757A185A54AC
+La huella publicada de la versión 1.1.0 ya no es vigente. En ConfigParser
+la huella de cada archivo está en SHA256SUMS.txt de la entrega; en
+PowerShell, desde la carpeta de la entrega:
+  Get-FileHash .\motor\fmc_acp.py -Algorithm SHA256

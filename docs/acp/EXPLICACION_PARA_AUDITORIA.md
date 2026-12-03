@@ -1,5 +1,8 @@
 # fmc_acp_pdf_a_excel.py: documento para auditoría del código
 
+> **Nota (ConfigParser 1.0.0).** Este documento corresponde a `fmc_acp_pdf_a_excel.py` 1.1.0. En ConfigParser el motor está en `motor/fmc_acp.py` (versión 1.2.0, cambios en `CAMBIOS.md`) y el cliente no lo ejecuta directamente: deja el PDF en `entrada/` y ejecuta `python procesar.py`; el Excel queda en `export/acp/` del paquete. Las referencias a líneas del código corresponden a la 1.1.0. La huella SHA-256 publicada de la 1.1.0 ya no es vigente: la de cada archivo está en el `SHA256SUMS.txt` de cada entrega.
+
+
 Este documento lo escribió quien desarrolló el script. Explica qué hace el código, de qué depende, cómo se probó y qué puntos conviene revisar. No sustituye la revisión: está para que el auditor no tenga que deducir la intención de cada parte. Cuando digo "línea N" me refiero al archivo identificado en la ficha.
 
 ---
@@ -11,7 +14,7 @@ Este documento lo escribió quien desarrolló el script. Explica qué hace el c�
 | Archivo | `fmc_acp_pdf_a_excel.py` |
 | Versión | 1.1.0 (`__version__`, línea 63) |
 | Tamaño | 152,236 bytes, 3,467 líneas |
-| SHA-256 | `ce53e709973386a4356341fad23457b80423e1dc324698a3f6fd757a185a54ac` |
+| SHA-256 | `ce53e709973386a4356341fad23457b80423e1dc324698a3f6fd757a185a54ac` (1.1.0, histórico; ya no vigente: ver `SHA256SUMS.txt` de la entrega) |
 | Lenguaje | Python 3, un solo archivo, sin código de terceros |
 | Interfaz | Línea de comandos y, sin argumentos, un diálogo gráfico (tkinter) |
 
@@ -440,7 +443,7 @@ Si Cisco cambia el diseño del reporte, la validación debería notarlo con algu
 - **Archivos:** lee solo los PDF indicados y escribe solo el .xlsx de salida (y su `.tmp`). No hay red, procesos externos ni ejecución dinámica de código.
 - **Entradas dañadas:** el lector PDF es propio y se probó dos veces con 60 archivos corrompidos a propósito, en la 1.0.0 y en la 1.1.0. Ninguno provocó una caída sin control y ninguno produjo datos incorrectos sin marcar error. Las excepciones se capturan por archivo y se reportan como `[FALLÓ]`, sin detener el lote. Un anidamiento muy profundo provocaría un `RecursionError` en `_build`, que también se captura de esa forma.
 - **Sin límite de descompresión:** `zlib.decompress` no tiene tope de tamaño. Un PDF malicioso (bomba de compresión) podría agotar la memoria. Se asume que la entrada es un reporte exportado del FMC.
-- **Datos que quedan en el Excel:** la hoja Resumen guarda la **ruta completa del PDF**, que puede incluir el nombre de usuario de Windows, y su SHA-256. Conviene tenerlo en cuenta antes de compartir el archivo.
+- **Datos que quedan en el Excel:** la hoja Resumen guarda la **ruta completa del PDF**, que puede incluir el nombre de usuario de Windows, y su SHA-256. Conviene tenerlo en cuenta antes de compartir el archivo. (En ConfigParser el manejador reemplaza la ruta por el nombre del archivo dentro de `entrada/`.)
 
 ---
 
@@ -507,7 +510,7 @@ Los dos puntos que en la versión anterior de este documento eran el 9 (aviso de
 
 ## 10. Sugerencias para la revisión
 
-- Confirmar que el SHA-256 del script coincide con el de la ficha.
+- Confirmar que el SHA-256 de cada archivo coincide con el `SHA256SUMS.txt` de la entrega.
 - Ejecutar el script sobre un reporte y comparar a mano de 3 a 5 reglas complejas contra el PDF: muchas redes o usuarios, comentarios, celdas partidas entre páginas.
 - Probar con un PDF truncado o alterado para ver que el resultado sea ERROR y no datos incompletos sin aviso.
 - Dedicar más atención a las heurísticas:

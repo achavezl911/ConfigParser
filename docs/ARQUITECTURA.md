@@ -1,0 +1,265 @@
+# ConfigParser: arquitectura unificada
+
+Versión del documento: 1.0 (3 de diciembre de 2026). Autor: arquitecto del proyecto.
+Este documento es el contrato de diseño. Cualquier desviación se consulta con el arquitecto antes de implementarla.
+
+## 1. Objetivo
+
+Unir dos herramientas independientes en un solo producto que el cliente ejecuta en **su** equipo con una sola
+instrucción, sin banderas:
+
+```
+python procesar.py
+```
+
+(o doble clic en `procesar.py`). El producto procesa las salidas de comandos que pedimos al cliente y el PDF de la
+Access Control Policy del FMC, y entrega un solo paquete revisable (`export.zip`).
+
+Motores de origen:
+
+| Motor | Versión de origen | Qué hace |
+|---|---|---|
+| `netcap_parser.py` | 1.2.5 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos |
+| `fmc_acp_pdf_a_excel.py` | 1.1.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
+
+## 2. Decisiones (tomadas con el propietario)
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D1 | Un solo punto de entrada, `procesar.py`, sin banderas ni diálogos | Lo más sencillo para el cliente |
+| D2 | Entradas en `entrada/` junto al script; resultado en `salida/<AAAAMMDD_HHMMSS>/` | Predecible con doble clic o desde cualquier carpeta; cada corrida en su carpeta, nunca se sobrescribe |
+| D3 | **Paquete único**: los PDF de ACP se convierten dentro de la misma corrida de Netcap y su Excel va en `export/acp/`, cubierto por el autochequeo de secretos, el manifiesto y `export.zip` | Un solo entregable y una sola garantía de no-fuga |
+| D4 | Las reglas del ACP **no** alimentan todavía las verificaciones FW de Netcap | Fase 2 (ver §12) |
+| D5 | Seudonimización de IPv4 **activa por defecto**, también en el Excel de ACP y con el mismo seudónimo para la misma IP en todo el paquete | Pedido del propietario; se puede apagar en `config/opciones.ini` |
+| D6 | Pausa "Presione Enter para cerrar" al terminar, solo si stdin y stdout son una consola interactiva | Con doble clic la ventana no se cierra sola; en automatización no bloquea |
+| D7 | Ajustes opcionales en `config/`, detectados por nombre exacto; si un archivo no existe, se ignora | Sin banderas, pero configurable por nosotros antes de entregar |
+| D8 | Sin comparación automática de reportes ACP en el flujo del cliente | El propietario no la eligió; el código de comparación se conserva en el motor |
+| D9 | El repositorio es **público**: no contiene datos de clientes, nombres de clientes, PDFs reales ni capturas reales | Pedido del propietario: público con documentos limpios |
+| D10 | Solo biblioteca estándar, Python 3.8 o posterior | Hereda la restricción más estricta (Netcap) |
+
+## 3. Garantías que se conservan (no negociables)
+
+Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y el motor ACP:
+
+1. Sin red ni DNS. Sin `subprocess`, `os.system`, `eval`, `exec`, `pickle`, `ctypes`, `__import__` ni imports dinámicos.
+2. No modifica, mueve ni borra nada en `entrada/`.
+3. Escribe solo en `salida/` (y crea `entrada/` si no existe).
+4. Ningún secreto aparece en consola, bitácora, mensajes ni salidas. El autochequeo por valor corre sobre **todo**
+   `export/`, incluido `export/acp/`; si encuentra una fuga, borra `export/`, no genera paquete y sale con código 3.
+5. Nunca una traza (traceback) en consola: puede citar contenido de la entrada.
+6. Ante un error inesperado **o una interrupción (Ctrl+C)**, no queda nada sin verificar en `export/` ni en `export.zip`.
+7. Dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas.
+8. Las rutas que se escriben en las salidas son nombres de archivo, nunca rutas absolutas del equipo del cliente.
+
+## 4. Estructura del repositorio
+
+```
+ConfigParser/
+├── procesar.py                 # único punto de entrada (delgado: valida Python y llama al orquestador)
+├── motor/
+│   ├── __init__.py             # versión del producto: __version__ = '1.0.0'
+│   ├── orquestador.py          # flujo sin banderas (§6)
+│   ├── manejador_acp.py        # adaptador entre Netcap y el motor ACP (§7)
+│   ├── netcap_parser.py        # motor Netcap (de 1.2.5 → 1.3.0)
+│   └── fmc_acp.py              # motor ACP (de fmc_acp_pdf_a_excel.py 1.1.0 → 1.2.0)
+├── entrada/.gitkeep            # vacía; el cliente deja aquí sus archivos
+├── config/
+│   ├── LEEME.txt               # qué archivo hace qué
+│   ├── opciones.ini            # valores por defecto comentados
+│   ├── zones_map.ejemplo.csv
+│   ├── networks_map.ejemplo.csv
+│   └── ciclo.ejemplo.csv
+├── LEEME.txt                   # guía del cliente (se entrega)
+├── README.md                   # guía del repositorio y del desarrollador
+├── CHANGELOG.md                # historial del producto unificado
+├── docs/
+│   ├── ARQUITECTURA.md         # este documento
+│   ├── netcap/                 # especificación, supuestos, changelog e informes de Netcap (limpios)
+│   └── acp/                    # explicación para auditoría y cambios del motor ACP (limpios)
+├── tests/
+│   ├── netcap/                 # test_netcap_parser.py, samples/, fixtures_v12/, selftest_output.txt
+│   ├── acp/                    # pruebas del motor ACP + fixture sintético + verificacion/ (indep*.py, tokens.py)
+│   └── test_orquestador.py     # pruebas del flujo completo
+├── tools/
+│   └── armar_entrega.py        # arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
+└── .gitignore                  # entrada/*, salida/, dist/, config real del cliente, __pycache__
+```
+
+`.gitignore` debe impedir que se suban: todo `entrada/` salvo `.gitkeep`; `salida/`; `dist/`; en `config/`, todo
+salvo `LEEME.txt`, `opciones.ini` y `*.ejemplo.*` (los mapas reales describen la red de un cliente).
+
+No se usa ningún módulo llamado `configparser.py`: taparía el módulo estándar del mismo nombre.
+
+## 5. Experiencia del cliente
+
+1. Descomprime `ConfigParser_v1.0.0.zip`.
+2. Copia sus archivos (txt, log, docx, rtf, csv del FMC, PDF de la ACP) en `entrada\`. Puede usar subcarpetas.
+3. Ejecuta `python procesar.py` o da doble clic en `procesar.py`.
+4. Revisa `salida\<fecha_hora>\export\00_LEEME_REVISION.md` y envía `export.zip` con su `.sha256`.
+
+Consola (solo conteos y nombres de archivo, en español):
+
+```
+ConfigParser 1.0.0 (Netcap 1.3.0, ACP 1.2.0)
+Entradas: C:\...\entrada (12 archivos)
+Configuración: zones_map.csv, networks_map.csv; seudonimización: sí
+... resumen de Netcap ...
+Reportes ACP: 2 (CORRECTO 1, ADVERTENCIA 1, ERROR 0)
+Paquete: C:\...\salida\20261203_154210\export.zip
+SHA-256: ...
+Revise export\00_LEEME_REVISION.md antes de enviar.
+Presione Enter para cerrar...
+```
+
+## 6. Orquestador (`motor/orquestador.py`)
+
+`procesar.py` solo hace: comprobar Python ≥ 3.8 (si no, mensaje, pausa y código 1) y llamar a
+`orquestador.main()`, devolviendo su código con `sys.exit`.
+
+Flujo de `main()`:
+
+1. **Raíz** = carpeta de `procesar.py` (no la carpeta actual).
+2. **Entrada**: si `entrada/` no existe, la crea, explica qué poner y sale con 1. Si no tiene archivos utilizables
+   (se ignoran ocultos, `~$*`, `.gitkeep`), lo explica y sale con 1.
+3. **Configuración** (`config/`), cada archivo opcional:
+
+   | Archivo | Se pasa a Netcap como |
+   |---|---|
+   | `zones_map.csv` | `--zones` |
+   | `networks_map.csv` | `--networks` |
+   | `ciclo.csv` | `--lifecycle` |
+   | `logo.png` | `--logo` |
+   | `opciones.ini` | sección `[general]`: `organizacion` → `--org-label`, `proyecto` → `--project-label`, `seudonimizar = si|no` (por defecto `si`) |
+
+   Un `opciones.ini` con una clave desconocida o un valor inválido es error de configuración: mensaje claro y código 1.
+   Los archivos `*.ejemplo.*` nunca se usan.
+4. **Salida**: `salida/<AAAAMMDD_HHMMSS>/` (si existe, sufijo `_2`, `_3`…). Nunca se reutiliza una carpeta.
+5. **Llave de seudónimos persistente**: si la seudonimización está activa y existe `salida/llave_seudonimos.txt`,
+   se pasa como `--pseudo-key-file`; si no existe, al terminar la corrida se copia ahí la llave generada
+   (`local_only/pseudonym_key.txt`). Así la misma IP recibe el mismo seudónimo entre corridas. Esta llave **nunca** va
+   en `export/` ni en `export.zip` (con ella se pueden revertir los seudónimos) y `LEEME.txt` lo advierte.
+6. **Ejecución**: construye las opciones de Netcap con su propio `build_arg_parser()` (para heredar valores por
+   defecto y validaciones) y llama a la función de corrida de Netcap pasando el manejador ACP (§7). No se
+   reimplementa nada de Netcap.
+7. **Interrupción**: `KeyboardInterrupt` (y cualquier `BaseException` que no sea `SystemExit`) durante la corrida
+   ejecuta la limpieza de emergencia de Netcap (`export/`, `export.zip`, `.sha256`) y sale con 1. Hoy Netcap solo
+   captura `Exception`; se corrige en el motor o en el orquestador, pero debe quedar probado.
+8. **Resumen y pausa**: imprime el resumen (§5) y, si `sys.stdin` y `sys.stdout` son TTY, espera Enter
+   (tolerando `EOFError` y `KeyboardInterrupt`).
+
+Códigos de salida del producto (los de Netcap, sin cambios de significado):
+
+| Código | Significado |
+|---|---|
+| 0 | Todo procesado |
+| 2 | Terminó con advertencias (archivos omitidos, comandos sin parser, ACP con validación ERROR, etc.) |
+| 1 | Error: Python viejo, `entrada/` vacía, configuración inválida, error interno o interrupción |
+| 3 | El autochequeo encontró un secreto: no hay paquete |
+
+## 7. Integración Netcap ↔ ACP
+
+### 7.1 Punto de extensión en Netcap (`netcap_parser.py` 1.3.0)
+
+Netcap sigue siendo dueño del descubrimiento de archivos, el SHA-256, la deduplicación, `files.csv`, el manifiesto,
+la seudonimización, el autochequeo y el paquete. Se agrega un **punto de extensión por extensión de archivo**:
+
+- `Options` acepta `external_handlers` (dict extensión → manejador; por defecto vacío). Sin manejadores, Netcap se
+  comporta exactamente como 1.2.5 (un `.pdf` sigue siendo `skipped_unsupported`).
+- En `process_file`, después del control de duplicados y antes del tratamiento de extensiones no soportadas, si la
+  extensión tiene manejador: aplica `--max-file-mb`, llama `manejador.procesar(ruta, nombre)` y toma de la respuesta
+  `status` (`parsed`, `skipped_unsupported`, `skipped_corrupted`, `error`), `message`, advertencias y una carga útil
+  opaca que guarda en el `Run`. `info.kind` = `acp`.
+- En `write_outputs`, **antes** del autochequeo: para cada carga útil, `manejador.escribir(carga, transformar)`
+  devuelve `[(ruta_relativa, bytes)]`, y Netcap escribe cada una con `ex.binary('acp/<ruta>', datos)`.
+  `transformar(texto)` aplica la misma seudonimización y el mismo `scrub_text` que Netcap aplica a su propio Excel
+  (mismo orden, misma instancia de `Pseudonymizer`), para que una IP tenga el mismo seudónimo en todo el paquete y
+  un secreto conocido que reaparezca en el PDF quede redactado.
+- `_output_desc`, `resumen.md`, `reporte.html`, `00_LEEME_REVISION.md`, el manifiesto y el resumen de consola
+  incluyen los Excel de `acp/`: archivo PDF, política, reglas, objetos, variables y estado de validación.
+- Validación ACP `ERROR` → `run.warn(...)` (código 2). `ADVERTENCIA` → solo en el mensaje de `files.csv` y en el
+  resumen. Excepción del motor ACP → el manejador la convierte en `skipped_corrupted`/`error` con mensaje sin
+  contenido del PDF; nunca se propaga.
+- El manifiesto agrega: `product` (`ConfigParser`), `product_version`, versiones de ambos motores y el SHA-256 de
+  cada archivo `.py` del producto. `script_sha256` se conserva por compatibilidad.
+- `__version__` de Netcap pasa a `1.3.0`. Su línea de comandos (`--selftest`, `--input`, etc.) sigue funcionando
+  para desarrollo y pruebas.
+
+### 7.2 Motor ACP (`fmc_acp.py` 1.2.0)
+
+Cambios mínimos; **no se toca** el lector PDF, la reconstrucción del diseño, la interpretación ni la validación:
+
+- `XlsxBook` recibe un `transformar` opcional que se aplica a **toda** cadena antes de entrar a la tabla de cadenas
+  compartidas (`_sid`), antes del control de truncado. Sin `transformar`, el resultado es idéntico byte a byte al
+  de 1.1.0.
+- `XlsxBook.to_bytes()` produce el .xlsx en memoria; `save()` lo usa y conserva la escritura atómica.
+- `build_workbook(rep, out_path=None, transformar=None)` o una función hermana `build_workbook_bytes(...)` que
+  devuelva los bytes sin tocar disco.
+- La comparación (`--comparar`), la línea de comandos y el modo gráfico se conservan para desarrollo; el flujo
+  del cliente no los usa.
+- `__version__` pasa a `1.2.0`.
+
+### 7.3 Manejador (`motor/manejador_acp.py`)
+
+- `procesar(ruta, nombre)`: `parse_report` + `analyze`. Si la portada dice que no es un Access Control Policy
+  Report (por ejemplo un NAT Policy Report), devuelve `skipped_unsupported` con el mensaje del motor ACP.
+- `escribir(carga, transformar)`: un `.xlsx` por PDF, nombre `acp/<safe_name(nombre sin extensión)>.xlsx`;
+  si dos PDF dan el mismo nombre, sufijo `_2`, `_3` determinista (por orden de nombre de archivo).
+- Los nombres de archivo de salida también pasan por la seudonimización (un PDF llamado con una IP no la filtra).
+
+## 8. Seudonimización
+
+- Activa por defecto (D5). `opciones.ini` → `seudonimizar = no` la apaga.
+- Reglas de Netcap sin cambio: formato `N<6 hex>.<último octeto>`; no se reemplazan `127.0.0.1`, `0.0.0.0` ni
+  máscaras/wildcards contiguas.
+- El Excel de ACP usa la misma instancia: misma IP → mismo seudónimo en tablas, HTML, configuraciones y ACP.
+- Rangos (`10.0.0.1-10.0.0.10`) y CIDR (`10.1.2.0/24`) del ACP se seudonimizan dirección por dirección; se debe
+  probar que la notación queda legible.
+- `local_only/pseudonym_map.csv` y la llave quedan fuera del paquete, como hoy.
+
+## 9. Distribución
+
+`tools/armar_entrega.py` (biblioteca estándar) genera, de forma reproducible:
+
+- `dist/ConfigParser_v<versión>.zip` con **solo**: `procesar.py`, `motor/*.py`, `entrada/` (vacía),
+  `config/` (LEEME, `opciones.ini` y ejemplos), `LEEME.txt`, `SHA256SUMS.txt`.
+- `SHA256SUMS.txt` con el SHA-256 de cada archivo, verificable con `Get-FileHash` en PowerShell.
+- No se entregan pruebas, muestras, documentación de desarrollo ni `__pycache__`.
+
+## 10. Repositorio público: limpieza
+
+Antes del primer push se eliminan de **todo** el repositorio (código, documentos, pruebas, mensajes de commit):
+
+- Nombres de clientes o de empresas reales (por ejemplo, el que aparece en la documentación de ACP 1.1.0), nombres
+  de políticas, números de serie, nombres de archivo y conteos que identifiquen reportes reales. Se describen como
+  "reportes reales de clientes (no incluidos en el repositorio)".
+- Rutas personales (perfiles de usuario de Windows y sus carpetas), correos, IPs públicas reales.
+- Las huellas SHA-256 publicadas de los scripts 1.1.0 / 1.2.5 dejan de ser vigentes: los documentos remiten a
+  `SHA256SUMS.txt` de cada entrega.
+- Las muestras de Netcap ya son sintéticas (`lab-*`, `example.com`, rangos de documentación): se conservan.
+
+## 11. Pruebas y criterios de aceptación
+
+1. **Regresión de Netcap**: `test_netcap_parser.py` y `--selftest` sobre `tests/netcap/samples` pasan sin fallas,
+   igual que en 1.2.5 (solo cambian textos de versión). Sin manejadores, las tablas de las muestras son idénticas a
+   las de 1.2.5.
+2. **Regresión de ACP**: sin `transformar`, `to_bytes()` produce el mismo contenido que `save()` de 1.1.0.
+3. **Fixture ACP sintético**: un PDF de Access Control Policy generado con htmldoc (el mismo generador que usa el
+   FMC) a partir de datos inventados, con IPs de rangos de documentación, que el motor lea con validación CORRECTO.
+   Si no se logra en un esfuerzo razonable, se informa y se cubre con pruebas sobre `ParsedReport` construido a mano.
+4. **Orquestador**: `entrada/` inexistente o vacía; detección de cada archivo de `config/`; `opciones.ini` inválido;
+   carpeta de salida nueva por corrida; llave persistente reutilizada (mismo seudónimo entre dos corridas); pausa
+   desactivada sin TTY; códigos 0/1/2/3; Ctrl+C simulado deja `export/` y `export.zip` vacíos.
+5. **Paquete único**: con PDF ACP + capturas, `export/acp/*.xlsx` existe, está en el manifiesto y en `export.zip`;
+   una IP presente en capturas y en el ACP tiene el mismo seudónimo en ambos; un PDF NAT queda
+   `skipped_unsupported`; un secreto conocido de las capturas inyectado en una celda ACP hace fallar el autochequeo
+   (código 3, sin paquete).
+6. **Garantías**: búsqueda estática en `procesar.py` y `motor/` sin `subprocess`, `socket`, `urllib`, `eval(`,
+   `exec(`, `pickle`, `ctypes`, `__import__`, `os.system`.
+7. **Compatibilidad**: sintaxis válida para Python 3.8 (`ast.parse(..., feature_version=(3, 8))`).
+8. **Windows**: el arquitecto corre la entrega en Windows 11 con Python 3.13 antes de aprobar.
+
+## 12. Fase 2 (fuera de esta entrega)
+
+- Reglas del ACP → `policy_rules` de Netcap para que FW-01..FW-12 evalúen el FTD.
+- Cruce de eventos de conexión del FMC con las reglas del ACP (reglas sin uso, reglas sombra).
+- Comparación automática de reportes ACP de la misma política y `--diff` automático contra la corrida anterior.
