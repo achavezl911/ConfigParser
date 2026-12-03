@@ -14,7 +14,11 @@ from . import fmc_acp
 from .netcap_parser import safe_name
 
 ESTADOS = (('OK', 'CORRECTO'), ('ADVERTENCIA', 'ADVERTENCIA'), ('ERROR', 'ERROR'))
-_NO_ES_ACP = 'no un "Access Control Policy Report"'
+TITULO_ACP = 'access control policy report'
+LINEAS_PORTADA = 3   # primeras líneas de la portada donde se busca el título
+# Mensaje fijo para todo PDF rechazado: nunca cita nada del PDF (ni su título).
+NO_ES_ACP = ('El PDF no es un "Access Control Policy Report" del FMC; solo se procesa ese reporte. Expórtelo desde '
+             'el FMC sin abrirlo ni volver a guardarlo con otro programa.')
 
 
 class ManejadorACP(object):
@@ -27,15 +31,17 @@ class ManejadorACP(object):
         """Lee y valida el PDF. Nunca propaga una excepción ni copia contenido del PDF en el mensaje."""
         try:
             rep = fmc_acp.parse_report(ruta)
+            if not es_acp(rep):
+                return {'status': 'skipped_unsupported', 'message': NO_ES_ACP, 'kind': 'acp'}
             fmc_acp.analyze(rep)
             # La ruta absoluta del equipo del cliente nunca va a las salidas (hoja Resumen: "Ruta del PDF").
             rep.source = nombre
             # Arma el libro una vez (sin escribirlo) para que el estado incluya las celdas que se truncarían.
             fmc_acp.build_workbook(rep)
-        except fmc_acp.PdfError as exc:
-            if _NO_ES_ACP in str(exc):
-                # Otro reporte del FMC (p. ej. "NAT Policy Report"): el mensaje del motor ACP solo cita el título.
-                return {'status': 'skipped_unsupported', 'message': str(exc), 'kind': 'acp'}
+        except fmc_acp.NoEsACP:
+            # Otro reporte del FMC (p. ej. "NAT Policy Report"): mensaje fijo, sin el título del PDF.
+            return {'status': 'skipped_unsupported', 'message': NO_ES_ACP, 'kind': 'acp'}
+        except fmc_acp.PdfError:
             return {'status': 'skipped_corrupted', 'kind': 'acp',
                     'message': 'El PDF no se pudo leer como reporte del FMC (dañado o no exportado por el FMC). '
                                'Vuelva a exportar el Access Control Policy Report desde el FMC.'}
@@ -73,6 +79,11 @@ class ManejadorACP(object):
         """Solo conteos (la consola nunca muestra contenido)."""
         n = dict((e, sum(1 for c in cargas if c['estado'] == e)) for _k, e in ESTADOS)
         return 'Reportes ACP: %d (%s)' % (len(cargas), ', '.join('%s %d' % (e, n[e]) for _k, e in ESTADOS))
+
+
+def es_acp(rep):
+    """Solo se acepta el PDF si una de las primeras líneas de la portada es exactamente el título del reporte."""
+    return any(fmc_acp.norm(x).lower() == TITULO_ACP for x in (rep.cover or [])[:LINEAS_PORTADA])
 
 
 def _estado(rep):

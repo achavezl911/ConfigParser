@@ -25,7 +25,7 @@ if RAIZ not in sys.path:
 
 from motor import netcap_parser as N  # noqa: E402
 from motor import orquestador as O  # noqa: E402
-from motor.manejador_acp import ManejadorACP  # noqa: E402
+from motor.manejador_acp import NO_ES_ACP, ManejadorACP  # noqa: E402
 
 MUESTRAS = os.path.join(HERE, 'netcap', 'samples')
 ACP = os.path.join(HERE, 'acp', 'fixture', 'acp_sintetico.pdf')
@@ -231,7 +231,10 @@ class TestCorrida(Base):
         self.assertEqual(code, 2)
         self.assertIn('nat_sintetico.pdf: skipped_unsupported', out)
         files = _texto(os.path.join(self.corridas()[0], 'export', 'tables', 'files.csv'), 'utf-8-sig')
-        self.assertIn('NAT Policy Report', files)
+        self.assertIn(NO_ES_ACP, [r['message'] for r in csv.DictReader(io.StringIO(files))])
+        todo = ''.join(_miembros_zip(os.path.join(self.corridas()[0], 'export.zip')).values())
+        for marca in ('NAT Policy Report', 'NAT-Laboratorio', 'NAT-Salida'):   # contenido del PDF NAT
+            self.assertNotIn(marca, todo)
 
     def test_carpeta_nueva_y_llave_persistente(self):
         self.poner(*LIMPIAS)
@@ -435,6 +438,51 @@ class TestSecretoConIp(Base):
         self.assertIn(donde, out)
         self.assertNotIn('10.20.30.40', out)
         self.assertNotIn('K-N', out)
+
+
+class TestPdfAjeno(Base):
+    """C2: un PDF que no es un Access Control Policy Report no entra al paquete."""
+
+    MARCA = 'CANARY-pdf-ajeno'
+
+    def _pdf(self, nombre, html, *opciones):
+        import subprocess   # solo en la prueba
+        if not shutil.which('htmldoc'):
+            self.skipTest('htmldoc no está instalado')
+        tmp = tempfile.mkdtemp()
+        try:
+            with open(os.path.join(tmp, 'x.html'), 'w', encoding='utf-8') as fh:
+                fh.write(html)
+            subprocess.run(['htmldoc'] + list(opciones) + ['-f', os.path.join(tmp, nombre), 'x.html'], cwd=tmp,
+                           check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.poner(os.path.join(tmp, nombre))
+        finally:
+            shutil.rmtree(tmp)
+
+    def _comprobar(self, nombre):
+        self.poner(*LIMPIAS)
+        code, out, err = self.correr()
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('%s: skipped_unsupported' % nombre, out)
+        self.assertNotIn('Reportes ACP', out)
+        s = self.corridas()[0]
+        self.assertFalse(os.path.exists(os.path.join(s, 'export', 'acp')))
+        miembros = _miembros_zip(os.path.join(s, 'export.zip'))
+        self.assertEqual([n for n, txt in miembros.items() if self.MARCA in txt or 'Contrato' in txt], [])
+        files = _texto(os.path.join(s, 'export', 'tables', 'files.csv'), 'utf-8-sig')
+        self.assertIn(NO_ES_ACP, [r['message'] for r in csv.DictReader(io.StringIO(files))])
+
+    def test_pdf_ajeno_una_pagina(self):
+        self._pdf('ajeno1.pdf', '<html><body><h1>Contrato de servicios</h1><p>Texto %s.</p></body></html>'
+                  % self.MARCA, '--webpage')
+        self._comprobar('ajeno1.pdf')
+
+    def test_pdf_ajeno_varias_paginas(self):
+        cuerpo = ''.join('<h1>Capitulo %d</h1>%s' % (i, '<p>Contrato %s parrafo %d.</p>' % (self.MARCA, i) * 60)
+                         for i in range(4))
+        self._pdf('ajeno2.pdf', '<html><head><title>Contrato</title></head><body>%s</body></html>' % cuerpo,
+                  '--book', '--toclevels', '2')
+        self._comprobar('ajeno2.pdf')
 
 
 class TestPausa(unittest.TestCase):

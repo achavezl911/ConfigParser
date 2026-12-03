@@ -157,6 +157,10 @@ class PdfError(Exception):
     pass
 
 
+class NoEsACP(PdfError):
+    """La portada dice que es otro reporte del FMC (p. ej. "NAT Policy Report"), no un Access Control (1.2.0)."""
+
+
 class Ref(object):
     __slots__ = ('num', 'gen')
 
@@ -1528,7 +1532,7 @@ def parse_report(path):
     # interpretarlo como si fuera de Access Control.
     title = norm(rep.cover[0]) if rep.cover else ''
     if re.search(r'\bReport$', title, re.I) and title.lower() != 'access control policy report':
-        raise PdfError('Este PDF es un "%s", no un "Access Control Policy Report". Este programa solo '
+        raise NoEsACP('Este PDF es un "%s", no un "Access Control Policy Report". Este programa solo '
                        'procesa el reporte de la política de Access Control; expórtelo desde el FMC.' % title)
     rep.toc = lay.toc
     seq = lay.tables()

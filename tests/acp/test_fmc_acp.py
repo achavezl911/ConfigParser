@@ -21,7 +21,7 @@ if RAIZ not in sys.path:
 
 from motor import fmc_acp  # noqa: E402
 from motor import netcap_parser as N  # noqa: E402
-from motor.manejador_acp import ManejadorACP  # noqa: E402
+from motor.manejador_acp import NO_ES_ACP, ManejadorACP, es_acp  # noqa: E402
 
 FIX = os.path.join(HERE, 'fixture')
 ACP = os.path.join(FIX, 'acp_sintetico.pdf')
@@ -74,8 +74,9 @@ class TestFixture(unittest.TestCase):
             self.assertTrue(a.is_private or any(a in n for n in doc), ip)
 
     def test_nat_se_rechaza(self):
-        with self.assertRaises(fmc_acp.PdfError) as cm:
+        with self.assertRaises(fmc_acp.NoEsACP) as cm:   # subclase de PdfError (1.2.0)
             fmc_acp.parse_report(NAT)
+        self.assertIsInstance(cm.exception, fmc_acp.PdfError)
         self.assertIn('NAT Policy Report', str(cm.exception))
 
 
@@ -175,10 +176,30 @@ class TestManejador(unittest.TestCase):
         self.assertNotIn('10.1.2.3', nombre)
         self.assertEqual(nombre, 'fw_%s.xlsx' % p.apply('10.1.2.3'))
 
-    def test_nat_skipped_unsupported(self):
+    def test_nat_skipped_unsupported_mensaje_fijo(self):
         res = ManejadorACP().procesar(NAT, 'nat.pdf')
         self.assertEqual(res['status'], 'skipped_unsupported')
-        self.assertIn('NAT Policy Report', res['message'])
+        self.assertEqual(res['message'], NO_ES_ACP)
+        self.assertNotIn('NAT', res['message'])
+        self.assertNotIn('carga', res)
+
+    def test_portada_distinta_se_rechaza(self):
+        h = ManejadorACP()
+        rep = _leer()
+        for portada, ok in ((['Access Control Policy Report'], True), (['  access   CONTROL policy report '], True),
+                            (['Logo', 'Fecha', 'Access Control Policy Report'], True),
+                            (['a', 'b', 'c', 'Access Control Policy Report'], False),
+                            (['Access Control Policy Report (copia)'], False), ([], False)):
+            rep.cover = portada
+            self.assertEqual(es_acp(rep), ok, portada)
+        orig = fmc_acp.parse_report
+        fmc_acp.parse_report = lambda ruta: rep
+        try:
+            rep.cover = ['Contrato de servicios']
+            res = h.procesar(ACP, 'x.pdf')
+        finally:
+            fmc_acp.parse_report = orig
+        self.assertEqual((res['status'], res['message']), ('skipped_unsupported', NO_ES_ACP))
 
     def test_pdf_danado_no_propaga(self):
         tmp = tempfile.mkdtemp()
