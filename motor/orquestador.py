@@ -62,7 +62,9 @@ def _correr(raiz):
         raise ErrorConfig('No hay archivos en %s. Copie ahí las salidas de los comandos (txt, log, docx, rtf, csv '
                           'del FMC) y el PDF de la Access Control Policy, y vuelva a ejecutar procesar.py.' % entrada)
     args, usados, seudo = leer_config(os.path.join(raiz, 'config'))
-    print('Configuración: %s; seudonimización: %s' % (', '.join(usados) or '(ninguna)', 'sí' if seudo else 'no'))
+    print('Configuración: %s; seudonimización: %s' % (
+        ', '.join(usados) or '(ninguna)', 'sí (las direcciones IP van seudonimizadas)' if seudo
+        else 'no (el paquete lleva las direcciones IP reales)'))
     base = os.path.join(raiz, 'salida')
     salida = carpeta_salida(base)
     llave = os.path.join(base, LLAVE)
@@ -127,7 +129,7 @@ def leer_config(carpeta):
         raise ErrorConfig(traducir(str(exc)))
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise ErrorConfig('No se pudo leer un archivo de config/ (%s).' % type(exc).__name__)
-    seudo = True
+    seudo = False   # D20 (1.2.0): por defecto el paquete lleva las IP reales (inventario de IP)
     ini = os.path.join(carpeta, 'opciones.ini')
     if os.path.isfile(ini):
         cp = configparser.ConfigParser(interpolation=None)

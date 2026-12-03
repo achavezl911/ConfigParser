@@ -98,6 +98,10 @@ class Base(unittest.TestCase):
         base = os.path.join(self.raiz, 'salida')
         return sorted(os.path.join(base, d) for d in os.listdir(base) if os.path.isdir(os.path.join(base, d)))
 
+    def seudonimizar(self):
+        """1.2.0 (D20): la seudonimización ya no es el valor por defecto; se activa en config/opciones.ini."""
+        self.config('opciones.ini', '[general]\nseudonimizar = si\n')
+
     def mapa(self, salida):
         with open(os.path.join(salida, 'local_only', 'pseudonym_map.csv'), encoding='utf-8-sig') as fh:
             return dict(r for r in csv.reader(fh))
@@ -150,9 +154,9 @@ class TestEntradaYConfig(Base):
         html = _texto(os.path.join(self.corridas()[0], 'export', 'reporte.html'), 'utf-8')
         self.assertIn('Org de prueba', html)
 
-    def test_sin_config_seudonimiza_por_defecto(self):
+    def test_sin_config_ip_reales_por_defecto(self):
         args, usados, seudo = O.leer_config(os.path.join(self.raiz, 'config'))
-        self.assertEqual((args, usados, seudo), ([], [], True))
+        self.assertEqual((args, usados, seudo), ([], [], False))
 
     def test_opciones_invalidas(self):
         casos = ['[general]\nseudonimizar = tal vez\n', '[general]\ncolor = azul\n', '[otra]\nx = 1\n',
@@ -176,6 +180,7 @@ class TestEntradaYConfig(Base):
 
     def test_llave_invalida(self):
         self.poner(*LIMPIAS)
+        self.seudonimizar()
         os.makedirs(os.path.join(self.raiz, 'salida'))
         with open(os.path.join(self.raiz, 'salida', O.LLAVE), 'w') as fh:
             fh.write('no es hex\n')
@@ -188,6 +193,7 @@ class TestCorrida(Base):
     def test_codigo_0_y_paquete_unico(self):
         self.poner(*LIMPIAS)
         self.poner(ACP)
+        self.seudonimizar()
         antes = _sha_arbol(self.entrada)
         code, out, err = self.correr()
         self.assertEqual(code, 0, out + err)
@@ -239,6 +245,7 @@ class TestCorrida(Base):
     def test_carpeta_nueva_y_llave_persistente(self):
         self.poner(*LIMPIAS)
         self.poner(ACP)
+        self.seudonimizar()
         self.correr()
         with mock.patch.object(O, 'datetime') as dt:   # misma hora: sufijo _2
             dt.datetime.now.return_value.strftime.return_value = os.path.basename(self.corridas()[0])
@@ -364,10 +371,12 @@ SECRETO_IP = 'K-10.20.30.40-z'
 
 
 class TestSecretoConIp(Base):
-    """C1: un secreto que contiene una IPv4 no debe filtrarse por partes con la seudonimización (por defecto)."""
+    """C1: un secreto que contiene una IPv4 no debe filtrarse por partes con la seudonimización (activada en
+    config/opciones.ini desde la 1.2.0)."""
 
     def setUp(self):
         Base.setUp(self)
+        self.seudonimizar()
         os.makedirs(self.entrada)
         with open(os.path.join(self.entrada, 'lab-sw-90.txt'), 'w', encoding='utf-8', newline='\n') as fh:
             fh.write(CAPTURA_SW90)
