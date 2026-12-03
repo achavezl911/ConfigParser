@@ -1,0 +1,11 @@
+lab-rt-27#show ip route 192.0.2.1
+Routing entry for 192.0.2.0/24
+  Known via "static", distance 1, metric 0
+  Routing Descriptor Blocks:
+  * 10.27.0.254
+      Route metric is 0, traffic share count is 1
+lab-rt-27#how running-config
+         ^
+% Invalid input detected at '^' marker.
+
+lab-rt-27#exit

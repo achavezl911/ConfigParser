@@ -1,0 +1,85 @@
+sw3#show ip route 192.0.2.77
+Routing entry for 192.0.2.0/24
+  Known via "ospf 1", distance 110, metric 20, type intra area
+  Last update from 10.60.0.2 on GigabitEthernet1/0/1, 00:10:00 ago
+  Routing Descriptor Blocks:
+  * 10.60.0.2, from 10.60.0.2, 00:10:00 ago, via GigabitEthernet1/0/1
+      Route metric is 20, traffic share count is 1
+sw3#show ip route 10.60.0.9
+Routing entry for 10.60.0.0/24
+  Known via "connected", distance 0, metric 0 (connected, via interface)
+  Routing Descriptor Blocks:
+  * directly connected, via GigabitEthernet1/0/1
+      Route metric is 0, traffic share count is 1
+sw3#show ip route 198.51.100.200
+% Network not in table
+sw3#show interfaces transceiver
+If device is externally calibrated, only calibrated values are printed.
+++ : high alarm, +  : high warning, -  : low warning, -- : low alarm.
+NA or N/A: not applicable, Tx: transmit, Rx: receive.
+mA: milliamperes, dBm: decibels (milliwatts).
+
+                                             Optical   Optical
+             Temperature  Voltage  Current   Tx Power  Rx Power
+Port         (Celsius)    (Volts)  (mA)      (dBm)     (dBm)
+---------    -----------  -------  --------  --------  --------
+Te1/1/1      31.5       3.30       6.1      -2.4      -3.1
+Te1/1/2      33.0       3.29       5.9      -2.6     -30.5 --
+
+sw3#show interfaces counters errors
+
+Port        Align-Err     FCS-Err    Xmit-Err     Rcv-Err  UnderSize  OutDiscards
+Gi1/0/1             0           0           0           0          0            0
+Gi1/0/2             3          17           0          20          0         1520
+
+Port      Single-Col  Multi-Col   Late-Col  Excess-Col  Carri-Sen      Runts     Giants
+Gi1/0/1            0          0          0           0          0          0          0
+Gi1/0/2            0          0          0           0          0          4          0
+sw3#show spanning-tree vlan 10,20
+
+VLAN0010
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    24586
+             Address     0011.2233.4455
+             Cost        4
+             Port        25 (TenGigabitEthernet1/1/1)
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    32778  (priority 32768 sys-id-ext 10)
+             Address     aabb.ccdd.ee01
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Gi1/0/2             Desg FWD 4         128.2    P2p Edge
+Te1/1/1             Root FWD 2         128.25   P2p
+Te1/1/2             Altn BLK 2         128.26   P2p
+
+
+VLAN0020
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    32788
+             Address     aabb.ccdd.ee01
+             This bridge is the root
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    32788  (priority 32768 sys-id-ext 20)
+             Address     aabb.ccdd.ee01
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Gi1/0/3             Desg FWD 4         128.3    P2p
+
+sw3#show ip http server status
+HTTP server status: Enabled
+HTTP server port: 80
+HTTP server authentication method: local
+HTTP server access class: 0
+HTTP server IPv4 access class: None
+HTTP secure server capability: Present
+HTTP secure server status: Enabled
+HTTP secure server port: 443
+sw3#exit

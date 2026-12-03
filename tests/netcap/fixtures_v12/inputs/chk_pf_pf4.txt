@@ -1,0 +1,30 @@
+[2.7.2-RELEASE][admin@pf4.example.com]/root: ifconfig -a
+igb0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: WAN
+	inet 203.0.113.70 netmask 0xfffffff8 broadcast 203.0.113.71
+	inet 203.0.113.69 netmask 0xffffffff broadcast 203.0.113.69 vhid 1
+	status: active
+	carp: MASTER vhid 1 advbase 1 advskew 0
+igb1: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: LAN
+	inet 10.90.0.2 netmask 0xffffff00 broadcast 10.90.0.255
+	inet 10.90.0.1 netmask 0xffffffff broadcast 10.90.0.1 vhid 2
+	status: active
+	carp: MASTER vhid 2 advbase 1 advskew 0
+igb3: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: SYNC
+	inet 172.31.250.1 netmask 0xfffffffc broadcast 172.31.250.3
+	status: no carrier
+igb4: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: SPARE
+	inet 10.91.0.1 netmask 0xffffff00 broadcast 10.91.0.255
+	status: no carrier
+pfsync0: flags=41<UP,RUNNING> metric 0 mtu 1500
+	pfsync: syncdev: igb3 syncpeer: 172.31.250.2 maxupd: 128 defer: off
+[2.7.2-RELEASE][admin@pf4.example.com]/root: pfctl -s rules
+pass in quick on igb0 inet proto tcp from any to (self) port = ssh flags S/SA keep state label "USER_RULE: ssh desde Internet"
+pass in quick on igb0 inet proto tcp from <Mgmt> to (self) port = https flags S/SA keep state label "USER_RULE: gui gestion"
+pass in quick on igb0 inet proto udp from any to (self) port = openvpn keep state label "USER_RULE: OpenVPN"
+pass in quick on igb1 inet from 10.90.0.0/24 to any flags S/SA keep state label "USER_RULE: LAN"
+block drop in log inet all label "Default deny rule IPv4"
+[2.7.2-RELEASE][admin@pf4.example.com]/root: exit

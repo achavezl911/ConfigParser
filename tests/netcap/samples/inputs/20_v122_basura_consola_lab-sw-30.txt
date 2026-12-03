@@ -1,0 +1,88 @@
+
+#### HERRAMIENTA [2026-12-03T00:23:57.000Z UTC equipo local] INICIO lab-sw-30 | console server lab-cs-30 | puerto 2067
+
+#### HERRAMIENTA [2026-12-03T00:23:57.000Z UTC equipo local] SSH a lab-cs-30 (192.0.2.74:22)
+
+lab-cs-30#
+#### HERRAMIENTA [2026-12-03T00:23:59.000Z UTC equipo local] prompt del console server verificado: lab-cs-30#
+terminal length 0
+lab-cs-30#show users
+    Line       User       Host(s)              Idle       Location
+*388 vty 0     operador   idle                 00:00:00 192.0.2.219
+
+lab-cs-30#
+#### HERRAMIENTA [2026-12-03T00:24:03.000Z UTC equipo local] linea 67 libre (No Exit Banner, CTS Raised)
+telnet 192.0.2.1 2067
+Trying 192.0.2.1, 2067 ... Open
+
+#### HERRAMIENTA [2026-12-03T00:24:03.000Z UTC equipo local] reverse-telnet abierto: 192.0.2.1 2067
+
+[2J[H
+***ATTENTION***ATTENTION***
+Authorized access only. All activity is logged.
+***ATTENTION***ATTENTION***
+
+lab-sw-30 line 0 
+
+~~~~ ~~~~ ~~~~ [0m
+Username: 
+Password: 
+lab-sw-30#
+#### HERRAMIENTA [2026-12-03T00:24:07.000Z UTC equipo local] prompt del equipo verificado: lab-sw-30#
+
+#### HERRAMIENTA [2026-12-03T00:24:07.000Z UTC equipo local] inicio de captura: 5 lineas del TXT
+terminal length 0
+lab-sw-30#terminal width 511
+lab-sw-30#show clock
+*17:43:00.225 EST Wed Dec 2 2026
+lab-sw-30#
+#### HERRAMIENTA [2026-12-03T00:24:10.000Z UTC equipo local] hora UTC del equipo local tras 'show clock': 2026-12-03T00:24:10.040Z
+show version
+Cisco IOS XE Software, Version 17.12.05
+Cisco IOS Software [Dublin], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.12.5, RELEASE SOFTWARE (fc5)
+Technical Support: http://www.cisco.com/techsupport
+
+lab-sw-30 uptime is 7 weeks, 0 days, 1 hour, 2 minutes
+System returned to ROM by Reload Command
+Last reload reason: Reload Command
+
+cisco C9300-48P (X86) processor with 1331521K/6147K bytes of memory.
+Processor board ID FOCLAB0030
+
+Model Number                       : C9300-48P
+System Serial Number               : FOCLAB0030
+
+Switch Ports Model              SW Version        SW Image              Mode
+------ ----- -----              ----------        ----------            ----
+*    1 56    C9300-48P          17.12.05          CAT9K_IOSXE           INSTALL
+
+lab-sw-30#
+#### HERRAMIENTA [2026-12-03T00:24:58.000Z UTC equipo local] VRF de show vrf: Mgmt-vrf
+
+show ip interface brief
+Interface              IP-Address      OK? Method Status                Protocol
+Vlan10                 10.30.10.1      YES NVRAM  up                    up      
+GigabitEthernet1/0/1   10.30.0.5       YES NVRAM  up                    up      
+lab-sw-30#show ip route
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area 
+       + - replicated route, % - next hop override, p - overrides from PfR
+
+Gateway of last resort is 10.30.0.1 to network 0.0.0.0
+
+S*    0.0.0.0/0 [1/0] via 10.30.0.1
+      10.0.0.0/8 is variably subnetted, 3 subnets, 2 masks
+C        10.30.0.0/24 is directly connected, GigabitEthernet1/0/1
+C        10.30.10.0/24 is directly connected, Vlan10
+L        10.30.10.1/32 is directly connected, Vlan10
+      192.168.215.0/29 is subnetted, 3 subnets
+B        192.168.215.0 [20/0] via 10.30.0.9, 7w0d
+B        192.168.215.8 [20/0] via 10.30.0.9, 6d22h
+B        192.168.215.16 [20/0] via 10.30.0.9, 7w0d
+lab-sw-30#
+#### HERRAMIENTA [2026-12-03T00:26:29.000Z UTC equipo local] fin de captura: se enviaron todas las lineas del bloque
+exit
+
+% Connection closed by foreign host.
+@@@@ ÿÿÿ ¤¤ #### basura sin forma ####
+#### HERRAMIENTA [2026-12-03T00:26:30.000Z UTC equipo local] SSH cerrado (lab-cs-30)

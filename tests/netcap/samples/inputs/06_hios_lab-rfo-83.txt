@@ -1,0 +1,31 @@
+(LAB-RFO-83) #show system info
+
+System Description.........................Hirschmann Modular Industrial Switch HiOS-3A-09.0.04
+System name................................LAB-RFO-83
+System location............................MP 29.1 LAB
+System contact.............................noc@example.com
+System uptime..............................62 days, 3 hrs, 11 mins, 5 secs
+System date and time (local time zone).....2026-11-30 09:02:11
+Device type................................MSP30-16040SCZ9HHE3A
+Serial number..............................942076999123456789
+Software release (RAM).....................09.0.04
+Software release (backup)..................08.1.03
+
+(LAB-RFO-83) #show lldp remote-data
+
+Remote data,1/1 - #1
+-------------------
+  Chassis ID................................64:60:38:00:84:01
+  Port ID...................................1/2
+  Port description..........................Module: 1 Port: 2
+  System name...............................LAB-RFO-84
+  IPv4 management address...................10.83.10.84
+
+(LAB-RFO-83) #show ip ospf neighbor brief
+
+Router ID       Priority Interface IP       Interface         State        Dead time
+--------------- -------- ------------------ ----------------- ------------ ---------
+10.255.83.84    1        10.83.1.2          1/1               full         38
+10.255.83.82    1        10.83.2.2          1/2               2-way        33
+
+(LAB-RFO-83) #logout

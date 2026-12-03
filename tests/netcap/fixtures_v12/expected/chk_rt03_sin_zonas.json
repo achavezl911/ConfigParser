@@ -1,0 +1,10 @@
+{
+  "_descripcion": "RT-03 sin --zones: no se evalúa (negativo).",
+  "inputs": ["chk_rt3_a.txt"],
+  "no_rows": {
+    "finding_items": [{"check": "RT-03"}]
+  },
+  "rows": {
+    "checks_coverage": [{"device_id": "fwa", "check": "RT-03", "evaluated": "no", "reason~": "--zones"}]
+  }
+}

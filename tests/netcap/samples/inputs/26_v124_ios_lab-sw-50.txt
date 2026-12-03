@@ -1,0 +1,44 @@
+lab-sw-50#show running-config
+Building configuration...
+
+Current configuration : 2048 bytes
+!
+! Last configuration change at 10:00:00 UTC Mon Nov 30 2026 by admin
+!
+version 15.2
+hostname lab-sw-50
+!
+username labadmin privilege 15 password 0 CANARY-V124-A1 CANARY-V124-A2
+!
+interface Vlan10
+ description enlace con clave CANARY-V124-B1 reusada
+ ip address 10.124.10.2 255.255.255.0
+ standby 1 ip 10.124.10.1
+ standby 1 authentication CANARY-V124-B1
+!
+interface Tunnel0
+ ip address 10.124.99.1 255.255.255.252
+ ip nhrp authentication CANARY-V124-C1
+!
+access-list 20 permit 10.9.0.0 0.0.0.255
+!
+snmp-server host lab-nms.lab.example version 2c CANARY-V124-D1
+snmp-server enable traps snmp authentication linkdown linkup
+ntp server 10.124.0.51
+logging host 10.124.0.50
+!
+line vty 0 4
+ transport input ssh
+!
+end
+
+lab-sw-50#show ip bgp
+   Network          Next Hop            Metric LocPrf Weight Path
+*> 10.10.0.0/16     0.0.0.0                  0         32768 i
+*>i10.40.0.0/16     10.255.0.2               0    100      0 65001 i
+* i                 10.255.0.3               0    100      0 65001 i
+lab-sw-50#configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+lab-sw-50(config)#snmp-s comm CANARY-V124-E1 RO
+lab-sw-50(config)#end
+lab-sw-50#exit

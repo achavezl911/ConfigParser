@@ -1,0 +1,311 @@
+{
+  "_descripcion": "Sección 4: corrección de MG-02 y ST-03, agrupación por (equipo, verificación) y verificaciones nuevas con fixture positivo y negativo.",
+  "inputs": [
+    "chk_edge_r5.txt",
+    "chk_edge_r6.txt",
+    "chk_pf_pf4.txt",
+    "chk_ios_rt7.txt",
+    "int_asa_fw2.txt",
+    "p3_edge_r3.txt",
+    "p3_asa_fw3.txt",
+    "sec_ios_sw1.txt",
+    "sec_asa_fw1.txt"
+  ],
+  "secret_scan": "ok",
+  "finding_items": [
+    {
+      "device_id": "fw1",
+      "check": "SEC-01",
+      "object": "radius_key",
+      "severity": "alta",
+      "confianza": "confirmado por config"
+    },
+    {
+      "device_id": "fw2",
+      "check": "MG-02",
+      "object": "http 203.0.113.7 255.255.255.255 INET",
+      "description~": "IP pública"
+    },
+    {
+      "device_id": "r5",
+      "check": "MG-08",
+      "object": "eth1"
+    },
+    {
+      "device_id": "r5",
+      "check": "MG-08",
+      "object": "firewall name UNUSED_FW"
+    },
+    {
+      "device_id": "r5",
+      "check": "MG-08",
+      "object": "rol r",
+      "description~": "r6"
+    },
+    {
+      "device_id": "r6",
+      "check": "MG-08",
+      "object": "rol r",
+      "description~": "eth1=LAN_LOCAL"
+    },
+    {
+      "device_id": "r5",
+      "check": "MG-09",
+      "object": "WAN_LOCAL rule 10",
+      "severity": "alta"
+    },
+    {
+      "device_id": "r6",
+      "check": "MG-09",
+      "object": "eth0"
+    },
+    {
+      "device_id": "pf4",
+      "check": "MG-09",
+      "object": "USER_RULE: ssh desde Internet (igb0)"
+    },
+    {
+      "device_id": "sw1",
+      "check": "MG-10",
+      "object": "archive path ftp"
+    },
+    {
+      "device_id": "sw1",
+      "check": "MG-10",
+      "object": "EEM/kron/scheduler (copy) tftp"
+    },
+    {
+      "device_id": "fw1",
+      "check": "MG-10",
+      "object": "EEM/kron/scheduler (copy) ftp"
+    },
+    {
+      "device_id": "fw2",
+      "check": "FW-11",
+      "object": "UNUSED_ACL",
+      "description~": "permit ip any any"
+    },
+    {
+      "device_id": "fw2",
+      "check": "FW-12",
+      "object": "inside"
+    },
+    {
+      "device_id": "r3",
+      "check": "ST-04",
+      "object": "vti10",
+      "confianza": "confirmado por salida"
+    },
+    {
+      "device_id": "r5",
+      "check": "ST-05",
+      "object": "wg1",
+      "description~": "sin handshake"
+    },
+    {
+      "device_id": "r5",
+      "check": "ST-05",
+      "object": "wg0 203.0.113.51",
+      "description~": "2025-12-20"
+    },
+    {
+      "device_id": "r5",
+      "check": "ST-06",
+      "object": "192.0.2.41"
+    },
+    {
+      "device_id": "r5",
+      "check": "ST-07",
+      "object": "192.0.2.60",
+      "description~": "12 conexiones caídas"
+    },
+    {
+      "device_id": "fw2",
+      "check": "HA-01",
+      "description~": "secundaria está activa",
+      "severity": "baja"
+    },
+    {
+      "device_id": "fw3",
+      "check": "HA-01",
+      "object": "failover manual",
+      "description~": "2026-04-05 14:35:00 UTC"
+    },
+    {
+      "device_id": "pf4",
+      "check": "HA-02",
+      "object": "igb3",
+      "severity": "media"
+    },
+    {
+      "device_id": "pf4",
+      "check": "ST-03",
+      "object": "igb4"
+    },
+    {
+      "device_id": "rt7",
+      "check": "RT-01",
+      "object": "10.60.0.99"
+    },
+    {
+      "device_id": "rt7",
+      "check": "RT-02",
+      "object": "Vlan10 / Vlan11",
+      "severity": "baja"
+    },
+    {
+      "device_id": "pf4",
+      "check": "MG-09",
+      "object": "USER_RULE: gui gestion (igb0)",
+      "description~": "miembros de la tabla <Mgmt> no capturados",
+      "confianza": "confirmado por salida"
+    }
+  ],
+  "no_rows": {
+    "finding_items": [
+      {
+        "device_id": "r6",
+        "check": "SEC-01"
+      },
+      {
+        "device_id": "fw2",
+        "check": "MG-02",
+        "object": "http 10.99.0.0 255.255.255.0 management"
+      },
+      {
+        "device_id": "r5",
+        "check": "MG-08",
+        "object": "wg0"
+      },
+      {
+        "device_id": "r5",
+        "check": "MG-09",
+        "object": "WAN_LOCAL rule 5"
+      },
+      {
+        "device_id": "r5",
+        "check": "MG-09",
+        "object": "WAN_LOCAL rule 20"
+      },
+      {
+        "device_id": "pf4",
+        "check": "MG-09",
+        "object": "USER_RULE: OpenVPN (igb0)"
+      },
+      {
+        "device_id": "sw1",
+        "check": "MG-10",
+        "object~": "scp"
+      },
+      {
+        "device_id": "fw2",
+        "check": "FW-11",
+        "object": "VPN_SPLIT"
+      },
+      {
+        "device_id": "fw2",
+        "check": "FW-11",
+        "object": "INET_IN"
+      },
+      {
+        "device_id": "fw2",
+        "check": "FW-12",
+        "object": "dmz"
+      },
+      {
+        "device_id": "fw2",
+        "check": "FW-12",
+        "object": "management"
+      },
+      {
+        "device_id": "fw2",
+        "check": "FW-12",
+        "object": "INET"
+      },
+      {
+        "device_id": "r3",
+        "check": "ST-04",
+        "object": "eth1"
+      },
+      {
+        "device_id": "r3",
+        "check": "ST-04",
+        "object": "lo"
+      },
+      {
+        "device_id": "r5",
+        "check": "ST-05",
+        "object": "wg0 203.0.113.50"
+      },
+      {
+        "device_id": "r5",
+        "check": "ST-06",
+        "object": "192.0.2.40"
+      },
+      {
+        "device_id": "r5",
+        "check": "ST-07",
+        "object": "192.0.2.61"
+      },
+      {
+        "device_id": "fw3",
+        "check": "HA-01",
+        "object": "this_host"
+      },
+      {
+        "device_id": "pf4",
+        "check": "ST-03",
+        "object": "igb3"
+      },
+      {
+        "device_id": "rt7",
+        "check": "RT-01",
+        "object": "10.60.0.2"
+      },
+      {
+        "device_id": "rt7",
+        "check": "RT-01",
+        "object": "192.0.2.250"
+      },
+      {
+        "device_id": "rt7",
+        "check": "RT-02",
+        "object~": "Vlan20"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "device_id": "r5",
+      "check": "MG-08",
+      "ocurrencias": "3",
+      "object": "3 ocurrencias",
+      "confianza": "confirmado por config"
+    },
+    {
+      "device_id": "fw2",
+      "check": "FW-12",
+      "ocurrencias": "1",
+      "object": "inside"
+    }
+  ],
+  "counts": [
+    {
+      "table": "findings",
+      "where": {
+        "device_id": "r5",
+        "check": "MG-08"
+      },
+      "count": 1
+    },
+    {
+      "table": "finding_items",
+      "where": {
+        "device_id": "r5",
+        "check": "MG-08"
+      },
+      "count": 3
+    }
+  ],
+  "_nota_v121": "v1.2.1: C-11 cuenta como administración desde Internet una regla de la WAN hacia (self) desde una tabla sin miembros capturados; el objeto incluye la interfaz."
+}

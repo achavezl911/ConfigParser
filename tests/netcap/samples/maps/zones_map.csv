@@ -1,0 +1,13 @@
+device,interface_or_zone,domain
+*,OUTSIDE,EXTERNAL
+*,IT_USERS,IT
+*,OT_SCADA,OT
+*,OT_DMZ,OT-DMZ
+*,diagnostic,MGMT
+lab-asa-01,TENANT_A,OT
+lab-asa-01,TENANT_B,OT
+lab-asa-01,SERVICES,OT
+lab-asa-01,management,MGMT
+lab-pf-01,igb0,EXTERNAL
+lab-pf-01,igb1,IT
+lab-pf-01,igb3,MGMT

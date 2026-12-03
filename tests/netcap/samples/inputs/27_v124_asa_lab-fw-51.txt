@@ -1,0 +1,38 @@
+lab-fw-51# show running-config
+: Saved
+:
+ASA Version 9.12(4)
+!
+hostname lab-fw-51
+enable password ***** pbkdf2
+!
+interface GigabitEthernet0/0
+ nameif outside
+ security-level 0
+ ip address 203.0.113.50 255.255.255.248
+!
+interface GigabitEthernet0/1
+ nameif inside
+ security-level 100
+ ip address 10.124.51.1 255.255.255.0
+!
+object-group network NG_WEB
+ network-object host 10.124.51.10
+object-group service PG_WEB tcp
+ port-object eq https
+access-list OUT_IN extended permit tcp any object-group NG_WEB object-group PG_WEB
+access-list SPLIT standard permit 10.124.0.0 255.255.0.0
+access-group OUT_IN in interface outside
+failover key *****
+snmp-server host inside 10.124.51.20 community ***** version 2c
+tunnel-group 198.51.100.9 type ipsec-l2l
+tunnel-group 198.51.100.9 ipsec-attributes
+ ikev1 pre-shared-key *****
+: end
+lab-fw-51# show access-list
+access-list SPLIT; 1 elements; name hash: 0x3333cccc
+access-list SPLIT line 1 standard permit 10.124.0.0 255.255.0.0 (hitcnt=0) 0xa1111111
+lab-fw-51# show failover | include host
+This host: Primary - Standby Ready
+Other host: Secondary - Active
+lab-fw-51# 

@@ -1,0 +1,388 @@
+{
+  "_descripcion": "Sección 3: parsers nuevos (validado=no). Una fila esperada por formato; ningún comando del catálogo queda unparsed.",
+  "inputs": [
+    "p3_asa_fw3.txt",
+    "p3_ios_sw3.txt",
+    "p3_edge_r3.txt",
+    "p3_pf_pf3.txt"
+  ],
+  "secret_scan": "ok",
+  "no_rows": {
+    "commands": [
+      {
+        "status": "unparsed"
+      },
+      {
+        "status": "error_parser"
+      }
+    ]
+  },
+  "devices": [
+    {
+      "device_id": "fw3",
+      "platform": "cisco_asa",
+      "fuente_plataforma": "firma",
+      "plataforma_validada": "no"
+    },
+    {
+      "device_id": "sw3",
+      "platform": "cisco_ios",
+      "fuente_plataforma": "firma",
+      "plataforma_validada": "no"
+    }
+  ],
+  "rows": {
+    "units": [
+      {
+        "device_id": "fw3",
+        "ha_role": "Primary",
+        "ha_state": "Active"
+      }
+    ],
+    "failover_events": [
+      {
+        "device_id": "fw3",
+        "time": "2026-03-02 10:00:01 UTC",
+        "from_state": "Not Detected",
+        "to_state": "Negotiation",
+        "reason": "No Error"
+      },
+      {
+        "device_id": "fw3",
+        "time": "2026-04-05 14:30:00 UTC",
+        "from_state": "Active",
+        "to_state": "Standby Ready",
+        "reason": "Set by the config command (no failover active)",
+        "unit": "Primary"
+      },
+      {
+        "device_id": "fw3",
+        "time": "2026-04-05 14:35:00 UTC",
+        "from_state": "Just Active",
+        "to_state": "Active"
+      }
+    ],
+    "route_summary": [
+      {
+        "device_id": "fw3",
+        "source": "connected",
+        "networks": "0",
+        "subnets": "2",
+        "routes_csv": "2",
+        "coincide": "si"
+      },
+      {
+        "device_id": "fw3",
+        "source": "static",
+        "networks": "1",
+        "subnets": "0",
+        "coincide": "si"
+      },
+      {
+        "device_id": "fw3",
+        "source": "internal",
+        "networks": "2",
+        "subnets": "",
+        "memory_bytes": "816"
+      },
+      {
+        "device_id": "fw3",
+        "source": "total",
+        "networks": "3",
+        "subnets": "2",
+        "coincide": "si"
+      }
+    ],
+    "nat_stats": [
+      {
+        "device_id": "fw3",
+        "in_use": "37",
+        "most_used": "512"
+      }
+    ],
+    "route_lookups": [
+      {
+        "device_id": "sw3",
+        "query": "192.0.2.77",
+        "prefix": "192.0.2.0",
+        "prefix_len": "24",
+        "protocol": "ospf 1",
+        "ad": "110",
+        "metric": "20",
+        "next_hop": "10.60.0.2",
+        "interface": "GigabitEthernet1/0/1",
+        "result": "encontrada"
+      },
+      {
+        "device_id": "sw3",
+        "query": "10.60.0.9",
+        "prefix": "10.60.0.0",
+        "protocol": "connected",
+        "next_hop": "conectada",
+        "interface": "GigabitEthernet1/0/1"
+      },
+      {
+        "device_id": "sw3",
+        "query": "198.51.100.200",
+        "result": "no en tabla"
+      },
+      {
+        "device_id": "r3",
+        "query": "10.80.1.0/24",
+        "prefix": "10.80.0.0",
+        "prefix_len": "16",
+        "protocol": "bgp",
+        "ad": "200",
+        "next_hop": "10.255.0.9",
+        "interface": "eth1"
+      }
+    ],
+    "transceivers": [
+      {
+        "device_id": "sw3",
+        "port": "Te1/1/1",
+        "temperature_c": "31.5",
+        "voltage_v": "3.3",
+        "current_ma": "6.1",
+        "tx_dbm": "-2.4",
+        "rx_dbm": "-3.1",
+        "alarms": ""
+      },
+      {
+        "device_id": "sw3",
+        "port": "Te1/1/2",
+        "rx_dbm": "-30.5",
+        "alarms": "rx_dbm --"
+      }
+    ],
+    "interface_errors": [
+      {
+        "device_id": "sw3",
+        "port": "Gi1/0/2",
+        "align_err": "3",
+        "fcs_err": "17",
+        "rcv_err": "20",
+        "out_discards": "1520",
+        "runts": "4"
+      }
+    ],
+    "stp": [
+      {
+        "device_id": "sw3",
+        "vlan": "10",
+        "root_priority": "24586",
+        "root_address": "0011.2233.4455",
+        "root_cost": "4",
+        "root_port": "TenGigabitEthernet1/1/1",
+        "bridge_priority": "32778",
+        "is_root": "no",
+        "interface": "Te1/1/2",
+        "role": "Altn",
+        "state": "BLK",
+        "cost": "2"
+      },
+      {
+        "device_id": "sw3",
+        "vlan": "20",
+        "is_root": "si",
+        "interface": "Gi1/0/3",
+        "role": "Desg",
+        "state": "FWD"
+      }
+    ],
+    "mgmt_plane": [
+      {
+        "device_id": "sw3",
+        "item": "http_server",
+        "value_sanitized~": "HTTP Enabled (puerto 80); HTTPS Enabled (puerto 443)"
+      }
+    ],
+    "ospf_interfaces": [
+      {
+        "device_id": "r3",
+        "interface": "eth1",
+        "area": "0.0.0.0",
+        "network_type": "BROADCAST",
+        "cost": "10",
+        "ospf_state": "DR",
+        "passive": "no",
+        "neighbors": "1",
+        "adjacent": "1"
+      },
+      {
+        "device_id": "r3",
+        "interface": "vti10",
+        "area": "0.0.0.10",
+        "area_type": "Stub",
+        "passive": "no",
+        "neighbors": "0"
+      },
+      {
+        "device_id": "r3",
+        "interface": "lo",
+        "passive": "si"
+      }
+    ],
+    "ospf_border_routers": [
+      {
+        "device_id": "r3",
+        "router_id": "10.255.0.1",
+        "route_type": "intra",
+        "cost": "10",
+        "via": "10.70.0.2",
+        "interface": "eth1",
+        "kind": "ABR",
+        "area": "0.0.0.0"
+      },
+      {
+        "device_id": "r3",
+        "router_id": "10.255.0.9",
+        "kind": "ASBR"
+      }
+    ],
+    "ospf_lsdb_network": [
+      {
+        "device_id": "r3",
+        "area": "0.0.0.0",
+        "lsa_id": "10.70.0.1",
+        "adv_router": "10.255.0.3",
+        "mask_len": "24",
+        "attached_routers": "10.255.0.3;10.255.0.1"
+      }
+    ],
+    "ospf_lsdb_summary": [
+      {
+        "device_id": "r3",
+        "kind": "summary",
+        "lsa_id": "10.71.254.0",
+        "mask_len": "31",
+        "adv_router": "10.255.0.3",
+        "metric": "100"
+      }
+    ],
+    "bgp_rib": [
+      {
+        "device_id": "r3",
+        "query": "",
+        "prefix": "10.80.0.0/16",
+        "next_hop": "10.255.0.9",
+        "locprf": "100",
+        "as_path": "65010",
+        "origin": "i",
+        "best": "si"
+      },
+      {
+        "device_id": "r3",
+        "query": "",
+        "prefix": "10.80.0.0/16",
+        "next_hop": "10.255.0.1",
+        "best": "no"
+      },
+      {
+        "device_id": "r3",
+        "query": "",
+        "prefix": "10.90.0.0/16",
+        "next_hop": "192.0.2.9",
+        "metric": "",
+        "weight": "0",
+        "as_path": "65020 65021",
+        "origin": "?"
+      },
+      {
+        "device_id": "r3",
+        "query": "10.80.0.0/16",
+        "next_hop": "10.255.0.9",
+        "origin": "i",
+        "locprf": "100",
+        "best": "si"
+      },
+      {
+        "device_id": "r3",
+        "query": "172.20.0.0",
+        "status": "no en tabla"
+      }
+    ],
+    "bgp_advertised": [
+      {
+        "device_id": "r3",
+        "neighbor": "192.0.2.9",
+        "prefix": "10.70.0.0/24",
+        "next_hop": "192.0.2.10",
+        "weight": "32768",
+        "origin": "i"
+      },
+      {
+        "device_id": "r3",
+        "neighbor": "192.0.2.9",
+        "prefix": "10.80.0.0/16",
+        "as_path": "65010"
+      }
+    ],
+    "pf_state_stats": [
+      {
+        "device_id": "pf3",
+        "section": "status",
+        "name": "status",
+        "total": "Enabled",
+        "rate": ""
+      },
+      {
+        "device_id": "pf3",
+        "section": "state_table",
+        "name": "current_entries",
+        "total": "321"
+      },
+      {
+        "device_id": "pf3",
+        "section": "state_table",
+        "name": "searches",
+        "total": "9876543",
+        "rate": "10.0"
+      },
+      {
+        "device_id": "pf3",
+        "section": "interface_stats_for_igb0",
+        "name": "packets_in.blocked",
+        "total": "120"
+      },
+      {
+        "device_id": "pf3",
+        "section": "counters",
+        "name": "state-limit",
+        "total": "2"
+      },
+      {
+        "device_id": "pf3",
+        "section": "status",
+        "name": "uptime",
+        "total": "12 days 01:02:03",
+        "rate": ""
+      }
+    ]
+  },
+  "counts": [
+    {
+      "table": "bgp_rib",
+      "where": {
+        "device_id": "r3",
+        "query": ""
+      },
+      "count": 4
+    },
+    {
+      "table": "stp",
+      "where": {
+        "device_id": "sw3"
+      },
+      "count": 4
+    },
+    {
+      "table": "failover_events",
+      "where": {
+        "device_id": "fw3"
+      },
+      "count": 7
+    }
+  ],
+  "_nota_v121": "v1.2.1: C-14 rate solo numérico o vacío; el tiempo activo es la fila uptime."
+}

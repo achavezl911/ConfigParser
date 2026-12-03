@@ -1,0 +1,5 @@
+#
+# router.db de prueba (RANCID 3)
+10.40.0.1;vyos;up
+sw2;cisco;up
+10.250.0.9;cisco;down;retirado

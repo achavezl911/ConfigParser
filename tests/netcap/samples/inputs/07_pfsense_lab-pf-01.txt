@@ -1,0 +1,73 @@
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: date
+Mon Nov 30 09:40:12 EST 2026
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: cat /etc/version
+2.4.5-RELEASE
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: hostname
+lab-pf-01.lab.local
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: ifconfig -a
+igb0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: WAN
+	options=6403bb<RXCSUM,TXCSUM,VLAN_MTU,VLAN_HWTAGGING,JUMBO_MTU,VLAN_HWCSUM,TSO4,TSO6,VLAN_HWTSO,RXCSUM_IPV6,TXCSUM_IPV6>
+	ether 00:08:a2:11:22:33
+	hwaddr 00:08:a2:11:22:33
+	inet 203.0.113.18 netmask 0xfffffff8 broadcast 203.0.113.23
+	inet 203.0.113.20 netmask 0xffffffff broadcast 203.0.113.20 vhid 1
+	nd6 options=21<PERFORMNUD,AUTO_LINKLOCAL>
+	media: Ethernet autoselect (1000baseT <full-duplex>)
+	status: active
+	carp: MASTER vhid 1 advbase 1 advskew 0
+igb1: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: LAN
+	ether 00:08:a2:11:22:34
+	hwaddr 00:08:a2:11:22:34
+	inet 10.10.80.2 netmask 0xffffff00 broadcast 10.10.80.255
+	inet 10.10.80.1 netmask 0xffffffff broadcast 10.10.80.1 vhid 2
+	media: Ethernet autoselect (1000baseT <full-duplex>)
+	status: active
+	carp: MASTER vhid 2 advbase 1 advskew 0
+igb3: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: SYNC
+	ether 00:08:a2:11:22:36
+	hwaddr 00:08:a2:11:22:36
+	inet 172.31.255.1 netmask 0xfffffffc broadcast 172.31.255.3
+	media: Ethernet autoselect
+	status: no carrier
+lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> metric 0 mtu 16384
+	options=600003<RXCSUM,TXCSUM,RXCSUM_IPV6,TXCSUM_IPV6>
+	inet6 ::1 prefixlen 128
+	inet 127.0.0.1 netmask 0xff000000
+	groups: lo
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: netstat -rn -f inet
+Routing tables
+
+Internet:
+Destination        Gateway            Flags     Netif Expire
+default            203.0.113.17       UGS        igb0
+10.10.80.0/24      link#2             U          igb1
+10.10.80.2         link#2             UHS         lo0
+10.20.0.0/16       10.10.80.254       UGS        igb1
+127.0.0.1          link#5             UH          lo0
+172.31.255.0/30    link#3             U          igb3
+203.0.113.16/29    link#1             U          igb0
+203.0.113.18       link#1             UHS         lo0
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: pfctl -s rules
+scrub on igb0 all fragment reassemble
+anchor "relayd/*" all
+block drop in log inet all label "Default deny rule IPv4"
+block drop out log inet all label "Default deny rule IPv4"
+pass out inet all flags S/SA keep state allow-opts label "let out anything IPv4 from firewall host itself"
+pass in quick on igb1 inet from any to any flags S/SA keep state label "USER_RULE: LAN to any"
+pass in quick on igb0 reply-to (igb0 203.0.113.17) inet proto tcp from 198.51.100.0/24 to 203.0.113.20 port = 443 flags S/SA keep state label "USER_RULE: Partner HTTPS"
+pass in quick on igb0 reply-to (igb0 203.0.113.17) inet proto tcp from any to 10.10.80.60 port = 23 flags S/SA keep state label "USER_RULE: Legacy telnet"
+block drop in quick on igb0 inet from <virusprot> to any label "virusprot overload table"
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: pfctl -s nat
+no nat proto carp all
+nat on igb0 inet from 10.10.80.0/24 to any -> 203.0.113.20 port 1024:65535
+rdr on igb0 inet proto tcp from any to 203.0.113.20 port = 8443 -> 10.10.80.50 port 443
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: grep -E "password|pre-shared-key|bcrypt|community|descr" /cf/conf/config.xml
+			<bcrypt-hash>$2y$10$CANARYpfBcryptHashEEEEEEEEEEEEEEEEEEEEEEEEEEEEE</bcrypt-hash>
+			<descr>DECOY password policy portal</descr>
+			<pre-shared-key>CANARY-pf-psk</pre-shared-key>
+		<rocommunity>CANARY-pf-snmp</rocommunity>
+			<password>CANARY-pf-ldap-bind</password>
+[2.4.5-RELEASE][admin@lab-pf-01.lab.local]/root: exit

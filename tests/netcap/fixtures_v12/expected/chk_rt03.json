@@ -1,0 +1,15 @@
+{
+  "_descripcion": "RT-03 con --zones: el mismo prefijo hacia dominios distintos según el equipo (positivo y negativo).",
+  "inputs": ["chk_rt3_a.txt"],
+  "options": {"zones": "chk_zones.csv"},
+  "finding_items": [
+    {"device_id": "fwa", "check": "RT-03", "object": "10.99.0.0/16", "description~": "IT en fwa; OT en fwb"},
+    {"device_id": "fwb", "check": "RT-03", "object": "10.99.0.0/16"}
+  ],
+  "no_rows": {
+    "finding_items": [{"check": "RT-03", "object": "10.98.0.0/16"}]
+  },
+  "rows": {
+    "checks_coverage": [{"device_id": "fwa", "check": "RT-03", "evaluated": "si"}]
+  }
+}

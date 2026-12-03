@@ -1,0 +1,18 @@
+admin@er1:~$ show configuration commands
+set interfaces ethernet eth0 address 203.0.113.30/29
+set interfaces ethernet eth0 description WAN
+set interfaces ethernet eth1 address 10.1.0.1/24
+set interfaces ethernet eth1 ip ospf authentication md5 key-id 1 md5-key Zq7EdgeMd530
+set interfaces wireguard wg0 address 10.99.0.1/30
+set interfaces wireguard wg0 private-key /config/auth/wg0.key
+set interfaces wireguard wg1 address 10.99.1.1/30
+set interfaces wireguard wg1 private-key Zq7WgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+set protocols bgp 65000 neighbor 192.0.2.21 password Zq7EdgeBgp32
+set protocols bgp 65000 neighbor 192.0.2.21 remote-as 65010
+set service snmp community Zq7EdgeComm31 authorization ro
+set system host-name er1
+set system login user admin authentication encrypted-password '$6$Zq7salt$abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ'
+set system login user ops authentication plaintext-password Zq7EdgePlain28
+set vpn ipsec site-to-site peer 192.0.2.20 authentication mode pre-shared-secret
+set vpn ipsec site-to-site peer 192.0.2.20 authentication pre-shared-secret Zq7EdgePsk29
+admin@er1:~$ exit

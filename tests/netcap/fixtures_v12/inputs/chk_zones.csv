@@ -1,0 +1,3 @@
+device,interface_or_zone,domain
+*,inside,IT
+*,ot,OT

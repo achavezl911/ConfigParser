@@ -1,0 +1,58 @@
+sw1#show running-config
+Building configuration...
+
+Current configuration : 4210 bytes
+!
+version 17.9
+hostname sw1
+!
+enable secret 5 $1$Zq7s$abcdefghijklmnopqrstuv
+username op privilege 15 secret 0 Zq7IosUserSecret14
+key config-key password-encryption
+key chain KC1
+ key 1
+  key-string 7 Zq7KeyString15
+!
+radius server RAD1
+ address ipv4 10.0.0.5 auth-port 1812 acct-port 1813
+ key 7 0822455D0A16Zq7RadKey16
+!
+tacacs-server key Zq7TacacsKey17
+aaa group server radius RG
+ server-private 10.0.0.6 key Zq7ServerPrivate18
+ip ftp username backup
+ip ftp password Zq7IpFtpPw19
+ip http client password 0 Zq7HttpClientPw20
+ip ssh server algorithm kex ecdh-sha2-nistp256
+ntp authentication-key 1 md5 Zq7NtpKey21 7
+ntp server 10.0.0.30 key 1
+!
+interface GigabitEthernet1/0/1
+ description uplink
+ ip address 10.0.1.1 255.255.255.0
+ ip ospf message-digest-key 1 md5 Zq7OspfMd522
+!
+interface GigabitEthernet1/0/2
+ ip address 10.0.2.1 255.255.255.0
+ ip ospf authentication-key Zq7OspfAuthKey23
+!
+router bgp 65000
+ neighbor 192.0.2.2 remote-as 65001
+ neighbor 192.0.2.2 password Zq7BgpPw24
+!
+archive
+ path ftp://admin:Zq7ArchivePw25@192.0.2.10/sw/$h-
+ write-memory
+kron policy-list BK
+ cli copy running-config tftp://u:Zq7KronPw26@192.0.2.11/x
+event manager applet EEM-BK
+ action 1.0 cli command "copy running-config scp://bk:Zq7EemScpPw27@192.0.2.12/sw1.cfg"
+snmp-server community Zq7IosComm28 RO
+!
+line vty 0 4
+ access-class 10 in
+ password 7 Zq7LinePw29
+ transport input ssh
+!
+end
+sw1#exit

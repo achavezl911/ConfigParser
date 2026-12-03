@@ -1,0 +1,76 @@
+admin@lab-er-22:~$ show configuration commands
+set firewall group address-group RemoteMgmt address 198.51.100.10
+set firewall group address-group RemoteMgmt address 198.51.100.11
+set firewall group address-group RemoteMgmt address 203.0.113.99
+set firewall group port-group Mgmt_ports port 443
+set firewall group port-group Mgmt_ports port 2211
+set firewall name WAN_LOCAL default-action drop
+set firewall name WAN_LOCAL rule 5 action accept
+set firewall name WAN_LOCAL rule 5 state established enable
+set firewall name WAN_LOCAL rule 5 state related enable
+set firewall name WAN_LOCAL rule 70 action accept
+set firewall name WAN_LOCAL rule 70 destination group port-group Mgmt_ports
+set firewall name WAN_LOCAL rule 70 protocol tcp
+set firewall name WAN_LOCAL rule 70 source group address-group RemoteMgmt
+set firewall name WAN_LOCAL rule 70 state new enable
+set firewall name WAN_LOCAL rule 90 action accept
+set firewall name WAN_LOCAL rule 90 destination port 443,2211
+set firewall name WAN_LOCAL rule 90 protocol tcp
+set firewall name WAN_LOCAL rule 90 source address 198.51.100.20/32,203.0.113.21/32
+set firewall name WAN_LOCAL rule 90 state new enable
+set firewall name LAN_LOCAL default-action accept
+set interfaces ethernet eth0 address 198.51.100.2/30
+set interfaces ethernet eth0 description WAN-A
+set interfaces ethernet eth0 firewall local name WAN_LOCAL
+set interfaces ethernet eth1 address 203.0.113.2/30
+set interfaces ethernet eth1 description WAN-B
+set interfaces ethernet eth1 firewall local name WAN_LOCAL
+set interfaces ethernet eth2 address 10.30.0.1/24
+set interfaces ethernet eth2 firewall local name LAN_LOCAL
+set interfaces vti vti10 address 10.255.10.1/30
+set interfaces vti vti10 disable
+set interfaces vti vti11 address 10.255.11.1/30
+set protocols bgp 65022 neighbor 192.0.2.70 remote-as 65070
+set protocols bgp 65022 neighbor 192.0.2.71 remote-as 65071
+set protocols static route 10.200.0.0/16 next-hop 10.255.11.2
+set protocols static route 10.201.0.0/16 next-hop 10.30.0.99
+set service gui https-port 443
+set service ssh port 2211
+set system host-name lab-er-22
+set system ntp server 10.30.0.5
+set system syslog host 10.30.0.6 facility all level info
+set vpn ipsec site-to-site peer 192.0.2.30 vti bind vti10
+set vpn ipsec site-to-site peer 192.0.2.31 vti bind vti11
+admin@lab-er-22:~$ show ip route
+Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP
+       O - OSPF, IA - OSPF inter area
+       > - selected route, * - FIB route, p - stale info
+
+IP Route Table for VRF "default"
+C    *> 10.30.0.0/24 is directly connected, eth2
+C    *> 10.255.11.0/30 is directly connected, vti11
+S    *> 10.200.0.0/16 [1/0] via 10.255.11.2, vti11
+S    *> 10.201.0.0/16 [1/0] via 10.30.0.99, eth2
+C    *> 198.51.100.0/30 is directly connected, eth0
+C    *> 203.0.113.0/30 is directly connected, eth1
+admin@lab-er-22:~$ show arp
+IP address               HW type     Flags       HW address            Mask     Device
+10.30.0.5                0x1         0x2         00:11:22:33:44:05     *        eth2
+admin@lab-er-22:~$ show vpn ipsec sa
+peer-192.0.2.31-tunnel-vti: #1, CONNECTING, IKEv1, 0000000000000000_i 0000000000000000_r
+  local  '198.51.100.2' @ 198.51.100.2
+  remote '192.0.2.31' @ 192.0.2.31
+admin@lab-er-22:~$ show ip bgp neighbors
+BGP neighbor is 192.0.2.70, remote AS 65070, local AS 65022, external link
+  BGP version 4, remote router ID 192.0.2.70
+  BGP state = Established, up for 01:00:00
+  Connections established 3; dropped 2
+Last Reset: 1d02h, due to BGP Notification sent
+Notification Error Message: (Hold Timer Expired/Unspecified Error Subcode)
+BGP neighbor is 192.0.2.71, remote AS 65071, local AS 65022, external link
+  BGP version 4, remote router ID 192.0.2.71
+  BGP state = Established, up for 2d00h
+  Connections established 40; dropped 39
+Last Reset: 2d00h, due to BGP Notification received
+Notification Error Message: (UPDATE Message Error/Attribute Length Error.)
+admin@lab-er-22:~$ exit

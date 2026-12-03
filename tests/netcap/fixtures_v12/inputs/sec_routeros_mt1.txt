@@ -1,0 +1,16 @@
+[admin@mt1] > /export
+# 2026-11-30 10:00:00 by RouterOS 7.12
+/interface wireguard
+add listen-port=13231 name=wg1 private-key="Zq7RosWgBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+/ip ipsec peer
+add address=192.0.2.30/32 name=p1
+/ip ipsec identity
+add peer=p1 secret=Zq7RosSecret34
+add peer=p1 pre-shared-key=Zq7RosPsk37
+/routing ospf interface-template
+add area=backbone authentication=md5 authentication-key=Zq7RosAuthKey36 interfaces=ether2
+/user
+add group=full name=ops password=Zq7RosPw33
+/system identity
+set name=mt1
+[admin@mt1] > /quit

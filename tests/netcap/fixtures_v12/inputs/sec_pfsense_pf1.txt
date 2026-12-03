@@ -1,0 +1,32 @@
+[2.7.0-RELEASE][admin@pf1.example.com]/root: cat /conf/config.xml
+<?xml version="1.0"?>
+<pfsense>
+	<system>
+		<hostname>pf1</hostname>
+		<user>
+			<name>admin</name>
+			<bcrypt-hash>$2y$10$Zq7bcryptHashValueXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX</bcrypt-hash>
+		</user>
+		<authserver>
+			<ldap_bindpw>Zq7PfLdapBind41</ldap_bindpw>
+		</authserver>
+	</system>
+	<ipsec>
+		<phase1>
+			<pre-shared-key>Zq7PfPsk38</pre-shared-key>
+		</phase1>
+	</ipsec>
+	<openvpn>
+		<openvpn-server>
+			<shared_key>Zq7PfSharedKey39</shared_key>
+		</openvpn-server>
+	</openvpn>
+	<cert>
+		<descr>webConfigurator</descr>
+		<prv>Zq7PfPrvKey40</prv>
+	</cert>
+	<installedpackages>
+		<password>Zq7PfPassword42</password>
+	</installedpackages>
+</pfsense>
+[2.7.0-RELEASE][admin@pf1.example.com]/root: exit

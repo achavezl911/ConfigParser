@@ -1,0 +1,335 @@
+# Supuestos de formato e interpretación (versiones 1.0 a 1.2.5)
+
+Entregables de la 1.2.5: los de la 1.2.4, con `ESPECIFICACION_v1.2.5.md` en lugar de `ESPECIFICACION_v1.2.4.md` y el informe `INFORME_PRUEBAS_v1.2.5.md`. Las decisiones de la 1.2.5 están en «Sin pérdida de información (1.2.5)».
+
+Entregables de la 1.2.4: los de la 1.2.3, con `ESPECIFICACION_v1.2.4.md` en lugar de `ESPECIFICACION_v1.2.3.md` y el informe `INFORME_CORRECCIONES_v1.2.4.md`. Las decisiones de la 1.2.3 están en «Versión 1.2.3: entradas variadas y varias capturas del mismo equipo»; las de la 1.2.4, en «Correcciones de la auditoría independiente (1.2.4)».
+
+Entregables de la 1.2.2: los de la 1.2.1, con `ESPECIFICACION_v1.2.2.md` en lugar de `ESPECIFICACION_v1.2.1.md`. Las decisiones de la 1.2.2 están en la sección «Versión 1.2.2: capturas con basura».
+
+Entregables de la 1.2.1: los mismos archivos que en la 1.2.0, con `ESPECIFICACION_v1.2.1.md` en lugar de `ESPECIFICACION_v1.2.0.md`, más `INFORME_PRUEBAS_v1.2.1.md` (suite, prueba negativa de fuga, lista de bloqueo, casos nuevos, impresión y determinismo). Las decisiones de la 1.2.1 están en la sección «Versión 1.2.1: decisiones y supuestos».
+
+Entregables de la 1.2.0:
+
+- `netcap_parser.py` 1.2.0;
+- `test_netcap_parser.py` y `fixtures_v12/`;
+- `CHANGELOG.md` y `ESPECIFICACION_v1.2.0.md`;
+- `LEEME_USO.md`, `selftest_output.txt` y este documento;
+- la corrida sobre `samples/` en `salida_samples/`.
+
+## Criterios de aceptación de la 1.2.0 (sección 8 del prompt de corrección)
+
+| # | Criterio | Estado |
+|---|---|---|
+| 1 | Cero valores secretos en cualquier salida | **Cumplido**. Lo comprueban el autochequeo por valor, que corre en cada corrida, y la prueba de fuga (`fixtures_v12/expected/sec_all.json`: 47 valores falsos únicos, uno por tipo de 1.1). La prueba negativa termina con código 3 y sin paquete. Con las 17 capturas reales de la revisión, las dos fugas de la 1.1.0 (`radius-common-pw` y contraseña en URL) ya no aparecen |
+| 2 | Sin falsos positivos de la sección 1.2 | **Cumplido**. `private-key /ruta` → `referencia_archivo`; `storage-key none` → `valor_fijo`; `ssh key-exchange`, `key config-key password-encryption`, `key chain`, `crypto key generate` quedan intactos; los certificados son `bloque_publico` |
+| 3 | `routes`, `nat_rules`, `vlans`, `port_channels`, `units` (HA) y `rancid_inventory` se llenan cuando la fuente trae los datos | **Cumplido**. Fixture `int_all.json` y corrida con las capturas reales |
+| 4 | Ningún comando del catálogo de la sección 3 queda `unparsed` si su salida está en la fuente | **Cumplido**. Fixture `p3_parsers.json`. Con las capturas reales: 0 `unparsed` (antes 39) |
+| 5 | MG-02 detecta interfaces externas con cualquier `nameif` | **Cumplido**. Regresión `nameif INET` con `http 203.0.113.7 255.255.255.255 INET` en `chk_all.json` |
+| 6 | Las verificaciones de la sección 4.2 tienen fixture positivo y negativo | **Cumplido**. `chk_all.json`, `chk_rt03.json`, `chk_rt03_sin_zonas.json`, `sec_all.json` y `p6_funcionalidad.json` |
+| 7 | El `.xlsx` abre sin reparación y el `.html` imprime en carta sin cortes | **Cumplido** en lo verificable aquí. El libro abre en Excel 365 sin «[Reparado]» y lo lee `openpyxl`; la prueba automática valida cada XML y las filas por hoja. El HTML pasa la validación de anidación y de URL externas y usa `@page { size: letter; margin: 0.8in }`, `thead { display: table-header-group }` y `break-inside: avoid`. La vista de impresión no se revisó página por página en un navegador |
+| 8 | `CHANGELOG.md` y `--version` = 1.2.0 | **Cumplido** |
+
+Pruebas: 118 en verde con Python 3.13 (1 opcional omitida: `soffice` no está instalado). `--selftest`: 319 aserciones, 0 FAIL. Python 3.8 y 3.12 siguen pendientes de correr en un equipo que los tenga; la gramática de 3.8 se verifica por AST.
+
+Rendimiento con archivos sintéticos:
+
+| Entrada | Tiempo | Memoria pico |
+|---|---|---|
+| 302 MB y 1,5 millones de registros (900 000 rutas, 400 000 MAC y 200 000 ARP) | 88 s | 1,07 GB |
+| 60 MB y 1,05 millones de registros | 54 s | 770 MB |
+
+El libro Excel y el autochequeo se leen en flujo. La memoria crece con los registros extraídos, no con el tamaño del texto.
+
+## Versión 1.2.0: decisiones y supuestos
+
+- **V-01. IDs de verificación.** El prompt de corrección asigna FW-04, FW-05 y MG-07 a verificaciones nuevas, pero esos IDs ya existen en el catálogo v1.0, con otro significado, y `expected_results.json` los usa. Para no romper la comparación entre corridas ni los valores esperados, las nuevas son:
+  - FW-11: ACL sin uso;
+  - FW-12: interfaz del ASA sin ACL de entrada;
+  - MG-10: respaldo sin cifrar.
+
+  MG-11 (reloj) es nueva.
+- **V-02. Agrupación y valores esperados.** `findings.csv` agrupa por (equipo, verificación); la severidad es la mayor de sus ocurrencias. Los valores de `expected_results.json` son por ocurrencia y no cambiaron: la autoprueba los compara contra `finding_items.csv`, filtrado al catálogo v1.0.
+- **V-03. Autochequeo por valor.**
+  - Se verifican los valores de 4 caracteres o más; los más cortos se cuentan como `values_too_short`.
+  - Un valor coincide solo como token completo: ni antes ni después puede haber letra, dígito, `_`, `.` o `-`.
+  - Desde la 1.2.4 se decide por acierto (sección 3.5 de la especificación): en las salidas alineadas con la fuente, un acierto en la línea donde se registró el valor es fuga siempre; un valor redactado por regla con forma de secreto es fuga en cualquier salida. Solo es ambiguo un acierto en otra línea, un valor con forma de palabra común o un candidato que aparece además en la fuente fuera de sus posiciones secretas.
+  - Los patrones de hash de alta confianza (`$1$`, `$9$`, `$sha512$`…) se conservan como segunda red.
+- **V-04. Fuente de la plataforma.** Los valores de `fuente_plataforma` son:
+  - `contenido`: show version, configuración o encabezado RANCID;
+  - `prompt`: solo el estilo de prompt;
+  - `firma`: salidas con firma de IOS o ASA, sin show version (`plataforma_validada=no`).
+- **V-05. HA del ASA.** El orden de las fuentes es: `show failover` > sufijo del prompt (`/pri|sec/act|stby`) > estado final de `show failover history` > `failover lan unit` (solo el rol). Sin series, se crea la unidad `this_host`. HA-01 informa la secundaria activa y el último failover manual («Set by the config command»).
+- **V-06. MG-02 y MG-09: qué es externo.**
+  - En MG-02 (firewalls), una interfaz es EXTERNAL por el mapa, por IP pública (fuera de RFC 1918, RFC 6598, enlace local y loopback; las redes de documentación cuentan como públicas) o por contener el next-hop de la ruta por defecto.
+  - En MG-09 (EdgeOS), WAN es una interfaz con IP pública, PPPoE, DHCP o descripción WAN/Internet/ISP. No se usa la ruta por defecto, porque en un router interno apunta hacia el núcleo.
+  - Las reglas que solo aceptan `established`/`related` y los orígenes privados o de grupo no cuentan. En pfSense, un alias `<tabla>` no se evalúa.
+- **V-07. MG-08.**
+  - LAN o túnel significa: IP privada, o tipo vti, wireguard, openvpn, tunnel o l2tpv3.
+  - Un «firewall sin uso» es un `firewall name` que ninguna interfaz ni `zone-policy` referencia.
+  - El rol de un equipo es el hostname sin el número final (`r232` y `r233` comparten rol). Equipos del mismo rol con firewall local distinto generan una ocurrencia en cada equipo.
+- **V-08. ST-05.** La referencia es el reloj del equipo (`show date`) si se capturó; si no, el handshake más reciente del mismo equipo.
+- **V-09. MG-11 (reloj).** `show clock` con `*` indica hora no autoritativa y siempre se reporta. El desfase se mide contra la hora de la corrida y solo se reporta si es mayor que `--clock-skew` y menor que una hora (o 4 veces el umbral). Una diferencia mayor es la antigüedad de la captura, no un desfase medible. La fecha de modificación de los archivos tampoco sirve como referencia: al descargarlos o descomprimirlos cambia.
+- **V-10. RT-01, RT-02 y RT-03.**
+  - RT-01 solo evalúa los next-hop dentro de una red conectada del equipo (de los recursivos no se espera ARP).
+  - RT-02 compara redes de interfaces distintas dentro de la misma VRF.
+  - RT-03 requiere `--zones`; usa las rutas en ejecución, sin conectadas, por defecto ni artefactos.
+- **V-11. ST-06.** Cuentan como configurados los `tunnel-group ... type ipsec-l2l` del ASA, `set vpn ipsec site-to-site peer`, `set peer` de IOS y `swanctl --list-conns`. Solo se evalúa si se capturó una salida de SA.
+- **V-12. `configs_sanitized`.**
+  - Si un equipo tiene configuración en varios archivos, el principal (el de la configuración completa) es `<equipo>.txt` y los demás son `<equipo>__2.txt`, etc.
+  - Las líneas fuera de la configuración quedan vacías; la primera de ellas lo indica.
+- **V-13. Comandos faltantes.**
+  - El catálogo por plataforma solo tiene comandos de lectura.
+  - La sintaxis corregida de un comando que falló sale de reglas puntuales (máscara a /len en EdgeOS, «how» → «show») o del comando más parecido del catálogo.
+  - Un filtro final descarta cualquier sugerencia con `clear`, `debug`, `reload`, `configure`, `write`, `copy`, `delete`, `erase` o `set`.
+- **V-14. Ciclo de vida.** Coincide si el modelo o la versión son iguales al valor del CSV o empiezan con él (sin distinguir mayúsculas). «Sin soporte» se marca si `fin_soporte` es anterior a la fecha de la corrida.
+- **V-15. Grafo OSPF.**
+  - ABR: router con banderas ABR en su LSA, con más de un área o reportado como ABR por `border-routers`.
+  - ASBR: router con banderas ASBR o que anuncia LSA externas.
+  - La etiqueta `0xD0000000 + AS` se decodifica como «BGP AS n».
+- **V-16. Sin `dot`.** El script no ejecuta procesos externos, así que no genera SVG con Graphviz. El informe HTML trae sus gráficas en SVG en línea, generadas sin dependencias.
+
+## Versión 1.2.3: entradas variadas y varias capturas del mismo equipo
+
+- **Y-01. RTF.** Se reconoce por el contenido (`{\rtf`), no por la extensión: los exportes de MobaXterm se guardan como `.rtf.doc`. El conversor descarta las tablas de fuentes y colores, las imágenes y los destinos `\*`, y respeta `\par`, `\line`, `\tab`, `\'hh` (con la página de códigos `\ansicpg`) y `\uN`. Los números de línea son los del texto extraído, como en `.docx`. Los banners, las cajas de dibujo y los avisos de la terminal («Remote side unexpectedly closed», «Session stopped») quedan como líneas sin prompt y no se interpretan.
+- **Y-02. Archivos idénticos.** El mismo SHA-256 que un archivo anterior da `skipped_duplicate`. El orden es el del descubrimiento de entradas, alfabético por ruta.
+- **Y-03. Comandos que modifican.** `wr`, `write mem|erase|net`, `copy <origen> <destino>` hacia startup, running, flash o un servidor, `reload`, `clear <algo>`, `debug`/`undebug`, `delete`, `erase`, `format`, `shutdown`, y todo lo tecleado en modo configuración salvo `do ...` y los comandos de control (`end`, `exit`). `configure terminal` solo no cuenta: lo que cuenta es lo que se teclea después. El texto que se lista ya está redactado.
+- **Y-04. Configuraciones distintas del mismo equipo.**
+  - Se compara la huella del contenido sin las líneas que cambian solas (`! Last configuration change`, `! NVRAM config last updated`, `Current configuration :`, `Building configuration`, `ntp clock-period`).
+  - Si las huellas difieren, gana la que tiene el `Last configuration change` más reciente. La zona horaria no se convierte: es el mismo equipo. Sin marca comparable, gana la del archivo procesado después.
+  - De la configuración reemplazada se quitan:
+    - las entradas de `cfg` y los registros cuya referencia cae dentro de ese bloque;
+    - las referencias de interfaz de ese bloque;
+    - las ACL definidas ahí.
+  - Los campos de interfaz de la configuración vigente prevalecen.
+  - Las salidas `show ...` de las dos capturas se conservan, sin duplicados.
+  - Solo se compara la última configuración completa de cada captura. Los `show running-config | ...` parciales se conservan.
+- **Y-05. Registros repetidos.** Dos registros con el mismo contenido y distinta referencia son el mismo dato visto dos veces: queda el primero, con su referencia. Si el contenido difiere (por ejemplo, una MAC que cambió de puerto entre capturas), quedan los dos.
+- **Y-06. Eco incompleto.** Solo se reconstruyen los prefijos `ow` y `how` → `show`, y solo cuando el equipo respondió sin error y con salida que el parser acepta. Si no, el bloque queda como antes (`error_en_fuente` o `unparsed`).
+- **Y-07. Abreviaturas.** Bajar el mínimo de letras es seguro porque IOS rechaza un comando ambiguo con `% Ambiguous command`, y ese bloque queda `error_en_fuente` antes de llegar al parser.
+- **Y-08. Firma de IOS desde la configuración.** `version N.M` en las primeras 40 líneas de un `show running-config` que no es de ASA. Con N ≥ 16 es IOS-XE.
+
+## Versión 1.2.2: capturas con basura
+
+- **X-01. Qué es una anotación.** Una línea que empieza con dos o más `#`, un nombre, y una marca de tiempo ISO entre corchetes: `#### NOMBRE [AAAA-MM-DDThh:mm:ss(.fff)Z ...]`. Ninguna plataforma soportada imprime líneas así. No cuentan como anotación ni los comentarios de configuración (`# ...`, `!`) ni los banners de `#####`.
+- **X-02. Cuándo se reúne un comando con su prompt.** Solo si se cumplen tres condiciones:
+  - el prompt vino sin comando;
+  - entre el prompt y la línea no hay más que líneas vacías o anotaciones;
+  - la línea empieza sin sangría y tiene forma de comando: verbo conocido (`show`, `terminal`, `enable`, `exit`, `display`, `pfctl`, `/... print`...), comando de control, salto `telnet`/`ssh`/`connect` o comando con parser.
+
+  Un mensaje de syslog o cualquier otra línea queda como salida. Para el primer prompt de un equipo nuevo (tras un salto) vale la misma regla. Si la siguiente línea con contenido no es un comando, el prompt queda como salida del salto, como antes.
+- **X-03. Saltos.** `telnet`, `ssh` y `connect` seguidos de un destino son control de sesión: estado `control` en `commands.csv`. El console server aparece como un equipo más, con los comandos que se le enviaron (`show users`, `show line`...). Si no hay `show version`, su plataforma queda `unknown`.
+- **X-04. Fin de configuración.** `end`/`: end` en las últimas 10 líneas con contenido del bloque cuenta como terminador.
+- **X-05. `X/len is subnetted`.** IOS resume las subredes de una red con clase. X/len solo es la red mayor en `is variably subnetted`. Con `is subnetted`, la red mayor es la red con clase de X y /len es el largo de cada subred.
+- **X-06. ASA sin `show version`.** `show failover` (con o sin filtro) solo existe en ASA/FTD y se usa como firma (`plataforma_validada=no`). Con el filtro `| include This host|Other host` no sale `Failover On`; las dos unidades listadas bastan para registrar el par.
+- **X-07. MG-05 y FXOS.** En un ASA sobre chasis Firepower, `show clock detail` dice `Time source is FXOS`. El NTP se configura en el chasis, así que un `show ntp associations` vacío en el ASA no es un hallazgo: MG-05 queda «no evaluada», con el motivo y la indicación de capturar NTP en FXOS. Con la configuración completa del ASA, MG-05 se evalúa igual que antes.
+- **X-09. Hora de referencia del reloj.** Si la herramienta de captura anota una hora UTC justo después de `show clock`, antes del siguiente comando, esa hora es la referencia del desfase. Así el desfase es el real y no la antigüedad de la captura, y no se aplica la ventana de una hora de la 1.2.0. La anotación debe traer `Z` o `UTC` en los corchetes; una hora sin zona no se usa. Si un equipo tiene varios `show clock`, cuenta el primero, como hasta ahora.
+- **X-08. Muestras.** Los archivos 20 y 21 de `samples/inputs/` son sintéticos y reproducen la basura de una herramienta de captura por console server. Sus valores esperados están en la sección `v122` de `expected_results.json`. La prueba `TestV122Garbage` inyecta anotaciones en todas las muestras de texto y exige el mismo resultado. También inyecta basura variada antes de cada prompt y exige los mismos equipos, plataformas, hallazgos y redacciones, sin errores de parser y con el autochequeo en `ok`.
+
+## Versión 1.2.1: decisiones y supuestos
+
+- **W-01. IDs nuevos.** Antes de numerar comparé contra la tabla vigente (FW-01..12, FL-01..04, MG-01..11, ST-01..07, SEC-01, HA-01..02, RT-01..03). Quedan libres y se asignan: **ST-08** (tunnel-group L2L huérfano), **ST-09** (túnel deshabilitado) y **L2-01** (VLAN referenciada inexistente; familia nueva L2, capa 2). No se reutiliza ningún ID.
+- **W-02. C-05.** De las dos opciones del prompt elegí excluir `vtp_md5_digest` de SEC-01. El digest se sigue redactando y aparece en `redactions.csv` como `secreto`, así que los tipos y clases de redacción no cambian (§8).
+- **W-03. C-06.** Aplica solo a ACL **estándar**, en IOS o IOS-XE, con encabezado `!RANCID-CONTENT-TYPE` y sin ninguna línea `snmp-server community`. El resultado es FW-11 con severidad `informativa` y confianza `no concluyente`, así que no cuenta en FW-11 media. Las ACL extendidas y las de otras plataformas no cambian: los FW-11 que §8 pide conservar quedan igual.
+- **W-04. C-07.** Se considera punto a punto la interfaz cuyo nombre empieza con `vti`, `tun`, `tunnel`, `wg`, `ppp`, `pppoe`, `gre`, `l2tp`, `ipsec`, `openvpn`, `ovpn`, `vtun`, `dialer` o `virtual-ppp`. La interfaz sale de la ruta o, si no viene, de la red conectada que contiene al next-hop.
+- **W-05. C-08.** En ASA y FTD, ST-06 evalúa solo los pares de un `crypto map ... set peer`. Un `tunnel-group <ip> type ipsec-l2l` sin crypto map va a ST-08 (baja). No se reporta como huérfano el tunnel-group con SA activa en la salida (puede usarlo un crypto map dinámico). En las demás plataformas la regla de ST-06 no cambia.
+- **W-06. C-09.** Implementado para EdgeOS y VyOS: `set interfaces vti vtiN disable` con el par ligado por `set vpn ipsec site-to-site peer P vti bind vtiN`. El par sale de ST-06 y queda en ST-09 (informativa). Las demás plataformas (por ejemplo, `interface TunnelN` con `shutdown` en IOS) no tienen equivalente implementado, porque no hay muestra con ese caso.
+- **W-07. C-10.** Se resuelven `address-group`, `network-group` y `port-group` de EdgeOS. La ocurrencia es una por (firewall local, regla), con todas las interfaces WAN donde se aplica ese firewall y todos los orígenes. Las reglas que solo aceptan `established`/`related` no cuentan.
+- **W-08. C-11.** Una interfaz de pfSense es WAN si cumple alguna de estas condiciones:
+  - tiene IPv4 pública;
+  - su descripción es «WAN»;
+  - por ella sale la ruta por defecto;
+  - una regla sobre ella trae `reply-to` a un gateway público.
+
+  Una regla de usuario (`USER_RULE`) `pass in ... to (self)` en una WAN es administración desde Internet cuando cumple dos condiciones:
+  - su origen es `any`, una red pública o una tabla `<...>`;
+  - el puerto es de administración (22, 80, 443 o SNMP), o la regla trae un puerto explícito y su etiqueta dice ssh, gui, webconfigurator, management, admin o gestión (como el SSH en 2211). Cuando la tabla no tiene miembros en la fuente, la confianza es «confirmado por salida», la nota dice «miembros de la tabla <X> no capturados» y `comandos_faltantes.txt` pide `pfctl -t X -T show`.
+- **W-09. C-12.** El mensaje `Notification Error Message` va en la columna nueva `neighbors.notification` y en el texto de ST-07, junto con la dirección («notificación enviada» o «recibida»), que sale de la razón del último reinicio.
+- **W-10. C-13.** La base de VLAN se toma de los encabezados `!VLAN:` de RANCID, de las líneas `vlan N` y de `show vlan`, más las VLAN predeterminadas 1 y 1002–1005. Solo se evalúa con configuración en la fuente. Una lista permitida de más de 100 VLAN se trata como «todas» y no se evalúa VLAN por VLAN. Cada miembro de un port-channel con su propia línea `allowed vlan` cuenta por separado.
+- **W-11. C-14.** El uptime de `Status: Enabled for ...` va en su propia fila (`section=status`, `name=uptime`). `rate` queda numérico, sin el sufijo `/s`, o vacío. En las secciones con dos columnas (IPv4 e IPv6), la segunda va en la columna nueva `ipv6`.
+- **W-12. C-15.** `areas` se deduplica y se quita la marca `[Stub]`. Las áreas marcadas stub en la LSDB van en la columna nueva `stub_areas`.
+- **W-13. C-16.** La forma `campo=archivo:línea` se usa solo cuando serie, rol y estado salen de archivos distintos. Si todo sale del mismo archivo, `source_ref` conserva la forma de la 1.2.0.
+- **W-14. C-17.** La línea de encabezado (` certificate ca 01`, ` certificate self-signed 01`, ` certificate <serie>`) se copia tal cual. El cuerpo hexadecimal y `quit` se reemplazan por el marcador de siempre, línea por línea, y `certificate_block` sigue contándose igual.
+- **W-15. C-18.** Todo FW-01 que sale de `pfctl -sr` lleva la confianza «confirmado por salida». Si el origen o el destino no tienen mapa de zonas, se usa el nombre de la interfaz (origen) o `any` (destino) en lugar de DESCONOCIDO, con la nota correspondiente. Por esta regla también cambia la confianza del FW-01 de `lab-pf-01` en `samples`, de «inferido» a «confirmado por salida». La severidad no cambia.
+- **W-16. C-02, evidencia en la fuente.** Si la fuente ya muestra una función (vecinos, LSDB o border-routers OSPF, RIB BGP, SA IPsec o WireGuard), sus comandos se piden sin condición aunque no haya configuración.
+- **W-17. C-01, ajustes encontrados por las pruebas nuevas.**
+  - La regla «configuración solo como export» bloqueaba `ifconfig -a` de pfSense por contener «config». Ahora exige palabra completa.
+  - La sintaxis de RouterOS v7 con barras (`/routing/ospf/neighbor/print`) se corrige a la forma del catálogo.
+  - No se vuelve a pedir un comando cuya sintaxis correcta ya está capturada en la misma fuente.
+  - `missing_command_rows` se calcula una vez por corrida: cada comando bloqueado aparece una sola vez en el log, no una vez por producto.
+- **W-18. C-24.** Toda celda que sea un entero (`-?(0|[1-9]\d{0,14})`) se escribe como número, incluidos los ID numéricos de regla. Los decimales solo se escriben como número en las columnas de medida (`rate`, `total`, `ipv6`, `metric`, `cost`, bytes, temperatura, voltaje, corriente, dBm, `clock_offset_s`). Así, versiones como `9.18` o prioridades como `100.1` siguen como texto. Los valores con ceros a la izquierda quedan como texto.
+- **W-19. C-25.** El texto común a CSV y XLSX es «Detalle en Ocurrencias.». `00_LEEME_REVISION.md` explica que Ocurrencias = `finding_items.csv`.
+- **W-20. Muestras de la 1.2.1.** Son los archivos 13 a 19 de `samples/inputs/`, sintéticos, con direcciones RFC 5737/1918 y nombres `lab-*`. Cada corrección de §1 a §4 tiene ahí su caso positivo y, cuando aplica, el negativo. Los valores esperados están en la sección `v121` de `expected_results.json`.
+
+## Supuestos sobre las muestras y los valores esperados
+
+- **S-01 (pfSense, sangría XML).** En la entrada, la línea `<descr>DECOY password policy portal</descr>` trae tabuladores de sangría; en `lines_that_must_survive_unchanged_in_configs_sanitized` aparece sin ellos. `configs_sanitized` conserva el texto original, como pide la sección 5.3 paso 5. Por eso la aserción acepta la línea con su sangría original cuando el valor esperado no la trae. No cambié el valor esperado.
+- **S-02 (conteo de redacciones).** Los 30 de `redactions_total` son secretos, uno por línea `CANARY`. El bloque de certificado también aparece en `redactions.csv`, con `type=certificate_block`, pero se cuenta aparte, así que el archivo tiene 31 filas.
+- **S-03 (MG-07).** `lab-ftd-01` tiene `neighbor ... password 0 <texto claro>` y la muestra exige que **no** genere MG-07. Por eso MG-07 solo considera las **credenciales de acceso**: `enable`, usuarios locales, `password` de `line`, usuarios de EdgeOS y hashes de usuario de pfSense. Las llaves de protocolo (BGP, failover, RADIUS/TACACS, PSK, NTP, SNMP) se registran con su tipo de almacenamiento en `mgmt_plane.csv` (`password_storage`), pero no disparan MG-07. En pfSense, `<password>` no se cuenta porque su contexto es ambiguo (en la muestra es el bind de LDAP).
+- **S-04 (`established`).** Para OSPF solo `FULL` cuenta como adyacencia establecida. `2WAY` no genera ST-01, pero aparece con `established=no`.
+- No encontré ningún valor de `expected_results.json` que considere incorrecto. Recalculé a mano, entre otros, los 47 hallazgos por equipo, las 14 rutas y 15 next-hops de `lab-ftd-01` y las 13 988 conexiones.
+
+## Entradas y limpieza
+
+- **Extensiones.** `.cfg`, `.conf`, `.xml`, `.out` y cualquier extensión no listada se tratan como texto, con la verificación de corrupción. `.pdf`, `.xlsx`, imágenes, `.zip` y similares quedan `skipped_unsupported`, con el formato a pedir.
+- **Codificación.** Sin BOM, se usa una heurística para UTF-16 (NUL en posiciones alternas) antes de probar UTF-8 estricto y cp1252. Los nombres que se reportan son `utf-8`, `utf-8-bom`, `utf-16-le/be`, `utf-32-le/be` y `cp1252`.
+- **Finales de línea.** Solo `\r\n` se normaliza a `\n`. Un `\r` aislado dentro de una línea se trata según el paso 2: se conserva el último segmento con texto (si el último está vacío, el anterior). Un archivo solo con `\r` se divide por `\r`.
+- **Paginador IOS con retrocesos.** Se quita completo, incluido el espacio inicial de ` --More-- `, antes de aplicar los retrocesos. Así la línea siguiente no hereda un espacio extra. El resultado es el mismo que aplicar primero los retrocesos y luego quitar el paginador.
+- **Espacios duros de Word** (U+00A0, U+202F, U+2007): se convierten en espacios normales. Sin esto, un prompt `> show ...` pegado en Word no se reconocería.
+- **Truncado regla 1.** Si el archivo no termina en salto de línea y la última línea del último bloque no está vacía, esa línea se descarta y el bloque queda `truncated`.
+
+## Segmentación
+
+- **Bloqueo por hostname.** Un prompt con **otro** hostname se acepta como equipo nuevo solo después de `exit`/`logout`/`quit`, o si el comando empieza con un verbo conocido (`show`, `terminal`, `display`, `cat`, `/...`, etc.). Esto permite varios equipos pegados en un mismo Word sin confundir texto de salida con prompts.
+- **CLISH de FTD.** El prompt `>` solo se acepta mientras la sesión es de FTD o aún no tiene hostname. El hostname de una sesión CLISH sale del encabezado de `show version` (`---[ host ]---`) o de `show network`.
+- **Abreviaturas.** Se reconocen las abreviaturas habituales de Cisco (`sh run`, `sh ip int br`) y la sintaxis de RouterOS 7 (`/ip/route/print`).
+- **Errores de comando.** Los textos de error se buscan solo en las primeras 6 líneas no vacías de la salida, para no confundir un `syntax error` dentro de un log con un error del comando.
+- **Texto antes del primer prompt.** Si parece una configuración (`hostname`, `ASA Version`, líneas `set ...` o `<pfsense>`), se procesa como tal. Si no, es ruido de la sesión (banner, login): no se cuenta como comando y solo se registra el número de líneas en `local_only/run.log`.
+- **Equipos sin hostname.** Si nunca se conoce el hostname, se intenta tomarlo del nombre del archivo (ver «Formatos agregados»). Si tampoco se puede, el `device_id` es `unknown-<archivo>-<n>`.
+
+## Redacción
+
+- Además de los contextos mínimos de la sección 6, en los bloques de configuración Cisco hay una regla **genérica** `password|secret <valor>` como red de seguridad. Excluye descripciones, remarks, nombres de objetos, `aaa ...`, `no ...` y `service password-encryption`, y nunca actúa sobre una línea que otra regla ya redactó.
+- Las reglas de EdgeOS solo actúan sobre líneas `set ...` o dentro de `show configuration`, para no tocar `set community` de los route-map de IOS. Las descripciones nunca se redactan.
+- RouterOS: además de `name=` en `/snmp community print detail`, se redacta la columna de comunidad de `/snmp community print` (sin `detail`). Cisco: `Community name:` de `show snmp community`. Estos formatos no tienen muestra.
+- Los valores ya enmascarados (`*****`, `<removed>`) no se redactan ni se cuentan.
+- **Certificados.** Se conserva la línea `crypto ca|pki certificate chain` y el `quit` de cada certificado. La línea `certificate ...` se reemplaza por `<REDACTED:certificate_block>` y el volcado hexadecimal se omite. Los bloques PEM `-----BEGIN ... -----END` se reemplazan por una sola línea. Desde la 1.2.0, `configs_sanitized` no tiene encabezado: cada línea omitida se sustituye por un marcador y el detalle va a `<equipo>.meta.json` (supuesto V-12). *Cambia en la 1.2.5: los certificados se conservan completos (Y-07).*
+- **Verificación final.** Desde la 1.2.0, la verificación es por valor (supuesto V-03). Se conservan solo los patrones de hash de alta confianza, como el del ASA, que se busca como `$sha512$<n>$` para que la mención del patrón en el LÉAME del revisor no dé falso positivo. El patrón de comunidad SNMP de la 1.1.0 se retiró: el autochequeo por valor lo reemplaza.
+
+## Identificación y normalización
+
+- **Modelo FTD.** «Cisco Firepower NNNN Threat Defense» → `FPR-NNNN` (con muestra). «Cisco Secure Firewall NNNN Threat Defense» → `FPR-NNNN` (sin muestra). Las variantes virtuales → `FTDv`.
+- **Unidades de stack IOS-XE.** El primer bloque de datos de `show version` se asigna al switch marcado con `*` en la tabla de switches. No se asigna `ha_role` a los miembros del stack.
+- **`last_config_change`** se normaliza a `AAAA-MM-DD hh:mm:ss TZ by usuario`, sin convertir la zona horaria.
+- **`management_ip`.** Se toma de `show network` (FTD). Si no existe, de una interfaz `management-only` (ASA) o de una VRF llamada `Mgmt-vrf`/`management`/`mgmt`.
+- **Plataforma.** Las firmas solo se toman de `show version`, de la configuración y del estilo de prompt. Nunca de un texto cualquiera (por ejemplo, la versión de IOS que trae un vecino CDP). Las firmas de contenido tienen prioridad sobre el estilo de prompt: `(nombre) >` lo comparten HiOS y AireOS.
+- **Rama NX-OS de `show version`.** Solo identifica la plataforma; no tiene muestra.
+
+## Dominios y verificaciones
+
+- **Loopback.** Las direcciones 127.0.0.0/8 no se clasifican con `--networks`: la fila 0.0.0.0/0 las haría EXTERNAL.
+- **«Todos los dominios de las interfaces».** En ASA/FTD son las interfaces con nameif que no son management-only. En pfSense y otras plataformas, las interfaces con IP que no son loopback.
+- **Heurística por nombre.** Las palabras cortas (`IT`, `OT`, `WAN`, `ISP`, `OOB`, `ICS`, `PLC`) se comparan como palabra completa; las largas, como subcadena. Así `TENANT` o `BOTTOM` no se clasifican por accidente.
+- **FTD.** La ACL `CSM_FW_ACL_` se une con `show access-control-config` por el nombre de la regla. La categoría `prefilter_system` es la sección `PREFILTER POLICY` con rule-id 9998 o nombre `DEFAULT TUNNEL ACTION RULE`. Los «Rule Hits» del encabezado de la política se asignan a la regla por defecto.
+- **FW-01.** «Origen any y destino any» se evalúa sobre las direcciones de la ACE, aunque la regla esté limitada por zona o `ifc`. La muestra lo exige para la regla 268435458.
+- **FW-03.** Cobertura ACE por ACE contra **una** ACE anterior de otra regla; no se evalúa la unión de varias ACE. Solo se analizan reglas de usuario.
+- **FW-04 y FW-10.** «Permiso explícito» significa que la regla nombra el puerto; `ip` o `any` no cuentan.
+- **FW-05 y FW-06.** Solo FTD con `show access-control-config`. `Trust` cuenta como permiso.
+- **FW-07.** Cuentan los NAT estáticos, `rdr` y `binat` cuyo lado traducido está en una interfaz EXTERNAL. No cuenta el NAT de identidad (original = traducido).
+- **FW-09.** Se consideran permisivas las acciones por defecto `Allow`, `Trust`, `Monitor`, «Intrusion Prevention» y «Network Discovery». En pfSense se busca una regla `block` sin `quick`, de any a any y sin interfaz.
+- **FL.** «Permitido» es toda acción que no contenga block/deny/drop/reset/reject. FL-04 exige dominios distintos.
+- **Fechas de flujos.** `first_seen` y `last_seen` toman el mínimo y el máximo lexicográfico del texto tal como viene, sin convertir zona horaria.
+- **Topología.** Una IP o router-id que aparece en dos equipos no se usa para resolver vecinos; tampoco las direcciones de loopback.
+- **Matriz de segmentación (base `policy`).** Los aciertos de una regla que abarca varios pares no se reparten entre ellos: se muestran junto al nombre de la regla. La acción por defecto se muestra como `any -> any`.
+
+## Paquete
+
+- **`manifest.json`.** Registra los argumentos solo con el nombre base de las rutas, para no filtrar rutas locales del cliente. `run_utc` es el único campo que cambia entre corridas.
+- **`export.zip`.** Es determinista: orden fijo, fecha fija 1980-01-01 y prefijo `export/` en cada entrada.
+- **Rutas largas.** En Windows todo acceso a disco usa la forma extendida `\\?\` (ver «Formatos agregados»).
+- **Código de salida 2.** Se devuelve con archivos omitidos, comandos `unparsed` o bloques `truncated`. Un comando con `status=error` no basta, porque es un error del equipo y no una falla de parseo.
+
+## Formatos agregados tras la primera corrida con capturas reales
+
+Estos formatos no están en `samples/`. Se agregaron porque aparecieron en las primeras capturas reales; se probaron con esas capturas y con pruebas sintéticas.
+
+- **Respaldos de RANCID.** Se reconocen por la primera línea `!RANCID-CONTENT-TYPE: <tipo>`, y todo el archivo se trata como una configuración: `cisco` va al parser de `show running-config` y `vyos`/`edgemax` al de `show configuration commands`. Del encabezado de comentarios se toman `!Chassis type` (modelo; «a PIX» indica ASA), `!Serial Number` (series), `!Image: Software` (versión de IOS/IOS-XE), `!Slot N` (miembros del stack) y `!NAME/!PID/!VID/!SN` (inventario). RANCID ya reemplaza varias contraseñas por `<removed>`; esas líneas se conservan tal cual.
+- **Respaldos sin salto de línea final.** En un respaldo (RANCID o una configuración sin prompt), o cuando la última línea es el terminador (`end`, `: end`), esa línea se considera completa y no se marca como truncada.
+- **Configuración sin prompt.** Para reconocer el tipo de archivo, se saltan las líneas de comentario (`!`, `#`) iniciales.
+- **Comandos de shell sin prompt** (pfSense pegado como «comando, salida, comando»). Mientras el archivo no tenga ningún prompt, se reconocen como comandos las líneas que son exactamente `date`, `cat /etc/version`, `ifconfig -a`, `netstat -rn …`, `pfctl -s …`, `arp -an`, `swanctl --list-…`, etc. (lista en `BARE_COMMAND_RE`).
+- **Equipo sin hostname en la captura.** Si el nombre del archivo contiene una palabra con guion y dígitos (por ejemplo, `Captura fw-pf01.txt`), se usa como `device_id`, con `fuente=INFERIDO (nombre de archivo)` y la columna `hostname` vacía.
+- **Archivos que no son capturas.** Desde la 1.2.0, el `router.db` de RANCID (`equipo;tipo;estado` o `equipo:tipo:estado`) se carga en `rancid_inventory.csv` y se cruza con los equipos por hostname o IP de interfaz. Los archivos sin prompts ni configuración reconocible quedan `skipped_unsupported`, con su motivo; ya no generan un equipo `unknown-…`. El texto anterior al primer prompt (banner, login) no se cuenta como comando.
+- **ACL de la configuración ASA/FTD.** Las líneas `access-list … extended|remark|standard` se usan cuando la ACL no se capturó con `show access-list`, numeradas como lo haría el equipo (sin contadores: FW-02 no se evalúa).
+  - Los `object`/`object-group` de red y de servicio (`port-object`, `service-object`, `group-object`, `tcp-udp`) se expanden en ACE literales, con un tope de 512 por ACE. Si un objeto no se puede resolver (por ejemplo, un `fqdn`), la ACE queda sin expandir.
+  - La ambigüedad `object-group A object-group B` se resuelve con el tipo de objeto conocido en la configuración.
+- **ICMP.** El tipo ICMP (`echo`, `unreachable`…) se guarda en `dst_port`. En FW-03 un ICMP de un tipo no cubre otro tipo.
+- **ACL de control-plane** (`access-group … in interface X control-plane`). Filtra el tráfico dirigido al equipo, no el de tránsito: se lista en `acl_entries.csv` con `applied_as … (control-plane)`, pero no entra en FW-01…FW-10.
+- **Redacción.** Se agregaron reglas para `storage-key` (webvpn) y `authentication key eigrp`. Además, `snmp-server user` dispara siempre la redacción, para que no se escape la llave de `auth`/`priv` de SNMPv3 en formato `encrypted` (hexadecimal con `:`).
+- **Comunidad SNMP en la verificación final (1.1.0).** Solo se buscaba en contexto SNMP. En la 1.2.0 la cubre el autochequeo por valor: «N BGP community entries» de `show ip bgp summary` sigue sin ser secreto, porque «entries» es una palabra de la lista de exclusión.
+- **Rutas largas en Windows.** Todo acceso a disco usa la forma extendida `\\?\`. Una carpeta corta puede tener archivos cuya ruta completa pase de 260 caracteres (es común con OneDrive).
+
+## Fase 2: parsers de prioridad 2 (sección 9.2), validado=no
+
+Todos los parsers de esta sección se registraron con `validated=False`: aparecen con `validated=no` en `commands.csv` y como no validados en `cobertura.md`. Se escribieron a partir de la documentación pública de cada fabricante y se probaron con fixtures propios, con datos ficticios (clase `TestPhase2Parsers`, 20 pruebas).
+
+Los formatos de EdgeOS 2.0, ASA 9.22 y pfSense 2.4 se ejercitaron además con las capturas reales del cliente, sin incorporar esos datos a las pruebas: LSDB de OSPF, `show ip bgp summary`/`neighbors`, `show ubnt discover`, `show arp`, `show vpn ipsec sa`, `wg show`, `show ntp`, `show vpn-sessiondb l2l`, `show crypto ikev2 sa`, `arp -an`, `swanctl --list-sas` y la tabla MAC de IOS-XE. Aun así siguen marcados `validated=no`, porque no tienen muestra en `samples/`.
+
+### Tablas nuevas
+
+| Tabla | Columnas |
+|---|---|
+| `vlans.csv` | `device_id`, `vlan`, `name`, `status`, `ports`, `source_ref` |
+| `port_channels.csv` | `device_id`, `port_channel`, `protocol`, `status`, `members`, `source_ref` |
+| `arp.csv` | `device_id`, `vrf`, `ip`, `mac`, `interface`, `age`, `type`, `source_ref` |
+| `mac_table.csv` | `device_id`, `vlan`, `mac`, `type`, `port`, `source_ref` |
+| `span_sessions.csv` | `device_id`, `session`, `type`, `state`, `source`, `direction`, `destination`, `source_ref` |
+| `vpn_peers.csv` | `device_id`, `peer`, `local_address`, `kind`, `state`, `interface`, `remote_networks`, `uptime`, `source_ref` |
+| `ntp_associations.csv` | `device_id`, `server`, `reference`, `stratum`, `reach`, `status`, `synced`, `source_ref` |
+| `ospf_lsdb_router.csv` | `device_id`, `area`, `lsa_id`, `adv_router`, `link_type`, `link_id`, `link_data`, `metric`, `source_ref` |
+| `ospf_lsdb_external.csv` | `device_id`, `prefix`, `prefix_len`, `adv_router`, `metric_type`, `metric`, `forward_address`, `tag`, `source_ref` |
+
+En `neighbors.csv` se agregan los protocolos `eigrp`, `hsrp`, `vrrp`, `vpc`, `vlt`, `ubnt` (descubrimiento de Ubiquiti) y `mndp` (`/ip neighbor` de RouterOS).
+
+### Cobertura por categoría mínima
+
+| Categoría | Comandos con parser |
+|---|---|
+| Inventario e identidad | `show module`, `show hostname` (NX-OS); `show switch [detail]`, `show chassis` (stack IOS-XE, WLC 9800); `show redundancy` (IOS-XE/WLC); `show sysinfo`, `show inventory`, `show redundancy summary` (AireOS); `show udi`, `show version` (ISE); `show version`/`show inventory` en formato `Clave : valor` (Dell OS9/OS10); `uptime`, `show system uptime` |
+| Interfaces y VLAN | `show vlan [brief]` (IOS, NX-OS, Dell, HiOS); `show interfaces trunk`; `show interfaces description`; `show interface[s] <if>` y `show interface detail` (IOS, NX-OS, ASA/FTD, ISE); `show etherchannel summary`, `show port-channel summary`, `show interfaces port-channel brief`; `show interface status` (Dell); `show ip interface brief vrf all` (NX-OS); `show interface summary` (AireOS); `/interface print`, `/interface vlan print` (RouterOS); `show port all`, `show ip interface` (HiOS) |
+| Vecinos | `show standby brief`, `show hsrp brief`; `show vrrp [brief]` (IOS, NX-OS, EdgeOS); `show ip eigrp neighbors`, `show eigrp neighbors`; `show vpc`, `show vpc role`; `show vlt brief`/`show vlt <id>`; `show ip ospf neighbors vrf all` (NX-OS); `show [ip] bgp neighbors` (detalle); `show ip bgp summary` de EdgeOS y NX-OS (`vrf all`); CDP y LLDP de NX-OS (por el mismo parser de IOS); `show lldp neighbors` (lldpd de EdgeOS, tabla de Dell); `show cdp neighbors` (ISE); `show ubnt discover`; `/ip neighbor print`, `/routing bgp peer|session print`, `/routing bgp instance print` (RouterOS) |
+| Ruteo | `show ip route [vrf all]` en formato NX-OS (`ubest/mbest`) e ISE (`Destination Gateway`); `show network-static-routes` (FTD CLISH); `show ip route` (HiOS) |
+| ARP y MAC | `show ip arp [vrf]`, `show arp` (IOS, NX-OS, ASA, EdgeOS); `arp -an` (pfSense); `/ip arp print` (RouterOS); `show mac address-table`, `show mac-address-table`, `show mac-addr-table` |
+| SPAN | `show monitor session [all]` (IOS, NX-OS, Dell OS10 en tabla, HiOS en formato `Clave....valor`) |
+| NTP | `show ntp associations` (IOS/ASA), `show ntp peer-status` (NX-OS), `show ntp` (EdgeOS en formato ntpq; ISE), `/system ntp client print` (RouterOS), `show time` (AireOS) |
+| VPN (pares y estado, nunca llaves) | `show vpn-sessiondb [detail] l2l`, `show crypto ikev2 sa`, `show crypto isakmp sa`, `show crypto session brief`, `show crypto ipsec sa`; `show vpn ipsec sa` (EdgeOS: strongSwan o tabla clásica); `swanctl --list-sas|--list-conns`; `wg show all endpoints|latest-handshakes`; `/ip ipsec active-peers|policy print` |
+| LSDB de OSPF | `show [ip] ospf [pid] database router|external [self-originate]` (IOS, ASA/FTD, EdgeOS): LSA de router por enlace (tipo, link ID, link data, métrica) y LSA externas (prefijo, máscara, router anunciante, tipo de métrica, métrica, forward address, tag); `show ip ospf` y `show ip protocols` para el router-id |
+| Configuración | `show running-configuration` (Dell OS10, ISE), con sintaxis tipo IOS, `ip address A/len` y sin `end` obligatorio |
+
+### Supuestos de la fase 2
+
+- **WireGuard.** La llave pública del par solo se usa en memoria para unir las salidas `endpoints` y `latest-handshakes`; nunca se escribe. El estado es «último handshake AAAA-MM-DD hh:mm:ss UTC», calculado a partir del epoch, o «sin handshake».
+- **VPN.** Una sesión listada por `show vpn-sessiondb l2l` se reporta como `conectado`. En strongSwan, el estado es el de la SA de IKE (`established`, `connecting`) y las redes remotas salen de las SA hijas.
+- **NTP y MG-05.** La spec acepta `show ntp associations` como evidencia alternativa: MG-05 se evalúa si hay configuración completa o una salida de NTP. Dispara si la configuración completa no tiene servidor, o si la salida de NTP no muestra asociaciones (por ejemplo, «NTP daemon disabled»). En RouterOS, los servidores de `/system ntp client print` también cuentan como servidores configurados.
+- **BGP.** Si un vecino aparece en el resumen y en el detalle, se une en una sola fila. El resumen tiene prioridad y el detalle completa los datos que falten (router-id, uptime).
+- **Topología.** Los grupos HSRP/VRRP y los pares vPC/VLT no se resuelven como aristas. Los vecinos de `ubnt discover` y de `/ip neighbor` sí, por hostname o IP.
+- **Plataforma por contenido.** AireOS (`Product Name… Cisco Controller`), ISE (`Cisco Identity Services Engine`), Dell OS9 (`Dell Application Software`) y OS10 (`OS10 Enterprise`). El prompt genérico `(Cisco Controller) >` no se usa como hostname: el nombre sale de `System Name` de `show sysinfo`.
+- **Modelo.** Si ninguna salida da el modelo, se usa el PID del primer componente de inventario.
+- **Tablas MAC y ARP.** Se leen por línea: la MAC es el ancla, la VLAN es el número anterior y el puerto es el primer token posterior con aspecto de interfaz. En ARP, la interfaz sale de `on X` (pfSense), del primer campo (ASA) o del primer token posterior a la MAC.
+- **Comandos sin parser.** La 1.2.0 agregó parser para `show spanning-tree`, `show interfaces transceiver`, `show interfaces counters errors`, `show ip route <ip>`, `show ip bgp` (tabla y prefijo), `show ip bgp neighbors <ip> advertised-routes`, `show ip ospf interface|border-routers|database network|summary`, `show failover history`, `show route summary`, `show xlate count` y `pfctl -s info`. Siguen sin parser `show failover state`, `pfctl -s Tables`, `sockstat`, `show license…`, voz, SD-WAN y la mayoría de los `show wireless …`/`show ap …`. Quedan `unparsed` sin pérdida y se listan en `cobertura.md`.
+
+## Correcciones de la auditoría independiente (1.2.4)
+
+- **Z-01. Forma de palabra común.** Un valor de hasta 20 caracteres formado solo por minúsculas (con guiones), solo por dígitos o con forma de dirección (`public`, `cisco`, `1234`, `10.1.1.1`) puede aparecer en las salidas sin ser el secreto: no se depura en otras salidas y, si aparece fuera de su posición, es ambiguo. En su propia posición, un valor redactado así es fuga; un candidato así es advertencia (código 2), no fuga.
+- **Z-02. Depuración.** Un valor redactado con forma de secreto se reemplaza en todas las salidas antes de escribirlas. Puede cambiar un dato legítimo que coincida exactamente con un secreto (por ejemplo, una ACL con el mismo nombre que la comunidad): se acepta, porque ese texto es el secreto.
+- **Z-03. Tope de candidatos.** 1 000 000 de candidatos distintos; si se supera, la corrida falla cerrada. Los valores redactados no tienen tope.
+- **Z-04. Línea patológica.** Una regla redacta como máximo 20 000 valores por línea; lo que quede lo vigila el autochequeo (falla cerrado). Una línea de 108 000 caracteres con 12 000 «password» tarda unos 4 s.
+- **Z-05. Valor partido por un salto de línea.** La línea siguiente a una redacción se trata como continuación del valor solo si el valor es un hash, termina en separador (`-`, `_`, `.`, `\`) o llenó la línea (78 caracteres o más), y la línea siguiente es un solo token con mayúscula o dígito.
+- **Z-06. Comandos tecleados.** En modo configuración se publica solo el verbo. Las abreviaturas se expanden solo para redactar, con una lista de palabras clave de comandos con secretos; una abreviatura ambigua queda igual.
+- **Z-07. Salida cruda.** La lista de comandos que muestran secretos es amplia a propósito: un bloque de diagnóstico que no muestra secretos puede quedar omitido de `raw_sanitized/`. *Reemplazado en la 1.2.5 por Y-02.*
+- **Z-08. `/export` de RouterOS.** Se interpreta para identidad, direcciones, rutas y VLAN, pero no se escribe en `configs_sanitized`: los scripts y las líneas continuadas pueden llevar secretos que las reglas no cubren por completo. *Reemplazado en la 1.2.5 por Y-05.*
+- **Z-09. Ausencias.** Una verificación que afirma una ausencia exige la evidencia completa y sin filtro. Con el filtro de secretos que recomienda `comandos_faltantes.txt` (completa salvo las líneas con palabras de secreto), FW-11 se evalúa, pero una ACL estándar sin referencia es «no concluyente» (la referencia pudo estar en una línea `snmp-server community` filtrada).
+- **Z-10. Referencias de ACL (FW-11).** Una referencia es el nombre justo después de `access-group`, `access-class`, `address`, `list`, `access-list`, `value`, `filter`, `distribute-list`, `traffic-filter`, `boundary`, `access`, `RO|RW`, `acl`, `vpn-filter`, `source-list`, `rx`, o después de otra ACL de la misma lista. Una referencia en otro contexto no listado se pierde (FW-11 media de más, no de menos).
+- **Z-11. RT-03.** Un tramo hacia otro equipo capturado no se compara. Si las IP de las interfaces del otro equipo no se capturaron, se usa su red conectada y que ese equipo enrute el prefijo hacia afuera (sin volver a las redes del primero).
+- **Z-12. MG-01 en IOS clásico.** Sin `transport input` en las vty, el valor por defecto depende de la versión: se informa como «inferido», severidad media, solo con la configuración completa.
+- **Z-13. Estado administrativo.** Una interfaz de la configuración sin `shutdown` no se marca `up` por inferencia; el estado sale de las salidas de ejecución.
+- **Z-14. router.db.** El estado puede ser cualquier palabra (RANCID solo recolecta `up`); una línea con tres campos con forma de host, tipo y estado se acepta.
+- **Z-15. Fin de línea.** Se divide por CR solo si los CR sueltos superan a los LF y CRLF y hay a lo sumo dos LF; un CR suelto dentro de un archivo LF sigue siendo sobrescritura de la terminal (se conserva el último tramo).
+- **Z-16. Nombres de archivo.** `;` en el nombre de un archivo de entrada se reemplaza por `_` en las tablas (es el separador de referencias).
+
+## Sin pérdida de información (1.2.5)
+
+- **Y-01. Salida cruda por defecto.** Todo bloque de comando con salida va a `raw_sanitized/` ya redactado, con o sin parser; la configuración va a `configs_sanitized/` y no se repite. Las tablas son una vista estructurada, no la única copia de los datos.
+- **Y-02. Lista corta de omisiones.** Solo se omite un bloque cuyo comando muestra secretos en formas que ninguna regla reconoce (tablas de comunidades o llaves, valores sin palabra clave) o sin el contexto de configuración (`show tech`, `more system:`). Un comando con la palabra `key`, `secret`, `passw`, `community`, `psk`, `snmp`, `script`... se omite aunque su salida no lleve secretos (por ejemplo `show crypto key mypubkey rsa`): se prefiere perder ese bloque.
+- **Y-03. Candidatos en la salida cruda.** La salida cruda no alimenta verificaciones; un candidato que ninguna regla redactó se reemplaza por `<REDACTED:candidato>` en vez de detener la corrida. En español, `clave` o `contraseña` redactan el resto de la línea.
+- **Y-04. Salidas de estado como texto libre.** Las descripciones y nombres en la salida de los comandos de estado no son candidatos a secreto, como `description` en la configuración. Una contraseña escrita a propósito en una descripción no se detecta (tampoco en la configuración).
+- **Y-05. `/export` de RouterOS en configs_sanitized.** Los cuerpos de scripts se redactan enteros aunque no lleven secretos; el resto de la exportación se conserva alineado con la fuente. No alimenta las verificaciones de configuración (como en la 1.2.4).
+- **Y-06. Texto sin prompt.** No se copia. Sin comando no hay contexto, y un archivo sin prompts puede ser una lista de credenciales sin palabra clave.
+- **Y-07. Certificados.** Se conservan completos (decisión del usuario en la 1.2.5; antes la especificación 1.2.0, sección 1.2, pedía omitir el volcado). Un certificado no es secreto: el equipo lo entrega en cada conexión TLS. Las llaves privadas PEM y todo tipo PEM que no esté en la lista de públicos se siguen omitiendo. Los casos A101 y A104 del arnés de secretos del auditor tratan el contenido de un certificado como secreto y ahora dan «FUGA» por diseño; la llave privada de A104 no aparece.
+- **Y-08. Nombres de interfaz.** `neighbors.csv` conserva el texto de la captura (`Ten1/1/1`, `Twe 1/0/6`); la topología los normaliza para unir la tabla breve con el detalle.
+- **Y-09. Columnas nuevas.** `port_status` es el texto de `show interfaces status` tal cual; `oper_status` sigue normalizado (`up`/`down`/`err-disabled`). `license` junta las filas de la tabla de licencias y el estado de Smart Licensing con `; `.
+
+## Fuera de alcance o pendiente
+
+- **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.
+- **Reportes de reglas de acceso y NAT del FMC pegados en Word** (no CLI). No tienen parser y quedan sin procesar; conviene revisar un ejemplo real.
+- **Python 3.8 y 3.12.** La suite no se pudo correr en estas versiones en este equipo (ver criterio 5).
+- **Mapas de dominios.** Sin `--zones` ni `--networks` de cada cliente, la mayoría de las interfaces queda `DESCONOCIDO` y las verificaciones que dependen de dominios no se pueden evaluar bien.

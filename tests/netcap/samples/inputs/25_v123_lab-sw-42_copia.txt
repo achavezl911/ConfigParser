@@ -1,0 +1,50 @@
+lab-sw-42#show run
+Building configuration...
+
+Current configuration : 1200 bytes
+!
+! Last configuration change at 10:00:00 UTC Tue Apr 28 2026 by admin
+!
+version 17.3
+hostname lab-sw-42
+!
+logging host 10.42.0.50
+ntp server 10.42.0.51
+!
+interface Vlan1
+ ip address 10.42.0.2 255.255.255.0
+!
+line vty 0 4
+ access-class 10 in
+ transport input ssh
+!
+end
+
+lab-sw-42#show sw
+Switch/Stack Mac Address : 0050.5601.0f00 - Local Mac Address
+Mac persistency wait time: Indefinite
+                                             H/W   Current
+Switch#   Role    Mac Address     Priority Version  State 
+-------------------------------------------------------------------------------------
+*1       Active   0050.5601.0f00     1      V02     Ready
+
+lab-sw-42#show cdp ne de
+-------------------------
+Device ID: lab-core-42
+Entry address(es): 
+  IP address: 10.42.0.1
+Platform: cisco C9500-24Y4C,  Capabilities: Router Switch IGMP 
+Interface: GigabitEthernet1/0/48,  Port ID (outgoing port): TenGigabitEthernet1/0/1
+
+lab-sw-42#show mac add
+          Mac Address Table
+-------------------------------------------
+
+Vlan    Mac Address       Type        Ports
+----    -----------       --------    -----
+   1    0050.5601.0001    DYNAMIC     Gi1/0/1
+   1    0050.5601.0002    DYNAMIC     Gi1/0/2
+  10    0050.5601.0003    DYNAMIC     Gi1/0/3
+Total Mac Addresses for this criterion: 3
+
+lab-sw-42#exit

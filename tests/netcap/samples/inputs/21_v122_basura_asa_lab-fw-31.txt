@@ -1,0 +1,30 @@
+
+#### HERRAMIENTA [2026-12-03T00:50:47.000Z UTC equipo local] INICIO lab-fw-31 | console server lab-cs-30 | puerto 2072
+
+lab-cs-30#
+#### HERRAMIENTA [2026-12-03T00:50:47.000Z UTC equipo local] linea 72 libre
+telnet 192.0.2.1 2072
+Trying 192.0.2.1, 2072 ... Open
+
+lab-fw-31> 
+#### HERRAMIENTA [2026-12-03T00:50:48.000Z UTC equipo local] prompt del equipo verificado: lab-fw-31>
+enable
+Password: ************
+lab-fw-31# show failover | include This host|Other host
+	This host: Secondary - Active 
+	Other host: Primary - Standby Ready 
+lab-fw-31# 
+#### HERRAMIENTA [2026-12-03T00:50:51.000Z UTC equipo local] failover: This host: Secondary - Active | Other host: Primary - Standby Ready
+
+terminal pager 0
+lab-fw-31# show clock detail
+00:09:00.370 UTC Thu Dec 3 2026
+Time source is FXOS
+lab-fw-31# 
+#### HERRAMIENTA [2026-12-03T00:50:53.000Z UTC equipo local] hora UTC del equipo local tras 'show clock detail'
+show ntp associations
+lab-fw-31# exit
+
+Logoff
+
+#### HERRAMIENTA [2026-12-03T00:50:58.000Z UTC equipo local] FIN lab-fw-31 | estado Capturado

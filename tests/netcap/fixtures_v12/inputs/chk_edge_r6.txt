@@ -1,0 +1,9 @@
+admin@r6:~$ show configuration commands
+set firewall name LAN_LOCAL default-action accept
+set interfaces ethernet eth0 address 198.51.100.9/30
+set interfaces ethernet eth0 description WAN
+set interfaces ethernet eth1 address 10.81.1.1/24
+set interfaces ethernet eth1 firewall local name LAN_LOCAL
+set service ssh port 22
+set system host-name r6
+admin@r6:~$ exit

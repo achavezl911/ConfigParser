@@ -1,0 +1,21 @@
+[admin@lab-mt-52] > /system identity print
+  name: lab-mt-52
+[admin@lab-mt-52] > /ip address print
+Flags: X - disabled, I - invalid, D - dynamic
+ #   ADDRESS            NETWORK         INTERFACE
+ 0   ;;; LAN gateway
+     192.168.124.1/24   192.168.124.0   bridge-lan
+ 1   10.124.52.1/30     10.124.52.0     ether1
+[admin@lab-mt-52] > /ip route print
+Flags: X - disabled, A - active, D - dynamic, C - connect, S - static, r - rip, b - bgp, o - ospf
+ #      DST-ADDRESS        PREF-SRC        GATEWAY            DISTANCE
+ 0 A S  0.0.0.0/0                          10.124.52.2               1
+ 1 A S  10.20.0.0/16                       10.124.52.2               1
+                                           10.124.52.6
+ 2 ADC  10.124.52.0/30     10.124.52.1     ether1                    0
+[admin@lab-mt-52] > /interface print
+Flags: D - dynamic, X - disabled, R - running, S - slave
+ #     NAME                                TYPE       ACTUAL-MTU L2MTU
+ 0  R  ether1                              ether            1500  1598
+ 1     SRV-FARM                            vlan             1500  1594
+[admin@lab-mt-52] > 

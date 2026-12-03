@@ -1,0 +1,69 @@
+[admin@lab-hub-01] > /system clock print
+                  time: 09:31:02
+                  date: nov/30/2026
+  time-zone-autodetect: no
+        time-zone-name: America/New_York
+            gmt-offset: -05:00
+            dst-active: no
+[admin@lab-hub-01] > /system identity print
+  name: lab-hub-01
+[admin@lab-hub-01] > /system resource print
+                   uptime: 15w3d4h11m
+                  version: 6.49.10 (long-term)
+               build-time: Sep/19/2023 09:22:10
+         factory-software: 6.44.6
+              free-memory: 3480.2MiB
+             total-memory: 4096.0MiB
+                      cpu: tilegx
+                cpu-count: 36
+            cpu-frequency: 1200MHz
+                 cpu-load: 3%
+           free-hdd-space: 864.7MiB
+          total-hdd-space: 1024.0MiB
+  write-sect-since-reboot: 12034
+         write-sect-total: 881245
+               bad-blocks: 0%
+        architecture-name: tile
+               board-name: CCR1036-8G-2S+
+                 platform: MikroTik
+[admin@lab-hub-01] > /system routerboard print
+       routerboard: yes
+             model: CCR1036-8G-2S+
+          revision: r2
+     serial-number: 7A1B2C3D4E5F
+     firmware-type: tilegx
+  factory-firmware: 3.41
+  current-firmware: 6.49.10
+  upgrade-firmware: 6.49.10
+[admin@lab-hub-01] > /ip address print
+Flags: X - disabled, I - invalid, D - dynamic
+ #   ADDRESS            NETWORK         INTERFACE
+ 0   10.10.97.2/24      10.10.97.0      ether2
+ 1   10.10.96.1/24      10.10.96.0      DECOY-secret-vlan
+ 2 X 10.10.95.1/24      10.10.95.0      ether5
+[admin@lab-hub-01] > /ip route print where dst-address=0.0.0.0/0
+Flags: X - disabled, A - active, D - dynamic, C - connect, S - static, r - rip, b - bgp, o - ospf, m - mme,
+B - blackhole, U - unreachable, P - prohibit
+ #      DST-ADDRESS        PREF-SRC        GATEWAY            DISTANCE
+ 0 ADo  0.0.0.0/0                          10.10.97.1              110
+[admin@lab-hub-01] > /routing ospf instance print
+Flags: X - disabled, * - default
+ 0  * name="default" router-id=10.255.0.20 distribute-default=never redistribute-connected=as-type-1
+      redistribute-static=no redistribute-rip=no redistribute-bgp=no redistribute-other-ospf=no
+      metric-default=1 metric-connected=20 metric-static=20 metric-rip=20 metric-bgp=auto
+      metric-other-ospf=auto in-filter=ospf-in out-filter=ospf-out
+[admin@lab-hub-01] > /routing ospf neighbor print
+ 0 instance=default router-id=10.255.0.10 address=10.10.97.1 interface=ether2 priority=1
+   dr-address=10.10.97.2 backup-dr-address=10.10.97.1 state="Full" state-changes=6 ls-retransmits=0
+   ls-requests=0 db-summaries=0 adjacency=5d2h
+[admin@lab-hub-01] > /ip ipsec identity print
+Flags: D - dynamic, X - disabled
+ 0    peer=peer-siteB auth-method=pre-shared-key secret="CANARY-mt-psk" generate-policy=no
+[admin@lab-hub-01] > /snmp community print detail
+Flags: * - default
+ 0 * name="CANARY-mt-community" addresses=0.0.0.0/0 security=none read-access=yes write-access=no
+     authentication-protocol=MD5 encryption-protocol=DES
+[admin@lab-hub-01] > /routing/ospf/neighbor/print
+bad command name ospf (line 1 column 10)
+[admin@lab-hub-01] > /quit
+interrupted

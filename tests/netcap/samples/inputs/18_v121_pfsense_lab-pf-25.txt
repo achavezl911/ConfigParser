@@ -1,0 +1,33 @@
+[2.7.2-RELEASE][admin@lab-pf-25.example.com]/root: ifconfig -a
+igb0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: WAN
+	inet 203.0.113.82 netmask 0xfffffff8 broadcast 203.0.113.87
+	status: active
+igb1: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: WAN2
+	inet 10.250.25.2 netmask 0xfffffffc broadcast 10.250.25.3
+	status: active
+igb2: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500
+	description: LAN
+	inet 10.25.0.1 netmask 0xffffff00 broadcast 10.25.0.255
+	status: active
+[2.7.2-RELEASE][admin@lab-pf-25.example.com]/root: pfctl -s info
+Status: Enabled for 3 days 04:05:06           Debug: Urgent
+
+Interface Stats for igb0              IPv4             IPv6
+  Bytes In                          123456                7
+  Bytes Out                         654321                0
+
+State Table                          Total             Rate
+  current entries                       42
+  searches                          987654           12.5/s
+Counters
+  match                              54321            0.2/s
+[2.7.2-RELEASE][admin@lab-pf-25.example.com]/root: pfctl -s rules
+pass in quick on igb0 inet proto tcp from <RemoteMgmt> to (self) port = https flags S/SA keep state label "USER_RULE: remote mgmt https"
+pass in quick on igb0 inet proto tcp from <RemoteMgmt> to (self) port = 2211 flags S/SA keep state label "USER_RULE: remote mgmt ssh"
+pass in quick on igb1 reply-to (igb1 198.51.100.1) inet proto tcp from <RemoteMgmt> to (self) port = https flags S/SA keep state label "USER_RULE: remote mgmt https"
+pass in quick on igb2 inet from 10.25.0.0/24 to any flags S/SA keep state label "USER_RULE: LAN out"
+pass in quick on openvpn inet all flags S/SA keep state label "USER_RULE: OpenVPN any"
+block drop in log inet all label "Default deny rule IPv4"
+[2.7.2-RELEASE][admin@lab-pf-25.example.com]/root: exit

@@ -1,0 +1,610 @@
+PASS run.input_files
+PASS run.exit_code
+PASS files.01_ftd_lab-ftd-01.txt.status
+PASS files.01_ftd_lab-ftd-01.txt.encoding
+PASS files.01_ftd_lab-ftd-01.txt.devices
+PASS files.02_asa_lab-asa-01.txt.status
+PASS files.02_asa_lab-asa-01.txt.encoding
+PASS files.02_asa_lab-asa-01.txt.line_endings
+PASS files.02_asa_lab-asa-01.txt.devices
+PASS files.03_iosxe_lab-core-01.txt.status
+PASS files.03_iosxe_lab-core-01.txt.devices
+PASS files.04_edgeos_lab-wan-r1.txt.status
+PASS files.04_edgeos_lab-wan-r1.txt.devices
+PASS files.05_routeros_lab-hub-01.txt.status
+PASS files.05_routeros_lab-hub-01.txt.devices
+PASS files.06_hios_lab-rfo-83.txt.status
+PASS files.06_hios_lab-rfo-83.txt.devices
+PASS files.07_pfsense_lab-pf-01.txt.status
+PASS files.07_pfsense_lab-pf-01.txt.devices
+PASS files.08_fmc_connection_events_lab-ftd-01.csv.status
+PASS files.08_fmc_connection_events_lab-ftd-01.csv.kind
+PASS files.08_fmc_connection_events_lab-ftd-01.csv.rows
+PASS files.09_mixed_dirty_utf16_lab-acc-01.txt.status
+PASS files.09_mixed_dirty_utf16_lab-acc-01.txt.encoding
+PASS files.09_mixed_dirty_utf16_lab-acc-01.txt.devices
+PASS files.10_protected_rms.docx.status
+PASS files.11_plain_word_lab-ftd-02.docx.status
+PASS files.11_plain_word_lab-ftd-02.docx.devices
+PASS files.12_corrupted_upload.xml.status
+PASS files.13_v121_rancid_ios_lab-sw-21.txt.status
+PASS files.13_v121_rancid_ios_lab-sw-21.txt.encoding
+PASS files.13_v121_rancid_ios_lab-sw-21.txt.devices
+PASS files.14_v121_edgeos_lab-er-22.txt.status
+PASS files.14_v121_edgeos_lab-er-22.txt.devices
+PASS files.15_v121_edgeos_lab-er-23.txt.status
+PASS files.15_v121_edgeos_lab-er-23.txt.devices
+PASS files.16_v121_rancid_asa_lab-fw-24.txt.status
+PASS files.16_v121_rancid_asa_lab-fw-24.txt.devices
+PASS files.17_v121_asa_lab-fw-24_show.txt.status
+PASS files.17_v121_asa_lab-fw-24_show.txt.devices
+PASS files.18_v121_pfsense_lab-pf-25.txt.status
+PASS files.18_v121_pfsense_lab-pf-25.txt.devices
+PASS files.19_v121_ios_lab-rt-27.txt.status
+PASS files.19_v121_ios_lab-rt-27.txt.devices
+PASS files.20_v122_basura_consola_lab-sw-30.txt.status
+PASS files.20_v122_basura_consola_lab-sw-30.txt.line_endings
+PASS files.20_v122_basura_consola_lab-sw-30.txt.devices
+PASS files.21_v122_basura_asa_lab-fw-31.txt.status
+PASS files.21_v122_basura_asa_lab-fw-31.txt.line_endings
+PASS files.21_v122_basura_asa_lab-fw-31.txt.devices
+PASS files.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc.status
+PASS files.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc.devices
+PASS files.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc.kind
+PASS files.23_v123_lab-sw-42_reciente.txt.status
+PASS files.23_v123_lab-sw-42_reciente.txt.devices
+PASS files.24_v123_lab-sw-42_anterior.txt.status
+PASS files.24_v123_lab-sw-42_anterior.txt.devices
+PASS files.25_v123_lab-sw-42_copia.txt.status
+PASS files.26_v124_ios_lab-sw-50.txt.status
+PASS files.26_v124_ios_lab-sw-50.txt.devices
+PASS files.27_v124_asa_lab-fw-51.txt.status
+PASS files.27_v124_asa_lab-fw-51.txt.devices
+PASS files.28_v124_routeros_lab-mt-52.txt.status
+PASS files.28_v124_routeros_lab-mt-52.txt.devices
+PASS files.29_v125_ios_lab-sw-53.txt.status
+PASS files.29_v125_ios_lab-sw-53.txt.devices
+PASS files.30_v125_routeros_export_lab-mt-54.rsc.status
+PASS files.30_v125_routeros_export_lab-mt-54.rsc.devices
+PASS run.devices_total
+PASS secrets.redactions_total
+PASS secrets.certificate_blocks_removed
+PASS secrets.canary_lines.01_ftd_lab-ftd-01.txt
+PASS secrets.canary_lines.02_asa_lab-asa-01.txt
+PASS secrets.canary_lines.03_iosxe_lab-core-01.txt
+PASS secrets.canary_lines.04_edgeos_lab-wan-r1.txt
+PASS secrets.canary_lines.05_routeros_lab-hub-01.txt
+PASS secrets.canary_lines.07_pfsense_lab-pf-01.txt
+PASS secrets.canary_lines.13_v121_rancid_ios_lab-sw-21.txt
+PASS secrets.canary_lines.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc
+PASS secrets.canary_lines.26_v124_ios_lab-sw-50.txt
+PASS secrets.canary_lines.29_v125_ios_lab-sw-53.txt
+PASS secrets.canary_lines.30_v125_routeros_export_lab-mt-54.rsc
+PASS secrets.canary_lines_in_inputs
+PASS secrets.no_canary_in_output_dir
+PASS secrets.survive.lab-ftd-01.1
+PASS secrets.survive.lab-ftd-01.2
+PASS secrets.survive.lab-ftd-01.3
+PASS secrets.survive.lab-ftd-01.4
+PASS secrets.survive.lab-ftd-01.5
+PASS secrets.survive.lab-ftd-01.6
+PASS secrets.survive.lab-ftd-01.7
+PASS secrets.survive.lab-asa-01.1
+PASS secrets.survive.lab-asa-01.2
+PASS secrets.survive.lab-asa-01.3
+PASS secrets.survive.lab-core-01.1
+PASS secrets.survive.lab-core-01.2
+PASS secrets.survive.lab-core-01.3
+PASS secrets.survive.lab-core-01.4
+PASS secrets.survive.lab-core-01.5
+PASS secrets.survive.lab-core-01.6
+PASS secrets.survive.lab-core-01.7
+PASS secrets.survive.lab-wan-r1.1
+PASS secrets.survive.lab-wan-r1.2
+PASS secrets.survive.lab-wan-r1.3
+PASS secrets.survive.lab-pf-01.1
+PASS secrets.survive.lab-sw-21.1
+PASS secrets.survive.lab-sw-21.2
+PASS secrets.survive.lab-sw-21.3
+PASS secrets.survive_table.interfaces.csv.DECOY-secret-vlan
+PASS secrets.must_not_be_redacted
+PASS devices.lab-ftd-01.exists
+PASS devices.lab-ftd-01.platform
+PASS devices.lab-ftd-01.model
+PASS devices.lab-ftd-01.sw_version
+PASS devices.lab-ftd-01.lina_version
+PASS devices.lab-ftd-01.units.JMX2401L0AB
+PASS devices.lab-ftd-01.units.JMX2401L0AC
+PASS devices.lab-ftd-01.manager
+PASS devices.lab-ftd-01.management_ip
+PASS devices.lab-ftd-01.interfaces_with_ipv4
+PASS devices.lab-ftd-01.interfaces_ipv4.OUTSIDE
+PASS devices.lab-ftd-01.interfaces_ipv4.IT_USERS
+PASS devices.lab-ftd-01.interfaces_ipv4.OT_SCADA
+PASS devices.lab-ftd-01.interfaces_ipv4.OT_DMZ
+PASS devices.lab-ftd-01.interfaces_ipv4.management0
+PASS devices.lab-ftd-01.standby_ips.OUTSIDE
+PASS devices.lab-ftd-01.standby_ips.IT_USERS
+PASS devices.lab-ftd-01.standby_ips.OT_SCADA
+PASS devices.lab-ftd-01.standby_ips.OT_DMZ
+PASS devices.lab-ftd-01.routes.prefixes
+PASS devices.lab-ftd-01.routes.next_hop_entries
+PASS devices.lab-ftd-01.routes.by_protocol
+PASS devices.lab-ftd-01.ospf_router_id
+PASS devices.lab-ftd-01.ospf_neighbors.count
+PASS devices.lab-ftd-01.ospf_neighbors.10.255.0.2
+PASS devices.lab-ftd-01.ospf_neighbors.10.255.0.3
+PASS devices.lab-ftd-01.bgp.local_as
+PASS devices.lab-ftd-01.bgp.router_id
+PASS devices.lab-ftd-01.bgp.10.20.40.9
+PASS devices.lab-ftd-01.bgp.10.20.40.10
+PASS devices.lab-ftd-01.acl.declared_elements
+PASS devices.lab-ftd-01.acl.effective_aces
+PASS devices.lab-ftd-01.acl.object_group_parent_rows
+PASS devices.lab-ftd-01.acl.remarks
+PASS devices.lab-ftd-01.policy_rules.total_rows
+PASS devices.lab-ftd-01.policy_rules.by_category
+PASS devices.lab-ftd-01.policy_rules.default_action
+PASS devices.lab-ftd-01.policy_rules.268435457.name
+PASS devices.lab-ftd-01.policy_rules.268435457.action
+PASS devices.lab-ftd-01.policy_rules.268435457.hits_acl
+PASS devices.lab-ftd-01.policy_rules.268435457.hits_policy
+PASS devices.lab-ftd-01.policy_rules.268435457.ips_policy
+PASS devices.lab-ftd-01.policy_rules.268435457.logging_end
+PASS devices.lab-ftd-01.policy_rules.268435458.name
+PASS devices.lab-ftd-01.policy_rules.268435458.action
+PASS devices.lab-ftd-01.policy_rules.268435458.hits_acl
+PASS devices.lab-ftd-01.policy_rules.268435458.hits_policy
+PASS devices.lab-ftd-01.policy_rules.268435458.ips_policy
+PASS devices.lab-ftd-01.policy_rules.268435458.logging_any
+PASS devices.lab-ftd-01.policy_rules.268435459.name
+PASS devices.lab-ftd-01.policy_rules.268435459.action
+PASS devices.lab-ftd-01.policy_rules.268435459.hits_acl
+PASS devices.lab-ftd-01.policy_rules.268435459.hits_policy
+PASS devices.lab-ftd-01.policy_rules.268435459.ips_policy
+PASS devices.lab-ftd-01.policy_rules.268435459.logging_end
+PASS devices.lab-ftd-01.policy_rules.268435460.name
+PASS devices.lab-ftd-01.policy_rules.268435460.action
+PASS devices.lab-ftd-01.policy_rules.268435460.hits_acl
+PASS devices.lab-ftd-01.policy_rules.268435460.hits_policy
+PASS devices.lab-ftd-01.policy_rules.268435460.ips_policy
+PASS devices.lab-ftd-01.policy_rules.268435461.name
+PASS devices.lab-ftd-01.policy_rules.268435461.action
+PASS devices.lab-ftd-01.policy_rules.268435461.hits_acl
+PASS devices.lab-ftd-01.policy_rules.268435461.hits_policy
+PASS devices.lab-ftd-01.policy_rules.268434432.name
+PASS devices.lab-ftd-01.policy_rules.268434432.action
+PASS devices.lab-ftd-01.policy_rules.268434432.hits_acl
+PASS devices.lab-ftd-01.policy_rules.268434432.category
+PASS devices.lab-ftd-01.nat_rules
+PASS devices.lab-ftd-01.nat.manual_1
+PASS devices.lab-ftd-01.nat.manual_2
+PASS devices.lab-ftd-01.nat.auto_1
+PASS devices.lab-ftd-01.conn_count
+PASS devices.lab-ftd-01.commands_with_error
+PASS devices.lab-ftd-01.last_config_change
+PASS devices.lab-asa-01.exists
+PASS devices.lab-asa-01.platform
+PASS devices.lab-asa-01.model
+PASS devices.lab-asa-01.sw_version
+PASS devices.lab-asa-01.units.FLM2750ABCD
+PASS devices.lab-asa-01.units.FLM2750ABCE
+PASS devices.lab-asa-01.last_config_change
+PASS devices.lab-asa-01.interfaces_with_ipv4
+PASS devices.lab-asa-01.management_only_interfaces
+PASS devices.lab-asa-01.routes.global.prefixes
+PASS devices.lab-asa-01.routes.global.by_protocol
+PASS devices.lab-asa-01.routes.management-only.prefixes
+PASS devices.lab-asa-01.routes.management-only.by_protocol
+PASS devices.lab-asa-01.bgp.local_as
+PASS devices.lab-asa-01.bgp.neighbors_total
+PASS devices.lab-asa-01.bgp.neighbors_established
+PASS devices.lab-asa-01.acl.effective_aces
+PASS devices.lab-asa-01.acl.applied
+PASS devices.lab-asa-01.acl.hitcnt
+PASS devices.lab-core-01.exists
+PASS devices.lab-core-01.platform
+PASS devices.lab-core-01.model
+PASS devices.lab-core-01.sw_version
+PASS devices.lab-core-01.stack_units.switch1
+PASS devices.lab-core-01.stack_units.switch2
+PASS devices.lab-core-01.serials_that_must_not_be_reported_as_system_serial
+PASS devices.lab-core-01.inventory_components
+PASS devices.lab-core-01.last_config_change
+PASS devices.lab-core-01.last_reload_reason
+PASS devices.lab-core-01.vrfs
+PASS devices.lab-core-01.interfaces_ip_brief
+PASS devices.lab-core-01.interfaces_with_ipv4
+PASS devices.lab-core-01.interfaces_status_rows
+PASS devices.lab-core-01.err_disabled
+PASS devices.lab-core-01.routes.global.prefixes
+PASS devices.lab-core-01.routes.global.next_hop_entries
+PASS devices.lab-core-01.routes.OT_A.prefixes
+PASS devices.lab-core-01.ospf_router_id
+PASS devices.lab-core-01.ospf_neighbors
+PASS devices.lab-core-01.cdp_neighbors.LAB-ACC-01.lab.local
+PASS devices.lab-core-01.lldp_neighbors.lab-wan-r1
+PASS devices.lab-wan-r1.exists
+PASS devices.lab-wan-r1.platform
+PASS devices.lab-wan-r1.model
+PASS devices.lab-wan-r1.sw_version
+PASS devices.lab-wan-r1.serial
+PASS devices.lab-wan-r1.interfaces
+PASS devices.lab-wan-r1.interfaces_with_ipv4
+PASS devices.lab-wan-r1.lo_addresses
+PASS devices.lab-wan-r1.routes.entries
+PASS devices.lab-wan-r1.routes.selected
+PASS devices.lab-wan-r1.ospf_router_id
+PASS devices.lab-wan-r1.ospf_neighbors.count
+PASS devices.lab-wan-r1.ospf_neighbors.10.255.0.2
+PASS devices.lab-wan-r1.ospf_neighbors.10.255.0.20
+PASS devices.lab-hub-01.exists
+PASS devices.lab-hub-01.platform
+PASS devices.lab-hub-01.model
+PASS devices.lab-hub-01.sw_version
+PASS devices.lab-hub-01.serial
+PASS devices.lab-hub-01.ip_addresses
+PASS devices.lab-hub-01.ip_addresses_disabled
+PASS devices.lab-hub-01.ospf_router_id
+PASS devices.lab-hub-01.ospf_neighbors.count
+PASS devices.lab-hub-01.ospf_neighbors.10.255.0.10
+PASS devices.lab-hub-01.commands_with_error
+PASS devices.lab-rfo-83.exists
+PASS devices.lab-rfo-83.platform
+PASS devices.lab-rfo-83.model
+PASS devices.lab-rfo-83.sw_version
+PASS devices.lab-rfo-83.serial
+PASS devices.lab-rfo-83.ospf_neighbors.count
+PASS devices.lab-rfo-83.ospf_neighbors.10.255.83.84
+PASS devices.lab-rfo-83.ospf_neighbors.10.255.83.82
+PASS devices.lab-rfo-83.lldp_neighbors
+PASS devices.lab-pf-01.exists
+PASS devices.lab-pf-01.platform
+PASS devices.lab-pf-01.sw_version
+PASS devices.lab-pf-01.interfaces
+PASS devices.lab-pf-01.carp_vips.203.0.113.20/32
+PASS devices.lab-pf-01.carp_vips.10.10.80.1/32
+PASS devices.lab-pf-01.interfaces_ipv4.igb0
+PASS devices.lab-pf-01.interfaces_ipv4.igb1
+PASS devices.lab-pf-01.interfaces_ipv4.igb3
+PASS devices.lab-pf-01.interfaces_ipv4.lo0
+PASS devices.lab-pf-01.routes
+PASS devices.lab-pf-01.filter_rules.total
+PASS devices.lab-pf-01.filter_rules.user
+PASS devices.lab-pf-01.nat_rules.nat
+PASS devices.lab-pf-01.nat_rules.rdr
+PASS devices.lab-acc-01.exists
+PASS devices.lab-acc-01.platform
+PASS devices.lab-acc-01.model
+PASS devices.lab-acc-01.sw_version
+PASS devices.lab-acc-01.serial
+PASS devices.lab-acc-01.interfaces_ip_brief
+PASS devices.lab-acc-01.interfaces_with_ipv4
+PASS devices.lab-acc-01.routes_parsed
+PASS devices.lab-acc-01.truncated_commands
+PASS devices.lab-acc-01.commands_with_error
+PASS devices.lab-acc-01.timestamps_prefix_removed
+PASS devices.lab-ftd-02.exists
+PASS devices.lab-ftd-02.platform
+PASS devices.lab-ftd-02.model
+PASS devices.lab-ftd-02.sw_version
+PASS devices.lab-ftd-02.serial
+PASS devices.lab-ftd-02.failover
+PASS devices.lab-ftd-02.source
+PASS outputs.pager_artifacts
+PASS outputs.ansi_sequences
+PASS flows.input_rows
+PASS flows.aggregated_rows
+PASS flows.connections_total
+PASS flows.zone_matrix.IT_USERS>OT_DMZ.Allow
+PASS flows.zone_matrix.IT_USERS>OT_DMZ.Allow.initiator_bytes
+PASS flows.zone_matrix.IT_USERS>OT_DMZ.Block
+PASS flows.zone_matrix.IT_USERS>OT_SCADA.Allow
+PASS flows.zone_matrix.OT_DMZ>OT_SCADA.Allow
+PASS flows.zone_matrix.OT_SCADA>OUTSIDE.Block
+PASS flows.zone_matrix.OUTSIDE>OT_SCADA.Block
+PASS flows.port_parsing.443 (https) / tcp
+PASS flows.port_parsing.502 / tcp
+PASS flows.port_parsing.161 (snmp) / udp
+PASS flows.number_parsing.2,400,000
+PASS flows.number_parsing.1600000
+PASS topology.resolved_edges
+PASS topology.resolved_edges_count
+PASS topology.unresolved.UNRESOLVED:ospf:10.255.0.3
+PASS topology.unresolved.UNRESOLVED:lldp:lab-rfo-84
+PASS findings.total
+PASS findings.by_device.lab-ftd-01
+PASS findings.by_device.lab-asa-01
+PASS findings.by_device.lab-core-01
+PASS findings.by_device.lab-wan-r1
+PASS findings.by_device.lab-hub-01
+PASS findings.by_device.lab-pf-01
+PASS findings.by_device.lab-rfo-83
+PASS findings.by_device.lab-acc-01
+PASS findings.by_device.lab-ftd-02
+PASS findings.by_device.lab-sw-21
+PASS findings.by_device.lab-er-22
+PASS findings.by_device.lab-er-23
+PASS findings.by_device.lab-fw-24
+PASS findings.by_device.lab-pf-25
+PASS findings.by_device.lab-rt-27
+PASS findings.by_device.lab-cs-30
+PASS findings.by_device.lab-sw-30
+PASS findings.by_device.lab-fw-31
+PASS findings.by_device.lab-sw-41
+PASS findings.by_device.lab-sw-42
+PASS findings.by_device.lab-sw-50
+PASS findings.by_device.lab-fw-51
+PASS findings.by_device.lab-mt-52
+PASS findings.severity.lab-ftd-01.FW-01.268435458
+PASS findings.severity.lab-asa-01.FW-01.ANY-2-ANY line 1
+PASS findings.severity.lab-pf-01.FW-01.USER_RULE: LAN to any
+PASS findings.severity.lab-ftd-01.FW-07.manual 2
+PASS findings.severity.lab-ftd-01.FW-07.auto 1
+PASS findings.severity.lab-ftd-01.FW-03.268435459.covered_by
+PASS findings.severity.lab-pf-25.FW-01.USER_RULE: OpenVPN any
+PASS findings.must_not_fire.lab-asa-01.MG-01.*
+PASS findings.must_not_fire.lab-ftd-01.FW-01.9998
+PASS findings.must_not_fire.lab-ftd-01.FW-10.268435460
+PASS findings.must_not_fire.lab-ftd-01.ST-03.Ethernet1/5
+PASS findings.must_not_fire.lab-rfo-83.ST-01.10.255.83.82
+PASS findings.must_not_fire.lab-ftd-01.FL-01.10.20.40.20 -> 10.20.30.15/502
+PASS findings.must_not_fire.lab-core-01.MG-02.*
+PASS findings.must_not_fire.lab-hub-01.MG-05.*
+PASS findings.must_not_fire.lab-pf-01.MG-06.*
+PASS findings.must_not_fire.lab-pf-01.FW-01.let out anything IPv4 from firewall host itself
+PASS findings.must_not_fire.lab-sw-42.MG-06.*
+PASS findings.not_evaluated.lab-hub-01.MG-01
+PASS findings.not_evaluated.lab-hub-01.MG-02
+PASS findings.not_evaluated.lab-hub-01.MG-05
+PASS findings.not_evaluated.lab-hub-01.MG-06
+PASS findings.not_evaluated.lab-hub-01.MG-07
+PASS findings.not_evaluated.lab-pf-01.FW-02
+PASS findings.not_evaluated.lab-pf-01.FW-03
+PASS findings.not_evaluated.lab-pf-01.MG-05
+PASS findings.not_evaluated.lab-pf-01.MG-06
+PASS findings.not_evaluated.lab-acc-01.MG-01
+PASS findings.not_evaluated.lab-acc-01.MG-02
+PASS findings.not_evaluated.lab-acc-01.MG-03
+PASS findings.not_evaluated.lab-acc-01.MG-04
+PASS findings.not_evaluated.lab-acc-01.MG-05
+PASS findings.not_evaluated.lab-acc-01.MG-06
+PASS findings.not_evaluated.lab-acc-01.MG-07
+PASS v121.C-05.present.lab-sw-21.SEC-01.url_password
+PASS v121.C-06.present.lab-sw-21.FW-11.snmp-ro
+PASS v121.C-06.present.lab-sw-21.FW-11.UNUSED-EXT
+PASS v121.C-07.present.lab-er-22.RT-01.10.30.0.99
+PASS v121.C-08.present.lab-fw-24.ST-06.192.0.2.61
+PASS v121.C-08.present.lab-fw-24.ST-08.192.0.2.63
+PASS v121.C-09.present.lab-er-22.ST-09.192.0.2.30
+PASS v121.C-09.present.lab-er-22.ST-06.192.0.2.31
+PASS v121.C-10.present.lab-er-22.MG-09.WAN_LOCAL rule 70
+PASS v121.C-10.present.lab-er-22.MG-09.WAN_LOCAL rule 90
+PASS v121.C-11.present.lab-pf-25.MG-09.USER_RULE: remote mgmt https (igb0)
+PASS v121.C-11.present.lab-pf-25.MG-09.USER_RULE: remote mgmt https (igb1)
+PASS v121.C-11.present.lab-pf-25.MG-09.USER_RULE: remote mgmt ssh (igb0)
+PASS v121.C-12.present.lab-er-22.ST-07.192.0.2.70
+PASS v121.C-12.present.lab-er-22.ST-07.192.0.2.71
+PASS v121.C-13.present.lab-sw-21.L2-01.GigabitEthernet1/0/24
+PASS v121.C-13.present.lab-sw-21.L2-01.Port-channel5
+PASS v121.C-13.present.lab-sw-21.L2-01.TenGigabitEthernet1/1/1
+PASS v121.C-18.present.lab-pf-25.FW-01.USER_RULE: OpenVPN any
+PASS v121.C-05.absent.lab-sw-21.SEC-01.vtp_md5_digest
+PASS v121.C-07.absent.lab-er-22.RT-01.10.255.11.2
+PASS v121.C-08.absent.lab-fw-24.ST-06.192.0.2.63
+PASS v121.C-08.absent.lab-fw-24.ST-06.192.0.2.62
+PASS v121.C-08.absent.lab-fw-24.ST-08.192.0.2.62
+PASS v121.C-08.absent.lab-fw-24.ST-08.192.0.2.61
+PASS v121.C-09.absent.lab-er-22.ST-06.192.0.2.30
+PASS v121.C-10.absent.lab-er-22.MG-09.WAN_LOCAL rule 5
+PASS v121.C-11.absent.lab-pf-25.MG-09.USER_RULE: LAN out (igb2)
+PASS v121.C-13.absent.lab-sw-21.L2-01.GigabitEthernet1/0/10
+PASS v121.C-01.blocklist.cisco_ios.show tech-support
+PASS v121.C-01.blocklist.cisco_ios.show startup-config
+PASS v121.C-01.blocklist.cisco_asa.more system:running-config
+PASS v121.C-01.blocklist.cisco_ios.show snmp community
+PASS v121.C-01.blocklist.cisco_ios.show vtp password
+PASS v121.C-01.blocklist.cisco_ios.show running-config
+PASS v121.C-01.blocklist.cisco_ios.show running-config | include hostname
+PASS v121.C-01.blocklist.cisco_ios.show crypto key mypubkey rsa
+PASS v121.C-01.blocklist.cisco_ios.show standby
+PASS v121.C-01.blocklist.cisco_ios.show standby brief
+PASS v121.C-01.blocklist.cisco_ios.debug ip packet
+PASS v121.C-01.blocklist.cisco_ios.how running-config
+PASS v121.C-01.blocklist.edgeos.show configuration
+PASS v121.C-01.blocklist.edgeos.show configuration commands
+PASS v121.C-01.blocklist.edgeos.sudo wg showconf wg0
+PASS v121.C-01.blocklist.pfsense.cat /conf/config.xml
+PASS v121.C-01.blocklist.routeros./export
+PASS v121.C-01.blocklist.routeros./export hide-sensitive
+PASS v121.C-01.blocklist.cisco_ios.show running-config | exclude password|passwd|secret|key|com
+PASS v121.C-01.blocklist.cisco_nxos.show running-config | exclude password | exclude passwd | ex
+PASS v121.C-01.blocklist.cisco_ios.show ip route 192.0.2.1
+PASS v121.C-01.blocklist.edgeos.show ip route 192.0.2.0/22
+PASS v121.C-01.blocklist.pfsense.pfctl -t RemoteMgmt -T show
+PASS v121.C-01.blocklist.pfsense.ifconfig -a
+PASS v121.C-01.blocklist.cisco_asa.show object-group id REMOTE_NETS
+PASS v121.C-01.blocklist.routeros./routing ospf neighbor print
+PASS v121.C-03.suggest.edgeos.show ip route 192.0.2.0 255.255.252.0 longer-prefixes
+PASS v121.C-03.suggest.edgeos.show ip route 192.0.2.0/22 longer-prefixes
+PASS v121.C-03.suggest.routeros./routing/ospf/neighbor/print
+PASS v121.C-01.comandos.incluye.show ip route 192.0.2.0/22
+PASS v121.C-01.comandos.incluye.pfctl -t RemoteMgmt -T show
+PASS v121.C-01.comandos.incluye.show object-group id REMOTE_NETS
+PASS v121.C-01.comandos.incluye.show running-config | exclude password|passwd|secret|key|com
+PASS v121.C-01.comandos.incluye.# - lab-er-23 (edgeos): export de configuración del reposito
+PASS v121.C-01.comandos.incluye.# - lab-hub-01 (routeros): export de configuración del repos
+PASS v121.C-01.comandos.incluye.# - lab-pf-25 (pfsense): export de configuración del reposit
+PASS v121.C-01.comandos.excluye.show ip route 192.0.2.0 255.255.252.0 longer-prefixes
+PASS v121.C-01.comandos.excluye.show ip route 192.0.2.0/22 longer-prefixes
+PASS v121.C-01.comandos.excluye.show running-config
+PASS v121.C-01.comandos.excluye.how running-config
+PASS v121.C-01.comandos.excluye.pfctl -t bogons -T show
+PASS v121.C-01.comandos.excluye./routing ospf neighbor
+PASS v121.C-01.comandos.excluye.show configuration
+PASS v121.C-02.incondicional.lab-er-23.show ip ospf neighbor
+PASS v121.C-02.condicional.lab-er-23.show ip bgp summary
+PASS v121.C-02.ausente.lab-er-22.sudo wg show all latest-handshakes
+PASS v121.C-02.ausente.lab-sw-21.show ip ospf neighbor
+PASS v121.C-02.ausente.lab-hub-01./routing ospf neighbor print
+PASS v121.C-01.comandos.nota_en_linea_previa
+PASS v121.C-01.comandos.sin_tabuladores
+PASS v121.C-01.log_bloqueo
+PASS v121.C-17.config.lab-sw-21.26
+PASS v121.C-17.config.lab-sw-21.27
+PASS v121.C-12.neighbors.lab-er-22,192.0.2.70
+PASS v121.C-12.neighbors.lab-er-22,192.0.2.71
+PASS v121.C-14.pf_state_stats.lab-pf-25,status
+PASS v121.C-14.pf_state_stats.lab-pf-25,uptime
+PASS v121.C-14.pf_state_stats.lab-pf-25,searches
+PASS v121.C-14.pf_state_stats.lab-pf-25,bytes_in
+PASS v121.C-15.ospf_routers.10.23.255.1,lab-er-23
+PASS v121.C-16.units.lab-fw-24,chassis
+PASS v121.columna_al_final.neighbors.notification
+PASS v121.columna_al_final.pf_state_stats.ipv6
+PASS v121.columna_al_final.ospf_routers.stub_areas
+PASS v121.C-25.leeme.Detalle en Ocurrencias
+PASS v121.C-25.leeme.`tables/finding_items.csv`
+PASS v121.C-25.leeme.Diccionario
+PASS v121.C-25.leeme.«Exports»
+PASS v121.html.contiene.<table class="frame">
+PASS v121.html.contiene.<thead>
+PASS v121.html.contiene.<tfoot>
+PASS v121.html.contiene.@page{size:letter;margin:0.8in}
+PASS v121.html.contiene.table.findings td:first-child,table.findings th:fi
+PASS v121.html.contiene..device h3,.device h4{break-after:avoid
+PASS v121.html.no_contiene.section.device{break-before:page
+PASS v121.xlsx.hoja.Portada
+PASS v121.xlsx.hoja.Resumen
+PASS v121.xlsx.hoja.Hallazgos
+PASS v121.xlsx.hoja.Ocurrencias
+PASS v121.xlsx.hoja.Diccionario
+PASS v121.xlsx.ultima_hoja
+PASS v121.xlsx.encabezados.Ocurrencias
+PASS v121.xlsx.encabezados.Diccionario
+PASS v121.xlsx.encabezados_en_espanol
+PASS v121.xlsx.sin_enteros_como_texto
+PASS v121.xlsx.numero.987654
+PASS v121.xlsx.numero.12.5
+PASS v121.C-25.descripcion_agrupada
+PASS v122.asa.present.lab-fw-31.HA-01.this_host
+PASS v122.reloj.present.lab-sw-30.MG-11.desfase
+PASS v122.reloj.present.lab-fw-31.MG-11.desfase
+PASS v122.asa.absent.lab-fw-31.MG-05
+PASS v122.basura.devices.lab-sw-30
+PASS v122.basura.commands.lab-sw-30,show version
+PASS v122.basura.commands.lab-sw-30,show ip interface brief
+PASS v122.basura.commands.lab-cs-30,telnet 192.0.2.1 2067
+PASS v122.basura.commands.lab-fw-31,show ntp associations
+PASS v122.rutas.routes.lab-sw-30,192.168.215.8
+PASS v122.rutas.routes.lab-sw-30,192.168.215.16
+PASS v122.rutas.commands.lab-sw-30,show ip route
+PASS v122.asa.devices.lab-fw-31
+PASS v122.asa.units.lab-fw-31,this_host
+PASS v122.asa.checks_coverage.lab-fw-31,MG-05
+PASS v122.reloj.devices.lab-sw-30
+PASS v122.reloj.devices.lab-fw-31
+PASS v122.rutas.sin_filas.routes.lab-sw-30,192.168.215.8,32
+PASS v122.files_message.20_v122_basura_consola_lab-sw-30.txt
+PASS v122.files_message.21_v122_basura_asa_lab-fw-31.txt
+PASS v122.salidas_sin.#### HERRAMIENTA
+PASS v122.salidas_sin.HERRAMIENTA [2026-
+PASS v122.sin_estado.truncated
+PASS v122.sin_estado.error_parser
+PASS v123.rtf.present.lab-sw-41.MG-04.snmp
+PASS v123.varias_capturas.absent.lab-sw-42.MG-06
+PASS v123.rtf.devices.lab-sw-41
+PASS v123.rtf.files.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc
+PASS v123.modifica.commands.lab-sw-41,wr
+PASS v123.modifica.commands.lab-sw-41,snmp-server <comando de configuración omitido>
+PASS v123.no_comando.commands.lab-sw-41,no snmp-server <comando de configuración omitido>
+PASS v123.abreviaturas.commands.lab-sw-42,show sw
+PASS v123.abreviaturas.commands.lab-sw-42,show cdp ne de
+PASS v123.abreviaturas.commands.lab-sw-42,show mac add
+PASS v123.eco.commands.lab-sw-42,ow mac add
+PASS v123.varias_capturas.devices.lab-sw-42
+PASS v123.varias_capturas.neighbors.lab-sw-42,lab-core-42
+PASS v123.files_message.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc
+PASS v123.files_message.24_v123_lab-sw-42_anterior.txt
+PASS v123.files_message.25_v123_lab-sw-42_copia.txt
+PASS v123.salidas_sin.MobaXterm
+PASS v123.salidas_sin.\cf0
+PASS v123.salidas_sin.\par 
+PASS v123.sin_estado.truncated
+PASS v123.sin_estado.error_parser
+PASS v123.varias_capturas.cuenta.mac_table.lab-sw-42
+PASS v123.varias_capturas.cuenta.units.lab-sw-42
+PASS v123.show_snmp_host.redaccion.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc.9
+PASS v123.no_comando.redaccion.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc.14
+PASS v123.configs_sanitized.lab-sw-42.24_v123_lab-sw-42_anterior.txt
+PASS v123.configs_sanitized.lab-sw-41.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc
+PASS v124.acl_sin_referencia.present.lab-sw-50.FW-11.20
+PASS v124.failover_filtrado.present.lab-fw-51.HA-01.other_host
+PASS v124.acl_estandar.absent.lab-fw-51.FW-01
+PASS v124.transport_ssh.absent.lab-sw-50.MG-01
+PASS v124.bgp_estado_pegado.bgp_rib.lab-sw-50,10.40.0.0/16,10.255.0.2
+PASS v124.bgp_estado_pegado.bgp_rib.lab-sw-50,10.40.0.0/16,10.255.0.3
+PASS v124.comando_tecleado.commands.lab-sw-50,snmp-server <comando de configuración omitido>
+PASS v124.acl_estandar.acl_entries.lab-fw-51,SPLIT,1
+PASS v124.dos_grupos.acl_entries.lab-fw-51,OUT_IN
+PASS v124.routeros_banderas.routes.lab-mt-52,0.0.0.0
+PASS v124.routeros_comentario.interfaces.lab-mt-52,bridge-lan
+PASS v124.routeros_nombre.interfaces.lab-mt-52,SRV-FARM
+PASS v124.files_message.26_v124_ios_lab-sw-50.txt
+PASS v124.salidas_sin.CANARY-V124
+PASS v124.sin_estado.truncated
+PASS v124.sin_estado.error_parser
+PASS v124.bgp_estado_pegado.cuenta.bgp_rib.lab-sw-50
+PASS v124.routeros_ecmp_estatica.cuenta.routes.lab-mt-52,10.20.0.0
+PASS v124.dos_palabras.redaccion.26_v124_ios_lab-sw-50.txt.11
+PASS v124.fhrp.redaccion.26_v124_ios_lab-sw-50.txt.17
+PASS v124.nhrp.redaccion.26_v124_ios_lab-sw-50.txt.21
+PASS v124.snmp_host_nombre.redaccion.26_v124_ios_lab-sw-50.txt.25
+PASS v124.comando_tecleado.redaccion.26_v124_ios_lab-sw-50.txt.42
+PASS v124.configs_sanitized.lab-sw-50.26_v124_ios_lab-sw-50.txt
+PASS v125.version.manifest.json
+PASS v125.version.00_LEEME_REVISION.md
+PASS v125.version.reporte.html
+PASS v125.version.xlsx
+PASS v125.err_disabled.interfaces.lab-sw-53,GigabitEthernet1/0/2
+PASS v125.disabled.interfaces.lab-sw-53,GigabitEthernet1/0/3
+PASS v125.duplex_velocidad.interfaces.lab-sw-53,Te1/1/1
+PASS v125.metodo_ip.interfaces.lab-sw-53,Vlan20
+PASS v125.show_version.devices.lab-sw-53
+PASS v125.cdp_corto_capacidades.neighbors.lab-sw-53,cdp,lab-core-09
+PASS v125.lldp_detalle.neighbors.lab-sw-53,lldp,lab-ap-53
+PASS v125.topologia_sin_duplicar.topology_edges.UNRESOLVED:cdp:lab-dist-01
+PASS v125.topologia_remota_expandida.topology_edges.UNRESOLVED:cdp:lab-core-09
+PASS v125.routeros_export_sin_prompt.devices.lab-mt-54
+PASS v125.salidas_sin.CANARY-V125
+PASS v125.salidas_sin.Bienvenido al equipo de laboratorio
+PASS v125.sin_estado.truncated
+PASS v125.sin_estado.error_parser
+PASS v125.cdp_sin_duplicar_interfaz.cuenta.topology_edges.lab-sw-53,cdp
+PASS v125.routeros_export_rutas.cuenta.routes.lab-mt-54,config
+PASS v125.script_multilinea.redaccion.30_v125_routeros_export_lab-mt-54.rsc.25
+PASS v125.scheduler.redaccion.30_v125_routeros_export_lab-mt-54.rsc.21
+PASS v125.wireguard.redaccion.30_v125_routeros_export_lab-mt-54.rsc.11
+PASS v125.configs_sanitized.lab-mt-54.30_v125_routeros_export_lab-mt-54.rsc
+PASS v125.licencia.contiene.devices.lab-sw-53
+PASS v125.cdp_detalle.contiene.neighbors.lab-sw-53,cdp,lab-dist-01,10.53.0.2
+PASS v125.lldp_version.contiene.neighbors.lab-sw-53,lldp,lab-ap-53
+PASS v125.raw_todos_los_comandos
+PASS v125.raw.show_version_con_parser.lab-sw-53/29_v125_ios_lab-sw-53.txt_5.txt
+PASS v125.raw.interfaces_status_con_parser.lab-sw-53/29_v125_ios_lab-sw-53.txt_50.txt
+PASS v125.raw.license_antes_omitido.lab-sw-53/29_v125_ios_lab-sw-53.txt_124.txt
+PASS v125.raw.snmp_omitido.lab-sw-53/29_v125_ios_lab-sw-53.txt_135.txt
+PASS v125.raw.standby_omitido.lab-sw-53/29_v125_ios_lab-sw-53.txt_142.txt
+PASS v125.raw.standby_brief_copiado.lab-sw-53/29_v125_ios_lab-sw-53.txt_147.txt
+PASS package.zip_exists
+PASS package.secret_scan_ok
+PASS package.leeme
+PASS determinism.export_identical
+PASS pseudonymize.no_input_ipv4_in_export
+PASS pseudonymize.counts_unchanged
+PASS pseudonymize.findings_unchanged
+PASS pseudonymize.same_slash24.10.10.10.21
+PASS pseudonymize.same_slash24.10.20.30.15
+PASS pseudonymize.map_only_local
+
+Resultado: 608 aserciones, 608 PASS, 0 FAIL

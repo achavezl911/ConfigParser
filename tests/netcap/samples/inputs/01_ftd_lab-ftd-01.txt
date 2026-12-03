@@ -1,0 +1,492 @@
+> show clock
+14:02:11 UTC Nov 30 2026
+> show version
+---------------------[ lab-ftd-01 ]---------------------
+Model                     : Cisco Firepower 1140 Threat Defense (78) Version 7.2.5 (Build 208)
+UUID                      : 1a2b3c4d-0000-4111-8222-333344445555
+LSP version               : lsp-rel-20231011-1536
+VDB version               : 376
+----------------------------------------------------
+> show managers
+Type                      : Manager
+Host                      : 10.50.1.10
+Display name              : 10.50.1.10
+Version                   : 7.2.5 (Build 208)
+Identifier                : fmc-lab
+Registration              : Completed
+Management type           : Configuration and analytics
+
+> show network
+===============[ System Information ]===============
+Hostname                  : lab-ftd-01
+DNS Servers               : 10.50.1.53
+Management port           : 8305
+IPv4 Default route
+  Gateway                 : 10.50.1.1
+
+======================[ management0 ]=======================
+Admin State               : enabled
+State                     : Enabled
+Link                      : Up
+Channels                  : Management & Events
+Mode                      : Non-Autonegotiation
+MDI/MDIX                  : Auto/MDIX
+MTU                       : 1500
+MAC Address               : 00:1A:2B:3C:4D:5E
+----------------------[ IPv4 ]----------------------
+Configuration             : Manual
+Address                   : 10.50.1.21
+Netmask                   : 255.255.255.0
+Gateway                   : 10.50.1.1
+----------------------[ IPv6 ]----------------------
+Configuration             : Disabled
+
+> show access-control-config
+
+===================[ LAB-ACP ]====================
+Description               :
+Default Action            : Block
+Default Policy            : Balanced Security and Connectivity
+Logging Configuration
+    DC                    : Enabled
+    Beginning             : Enabled
+    End                   : Disabled
+Rule Hits                 : 5512
+Variable Set              : Default-Set
+
+===[ Security Intelligence - Network Whitelist ]====
+===[ Security Intelligence - Network Blacklist ]====
+Logging Configuration     : Enabled
+    DC                    : Enabled
+
+=========[ Rule Set: Mandatory (Mandatory) ]==========
+
+-----------------[ Rule: IT-to-OT-DMZ-HTTPS ]------------------
+    Action                    : Allow
+    Source Zones              : IT_USERS
+    Destination Zones         : OT_DMZ
+    Source Networks           : NG_IT_USERS (group)
+        10.10.10.0/24
+        10.10.11.0/24
+    Destination Networks      : NG_OT_DMZ (group)
+        10.20.40.0/24
+    Destination Ports         : HTTPS (protocol 6, port 443)
+    Logging Configuration
+        DC                    : Enabled
+        Beginning             : Disabled
+        End                   : Enabled
+        Files                 : Disabled
+    Safe Search               : No
+    Rule Hits                 : 48211
+    Variable Set              : Default-Set
+    Intrusion Policy          : Balanced Security and Connectivity
+
+-----------------[ Rule: IT-to-OT-SCADA-ANY ]------------------
+    Action                    : Allow
+    Source Zones              : IT_USERS
+    Destination Zones         : OT_SCADA
+    Logging Configuration
+        DC                    : Disabled
+        Beginning             : Disabled
+        End                   : Disabled
+        Files                 : Disabled
+    Safe Search               : No
+    Rule Hits                 : 9120
+    Variable Set              : Default-Set
+
+-----------------[ Rule: Legacy-Telnet-OT ]------------------
+    Action                    : Allow
+    Source Zones              : IT_USERS
+    Destination Zones         : OT_SCADA
+    Source Networks           : 10.10.10.0/24
+    Destination Networks      : 10.20.30.0/24
+    Destination Ports         : TELNET (protocol 6, port 23)
+    Logging Configuration
+        DC                    : Enabled
+        Beginning             : Disabled
+        End                   : Enabled
+        Files                 : Disabled
+    Safe Search               : No
+    Rule Hits                 : 0
+    Variable Set              : Default-Set
+
+-----------------[ Rule: OT-DMZ-to-SCADA-Modbus ]------------------
+    Action                    : Allow
+    Source Zones              : OT_DMZ
+    Destination Zones         : OT_SCADA
+    Source Networks           : OBJ_JUMP_HOST (host)
+        10.20.40.20
+    Destination Networks      : 10.20.30.0/24
+    Destination Ports         : MODBUS (protocol 6, port 502)
+    Logging Configuration
+        DC                    : Enabled
+        Beginning             : Disabled
+        End                   : Enabled
+        Files                 : Disabled
+    Safe Search               : No
+    Rule Hits                 : 3350
+    Variable Set              : Default-Set
+    Intrusion Policy          : Balanced Security and Connectivity
+
+-----------------[ Rule: Block-OT-to-Internet ]------------------
+    Action                    : Block
+    Source Zones              : OT_SCADA
+    Destination Zones         : OUTSIDE
+    Logging Configuration
+        DC                    : Enabled
+        Beginning             : Enabled
+        End                   : Disabled
+        Files                 : Disabled
+    Safe Search               : No
+    Rule Hits                 : 77
+    Variable Set              : Default-Set
+
+=========[ Rule Set: Default (Default) ]==========
+
+> system support diagnostic-cli
+Attaching to Diagnostic CLI ... Press 'Ctrl+a then d' to detach.
+Type help or '?' for a list of available commands.
+
+lab-ftd-01> enable
+Password:
+lab-ftd-01# terminal pager 0
+lab-ftd-01# show version
+-------------------------------------------------------
+Cisco Adaptive Security Appliance Software Version 9.18(3)56
+SSP Operating System Version 2.12(0.498)
+
+Compiled on Fri 15-Sep-23 10:11 GMT by builders
+System image file is "disk0:/installables/switch/fxos-k8-fp1k-lfbff.2.12.0.498.SPA"
+Config file at boot was "startup-config"
+
+lab-ftd-01 up 41 days 3 hours
+failover cluster up 41 days 3 hours
+Start-up time 37 secs
+
+Hardware:   FPR-1140, 14854 MB RAM, CPU Atom C3000 series 2200 MHz, 1 CPU (12 cores)
+
+ 1: Int: Internal-Data0/0    : address is 001a.2b3c.4d60, irq 10
+ 2: Ext: Ethernet1/1         : address is 001a.2b3c.4d61, irq 0
+ 3: Ext: Ethernet1/2         : address is 001a.2b3c.4d62, irq 0
+
+Serial Number: JMX2401L0AB
+Configuration last modified by enable_1 at 09:12:44.120 UTC Nov 20 2026
+lab-ftd-01# show failover
+Failover On
+Failover unit Primary
+Failover LAN Interface: FAILOVER-LINK Ethernet1/8 (up)
+Reconnect timeout 0:00:00
+Unit Poll frequency 1 seconds, holdtime 15 seconds
+Interface Poll frequency 5 seconds, holdtime 25 seconds
+Interface Policy 1
+Monitored Interfaces 4 of 1291 maximum
+MAC Address Move Notification Interval not set
+failover replication http
+Version: Ours 9.18(3)56, Mate 9.18(3)56
+Serial Number: Ours JMX2401L0AB, Mate JMX2401L0AC
+Last Failover at: 10:01:33 UTC Oct 20 2026
+	This host: Primary - Active
+		Active time: 3542910 (sec)
+		slot 0: FPR-1140 hw/sw rev (1.0/9.18(3)56) status (Up Sys)
+		  Interface OUTSIDE (203.0.113.2): Normal (Monitored)
+		  Interface IT_USERS (10.10.10.1): Normal (Monitored)
+		  Interface OT_SCADA (10.20.30.1): Normal (Monitored)
+		  Interface OT_DMZ (10.20.40.1): Normal (Monitored)
+	Other host: Secondary - Standby Ready
+		Active time: 0 (sec)
+		slot 0: FPR-1140 hw/sw rev (1.0/9.18(3)56) status (Up Sys)
+		  Interface OUTSIDE (203.0.113.3): Normal (Monitored)
+		  Interface IT_USERS (10.10.10.4): Normal (Monitored)
+		  Interface OT_SCADA (10.20.30.2): Normal (Monitored)
+		  Interface OT_DMZ (10.20.40.2): Normal (Monitored)
+
+Stateful Failover Logical Update Statistics
+	Link : FAILOVER-LINK Ethernet1/8 (up)
+lab-ftd-01# show nameif
+Interface                Name                     Security
+Ethernet1/1              OUTSIDE                    0
+Ethernet1/2              IT_USERS                   0
+Ethernet1/3              OT_SCADA                   0
+Ethernet1/4              OT_DMZ                     0
+Management1/1            diagnostic                 0
+lab-ftd-01# show interface ip brief
+Interface                  IP-Address      OK? Method Status                Protocol
+Ethernet1/1                203.0.113.2     YES CONFIG up                    up
+Ethernet1/2                10.10.10.1      YES CONFIG up                    up
+Ethernet1/3                10.20.30.1      YES CONFIG up                    up
+Ethernet1/4                10.20.40.1      YES CONFIG up                    up
+Ethernet1/5                unassigned      YES unset  administratively down down
+Ethernet1/8                unassigned      YES unset  up                    up
+Management1/1              unassigned      YES unset  up                    up
+lab-ftd-01# show ip route
+                ^
+ERROR: % Invalid input detected at '^' marker.
+lab-ftd-01# show route
+
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2, V - VPN
+       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2
+       ia - IS-IS inter area, * - candidate default, U - per-user static route
+       o - ODR, P - periodic downloaded static route, + - replicated route
+       SI - Static InterVRF, BI - BGP InterVRF
+Gateway of last resort is 203.0.113.1 to network 0.0.0.0
+
+S*       0.0.0.0 0.0.0.0 [1/0] via 203.0.113.1, OUTSIDE
+C        10.10.10.0 255.255.255.0 is directly connected, IT_USERS
+L        10.10.10.1 255.255.255.255 is directly connected, IT_USERS
+C        10.20.30.0 255.255.255.0 is directly connected, OT_SCADA
+L        10.20.30.1 255.255.255.255 is directly connected, OT_SCADA
+C        10.20.40.0 255.255.255.0 is directly connected, OT_DMZ
+L        10.20.40.1 255.255.255.255 is directly connected, OT_DMZ
+O        10.30.0.0 255.255.0.0 [110/20] via 10.10.10.2, 5d02h, IT_USERS
+                               [110/20] via 10.10.10.3, 5d02h, IT_USERS
+O E2     10.40.0.0 255.255.0.0 [110/20] via 10.10.10.2, 5d02h, IT_USERS
+O IA     10.60.1.0 255.255.255.0 [110/30] via 10.10.10.2, 5d02h, IT_USERS
+B        172.16.50.0 255.255.255.0 [20/0] via 10.20.40.9, 3w1d
+S        192.168.77.0 255.255.255.0 [1/0] via 10.20.30.254, OT_SCADA
+C        203.0.113.0 255.255.255.248 is directly connected, OUTSIDE
+L        203.0.113.2 255.255.255.255 is directly connected, OUTSIDE
+
+lab-ftd-01# show ospf neighbor
+
+
+Neighbor ID     Pri   State           Dead Time   Address         Interface
+10.255.0.2        1   FULL/DR         0:00:35     10.10.10.2      IT_USERS
+10.255.0.3        1   FULL/BDR        0:00:38     10.10.10.3      IT_USERS
+lab-ftd-01# show bgp summary
+BGP router identifier 10.20.40.1, local AS number 65010
+BGP table version is 12, main routing table version 12
+2 network entries using 400 bytes of memory
+2 path entries using 160 bytes of memory
+1/1 BGP path/bestpath attribute entries using 208 bytes of memory
+1 BGP AS-PATH entries using 40 bytes of memory
+
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+10.20.40.9      4        65020   30211   30190       12    0    0 3w1d            1
+10.20.40.10     4        65021       0       0        1    0    0 never    Idle
+lab-ftd-01# show nat detail
+Manual NAT Policies (Section 1)
+1 (IT_USERS) to (OUTSIDE) source dynamic NET_IT_USERS interface
+    translate_hits = 152340, untranslate_hits = 1203
+    Source - Origin: 10.10.10.0/24, Translated: 203.0.113.2/29
+2 (OT_SCADA) to (OUTSIDE) source static HOST_HMI_01 PUB_HMI_01
+    translate_hits = 0, untranslate_hits = 0
+    Source - Origin: 10.20.30.15/32, Translated: 203.0.113.5/32
+
+Auto NAT Policies (Section 2)
+1 (OT_DMZ) to (OUTSIDE) source static OBJ_JUMP_HOST 203.0.113.6
+    translate_hits = 22, untranslate_hits = 488
+    Source - Origin: 10.20.40.20/32, Translated: 203.0.113.6/32
+lab-ftd-01# show access-list
+access-list cached ACL log flows: total 0, denied 0 (deny-flow-max 4096)
+            alert-interval 300
+access-list CSM_FW_ACL_; 10 elements; name hash: 0x4a69e3f3
+access-list CSM_FW_ACL_ line 1 remark rule-id 9998: PREFILTER POLICY: Default Tunnel and Priority Policy
+access-list CSM_FW_ACL_ line 2 remark rule-id 9998: RULE: DEFAULT TUNNEL ACTION RULE
+access-list CSM_FW_ACL_ line 3 advanced permit ipinip any any rule-id 9998 (hitcnt=0) 0xf5b597d6
+access-list CSM_FW_ACL_ line 4 advanced permit 41 any any rule-id 9998 (hitcnt=0) 0x06095aba
+access-list CSM_FW_ACL_ line 5 advanced permit gre any any rule-id 9998 (hitcnt=0) 0x52c7a066
+access-list CSM_FW_ACL_ line 6 remark rule-id 268435457: ACCESS POLICY: LAB-ACP - Mandatory
+access-list CSM_FW_ACL_ line 7 remark rule-id 268435457: L7 RULE: IT-to-OT-DMZ-HTTPS
+access-list CSM_FW_ACL_ line 8 advanced permit tcp ifc IT_USERS object-group NG_IT_USERS ifc OT_DMZ object-group NG_OT_DMZ eq https rule-id 268435457 (hitcnt=48211) 0x9b9f2b60
+  access-list CSM_FW_ACL_ line 8 advanced permit tcp ifc IT_USERS 10.10.10.0 255.255.255.0 ifc OT_DMZ 10.20.40.0 255.255.255.0 eq https rule-id 268435457 (hitcnt=46000) 0x1a2b3c4d
+  access-list CSM_FW_ACL_ line 8 advanced permit tcp ifc IT_USERS 10.10.11.0 255.255.255.0 ifc OT_DMZ 10.20.40.0 255.255.255.0 eq https rule-id 268435457 (hitcnt=2211) 0x2b3c4d5e
+access-list CSM_FW_ACL_ line 9 remark rule-id 268435458: L7 RULE: IT-to-OT-SCADA-ANY
+access-list CSM_FW_ACL_ line 10 advanced permit ip ifc IT_USERS any ifc OT_SCADA any rule-id 268435458 (hitcnt=9120) 0x3c4d5e6f
+access-list CSM_FW_ACL_ line 11 remark rule-id 268435459: L7 RULE: Legacy-Telnet-OT
+access-list CSM_FW_ACL_ line 12 advanced permit tcp ifc IT_USERS 10.10.10.0 255.255.255.0 ifc OT_SCADA 10.20.30.0 255.255.255.0 eq telnet rule-id 268435459 (hitcnt=0) 0x4d5e6f70
+access-list CSM_FW_ACL_ line 13 remark rule-id 268435460: L7 RULE: OT-DMZ-to-SCADA-Modbus
+access-list CSM_FW_ACL_ line 14 advanced permit tcp ifc OT_DMZ host 10.20.40.20 ifc OT_SCADA 10.20.30.0 255.255.255.0 eq 502 rule-id 268435460 (hitcnt=3350) 0x5e6f7081
+access-list CSM_FW_ACL_ line 15 remark rule-id 268435461: L7 RULE: Block-OT-to-Internet
+access-list CSM_FW_ACL_ line 16 advanced deny ip ifc OT_SCADA any ifc OUTSIDE any rule-id 268435461 event-log flow-start (hitcnt=77) 0x6f708192
+access-list CSM_FW_ACL_ line 17 remark rule-id 268434432: ACCESS POLICY: LAB-ACP - Default
+access-list CSM_FW_ACL_ line 18 remark rule-id 268434432: L4 RULE: DEFAULT ACTION RULE
+access-list CSM_FW_ACL_ line 19 advanced deny ip any any rule-id 268434432 event-log flow-start (hitcnt=5512) 0x97aa021a
+lab-ftd-01# show conn count
+1834 in use, 25211 most used
+lab-ftd-01# show running-config
+: Saved
+
+:
+: Serial Number: JMX2401L0AB
+: Hardware:   FPR-1140, 14854 MB RAM, CPU Atom C3000 series 2200 MHz, 1 CPU (12 cores)
+:
+NGFW Version 7.2.5
+!
+hostname lab-ftd-01
+enable password $sha512$5000$CANARYftdEnableHashAAAAAAAA==$xYz pbkdf2
+strong-encryption-disable
+service-module 0 keepalive-timeout 4
+service-module 0 keepalive-counter 6
+names
+no mac-address auto
+
+!
+interface Ethernet1/1
+ nameif OUTSIDE
+ security-level 0
+ ip address 203.0.113.2 255.255.255.248 standby 203.0.113.3
+!
+interface Ethernet1/2
+ description DECOY-password-reset-portal-users
+ nameif IT_USERS
+ security-level 0
+ ip address 10.10.10.1 255.255.255.0 standby 10.10.10.4
+!
+interface Ethernet1/3
+ nameif OT_SCADA
+ security-level 0
+ ip address 10.20.30.1 255.255.255.0 standby 10.20.30.2
+!
+interface Ethernet1/4
+ nameif OT_DMZ
+ security-level 0
+ ip address 10.20.40.1 255.255.255.0 standby 10.20.40.2
+!
+interface Ethernet1/5
+ shutdown
+ no nameif
+ no security-level
+ no ip address
+!
+interface Ethernet1/8
+ description LAN Failover Interface
+!
+interface Management1/1
+ management-only
+ nameif diagnostic
+ cts manual
+  propagate sgt preserve-untag
+  policy static sgt disabled trusted
+ security-level 0
+!
+ftp mode passive
+ngips conn-match vlan-id
+object network OBJ_JUMP_HOST
+ host 10.20.40.20
+object network HOST_HMI_01
+ host 10.20.30.15
+object network PUB_HMI_01
+ host 203.0.113.5
+object network NET_IT_USERS
+ subnet 10.10.10.0 255.255.255.0
+object network DECOY-KEY-SERVER
+ host 10.20.40.30
+object-group network NG_IT_USERS
+ network-object 10.10.10.0 255.255.255.0
+ network-object 10.10.11.0 255.255.255.0
+object-group network NG_OT_DMZ
+ network-object 10.20.40.0 255.255.255.0
+access-list CSM_FW_ACL_ remark rule-id 9998: PREFILTER POLICY: Default Tunnel and Priority Policy
+access-list CSM_FW_ACL_ remark rule-id 9998: RULE: DEFAULT TUNNEL ACTION RULE
+access-list CSM_FW_ACL_ advanced permit ipinip any any rule-id 9998
+access-list CSM_FW_ACL_ advanced permit 41 any any rule-id 9998
+access-list CSM_FW_ACL_ advanced permit gre any any rule-id 9998
+access-list CSM_FW_ACL_ remark rule-id 268435457: ACCESS POLICY: LAB-ACP - Mandatory
+access-list CSM_FW_ACL_ remark rule-id 268435457: L7 RULE: IT-to-OT-DMZ-HTTPS
+access-list CSM_FW_ACL_ advanced permit tcp ifc IT_USERS object-group NG_IT_USERS ifc OT_DMZ object-group NG_OT_DMZ eq https rule-id 268435457
+access-list CSM_FW_ACL_ remark rule-id 268435458: L7 RULE: IT-to-OT-SCADA-ANY
+access-list CSM_FW_ACL_ advanced permit ip ifc IT_USERS any ifc OT_SCADA any rule-id 268435458
+access-list CSM_FW_ACL_ remark rule-id 268435459: L7 RULE: Legacy-Telnet-OT
+access-list CSM_FW_ACL_ advanced permit tcp ifc IT_USERS 10.10.10.0 255.255.255.0 ifc OT_SCADA 10.20.30.0 255.255.255.0 eq telnet rule-id 268435459
+access-list CSM_FW_ACL_ remark rule-id 268435460: L7 RULE: OT-DMZ-to-SCADA-Modbus
+access-list CSM_FW_ACL_ advanced permit tcp ifc OT_DMZ host 10.20.40.20 ifc OT_SCADA 10.20.30.0 255.255.255.0 eq 502 rule-id 268435460
+access-list CSM_FW_ACL_ remark rule-id 268435461: L7 RULE: Block-OT-to-Internet
+access-list CSM_FW_ACL_ advanced deny ip ifc OT_SCADA any ifc OUTSIDE any rule-id 268435461 event-log flow-start
+access-list CSM_FW_ACL_ remark rule-id 268434432: ACCESS POLICY: LAB-ACP - Default
+access-list CSM_FW_ACL_ remark rule-id 268434432: L4 RULE: DEFAULT ACTION RULE
+access-list CSM_FW_ACL_ advanced deny ip any any rule-id 268434432 event-log flow-start
+!
+pager lines 24
+logging enable
+logging timestamp
+logging buffered informational
+logging trap informational
+logging host OT_SCADA 10.20.30.60
+mtu OUTSIDE 1500
+mtu IT_USERS 1500
+mtu OT_SCADA 1500
+mtu OT_DMZ 1500
+failover
+failover lan unit primary
+failover lan interface FAILOVER-LINK Ethernet1/8
+failover replication http
+failover link FAILOVER-LINK Ethernet1/8
+failover interface ip FAILOVER-LINK 169.254.1.1 255.255.255.252 standby 169.254.1.2
+failover key CANARY-ftd-failover-key
+icmp unreachable rate-limit 1 burst-size 1
+arp timeout 14400
+no arp permit-nonconnected
+arp rate-limit 16384
+!
+object network OBJ_JUMP_HOST
+ nat (OT_DMZ,OUTSIDE) static 203.0.113.6
+nat (IT_USERS,OUTSIDE) source dynamic NET_IT_USERS interface
+nat (OT_SCADA,OUTSIDE) source static HOST_HMI_01 PUB_HMI_01
+access-group CSM_FW_ACL_ global
+!
+router ospf 1
+ router-id 10.255.0.1
+ network 10.10.10.0 255.255.255.0 area 0
+ log-adj-changes
+!
+router bgp 65010
+ bgp log-neighbor-changes
+ bgp router-id 10.20.40.1
+ address-family ipv4 unicast
+  neighbor 10.20.40.9 remote-as 65020
+  neighbor 10.20.40.9 password 0 CANARY-ftd-bgp-md5
+  neighbor 10.20.40.9 activate
+  neighbor 10.20.40.10 remote-as 65021
+  neighbor 10.20.40.10 activate
+  no auto-summary
+  no synchronization
+ exit-address-family
+!
+route OUTSIDE 0.0.0.0 0.0.0.0 203.0.113.1 1
+route OT_SCADA 192.168.77.0 255.255.255.0 10.20.30.254 1
+timeout xlate 3:00:00
+aaa-server ISE_LAB protocol radius
+aaa-server ISE_LAB (IT_USERS) host 10.10.10.40
+ key CANARY-ftd-radius-key
+user-identity default-domain LOCAL
+aaa authentication ssh console LOCAL
+snmp-server host OT_SCADA 10.20.30.50 community CANARY-ftd-snmp version 2c
+snmp-server location LAB-RACK-1
+snmp-server enable traps snmp authentication linkup linkdown coldstart
+crypto ipsec security-association pmtu-aging infinite
+crypto ca trustpoint FMC_CA
+ enrollment terminal
+ crl configure
+crypto ca certificate chain FMC_CA
+ certificate ca 0a1b2c3d
+    308201f2 30820159 a0030201 02020401 300d0609 2a864886 f70d0101 0b050030
+    0f310d30 0b060355 04031304 54455354 301e170d 32363031 30313030 30303030
+  quit
+ssh stricthostkeycheck
+ssh key-exchange group dh-group14-sha256
+ssh 0.0.0.0 0.0.0.0 OUTSIDE
+ssh 10.10.10.0 255.255.255.0 IT_USERS
+ssh timeout 5
+telnet 10.10.10.0 255.255.255.0 IT_USERS
+telnet timeout 5
+console timeout 0
+tunnel-group 198.51.100.7 type ipsec-l2l
+tunnel-group 198.51.100.7 ipsec-attributes
+ ikev2 remote-authentication pre-shared-key CANARY-ftd-psk-remote
+ ikev2 local-authentication pre-shared-key CANARY-ftd-psk-local
+ntp authentication-key 1 md5 CANARY-ftd-ntp-key
+ntp trusted-key 1
+ntp authenticate
+ntp server 10.50.1.123 key 1
+username diag password $sha512$5000$CANARYftdUserHashBBBBBBBB==$aBc pbkdf2 privilege 15
+: end
+lab-ftd-01# exit
+
+Logoff
+
+Detaching from Diagnostic CLI
+
+> exit

@@ -1,0 +1,76 @@
+admin@r8:~$ show date
+Tue Dec  1 11:58:00 UTC 2026
+admin@r8:~$ show ip ospf database router
+
+       OSPF Router with ID (10.255.0.8)
+
+                Router Link States (Area 0.0.0.0)
+
+  LS age: 100
+  Options: 0x2  : *|-|-|-|-|-|E|-
+  LS Flags: 0x3
+  Flags: 0x3 : ABR ASBR
+  LS Type: router-LSA
+  Link State ID: 10.255.0.8
+  Advertising Router: 10.255.0.8
+  LS Seq Number: 80000005
+  Checksum: 0x1234
+  Length: 48
+   Number of Links: 2
+
+    Link connected to: another Router (point-to-point)
+     (Link ID) Neighboring Router ID: 10.255.0.9
+     (Link Data) Router Interface address: 10.88.0.1
+      Number of TOS metrics: 0
+       TOS 0 Metric: 10
+
+    Link connected to: a Transit Network
+     (Link ID) Designated Router address: 10.88.1.1
+     (Link Data) Router Interface address: 10.88.1.1
+      Number of TOS metrics: 0
+       TOS 0 Metric: 1
+
+  LS age: 120
+  Options: 0x2  : *|-|-|-|-|-|E|-
+  LS Flags: 0x3
+  Flags: 0x2 : ASBR
+  LS Type: router-LSA
+  Link State ID: 10.255.0.9
+  Advertising Router: 10.255.0.9
+  LS Seq Number: 80000007
+  Checksum: 0x5678
+  Length: 36
+   Number of Links: 1
+
+    Link connected to: another Router (point-to-point)
+     (Link ID) Neighboring Router ID: 10.255.0.8
+     (Link Data) Router Interface address: 10.88.0.2
+      Number of TOS metrics: 0
+       TOS 0 Metric: 10
+
+admin@r8:~$ show ip ospf database external
+
+       OSPF Router with ID (10.255.0.8)
+
+                AS External Link States
+
+  LS age: 200
+  Options: 0x2  : *|-|-|-|-|-|E|-
+  LS Flags: 0x6
+  LS Type: AS-external-LSA
+  Link State ID: 172.30.0.0 (External Network Number)
+  Advertising Router: 10.255.0.9
+  LS Seq Number: 80000001
+  Checksum: 0xabcd
+  Length: 36
+  Network Mask: /16
+        Metric Type: 2 (Larger than any link state path)
+        TOS: 0
+        Metric: 20
+        Forward Address: 0.0.0.0
+        External Route Tag: 3489725929
+
+admin@r8:~$ exit
+sw9#show clock
+*12:01:00.123 UTC Tue Dec 1 2026
+sw9#exit

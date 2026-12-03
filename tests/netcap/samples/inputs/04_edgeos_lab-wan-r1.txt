@@ -1,0 +1,79 @@
+ubnt@lab-wan-r1:~$ show date
+Mon Nov 30 09:20:44 EST 2026
+ubnt@lab-wan-r1:~$ show version
+Version:      v2.0.8-hotfix.1
+Build ID:     5278088
+Build on:     03/05/20 16:41
+Copyright:    2012-2020 Ubiquiti Networks, Inc.
+HW model:     EdgeRouter Pro 8-Port
+HW S/N:       7483C2AA0001
+Uptime:       09:20:44 up 210 days,  3:01,  1 user,  load average: 0.10, 0.12, 0.09
+
+ubnt@lab-wan-r1:~$ show interfaces
+Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down
+Interface    IP Address                        S/L  Description
+---------    ----------                        ---  -----------
+eth0         198.51.100.34/30                  u/u  WAN-ISP-A
+eth1         10.10.98.1/24                     u/u  DECOY secret-garden uplink
+eth2         10.10.97.1/24                     u/u  TO-LAB-HUB-01
+eth3         -                                 A/D
+lo           127.0.0.1/8                       u/u
+             ::1/128
+wg0          10.99.0.1/30                      u/u  WG-SITE-B
+ubnt@lab-wan-r1:~$ show ip route
+Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP
+       O - OSPF, IA - OSPF inter area
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2
+       > - selected route, * - FIB route, p - stale info
+
+IP Route Table for VRF "default"
+S    *> 0.0.0.0/0 [1/0] via 198.51.100.33, eth0
+C    *> 10.10.97.0/24 is directly connected, eth2
+C    *> 10.10.98.0/24 is directly connected, eth1
+O       10.10.98.0/24 [110/10] is directly connected, eth1, 5d02h
+O    *> 10.10.10.0/24 [110/20] via 10.10.98.2, eth1, 5d02h
+O E2 *> 10.40.0.0/16 [110/20] via 10.10.98.2, eth1, 5d02h
+C    *> 10.99.0.0/30 is directly connected, wg0
+C    *> 127.0.0.0/8 is directly connected, lo
+C    *> 198.51.100.32/30 is directly connected, eth0
+ubnt@lab-wan-r1:~$ show ip ospf neighbor
+
+Total number of full neighbors: 2
+OSPF process 0 VRF(default):
+Neighbor ID     Pri   State            Dead Time   Address         Interface           Instance ID
+10.255.0.2        1   Full/Backup      00:00:35    10.10.98.2      eth1                    0
+10.255.0.20       1   Full/DR          00:00:31    10.10.97.2      eth2                    0
+
+ubnt@lab-wan-r1:~$ show configuration commands
+set interfaces ethernet eth0 address 198.51.100.34/30
+set interfaces ethernet eth0 description WAN-ISP-A
+set interfaces ethernet eth1 address 10.10.98.1/24
+set interfaces ethernet eth1 description 'DECOY secret-garden uplink'
+set interfaces ethernet eth2 address 10.10.97.1/24
+set interfaces ethernet eth2 description TO-LAB-HUB-01
+set interfaces ethernet eth3 disable
+set interfaces loopback lo
+set interfaces wireguard wg0 address 10.99.0.1/30
+set interfaces wireguard wg0 description WG-SITE-B
+set interfaces wireguard wg0 listen-port 51820
+set interfaces wireguard wg0 peer DECOYpubKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= allowed-ips 10.99.0.2/32
+set interfaces wireguard wg0 peer DECOYpubKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= endpoint 203.0.113.40:51820
+set interfaces wireguard wg0 private-key CANARYwgPrivKeyBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
+set protocols ospf area 0.0.0.0 network 10.10.98.0/24
+set protocols ospf area 0.0.0.0 network 10.10.97.0/24
+set protocols ospf parameters router-id 10.255.0.10
+set protocols static route 0.0.0.0/0 next-hop 198.51.100.33
+set service snmp community CANARY-edge-snmp authorization ro
+set service ssh port 22
+set service ssh protocol-version v2
+set system host-name lab-wan-r1
+set system login user ubnt authentication encrypted-password '$6$CANARYedgeSalt$Zx9'
+set system login user ubnt level admin
+set system ntp server 0.ubnt.pool.ntp.org
+set system time-zone America/New_York
+set vpn ipsec site-to-site peer 198.51.100.20 authentication mode pre-shared-secret
+set vpn ipsec site-to-site peer 198.51.100.20 authentication pre-shared-secret CANARY-edge-psk
+set vpn ipsec site-to-site peer 198.51.100.20 local-address 198.51.100.34
+ubnt@lab-wan-r1:~$ exit
+logout

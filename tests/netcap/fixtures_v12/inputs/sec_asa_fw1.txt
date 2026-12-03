@@ -1,0 +1,50 @@
+fw1# show running-config
+: Saved
+:
+ASA Version 9.16(4)
+!
+hostname fw1
+enable password Zq7EnablePw12 encrypted
+username admin password Zq7UserPw11 privilege 15
+names
+!
+interface GigabitEthernet0/0
+ nameif inside
+ security-level 100
+ ip address 10.0.0.1 255.255.255.0
+!
+interface GigabitEthernet0/1
+ nameif outside
+ security-level 0
+ ip address 203.0.113.2 255.255.255.248
+!
+aaa-server RADIUS-GRP protocol radius
+aaa-server RADIUS-GRP (inside) host 10.0.0.5
+ radius-common-pw Zq7RadiusCommonPw1
+ key Zq7AaaHostKey2
+aaa-server LDAP-GRP protocol ldap
+aaa-server LDAP-GRP (inside) host 10.0.0.8
+ ldap-login-password Zq7LdapLoginPw7
+ ldap-login-dn cn=svc,dc=example,dc=com
+tunnel-group 192.0.2.1 type ipsec-l2l
+tunnel-group 192.0.2.1 ipsec-attributes
+ ikev1 pre-shared-key Zq7Ikev1Psk4
+ ikev2 remote-authentication pre-shared-key Zq7Ikev2Remote5
+ ikev2 local-authentication pre-shared-key Zq7Ikev2Local6
+snmp-server host inside 10.0.0.9 community Zq7SnmpHostComm8 version 2c
+snmp-server community Zq7SnmpComm9
+snmp-server user u1 g1 v3 engineID 80000009fe encrypted auth sha 5a:3c:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00:11:23 priv aes 128 6b:4d:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:e7
+failover key Zq7FailoverKey10
+storage-key none
+ssh key-exchange group dh-group14-sha1
+ssh 10.0.0.0 255.255.255.0 inside
+event manager applet BACKUP
+ event timer watchdog time 86400
+ action 0 cli command "copy /noconfirm running-config ftp://backup:Zq7UrlPw13!@192.0.2.10/fw"
+crypto ca certificate chain TP-ROOT
+ certificate ca 1a2b3c
+    30820122 300d0609 2a864886 f70d0101 01050003 82010f00 3082010a 02820101
+    00c3a1b2 c3d4e5f6 a7b8c9d0 e1f2a3b4 c5d6e7f8 a9b0c1d2 e3f4a5b6 c7d8e9f0
+  quit
+: end
+fw1# exit

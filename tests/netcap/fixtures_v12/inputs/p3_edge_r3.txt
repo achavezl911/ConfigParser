@@ -1,0 +1,109 @@
+admin@r3:~$ show ip ospf interface
+eth1 is up, line protocol is up
+  Internet Address 10.70.0.1/24, Area 0.0.0.0, MTU 1500
+  Process ID 0, VRF (default), Router ID 10.255.0.3, Network Type BROADCAST, Cost: 10
+  Transmit Delay is 1 sec,  State DR, Priority 1, TE Metric 10
+  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5
+    Hello due in 00:00:04
+  Neighbor Count is 1, Adjacent neighbor count is 1
+  Message-digest authentication, using key-id 1
+vti10 is up, line protocol is up
+  Internet Address 10.71.254.0/31, Area 0.0.0.10 [Stub], MTU 1400
+  Process ID 0, VRF (default), Router ID 10.255.0.3, Network Type POINTTOPOINT, Cost: 100
+  Transmit Delay is 1 sec,  State Point-To-Point, TE Metric 100
+  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5
+    Hello due in 00:00:02
+  Neighbor Count is 0, Adjacent neighbor count is 0
+lo is up, line protocol is up
+  Internet Address 10.255.0.3/32, Area 0.0.0.0, MTU 65536
+  Process ID 0, VRF (default), Router ID 10.255.0.3, Network Type LOOPBACK, Cost: 0
+  Transmit Delay is 1 sec,  State Loopback, TE Metric 0
+  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5
+    No Hellos (Passive interface)
+  Neighbor Count is 0, Adjacent neighbor count is 0
+admin@r3:~$ show ip ospf border-routers
+
+OSPF process 0 VRF (default) internal Routing Table
+
+Codes: i - Intra-area route, I - Inter-area route
+
+i 10.255.0.1 [10] via 10.70.0.2, eth1, ABR, Area 0.0.0.0
+i 10.255.0.9 [20] via 10.70.0.2, eth1, ASBR, Area 0.0.0.0
+admin@r3:~$ show ip ospf database network
+
+            OSPF Router with ID (10.255.0.3) (Process ID 0 VRF default)
+
+                Net Link States (Area 0.0.0.0)
+
+  LS age: 100
+  Options: 0x2 (-|-|-|-|-|-|E|-)
+  LS Type: Network-LSA
+  Link State ID: 10.70.0.1 (address of Designated Router)
+  Advertising Router: 10.255.0.3
+  LS Seq Number: 80000010
+  Checksum: 0x1234
+  Length: 32
+  Network Mask: /24
+        Attached Router: 10.255.0.3
+        Attached Router: 10.255.0.1
+
+admin@r3:~$ show ip ospf database summary
+
+            OSPF Router with ID (10.255.0.3) (Process ID 0 VRF default)
+
+                Summary Link States (Area 0.0.0.0)
+
+  LS age: 200
+  Options: 0x22 (-|-|DC|-|-|-|E|-)
+  LS Type: Summary-LSA
+  Link State ID: 10.71.254.0 (summary Network Number)
+  Advertising Router: 10.255.0.3
+  LS Seq Number: 80000020
+  Checksum: 0xabcd
+  Length: 28
+  Network Mask: /31
+        TOS: 0  Metric: 100
+
+admin@r3:~$ show ip bgp
+BGP table version is 10, local router ID is 10.255.0.3
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal, l - labeled
+              S Stale
+Origin codes: i - IGP, e - EGP, ? - incomplete
+
+    Network          Next Hop            Metric    LocPrf       Weight Path
+*>i 10.80.0.0/16     10.255.0.9           0        100          0       65010 i
+* i                  10.255.0.1           0        100          0       65010 i
+*>  10.90.0.0/16     192.0.2.9                                  0       65020 65021 ?
+*>  10.70.0.0/24     0.0.0.0              1                 32768       i
+
+Total number of prefixes 3
+admin@r3:~$ show ip bgp 10.80.0.0/16
+BGP routing table entry for 10.80.0.0/16
+Paths: (2 available, best #1, table Default-IP-Routing-Table)
+  Not advertised to any peer
+  65010
+    10.255.0.9 (metric 20) from 10.255.0.9 (10.255.0.9)
+      Origin IGP, metric 0, localpref 100, valid, internal, best
+      Last update: Mon Mar  2 10:00:00 2026
+  65010
+    10.255.0.1 (metric 10) from 10.255.0.1 (10.255.0.1)
+      Origin IGP, metric 0, localpref 100, valid, internal
+      Last update: Mon Mar  2 10:00:00 2026
+admin@r3:~$ show ip bgp 172.20.0.0
+% Network not in table
+admin@r3:~$ show ip bgp neighbors 192.0.2.9 advertised-routes
+BGP table version is 10, local router ID is 10.255.0.3
+Status codes: s suppressed, d damped, h history, * valid, > best, i - internal
+Origin codes: i - IGP, e - EGP, ? - incomplete
+
+    Network          Next Hop            Metric    LocPrf       Weight Path
+*>  10.70.0.0/24     192.0.2.10               1         100      32768    i
+*>  10.80.0.0/16     192.0.2.10               0         100          0    65010 i
+
+Total number of prefixes 2
+admin@r3:~$ show ip route 10.80.1.0/24
+Routing entry for 10.80.0.0/16
+  Known via "bgp", distance 200, metric 0
+  Last update 1d02h ago
+  * 10.255.0.9 (recursive via 10.70.0.2), via eth1
+admin@r3:~$ exit

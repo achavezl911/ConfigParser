@@ -1,0 +1,57 @@
+fw2/sec/act# show running-config
+: Saved
+:
+ASA Version 9.18(2)
+!
+hostname fw2
+names
+!
+interface GigabitEthernet0/0
+ nameif INET
+ security-level 0
+ ip address 203.0.113.10 255.255.255.248
+!
+interface GigabitEthernet0/1
+ nameif inside
+ security-level 100
+ ip address 10.20.0.1 255.255.255.0
+!
+interface GigabitEthernet0/2
+ nameif dmz
+ security-level 50
+ ip address 10.21.0.1 255.255.255.0
+!
+interface Management0/0
+ management-only
+ nameif management
+ security-level 100
+ ip address 10.99.0.10 255.255.255.0
+!
+object network SRV-WEB
+ host 10.20.0.50
+ nat (inside,INET) static 203.0.113.12
+object network NET-IN
+ subnet 10.20.0.0 255.255.255.0
+object network NET-VPN
+ subnet 172.16.50.0 255.255.255.0
+access-list INET_IN extended permit tcp any host 10.20.0.50 eq https
+access-list DMZ_IN extended permit tcp 10.21.0.0 255.255.255.0 any eq domain
+access-list UNUSED_ACL extended permit ip any any
+access-list VPN_SPLIT standard permit 10.20.0.0 255.255.255.0
+access-group INET_IN in interface INET
+access-group DMZ_IN in interface dmz
+group-policy GP-VPN attributes
+ split-tunnel-network-list value VPN_SPLIT
+failover
+failover lan unit secondary
+failover lan interface FOLINK GigabitEthernet0/3
+nat (inside,INET) source static NET-IN NET-IN destination static NET-VPN NET-VPN no-proxy-arp
+nat (inside,INET) after-auto source dynamic NET-IN interface
+route INET 0.0.0.0 0.0.0.0 203.0.113.9 1
+route inside 10.30.0.0 255.255.0.0 10.20.0.254 1
+http server enable
+http 203.0.113.7 255.255.255.255 INET
+http 10.99.0.0 255.255.255.0 management
+ssh 10.20.0.0 255.255.255.0 inside
+: end
+fw2/sec/act# exit

@@ -1,0 +1,236 @@
+]0;lab-asa-01[?2004hlab-asa-01/sec/act# terminal pager 24
+[Klab-asa-01/sec/act# show clock
+17:58:10.512 UTC Tue Dec 1 2026
+[Klab-asa-01/sec/act# show version
+
+Cisco Adaptive Security Appliance Software Version 9.20(2)10
+SSP Operating System Version 2.14(1.131)
+Device Manager Version 7.20(2)
+
+Compiled on Thu 30-Nov-23 12:00 GMT by builders
+System image file is "disk0:/installables/switch/fxos-k8-fp3k-lfbff.2.14.1.131.SPA"
+Config file at boot was "startup-config"
+
+lab-asa-01 up 339 days 4 hours
+failover cluster up 339 days 4 hours
+Start-up time 41 secs
+
+Hardware:   FPR-3105, 29384 MB RAM, CPU Xeon D-1700 series 2400 MHz, 1 CPU (8 cores)
+
+Licensed features for this platform:
+Maximum VLANs                     : 1024           perpetual
+Inside Hosts                      : Unlimited      perpetual
+Failover                          : Active/Active  perpetual
+Encryption-DES                    : Enabled        perpetual
+<--- More --->              Encryption-3DES-AES               : Disabled       perpetual
+Carrier                           : Disabled       perpetual
+
+Serial Number: FLM2750ABCD
+Configuration register is 0x1
+Image type          : Release
+Key Version         : A
+Configuration last modified by enable_15 at 17:45:38.259 UTC Nov 16 2026
+[Klab-asa-01/sec/act# failover exec mate show version
+
+Cisco Adaptive Security Appliance Software Version 9.20(2)10
+SSP Operating System Version 2.14(1.131)
+
+lab-asa-01 up 339 days 4 hours
+failover cluster up 339 days 4 hours
+
+Hardware:   FPR-3105, 29384 MB RAM, CPU Xeon D-1700 series 2400 MHz, 1 CPU (8 cores)
+
+Serial Number: FLM2750ABCE
+Configuration last modified by enable_15 at 17:45:42.011 UTC Nov 16 2026
+[Klab-asa-01/sec/act# show failover
+Failover On
+Failover unit Secondary
+Failover LAN Interface: FOVER Ethernet1/16 (up)
+Reconnect timeout 0:00:00
+Unit Poll frequency 1 seconds, holdtime 15 seconds
+Interface Poll frequency 5 seconds, holdtime 25 seconds
+Interface Policy 1
+Monitored Interfaces 3 of 1293 maximum
+Version: Ours 9.20(2)10, Mate 9.20(2)10
+Serial Number: Ours FLM2750ABCD, Mate FLM2750ABCE
+Last Failover at: 03:11:09 UTC Oct 11 2026
+	This host: Secondary - Active
+		Active time: 4378221 (sec)
+		  Interface TENANT_A (10.70.1.1): Normal (Monitored)
+		  Interface TENANT_B (10.70.2.1): Normal (Monitored)
+		  Interface SERVICES (10.70.3.1): Normal (Monitored)
+	Other host: Primary - Standby Ready
+		Active time: 24902455 (sec)
+		  Interface TENANT_A (10.70.1.4): Normal (Monitored)
+		  Interface TENANT_B (10.70.2.4): Normal (Monitored)
+		  Interface SERVICES (10.70.3.4): Normal (Monitored)
+[Klab-asa-01/sec/act# show nameif
+Interface                Name                     Security
+Ethernet1/1.101          TENANT_A                   0
+Ethernet1/1.102          TENANT_B                   0
+Ethernet1/1.103          SERVICES                   0
+Management1/1            management                 0
+[Klab-asa-01/sec/act# show interface ip brief
+Interface                  IP-Address      OK? Method Status                Protocol
+Ethernet1/1                unassigned      YES unset  up                    up
+Ethernet1/1.101            10.70.1.1       YES CONFIG up                    up
+Ethernet1/1.102            10.70.2.1       YES CONFIG up                    up
+Ethernet1/1.103            10.70.3.1       YES CONFIG up                    up
+Ethernet1/16               unassigned      YES unset  up                    up
+Management1/1              10.70.50.60     YES CONFIG up                    up
+[Klab-asa-01/sec/act# show route
+
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2, V - VPN
+       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2
+       ia - IS-IS inter area, * - candidate default, U - per-user static route
+       o - ODR, P - periodic downloaded static route, + - replicated route
+       SI - Static InterVRF, BI - BGP InterVRF
+Gateway of last resort is not set
+
+C        10.70.1.0 255.255.255.0 is directly connected, TENANT_A
+L        10.70.1.1 255.255.255.255 is directly connected, TENANT_A
+C        10.70.2.0 255.255.255.0 is directly connected, TENANT_B
+L        10.70.2.1 255.255.255.255 is directly connected, TENANT_B
+C        10.70.3.0 255.255.255.0 is directly connected, SERVICES
+L        10.70.3.1 255.255.255.255 is directly connected, SERVICES
+
+[Klab-asa-01/sec/act# show route management-only
+
+Routing Table: mgmt-only
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2, V - VPN
+       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2
+       ia - IS-IS inter area, * - candidate default, U - per-user static route
+       o - ODR, P - periodic downloaded static route, + - replicated route
+       SI - Static InterVRF, BI - BGP InterVRF
+Gateway of last resort is not set
+
+S        10.70.20.231 255.255.255.255 [1/0] via 10.70.50.1, management
+C        10.70.50.0 255.255.255.0 is directly connected, management
+L        10.70.50.60 255.255.255.255 is directly connected, management
+
+[Klab-asa-01/sec/act# show bgp summary
+BGP router identifier 10.70.3.1, local AS number 65030
+BGP table version is 1, main routing table version 1
+
+Neighbor        V           AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+10.70.1.2       4        65031       0       0        1    0    0 26w2d    Idle
+10.70.2.2       4        65032       0       0        1    0    0 26w2d    Idle
+10.70.3.2       4        65033       0       0        1    0    0 26w2d    Idle
+[Klab-asa-01/sec/act# show access-list
+access-list cached ACL log flows: total 0, denied 0 (deny-flow-max 4096)
+            alert-interval 300
+access-list ANY-2-ANY; 1 elements; name hash: 0x5ab0a1c3
+access-list ANY-2-ANY line 1 extended permit ip any any (hitcnt=0) 0x8d1b2c4e
+[Klab-asa-01/sec/act# show running-config
+: Saved
+
+:
+: Serial Number: FLM2750ABCD
+: Hardware:   FPR-3105, 29384 MB RAM, CPU Xeon D-1700 series 2400 MHz, 1 CPU (8 cores)
+:
+ASA Version 9.20(2)10
+!
+hostname lab-asa-01
+enable password $sha512$5000$CANARYasaEnableHashCCCCCCCC==$qRs pbkdf2
+service-module 1 keepalive-timeout 4
+service-module 1 keepalive-counter 6
+names
+no mac-address auto
+
+!
+interface Ethernet1/1
+ no nameif
+ no security-level
+ no ip address
+!
+interface Ethernet1/1.101
+ vlan 101
+ nameif TENANT_A
+ security-level 0
+ ip address 10.70.1.1 255.255.255.0 standby 10.70.1.4
+!
+interface Ethernet1/1.102
+ vlan 102
+ nameif TENANT_B
+ security-level 0
+ ip address 10.70.2.1 255.255.255.0 standby 10.70.2.4
+!
+interface Ethernet1/1.103
+ vlan 103
+ nameif SERVICES
+ security-level 0
+ ip address 10.70.3.1 255.255.255.0 standby 10.70.3.4
+<--- More --->              !
+interface Ethernet1/16
+ description LAN Failover Interface
+!
+interface Management1/1
+ management-only
+ nameif management
+ security-level 0
+ ip address 10.70.50.60 255.255.255.0 standby 10.70.50.61
+!
+ftp mode passive
+access-list ANY-2-ANY extended permit ip any any
+pager lines 24
+logging enable
+logging timestamp
+logging trap informational
+logging facility 23
+logging host management 10.70.20.231
+mtu TENANT_A 1500
+mtu TENANT_B 1500
+mtu SERVICES 1500
+mtu management 1500
+failover
+failover lan unit secondary
+failover lan interface FOVER Ethernet1/16
+failover link FOVER Ethernet1/16
+failover interface ip FOVER 169.254.2.1 255.255.255.252 standby 169.254.2.2
+failover key CANARY-asa-failover-key
+no monitor-interface management
+icmp unreachable rate-limit 1 burst-size 1
+no asdm history enable
+arp timeout 14400
+no arp permit-nonconnected
+access-group ANY-2-ANY global
+!
+router bgp 65030
+ bgp log-neighbor-changes
+ bgp router-id 10.70.3.1
+ address-family ipv4 unicast
+  neighbor 10.70.1.2 remote-as 65031
+  neighbor 10.70.1.2 activate
+  neighbor 10.70.2.2 remote-as 65032
+  neighbor 10.70.2.2 activate
+  neighbor 10.70.3.2 remote-as 65033
+  neighbor 10.70.3.2 activate
+ exit-address-family
+!
+route management 10.70.20.231 255.255.255.255 10.70.50.1 1
+timeout xlate 3:00:00
+user-identity default-domain LOCAL
+aaa authentication ssh console LOCAL
+http server enable
+<--- More --->              http 0.0.0.0 0.0.0.0 management
+snmp-server host management 10.70.50.200 community CANARY-asa-snmp version 2c
+snmp-server location LAB-RACK-2
+no snmp-server contact
+crypto ipsec security-association pmtu-aging infinite
+ssh stricthostkeycheck
+ssh key-exchange group dh-group14-sha256
+ssh 10.70.50.0 255.255.255.0 management
+ssh timeout 5
+telnet timeout 5
+console timeout 0
+username admin password $sha512$5000$CANARYasaUserHashDDDDDDDD==$tUv pbkdf2 privilege 15
+: end
+[Klab-asa-01/sec/act# exit
+
+Logoff

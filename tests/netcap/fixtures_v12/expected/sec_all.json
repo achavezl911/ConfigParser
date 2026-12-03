@@ -1,0 +1,369 @@
+{
+  "_descripcion": "Sección 1 (P0): un valor falso único (prefijo Zq7) por cada tipo de secreto de 1.1 y las líneas de 1.2 que no son secretos.",
+  "inputs": [
+    "sec_asa_fw1.txt",
+    "sec_ios_sw1.txt",
+    "sec_edgeos_er1.txt",
+    "sec_routeros_mt1.txt",
+    "sec_pfsense_pf1.txt"
+  ],
+  "secret_scan": "ok",
+  "absent_substrings": [
+    "Zq7"
+  ],
+  "aligned_configs": true,
+  "lines_survive": {
+    "fw1": [
+      "storage-key none",
+      "ssh key-exchange group dh-group14-sha1",
+      " ldap-login-dn cn=svc,dc=example,dc=com"
+    ],
+    "sw1": [
+      "key config-key password-encryption",
+      "key chain KC1",
+      "ip ssh server algorithm kex ecdh-sha2-nistp256",
+      "ntp server 10.0.0.30 key 1",
+      "ip ftp username backup"
+    ],
+    "er1": [
+      "set interfaces wireguard wg0 private-key /config/auth/wg0.key",
+      "set vpn ipsec site-to-site peer 192.0.2.20 authentication mode pre-shared-secret"
+    ]
+  },
+  "rows": {
+    "redactions": [
+      {
+        "device_id": "fw1",
+        "type": "radius_key",
+        "clasificacion": "secreto",
+        "line": 23
+      },
+      {
+        "device_id": "fw1",
+        "type": "aaa_server_key",
+        "clasificacion": "secreto",
+        "line": 24
+      },
+      {
+        "device_id": "fw1",
+        "type": "ldap_password",
+        "clasificacion": "secreto",
+        "line": 27
+      },
+      {
+        "device_id": "fw1",
+        "type": "pre_shared_key",
+        "line": 31
+      },
+      {
+        "device_id": "fw1",
+        "type": "pre_shared_key",
+        "line": 32
+      },
+      {
+        "device_id": "fw1",
+        "type": "pre_shared_key",
+        "line": 33
+      },
+      {
+        "device_id": "fw1",
+        "type": "snmp_community",
+        "line": 34
+      },
+      {
+        "device_id": "fw1",
+        "type": "snmp_community",
+        "line": 35
+      },
+      {
+        "device_id": "fw1",
+        "type": "snmp_user_auth",
+        "line": 36
+      },
+      {
+        "device_id": "fw1",
+        "type": "snmp_user_priv",
+        "line": 36
+      },
+      {
+        "device_id": "fw1",
+        "type": "failover_key",
+        "line": 37
+      },
+      {
+        "device_id": "fw1",
+        "type": "storage_key",
+        "clasificacion": "valor_fijo",
+        "line": 38
+      },
+      {
+        "device_id": "fw1",
+        "type": "url_password",
+        "clasificacion": "secreto",
+        "line": 43
+      },
+      {
+        "device_id": "fw1",
+        "type": "certificate_block",
+        "clasificacion": "bloque_publico"
+      },
+      {
+        "device_id": "sw1",
+        "type": "aaa_server_key",
+        "line": 18
+      },
+      {
+        "device_id": "sw1",
+        "type": "aaa_server_key",
+        "line": 20
+      },
+      {
+        "device_id": "sw1",
+        "type": "aaa_server_key",
+        "line": 22
+      },
+      {
+        "device_id": "sw1",
+        "type": "client_password",
+        "line": 24
+      },
+      {
+        "device_id": "sw1",
+        "type": "client_password",
+        "line": 25
+      },
+      {
+        "device_id": "sw1",
+        "type": "ntp_key",
+        "line": 27
+      },
+      {
+        "device_id": "sw1",
+        "type": "ospf_key",
+        "line": 33
+      },
+      {
+        "device_id": "sw1",
+        "type": "ospf_key",
+        "line": 37
+      },
+      {
+        "device_id": "sw1",
+        "type": "bgp_password",
+        "line": 41
+      },
+      {
+        "device_id": "sw1",
+        "type": "url_password",
+        "line": 44
+      },
+      {
+        "device_id": "sw1",
+        "type": "url_password",
+        "line": 47
+      },
+      {
+        "device_id": "sw1",
+        "type": "url_password",
+        "line": 49
+      },
+      {
+        "device_id": "er1",
+        "type": "md5_key",
+        "line": 5
+      },
+      {
+        "device_id": "er1",
+        "type": "private_key",
+        "clasificacion": "referencia_archivo",
+        "line": 7
+      },
+      {
+        "device_id": "er1",
+        "type": "private_key",
+        "clasificacion": "secreto",
+        "line": 9
+      },
+      {
+        "device_id": "er1",
+        "type": "plaintext_password",
+        "line": 15
+      },
+      {
+        "device_id": "er1",
+        "type": "pre_shared_secret",
+        "line": 17
+      },
+      {
+        "device_id": "mt1",
+        "type": "secret",
+        "line": 4
+      },
+      {
+        "device_id": "mt1",
+        "type": "secret",
+        "line": 8
+      },
+      {
+        "device_id": "mt1",
+        "type": "secret",
+        "line": 9
+      },
+      {
+        "device_id": "mt1",
+        "type": "secret",
+        "line": 11
+      },
+      {
+        "device_id": "mt1",
+        "type": "secret",
+        "line": 13
+      },
+      {
+        "device_id": "pf1",
+        "type": "password",
+        "line": 11
+      },
+      {
+        "device_id": "pf1",
+        "type": "pre_shared_key",
+        "line": 16
+      },
+      {
+        "device_id": "pf1",
+        "type": "password",
+        "line": 21
+      },
+      {
+        "device_id": "pf1",
+        "type": "private_key",
+        "line": 26
+      },
+      {
+        "device_id": "pf1",
+        "type": "password",
+        "line": 29
+      },
+      {
+        "device_id": "sw1",
+        "type": "snmp_community",
+        "line": 50
+      },
+      {
+        "device_id": "sw1",
+        "type": "line_password",
+        "line": 54
+      },
+      {
+        "device_id": "sw1",
+        "type": "key_string",
+        "line": 14
+      },
+      {
+        "device_id": "er1",
+        "type": "secret",
+        "line": 10
+      },
+      {
+        "device_id": "er1",
+        "type": "snmp_community",
+        "line": 12
+      },
+      {
+        "device_id": "er1",
+        "type": "password_hash",
+        "line": 14
+      },
+      {
+        "device_id": "pf1",
+        "type": "password_hash",
+        "line": 8
+      }
+    ]
+  },
+  "no_rows": {
+    "redactions": [
+      {
+        "device_id": "fw1",
+        "line": 39
+      },
+      {
+        "device_id": "fw1",
+        "line": 28
+      },
+      {
+        "device_id": "sw1",
+        "line": 11
+      },
+      {
+        "device_id": "sw1",
+        "line": 12
+      },
+      {
+        "device_id": "sw1",
+        "line": 23
+      },
+      {
+        "device_id": "sw1",
+        "line": 26
+      },
+      {
+        "device_id": "sw1",
+        "line": 28
+      },
+      {
+        "device_id": "er1",
+        "line": 16,
+        "clasificacion": "secreto"
+      },
+      {
+        "device_id": "er1",
+        "line": 7,
+        "clasificacion": "secreto"
+      }
+    ],
+    "mgmt_plane": [
+      {
+        "device_id": "er1",
+        "item": "password_storage",
+        "evidence": "sec_edgeos_er1.txt:7"
+      },
+      {
+        "device_id": "fw1",
+        "item": "password_storage",
+        "evidence": "sec_asa_fw1.txt:38"
+      }
+    ]
+  },
+  "counts": [
+    {
+      "table": "redactions",
+      "where": {
+        "clasificacion": "secreto"
+      },
+      "count": 49
+    }
+  ],
+  "findings": [
+    {
+      "check": "SEC-01",
+      "device_id": "fw1"
+    },
+    {
+      "check": "SEC-01",
+      "device_id": "sw1"
+    },
+    {
+      "check": "SEC-01",
+      "device_id": "er1"
+    },
+    {
+      "check": "MG-10",
+      "device_id": "fw1"
+    },
+    {
+      "check": "MG-10",
+      "device_id": "sw1"
+    }
+  ]
+}

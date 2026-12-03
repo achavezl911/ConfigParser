@@ -1,0 +1,64 @@
+!RANCID-CONTENT-TYPE: cisco
+!
+!Chassis type: C9300-24T - a C9300 switch
+!Image: Software: CAT9K_IOSXE, 17.9.4a, RELEASE SOFTWARE (fc3)
+!Serial Number: FOCLAB0021
+!
+!VTP: VTP Version capable             : 1 to 3
+!VTP: VTP Operating Mode                : Transparent
+!VTP: MD5 digest                        : 0x11 0x22 0x33 0x44 0x55 0x66 0x77 0x88
+!
+!VLAN: VLAN Name                             Status    Ports
+!VLAN: ---- -------------------------------- --------- -------------------------------
+!VLAN: 1    default                          active    Gi1/0/1, Gi1/0/2
+!VLAN: 10   USERS                            active    Gi1/0/10
+!VLAN: 20   SERVERS                          active
+!
+version 17.9
+hostname lab-sw-21
+!
+vlan 10,20
+!
+crypto pki trustpoint TP-self-signed-21
+ enrollment selfsigned
+!
+crypto pki certificate chain TP-self-signed-21
+ certificate self-signed 01
+  30820330 30820218 A0030201 02020101 300D0609 2A864886 F70D0101 05050030
+  31312F30 2D060355 04031326 494F532D 53656C66 2D536967 6E65642D 43657274
+  	quit
+!
+interface Port-channel5
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,60,66
+!
+interface TenGigabitEthernet1/1/1
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,60,66
+ channel-group 5 mode active
+!
+interface GigabitEthernet1/0/10
+ switchport access vlan 10
+ switchport mode access
+!
+interface GigabitEthernet1/0/24
+ switchport access vlan 66
+ switchport mode access
+!
+interface Vlan10
+ ip address 10.21.10.2 255.255.255.0
+!
+ip access-list standard snmp-ro
+ permit 10.21.10.0 0.0.0.255
+ip access-list extended UNUSED-EXT
+ permit ip any any
+!
+archive
+ path ftp://bk:CANARY-v121-urlpw@192.0.2.50/sw21/$h-
+ write-memory
+!
+line vty 0 4
+ access-class 10 in
+ transport input ssh
+!
+end

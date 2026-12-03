@@ -1,0 +1,56 @@
+admin@r5:~$ show configuration commands
+set firewall name UNUSED_FW default-action drop
+set firewall name WAN_LOCAL default-action drop
+set firewall name WAN_LOCAL rule 5 action accept
+set firewall name WAN_LOCAL rule 5 state established enable
+set firewall name WAN_LOCAL rule 5 state related enable
+set firewall name WAN_LOCAL rule 10 action accept
+set firewall name WAN_LOCAL rule 10 destination port 22
+set firewall name WAN_LOCAL rule 10 protocol tcp
+set firewall name WAN_LOCAL rule 20 action accept
+set firewall name WAN_LOCAL rule 20 destination port 443
+set firewall name WAN_LOCAL rule 20 protocol tcp
+set firewall name WAN_LOCAL rule 20 source address 10.0.0.0/8
+set firewall name WG_LOCAL default-action drop
+set interfaces ethernet eth0 address 198.51.100.5/30
+set interfaces ethernet eth0 description WAN
+set interfaces ethernet eth0 firewall local name WAN_LOCAL
+set interfaces ethernet eth1 address 10.80.1.1/24
+set interfaces ethernet eth1 description LAN
+set interfaces wireguard wg0 address 10.80.254.1/30
+set interfaces wireguard wg0 firewall local name WG_LOCAL
+set interfaces wireguard wg1 address 10.80.253.1/30
+set interfaces wireguard wg1 firewall local name WG_LOCAL
+set service gui https-port 443
+set service ssh port 22
+set system host-name r5
+set vpn ipsec site-to-site peer 192.0.2.40 authentication mode pre-shared-secret
+set vpn ipsec site-to-site peer 192.0.2.41 authentication mode pre-shared-secret
+admin@r5:~$ show vpn ipsec sa
+192.0.2.40                              198.51.100.5
+    Description: sitio A
+
+    Tunnel  State  Bytes Out/In   Encrypt  Hash    NAT-T  A-Time  L-Time  Proto
+    ------  -----  -------------  -------  ----    -----  ------  ------  -----
+    1       up     1.2M/3.4M      aes256   sha1    no     1200    3600    all
+
+admin@r5:~$ sudo wg show all endpoints
+wg0	AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=	203.0.113.50:51820
+wg0	BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=	203.0.113.51:51820
+wg1	CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=	(none)
+admin@r5:~$ sudo wg show all latest-handshakes
+wg0	AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=	1767225600
+wg0	BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=	1766188800
+wg1	CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=	0
+admin@r5:~$ show ip bgp neighbors
+BGP neighbor is 192.0.2.60, remote AS 65060, local AS 65005, external link
+  BGP version 4, remote router ID 192.0.2.60
+  BGP state = Established, up for 01:00:00
+  Connections established 13; dropped 12
+  Last reset 01:00:01, due to BGP Notification sent, hold time expired
+BGP neighbor is 192.0.2.61, remote AS 65061, local AS 65005, external link
+  BGP version 4, remote router ID 192.0.2.61
+  BGP state = Established, up for 20d01h
+  Connections established 2; dropped 1
+  Last reset 20d01h, due to User reset
+admin@r5:~$ exit

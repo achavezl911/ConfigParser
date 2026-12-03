@@ -1,0 +1,17 @@
+# Datos del cliente: nunca se suben
+entrada/*
+!entrada/.gitkeep
+salida/
+
+# Entregas generadas
+dist/
+
+# config/: solo la guía, las opciones por defecto y los ejemplos (los mapas reales describen la red de un cliente)
+config/*
+!config/LEEME.txt
+!config/opciones.ini
+!config/*.ejemplo.*
+
+# Python
+__pycache__/
+*.py[cod]

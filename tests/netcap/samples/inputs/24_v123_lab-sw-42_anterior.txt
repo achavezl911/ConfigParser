@@ -1,0 +1,36 @@
+lab-sw-42#show run
+Building configuration...
+
+Current configuration : 1200 bytes
+!
+! Last configuration change at 09:00:00 UTC Mon Apr 27 2026 by admin
+!
+version 17.3
+hostname lab-sw-42
+!
+ntp server 10.42.0.51
+!
+interface Vlan1
+ ip address 10.42.0.2 255.255.255.0
+!
+line vty 0 4
+ access-class 10 in
+ transport input ssh
+!
+end
+
+lab-sw-42#ow mac add
+          Mac Address Table
+-------------------------------------------
+
+Vlan    Mac Address       Type        Ports
+----    -----------       --------    -----
+   1    0050.5601.0001    DYNAMIC     Gi1/0/1
+   1    0050.5601.0002    DYNAMIC     Gi1/0/2
+  10    0050.5601.0003    DYNAMIC     Gi1/0/3
+Total Mac Addresses for this criterion: 3
+
+lab-sw-42#wr
+Building configuration...
+[OK]
+lab-sw-42#exit

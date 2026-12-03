@@ -1,0 +1,2586 @@
+{
+  "_readme": "Valores que el script debe reproducir con: --input samples/inputs --zones samples/maps/zones_map.csv --networks samples/maps/networks_map.csv. device_id = hostname en minúsculas sin dominio. Los conteos de hallazgos son exactos; si el script encuentra uno de más o de menos, el script está mal, no la muestra.",
+  "run": {
+    "input_files": 30,
+    "exit_code": 2,
+    "files": {
+      "01_ftd_lab-ftd-01.txt": {
+        "status": "parsed",
+        "encoding": "utf-8",
+        "devices": [
+          "lab-ftd-01"
+        ]
+      },
+      "02_asa_lab-asa-01.txt": {
+        "status": "parsed",
+        "encoding": "utf-8",
+        "line_endings": "CRLF",
+        "devices": [
+          "lab-asa-01"
+        ]
+      },
+      "03_iosxe_lab-core-01.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-core-01"
+        ]
+      },
+      "04_edgeos_lab-wan-r1.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-wan-r1"
+        ]
+      },
+      "05_routeros_lab-hub-01.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-hub-01"
+        ]
+      },
+      "06_hios_lab-rfo-83.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-rfo-83"
+        ]
+      },
+      "07_pfsense_lab-pf-01.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-pf-01"
+        ]
+      },
+      "08_fmc_connection_events_lab-ftd-01.csv": {
+        "status": "parsed",
+        "kind": "fmc_connection_events",
+        "rows": 16
+      },
+      "09_mixed_dirty_utf16_lab-acc-01.txt": {
+        "status": "parsed",
+        "encoding": "utf-16-le",
+        "devices": [
+          "lab-acc-01"
+        ]
+      },
+      "10_protected_rms.docx": {
+        "status": "skipped_protected"
+      },
+      "11_plain_word_lab-ftd-02.docx": {
+        "status": "parsed",
+        "devices": [
+          "lab-ftd-02"
+        ]
+      },
+      "12_corrupted_upload.xml": {
+        "status": "skipped_corrupted"
+      },
+      "13_v121_rancid_ios_lab-sw-21.txt": {
+        "status": "parsed",
+        "encoding": "utf-8",
+        "devices": [
+          "lab-sw-21"
+        ]
+      },
+      "14_v121_edgeos_lab-er-22.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-er-22"
+        ]
+      },
+      "15_v121_edgeos_lab-er-23.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-er-23"
+        ]
+      },
+      "16_v121_rancid_asa_lab-fw-24.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-fw-24"
+        ]
+      },
+      "17_v121_asa_lab-fw-24_show.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-fw-24"
+        ]
+      },
+      "18_v121_pfsense_lab-pf-25.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-pf-25"
+        ]
+      },
+      "19_v121_ios_lab-rt-27.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-rt-27"
+        ]
+      },
+      "20_v122_basura_consola_lab-sw-30.txt": {
+        "status": "parsed",
+        "line_endings": "CRLF",
+        "devices": [
+          "lab-cs-30",
+          "lab-sw-30"
+        ]
+      },
+      "21_v122_basura_asa_lab-fw-31.txt": {
+        "status": "parsed",
+        "line_endings": "CRLF",
+        "devices": [
+          "lab-cs-30",
+          "lab-fw-31"
+        ]
+      },
+      "22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc": {
+        "status": "parsed",
+        "kind": "rtf",
+        "devices": [
+          "lab-sw-41"
+        ]
+      },
+      "23_v123_lab-sw-42_reciente.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-sw-42"
+        ]
+      },
+      "24_v123_lab-sw-42_anterior.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-sw-42"
+        ]
+      },
+      "25_v123_lab-sw-42_copia.txt": {
+        "status": "skipped_duplicate"
+      },
+      "26_v124_ios_lab-sw-50.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-sw-50"
+        ]
+      },
+      "27_v124_asa_lab-fw-51.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-fw-51"
+        ]
+      },
+      "28_v124_routeros_lab-mt-52.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-mt-52"
+        ]
+      },
+      "29_v125_ios_lab-sw-53.txt": {
+        "status": "parsed",
+        "devices": [
+          "lab-sw-53"
+        ]
+      },
+      "30_v125_routeros_export_lab-mt-54.rsc": {
+        "status": "parsed",
+        "devices": [
+          "lab-mt-54"
+        ]
+      }
+    },
+    "devices_total": 25
+  },
+  "secrets": {
+    "canary_marker": "CANARY",
+    "canary_lines_in_inputs": 52,
+    "canary_lines_by_file": {
+      "01_ftd_lab-ftd-01.txt": 9,
+      "02_asa_lab-asa-01.txt": 4,
+      "03_iosxe_lab-core-01.txt": 7,
+      "04_edgeos_lab-wan-r1.txt": 4,
+      "05_routeros_lab-hub-01.txt": 2,
+      "07_pfsense_lab-pf-01.txt": 4,
+      "13_v121_rancid_ios_lab-sw-21.txt": 1,
+      "22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc": 4,
+      "26_v124_ios_lab-sw-50.txt": 6,
+      "29_v125_ios_lab-sw-53.txt": 5,
+      "30_v125_routeros_export_lab-mt-54.rsc": 6
+    },
+    "redacted_lines_without_canary_by_file": {
+      "_nota": "C-05: la línea 9 (digest MD5 de VTP) se redacta como vtp_md5_digest, pero no dispara SEC-01; 1.2.5: en el archivo 30 la primera y la última línea del script se redactan enteras aunque no lleven señuelo",
+      "13_v121_rancid_ios_lab-sw-21.txt": 1,
+      "30_v125_routeros_export_lab-mt-54.rsc": 2
+    },
+    "redactions_total": 50,
+    "certificate_blocks_removed": 2,
+    "canary_occurrences_allowed_in_any_output": 0,
+    "lines_that_must_survive_unchanged_in_configs_sanitized": {
+      "lab-ftd-01": [
+        " description DECOY-password-reset-portal-users",
+        "object network DECOY-KEY-SERVER",
+        "ssh key-exchange group dh-group14-sha256",
+        "snmp-server enable traps snmp authentication linkup linkdown coldstart",
+        "ntp trusted-key 1",
+        "aaa authentication ssh console LOCAL",
+        "ntp server 10.50.1.123 key 1"
+      ],
+      "lab-asa-01": [
+        "telnet timeout 5",
+        "ssh key-exchange group dh-group14-sha256",
+        "http server enable"
+      ],
+      "lab-core-01": [
+        " description DECOY key-card reader uplink TO-LAB-WAN-R1",
+        " ip ospf authentication key-chain OSPF-KC",
+        "aaa authentication login default group ISE local",
+        "snmp-server enable traps config",
+        "ip ssh server algorithm kex ecdh-sha2-nistp256",
+        "key chain OSPF-KC",
+        " key 1"
+      ],
+      "lab-wan-r1": [
+        "set interfaces ethernet eth1 description 'DECOY secret-garden uplink'",
+        "set vpn ipsec site-to-site peer 198.51.100.20 authentication mode pre-shared-secret",
+        "set interfaces wireguard wg0 peer DECOYpubKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= allowed-ips 10.99.0.2/32"
+      ],
+      "lab-pf-01": [
+        "<descr>DECOY password policy portal</descr>"
+      ],
+      "lab-sw-21": [
+        " certificate self-signed 01",
+        "ip access-list standard snmp-ro",
+        " switchport trunk allowed vlan 10,20,60,66"
+      ]
+    },
+    "values_that_must_survive_in_tables": {
+      "interfaces.csv": [
+        "DECOY-secret-vlan"
+      ]
+    },
+    "must_not_be_redacted": [
+      "lab-asa-01 show version: 'Key Version         : A'",
+      "lab-wan-r1: 'authentication mode pre-shared-secret' (es el modo, no la llave)",
+      "lab-wan-r1: llaves públicas de peer WireGuard (DECOYpubKey...)",
+      "lab-core-01: 'ip ospf authentication key-chain OSPF-KC' (nombre del key chain, no la llave)",
+      "lab-core-01: ' key 1' dentro de 'key chain OSPF-KC' (identificador; el secreto es key-string)",
+      "lab-ftd-01: 'ntp server 10.50.1.123 key 1' (identificador de llave NTP)"
+    ],
+    "canary_lines_scrubbed_by_file": {
+      "_nota": "1.2.4: la línea 14 repite en una descripción el secreto de la línea 17; se depura (no es una redacción por regla)",
+      "26_v124_ios_lab-sw-50.txt": 1
+    },
+    "canary_lines_raw_only_by_file": {
+      "_nota": "1.2.5: líneas cuyo señuelo no lo redacta una regla: el texto sin prompt (línea 3: no se copia a las salidas) y los bloques omitidos de show snmp community (líneas 138-139) y show standby (línea 146)",
+      "29_v125_ios_lab-sw-53.txt": 4
+    }
+  },
+  "devices": {
+    "lab-ftd-01": {
+      "platform": "cisco_ftd",
+      "model": "FPR-1140",
+      "sw_version": "7.2.5 (Build 208)",
+      "lina_version": "9.18(3)56",
+      "units": [
+        {
+          "serial": "JMX2401L0AB",
+          "ha_role": "Primary",
+          "ha_state": "Active"
+        },
+        {
+          "serial": "JMX2401L0AC",
+          "ha_role": "Secondary",
+          "ha_state": "Standby Ready"
+        }
+      ],
+      "manager": {
+        "host": "10.50.1.10",
+        "version": "7.2.5 (Build 208)",
+        "registration": "Completed"
+      },
+      "management_ip": "10.50.1.21/24",
+      "interfaces_with_ipv4": 5,
+      "interfaces_ipv4": {
+        "OUTSIDE": "203.0.113.2/29",
+        "IT_USERS": "10.10.10.1/24",
+        "OT_SCADA": "10.20.30.1/24",
+        "OT_DMZ": "10.20.40.1/24",
+        "management0": "10.50.1.21/24"
+      },
+      "standby_ips": {
+        "OUTSIDE": "203.0.113.3",
+        "IT_USERS": "10.10.10.4",
+        "OT_SCADA": "10.20.30.2",
+        "OT_DMZ": "10.20.40.2"
+      },
+      "routes": {
+        "prefixes": 14,
+        "next_hop_entries": 15,
+        "by_protocol": {
+          "S": 2,
+          "C": 4,
+          "L": 4,
+          "O": 1,
+          "O E2": 1,
+          "O IA": 1,
+          "B": 1
+        }
+      },
+      "ospf_router_id": "10.255.0.1",
+      "ospf_neighbors": [
+        {
+          "neighbor_id": "10.255.0.2",
+          "state": "FULL/DR"
+        },
+        {
+          "neighbor_id": "10.255.0.3",
+          "state": "FULL/BDR"
+        }
+      ],
+      "bgp": {
+        "local_as": 65010,
+        "router_id": "10.20.40.1",
+        "neighbors": [
+          {
+            "ip": "10.20.40.9",
+            "remote_as": 65020,
+            "state": "Established",
+            "prefixes_received": 1
+          },
+          {
+            "ip": "10.20.40.10",
+            "remote_as": 65021,
+            "state": "Idle",
+            "prefixes_received": null
+          }
+        ]
+      },
+      "acl": {
+        "name": "CSM_FW_ACL_",
+        "declared_elements": 10,
+        "effective_aces": 10,
+        "object_group_parent_rows": 1,
+        "remarks": 10
+      },
+      "policy_rules": {
+        "total_rows": 7,
+        "by_category": {
+          "user": 5,
+          "default": 1,
+          "prefilter_system": 1
+        },
+        "rules": {
+          "268435457": {
+            "name": "IT-to-OT-DMZ-HTTPS",
+            "action": "Allow",
+            "hits_acl": 48211,
+            "hits_policy": 48211,
+            "ips_policy": "Balanced Security and Connectivity",
+            "logging_end": true
+          },
+          "268435458": {
+            "name": "IT-to-OT-SCADA-ANY",
+            "action": "Allow",
+            "hits_acl": 9120,
+            "hits_policy": 9120,
+            "ips_policy": null,
+            "logging_any": false
+          },
+          "268435459": {
+            "name": "Legacy-Telnet-OT",
+            "action": "Allow",
+            "hits_acl": 0,
+            "hits_policy": 0,
+            "ips_policy": null,
+            "logging_end": true
+          },
+          "268435460": {
+            "name": "OT-DMZ-to-SCADA-Modbus",
+            "action": "Allow",
+            "hits_acl": 3350,
+            "hits_policy": 3350,
+            "ips_policy": "Balanced Security and Connectivity"
+          },
+          "268435461": {
+            "name": "Block-OT-to-Internet",
+            "action": "Block",
+            "hits_acl": 77,
+            "hits_policy": 77
+          },
+          "268434432": {
+            "name": "DEFAULT ACTION RULE",
+            "action": "Block",
+            "hits_acl": 5512,
+            "category": "default"
+          }
+        },
+        "default_action": "Block"
+      },
+      "nat_rules": 3,
+      "nat": [
+        {
+          "section": "manual",
+          "line": 1,
+          "type": "dynamic",
+          "real_if": "IT_USERS",
+          "mapped_if": "OUTSIDE",
+          "original": "10.10.10.0/24",
+          "translate_hits": 152340
+        },
+        {
+          "section": "manual",
+          "line": 2,
+          "type": "static",
+          "real_if": "OT_SCADA",
+          "mapped_if": "OUTSIDE",
+          "original": "10.20.30.15/32",
+          "translated": "203.0.113.5/32",
+          "translate_hits": 0,
+          "untranslate_hits": 0
+        },
+        {
+          "section": "auto",
+          "line": 1,
+          "type": "static",
+          "real_if": "OT_DMZ",
+          "mapped_if": "OUTSIDE",
+          "original": "10.20.40.20/32",
+          "translated": "203.0.113.6/32",
+          "translate_hits": 22
+        }
+      ],
+      "conn_count": {
+        "in_use": 1834,
+        "most_used": 25211
+      },
+      "commands_with_error": 1,
+      "last_config_change": "2026-11-20 09:12:44 UTC by enable_1"
+    },
+    "lab-asa-01": {
+      "platform": "cisco_asa",
+      "model": "FPR-3105",
+      "sw_version": "9.20(2)10",
+      "units": [
+        {
+          "serial": "FLM2750ABCD",
+          "ha_role": "Secondary",
+          "ha_state": "Active"
+        },
+        {
+          "serial": "FLM2750ABCE",
+          "ha_role": "Primary",
+          "ha_state": "Standby Ready"
+        }
+      ],
+      "last_config_change": "2026-11-16 17:45:38 UTC by enable_15",
+      "interfaces_with_ipv4": 4,
+      "management_only_interfaces": [
+        "management"
+      ],
+      "routes": {
+        "global": {
+          "prefixes": 6,
+          "by_protocol": {
+            "C": 3,
+            "L": 3
+          }
+        },
+        "management-only": {
+          "prefixes": 3,
+          "by_protocol": {
+            "S": 1,
+            "C": 1,
+            "L": 1
+          }
+        }
+      },
+      "bgp": {
+        "local_as": 65030,
+        "neighbors_total": 3,
+        "neighbors_established": 0
+      },
+      "acl": {
+        "name": "ANY-2-ANY",
+        "effective_aces": 1,
+        "applied": "global",
+        "hitcnt": 0
+      },
+      "pager_artifacts_in_outputs": 0,
+      "ansi_sequences_in_outputs": 0
+    },
+    "lab-core-01": {
+      "platform": "cisco_iosxe",
+      "model": "C9300-48P",
+      "sw_version": "17.15.3",
+      "stack_units": [
+        {
+          "switch": 1,
+          "serial": "FOC2401X0AA"
+        },
+        {
+          "switch": 2,
+          "serial": "FOC2401X0AB"
+        }
+      ],
+      "serials_that_must_not_be_reported_as_system_serial": [
+        "FOC24010YYY",
+        "FOC24010ZZZ"
+      ],
+      "inventory_components": 4,
+      "last_config_change": "2026-11-25 17:42:42 EST by netadmin",
+      "last_reload_reason": "Reload Command",
+      "vrfs": [
+        "Mgmt-vrf",
+        "OT_A"
+      ],
+      "interfaces_ip_brief": 11,
+      "interfaces_with_ipv4": 5,
+      "interfaces_status_rows": 5,
+      "err_disabled": [
+        "Gi1/0/12"
+      ],
+      "routes": {
+        "global": {
+          "prefixes": 10,
+          "next_hop_entries": 11
+        },
+        "OT_A": {
+          "prefixes": 2
+        }
+      },
+      "ospf_router_id": "10.255.0.2",
+      "ospf_neighbors": 3,
+      "cdp_neighbors": [
+        {
+          "device": "LAB-ACC-01.lab.local",
+          "local_if": "GigabitEthernet1/0/47",
+          "remote_if": "GigabitEthernet1/1/1",
+          "ip": "10.10.99.11",
+          "platform": "cisco WS-C3750X-48P"
+        }
+      ],
+      "lldp_neighbors": [
+        {
+          "system_name": "lab-wan-r1",
+          "local_if": "Gi1/0/46",
+          "port_id": "eth1",
+          "ip": "10.10.98.1"
+        }
+      ]
+    },
+    "lab-wan-r1": {
+      "platform": "edgeos",
+      "model": "EdgeRouter Pro 8-Port",
+      "sw_version": "v2.0.8-hotfix.1",
+      "serial": "7483C2AA0001",
+      "interfaces": 6,
+      "interfaces_with_ipv4": 5,
+      "lo_addresses": [
+        "127.0.0.1/8",
+        "::1/128"
+      ],
+      "routes": {
+        "entries": 9,
+        "selected": 8
+      },
+      "ospf_router_id": "10.255.0.10",
+      "ospf_neighbors": [
+        {
+          "neighbor_id": "10.255.0.2",
+          "state": "Full/Backup"
+        },
+        {
+          "neighbor_id": "10.255.0.20",
+          "state": "Full/DR"
+        }
+      ]
+    },
+    "lab-hub-01": {
+      "platform": "routeros",
+      "model": "CCR1036-8G-2S+",
+      "sw_version": "6.49.10",
+      "serial": "7A1B2C3D4E5F",
+      "ip_addresses": 3,
+      "ip_addresses_disabled": 1,
+      "ospf_router_id": "10.255.0.20",
+      "ospf_neighbors": [
+        {
+          "router_id": "10.255.0.10",
+          "state": "Full",
+          "interface": "ether2"
+        }
+      ],
+      "commands_with_error": 1
+    },
+    "lab-rfo-83": {
+      "platform": "hios",
+      "model": "MSP30-16040SCZ9HHE3A",
+      "sw_version": "09.0.04",
+      "serial": "942076999123456789",
+      "ospf_neighbors": [
+        {
+          "router_id": "10.255.83.84",
+          "state": "full"
+        },
+        {
+          "router_id": "10.255.83.82",
+          "state": "2-way"
+        }
+      ],
+      "lldp_neighbors": 1
+    },
+    "lab-pf-01": {
+      "platform": "pfsense",
+      "sw_version": "2.4.5-RELEASE",
+      "interfaces": 4,
+      "carp_vips": [
+        {
+          "interface": "igb0",
+          "ip": "203.0.113.20/32",
+          "vhid": 1
+        },
+        {
+          "interface": "igb1",
+          "ip": "10.10.80.1/32",
+          "vhid": 2
+        }
+      ],
+      "interfaces_ipv4": {
+        "igb0": "203.0.113.18/29",
+        "igb1": "10.10.80.2/24",
+        "igb3": "172.31.255.1/30",
+        "lo0": "127.0.0.1/8"
+      },
+      "routes": 8,
+      "filter_rules": {
+        "total": 7,
+        "user": 3
+      },
+      "nat_rules": {
+        "nat": 1,
+        "rdr": 1
+      }
+    },
+    "lab-acc-01": {
+      "platform": "cisco_ios",
+      "model": "WS-C3750X-48P",
+      "sw_version": "15.2(4)E10",
+      "serial": "FDO1234A0BC",
+      "interfaces_ip_brief": 5,
+      "interfaces_with_ipv4": 1,
+      "routes_parsed": 2,
+      "truncated_commands": [
+        "show ip route"
+      ],
+      "commands_with_error": 1,
+      "timestamps_prefix_removed": true,
+      "pager_artifacts_in_outputs": 0
+    },
+    "lab-ftd-02": {
+      "platform": "cisco_ftd",
+      "model": "FPR-1140",
+      "sw_version": "7.2.5 (Build 208)",
+      "serial": "JMX2401L0AD",
+      "failover": "Off",
+      "source": "11_plain_word_lab-ftd-02.docx"
+    }
+  },
+  "flows": {
+    "input_rows": 16,
+    "aggregated_rows": 15,
+    "aggregation_key": [
+      "device",
+      "src_zone",
+      "dst_zone",
+      "src_ip",
+      "dst_ip",
+      "protocol",
+      "dst_port",
+      "action",
+      "rule"
+    ],
+    "connections_total": 13988,
+    "zone_matrix": [
+      {
+        "src_zone": "IT_USERS",
+        "dst_zone": "OT_DMZ",
+        "action": "Allow",
+        "connections": 2511,
+        "initiator_bytes": 5022000
+      },
+      {
+        "src_zone": "IT_USERS",
+        "dst_zone": "OT_DMZ",
+        "action": "Block",
+        "connections": 53
+      },
+      {
+        "src_zone": "IT_USERS",
+        "dst_zone": "OT_SCADA",
+        "action": "Allow",
+        "connections": 7547
+      },
+      {
+        "src_zone": "OT_DMZ",
+        "dst_zone": "OT_SCADA",
+        "action": "Allow",
+        "connections": 3350
+      },
+      {
+        "src_zone": "OT_SCADA",
+        "dst_zone": "OUTSIDE",
+        "action": "Block",
+        "connections": 77
+      },
+      {
+        "src_zone": "OUTSIDE",
+        "dst_zone": "OT_SCADA",
+        "action": "Block",
+        "connections": 450
+      }
+    ],
+    "port_parsing_examples": {
+      "443 (https) / tcp": [
+        443,
+        "tcp"
+      ],
+      "502 / tcp": [
+        502,
+        "tcp"
+      ],
+      "161 (snmp) / udp": [
+        161,
+        "udp"
+      ]
+    },
+    "number_parsing_examples": {
+      "2,400,000": 2400000,
+      "1600000": 1600000
+    }
+  },
+  "topology": {
+    "resolved_edges": [
+      {
+        "a": "lab-ftd-01",
+        "b": "lab-core-01",
+        "via": [
+          "ospf"
+        ]
+      },
+      {
+        "a": "lab-core-01",
+        "b": "lab-wan-r1",
+        "via": [
+          "lldp",
+          "ospf"
+        ]
+      },
+      {
+        "a": "lab-core-01",
+        "b": "lab-acc-01",
+        "via": [
+          "cdp"
+        ]
+      },
+      {
+        "a": "lab-wan-r1",
+        "b": "lab-hub-01",
+        "via": [
+          "ospf"
+        ]
+      }
+    ],
+    "resolved_edges_count": 4,
+    "unresolved_must_include": [
+      {
+        "key": "UNRESOLVED:ospf:10.255.0.3",
+        "seen_by": [
+          "lab-ftd-01",
+          "lab-core-01"
+        ]
+      },
+      {
+        "key": "UNRESOLVED:lldp:lab-rfo-84",
+        "seen_by": [
+          "lab-rfo-83"
+        ]
+      }
+    ]
+  },
+  "findings": {
+    "total": 58,
+    "by_device": {
+      "lab-ftd-01": {
+        "FW-01": 1,
+        "FW-02": 1,
+        "FW-03": 1,
+        "FW-04": 1,
+        "FW-05": 1,
+        "FW-06": 2,
+        "FW-07": 2,
+        "FW-08": 1,
+        "MG-01": 1,
+        "MG-02": 1,
+        "MG-04": 1,
+        "ST-01": 1,
+        "FL-01": 2,
+        "FL-02": 1,
+        "FL-03": 5,
+        "FL-04": 3
+      },
+      "lab-asa-01": {
+        "FW-01": 1,
+        "FW-02": 1,
+        "MG-02": 1,
+        "MG-04": 1,
+        "MG-05": 1,
+        "ST-01": 3
+      },
+      "lab-core-01": {
+        "MG-01": 1,
+        "MG-03": 1,
+        "MG-04": 1,
+        "MG-07": 1,
+        "ST-03": 1
+      },
+      "lab-wan-r1": {
+        "MG-02": 1,
+        "MG-04": 1,
+        "MG-06": 1
+      },
+      "lab-hub-01": {
+        "MG-04": 1
+      },
+      "lab-pf-01": {
+        "FW-01": 1,
+        "FW-04": 1,
+        "FW-07": 1,
+        "MG-04": 1,
+        "ST-03": 1
+      },
+      "lab-rfo-83": {},
+      "lab-acc-01": {},
+      "lab-ftd-02": {},
+      "lab-sw-21": {
+        "MG-05": 1,
+        "MG-06": 1
+      },
+      "lab-er-22": {},
+      "lab-er-23": {},
+      "lab-fw-24": {},
+      "lab-pf-25": {
+        "FW-01": 1
+      },
+      "lab-rt-27": {},
+      "lab-cs-30": {},
+      "lab-sw-30": {},
+      "lab-fw-31": {},
+      "lab-sw-41": {
+        "MG-04": 1
+      },
+      "lab-sw-42": {},
+      "lab-sw-50": {
+        "MG-02": 1,
+        "MG-04": 1,
+        "MG-07": 1
+      },
+      "lab-fw-51": {
+        "MG-04": 1,
+        "MG-05": 1,
+        "MG-06": 1
+      },
+      "lab-mt-52": {}
+    },
+    "severity_checks": [
+      {
+        "device": "lab-ftd-01",
+        "check": "FW-01",
+        "object": "268435458",
+        "severity": "critica"
+      },
+      {
+        "device": "lab-asa-01",
+        "check": "FW-01",
+        "object": "ANY-2-ANY line 1",
+        "severity": "alta"
+      },
+      {
+        "device": "lab-pf-01",
+        "check": "FW-01",
+        "object": "USER_RULE: LAN to any",
+        "severity": "alta"
+      },
+      {
+        "device": "lab-ftd-01",
+        "check": "FW-07",
+        "object": "manual 2",
+        "severity": "critica"
+      },
+      {
+        "device": "lab-ftd-01",
+        "check": "FW-07",
+        "object": "auto 1",
+        "severity": "alta"
+      },
+      {
+        "device": "lab-ftd-01",
+        "check": "FW-03",
+        "object": "268435459",
+        "covered_by": "268435458"
+      },
+      {
+        "device": "lab-pf-25",
+        "check": "FW-01",
+        "object": "USER_RULE: OpenVPN any",
+        "severity": "alta"
+      }
+    ],
+    "must_not_fire": [
+      {
+        "device": "lab-asa-01",
+        "check": "MG-01",
+        "reason": "solo 'telnet timeout 5', sin 'telnet <red> <máscara> <interfaz>'"
+      },
+      {
+        "device": "lab-ftd-01",
+        "check": "FW-01",
+        "object": "9998",
+        "reason": "reglas de sistema del prefiltro"
+      },
+      {
+        "device": "lab-ftd-01",
+        "check": "FW-10",
+        "object": "268435460",
+        "reason": "origen OT-DMZ, no IT ni EXTERNAL"
+      },
+      {
+        "device": "lab-ftd-01",
+        "check": "ST-03",
+        "object": "Ethernet1/5",
+        "reason": "administratively down es intencional"
+      },
+      {
+        "device": "lab-rfo-83",
+        "check": "ST-01",
+        "object": "10.255.83.82",
+        "reason": "2-way es estado normal entre DROTHER"
+      },
+      {
+        "device": "lab-ftd-01",
+        "check": "FL-01",
+        "object": "10.20.40.20 -> 10.20.30.15/502",
+        "reason": "origen OT-DMZ"
+      },
+      {
+        "device": "lab-core-01",
+        "check": "MG-02",
+        "reason": "las líneas vty tienen access-class"
+      },
+      {
+        "device": "lab-hub-01",
+        "check": "MG-05",
+        "reason": "sin configuración completa: no evaluado"
+      },
+      {
+        "device": "lab-pf-01",
+        "check": "MG-06",
+        "reason": "sin configuración completa: no evaluado"
+      },
+      {
+        "device": "lab-pf-01",
+        "check": "FW-01",
+        "object": "let out anything IPv4 from firewall host itself",
+        "reason": "regla de sistema, sin USER_RULE"
+      },
+      {
+        "device": "lab-sw-42",
+        "check": "MG-06",
+        "reason": "1.2.3: se evalúa la configuración más reciente (con logging host), no la anterior del archivo 24"
+      }
+    ],
+    "not_evaluated_examples": [
+      {
+        "device": "lab-hub-01",
+        "checks": [
+          "MG-01",
+          "MG-02",
+          "MG-05",
+          "MG-06",
+          "MG-07"
+        ]
+      },
+      {
+        "device": "lab-pf-01",
+        "checks": [
+          "FW-02",
+          "FW-03",
+          "MG-05",
+          "MG-06"
+        ]
+      },
+      {
+        "device": "lab-acc-01",
+        "checks": [
+          "MG-01",
+          "MG-02",
+          "MG-03",
+          "MG-04",
+          "MG-05",
+          "MG-06",
+          "MG-07"
+        ]
+      }
+    ]
+  },
+  "v121": {
+    "_readme": "Casos sintéticos de la 1.2.1 (archivos 13 a 19 de samples/inputs; solo RFC 5737/1918 y nombres lab-*). findings_present/findings_absent se comparan contra finding_items.csv con todas las verificaciones, no solo las del catálogo v1.0. Cada aserción cita la corrección (C-xx) que cubre.",
+    "findings_present": [
+      {
+        "id": "C-05",
+        "device": "lab-sw-21",
+        "check": "SEC-01",
+        "object": "url_password",
+        "severity": "alta"
+      },
+      {
+        "id": "C-06",
+        "device": "lab-sw-21",
+        "check": "FW-11",
+        "object": "snmp-ro",
+        "severity": "informativa",
+        "confianza": "no concluyente"
+      },
+      {
+        "id": "C-06",
+        "device": "lab-sw-21",
+        "check": "FW-11",
+        "object": "UNUSED-EXT",
+        "severity": "media"
+      },
+      {
+        "id": "C-07",
+        "device": "lab-er-22",
+        "check": "RT-01",
+        "object": "10.30.0.99",
+        "severity": "media"
+      },
+      {
+        "id": "C-08",
+        "device": "lab-fw-24",
+        "check": "ST-06",
+        "object": "192.0.2.61",
+        "severity": "media"
+      },
+      {
+        "id": "C-08",
+        "device": "lab-fw-24",
+        "check": "ST-08",
+        "object": "192.0.2.63",
+        "severity": "baja"
+      },
+      {
+        "id": "C-09",
+        "device": "lab-er-22",
+        "check": "ST-09",
+        "object": "192.0.2.30",
+        "severity": "informativa",
+        "description_contains": [
+          "vti10"
+        ]
+      },
+      {
+        "id": "C-09",
+        "device": "lab-er-22",
+        "check": "ST-06",
+        "object": "192.0.2.31",
+        "severity": "media"
+      },
+      {
+        "id": "C-10",
+        "device": "lab-er-22",
+        "check": "MG-09",
+        "object": "WAN_LOCAL rule 70",
+        "severity": "alta",
+        "description_contains": [
+          "WAN: eth0, eth1",
+          "address-group RemoteMgmt",
+          "198.51.100.10"
+        ]
+      },
+      {
+        "id": "C-10",
+        "device": "lab-er-22",
+        "check": "MG-09",
+        "object": "WAN_LOCAL rule 90",
+        "severity": "alta",
+        "description_contains": [
+          "198.51.100.20/32",
+          "203.0.113.21/32"
+        ]
+      },
+      {
+        "id": "C-11",
+        "device": "lab-pf-25",
+        "check": "MG-09",
+        "object": "USER_RULE: remote mgmt https (igb0)",
+        "severity": "alta",
+        "description_contains": [
+          "<RemoteMgmt>",
+          "no capturados"
+        ]
+      },
+      {
+        "id": "C-11",
+        "device": "lab-pf-25",
+        "check": "MG-09",
+        "object": "USER_RULE: remote mgmt https (igb1)",
+        "severity": "alta"
+      },
+      {
+        "id": "C-11",
+        "device": "lab-pf-25",
+        "check": "MG-09",
+        "object": "USER_RULE: remote mgmt ssh (igb0)",
+        "severity": "alta"
+      },
+      {
+        "id": "C-12",
+        "device": "lab-er-22",
+        "check": "ST-07",
+        "object": "192.0.2.70",
+        "description_contains": [
+          "Hold Timer Expired",
+          "notificación enviada"
+        ]
+      },
+      {
+        "id": "C-12",
+        "device": "lab-er-22",
+        "check": "ST-07",
+        "object": "192.0.2.71",
+        "description_contains": [
+          "UPDATE Message Error",
+          "notificación recibida"
+        ]
+      },
+      {
+        "id": "C-13",
+        "device": "lab-sw-21",
+        "check": "L2-01",
+        "object": "GigabitEthernet1/0/24",
+        "severity": "media"
+      },
+      {
+        "id": "C-13",
+        "device": "lab-sw-21",
+        "check": "L2-01",
+        "object": "Port-channel5",
+        "severity": "baja"
+      },
+      {
+        "id": "C-13",
+        "device": "lab-sw-21",
+        "check": "L2-01",
+        "object": "TenGigabitEthernet1/1/1",
+        "severity": "baja"
+      },
+      {
+        "id": "C-18",
+        "device": "lab-pf-25",
+        "check": "FW-01",
+        "object": "USER_RULE: OpenVPN any",
+        "severity": "alta",
+        "confianza": "confirmado por salida",
+        "description_contains": [
+          "interfaz openvpn"
+        ],
+        "description_not_contains": [
+          "DESCONOCIDO"
+        ]
+      }
+    ],
+    "findings_absent": [
+      {
+        "id": "C-05",
+        "device": "lab-sw-21",
+        "check": "SEC-01",
+        "object": "vtp_md5_digest",
+        "reason": "el digest MD5 de VTP es un valor derivado, no un secreto almacenado"
+      },
+      {
+        "id": "C-07",
+        "device": "lab-er-22",
+        "check": "RT-01",
+        "object": "10.255.11.2",
+        "reason": "next-hop por vti11 (punto a punto): no lleva entrada ARP"
+      },
+      {
+        "id": "C-08",
+        "device": "lab-fw-24",
+        "check": "ST-06",
+        "object": "192.0.2.63",
+        "reason": "tunnel-group sin crypto map: va a ST-08"
+      },
+      {
+        "id": "C-08",
+        "device": "lab-fw-24",
+        "check": "ST-06",
+        "object": "192.0.2.62",
+        "reason": "SA activa en show vpn-sessiondb l2l"
+      },
+      {
+        "id": "C-08",
+        "device": "lab-fw-24",
+        "check": "ST-08",
+        "object": "192.0.2.62"
+      },
+      {
+        "id": "C-08",
+        "device": "lab-fw-24",
+        "check": "ST-08",
+        "object": "192.0.2.61"
+      },
+      {
+        "id": "C-09",
+        "device": "lab-er-22",
+        "check": "ST-06",
+        "object": "192.0.2.30",
+        "reason": "vti10 deshabilitada: va a ST-09"
+      },
+      {
+        "id": "C-10",
+        "device": "lab-er-22",
+        "check": "MG-09",
+        "object": "WAN_LOCAL rule 5",
+        "reason": "solo established/related"
+      },
+      {
+        "id": "C-11",
+        "device": "lab-pf-25",
+        "check": "MG-09",
+        "object": "USER_RULE: LAN out (igb2)",
+        "reason": "interfaz LAN, sin IP pública ni reply-to público"
+      },
+      {
+        "id": "C-13",
+        "device": "lab-sw-21",
+        "check": "L2-01",
+        "object": "GigabitEthernet1/0/10",
+        "reason": "VLAN 10 existe"
+      }
+    ],
+    "command_blocklist": [
+      [
+        "cisco_ios",
+        "show tech-support",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show startup-config",
+        true
+      ],
+      [
+        "cisco_asa",
+        "more system:running-config",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show snmp community",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show vtp password",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show running-config",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show running-config | include hostname",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show crypto key mypubkey rsa",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show standby",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show standby brief",
+        false
+      ],
+      [
+        "cisco_ios",
+        "debug ip packet",
+        true
+      ],
+      [
+        "cisco_ios",
+        "how running-config",
+        true
+      ],
+      [
+        "edgeos",
+        "show configuration",
+        true
+      ],
+      [
+        "edgeos",
+        "show configuration commands",
+        true
+      ],
+      [
+        "edgeos",
+        "sudo wg showconf wg0",
+        true
+      ],
+      [
+        "pfsense",
+        "cat /conf/config.xml",
+        true
+      ],
+      [
+        "routeros",
+        "/export",
+        true
+      ],
+      [
+        "routeros",
+        "/export hide-sensitive",
+        true
+      ],
+      [
+        "cisco_ios",
+        "show running-config | exclude password|passwd|secret|key|community|snmp-server|authentication|://",
+        false
+      ],
+      [
+        "cisco_nxos",
+        "show running-config | exclude password | exclude passwd | exclude secret | exclude key | exclude community | exclude snmp-server | exclude authentication | exclude ://",
+        false
+      ],
+      [
+        "cisco_ios",
+        "show ip route 192.0.2.1",
+        false
+      ],
+      [
+        "edgeos",
+        "show ip route 192.0.2.0/22",
+        false
+      ],
+      [
+        "pfsense",
+        "pfctl -t RemoteMgmt -T show",
+        false
+      ],
+      [
+        "pfsense",
+        "ifconfig -a",
+        false
+      ],
+      [
+        "cisco_asa",
+        "show object-group id REMOTE_NETS",
+        false
+      ],
+      [
+        "routeros",
+        "/routing ospf neighbor print",
+        false
+      ]
+    ],
+    "suggest_fix": [
+      [
+        "edgeos",
+        "show ip route 192.0.2.0 255.255.252.0 longer-prefixes",
+        "show ip route 192.0.2.0/22"
+      ],
+      [
+        "edgeos",
+        "show ip route 192.0.2.0/22 longer-prefixes",
+        "show ip route 192.0.2.0/22"
+      ],
+      [
+        "routeros",
+        "/routing/ospf/neighbor/print",
+        "/routing ospf neighbor print"
+      ]
+    ],
+    "missing_commands": {
+      "_nota": "C-01..C-04: comandos_faltantes.txt",
+      "must_include_lines": [
+        "show ip route 192.0.2.0/22",
+        "pfctl -t RemoteMgmt -T show",
+        "show object-group id REMOTE_NETS",
+        "show running-config | exclude password|passwd|secret|key|community|snmp-server|authentication|://",
+        "# - lab-er-23 (edgeos): export de configuración del repositorio",
+        "# - lab-hub-01 (routeros): export de configuración del repositorio",
+        "# - lab-pf-25 (pfsense): export de configuración del repositorio"
+      ],
+      "must_not_include_lines": [
+        "show ip route 192.0.2.0 255.255.252.0 longer-prefixes",
+        "show ip route 192.0.2.0/22 longer-prefixes",
+        "show running-config",
+        "how running-config",
+        "pfctl -t bogons -T show",
+        "/routing ospf neighbor",
+        "show configuration"
+      ],
+      "unconditional": [
+        {
+          "device": "lab-er-23",
+          "command": "show ip ospf neighbor",
+          "reason": "C-02: hay LSDB y border-routers OSPF en la fuente"
+        }
+      ],
+      "conditional": [
+        {
+          "device": "lab-er-23",
+          "command": "show ip bgp summary",
+          "condition": "si el equipo corre BGP"
+        }
+      ],
+      "absent_for_device": [
+        {
+          "device": "lab-er-22",
+          "command": "sudo wg show all latest-handshakes",
+          "reason": "C-02: la configuración no tiene WireGuard"
+        },
+        {
+          "device": "lab-sw-21",
+          "command": "show ip ospf neighbor",
+          "reason": "C-02: la configuración no tiene OSPF"
+        },
+        {
+          "device": "lab-hub-01",
+          "command": "/routing ospf neighbor print"
+        }
+      ],
+      "every_command_preceded_by_comment": true,
+      "no_tabs": true
+    },
+    "blocked_log": [
+      {
+        "line": "comandos_faltantes: comando bloqueado (running-config sin el filtro exacto) para lab-rt-27: show running-config",
+        "times": 1
+      }
+    ],
+    "configs_sanitized_lines": [
+      {
+        "id": "C-17",
+        "device": "lab-sw-21",
+        "line": 26,
+        "text": " certificate self-signed 01"
+      },
+      {
+        "id": "C-17",
+        "device": "lab-sw-21",
+        "line": 27,
+        "text": "  30820330 30820218 A0030201 02020101 300D0609 2A864886 F70D0101 05050030"
+      }
+    ],
+    "table_rows": [
+      {
+        "id": "C-12",
+        "table": "neighbors",
+        "match": {
+          "device_id": "lab-er-22",
+          "neighbor_ip": "192.0.2.70"
+        },
+        "expect": {
+          "notification": "Hold Timer Expired/Unspecified Error Subcode"
+        }
+      },
+      {
+        "id": "C-12",
+        "table": "neighbors",
+        "match": {
+          "device_id": "lab-er-22",
+          "neighbor_ip": "192.0.2.71"
+        },
+        "expect": {
+          "notification": "UPDATE Message Error/Attribute Length Error"
+        }
+      },
+      {
+        "id": "C-14",
+        "table": "pf_state_stats",
+        "match": {
+          "device_id": "lab-pf-25",
+          "name": "status"
+        },
+        "expect": {
+          "total": "Enabled",
+          "rate": ""
+        }
+      },
+      {
+        "id": "C-14",
+        "table": "pf_state_stats",
+        "match": {
+          "device_id": "lab-pf-25",
+          "name": "uptime"
+        },
+        "expect": {
+          "total": "3 days 04:05:06",
+          "rate": ""
+        }
+      },
+      {
+        "id": "C-14",
+        "table": "pf_state_stats",
+        "match": {
+          "device_id": "lab-pf-25",
+          "name": "searches"
+        },
+        "expect": {
+          "total": "987654",
+          "rate": "12.5"
+        }
+      },
+      {
+        "id": "C-14",
+        "table": "pf_state_stats",
+        "match": {
+          "device_id": "lab-pf-25",
+          "name": "bytes_in"
+        },
+        "expect": {
+          "total": "123456",
+          "ipv6": "7",
+          "rate": ""
+        }
+      },
+      {
+        "id": "C-15",
+        "table": "ospf_routers",
+        "match": {
+          "router_id": "10.23.255.1",
+          "seen_by": "lab-er-23"
+        },
+        "expect": {
+          "areas": "0.0.0.5",
+          "stub_areas": "0.0.0.5",
+          "abr": "si"
+        }
+      },
+      {
+        "id": "C-16",
+        "table": "units",
+        "match": {
+          "device_id": "lab-fw-24",
+          "unit": "chassis"
+        },
+        "expect": {
+          "serial": "JADLAB0024",
+          "ha_role": "Secondary",
+          "ha_state": "Active",
+          "source_ref": "serial=16_v121_rancid_asa_lab-fw-24.txt:1; ha_role=17_v121_asa_lab-fw-24_show.txt:1; ha_state=17_v121_asa_lab-fw-24_show.txt:1"
+        }
+      }
+    ],
+    "columns_appended_last": {
+      "neighbors": "notification",
+      "pf_state_stats": "ipv6",
+      "ospf_routers": "stub_areas"
+    },
+    "html": {
+      "_nota": "C-19..C-22",
+      "must_contain": [
+        "<table class=\"frame\">",
+        "<thead>",
+        "<tfoot>",
+        "@page{size:letter;margin:0.8in}",
+        "table.findings td:first-child,table.findings th:first-child{white-space:nowrap;min-width:5.2em}",
+        ".device h3,.device h4{break-after:avoid"
+      ],
+      "must_not_contain": [
+        "section.device{break-before:page"
+      ]
+    },
+    "leeme_must_contain": [
+      "Detalle en Ocurrencias",
+      "`tables/finding_items.csv`",
+      "Diccionario",
+      "«Exports»"
+    ],
+    "xlsx": {
+      "_nota": "C-23..C-25",
+      "sheets_must_include": [
+        "Portada",
+        "Resumen",
+        "Hallazgos",
+        "Ocurrencias",
+        "Diccionario"
+      ],
+      "last_sheet": "Diccionario",
+      "header_must_include": {
+        "Ocurrencias": [
+          "Equipo",
+          "Verificación",
+          "Severidad",
+          "Objeto"
+        ],
+        "Diccionario": [
+          "Clave técnica (CSV)",
+          "Etiqueta",
+          "Descripción",
+          "Tablas (CSV)"
+        ]
+      },
+      "no_technical_headers": true,
+      "no_integers_as_text": true,
+      "numeric_values_must_appear": [
+        "987654",
+        "12.5"
+      ],
+      "grouped_descriptions_end_with": "Detalle en Ocurrencias.",
+      "grouped_descriptions_must_not_contain": "finding_items.csv"
+    }
+  },
+  "v122": {
+    "_readme": "1.2.2: capturas con basura (archivos 20 y 21, sintéticos). Anotaciones de la herramienta de captura (#### X [fecha ISO] ...) que separan el comando de su prompt, salto telnet desde un console server, banners, secuencias ANSI y de control, retornos de carro al inicio de línea y líneas sin forma. El script debe ignorar la basura, reunir cada comando con su prompt y procesar todo lo demás.",
+    "devices": [
+      "lab-cs-30",
+      "lab-sw-30",
+      "lab-fw-31"
+    ],
+    "files_message_contains": {
+      "20_v122_basura_consola_lab-sw-30.txt": [
+        "11 línea(s) de anotación",
+        "comando(s) separados de su prompt"
+      ],
+      "21_v122_basura_asa_lab-fw-31.txt": [
+        "6 línea(s) de anotación"
+      ]
+    },
+    "outputs_must_not_contain": [
+      "#### HERRAMIENTA",
+      "HERRAMIENTA [2026-"
+    ],
+    "no_status": [
+      "truncated",
+      "error_parser"
+    ],
+    "table_rows": [
+      {
+        "id": "basura",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-sw-30"
+        },
+        "expect": {
+          "platform": "cisco_iosxe",
+          "model": "C9300-48P",
+          "sw_version": "17.12.5"
+        }
+      },
+      {
+        "id": "basura",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-30",
+          "command": "show version"
+        },
+        "expect": {
+          "status": "parsed",
+          "parser": "parse_cisco_show_version"
+        }
+      },
+      {
+        "id": "basura",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-30",
+          "command": "show ip interface brief"
+        },
+        "expect": {
+          "status": "parsed"
+        }
+      },
+      {
+        "id": "basura",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-cs-30",
+          "command": "telnet 192.0.2.1 2067"
+        },
+        "expect": {
+          "status": "control"
+        }
+      },
+      {
+        "id": "basura",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-fw-31",
+          "command": "show ntp associations"
+        },
+        "expect": {
+          "status": "empty"
+        }
+      },
+      {
+        "id": "rutas",
+        "table": "routes",
+        "match": {
+          "device_id": "lab-sw-30",
+          "prefix": "192.168.215.8"
+        },
+        "expect": {
+          "prefix_len": "29",
+          "next_hop": "10.30.0.9"
+        }
+      },
+      {
+        "id": "rutas",
+        "table": "routes",
+        "match": {
+          "device_id": "lab-sw-30",
+          "prefix": "192.168.215.16"
+        },
+        "expect": {
+          "prefix_len": "29"
+        }
+      },
+      {
+        "id": "rutas",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-30",
+          "command": "show ip route"
+        },
+        "expect": {
+          "status": "parsed"
+        }
+      },
+      {
+        "id": "asa",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-fw-31"
+        },
+        "expect": {
+          "platform": "cisco_asa",
+          "fuente_plataforma": "firma",
+          "plataforma_validada": "no"
+        }
+      },
+      {
+        "id": "asa",
+        "table": "units",
+        "match": {
+          "device_id": "lab-fw-31",
+          "unit": "this_host"
+        },
+        "expect": {
+          "ha_role": "Secondary",
+          "ha_state": "Active",
+          "fuente_ha": "show failover"
+        }
+      },
+      {
+        "id": "asa",
+        "table": "checks_coverage",
+        "match": {
+          "device_id": "lab-fw-31",
+          "check": "MG-05"
+        },
+        "expect": {
+          "evaluated": "no"
+        }
+      },
+      {
+        "id": "reloj",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-sw-30"
+        },
+        "expect": {
+          "clock_offset_s": "-6070"
+        }
+      },
+      {
+        "id": "reloj",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-fw-31"
+        },
+        "expect": {
+          "clock_offset_s": "-2513"
+        }
+      }
+    ],
+    "table_rows_absent": [
+      {
+        "id": "rutas",
+        "table": "routes",
+        "match": {
+          "device_id": "lab-sw-30",
+          "prefix": "192.168.215.8",
+          "prefix_len": "32"
+        }
+      }
+    ],
+    "findings_present": [
+      {
+        "id": "asa",
+        "device": "lab-fw-31",
+        "check": "HA-01",
+        "object": "this_host",
+        "severity": "baja"
+      },
+      {
+        "id": "reloj",
+        "device": "lab-sw-30",
+        "check": "MG-11",
+        "object": "desfase",
+        "severity": "media"
+      },
+      {
+        "id": "reloj",
+        "device": "lab-fw-31",
+        "check": "MG-11",
+        "object": "desfase",
+        "severity": "media"
+      }
+    ],
+    "findings_absent": [
+      {
+        "id": "asa",
+        "device": "lab-fw-31",
+        "check": "MG-05",
+        "reason": "la hora viene de FXOS: el NTP se configura en el chasis Firepower"
+      }
+    ]
+  },
+  "pseudonymize_run": {
+    "flag": "--pseudonymize",
+    "rule": "Ninguna IPv4 de las entradas aparece en export/, salvo 0.0.0.0, 127.0.0.1, máscaras (255.x contiguas) y wildcards (0.0.0.x contiguas). El mapa solo existe en local_only/. Los conteos de este archivo no cambian.",
+    "same_slash24_same_token": [
+      [
+        "10.10.10.21",
+        "10.10.10.55"
+      ],
+      [
+        "10.20.30.15",
+        "10.20.30.16"
+      ]
+    ]
+  },
+  "v123": {
+    "_readme": "1.2.3: RTF (exporte de MobaXterm), comandos que modifican el equipo y modo configuración, comunidad en show snmp host, 'no <comando>' con secreto, abreviaturas aceptadas por IOS, eco incompleto, archivos idénticos, el mismo equipo en varias capturas (gana la configuración más reciente, sin filas repetidas) y firma de IOS-XE desde 'version 17.x'. Archivos 22 a 25, sintéticos.",
+    "devices": [
+      "lab-sw-41",
+      "lab-sw-42"
+    ],
+    "files_message_contains": {
+      "22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc": [
+        "texto extraído de RTF",
+        "3 comando(s) que modifican el equipo",
+        "en la(s) línea(s)"
+      ],
+      "24_v123_lab-sw-42_anterior.txt": [
+        "reemplazada por la de 23_v123_lab-sw-42_reciente.txt",
+        "Last configuration change",
+        "\"ow mac add\" -> \"show mac add\""
+      ],
+      "25_v123_lab-sw-42_copia.txt": [
+        "Contenido idéntico a 23_v123_lab-sw-42_reciente.txt"
+      ]
+    },
+    "outputs_must_not_contain": [
+      "MobaXterm",
+      "\\cf0",
+      "\\par "
+    ],
+    "no_status": [
+      "truncated",
+      "error_parser"
+    ],
+    "table_rows": [
+      {
+        "id": "rtf",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-sw-41"
+        },
+        "expect": {
+          "platform": "cisco_iosxe",
+          "fuente_plataforma": "firma",
+          "config_complete": "si"
+        }
+      },
+      {
+        "id": "rtf",
+        "table": "files",
+        "match": {
+          "file": "22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc"
+        },
+        "expect": {
+          "encoding": "rtf",
+          "status": "parsed"
+        }
+      },
+      {
+        "id": "modifica",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-41",
+          "command": "wr"
+        },
+        "expect": {
+          "status": "control"
+        }
+      },
+      {
+        "id": "modifica",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-41",
+          "command": "snmp-server <comando de configuración omitido>"
+        },
+        "expect": {
+          "status": "control"
+        }
+      },
+      {
+        "id": "no_comando",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-41",
+          "command": "no snmp-server <comando de configuración omitido>"
+        },
+        "expect": {
+          "status": "control"
+        }
+      },
+      {
+        "id": "abreviaturas",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-42",
+          "command": "show sw"
+        },
+        "expect": {
+          "status": "parsed",
+          "parser": "parse_show_switch"
+        }
+      },
+      {
+        "id": "abreviaturas",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-42",
+          "command": "show cdp ne de"
+        },
+        "expect": {
+          "status": "parsed",
+          "parser": "parse_cdp_detail"
+        }
+      },
+      {
+        "id": "abreviaturas",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-42",
+          "command": "show mac add"
+        },
+        "expect": {
+          "status": "parsed",
+          "parser": "parse_mac_table"
+        }
+      },
+      {
+        "id": "eco",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-42",
+          "command": "ow mac add"
+        },
+        "expect": {
+          "status": "parsed",
+          "parser": "parse_mac_table"
+        }
+      },
+      {
+        "id": "varias_capturas",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-sw-42"
+        },
+        "expect": {
+          "last_config_change": "2026-04-28 10:00:00 UTC by admin",
+          "platform": "cisco_iosxe"
+        }
+      },
+      {
+        "id": "varias_capturas",
+        "table": "neighbors",
+        "match": {
+          "device_id": "lab-sw-42",
+          "remote_name": "lab-core-42"
+        },
+        "expect": {
+          "protocol": "cdp"
+        }
+      }
+    ],
+    "table_counts": [
+      {
+        "id": "varias_capturas",
+        "table": "mac_table",
+        "match": {
+          "device_id": "lab-sw-42"
+        },
+        "count": 3,
+        "reason": "las dos capturas traen las mismas 3 MAC: no se repiten"
+      },
+      {
+        "id": "varias_capturas",
+        "table": "units",
+        "match": {
+          "device_id": "lab-sw-42"
+        },
+        "count": 1
+      }
+    ],
+    "findings_present": [
+      {
+        "id": "rtf",
+        "device": "lab-sw-41",
+        "check": "MG-04",
+        "object": "snmp",
+        "severity": "media"
+      }
+    ],
+    "findings_absent": [
+      {
+        "id": "varias_capturas",
+        "device": "lab-sw-42",
+        "check": "MG-06",
+        "reason": "la configuración más reciente (archivo 23) tiene logging host"
+      }
+    ],
+    "redaction_lines": [
+      {
+        "id": "show_snmp_host",
+        "file": "22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc",
+        "line": 9,
+        "type": "snmp_community"
+      },
+      {
+        "id": "no_comando",
+        "file": "22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc",
+        "line": 14,
+        "type": "snmp_community"
+      }
+    ],
+    "configs_sanitized_meta": [
+      {
+        "device": "lab-sw-42",
+        "source_file": "24_v123_lab-sw-42_anterior.txt",
+        "evaluada": "no (reemplazada por una configuración más reciente)"
+      },
+      {
+        "device": "lab-sw-41",
+        "source_file": "22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc",
+        "contains": "join-key "
+      }
+    ]
+  },
+  "v124": {
+    "_readme": "1.2.4: correcciones de la auditoría independiente. Archivos 26 a 28, sintéticos: autenticación HSRP y NHRP, snmp-server host por nombre, contraseña de dos palabras, secreto reusado en una descripción (se depura), comando tecleado con abreviaturas (solo el verbo), show ip bgp con el estado pegado a la red; ASA con llaves enmascaradas (*****), ACL estándar, ACE con dos object-group y failover filtrado (la secundaria activa es la otra unidad); RouterOS con banderas separadas, fila con comentario y ECMP.",
+    "devices": [
+      "lab-sw-50",
+      "lab-fw-51",
+      "lab-mt-52"
+    ],
+    "files_message_contains": {
+      "26_v124_ios_lab-sw-50.txt": [
+        "1 comando(s) que modifican el equipo",
+        "en la(s) línea(s) 42"
+      ]
+    },
+    "outputs_must_not_contain": [
+      "CANARY-V124"
+    ],
+    "no_status": [
+      "truncated",
+      "error_parser"
+    ],
+    "table_rows": [
+      {
+        "id": "bgp_estado_pegado",
+        "table": "bgp_rib",
+        "match": {
+          "device_id": "lab-sw-50",
+          "prefix": "10.40.0.0/16",
+          "next_hop": "10.255.0.2"
+        },
+        "expect": {
+          "status": "*>i",
+          "best": "si"
+        }
+      },
+      {
+        "id": "bgp_estado_pegado",
+        "table": "bgp_rib",
+        "match": {
+          "device_id": "lab-sw-50",
+          "prefix": "10.40.0.0/16",
+          "next_hop": "10.255.0.3"
+        },
+        "expect": {
+          "status": "* i",
+          "best": "no"
+        }
+      },
+      {
+        "id": "comando_tecleado",
+        "table": "commands",
+        "match": {
+          "device_id": "lab-sw-50",
+          "command": "snmp-server <comando de configuración omitido>"
+        },
+        "expect": {
+          "status": "control"
+        }
+      },
+      {
+        "id": "acl_estandar",
+        "table": "acl_entries",
+        "match": {
+          "device_id": "lab-fw-51",
+          "acl": "SPLIT",
+          "line": "1"
+        },
+        "expect": {
+          "protocol": "ip",
+          "src": "any",
+          "dst": "10.124.0.0/16"
+        }
+      },
+      {
+        "id": "dos_grupos",
+        "table": "acl_entries",
+        "match": {
+          "device_id": "lab-fw-51",
+          "acl": "OUT_IN"
+        },
+        "expect": {
+          "src_port": "",
+          "dst": "object-group NG_WEB",
+          "dst_port": "object-group PG_WEB"
+        }
+      },
+      {
+        "id": "routeros_banderas",
+        "table": "routes",
+        "match": {
+          "device_id": "lab-mt-52",
+          "prefix": "0.0.0.0"
+        },
+        "expect": {
+          "protocol": "static",
+          "next_hop": "10.124.52.2"
+        }
+      },
+      {
+        "id": "routeros_comentario",
+        "table": "interfaces",
+        "match": {
+          "device_id": "lab-mt-52",
+          "interface": "bridge-lan"
+        },
+        "expect": {
+          "ipv4": "192.168.124.1",
+          "prefix_len": "24"
+        }
+      },
+      {
+        "id": "routeros_nombre",
+        "table": "interfaces",
+        "match": {
+          "device_id": "lab-mt-52",
+          "interface": "SRV-FARM"
+        },
+        "expect": {
+          "admin_status": "up",
+          "oper_status": "down"
+        }
+      }
+    ],
+    "table_counts": [
+      {
+        "id": "bgp_estado_pegado",
+        "table": "bgp_rib",
+        "match": {
+          "device_id": "lab-sw-50"
+        },
+        "count": 3
+      },
+      {
+        "id": "routeros_ecmp_estatica",
+        "table": "routes",
+        "match": {
+          "device_id": "lab-mt-52",
+          "prefix": "10.20.0.0"
+        },
+        "count": 2
+      }
+    ],
+    "findings_present": [
+      {
+        "id": "acl_sin_referencia",
+        "device": "lab-sw-50",
+        "check": "FW-11",
+        "object": "20",
+        "severity": "media"
+      },
+      {
+        "id": "failover_filtrado",
+        "device": "lab-fw-51",
+        "check": "HA-01",
+        "object": "other_host",
+        "severity": "baja"
+      }
+    ],
+    "findings_absent": [
+      {
+        "id": "acl_estandar",
+        "device": "lab-fw-51",
+        "check": "FW-01",
+        "reason": "una ACL estándar (split tunnel) no es política de tránsito"
+      },
+      {
+        "id": "transport_ssh",
+        "device": "lab-sw-50",
+        "check": "MG-01",
+        "reason": "transport input ssh"
+      }
+    ],
+    "redaction_lines": [
+      {
+        "id": "dos_palabras",
+        "file": "26_v124_ios_lab-sw-50.txt",
+        "line": 11,
+        "type": "user_password"
+      },
+      {
+        "id": "fhrp",
+        "file": "26_v124_ios_lab-sw-50.txt",
+        "line": 17,
+        "type": "fhrp_auth"
+      },
+      {
+        "id": "nhrp",
+        "file": "26_v124_ios_lab-sw-50.txt",
+        "line": 21,
+        "type": "nhrp_auth"
+      },
+      {
+        "id": "snmp_host_nombre",
+        "file": "26_v124_ios_lab-sw-50.txt",
+        "line": 25,
+        "type": "snmp_community"
+      },
+      {
+        "id": "comando_tecleado",
+        "file": "26_v124_ios_lab-sw-50.txt",
+        "line": 42,
+        "type": "snmp_community"
+      }
+    ],
+    "configs_sanitized_meta": [
+      {
+        "device": "lab-sw-50",
+        "source_file": "26_v124_ios_lab-sw-50.txt",
+        "contains": "description enlace con clave <REDACTED:fhrp_auth> reusada"
+      }
+    ]
+  },
+  "v125": {
+    "_readme": "1.2.5: sin pérdida de información. Archivos 29 y 30, sintéticos: texto sin prompt con un señuelo junto a 'password' (no se copia); show version con ROM, imagen, licencia y registro de configuración; show interfaces status con err-disabled, disabled, dúplex, velocidad y tipo; show ip interface brief con método; CDP corto con interfaces abreviadas ('Ten 1/1/1'); CDP y LLDP en detalle con versión, capacidades y VLAN nativa; show license summary (antes se omitía); show snmp community y show standby (se omiten); show standby brief (se copia). /export de RouterOS sin prompt con llave de WireGuard, secreto PPP, script multilínea, scheduler y correo.",
+    "version": "1.2.5",
+    "devices": [
+      "lab-sw-53",
+      "lab-mt-54"
+    ],
+    "outputs_must_not_contain": [
+      "CANARY-V125",
+      "Bienvenido al equipo de laboratorio"
+    ],
+    "no_status": [
+      "truncated",
+      "error_parser"
+    ],
+    "table_rows": [
+      {
+        "id": "err_disabled",
+        "table": "interfaces",
+        "match": {
+          "device_id": "lab-sw-53",
+          "interface": "GigabitEthernet1/0/2"
+        },
+        "expect": {
+          "port_status": "err-disabled",
+          "oper_status": "err-disabled",
+          "media_type": "10/100/1000BaseTX"
+        }
+      },
+      {
+        "id": "disabled",
+        "table": "interfaces",
+        "match": {
+          "device_id": "lab-sw-53",
+          "interface": "GigabitEthernet1/0/3"
+        },
+        "expect": {
+          "port_status": "disabled",
+          "admin_status": "down"
+        }
+      },
+      {
+        "id": "duplex_velocidad",
+        "table": "interfaces",
+        "match": {
+          "device_id": "lab-sw-53",
+          "interface": "Te1/1/1"
+        },
+        "expect": {
+          "duplex": "full",
+          "speed": "10G",
+          "media_type": "SFP-10GBase-SR"
+        }
+      },
+      {
+        "id": "metodo_ip",
+        "table": "interfaces",
+        "match": {
+          "device_id": "lab-sw-53",
+          "interface": "Vlan20"
+        },
+        "expect": {
+          "ip_method": "DHCP"
+        }
+      },
+      {
+        "id": "show_version",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-sw-53"
+        },
+        "expect": {
+          "rom_version": "17.6.1r",
+          "image_file": "flash:packages.conf",
+          "config_register": "0x102"
+        }
+      },
+      {
+        "id": "cdp_corto_capacidades",
+        "table": "neighbors",
+        "match": {
+          "device_id": "lab-sw-53",
+          "protocol": "cdp",
+          "neighbor_id": "lab-core-09"
+        },
+        "expect": {
+          "local_interface": "Gig1/0/1",
+          "remote_interface": "Gig 1/0/48",
+          "capabilities": "S I"
+        }
+      },
+      {
+        "id": "lldp_detalle",
+        "table": "neighbors",
+        "match": {
+          "device_id": "lab-sw-53",
+          "protocol": "lldp",
+          "neighbor_id": "lab-ap-53"
+        },
+        "expect": {
+          "local_interface": "Gi1/0/5",
+          "capabilities": "B,T (habilitadas: B)",
+          "neighbor_ip": "10.53.30.5"
+        }
+      },
+      {
+        "id": "topologia_sin_duplicar",
+        "table": "topology_edges",
+        "match": {
+          "b_device": "UNRESOLVED:cdp:lab-dist-01"
+        },
+        "expect": {
+          "a_interface": "lab-sw-53:Te1/1/1",
+          "b_interface": "TwentyFiveGigE1/0/9"
+        }
+      },
+      {
+        "id": "topologia_remota_expandida",
+        "table": "topology_edges",
+        "match": {
+          "b_device": "UNRESOLVED:cdp:lab-core-09"
+        },
+        "expect": {
+          "a_interface": "lab-sw-53:GigabitEthernet1/0/1",
+          "b_interface": "GigabitEthernet1/0/48"
+        }
+      },
+      {
+        "id": "routeros_export_sin_prompt",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-mt-54"
+        },
+        "expect": {
+          "platform": "routeros"
+        }
+      }
+    ],
+    "table_rows_contains": [
+      {
+        "id": "licencia",
+        "table": "devices",
+        "match": {
+          "device_id": "lab-sw-53"
+        },
+        "contains": {
+          "license": "network-advantage"
+        }
+      },
+      {
+        "id": "cdp_detalle",
+        "table": "neighbors",
+        "match": {
+          "device_id": "lab-sw-53",
+          "protocol": "cdp",
+          "neighbor_id": "lab-dist-01",
+          "neighbor_ip": "10.53.0.2"
+        },
+        "contains": {
+          "remote_version": "Version 17.9.4a",
+          "native_vlan": "999",
+          "duplex": "full",
+          "capabilities": "Router Switch IGMP"
+        }
+      },
+      {
+        "id": "lldp_version",
+        "table": "neighbors",
+        "match": {
+          "device_id": "lab-sw-53",
+          "protocol": "lldp",
+          "neighbor_id": "lab-ap-53"
+        },
+        "contains": {
+          "remote_version": "17.9.4.27"
+        }
+      }
+    ],
+    "table_counts": [
+      {
+        "id": "cdp_sin_duplicar_interfaz",
+        "table": "topology_edges",
+        "match": {
+          "a_device": "lab-sw-53",
+          "via": "cdp"
+        },
+        "count": 2
+      },
+      {
+        "id": "routeros_export_rutas",
+        "table": "routes",
+        "match": {
+          "device_id": "lab-mt-54",
+          "fuente": "config"
+        },
+        "count": 1
+      }
+    ],
+    "raw_for_every_command": true,
+    "raw_contains": [
+      {
+        "id": "show_version_con_parser",
+        "path": "lab-sw-53/29_v125_ios_lab-sw-53.txt_5.txt",
+        "contains": [
+          "Base Ethernet MAC Address",
+          "28 Gigabit Ethernet interfaces"
+        ]
+      },
+      {
+        "id": "interfaces_status_con_parser",
+        "path": "lab-sw-53/29_v125_ios_lab-sw-53.txt_50.txt",
+        "contains": [
+          "SFP-10GBase-SR"
+        ]
+      },
+      {
+        "id": "license_antes_omitido",
+        "path": "lab-sw-53/29_v125_ios_lab-sw-53.txt_124.txt",
+        "contains": [
+          "network-advantage"
+        ]
+      },
+      {
+        "id": "snmp_omitido",
+        "path": "lab-sw-53/29_v125_ios_lab-sw-53.txt_135.txt",
+        "contains": [
+          "<bloque omitido"
+        ],
+        "not_contains": [
+          "Community"
+        ]
+      },
+      {
+        "id": "standby_omitido",
+        "path": "lab-sw-53/29_v125_ios_lab-sw-53.txt_142.txt",
+        "contains": [
+          "<bloque omitido"
+        ]
+      },
+      {
+        "id": "standby_brief_copiado",
+        "path": "lab-sw-53/29_v125_ios_lab-sw-53.txt_147.txt",
+        "contains": [
+          "10.53.10.254"
+        ]
+      }
+    ],
+    "configs_sanitized_meta": [
+      {
+        "device": "lab-mt-54",
+        "source_file": "30_v125_routeros_export_lab-mt-54.rsc",
+        "contains": "source=\"<REDACTED:script>\\"
+      }
+    ],
+    "redaction_lines": [
+      {
+        "id": "script_multilinea",
+        "file": "30_v125_routeros_export_lab-mt-54.rsc",
+        "line": 25,
+        "type": "script"
+      },
+      {
+        "id": "scheduler",
+        "file": "30_v125_routeros_export_lab-mt-54.rsc",
+        "line": 21,
+        "type": "script"
+      },
+      {
+        "id": "wireguard",
+        "file": "30_v125_routeros_export_lab-mt-54.rsc",
+        "line": 11,
+        "type": "secret"
+      }
+    ]
+  }
+}

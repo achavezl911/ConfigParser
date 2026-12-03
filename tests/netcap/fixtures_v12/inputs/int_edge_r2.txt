@@ -1,0 +1,29 @@
+admin@r2:~$ show interfaces
+Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down
+Interface    IP Address                        S/L  Description
+---------    ----------                        ---  -----------
+eth0         198.51.100.2/30                   u/u  WAN
+eth1         10.40.0.1/24                      u/u  LAN
+wg5          10.40.254.1/30                    u/u
+admin@r2:~$ show ip route
+Codes: K - kernel, C - connected, S - static, R - RIP, B - BGP
+       O - OSPF, IA - OSPF inter area
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2
+       > - selected route, * - FIB route, p - stale info
+
+IP Route Table for VRF "default"
+S    *> 0.0.0.0/0 [1/0] via 198.51.100.1, eth0
+C    *> 0.0.0.0/30 is directly connected, wg5
+C    *> 10.40.0.0/24 is directly connected, eth1
+C    *> 10.40.254.0/30 is directly connected, wg5
+C    *> 198.51.100.0/30 is directly connected, eth0
+admin@r2:~$ show ubnt discover
+Scanning...
+Local  Hardware Address   IP address            Name
+eth1   04:18:D6:00:00:01  10.40.0.1       ERPro-8 'r2'
+eth1   04:18:D6:00:00:02  10.40.0.9       ERPoe-5 'r3'
+admin@r2:~$ show ip bgp neighbors 192.0.2.1 received-routes
+admin@r2:~$ show ip bgp neighbors 192.0.2.1 advertised-routes
+% No such neighbor
+admin@r2:~$ exit

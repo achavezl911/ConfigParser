@@ -1,0 +1,49 @@
+!RANCID-CONTENT-TYPE: cisco
+!
+!Chassis type: C9300-48P - a C9300 switch
+!Image: Software: CAT9K_IOSXE, 17.9.4a, RELEASE SOFTWARE (fc3)
+!Serial Number: FOC0000X001
+!
+!VLAN: VLAN Name                             Status    Ports
+!VLAN: ---- -------------------------------- --------- -------------------------------
+!VLAN: 1    default                          active    Gi1/0/1, Gi1/0/2, Gi1/0/3, Gi1/0/4, Gi1/0/5, Gi1/0/6
+!VLAN:                                                 Gi1/0/7, Gi1/0/8
+!VLAN: 10   USERS                            active    Gi1/0/9, Gi1/0/10
+!VLAN: 20   SERVERS                          active
+!VLAN: 1002 fddi-default                     act/unsup
+!VLAN:
+!VLAN: VLAN Type  SAID       MTU   Parent RingNo BridgeNo Stp  BrdgMode Trans1 Trans2
+!VLAN: ---- ----- ---------- ----- ------ ------ -------- ---- -------- ------ ------
+!VLAN: 1    enet  100001     1500  -      -      -        -    -        0      0
+!
+version 17.9
+hostname sw2
+!
+vlan 10
+ name USERS
+vlan 20,30
+!
+interface Port-channel1
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20
+!
+interface GigabitEthernet1/0/9
+ switchport access vlan 10
+!
+interface TenGigabitEthernet1/1/1
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20
+ channel-group 1 mode active
+!
+interface TenGigabitEthernet1/1/2
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20
+ channel-group 1 mode active
+!
+interface Vlan20
+ ip address 10.0.20.2 255.255.255.0
+!
+ip route 0.0.0.0 0.0.0.0 10.0.20.1
+ip route vrf Mgmt-vrf 0.0.0.0 0.0.0.0 10.99.0.1
+!
+end

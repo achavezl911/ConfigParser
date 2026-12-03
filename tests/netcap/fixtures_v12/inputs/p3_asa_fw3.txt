@@ -1,0 +1,55 @@
+fw3/pri/act# show failover history
+==========================================================================
+From State                 To State                   Reason
+==========================================================================
+10:00:01 UTC Mar 2 2026
+Not Detected               Negotiation                No Error
+
+10:00:15 UTC Mar 2 2026
+Negotiation                Just Active                No Active unit found
+
+10:00:15 UTC Mar 2 2026
+Just Active                Active Drain               No Active unit found
+
+10:00:16 UTC Mar 2 2026
+Active Drain               Active                     No Active unit found
+
+14:30:00 UTC Apr 5 2026
+Active                     Standby Ready              Set by the config command
+                                                      (no failover active)
+
+14:35:00 UTC Apr 5 2026
+Standby Ready              Just Active                Other unit wants me Active
+                                                      (Set by the config command)
+
+14:35:00 UTC Apr 5 2026
+Just Active                Active                     Other unit wants me Active
+                                                      (Set by the config command)
+
+==========================================================================
+fw3/pri/act# show route
+
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
+       * - candidate default, U - per-user static route, o - ODR
+
+Gateway of last resort is 203.0.113.1 to network 0.0.0.0
+
+S*       0.0.0.0 0.0.0.0 [1/0] via 203.0.113.1, outside
+C        10.50.0.0 255.255.255.0 is directly connected, inside
+L        10.50.0.1 255.255.255.255 is directly connected, inside
+C        203.0.113.0 255.255.255.248 is directly connected, outside
+L        203.0.113.2 255.255.255.255 is directly connected, outside
+
+fw3/pri/act# show route summary
+
+IP routing table maximum-paths is 8
+Route Source    Networks    Subnets     Replicates  Overhead    Memory (bytes)
+connected       0           2           0           176         592
+static          1           0           0           88          296
+internal        2                                               816
+Total           3           2           0           264         1704
+
+fw3/pri/act# show xlate count
+37 in use, 512 most used
+fw3/pri/act# exit

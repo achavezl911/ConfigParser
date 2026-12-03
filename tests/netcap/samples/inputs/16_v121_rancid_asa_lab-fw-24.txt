@@ -1,0 +1,36 @@
+!RANCID-CONTENT-TYPE: asa
+!
+!Chassis type: ASA5516 - a ASA5516 router
+!Serial Number: JADLAB0024
+!
+: Saved
+:
+ASA Version 9.16(4)
+!
+hostname lab-fw-24
+!
+interface GigabitEthernet1/1
+ nameif outside
+ security-level 0
+ ip address 198.51.100.40 255.255.255.248
+!
+interface GigabitEthernet1/2
+ nameif inside
+ security-level 100
+ ip address 10.24.0.1 255.255.255.0
+!
+access-list OUTSIDE_IN extended permit tcp object-group REMOTE_NETS any eq https
+access-group OUTSIDE_IN in interface outside
+crypto map OUTSIDE_MAP 10 match address L2L_61
+crypto map OUTSIDE_MAP 10 set peer 192.0.2.61
+crypto map OUTSIDE_MAP 20 match address L2L_62
+crypto map OUTSIDE_MAP 20 set peer 192.0.2.62
+crypto map OUTSIDE_MAP interface outside
+tunnel-group 192.0.2.61 type ipsec-l2l
+tunnel-group 192.0.2.62 type ipsec-l2l
+tunnel-group 192.0.2.63 type ipsec-l2l
+failover
+failover lan unit primary
+ntp server 10.24.0.5
+logging host inside 10.24.0.6
+: end

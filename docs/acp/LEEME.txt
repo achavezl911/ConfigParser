@@ -1,0 +1,76 @@
+fmc_acp_pdf_a_excel.py - versión 1.1.0
+======================================
+
+Convierte el reporte en PDF "Access Control Policy Report" que exporta
+Cisco Firepower Management Center (FMC) en un archivo de Excel con las
+reglas, los objetos, los Variable Sets y la configuración de la política.
+También compara dos reportes de la misma política para mostrar qué cambió.
+
+
+REQUISITOS
+----------
+- Python 3.6 o superior (probado con Python 3.13 en Windows 11).
+  Descarga: https://www.python.org/downloads/
+  Durante la instalación, marque la opción "Add python.exe to PATH".
+- No requiere instalar librerías adicionales ni conexión a Internet:
+  solo usa la biblioteca estándar de Python.
+- El modo de doble clic usa tkinter. Viene incluido en el instalador de
+  python.org para Windows (componente "tcl/tk and IDLE", marcado por defecto).
+- Microsoft Excel u otro programa compatible con .xlsx para abrir el resultado.
+- El PDF debe ser el "Access Control Policy Report" que exporta el FMC, sin
+  modificar (no reimpreso ni guardado de nuevo con otro programa). Otros
+  reportes del FMC, como el "NAT Policy Report", se rechazan con un aviso.
+
+
+CÓMO SE EJECUTA
+---------------
+Opción 1. Doble clic
+  1. Haga doble clic en fmc_acp_pdf_a_excel.py.
+  2. Seleccione uno o varios reportes PDF.
+  3. El Excel se genera en la misma carpeta del PDF y con el mismo nombre.
+     Al terminar aparece una ventana con el resumen.
+  Si selecciona exactamente dos PDF, el programa pregunta si desea
+  compararlos (toma como "anterior" el de fecha "Last Modified" más antigua).
+  Si al hacer doble clic se abre un editor en lugar de ejecutarse el script,
+  use la opción 2 o clic derecho > Abrir con > Python.
+
+Opción 2. Línea de comandos (CMD o PowerShell), desde la carpeta del script
+  Un reporte:
+    python fmc_acp_pdf_a_excel.py "C:\Reportes\reporte.pdf"
+  Todos los PDF de una carpeta:
+    python fmc_acp_pdf_a_excel.py "C:\Reportes"
+  Guardar los Excel en otra carpeta:
+    python fmc_acp_pdf_a_excel.py "C:\Reportes\reporte.pdf" -o "C:\Auditoria"
+  Comparar dos reportes (primero el anterior, después el nuevo):
+    python fmc_acp_pdf_a_excel.py --comparar "C:\Reportes\anterior.pdf" "C:\Reportes\nuevo.pdf"
+  Ver la ayuda:
+    python fmc_acp_pdf_a_excel.py --help
+
+  Si el comando "python" no se reconoce, use "py" en su lugar.
+  Si el Excel ya existe, no se sobrescribe: se agrega la fecha y la hora al
+  nombre. Para reemplazarlo, agregue --sobrescribir.
+
+
+RESULTADO
+---------
+Extracción: un archivo .xlsx con las hojas Resumen, Reglas ACP,
+Reglas (detalle), Objetos, Miembros de grupos, Variable Sets,
+Configuración y Validación.
+
+Comparación: un archivo "Comparacion_<anterior>__vs__<nuevo>.xlsx" con las
+reglas agregadas, eliminadas, modificadas, renombradas y movidas, y los
+cambios en objetos, Variable Sets y configuración.
+
+Revise primero las hojas "Resumen" y "Validación": indican si la extracción
+fue completa (CORRECTO) o si hay advertencias o errores que revisar antes de
+usar los datos. La hoja Resumen incluye el SHA-256 del PDF procesado como
+evidencia de qué archivo se analizó.
+
+
+VERIFICACIÓN DEL SCRIPT (opcional)
+----------------------------------
+Para confirmar que el archivo no fue alterado, ejecute en PowerShell, desde
+la carpeta del script:
+  Get-FileHash .\fmc_acp_pdf_a_excel.py -Algorithm SHA256
+El resultado debe ser:
+  CE53E709973386A4356341FAD23457B80423E1DC324698A3F6FD757A185A54AC

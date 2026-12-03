@@ -1,0 +1,9 @@
+lab-fw-24/sec/act# show vpn-sessiondb l2l
+
+Session Type: LAN-to-LAN
+
+Connection   : 192.0.2.62
+Index        : 7                      IP Addr      : 192.0.2.62
+Protocol     : IKEv2 IPsec
+Duration     : 1d 02h:03m:04s
+lab-fw-24/sec/act# exit

@@ -1,0 +1,61 @@
+{
+  "_descripcion": "Sección 2: rutas y NAT de configuración, HA del ASA, VLAN y port-channels, artefacto 0.0.0.0/len, autodescubrimiento, router.db, estados de comandos y alineación de configs_sanitized.",
+  "inputs": ["int_asa_fw2.txt", "int_ios_sw2.txt", "int_edge_r2.txt", "int_router.db"],
+  "secret_scan": "ok",
+  "aligned_configs": true,
+  "devices": [
+    {"device_id": "fw2", "platform": "cisco_asa", "fuente_hostname": "prompt", "fuente_plataforma": "contenido"},
+    {"device_id": "sw2", "platform": "cisco_iosxe", "fuente_hostname": "config"},
+    {"device_id": "r2", "platform": "edgeos", "fuente_plataforma": "prompt"}
+  ],
+  "rows": {
+    "units": [
+      {"device_id": "fw2", "ha_role": "Secondary", "ha_state": "Active", "fuente_ha~": "prompt (/sec)"}
+    ],
+    "routes": [
+      {"device_id": "fw2", "table": "config_estatica", "prefix": "0.0.0.0", "prefix_len": "0", "next_hop": "203.0.113.9", "interface": "INET", "fuente": "config"},
+      {"device_id": "fw2", "table": "config_estatica", "prefix": "10.30.0.0", "prefix_len": "16", "next_hop": "10.20.0.254", "fuente": "config"},
+      {"device_id": "sw2", "table": "config_estatica", "prefix": "0.0.0.0", "next_hop": "10.0.20.1", "fuente": "config"},
+      {"device_id": "sw2", "table": "Mgmt-vrf", "prefix": "0.0.0.0", "next_hop": "10.99.0.1", "fuente": "config"},
+      {"device_id": "r2", "prefix": "0.0.0.0", "prefix_len": "30", "interface": "wg5", "fuente": "ejecucion", "artefacto": "si"},
+      {"device_id": "r2", "prefix": "10.40.254.0", "prefix_len": "30", "artefacto": "no"}
+    ],
+    "nat_rules": [
+      {"device_id": "fw2", "section": "auto", "line": "1", "type": "static", "real_if": "inside", "mapped_if": "INET", "original": "10.20.0.50/32 (SRV-WEB)", "translated": "203.0.113.12", "fuente": "config"},
+      {"device_id": "fw2", "section": "manual", "line": "1", "type": "static", "original": "10.20.0.0/24 (NET-IN)", "fuente": "config"},
+      {"device_id": "fw2", "section": "manual-after-auto", "line": "1", "type": "dynamic", "translated": "interface", "fuente": "config"}
+    ],
+    "vlans": [
+      {"device_id": "sw2", "vlan": "1", "name": "default", "status": "active", "fuente": "rancid_header", "ports~": "Gi1/0/8"},
+      {"device_id": "sw2", "vlan": "10", "name": "USERS", "fuente": "rancid_header;config", "ports": "Gi1/0/9, Gi1/0/10"},
+      {"device_id": "sw2", "vlan": "20", "name": "SERVERS", "fuente": "rancid_header;config", "ports~": "Port-channel1 (trunk)"},
+      {"device_id": "sw2", "vlan": "30", "fuente": "config"},
+      {"device_id": "sw2", "vlan": "1002", "status": "act/unsup", "fuente": "rancid_header"}
+    ],
+    "port_channels": [
+      {"device_id": "sw2", "port_channel": "Port-channel1", "protocol": "LACP", "status": "desconocido", "members": "TenGigabitEthernet1/1/1;TenGigabitEthernet1/1/2", "fuente": "config"}
+    ],
+    "neighbors": [
+      {"device_id": "r2", "protocol": "ubnt", "remote_name": "r3", "neighbor_ip": "10.40.0.9"}
+    ],
+    "rancid_inventory": [
+      {"host": "10.40.0.1", "state": "up", "device_id": "r2", "cruce": "capturado"},
+      {"host": "sw2", "device_id": "sw2", "cruce": "capturado"},
+      {"host": "10.250.0.9", "state": "down", "comment": "retirado", "cruce": "sin_captura"},
+      {"device_id": "fw2", "cruce": "fuera_del_inventario"}
+    ]
+  },
+  "no_rows": {
+    "neighbors": [{"device_id": "r2", "protocol": "ubnt", "remote_name": "r2"}],
+    "vlans": [{"device_id": "sw2", "name": "enet"}]
+  },
+  "counts": [
+    {"table": "vlans", "where": {"device_id": "sw2"}, "count": 5}
+  ],
+  "commands": [
+    {"device_id": "r2", "command": "show ip bgp neighbors 192.0.2.1 received-routes", "status": "vacio_esperado"},
+    {"device_id": "r2", "command": "show ip bgp neighbors 192.0.2.1 advertised-routes", "status": "error_en_fuente"}
+  ],
+  "files_present": ["export/configs_sanitized/fw2.meta.json", "export/configs_sanitized/sw2.txt"],
+  "files_absent": ["export/diagrams/flows.dot"]
+}

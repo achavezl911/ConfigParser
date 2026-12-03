@@ -1,0 +1,23 @@
+[2.7.2-RELEASE][admin@pf3.example.com]/root: pfctl -s info
+Status: Enabled for 12 days 01:02:03          Debug: Urgent
+
+Interface Stats for igb0              IPv4             IPv6
+  Bytes In                         1000000                0
+  Bytes Out                        2000000                0
+  Packets In
+    Passed                           50000                0
+    Blocked                            120                0
+  Packets Out
+    Passed                           60000                0
+    Blocked                              0                0
+
+State Table                          Total             Rate
+  current entries                      321
+  searches                         9876543           10.0/s
+  inserts                            12345            0.1/s
+  removals                           12024            0.1/s
+Counters
+  match                             654321            1.0/s
+  bad-offset                             0            0.0/s
+  state-limit                            2            0.0/s
+[2.7.2-RELEASE][admin@pf3.example.com]/root: exit
