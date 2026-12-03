@@ -27,8 +27,10 @@ Uso:
   python netcap_parser.py --selftest --samples DIR_SAMPLES
   python netcap_parser.py --version
 
-Versión 1.3.0 (ConfigParser 1.0.0): punto de extensión por extensión de archivo (external_handlers) e
-interrupciones (Ctrl+C) con limpieza de emergencia. Ver CHANGELOG.md y docs/netcap/.
+Versión 1.4.0 (ConfigParser 1.1.0): las políticas del PDF "Access Control Policy Report" del FMC se evalúan como
+equipos virtuales (cisco_fmc_acp) con las verificaciones FW y la nueva FL-05. 1.3.0: punto de extensión por
+extensión de archivo (external_handlers) e interrupciones (Ctrl+C) con limpieza de emergencia. Ver CHANGELOG.md y
+docs/netcap/.
 Los parsers de prioridad 1 están validados contra samples/ (validado=si).
 Los parsers marcados validado=no se escribieron a partir de documentación pública
 del fabricante y NO están validados con salida real.
@@ -58,7 +60,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 import xml.parsers.expat
 
-__version__ = '1.3.0'
+__version__ = '1.4.0'
 
 # =============================================================================
 # CONSTANTES EDITABLES
@@ -159,6 +161,8 @@ CHECKS = collections.OrderedDict([
     ('FL-02', ('Flujo permitido de administración en claro', 'deshabilitar protocolo', 'presencia')),
     ('FL-03', ('Flujo permitido por una regla any-any (FW-01)', 'restringir regla', 'presencia')),
     ('FL-04', ('Flujos bloqueados entre dominios con OT u OT-DMZ', 'validar origen de los intentos bloqueados', 'presencia')),
+    ('FL-05', ('Regla sin conexiones en los eventos exportados del FMC', 'confirmar el uso y retirar la regla si no se '
+               'necesita', 'presencia')),
     ('MG-01', ('Telnet habilitado para administración', 'deshabilitar protocolo', 'presencia')),
     ('MG-02', ('Administración desde cualquier origen o por interfaz EXTERNAL', 'restringir origen de administración', 'presencia/ausencia')),
     ('MG-03', ('Servidor HTTP sin cifrar habilitado (ip http server)', 'deshabilitar servicio', 'presencia')),
@@ -217,7 +221,7 @@ CONF_OUTPUT = 'confirmado por salida'
 CONF_CONFIG = 'confirmado por config'
 CONF_INFERRED = 'inferido'
 
-FIREWALL_PLATFORMS = ('cisco_asa', 'cisco_ftd', 'pfsense')
+FIREWALL_PLATFORMS = ('cisco_asa', 'cisco_ftd', 'pfsense', 'cisco_fmc_acp')
 
 # Comandos que no producen datos (se registran como control).
 CONTROL_COMMAND_RE = re.compile(
@@ -8954,6 +8958,7 @@ class Run(object):
         self.rancid_inventory = []   # filas de router.db de RANCID
         self.config_metas = []       # metadatos de configs_sanitized (manifest.json)
         self.external = []           # 1.3.0: [{'info', 'handler', 'carga', 'outputs'}] de manejadores externos
+        self.acp_status = []         # 1.4.0: [(archivo, política, estado de evaluación)] de los PDF ACP
         now = getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         self.started = now
         self.started_iso = now.strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -9728,6 +9733,8 @@ def merge_config_acls(dev):
 
 def finalize_device(run, dev):
     """Calcula los campos de devices.csv/units.csv y completa interfaces."""
+    if getattr(dev, 'acp', None) is not None:
+        return finalize_acp_device(run, dev)
     f = dev.facts
     dev.platform = determine_platform(dev)
     plat = dev.platform
@@ -10434,7 +10441,335 @@ def build_pf_views(run, dev):
     return views
 
 
+# =============================================================================
+# 1.4.0 (ConfigParser 1.1.0): POLÍTICAS ACP DEL FMC (PDF) EN LAS VERIFICACIONES
+# =============================================================================
+# Cada política que llega en un PDF "Access Control Policy Report" se evalúa una vez, en un equipo virtual
+# acp-<política> (plataforma cisco_fmc_acp), con las mismas verificaciones de firewall que show
+# access-control-config (docs/ARQUITECTURA.md §13, D11-D19). El manejador externo entrega la política normalizada
+# (motor/acp_politica.py) con politicas(carga); sin manejadores con politicas(), nada de esto se ejecuta.
+
+ACP_PLATFORM = 'cisco_fmc_acp'
+ACP_PLATFORM_SOURCE = 'PDF ACP'
+ACP_DISABLED_NOTE = 'regla marcada como deshabilitada en su nombre'
+ACP_NA_REASON = 'no aplica: equipo virtual de una política ACP (PDF); sin datos de plataforma'
+ACP_NA_FLOWS = 'no aplica: equipo virtual de una política ACP (PDF); los eventos se evalúan en sus equipos destino'
+
+
+def acp_ref(par):
+    """(archivo, página) -> 'archivo.pdf:p.N' (en las referencias del PDF la "línea" es la página)."""
+    archivo, pagina = par
+    return '%s:p.%s' % (archivo, pagina) if pagina not in (None, '') else archivo
+
+
+def _acp_note(info, text):
+    info.message = (info.message + '; ' if info.message else '') + text
+
+
+def _acp_device_id(run, politica, taken):
+    """acp-<política> en minúsculas; con seudonimización, la política ya seudonimizada (un nombre de archivo de
+    export/ nunca lleva una IPv4 real)."""
+    name = politica or 'sin-nombre'
+    key = getattr(run, 'pseudo_key', None)
+    if key is not None:
+        name = Pseudonymizer(key).apply(name)
+    base = 'acp-' + (re.sub(r'[^a-z0-9._-]+', '-', name.lower()).strip('-.') or 'sin-nombre')
+    did, n = base, 1
+    while did in taken:
+        n += 1
+        did = '%s-%d' % (base, n)
+    return did
+
+
+def _acp_cli_device(run, pol):
+    """D13: FTD capturado (cisco_ftd) cuyo hostname coincide con un destino de la política y que trae show
+    access-control-config de la misma política. Devuelve su device_id o ''."""
+    dests = set(host_key(d) for d in pol['destinos'] if d)
+    name = (pol['politica'] or '').strip().lower()
+    if not name or not dests:
+        return ''
+    for did in sorted(run.registry):
+        dev = run.registry[did]
+        if getattr(dev, 'acp', None) is not None or not dev.acc:
+            continue
+        if determine_platform(dev) != 'cisco_ftd':
+            continue
+        if (dev.acc.get('policy') or '').strip().lower() != name:
+            continue
+        names = set([did, host_key(run.display_names.get(did, '')), host_key(dev.facts.get('config_hostname', ''))])
+        if names & dests:
+            return did
+    return ''
+
+
+def register_acp_policies(run):
+    """D12 y D13 sobre las cargas de los manejadores con politicas(); registra un equipo virtual por política
+    evaluada. Se llama después de procesar todos los archivos y antes de finalize_device."""
+    run.acp_status = []
+    cands = []
+    for e in run.external:
+        fn = getattr(e['handler'], 'politicas', None)
+        if fn is None:
+            continue
+        pol = fn(e['carga'])
+        if pol is None:
+            e['evaluacion'] = 'no se evalúa: validación ERROR'
+            _acp_note(e['info'], 'política no evaluada (validación ERROR)')
+            run.acp_status.append((e['info'].name, '', 'no evaluada: validación ERROR'))
+            continue
+        cands.append((e, pol))
+    groups = collections.OrderedDict()
+    for e, pol in sorted(cands, key=lambda x: x[0]['info'].name):
+        groups.setdefault(((pol['politica'] or '').lower(), (pol['dominio'] or '').lower()), []).append((e, pol))
+    taken = set(run.registry)
+    for _k, items in groups.items():
+        # clave_version (de acp_politica): Last Modified, si no la fecha de creación del PDF; empate: archivo
+        ranked = sorted(items, key=lambda x: x[1]['clave_version'])
+        win_e, win = ranked[-1]
+        basis = win['base_version']
+        for e, pol in ranked[:-1]:
+            e['evaluacion'] = 'reemplazada por %s' % win_e['info'].name
+            _acp_note(e['info'], 'política no evaluada: reemplazada por %s (más reciente según %s)'
+                      % (win_e['info'].name, basis))
+            run.acp_status.append((e['info'].name, pol['politica'], 'reemplazada por %s' % win_e['info'].name))
+        cli = _acp_cli_device(run, win)
+        if cli:
+            msg = 'no se evalúa: la CLI de %s trae la misma política (show access-control-config)' % cli
+            win_e['evaluacion'] = msg
+            _acp_note(win_e['info'], 'política no evaluada: la CLI de %s trae la misma política (show '
+                      'access-control-config); gana la CLI' % cli)
+            run.acp_status.append((win_e['info'].name, win['politica'], msg))
+            continue
+        dev = DeviceData()
+        dev.device_id = _acp_device_id(run, win['politica'], taken)
+        taken.add(dev.device_id)
+        dev.acp = win
+        dev.source_files.add(win_e['info'].name)
+        dev.facts['hostname_source'] = 'PDF ACP (Name)'
+        dev.facts['platform_source'] = ACP_PLATFORM_SOURCE
+        dev.facts['platform_validated'] = 'si'
+        dev.facts['manager'] = {'host': 'FMC', 'version': '', 'registration': ''}
+        for o in win['objetos']:
+            dev.objects.append({'kind': o['kind'], 'name': o['name'], 'members': o['members'],
+                                'ref': acp_ref((win['archivo'], o['pagina']))})
+        run.registry[dev.device_id] = dev
+        run.display_names[dev.device_id] = win['politica']
+        win_e['info'].devices.add(dev.device_id)
+        win_e['evaluacion'] = 'evaluada como %s' % dev.device_id
+        _acp_note(win_e['info'], 'política evaluada como el equipo virtual %s' % dev.device_id)
+        run.acp_status.append((win_e['info'].name, win['politica'], 'evaluada como %s' % dev.device_id))
+
+
+def finalize_acp_device(run, dev):
+    """Campos de devices.csv del equipo virtual de una política ACP."""
+    dev.platform = ACP_PLATFORM
+    dev.hostname = dev.acp['politica']
+    dev.model = ''
+    dev.sw_version = ''
+    dev.lina_version = ''
+    dev.serials = []
+    dev.config_complete = False
+
+
+def _acp_zone_domains(run, dev, zone):
+    """Dominio de una zona del PDF: mapa del equipo virtual, de cada destino y '*'; luego heurística (INFERIDO).
+    Devuelve (dominios, fuente); dominios vacío si la zona no resuelve."""
+    z = zone.lower()
+    rows = run.resolver.zones
+    for dom_dev, nm, dom in rows:
+        if dom_dev == dev.device_id and nm == z:
+            return {dom}, 'zones_map'
+    dests = [host_key(d) for d in dev.acp['destinos']]
+    found = set(dom for dom_dev, nm, dom in rows if dom_dev in dests and nm == z)
+    if found:
+        return found, 'zones_map'
+    for dom_dev, nm, dom in rows:
+        if dom_dev == '*' and nm == z:
+            return {dom}, 'zones_map'
+    dom = domain_heuristic(zone)
+    if dom:
+        return {dom}, 'INFERIDO'
+    return set(), ''
+
+
+def _acp_net_domains(run, conj):
+    """Dominios de un conjunto de redes del PDF por networks_map (any y lo no resuelto: DESCONOCIDO)."""
+    doms, srcs = set(), set()
+    if conj.any or conj.unknown or not conj.elementos:
+        doms.add(UNKNOWN_DOMAIN)
+    for n in conj.elementos:
+        d = run.resolver.by_ip(n)
+        if d:
+            doms.add(d)
+            srcs.add('networks_map')
+        else:
+            doms.add(UNKNOWN_DOMAIN)
+    return doms, srcs
+
+
+def _acp_side_domains(run, dev, zonas, redes):
+    doms, srcs = set(), set()
+    if zonas.elementos and not zonas.any:
+        by_net = False
+        for z in zonas.elementos:
+            d, s = _acp_zone_domains(run, dev, z)
+            if d:
+                doms |= d
+                srcs.add(s)
+            else:
+                by_net = True
+        if zonas.unknown:
+            by_net = True
+        if by_net:
+            d, s = _acp_net_domains(run, redes)
+            doms |= d
+            srcs |= s
+    else:
+        doms, srcs = _acp_net_domains(run, redes)
+    return doms, srcs
+
+
+def _acp_services(dports, sports):
+    """[(proto, sport, dport, icmp_type)] de los puertos de una regla; 'unknown' si algo no se resolvió."""
+    out = []
+    if dports.unknown or sports.unknown:
+        out.append('unknown')
+    d = [] if dports.any else dports.elementos
+    s = [] if sports.any else sports.elementos
+
+    def icmp(p):
+        return '' if (p[1], p[2]) == FULL_PORTS else str(p[1])
+
+    if dports.any and sports.any:
+        out.append((None, FULL_PORTS, FULL_PORTS, ''))
+    elif dports.any:
+        for p in s:
+            out.append((p[0], (p[1], p[2]) if p[0] in ('tcp', 'udp') else FULL_PORTS, FULL_PORTS, ''))
+    elif sports.any:
+        for p in d:
+            if p[0] in ('icmp', 'icmp6'):
+                out.append((p[0], FULL_PORTS, FULL_PORTS, icmp(p)))
+            else:
+                out.append((p[0], FULL_PORTS, (p[1], p[2]) if p[0] in ('tcp', 'udp') else FULL_PORTS, ''))
+    else:
+        for q in s:
+            for p in d:
+                if p[0] == q[0]:
+                    out.append((p[0], (q[1], q[2]), (p[1], p[2]), ''))
+        if not any(x != 'unknown' for x in out):
+            out.append('unknown')
+    return out
+
+
+def build_acp_views(run, dev):
+    """Vistas de las reglas de una política ACP del PDF (D11-D16), reutilizando _new_view, NAce y los dominios."""
+    pol = dev.acp
+    views = []
+    index = 0
+    for r in pol['reglas']:
+        num = r['numero']
+        obj = str(num) if num is not None else r['nombre']
+        v = _new_view(dev, obj, r['nombre'], 'user', r['accion'], acp_ref(r['referencia']))
+        v['acp'] = r
+        v['rule_id'] = obj
+        v['policy'] = pol['politica']
+        v['section'] = r['seccion']
+        v['order'] = num if num is not None else len(views) + 1
+        v['src_zones'] = list(r['zonas_origen'].elementos)
+        v['dst_zones'] = list(r['zonas_destino'].elementos)
+        v['logging'] = dict(r['registro'])
+        v['ips_policy'] = r['politica_intrusion']
+        v['is_permit'] = r['tipo_accion'] == 'permit'
+        sd, ss = _acp_side_domains(run, dev, r['zonas_origen'], r['redes_origen'])
+        dd, ds = _acp_side_domains(run, dev, r['zonas_destino'], r['redes_destino'])
+        v['src_domains'], v['dst_domains'], v['domain_sources'] = sd, dd, ss | ds
+        svcs = []
+        for p in ([] if r['puertos_destino'].any else r['puertos_destino'].elementos):
+            if p[0] in ('tcp', 'udp') and (p[1], p[2]) != FULL_PORTS:
+                svcs.append((p[0], p[1], p[2]))
+        v['services'] = sorted(set(svcs))
+        v['any_any_ip'] = (v['is_permit'] and r['redes_origen'].es_any() and r['redes_destino'].es_any() and
+                           r['puertos_origen'].es_any() and r['puertos_destino'].es_any() and not r['capa7'])
+        v['acp_cap'] = False
+        if not r['disable']:
+            szs = [z.lower() for z in r['zonas_origen'].elementos] if not r['zonas_origen'].any else ['']
+            dzs = [z.lower() for z in r['zonas_destino'].elementos] if not r['zonas_destino'].any else ['']
+            if r['zonas_origen'].unknown:
+                szs.append('unknown')
+            if r['zonas_destino'].unknown:
+                dzs.append('unknown')
+
+            def addrs(c):
+                out = [ANY] if c.any else list(c.elementos)
+                if c.unknown:
+                    out.append('unknown')
+                return out
+
+            srcs, dsts = addrs(r['redes_origen']), addrs(r['redes_destino'])
+            services = _acp_services(r['puertos_destino'], r['puertos_origen'])
+            total = len(szs) * len(dzs) * len(srcs) * len(dsts) * len(services)
+            if total > ACE_EXPANSION_CAP:
+                v['acp_cap'] = True
+            else:
+                action = {'permit': 'permit', 'deny': 'deny'}.get(r['tipo_accion'], r['tipo_accion'])
+                cond = bool(r['capa7']) or r['tipo_accion'] != 'permit' and r['tipo_accion'] != 'deny'
+                for sz in szs:
+                    for dz in dzs:
+                        for sa in srcs:
+                            for da in dsts:
+                                for svc in services:
+                                    index += 1
+                                    a = NAce(dev, {}, obj, index)
+                                    a.src_if, a.dst_if, a.src, a.dst = sz, dz, sa, da
+                                    a.action, a.permit, a.conditional = action, action == 'permit', cond
+                                    unknown = 'unknown' in (sz, dz, sa, da) or svc == 'unknown'
+                                    if unknown:
+                                        a.proto = 'unknown'   # lo no resuelto nunca cubre ni es cubierto (D15)
+                                    else:
+                                        a.proto, a.sport, a.dport, a.icmp_type = svc
+                                    v['aces'].append(a)
+        views.append(v)
+    return views
+
+
+def acp_policy_row(v):
+    """Fila de policy_rules de una regla del PDF: valores originales unidos con '; ', sin contadores (hits_*
+    vacíos) y source_ref = archivo.pdf:p.N."""
+    r = v['acp']
+    o = r['originales']
+    lg = v['logging'] or {}
+    return {'device_id': v['device_id'], 'policy': v['policy'], 'section': v['section'], 'order': v['order'],
+            'rule_id': v['rule_id'], 'rule_name': v['name'], 'category': v['category'], 'action': v['action'],
+            'src_zones': o.get('Source Zones', '') or 'any', 'dst_zones': o.get('Destination Zones', '') or 'any',
+            'src_domains': sorted(v['src_domains']), 'dst_domains': sorted(v['dst_domains']),
+            'src_networks': o.get('Source Networks', '') or 'any',
+            'dst_networks': o.get('Destination Networks', '') or 'any',
+            'dst_ports': o.get('Destination Ports', '') or 'any',
+            'log_dc': lg.get('dc', ''), 'log_begin': lg.get('begin', ''), 'log_end': lg.get('end', ''),
+            'ips_policy': v['ips_policy'], 'hits_acl': None, 'hits_policy': None, 'shadowed_by': v['shadowed_by'],
+            'source_ref': v['ref']}
+
+
+def acp_check_reason(dev, views, check):
+    """Motivo de cobertura del equipo virtual (D14: cuántas reglas "(disable)"; el PDF no trae el estado)."""
+    n = len(views)
+    dis = sum(1 for v in views if v['acp']['disable'])
+    base = 'evaluada desde el PDF (%d reglas' % n
+    if dis:
+        base += '; %d marcadas "(disable)" en su nombre se evalúan con severidad informativa: el PDF no indica ' \
+                'si la regla está habilitada' % dis
+    if check == 'FW-03':
+        cap = sum(1 for v in views if v.get('acp_cap'))
+        if dis:
+            base += '; las marcadas "(disable)" no participan en el sombreado'
+        if cap:
+            base += '; %d fuera por superar %d combinaciones de zona, red y servicio' % (cap, ACE_EXPANSION_CAP)
+    return base + ')'
+
+
 def build_rule_views(run, dev):
+    if dev.platform == ACP_PLATFORM:
+        return build_acp_views(run, dev)
     if dev.platform == 'cisco_ftd':
         return build_ftd_views(run, dev)
     if dev.platform == 'cisco_asa':
@@ -11496,6 +11831,15 @@ class CheckEngine(CheckEngineV12):
             conf = CONF_CONFIG if check.startswith(('MG-', 'SEC-')) else CONF_OUTPUT
             if note and re.search(r'DESCONOCIDO|INFERIDO', note):
                 conf = CONF_INFERRED
+        acp = self.__dict__.get('_acp', {}).get(device_id)
+        if acp is not None:
+            # 1.4.0, único lugar para el equipo virtual de una política del PDF: confianza (D16) y reglas
+            # marcadas "(disable)" (D14)
+            inferred = check == 'FL-05' or bool(note and re.search(r'DESCONOCIDO|INFERIDO', note))
+            conf = CONF_INFERRED if inferred else CONF_CONFIG
+            if str(obj) in acp['disabled']:
+                severity = 'informativa'
+                note = '; '.join(x for x in (note, ACP_DISABLED_NOTE) if x)
         key = (check, device_id, str(obj), desc, severity)
         seen = self.__dict__.setdefault('_finding_keys', set())
         if key in seen:
@@ -11525,8 +11869,9 @@ class CheckEngine(CheckEngineV12):
             rows = v.get('acl_rows') or []
             return CONF_CONFIG if rows and all(r.get('source') == 'config' for r in rows) else CONF_OUTPUT
         # FW-01
+        acp = dev.platform == ACP_PLATFORM
         if is_fw and has_policy:
-            self.cover(did, 'FW-01', True, 'evaluada')
+            self.cover(did, 'FW-01', True, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluada')
             for v in user_views:
                 if v['is_permit'] and v['any_any_ip']:
                     crit = (v['src_domains'] & {'IT', 'EXTERNAL'}) and ('OT' in v['dst_domains'])
@@ -11552,7 +11897,10 @@ class CheckEngine(CheckEngineV12):
         # FW-02
         counters = [v for v in user_views if v['has_counters'] and not (
             v.get('acl_rows') and all(r.get('inactive') for r in v['acl_rows'] if r.get('row_type') == 'ace'))]
-        if is_fw and counters:
+        if dev.platform == ACP_PLATFORM:
+            self.cover(did, 'FW-02', False, 'no evaluable desde el PDF de la ACP (no trae contadores de aciertos); '
+                       'ver FL-05')
+        elif is_fw and counters:
             self.cover(did, 'FW-02', True, 'evaluada')
             for v in counters:
                 if v['hits_acl'] == 0 and (v['hits_policy'] in (None, 0)):
@@ -11562,7 +11910,16 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'FW-02', False, noapl if not is_fw else ('sin contadores de aciertos' if has_policy
                                                                       else nopol))
         # FW-03
-        if dev.platform in ('cisco_asa', 'cisco_ftd') and has_policy and any(v['acl_rows'] for v in views):
+        if acp and has_policy:
+            # 1.4.0: ACE del PDF (las reglas "(disable)" y las que superan el tope no tienen ACE)
+            self.cover(did, 'FW-03', True, acp_check_reason(dev, views, 'FW-03'))
+            compute_shadowing([v for v in views if v['aces']])
+            for v in user_views:
+                if v['shadowed_by']:
+                    self.add('FW-03', 'media', did, v['object'],
+                             'Regla "%s" sombreada (%s) por: %s.' % (v['name'] or v['object'], v['shadow_kind'],
+                                                                   ', '.join(v['shadowed_by'])), v['ref'])
+        elif dev.platform in ('cisco_asa', 'cisco_ftd') and has_policy and any(v['acl_rows'] for v in views):
             self.cover(did, 'FW-03', True, 'evaluada')
             compute_shadowing([v for v in views if v['acl_rows']])
             for v in user_views:
@@ -11574,8 +11931,8 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'FW-03', False, 'solo se evalúa en ACL de ASA/FTD' if is_fw or not has_policy else noapl)
         # FW-04 y FW-10
         if is_fw and has_policy:
-            self.cover(did, 'FW-04', True, 'evaluada')
-            self.cover(did, 'FW-10', True, 'evaluada')
+            self.cover(did, 'FW-04', True, acp_check_reason(dev, views, 'FW-04') if acp else 'evaluada')
+            self.cover(did, 'FW-10', True, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluada')
             for v in user_views:
                 unknown_pair = (v['src_domains'] == {UNKNOWN_DOMAIN} and v['dst_domains'] == {UNKNOWN_DOMAIN} and
                                 v.get('src_zones') and v.get('dst_zones') and
@@ -11613,8 +11970,8 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'FW-10', False, noapl if not is_fw else nopol)
         # FW-05 y FW-06 (FTD)
         logged = [v for v in user_views if v['logging'] is not None]
-        if dev.platform == 'cisco_ftd' and logged:
-            self.cover(did, 'FW-05', True, 'evaluada')
+        if dev.platform in ('cisco_ftd', ACP_PLATFORM) and logged:
+            self.cover(did, 'FW-05', True, acp_check_reason(dev, views, 'FW-05') if acp else 'evaluada')
             for v in logged:
                 lg = dict((k, (val or '').lower()) for k, val in v['logging'].items())
                 on = any(lg.get(k, '').startswith(('enabled', 'yes', 'true', 'on')) for k in ('dc', 'begin', 'end'))
@@ -11623,8 +11980,8 @@ class CheckEngine(CheckEngineV12):
                              'y End deshabilitados).' % (v['name'] or v['object']), v.get('acc_ref', v['ref']))
         else:
             self.cover(did, 'FW-05', False, 'solo FTD con show access-control-config' if is_fw else noapl)
-        if dev.platform == 'cisco_ftd' and dev.acc:
-            self.cover(did, 'FW-06', True, 'evaluada')
+        if (dev.platform == 'cisco_ftd' and dev.acc) or (acp and has_policy):
+            self.cover(did, 'FW-06', True, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluada')
             for v in user_views:
                 if v['is_permit'] and _pairs_cross(v['src_domains'], v['dst_domains']) and not v['ips_policy']:
                     self.add('FW-06', 'media', did, v['object'], 'Regla "%s" permite tráfico entre dominios (%s -> %s) '
@@ -11641,6 +11998,12 @@ class CheckEngine(CheckEngineV12):
             if re.search(r'allow|trust|monitor|intrusion prevention|network discovery', da, re.I):
                 self.add('FW-09', 'critica', did, 'default action', 'Acción por defecto de la política "%s": %s.'
                          % (dev.acc.get('policy', ''), da), dev.acc.get('default_action_ref') or dev.acc['ref'])
+        elif acp and dev.acp.get('accion_por_defecto'):
+            self.cover(did, 'FW-09', True, 'evaluada desde el PDF (Default Action)')
+            da = dev.acp['accion_por_defecto']
+            if re.search(r'allow|trust|monitor|intrusion prevention|network discovery', da, re.I):
+                self.add('FW-09', 'critica', did, 'default action', 'Acción por defecto de la política "%s": %s.'
+                         % (dev.acp['politica'], da), acp_ref(dev.acp['referencia_defecto']))
         elif dev.platform == 'pfsense' and dev.pf_rules and 'pf_rules_full' not in dev.flags:
             self.cover(did, 'FW-09', False, 'reglas capturadas con filtro (pfctl -s rules | ...): no se puede afirmar '
                        'que falta la regla de bloqueo por defecto')
@@ -11742,6 +12105,35 @@ class CheckEngine(CheckEngineV12):
         for (sz, dz), bp in blocked_pairs.items():
             self.add('FL-04', 'informativa', did, '%s -> %s' % (sz, dz), 'Flujos bloqueados %s (%s) -> %s (%s): %s '
                      'conexiones.' % (sz, bp['doms'][0], dz, bp['doms'][1], bp['connections']), bp['ref'])
+
+    def acp_unused(self, dev, views, flows):
+        """FL-05 (1.4.0, D17): regla de la política del PDF sin conexiones en los eventos exportados del FMC de sus
+        equipos destino. Solo reglas con registro activo (Beginning o End = Yes y Defense Center = Yes)."""
+        did = dev.device_id
+        dests = sorted(set(host_key(d) for d in dev.acp['destinos'] if d))
+        rows = [r for r in flows if r['device_id'] in dests]
+        if not rows:
+            self.cover(did, 'FL-05', False, 'sin eventos de conexión del FMC de los equipos destino (%s)'
+                       % (', '.join(dests) or 'el PDF no trae equipos destino'))
+            return
+        total = sum(r['connections'] or 0 for r in rows)
+        first = min([r['first_seen'] for r in rows if r['first_seen']] or [''])
+        last = max([r['last_seen'] for r in rows if r['last_seen']] or [''])
+        seen = set(r['device_id'] for r in rows)
+        by_rule = collections.Counter()
+        for r in rows:
+            by_rule[r['rule']] += r['connections'] or 0
+        user = [v for v in views if v['category'] == 'user']
+        logged = [v for v in user if (v['logging'] or {}).get('dc') == 'Yes' and
+                  'Yes' in ((v['logging'] or {}).get('begin'), (v['logging'] or {}).get('end'))]
+        self.cover(did, 'FL-05', True, 'evaluada (%d reglas con registro activo; %d sin registro activo no '
+                   'evaluables; eventos de %s)' % (len(logged), len(user) - len(logged), ', '.join(sorted(seen))))
+        period = '%s – %s' % (first or '?', last or '?')
+        for v in logged:
+            if by_rule.get(v['name'], 0) == 0:
+                self.add('FL-05', 'baja', did, v['object'],
+                         'Regla "%s" sin conexiones en los eventos exportados del FMC (%d eventos de %s; periodo %s).'
+                         % (v['name'] or v['object'], total, ', '.join(sorted(seen)), period), v['ref'])
 
     # --- plano de gestión ---
     def mgmt(self, dev):
@@ -12038,34 +12430,50 @@ def flow_rows(run):
 def evaluate_checks(run, devices, flows):
     """Ejecuta todas las verificaciones; devuelve (hallazgos ordenados, cobertura)."""
     eng = CheckEngine(run)
+    # 1.4.0: los equipos virtuales de las políticas ACP (PDF) solo llevan las verificaciones de firewall y FL-05
+    acp_devs = [d for d in devices if d.platform == ACP_PLATFORM]
+    devices_real = [d for d in devices if d.platform != ACP_PLATFORM]
+    eng._acp = dict((d.device_id, {'disabled': set(str(r['numero']) if r['numero'] is not None else r['nombre']
+                                                   for r in d.acp['reglas'] if r['disable'])}) for d in acp_devs)
     fw01_by_dev = collections.defaultdict(set)
     for dev in devices:
         views = build_rule_views(run, dev)
         run.rule_views[dev.device_id] = views
         eng.firewall(dev, views)
         eng.nat(dev)
+        # D18: las reglas FW-01 del PDF cuentan para FL-03 en cada equipo destino de la política
+        targets = [dev.device_id] + ([host_key(d) for d in dev.acp['destinos'] if d]
+                                     if dev.platform == ACP_PLATFORM else [])
         for f in eng.findings:
             if f['check'] == 'FW-01' and f['device_id'] == dev.device_id:
                 for v in views:
                     if v['object'] == f['object'] and v['name']:
-                        fw01_by_dev[dev.device_id].add(v['name'])
+                        for t in targets:
+                            fw01_by_dev[t].add(v['name'])
     flows_by_dev = collections.defaultdict(list)
     for r in flows:
         flows_by_dev[r['device_id']].append(r)
     captured = set(d.device_id for d in devices)
-    for dev in devices:
+    for dev in devices_real:
         eng.flows(dev.device_id, flows_by_dev.get(dev.device_id, []), fw01_by_dev[dev.device_id], True)
     for did in sorted(set(flows_by_dev) - captured):
-        eng.flows(did, flows_by_dev[did], set(), False)
-    for dev in devices:
+        eng.flows(did, flows_by_dev[did], fw01_by_dev.get(did, set()), False)
+    for dev in acp_devs:
+        eng.acp_unused(dev, run.rule_views[dev.device_id], flows)
+    for dev in devices_real:
         eng.mgmt(dev)
         eng.state(dev)
-    for dev in devices:
+    for dev in devices_real:
         eng.secrets(dev)
         eng.backups(dev)
         eng.clock(dev)
-        eng.v12_checks(dev, devices)
-    eng.cross_device(devices)
+        eng.v12_checks(dev, devices_real)
+    eng.cross_device(devices_real)
+    for dev in acp_devs:
+        done = set(c['check'] for c in eng.coverage if c['device_id'] == dev.device_id)
+        for c in CHECKS:
+            if c not in done:
+                eng.cover(dev.device_id, c, False, ACP_NA_FLOWS if c.startswith('FL-') else ACP_NA_REASON)
     check_idx = dict((c, i) for i, c in enumerate(CHECKS))
     grouped, items = group_findings(eng.findings)
     eng.coverage.sort(key=lambda c: (c['device_id'], check_idx[c['check']]))
@@ -12402,6 +12810,9 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
         for v in run.rule_views.get(did, []):
             lg = v['logging'] or {}
             pfr = v.get('pf')
+            if v.get('acp') is not None:
+                t['policy_rules'].append(acp_policy_row(v))
+                continue
             t['policy_rules'].append({
                 'device_id': did, 'policy': v['policy'] or (v.get('acl', '') if v.get('acl') else
                                                             ('pf' if pfr else '')),
@@ -15323,6 +15734,7 @@ def run_pipeline(opts):
     nets = DomainResolver.load_networks(opts.networks)
     run.resolver = DomainResolver(zones, nets)
     key = _load_pseudo_key(opts)
+    run.pseudo_key = key   # 1.4.0: device_id de los equipos virtuales ACP sin IPv4 reales
     run.lifecycle = load_lifecycle(opts.lifecycle)
     run.prev_tables = _read_previous_tables(opts.diff) if opts.diff else None
     inputs = discover_inputs(opts.inputs, opts.output)
@@ -15333,6 +15745,7 @@ def run_pipeline(opts):
         run.files.append(info)
         run.process_file(info)
         run.log('Archivo %s: %s, %d equipo(s)' % (info.name, info.status, len(info.devices)))
+    register_acp_policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
     devices = [run.registry[k] for k in sorted(run.registry)]
     for dev in devices:
         finalize_device(run, dev)
@@ -15566,6 +15979,8 @@ def external_rows(run):
     for e in run.external:
         pairs = [('Archivo', e['info'].name)] + list(e['handler'].describir(e['carga'])) + \
             [('Salida', ', '.join(e['outputs']))]
+        if 'evaluacion' in e:   # 1.4.0: política evaluada, reemplazada (D12), CLI (D13) o ERROR
+            pairs.append(('Evaluación', e['evaluacion']))
         out.setdefault(e['info'].kind, []).append(pairs)
     return out
 
@@ -15777,6 +16192,12 @@ def print_console_summary(run):
     for h in handlers:   # 1.3.0: una línea por manejador externo (solo conteos)
         if hasattr(h, 'linea_consola'):
             print(h.linea_consola([x['carga'] for x in run.external if x['handler'] is h]))
+    if run.acp_status:   # 1.4.0: solo conteos
+        st = [x[2] for x in run.acp_status]
+        print('Políticas ACP evaluadas: %d (reemplazadas por una versión más reciente %d, evaluadas desde la CLI %d, '
+              'con validación ERROR %d)' % (sum(1 for x in st if x.startswith('evaluada')),
+                                            sum(1 for x in st if x.startswith('reemplazada')),
+                                            sum(1 for x in st if 'CLI' in x), sum(1 for x in st if 'ERROR' in x)))
     if run.secret_scan.get('result') != 'ok':
         print('Verificación de secretos: FALLÓ; se borró export/ y no hay paquete (código 3). '
               'Valores secretos encontrados en:')

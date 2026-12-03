@@ -409,7 +409,7 @@ def politica(rep, archivo):
     indice = Indice(rep.objects)
     pol = rep.policy or {}
     da, da_pag = _accion_por_defecto(rep)
-    return {
+    out = {
         'archivo': archivo,
         'politica': norm(pol.get('Name', '')),
         'dominio': norm(pol.get('Domain', '')),
@@ -421,6 +421,8 @@ def politica(rep, archivo):
         'reglas': [convertir_regla(indice, r, archivo) for r in rep.rules],
         'objetos': objetos_csv(rep),
     }
+    out['clave_version'], out['base_version'] = clave_version(out)
+    return out
 
 
 # -----------------------------------------------------------------------------
