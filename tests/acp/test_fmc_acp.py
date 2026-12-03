@@ -21,7 +21,7 @@ if RAIZ not in sys.path:
 
 from motor import fmc_acp  # noqa: E402
 from motor import netcap_parser as N  # noqa: E402
-from motor.manejador_acp import NO_ES_ACP, ManejadorACP, es_acp  # noqa: E402
+from motor.manejador_acp import HERRAMIENTA, NO_ES_ACP, ManejadorACP, es_acp  # noqa: E402
 
 FIX = os.path.join(HERE, 'fixture')
 ACP = os.path.join(FIX, 'acp_sintetico.pdf')
@@ -200,6 +200,15 @@ class TestManejador(unittest.TestCase):
         finally:
             fmc_acp.parse_report = orig
         self.assertEqual((res['status'], res['message']), ('skipped_unsupported', NO_ES_ACP))
+
+    def test_herramienta_en_el_libro(self):
+        h = ManejadorACP()
+        data = h.escribir(h.procesar(ACP, 'acp.pdf')['carga'], None)[0][1]
+        self.assertIn(HERRAMIENTA, _cadenas(data))
+        self.assertEqual(HERRAMIENTA, 'ConfigParser 1.0.0 (motor ACP 1.2.0)')
+        app = _miembros(data)['docProps/app.xml'].decode('utf-8')
+        self.assertIn('<Application>%s</Application>' % HERRAMIENTA, app)
+        self.assertNotIn('fmc_acp_pdf_a_excel', ' '.join(_cadenas(data)) + app)
 
     def test_pdf_danado_no_propaga(self):
         tmp = tempfile.mkdtemp()

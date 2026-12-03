@@ -10,6 +10,7 @@ Una instancia por corrida: lleva los nombres de salida ya usados (sufijos _2, _3
 
 import os
 
+from . import __version__
 from . import fmc_acp
 from .netcap_parser import safe_name
 
@@ -19,6 +20,7 @@ LINEAS_PORTADA = 3   # primeras líneas de la portada donde se busca el título
 # Mensaje fijo para todo PDF rechazado: nunca cita nada del PDF (ni su título).
 NO_ES_ACP = ('El PDF no es un "Access Control Policy Report" del FMC; solo se procesa ese reporte. Expórtelo desde '
              'el FMC sin abrirlo ni volver a guardarlo con otro programa.')
+HERRAMIENTA = 'ConfigParser %s (motor ACP %s)' % (__version__, fmc_acp.__version__)   # hoja Resumen
 
 
 class ManejadorACP(object):
@@ -37,7 +39,7 @@ class ManejadorACP(object):
             # La ruta absoluta del equipo del cliente nunca va a las salidas (hoja Resumen: "Ruta del PDF").
             rep.source = nombre
             # Arma el libro una vez (sin escribirlo) para que el estado incluya las celdas que se truncarían.
-            fmc_acp.build_workbook(rep)
+            fmc_acp.build_workbook(rep, herramienta=HERRAMIENTA)
         except fmc_acp.NoEsACP:
             # Otro reporte del FMC (p. ej. "NAT Policy Report"): mensaje fijo, sin el título del PDF.
             return {'status': 'skipped_unsupported', 'message': NO_ES_ACP, 'kind': 'acp'}
@@ -66,7 +68,7 @@ class ManejadorACP(object):
             n += 1
             nombre = '%s_%d.xlsx' % (stem, n)
         self._usados.add(nombre.lower())
-        data, _book = fmc_acp.build_workbook_bytes(carga['rep'], transformar)
+        data, _book = fmc_acp.build_workbook_bytes(carga['rep'], transformar, HERRAMIENTA)
         return [(nombre, data)]
 
     def describir(self, carga):

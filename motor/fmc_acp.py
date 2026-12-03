@@ -2151,6 +2151,7 @@ class XlsxBook(object):
         # 1.2.0: callable(texto) -> texto que se aplica a toda cadena antes de la tabla de cadenas compartidas
         # (seudonimización y redacción de ConfigParser). Sin él, el libro es idéntico al de la 1.1.0.
         self.transformar = transformar
+        self.application = 'fmc_acp_pdf_a_excel.py'   # docProps/app.xml (1.2.0: lo puede cambiar build_workbook)
 
     def _sid(self, s):
         if self.transformar is not None:
@@ -2284,7 +2285,7 @@ class XlsxBook(object):
         app = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
                '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" '
                'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
-               '<Application>fmc_acp_pdf_a_excel.py</Application></Properties>')
+               '<Application>%s</Application></Properties>' % _esc(self.application))
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
             z.writestr('[Content_Types].xml', ''.join(ct))
@@ -2455,9 +2456,14 @@ def _note_truncation(owner, sheets):
 _RESUMEN_MAX = 4000
 
 
-def build_workbook(rep, out_path=None, transformar=None):
-    """Arma el libro; lo guarda en out_path si se indica (1.2.0: opcional) y devuelve el XlsxBook."""
+def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
+    """Arma el libro; lo guarda en out_path si se indica (1.2.0: opcional) y devuelve el XlsxBook.
+
+    herramienta (1.2.0): texto de la fila "Herramienta" de la hoja Resumen y de docProps/app.xml; sin él, el de la
+    1.1.0 (fmc_acp_pdf_a_excel.py)."""
     book = XlsxBook(transformar)
+    if herramienta:
+        book.application = herramienta
     fields = rule_field_order(rep.rules)
     data = []    # hojas de datos: (nombre, filas, anchos, opciones); van después de Resumen
 
@@ -2581,7 +2587,7 @@ def build_workbook(rep, out_path=None, transformar=None):
     kv('Páginas del PDF', rep.npages)
     kv('Fecha de generación del PDF', rep.created or '(no disponible)')
     kv('Fecha de extracción', datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
-    kv('Herramienta', 'fmc_acp_pdf_a_excel.py v%s' % __version__)
+    kv('Herramienta', herramienta or 'fmc_acp_pdf_a_excel.py v%s' % __version__)
     rows.append([])
     rows.append([('Política', ST_HEADER), ('', ST_HEADER)])
     if rep.cover:
@@ -2643,9 +2649,9 @@ def build_workbook(rep, out_path=None, transformar=None):
     return book
 
 
-def build_workbook_bytes(rep, transformar=None):
+def build_workbook_bytes(rep, transformar=None, herramienta=None):
     """(bytes del .xlsx, XlsxBook) sin tocar el disco (1.2.0)."""
-    book = build_workbook(rep, None, transformar)
+    book = build_workbook(rep, None, transformar, herramienta)
     return book.to_bytes(), book
 
 
