@@ -52,6 +52,7 @@ from __future__ import print_function
 import argparse
 import datetime
 import hashlib
+import io
 import os
 import re
 import sys
@@ -60,7 +61,7 @@ import zipfile
 import zlib
 from collections import Counter, OrderedDict
 
-__version__ = '1.1.0'
+__version__ = '1.2.0'
 
 if sys.version_info < (3, 6):
     sys.stderr.write('Este script requiere Python 3.6 o superior (versión actual: %s).\n' % sys.version.split()[0])
@@ -2139,12 +2140,17 @@ def col_letter(i):
 
 
 class XlsxBook(object):
-    def __init__(self):
+    def __init__(self, transformar=None):
         self.sheets = []
         self.sst = OrderedDict()
         self.truncated = 0
+        # 1.2.0: callable(texto) -> texto que se aplica a toda cadena antes de la tabla de cadenas compartidas
+        # (seudonimización y redacción de ConfigParser). Sin él, el libro es idéntico al de la 1.1.0.
+        self.transformar = transformar
 
     def _sid(self, s):
+        if self.transformar is not None:
+            s = self.transformar(s)
         if len(s) > MAX_CELL:
             s = s[:MAX_CELL - 60] + '\n[... TEXTO TRUNCADO: excede el límite de Excel ...]'
             self.truncated += 1
@@ -2209,7 +2215,8 @@ class XlsxBook(object):
         out.append('</worksheet>')
         return ''.join(out)
 
-    def save(self, path):
+    def to_bytes(self):
+        """El .xlsx completo en memoria (1.2.0)."""
         sheet_xml = [self._sheet_xml(i, *s[1:]) for i, s in enumerate(self.sheets)]
         n = len(self.sheets)
         ct = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -2274,19 +2281,26 @@ class XlsxBook(object):
                '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" '
                'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
                '<Application>fmc_acp_pdf_a_excel.py</Application></Properties>')
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.writestr('[Content_Types].xml', ''.join(ct))
+            z.writestr('_rels/.rels', rels)
+            z.writestr('docProps/core.xml', core)
+            z.writestr('docProps/app.xml', app)
+            z.writestr('xl/workbook.xml', ''.join(wb))
+            z.writestr('xl/_rels/workbook.xml.rels', ''.join(wbrels))
+            z.writestr('xl/styles.xml', _STYLES)
+            z.writestr('xl/sharedStrings.xml', ''.join(sst))
+            for i, x in enumerate(sheet_xml):
+                z.writestr('xl/worksheets/sheet%d.xml' % (i + 1), x)
+        return buf.getvalue()
+
+    def save(self, path):
+        data = self.to_bytes()
         tmp = path + '.tmp'
         try:
-            with zipfile.ZipFile(_lp(tmp), 'w', zipfile.ZIP_DEFLATED) as z:
-                z.writestr('[Content_Types].xml', ''.join(ct))
-                z.writestr('_rels/.rels', rels)
-                z.writestr('docProps/core.xml', core)
-                z.writestr('docProps/app.xml', app)
-                z.writestr('xl/workbook.xml', ''.join(wb))
-                z.writestr('xl/_rels/workbook.xml.rels', ''.join(wbrels))
-                z.writestr('xl/styles.xml', _STYLES)
-                z.writestr('xl/sharedStrings.xml', ''.join(sst))
-                for i, x in enumerate(sheet_xml):
-                    z.writestr('xl/worksheets/sheet%d.xml' % (i + 1), x)
+            with open(_lp(tmp), 'wb') as fh:
+                fh.write(data)
             os.replace(_lp(tmp), _lp(path))
         except BaseException:
             # no dejar un .tmp a medias, ni uno completo junto a un .xlsx desactualizado
@@ -2437,8 +2451,9 @@ def _note_truncation(owner, sheets):
 _RESUMEN_MAX = 4000
 
 
-def build_workbook(rep, out_path):
-    book = XlsxBook()
+def build_workbook(rep, out_path=None, transformar=None):
+    """Arma el libro; lo guarda en out_path si se indica (1.2.0: opcional) y devuelve el XlsxBook."""
+    book = XlsxBook(transformar)
     fields = rule_field_order(rep.rules)
     data = []    # hojas de datos: (nombre, filas, anchos, opciones); van después de Resumen
 
@@ -2619,8 +2634,15 @@ def build_workbook(rep, out_path):
     for i in sorted(rep.issues, key=lambda x: order.get(x.level, 9)):
         rows.append([(i.level, _level_style(i.level)), i.check, i.detail, i.page if i.page else ''])
     book.add_sheet('Validación', rows, [14, 22, 110, 10])
-    book.save(out_path)
+    if out_path is not None:
+        book.save(out_path)
     return book
+
+
+def build_workbook_bytes(rep, transformar=None):
+    """(bytes del .xlsx, XlsxBook) sin tocar el disco (1.2.0)."""
+    book = build_workbook(rep, None, transformar)
+    return book.to_bytes(), book
 
 
 # =============================================================================
