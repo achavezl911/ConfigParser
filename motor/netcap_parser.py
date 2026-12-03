@@ -13101,6 +13101,10 @@ def report_hallazgos(tables):
     lines = ['# Hallazgos', '',
              'Cada hallazgo cita su evidencia como `archivo:línea` del archivo de entrada. Las recomendaciones son '
              'categorías, no comandos de configuración.', '']
+    if any(':p.' in (f['evidence_ref'] or '') for f in tables['findings']):   # 1.4.0
+        lines += ['En las reglas del PDF de la Access Control Policy (equipos `acp-<política>`) la evidencia es '
+                  '`archivo.pdf:p.N`: N es la página del PDF. Las reglas marcadas "(disable)" en su nombre se '
+                  'informan con severidad informativa (el PDF no indica si la regla está habilitada).', '']
     for s in SEVERITIES:
         rows = [f for f in tables['findings'] if f['severity'] == s]
         lines += ['## %s (%d)' % (SEVERITY_LABEL[s], len(rows)), '']
@@ -14877,6 +14881,15 @@ GLOSSARY = [
     ('REDACTED', 'Valor secreto quitado del paquete; nunca se escribe.'),
     ('SA', 'Asociación de seguridad IPsec.'), ('validado=no', 'Parser sin muestra real en samples/.'),
 ]
+# 1.4.0: solo se agregan si la corrida evaluó alguna política del PDF de la ACP
+ACP_GLOSSARY = [
+    ('acp-<política>', 'Equipo virtual (plataforma cisco_fmc_acp) con las reglas de una política del PDF "Access '
+                       'Control Policy Report" del FMC; sus destinos son los Device Targets del PDF.'),
+    ('archivo.pdf:p.N', 'Referencia a una regla u objeto del PDF de la ACP: N es la página del PDF (en las '
+                        'capturas la referencia es archivo:línea).'),
+    ('(disable)', 'Marca que los administradores ponen en el nombre de una regla deshabilitada. El PDF no indica '
+                  'si la regla está habilitada: sus hallazgos se informan con severidad informativa.'),
+]
 
 
 def _h(v):
@@ -15097,7 +15110,8 @@ def build_html_report(run, tables, devices, leeme):
     ann += '<h3>Comandos faltantes (solo lectura)</h3>' + (_html_table(
         ['d', 'n', 'c'], mrows, ['Equipo', 'Cant.', 'Comandos (el motivo de cada uno está en comandos_faltantes.txt '
                                  'y en la hoja Comandos faltantes)'], cls='compact') if miss else '<p>Ninguno.</p>')
-    ann += '<h3>Glosario</h3>' + _html_table(['k', 'v'], [{'k': a, 'v': b} for a, b in GLOSSARY], ['Término', 'Significado'])
+    ann += '<h3>Glosario</h3>' + _html_table(['k', 'v'], [{'k': a, 'v': b} for a, b in GLOSSARY + (
+        ACP_GLOSSARY if any(x[2].startswith('evaluada') for x in run.acp_status) else [])], ['Término', 'Significado'])
     ann += '<h3>Guía de revisión (00_LEEME_REVISION.md)</h3><div class="compact">' + _md_to_html(leeme) + '</div>'
     body.append(sec('anexos', 'Anexos', ann))
     toc = '<nav class="toc"><h2>Índice</h2><ol>%s</ol></nav>' % ''.join(
