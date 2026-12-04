@@ -74,12 +74,12 @@ RouterOS, pfSense y Hirschmann HiOS. **Básicas (sin validar con salida real):**
 
 Cada equipo se reconoce por su prompt y cada comando por su firma. Varias capturas del mismo equipo se unen; si hay
 dos configuraciones completas o filtradas, se evalúa la más reciente.
+Los archivos idénticos (mismo SHA-256) se procesan una sola vez.
 
 **Referencia de hora (D27, 1.5.0).** El desfase del reloj (MG-11) se mide contra una hora UTC con zona explícita
 que trae la captura, en este orden: anotación tras `show clock`, sello ISO 8601 en el prefijo de la línea
 (`[2026-12-04T10:43:03Z] `), sello en el encabezado del archivo o nombre del archivo con hora UTC
-(`<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>`). Nunca la hora de la corrida. Los archivos idénticos (mismo SHA-256) se procesan una
-sola vez.
+(`<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>`). Nunca la hora de la corrida.
 
 ---
 
@@ -632,7 +632,8 @@ bajan. Conviene preparar los mapas con el cliente.
 - Seudonimización: solo IPv4. Prefijo de 24 bits (colisiones posibles con miles de /24). No oculta hostnames ni
   descripciones. El orden de las filas se calcula con las IP reales, así que deja ver su orden relativo.
 - `clock_offset_s` solo se mide con una referencia de hora con zona explícita en la captura (D27); sin ella queda
-  vacío. Un Ctrl+C después de escrito el paquete sale con código 1.
+  vacío. El sello del encabezado o del nombre del archivo marca el inicio de la captura: el tiempo que pase hasta `show clock` cuenta como desfase, así que conviene capturar `show clock` al inicio o usar la anotación o el sello por línea.
+  Un Ctrl+C después de escrito el paquete sale con código 1.
 - **`show tech-support`:** solo Cisco (`cisco`). Las secciones sin parser no aportan datos y su salida no se
   publica salvo la lista de permitidos; un secreto que una bitácora (`show logging`) muestre fuera del inicio de la
   línea no se redacta por regla, pero el autochequeo lo vigila como candidato. Si el prompt final de una captura sin

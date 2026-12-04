@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""ConfigParser 1.5.0 / Netcap: configuración filtrada por exclusión (R-01, D26), referencia de hora (R-02, D27) y CSV
-que no es del FMC (R-03, D28). Solo muestras sintéticas."""
+"""ConfigParser 1.5.0 / Netcap: configuración filtrada por exclusión (D26), referencia de hora (D27) y CSV
+que no es del FMC (D28). Solo muestras sintéticas."""
 
 import contextlib
 import csv
@@ -84,7 +84,7 @@ class _Corrida(unittest.TestCase):
 
 
 class TestConfiguracionFiltrada(_Corrida):
-    """Criterios (a) a (i) del micro cambio A (ARQUITECTURA_150 §3)."""
+    """Criterios (a) a (i) de D26 (docs/ARQUITECTURA.md §17)."""
 
     def test_a_ios_filtrado_sin_ntp_con_asociacion_sincronizada(self):
         run = self.corrida({'sw.txt': ios('lab-sw-70', N.RUNNING_CONFIG_FILTER, IOS_BODY) + ntp_ios('lab-sw-70')})
@@ -327,7 +327,7 @@ def reloj(host, hora='14:00:00.000 UTC Fri Dec 4 2026', previas=()):
 
 
 class TestReferenciaHora(_Corrida):
-    """R-02 / D27: la referencia del desfase sale de la captura, nunca de la hora de la corrida."""
+    """D27: la referencia del desfase sale de la captura, nunca de la hora de la corrida."""
 
     @staticmethod
     def equipo(run, did):
@@ -439,7 +439,7 @@ class TestReferenciaHora(_Corrida):
 
 
 class TestCsvNoReconocido(unittest.TestCase):
-    """Criterios (a), (b) y (c) del micro cambio C (ARQUITECTURA_150 §5, D28)."""
+    """Criterios (a), (b) y (c) de D28 (docs/ARQUITECTURA.md §17)."""
 
     SECRETOS = ('Valor7qZ93kXw', 'Clave8mW42pRt')
 

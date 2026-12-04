@@ -29,7 +29,7 @@ CÓMO SE USA
      un archivo por equipo, tal como sale (aunque empiece con "sh tech" sin
      el nombre del equipo);
    - exports CSV de eventos de conexión del FMC (cualquier otro .csv se
-     omite sin leerlo; una captura de comandos va como .txt);
+     omite sin procesarlo; una captura de comandos va como .txt);
    - el PDF "Access Control Policy Report" exportado desde el FMC (sin abrirlo
      ni volver a guardarlo con otro programa).
 3. Doble clic en procesar.py, o en una consola, desde la carpeta:
@@ -64,6 +64,9 @@ procesar días después). Sirve cualquiera de estas, con zona explícita:
   - un sello así en el encabezado del archivo, antes del primer comando;
   - el nombre del archivo con la hora UTC: <equipo>_<AAAAMMDDTHHMM>Z.txt,
     por ejemplo lab-sw-01_20261204T1043Z.txt (o con segundos: T104303Z).
+El sello del encabezado o del nombre marca el inicio de la captura: el
+tiempo que pase hasta "show clock" cuenta como desfase. Ejecute "show clock"
+al inicio de la captura.
 Un sello sin zona (sin Z ni +hh:mm/-hh:mm) no sirve. Sin referencia, el
 desfase queda vacío y la revisión del reloj sale "no evaluada", salvo que
 "show clock" marque la hora como no confiable (* o .): eso se sigue

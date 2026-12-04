@@ -9,13 +9,13 @@ Configuración filtrada, referencia de hora de la captura, CSV ajenos, LSDB de O
 ejercita ningún cambio, las tablas solo ganan las columnas nuevas (vacías).
 
 **Para el cliente**
-- **D26 (R-01): configuración filtrada.** Una configuración capturada con un filtro que solo excluye líneas (por
+- **D26: configuración filtrada.** Una configuración capturada con un filtro que solo excluye líneas (por
   ejemplo, el filtro de secretos recomendado `show running-config | exclude password|…`) ya no se trata como
   parcial: las verificaciones cuyas líneas no quita el filtro se evalúan; las demás quedan «no evaluadas» con el
   motivo «línea excluida por el filtro de la captura», y `comandos_faltantes.txt` pide el comando operativo que las
   resuelve si existe (`show ntp associations`). Un filtro `include`, `section` o `begin` deja la configuración
   parcial, como antes.
-- **D27 (R-02): referencia de hora — cambio de comportamiento.** El desfase del reloj (MG-11, `clock_offset_s`)
+- **D27: referencia de hora — cambio de comportamiento.** El desfase del reloj (MG-11, `clock_offset_s`)
   nunca se mide contra la hora de la corrida, sino contra una referencia con zona explícita de la captura, en este
   orden: la anotación tras `show clock`, un sello ISO 8601 en el prefijo de su línea, en el encabezado del archivo o
   en su nombre con la hora UTC (`<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>`). Sin referencia, el desfase queda vacío y
@@ -23,11 +23,11 @@ ejercita ningún cambio, las tablas solo ganan las columnas nuevas (vacías).
   `show clock` se sigue reportando (MG-11 «si»). La hora del equipo usa su `clock timezone`/`clock summer-time`. El
   hallazgo de desfase pasa a `inferido`. Consecuencias: el desfase ya no exige procesar poco después de capturar, y
   dos corridas sobre la misma entrada dan las mismas tablas, también en `clock_offset_s`.
-- **D28 (R-03): CSV no reconocido — cambio de comportamiento.** Un `.csv` que no es de eventos de conexión del FMC
+- **D28: CSV no reconocido — cambio de comportamiento.** Un `.csv` que no es de eventos de conexión del FMC
   se omite sin procesarlo como texto, con un mensaje fijo que no cita ni cuenta su contenido; nada del archivo
   llega al paquete y la corrida termina con código 2. Una captura con prompts guardada como `.csv` ya no se procesa:
   guárdela como `.txt`.
-- **D29 (R-05): LSDB de OSPF.** Si varios equipos reportan la misma LSDB, lo derivado cuenta cada LSA una vez
+- **D29: LSDB de OSPF.** Si varios equipos reportan la misma LSDB, lo derivado cuenta cada LSA una vez
   (`ospf_routers`, aristas y DOT); un LSA refrescado entre dos capturas cuenta una vez. Aristas `via = lsdb` al
   final de `topology_edges` (el diagrama de topología no las usa) y un `diagrams/ospf_area_<área>.dot` por área;
   `ospf_graph.dot` no cambia. Se corrigieron métricas, banderas ABR/ASBR y el área de la LSA de red de NX-OS.

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ConfigParser 1.5.0 / Netcap, micro cambio F (D30): comandos abreviados coherentes en todo el registro.
+"""ConfigParser 1.5.0 / Netcap 1.8.0 (D30): comandos abreviados coherentes en todo el registro.
 
 Una sola forma de comparar palabras (comandos.casa_palabra) para los patrones y los comparadores por función; el
 mínimo de cada palabra es el menor prefijo no ambiguo en su posición y familia, y la primera (el verbo) pide al menos

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""1.5.0, micro cambio D (R-05, D29): LSDB de OSPF sin duplicados, aristas via=lsdb y un DOT por área.
+"""ConfigParser 1.5.0 / Netcap 1.8.0 (D29): LSDB de OSPF sin duplicados, aristas via=lsdb y un DOT por área.
 
 Muestras sintéticas (RID 10.255.1.x, redes de rangos privados y de documentación, equipos lab-*).
 """

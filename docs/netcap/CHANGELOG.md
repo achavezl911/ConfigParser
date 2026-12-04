@@ -7,7 +7,7 @@ hora) y D28 (CSV no reconocido). Columnas nuevas, al final y con su entrada en e
 `devices.config_filter` y `devices.clock_ref`; `ospf_lsdb_router.process`, `.age`, `.seq`;
 `ospf_lsdb_external.tag_decoded`, `.seq`. Selftest 608/608 (cambia la versión esperada).
 
-- **D26 (R-01): configuración filtrada por exclusión.** Un `show running-config` (familia `cisco`; también
+- **D26: configuración filtrada por exclusión.** Un `show running-config` (familia `cisco`; también
   `show running-configuration` de Dell OS10) cuyo filtro solo **excluye** líneas (`| exclude`, `| except`,
   `| grep -v`, `| egrep -v`, más las etapas neutras `no-more`/`nomore`), con su terminador y sin argumentos extra, es
   la configuración completa menos lo que quita el patrón: alcance **filtrado**. `comandos.exclusiones(cmd)` lee los
@@ -27,14 +27,14 @@ hora) y D28 (CSV no reconocido). Columnas nuevas, al final y con su entrada en e
 - `comandos_faltantes`: una verificación no evaluada por el filtro pide el comando operativo que la resuelve
   (`show ntp associations`; NX-OS `show ntp peer-status`).
 - Muestras: solo cambia `devices.csv` (columna `config_filter` vacía). Selftest 608/608.
-- **D28 (R-03): CSV que no es del FMC — cambio de comportamiento.** Un `.csv` que ningún manejador reconoce (sin el
+- **D28: CSV que no es del FMC — cambio de comportamiento.** Un `.csv` que ningún manejador reconoce (sin el
   encabezado de eventos de conexión del FMC) se omite **sin pasar por el procesador de texto**: `skipped_unsupported`
   con el mensaje fijo `CSV_UNRECOGNIZED_MESSAGE`, que no cita ni cuenta su contenido (antes decía cuántas columnas
   tenía la primera fila); en `files.csv` solo quedan nombre, tamaño, huella, estado y ese mensaje (codificación y
   finales de línea vacíos, como el PDF que no es ACP). Código de salida 2. Motivo: un CSV con secretos en columnas
   no tiene palabras clave que permitan redactarlo. Consecuencia: una captura con prompts guardada como `.csv` ya no
   se procesa; debe ir como `.txt`. El CSV del FMC, el CSV dañado y el `.xlsx` no cambian. Muestras sin cambios.
-- **D27 (R-02): referencia de hora — cambio de comportamiento.** El desfase del reloj (`clock_offset_s`, MG-11)
+- **D27: referencia de hora — cambio de comportamiento.** El desfase del reloj (`clock_offset_s`, MG-11)
   **nunca** se mide contra la hora de la corrida. Referencias válidas, en este orden: (1) la anotación con zona tras
   `show clock` (como antes); (2) un sello ISO 8601 con `Z` u offset `±hh:mm` en el prefijo de la línea de
   `show clock` o de su salida (`[2026-12-04T10:43:03Z] `; el prefijo con `T`, fracción o zona ahora también se
@@ -59,7 +59,7 @@ hora) y D28 (CSV no reconocido). Columnas nuevas, al final y con su entrada en e
   hallazgo de desfase pasa a `inferido`. `expected_results.json` no cambia; el fixture `p6_funcionalidad` espera el
   desfase vacío (antes −120 y 60 contra la hora de la corrida). Selftest 608/608.
 
-- **LSDB de OSPF sin duplicados (R-05, D29).** Las tablas `ospf_lsdb_*` siguen siendo por equipo que reporta, pero
+- **LSDB de OSPF sin duplicados (D29).** Las tablas `ospf_lsdb_*` siguen siendo por equipo que reporta, pero
   lo derivado cuenta cada LSA una vez: `ospf_routers.links`, `.externals` y `.external_tags`, las aristas y los DOT.
   La identidad del LSA no lleva la secuencia: router (área, anunciante, LSA), externa (anunciante, prefijo, longitud),
   de red (área, anunciante, LSA). Si varios equipos o procesos lo reportan se usa una sola versión completa, la de

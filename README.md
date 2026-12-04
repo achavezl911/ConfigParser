@@ -157,7 +157,7 @@ ejecuciones sobre el mismo árbol dan el mismo archivo.
   como salida de la última sección.
 - **Desfase de reloj:** `clock_offset_s` y MG-11 se miden contra una referencia con zona explícita de la captura
   (anotación tras `show clock`, sello ISO 8601 en el prefijo de su línea, en el encabezado o en el nombre del archivo),
-  nunca contra la hora de la corrida; sin referencia, el desfase queda vacío.
+  nunca contra la hora de la corrida; sin referencia, el desfase queda vacío. El sello del encabezado o del nombre del archivo marca el inicio de la captura: el tiempo que pase hasta `show clock` cuenta como desfase, así que conviene capturar `show clock` al inicio o usar la anotación o el sello por línea.
 
 ## Repositorio público
 
