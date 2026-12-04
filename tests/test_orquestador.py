@@ -649,6 +649,59 @@ class TestFronteraDeSecretos(Base):
         self.assertNotIn(SECRETO_LARGO, out)
 
 
+TECH = os.path.join(HERE, 'netcap', 'fixtures_v130', 'inputs')
+
+
+class TestShowTech(Base):
+    """1.3.0 (D22-D25): salidas de show tech-support en subcarpetas de entrada/, sin extensión."""
+
+    def poner_en(self, carpeta, origen, nombre):
+        d = os.path.join(self.entrada, *carpeta.split('/'))
+        os.makedirs(d, exist_ok=True)
+        shutil.copy(os.path.join(TECH, origen), os.path.join(d, nombre))
+
+    def _tres(self):
+        self.poner_en('Sitio Norte', 'a_tech_ios122_sin_prompt.txt', 'switch_core')
+        self.poner_en('Sitio Norte/IDF 2', 'b_tech_iosxe16_con_prompt.txt', 'tech_idf')
+        self.poner_en('Calidad', 'c_tech_mayusculas_sin_prompt_final.txt', 'sh-tech')
+
+    def _tabla(self, s, nombre):
+        return list(csv.DictReader(io.StringIO(_texto(os.path.join(s, 'export', 'tables', nombre), 'utf-8-sig'))))
+
+    def test_tres_show_tech_codigo_0(self):
+        self._tres()
+        code, out, err = self.correr()
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('Archivos de entrada: 3 (procesados 3, omitidos o con error 0)', out)
+        self.assertIn('Equipos: 3', out)
+        self.assertIn('tech_section=20', out)
+        self.assertNotIn('Detalle por archivo', out)
+        s = self.corridas()[0]
+        self.assertEqual(sorted((f['file'], f['status'], f['devices']) for f in self._tabla(s, 'files.csv')),
+                         [('Calidad/sh-tech', 'parsed', 'lab-sw-63'),
+                          ('Sitio Norte/IDF 2/tech_idf', 'parsed', 'lab-sw-62'),
+                          ('Sitio Norte/switch_core', 'parsed', 'lab-sw-61')])
+        self.assertEqual(sorted(d['device_id'] for d in self._tabla(s, 'devices.csv')),
+                         ['lab-sw-61', 'lab-sw-62', 'lab-sw-63'])
+        miembros = _miembros_zip(os.path.join(s, 'export.zip'))
+        self.assertEqual([n for n, t in miembros.items() if 'Zq7-Inventada-Logging-4417' in t], [])
+
+    def test_con_texto_sin_prompt_codigo_2_y_motivo(self):
+        self._tres()
+        self.poner_en('Calidad', 'd_texto_sin_prompt.txt', 'captura')
+        code, out, err = self.correr()
+        self.assertEqual(code, 2, out + err)
+        self.assertIn('Equipos: 3', out)
+        self.assertIn('  - Calidad/captura: skipped_unsupported\n'
+                      '      Sin prompts de equipo ni configuración reconocible. Cada comando debe ir con el prompt del '
+                      'equipo\n', out)
+        self.assertIn('Detalle por archivo: export/tables/files.csv', out)
+        self.assertNotIn('Notas de la ventana', out + err)   # nunca el contenido del archivo
+        s = self.corridas()[0]
+        fila = [f for f in self._tabla(s, 'files.csv') if f['file'] == 'Calidad/captura'][0]
+        self.assertEqual(fila['message'], N.TEXT_WITHOUT_PROMPTS_MESSAGE)
+
+
 class TestPdfAjeno(Base):
     """C2: un PDF que no es un Access Control Policy Report no entra al paquete."""
 
