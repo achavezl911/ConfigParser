@@ -33,7 +33,7 @@ def _ports_list(text):
 _VLAN_STATUS = r'(?:active|act/lshut|act/unsup|act/ishut|suspended|sus/lshut|inactive)'
 
 
-@_p2(('cisco', 'hios'), ['show:1 vlan:2 brief:1', 'show:1 vlan:2', 'show:1 vlan:2 id <ARG>'])
+@_p2(('cisco', 'hios'), ['show:2 vlan:2 brief:1', 'show:2 vlan:2', 'show:2 vlan:2 id <ARG>'])
 def parse_vlan_brief(block, dev, ctx):
     """show vlan [brief] (IOS, NX-OS, Dell OS9/OS10, HiOS): VLAN, nombre, estado y puertos."""
     n = 0
@@ -70,7 +70,7 @@ def parse_vlan_brief(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:1 interfaces:3 trunk:1 <REST>'])
+@_p2(('cisco',), ['show:2 interfaces:3 trunk:1 <REST>'])
 def parse_interfaces_trunk(block, dev, ctx):
     """show interfaces trunk (IOS) / show interface trunk (NX-OS): puertos troncales y VLAN permitidas."""
     section = None
@@ -102,7 +102,7 @@ def parse_interfaces_trunk(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:1 interfaces:3 description:3 <REST>'])
+@_p2(('cisco',), ['show:2 interfaces:3 description:3 <REST>'])
 def parse_interfaces_description(block, dev, ctx):
     """show interfaces description (IOS) / show interface description (NX-OS)."""
     n = 0
@@ -142,7 +142,7 @@ _IFACE_SUBCOMMANDS = ('status', 'description', 'trunk', 'summary', 'counters', '
 
 def _is_iface_detail_cmd(tokens, cmd):
     """show interface[s] [nombre|detail] (no status/description/trunk/counters/...; D30: palabras abreviables)."""
-    rest = resto_tras(tokens, 'show:1 interfaces:3')
+    rest = resto_tras(tokens, 'show:2 interfaces:3')
     if rest is None:
         return False
     # 'show interfaces Te1/1/1 transceiver': el subcomando va después de la interfaz
@@ -222,8 +222,8 @@ def _pc_members(text):
     return out
 
 
-@_p2(('cisco',), ['show:1 etherchannel:2 summary:1', 'show:1 port-channel:1 summary:1',
-                  'show:1 interfaces:3 port-channel:2 brief:1'])
+@_p2(('cisco',), ['show:2 etherchannel:2 summary:1', 'show:2 port-channel:1 summary:1',
+                  'show:2 interfaces:3 port-channel:2 brief:1'])
 def parse_port_channel(block, dev, ctx):
     """show etherchannel summary (IOS) / show port-channel summary (NX-OS, Dell OS10) /
     show interfaces port-channel brief (Dell OS9)."""
@@ -264,8 +264,8 @@ _NOT_PORT = ('yes', 'no', '-', 'f', 't', 'n/a', 'na', 'active', 'inactive', 'arp
              'permanent', 'incomplete', '(incomplete)')
 
 
-@_p2(('cisco', 'hios', 'edgeos'), ['show:1 mac:3 address-table:1 <REST>', 'show:1 mac-address-table:4 <REST>',
-                                   'show:1 mac-addr-table:4 <REST>'])
+@_p2(('cisco', 'hios', 'edgeos'), ['show:2 mac:3 address-table:1 <REST>', 'show:2 mac-address-table:4 <REST>',
+                                   'show:2 mac-addr-table:4 <REST>'])
 def parse_mac_table(block, dev, ctx):
     """Tabla MAC (IOS, NX-OS, Dell, HiOS): VLAN, MAC, tipo y puerto."""
     n = 0
@@ -309,7 +309,7 @@ def parse_mac_table(block, dev, ctx):
 
 
 @_p2(('cisco', 'edgeos', 'pfsense', 'routeros', 'hios'),
-     ['show:1 ip:2 arp:1 <REST>', 'show:1 arp:2 <REST>', 'arp -an', 'arp -a', 'ip arp print <REST>'])
+     ['show:2 ip:2 arp:1 <REST>', 'show:2 arp:2 <REST>', 'arp -an', 'arp -a', 'ip arp print <REST>'])
 def parse_arp(block, dev, ctx):
     """Tabla ARP (IOS, NX-OS, ASA, EdgeOS, pfSense, RouterOS): IP, MAC e interfaz."""
     vrf = _cmd_vrf(block)
@@ -363,7 +363,7 @@ def parse_arp(block, dev, ctx):
     return n
 
 
-@_p2(('cisco', 'hios'), ['show:1 monitor:3 session:1 <REST>', 'show:1 monitor:3'])
+@_p2(('cisco', 'hios'), ['show:2 monitor:3 session:1 <REST>', 'show:2 monitor:3'])
 def parse_span(block, dev, ctx):
     """show monitor session (IOS, NX-OS, Dell, HiOS): sesión, fuente, dirección y destino."""
     sessions = []

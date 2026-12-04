@@ -90,7 +90,10 @@
 - El mínimo de cada palabra es el menor prefijo no ambiguo entre las palabras registradas en esa posición para la
   familia (en CLISH cuentan también las de lina); si dos comparten prefijo, la más común se queda con él: `vl` =
   vlan (`vlt` pide 3), `tr` = trunk (transceiver pide 3), `vr` = vrf (vrrp pide 3), `sys` = system (sysinfo pide 4),
-  `ru` = running-config (running-configuration pide 15). Bajan 85 mínimos (por ejemplo `show` 2→1, `brief` 2→1,
+  `ru` = running-config (running-configuration pide 15). La primera palabra (el verbo: `show`, `failover`, `more`,
+  `write`) pide al menos dos letras aunque ninguna otra la dispute: los equipos rechazan `s ver` por ambiguo y una
+  letra tras el prompt no basta para asignar parser (`s ver`, `s ip int b` y `f exec mate show version` quedan sin
+  parser; `sh ver` y `fa ex mate sh ver` lo tienen). Bajan 84 mínimos (por ejemplo `failover` 4→2, `brief` 2→1,
   `spanning-tree` 5→2, `description` 4→3, `transceiver` 6→3); suben solo los ambiguos: `standby` y
   `startup-config` 3→4 (`sh sta br` iba al parser de la configuración), `vlt` y `vrrp` 2→3, `sysinfo` 3→4,
   `running-configuration` 9→15. Un comando abreviado que casa con un parser se trata igual que el completo; el texto
@@ -108,7 +111,7 @@
   zona explícita en la captura». Sin marca y sin referencia sigue «no» con el motivo de D27.
 - Muestras: solo cambia la cobertura de MG-11 de lab-core-01 (no → si, motivo nuevo); `expected_results.json` no
   cambia. Pruebas: `tests/netcap/test_abreviaturas.py` (tabla de casos, coherencia del registro con dos excepciones
-  que ya existían, misma captura con comandos completos y abreviados).
+  que ya existían y el verbo con dos letras, misma captura con comandos completos y abreviados).
 
 ## 1.7.0 (2026-12-03) — motor de ConfigParser 1.4.0
 

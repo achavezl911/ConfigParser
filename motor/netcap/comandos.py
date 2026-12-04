@@ -58,7 +58,7 @@ def resto_tras(tokens, spec):
 def command_matches(cmd_tokens, spec):
     """True si las palabras del comando cumplen la especificación.
 
-    La especificación es una cadena de palabras: 'show:1 ip:2 route:1 vrf <ARG>'.
+    La especificación es una cadena de palabras: 'show:2 ip:2 route:1 vrf <ARG>'.
     'palabra:n' acepta abreviaturas de al menos n letras; '<ARG>' es un argumento
     cualquiera; '<REST>' acepta cero o más palabras restantes; '?' al final de una
     palabra la vuelve opcional.

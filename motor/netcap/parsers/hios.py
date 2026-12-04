@@ -21,7 +21,7 @@ def _hios_kv(block):
     return d
 
 
-@register(('hios',), 'show:1 system:1 info:1')
+@register(('hios',), 'show:2 system:1 info:1')
 def parse_hios_system_info(block, dev, ctx):
     """show system info: llaves con puntos de relleno."""
     d = _hios_kv(block)
@@ -42,7 +42,7 @@ def parse_hios_system_info(block, dev, ctx):
     return len(d)
 
 
-@register(('hios',), 'show:1 lldp:1 remote-data:1 <REST>')
+@register(('hios',), 'show:2 lldp:1 remote-data:1 <REST>')
 def parse_hios_lldp(block, dev, ctx):
     """show lldp remote-data: un registro por 'Remote data,<puerto local> - #N'."""
     recs = []
@@ -72,7 +72,7 @@ def parse_hios_lldp(block, dev, ctx):
     return n
 
 
-@register(('hios',), 'show:1 ip:2 ospf:1 neighbor:1 brief:1')
+@register(('hios',), 'show:2 ip:2 ospf:1 neighbor:1 brief:1')
 def parse_hios_ospf_neighbors(block, dev, ctx):
     """show ip ospf neighbor brief (HiOS)."""
     n = 0

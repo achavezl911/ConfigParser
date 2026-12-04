@@ -218,7 +218,7 @@ python procesar.py
   `control` (control de sesión, contenedor de show tech), `tech_section` (sección de show tech sin parser, no es
   advertencia), `error_en_fuente`, `error_parser`, `vacio_esperado`.
 - **Parsers.** Funciones registradas con un decorador `@register((familias), 'firma del comando')`, por ejemplo
-  `@register(('clish',), 'show:1 access-control-config:2')`. Las familias son `cisco`, `clish` (FTD), `edgeos`,
+  `@register(('clish',), 'show:2 access-control-config:2')`. Las familias son `cisco`, `clish` (FTD), `edgeos`,
   `routeros`, `pfsense` y `hios`; hay 46 parsers. Cada parser declara si está validado con salida real
   (`commands.csv`, columna `validated`).
 - **Modelo.** Un `Device` por equipo (registro `run.registry`) con interfaces, rutas, ACL, NAT, objetos, VPN,

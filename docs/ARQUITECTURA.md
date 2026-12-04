@@ -719,8 +719,8 @@ Dos parsers de prioridad 2 tienen el código en `parsers.cisco` y el registro en
 
 | Parser | Quién lo llama (en `parsers.cisco`) | Registro (en `parsers.sistema`) |
 |---|---|---|
-| `parse_vrf_other` | `parse_ios_vrf` (`show vrf` con formato NX-OS / FTD) | `_p2(('cisco',), ['show:1 vrf:2 <REST>'])(parse_vrf_other)` |
-| `parse_nxos_ip_brief` | `parse_ip_int_brief` (`show ip interface brief` con formato NX-OS) | `_p2(('cisco',), ['show:1 ip:2 interface:1 brief:1 vrf all'])(parse_nxos_ip_brief)` |
+| `parse_vrf_other` | `parse_ios_vrf` (`show vrf` con formato NX-OS / FTD) | `_p2(('cisco',), ['show:2 vrf:2 <REST>'])(parse_vrf_other)` |
+| `parse_nxos_ip_brief` | `parse_ip_int_brief` (`show ip interface brief` con formato NX-OS) | `_p2(('cisco',), ['show:2 ip:2 interface:1 brief:1 vrf all'])(parse_nxos_ip_brief)` |
 
 Los llaman parsers de prioridad 1 de `parsers.cisco` y un módulo solo importa módulos anteriores, así que su código
 tiene que estar en `parsers.cisco`. Pero si se registraran ahí con el decorador `@_p2`, entrarían al registro antes

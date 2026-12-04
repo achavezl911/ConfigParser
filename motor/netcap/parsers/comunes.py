@@ -30,7 +30,7 @@ def _new_neighbor(protocol, block, lineno, **kw):
     return rec
 
 
-@register(('cisco', 'clish', 'edgeos', 'pfsense'), ['show:1 clock:2 <REST>', 'show:1 date', 'date'])
+@register(('cisco', 'clish', 'edgeos', 'pfsense'), ['show:2 clock:2 <REST>', 'show:2 date', 'date'])
 def parse_show_clock(block, dev, ctx):
     """show clock / show date / date: zona horaria mostrada ('show clock detail': fuente de la hora)."""
     for ln, t in block.lines:

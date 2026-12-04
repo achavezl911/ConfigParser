@@ -30,7 +30,7 @@ def parse_ospf_process(block, dev, ctx):
 def lsdb_partes(tokens):
     """(proceso, vrf, palabras tras 'database') de 'show [ip] ospf [<proceso>] [vrf <nombre>] database ...', o None.
     D30: las palabras se comparan como en los patrones del registro (abreviables, sin distinguir mayúsculas)."""
-    rest = resto_tras(tokens, 'show:1 ip:2? ospf:1')
+    rest = resto_tras(tokens, 'show:2 ip:2? ospf:1')
     if rest is None:
         return None
     process = rest[0] if rest and rest[0].isdigit() else ''
@@ -201,7 +201,7 @@ def parse_ospf_lsdb(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:1 ip:2 protocols:1 <REST>'])
+@_p2(('cisco',), ['show:2 ip:2 protocols:1 <REST>'])
 def parse_ip_protocols(block, dev, ctx):
     """show ip protocols (IOS): router-id de OSPF."""
     proto = ''
@@ -221,14 +221,14 @@ def parse_ip_protocols(block, dev, ctx):
 
 # --- BGP: resumen de EdgeOS/NX-OS y detalle de vecinos ---------------------------
 
-register(('edgeos',), ['show:1 ip:2 bgp:1 summary:1'], validated=False)(parse_bgp_summary)
-register(('cisco',), ['show:1 ip:2 bgp:1 summary:1 vrf <ARG>', 'show:1 ip:2 bgp:1 vpnv4:1 all summary:1',
-                      'show:1 bgp:1 ipv4 unicast:1 summary:1 vrf <ARG>'], validated=False)(parse_bgp_summary)
+register(('edgeos',), ['show:2 ip:2 bgp:1 summary:1'], validated=False)(parse_bgp_summary)
+register(('cisco',), ['show:2 ip:2 bgp:1 summary:1 vrf <ARG>', 'show:2 ip:2 bgp:1 vpnv4:1 all summary:1',
+                      'show:2 bgp:1 ipv4 unicast:1 summary:1 vrf <ARG>'], validated=False)(parse_bgp_summary)
 
 
-@_p2(('cisco', 'edgeos'), ['show:1 ip:2 bgp:1 neighbors:1', 'show:1 bgp:1 neighbors:1',
-                           'show:1 bgp:1 ipv4 unicast:1 neighbors:1', 'show:1 ip:2 bgp:1 neighbors:1 <ARG>',
-                           'show:1 bgp:1 neighbors:1 <ARG>'])
+@_p2(('cisco', 'edgeos'), ['show:2 ip:2 bgp:1 neighbors:1', 'show:2 bgp:1 neighbors:1',
+                           'show:2 bgp:1 ipv4 unicast:1 neighbors:1', 'show:2 ip:2 bgp:1 neighbors:1 <ARG>',
+                           'show:2 bgp:1 neighbors:1 <ARG>'])
 def parse_bgp_neighbors_detail(block, dev, ctx):
     """show [ip] bgp neighbors [<ip>] (IOS, ASA/FTD, EdgeOS): estado, AS y router-id de cada vecino."""
     ctoks = [x.lower() for x in command_tokens(block.family, block.cmd)]

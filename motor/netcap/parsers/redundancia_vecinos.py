@@ -11,7 +11,7 @@ from .conmutacion import IP_IN_TEXT_RE, MAC_RE
 
 # --- Vecinos: HSRP, VRRP, EIGRP, vPC, VLT, descubrimiento -------------------------
 
-@_p2(('cisco',), ['show:1 standby:4 brief:1', 'show:1 hsrp:2 brief:1'])
+@_p2(('cisco',), ['show:2 standby:4 brief:1', 'show:2 hsrp:2 brief:1'])
 def parse_hsrp_brief(block, dev, ctx):
     """show standby brief (IOS) / show hsrp brief (NX-OS)."""
     n = 0
@@ -29,7 +29,7 @@ def parse_hsrp_brief(block, dev, ctx):
     return n
 
 
-@_p2(('cisco', 'edgeos'), ['show:1 vrrp:3 brief:1', 'show:1 vrrp:3', 'show:1 vrrp:3 <REST>'])
+@_p2(('cisco', 'edgeos'), ['show:2 vrrp:3 brief:1', 'show:2 vrrp:3', 'show:2 vrrp:3 <REST>'])
 def parse_vrrp(block, dev, ctx):
     """show vrrp brief (IOS) / show vrrp (NX-OS, EdgeOS)."""
     n = 0
@@ -56,7 +56,7 @@ def parse_vrrp(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:1 ip:2 eigrp:1 neighbors:1 <REST>', 'show:1 eigrp:2 neighbors:1 <REST>'])
+@_p2(('cisco',), ['show:2 ip:2 eigrp:1 neighbors:1 <REST>', 'show:2 eigrp:2 neighbors:1 <REST>'])
 def parse_eigrp_neighbors(block, dev, ctx):
     """show ip eigrp neighbors (IOS, NX-OS) / show eigrp neighbors (ASA)."""
     asn = ''
@@ -75,7 +75,7 @@ def parse_eigrp_neighbors(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:1 vpc:3', 'show:1 vpc:3 brief:1', 'show:1 vpc:3 role:1'])
+@_p2(('cisco',), ['show:2 vpc:3', 'show:2 vpc:3 brief:1', 'show:2 vpc:3 role:1'])
 def parse_vpc(block, dev, ctx):
     """show vpc / show vpc role (NX-OS): dominio, estado del par y rol."""
     d = _kv_dict(block)
@@ -93,7 +93,7 @@ def parse_vpc(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:1 vlt:3 brief:1', 'show:1 vlt:3 <ARG>'])
+@_p2(('cisco',), ['show:2 vlt:3 brief:1', 'show:2 vlt:3 <ARG>'])
 def parse_vlt(block, dev, ctx):
     """show vlt brief (Dell OS9) / show vlt <id> (Dell OS10): dominio, rol y estado del par."""
     d = _kv_dict(block)
@@ -115,7 +115,7 @@ def parse_vlt(block, dev, ctx):
     return 1
 
 
-@_p2(('edgeos',), ['show:1 ubnt:1 discover:1 <REST>'])
+@_p2(('edgeos',), ['show:2 ubnt:1 discover:1 <REST>'])
 def parse_ubnt_discover(block, dev, ctx):
     """show ubnt discover (EdgeOS): vecinos de descubrimiento de Ubiquiti."""
     n = 0
@@ -136,7 +136,7 @@ def parse_ubnt_discover(block, dev, ctx):
     return n
 
 
-@_p2(('edgeos',), ['show:1 lldp:1 neighbors:1 <REST>'])
+@_p2(('edgeos',), ['show:2 lldp:1 neighbors:1 <REST>'])
 def parse_lldpd_neighbors(block, dev, ctx):
     """show lldp neighbors (EdgeOS: formato lldpd o tabla 'Device ID  Local  Proto')."""
     hdr = None
@@ -239,7 +239,7 @@ def _ios_neighbor_table(block, dev, proto):
     return n
 
 
-@_p2(('cisco',), ['show:1 lldp:1 neighbors:1'])
+@_p2(('cisco',), ['show:2 lldp:1 neighbors:1'])
 def parse_lldp_brief_dell(block, dev, ctx):
     """show lldp neighbors (Dell OS9/OS10, tabla con 'Rem Host Name'; IOS 'Device ID  Local Intf')."""
     if any(re.match(r'^Device ID\s+Local Intf', t) for _, t in block.lines[:15]):
@@ -265,7 +265,7 @@ def parse_lldp_brief_dell(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:1 cdp:2 neighbors:1'])
+@_p2(('cisco',), ['show:2 cdp:2 neighbors:1'])
 def parse_cdp_kv_ise(block, dev, ctx):
     """show cdp neighbors (ISE: registros 'CDP Neighbor : X'; IOS: tabla 'Device ID  Local Intrfce')."""
     if any(re.match(r'^Device ID\s+Local Intrfce', t) for _, t in block.lines[:15]):
@@ -295,5 +295,5 @@ def parse_cdp_kv_ise(block, dev, ctx):
 
 def _is_ospf_process_cmd(tokens, cmd):
     """show [ip] ospf [<proceso>] (D30: palabras abreviables como en los patrones)."""
-    rest = resto_tras(tokens, 'show:1 ip:2? ospf:1')
+    rest = resto_tras(tokens, 'show:2 ip:2? ospf:1')
     return rest is not None and (not rest or (len(rest) == 1 and rest[0].isdigit()))

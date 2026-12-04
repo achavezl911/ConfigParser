@@ -19,7 +19,7 @@ from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _i
 # PARSERS CISCO IOS / IOS-XE / ASA / FTD diagnostic CLI (prioridad 1)
 # =============================================================================
 
-@register(('cisco',), 'show:1 version:2')
+@register(('cisco',), 'show:2 version:2')
 def parse_cisco_show_version(block, dev, ctx):
     """show version: distingue ASA/FTD (lina), IOS/IOS-XE y NX-OS por el contenido."""
     joined = '\n'.join(t for _, t in block.lines)
@@ -32,7 +32,7 @@ def parse_cisco_show_version(block, dev, ctx):
     return _parse_other_version(block, dev, ctx, joined)
 
 
-@register(('cisco',), 'failover:1 exec:1 mate show:1 version:1')
+@register(('cisco',), 'failover:2 exec:1 mate show:1 version:1')
 def parse_mate_show_version(block, dev, ctx):
     """failover exec mate show version: serie y versión de la otra unidad."""
     return _parse_asa_version(block, dev, ctx, mate=True)
@@ -274,11 +274,11 @@ def _parse_other_version(block, dev, ctx, joined):
     return 0
 
 
-@register(('cisco',), ['show:1 inventory:3 <REST>', 'failover:1 exec:1 mate show:1 inventory:1 <REST>'])
+@register(('cisco',), ['show:2 inventory:3 <REST>', 'failover:2 exec:1 mate show:1 inventory:1 <REST>'])
 def parse_inventory(block, dev, ctx):
     """show inventory: NAME/DESCR/PID/VID/SN (sin distinguir mayúsculas)."""
     toks = command_tokens('cisco', block.cmd)
-    if toks and casa_palabra(toks[0], 'failover:1'):
+    if toks and casa_palabra(toks[0], 'failover:2'):
         return 0   # inventario de la otra unidad: no es el del equipo
     cur = None
     n = 0
@@ -297,7 +297,7 @@ def parse_inventory(block, dev, ctx):
     return n
 
 
-@register(('cisco',), 'show:1 failover:1')
+@register(('cisco',), 'show:2 failover:1')
 def parse_asa_failover(block, dev, ctx):
     """show failover: estado, rol y estado de cada unidad, series Ours/Mate, IPs por unidad."""
     fo = {'state': '', 'unit': '', 'this': None, 'other': None, 'serial_ours': '', 'serial_mate': '',
@@ -354,7 +354,7 @@ def parse_asa_failover(block, dev, ctx):
     return n
 
 
-@register(('cisco',), 'show:1 nameif:3')
+@register(('cisco',), 'show:2 nameif:3')
 def parse_asa_nameif(block, dev, ctx):
     """show nameif: interfaz, nameif y nivel de seguridad."""
     n = 0
@@ -375,7 +375,7 @@ IP_BRIEF_RE = re.compile(r'^(?P<if>\S+)\s+(?P<ip>\S+)\s+(?P<ok>YES|NO|\?)\s+(?P<
                          r'(?P<status>administratively down|up|down|deleted|reset)\s+(?P<proto>up|down)\b', re.I)
 
 
-@register(('cisco',), ['show:1 interface:3 ip:1 brief:1', 'show:1 ip:2 interface:1 brief:1 <REST>'])
+@register(('cisco',), ['show:2 interface:3 ip:1 brief:1', 'show:2 ip:2 interface:1 brief:1 <REST>'])
 def parse_ip_int_brief(block, dev, ctx):
     """show interface ip brief / show ip interface brief (NX-OS 'vrf all' se delega, validado=no)."""
     if any('IP Interface Status for VRF' in t or re.search(r'protocol-\w+/link-\w+/admin-\w+', t)
@@ -405,7 +405,7 @@ def parse_ip_int_brief(block, dev, ctx):
     return n
 
 
-@register(('cisco',), 'show:1 interfaces:3 status:2')
+@register(('cisco',), 'show:2 interfaces:3 status:2')
 def parse_ios_int_status(block, dev, ctx):
     """show interfaces status: nombre truncado, connected/notconnect/err-disabled, VLAN/trunk."""
     header = None
@@ -462,7 +462,7 @@ def parse_ios_int_status(block, dev, ctx):
     return n
 
 
-@register(('cisco',), 'show:1 vrf:2')
+@register(('cisco',), 'show:2 vrf:2')
 def parse_ios_vrf(block, dev, ctx):
     """show vrf (IOS-XE): nombre, RD e interfaces (con líneas de continuación)."""
     if any(re.match(r'^\s*VRF-Name\s+VRF-ID\b|^\s*Name\s+VRF ID\b', t) for _, t in block.lines[:10]):
@@ -544,10 +544,10 @@ def _parse_route_tail(tail):
     return ad, metric, nh, age, iface
 
 
-@register(('cisco',), ['show:1 route:2', 'show:1 route:2 management-only:1', 'show:1 route:2 vrf <ARG>',
-                       'show:1 ip:2 route:1', 'show:1 ip:2 route:1 vrf <ARG>',
-                       'show:1 ip:2 route:1 static|connected|ospf|bgp|eigrp',
-                       'show:1 ip:2 route:1 vrf <ARG> static|connected|ospf|bgp|eigrp'])
+@register(('cisco',), ['show:2 route:2', 'show:2 route:2 management-only:1', 'show:2 route:2 vrf <ARG>',
+                       'show:2 ip:2 route:1', 'show:2 ip:2 route:1 vrf <ARG>',
+                       'show:2 ip:2 route:1 static|connected|ospf|bgp|eigrp',
+                       'show:2 ip:2 route:1 vrf <ARG> static|connected|ospf|bgp|eigrp'])
 def parse_cisco_routes(block, dev, ctx):
     """show route / show ip route [vrf X]: máscaras punteadas o CIDR, multipath, 'N subnets'.
 
@@ -688,7 +688,7 @@ OSPF_NBR_RE = re.compile(r'^\s*(?P<id>\d+\.\d+\.\d+\.\d+)\s+(?P<pri>\d+)\s+(?P<s
                          r'(?P<t>\S+)\s+(?P<addr>\d+\.\d+\.\d+\.\d+)\s+(?P<if>\S+)')
 
 
-@register(('cisco', 'edgeos'), ['show:1 ospf:1 neighbor:1', 'show:1 ip:2 ospf:1 neighbor:1'])
+@register(('cisco', 'edgeos'), ['show:2 ospf:1 neighbor:1', 'show:2 ip:2 ospf:1 neighbor:1'])
 def parse_ospf_neighbors(block, dev, ctx):
     """show [ip] ospf neighbor (IOS, ASA/FTD, EdgeOS)."""
     n = 0
@@ -714,9 +714,9 @@ BGP_ROW_RE = re.compile(r'^\*?(?P<nbr>\d+\.\d+\.\d+\.\d+|[0-9a-fA-F:]+:[0-9a-fA-
                         r'(?P<updown>\S+)\s+(?P<state>.+?)\s*$')
 
 
-@register(('cisco',), ['show:1 bgp:1 summary:1', 'show:1 ip:2 bgp:1 summary:1', 'show:1 bgp:1 ipv4 unicast:1 summary:1',
-                       'show:1 ip:2 bgp:1 ipv4 unicast:1 summary:1', 'show:1 bgp:1 all summary:1',
-                       'show:1 bgp:1 vrf <ARG> summary:1'])
+@register(('cisco',), ['show:2 bgp:1 summary:1', 'show:2 ip:2 bgp:1 summary:1', 'show:2 bgp:1 ipv4 unicast:1 summary:1',
+                       'show:2 ip:2 bgp:1 ipv4 unicast:1 summary:1', 'show:2 bgp:1 all summary:1',
+                       'show:2 bgp:1 vrf <ARG> summary:1'])
 def parse_bgp_summary(block, dev, ctx):
     """show [ip] bgp summary: router-id, AS local y estado o prefijos por vecino."""
     n = 0
@@ -753,7 +753,7 @@ def parse_bgp_summary(block, dev, ctx):
     return n
 
 
-@register(('cisco',), 'show:1 nat:3 detail:1')
+@register(('cisco',), 'show:2 nat:3 detail:1')
 def parse_asa_nat_detail(block, dev, ctx):
     """show nat detail: sección manual/auto, línea, tipo, interfaces, original/traducido, contadores."""
     section = ''
@@ -929,7 +929,7 @@ def parse_ace_body(body, net_group=None):
     return ace
 
 
-@register(('cisco',), ['show:1 access-list:2', 'show:1 access-list:2 <ARG>'])
+@register(('cisco',), ['show:2 access-list:2', 'show:2 access-list:2 <ARG>'])
 def parse_asa_access_list(block, dev, ctx):
     """show access-list (ASA/FTD): ACE efectivas, padres de object-group, rule-id, hitcnt, remarks."""
     rows = []
@@ -1018,7 +1018,7 @@ def parse_asa_access_list(block, dev, ctx):
     return n
 
 
-@register(('cisco',), 'show:1 conn:2 count:1')
+@register(('cisco',), 'show:2 conn:2 count:1')
 def parse_conn_count(block, dev, ctx):
     """show conn count: conexiones en uso y máximo."""
     for ln, t in block.lines:
@@ -1029,8 +1029,8 @@ def parse_conn_count(block, dev, ctx):
     return 0
 
 
-@register(('cisco',), ['show:1 running-config:2 <REST>', 'show:1 startup-config:4 <REST>',
-                       'more:1 system:running-config', 'write:1 terminal:1'])
+@register(('cisco',), ['show:2 running-config:2 <REST>', 'show:2 startup-config:4 <REST>',
+                       'more:2 system:running-config', 'write:2 terminal:1'])
 def parse_cisco_running_config(block, dev, ctx):
     """show running-config (ASA/FTD o IOS/IOS-XE, se distingue por el contenido)."""
     lines = block.lines
@@ -1554,7 +1554,7 @@ def _split_detail_blocks(block):
     return recs
 
 
-@register(('cisco',), 'show:1 cdp:2 neighbors:1 detail:1')
+@register(('cisco',), 'show:2 cdp:2 neighbors:1 detail:1')
 def parse_cdp_detail(block, dev, ctx):
     """show cdp neighbors detail (1.2.5: también versión, capacidades, VLAN nativa y dúplex que anuncia el vecino)."""
     n = 0
@@ -1633,7 +1633,7 @@ def _split_lldp_records(block):
     return out
 
 
-@register(('cisco',), 'show:1 lldp:1 neighbors:1 detail:1')
+@register(('cisco',), 'show:2 lldp:1 neighbors:1 detail:1')
 def parse_lldp_detail(block, dev, ctx):
     """show lldp neighbors detail (IOS/IOS-XE y NX-OS; 1.2.5: descripción completa, capacidades y VLAN)."""
     n = 0

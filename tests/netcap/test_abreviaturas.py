@@ -2,8 +2,8 @@
 """ConfigParser 1.5.0 / Netcap, micro cambio F (D30): comandos abreviados coherentes en todo el registro.
 
 Una sola forma de comparar palabras (comandos.casa_palabra) para los patrones y los comparadores por función; el
-mínimo de cada palabra es el menor prefijo no ambiguo en su posición y familia. Solo muestras sintéticas (equipos
-lab-*, direcciones de rangos privados y de documentación).
+mínimo de cada palabra es el menor prefijo no ambiguo en su posición y familia, y la primera (el verbo) pide al menos
+dos letras. Solo muestras sintéticas (equipos lab-*, direcciones de rangos privados y de documentación).
 """
 
 import os
@@ -74,6 +74,11 @@ CASOS = [
     ('sh ospf database network', 'parse_ospf_lsdb_ns'),     # ASA
     ('SH IP INT BR', 'parse_ip_int_brief'),
     ('sh  ip   int  br', 'parse_ip_int_brief'),             # espacios repetidos
+    ('fa ex mate sh ver', 'parse_mate_show_version'),
+    # El verbo pide al menos dos letras: los equipos rechazan 's ver' por ambiguo
+    ('s ver', ''),
+    ('s ip int b', ''),
+    ('f exec mate show version', ''),
 ]
 
 
@@ -107,8 +112,9 @@ class TestTablaDeCasos(unittest.TestCase):
         self.assertFalse(C.casa_palabra('de', 'description:3'))
         self.assertFalse(C.casa_palabra('descriptions', 'description:3'))
         self.assertTrue(C.casa_palabra('system:running-config', 'system:running-config'))   # literal con ':'
-        self.assertEqual(C.resto_tras(['sh', 'o', '1', 'd', 'r'], 'show:1 ip:2? ospf:1'), ['1', 'd', 'r'])
-        self.assertIsNone(C.resto_tras(['sh', 'i', 'o'], 'show:1 ip:2? ospf:1'))
+        self.assertEqual(C.resto_tras(['sh', 'o', '1', 'd', 'r'], 'show:2 ip:2? ospf:1'), ['1', 'd', 'r'])
+        self.assertIsNone(C.resto_tras(['sh', 'i', 'o'], 'show:2 ip:2? ospf:1'))
+        self.assertIsNone(C.resto_tras(['s', 'o'], 'show:2 ip:2? ospf:1'))
 
 
 # =============================================================================
@@ -117,14 +123,15 @@ class TestTablaDeCasos(unittest.TestCase):
 
 ARG = 'Gi1/0/1'
 
-# Comparadores por función: cada uno con sus formas mínimas (cada palabra a su mínimo) y sus familias
+# Comparadores por función: cada uno con sus formas mínimas (cada palabra a su mínimo, el verbo con dos letras) y sus
+# familias
 FUNCIONES = [
-    (('cisco', 'edgeos', 'hios'), ['s ip o', 's o', 's o 1'], 'parse_ospf_process'),
-    (('cisco', 'edgeos', 'hios'), ['s o d r', 's ip o 1 d e', 's o vrf OT_A d r'], 'parse_ospf_lsdb'),
-    (('cisco', 'edgeos'), ['s o d n', 's ip o d s', 's ip o 1 d a'], 'parse_ospf_lsdb_ns'),
-    (('cisco', 'edgeos'), ['s ip r 192.0.2.1', 's ip r vrf OT_A 192.0.2.0/24'], 'parse_route_lookup'),
-    (('cisco', 'edgeos'), ['s ip b', 's ip b 192.0.2.0/24'], 'parse_bgp_rib'),
-    (('cisco',), ['s int', 's int ' + ARG, 's int det'], 'parse_interface_detail'),
+    (('cisco', 'edgeos', 'hios'), ['sh ip o', 'sh o', 'sh o 1'], 'parse_ospf_process'),
+    (('cisco', 'edgeos', 'hios'), ['sh o d r', 'sh ip o 1 d e', 'sh o vrf OT_A d r'], 'parse_ospf_lsdb'),
+    (('cisco', 'edgeos'), ['sh o d n', 'sh ip o d s', 'sh ip o 1 d a'], 'parse_ospf_lsdb_ns'),
+    (('cisco', 'edgeos'), ['sh ip r 192.0.2.1', 'sh ip r vrf OT_A 192.0.2.0/24'], 'parse_route_lookup'),
+    (('cisco', 'edgeos'), ['sh ip b', 'sh ip b 192.0.2.0/24'], 'parse_bgp_rib'),
+    (('cisco',), ['sh int', 'sh int ' + ARG, 'sh int det'], 'parse_interface_detail'),
 ]
 
 # Excepciones que ya existían: (familia, parser que resuelve, otro parser que también casa) -> motivo
@@ -206,6 +213,22 @@ class TestCoherenciaDelRegistro(unittest.TestCase):
                     dobles.append((fam, cmd, found))
         self.assertEqual(dobles, [])
 
+    def test_el_verbo_pide_dos_letras(self):
+        # Todo patrón cuyo verbo admite abreviatura pide al menos dos letras, y ninguna forma mínima con el verbo
+        # reducido a una letra tiene parser
+        cortos = []
+        for _fams, spec, func, _v in R.PARSER_REGISTRY:
+            verbo = spec.split()[0] if not callable(spec) else ''
+            if ':' in verbo and verbo.rsplit(':', 1)[1].isdigit() and int(verbo.rsplit(':', 1)[1]) < 2:
+                cortos.append((spec, func.__name__))
+        self.assertEqual(cortos, [])
+        con_parser = []
+        for fam, cmd, _name in formas_minimas():
+            uno = ' '.join([cmd.split()[0][:1]] + cmd.split()[1:])
+            if uno != cmd and R.find_parser(fam, uno)[0] is not None:
+                con_parser.append((fam, uno))
+        self.assertEqual(con_parser, [])
+
     def test_las_excepciones_siguen_existiendo(self):
         vistas = set()
         for fam, cmd, _name in formas_minimas():
@@ -222,16 +245,16 @@ MUESTRAS = ['02_asa_lab-asa-01.txt', '03_iosxe_lab-core-01.txt', '19_v121_ios_la
             '26_v124_ios_lab-sw-50.txt', '29_v125_ios_lab-sw-53.txt']
 
 ABREVIADOS = {
-    'show clock': 's cl', 'show version': 'sh ve', 'show inventory': 'sh inv', 'show vrf': 'sh vr',
+    'show clock': 'sh cl', 'show version': 'sh ve', 'show inventory': 'sh inv', 'show vrf': 'sh vr',
     'show ip interface brief': 'sh ip i b', 'show interfaces status': 'sh int st', 'show ip route': 'sh ip r',
     'show ip route vrf OT_A': 'sh ip r vrf OT_A', 'show ip ospf neighbor': 'sh ip o n',
     'show cdp neighbors detail': 'sh cdp n d', 'show lldp neighbors detail': 'sh l n d', 'show running-config': 'sh ru',
-    'failover exec mate show version': 'f e mate s v', 'show failover': 'sh f', 'show nameif': 'sh nam',
+    'failover exec mate show version': 'fa e mate s v', 'show failover': 'sh f', 'show nameif': 'sh nam',
     'show interface ip brief': 'sh int i b', 'show route': 'sh ro', 'show route management-only': 'sh ro m',
     'show bgp summary': 'sh b s', 'show access-list': 'sh ac', 'show cdp neighbors': 'sh cdp n',
     'show standby brief': 'sh stan b', 'show ip route 192.0.2.1': 'sh ip r 192.0.2.1', 'show ip bgp': 'sh ip b',
     # captura sintética de abajo
-    'failover exec mate show inventory': 'f e mate s i', 'show ntp peer-status': 'sh ntp peer-',
+    'failover exec mate show inventory': 'fa e mate s i', 'show ntp peer-status': 'sh ntp peer-',
     'show ip ospf': 'sh ip o', 'show ip ospf 1 database router': 'sh ip o 1 d r',
     'show ip ospf database network': 'sh ip o d n', 'show ip ospf database external': 'sh ip o d e',
     'show interfaces GigabitEthernet0/1': 'sh int GigabitEthernet0/1', 'show vlan brief': 'sh vl b',
