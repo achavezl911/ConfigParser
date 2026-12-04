@@ -12,9 +12,10 @@ from ..modelo import _ref_inside, iface_key
 from ..dominios import iface_domain
 from ..parsers.comunes import expand_vlan_list
 from ..consolidacion import route_is_artifact
-from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, P2P_IFACE_RE, SA_PARSERS, _acl_names_and_refs,
+from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, P2P_IFACE_RE, SA_PARSERS, _acl_names_and_refs,
                      _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt, _parse_handshake,
-                     _port_list, _role_key, edgeos_model, is_public_ipv4, rancid_without_snmp_community)
+                     _port_list, _role_key, afirma_ausencia, edgeos_model, excluida_por_filtro, is_public_ipv4,
+                     rancid_without_snmp_community)
 
 
 class CheckEngineV12(object):
@@ -204,12 +205,10 @@ class CheckEngineV12(object):
     # --- FW-11 / FW-12 ---
     def _fw11_fw12(self, dev):
         did = dev.device_id
-        full = 'config_complete' in dev.flags
-        filtered = 'config_secret_filtered' in dev.flags
         if dev.platform in ('cisco_asa', 'cisco_ftd', 'cisco_ios', 'cisco_iosxe') and dev.config_blocks and \
-                not (full or filtered):
-            self.cover(did, 'FW-11', False, 'configuración parcial o filtrada: no se puede afirmar que una ACL no '
-                       'tiene referencias')
+                not afirma_ausencia(dev, 'FW-11'):
+            self.cover(did, 'FW-11', False, MOTIVO_FILTRO if excluida_por_filtro(dev, 'FW-11') else
+                       'configuración parcial o filtrada: no se puede afirmar que una ACL no tiene referencias')
         elif dev.platform in ('cisco_asa', 'cisco_ftd', 'cisco_ios', 'cisco_iosxe') and dev.config_blocks:
             self.cover(did, 'FW-11', True, 'evaluada')
             defined, refs = _acl_names_and_refs(dev)
@@ -219,8 +218,8 @@ class CheckEngineV12(object):
                         r.get('src') in ('any', 'any4', '0.0.0.0/0') and r.get('dst') in ('any', 'any4', '0.0.0.0/0') \
                         and r.get('protocol') in ('ip', ''):
                     anyany.add(r['acl'])
-            rancid_nosnmp = dev.platform in ('cisco_ios', 'cisco_iosxe') and (rancid_without_snmp_community(dev) or
-                                                                               (filtered and not full))
+            rancid_nosnmp = dev.platform in ('cisco_ios', 'cisco_iosxe') and (
+                rancid_without_snmp_community(dev) or dev.config_hides('snmp-server community x RO 10'))
             kinds = dev.cfg.get('_acl_kinds') or {}
             for name, r in defined.items():
                 if refs.get(name):
@@ -237,8 +236,9 @@ class CheckEngineV12(object):
         else:
             self.cover(did, 'FW-11', False, 'sin configuración de ASA/FTD/IOS')
         if dev.platform == 'cisco_asa' and any(cb.get('family') in ('cisco', None) for cb in dev.config_blocks) and \
-                not (full or filtered):
-            self.cover(did, 'FW-12', False, 'configuración parcial: no se puede afirmar que falta una ACL de entrada')
+                not afirma_ausencia(dev, 'FW-12'):
+            self.cover(did, 'FW-12', False, MOTIVO_FILTRO if excluida_por_filtro(dev, 'FW-12') else
+                       'configuración parcial: no se puede afirmar que falta una ACL de entrada')
         elif dev.platform == 'cisco_asa' and any(cb.get('family') in ('cisco', None) for cb in dev.config_blocks):
             self.cover(did, 'FW-12', True, 'evaluada')
             applied_in = set()

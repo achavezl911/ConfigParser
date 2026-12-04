@@ -12,6 +12,7 @@ from .consolidacion import route_is_artifact
 from .analisis import ospf_router_rows
 from .comparacion import diff_rows
 from .inventario_ip import inventario_ip_rows
+from .verificaciones.ayudas import afirma_ausencia
 
 
 # (tabla, atributo de DeviceData) de las tablas de la fase 2
@@ -52,7 +53,8 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
             'plataforma_validada': f.get('platform_validated', ''), 'clock': f.get('clock', ''),
             'clock_offset_s': f.get('clock_offset_s', ''), 'lifecycle': f.get('lifecycle', ''),
             'rom_version': f.get('rom_version', ''), 'image_file': f.get('image_file', ''),
-            'config_register': f.get('config_register', ''), 'license': f.get('license', '')})
+            'config_register': f.get('config_register', ''), 'license': f.get('license', ''),
+            'config_filter': ';'.join(dev.config_exclusions())})
         for u in dev.units:
             t['units'].append({'device_id': did, 'unit': u['unit'], 'model': u.get('model', ''),
                                'serial': u.get('serial', ''), 'ha_role': u.get('ha_role', ''),
@@ -229,6 +231,7 @@ def mgmt_plane_rows(dev):
     cfg = dev.cfg
     has_cfg = 'config' in dev.flags
     full = 'config_complete' in dev.flags
+    filtered = dev.config_scope() == 'filtrada'
     rows = []
     items = collections.OrderedDict((k, []) for k in ('ssh_access', 'telnet_access', 'http_access', 'http_server',
                                                       'snmp', 'ntp', 'logging_host', 'aaa', 'timezone',
@@ -284,6 +287,8 @@ def mgmt_plane_rows(dev):
         else:
             if item == 'snmp' and 'snmp_evidence' in dev.flags:
                 ev = True
+            elif filtered:
+                ev = afirma_ausencia(dev, item)   # D26: la misma regla que las verificaciones
             else:
                 ev = full if item in ('ntp', 'logging_host') else has_cfg
             rows.append({'device_id': dev.device_id, 'item': item,

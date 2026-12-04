@@ -14,7 +14,8 @@ from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
-from .ayudas import _domain_note, _lower_severity, _pairs_cross, _unknown_involved, is_external_iface
+from .ayudas import (MOTIVO_FILTRO, _domain_note, _lower_severity, _pairs_cross, _unknown_involved,
+                     afirma_ausencia, excluida_por_filtro, is_external_iface)
 from .motor_v12 import CheckEngineV12
 
 
@@ -355,8 +356,14 @@ class CheckEngine(CheckEngineV12):
         nofull = 'sin configuración completa (show running-config sin filtro y con su terminador)'
         noplat = 'no aplica o sin parser para la plataforma'
         partial = 'configuración parcial o filtrada: sin evidencia en lo capturado (no se afirma ausencia)'
+
+        def no_ev(clave, otro):
+            """Motivo de no evaluada: el fijo si el filtro de la captura pudo quitar las líneas (D26)."""
+            return MOTIVO_FILTRO if excluida_por_filtro(dev, clave) else otro
+
         # MG-01
         if has_cfg and (cisco_fw or ios or edge):
+            absent = afirma_ausencia(dev, 'MG-01')
             n0 = len(self.findings)
             for e in cfg['telnet_access']:
                 self.add('MG-01', 'alta', did, e['value'], 'Telnet de administración permitido: "%s".' % e['value'], e['ref'])
@@ -368,15 +375,15 @@ class CheckEngine(CheckEngineV12):
                 if e['svc'] == 'telnet':
                     self.add('MG-01', 'alta', did, 'service telnet', 'Servicio telnet habilitado.', e['ref'])
                     break
-            if full and plat == 'cisco_ios':
+            if absent and plat == 'cisco_ios':
                 # CHK-15: IOS clásico sin 'transport input' en las vty: el valor por defecto depende de la versión
                 for ln in cfg['lines']:
                     if ln['vty'] and not ln['transport'] and not cfg['telnet_access']:
                         self.add('MG-01', 'media', did, ln['name'], 'Líneas %s sin transport input: en IOS clásico el '
                                  'valor por defecto puede aceptar telnet (verifique con show line).' % ln['name'],
                                  ln['ref'], conf=CONF_INFERRED)
-            self.cover(did, 'MG-01', bool(full or len(self.findings) > n0), 'evaluada' if (full or len(self.findings) > n0)
-                       else partial)
+            ok = absent or len(self.findings) > n0
+            self.cover(did, 'MG-01', ok, 'evaluada' if ok else no_ev('MG-01', partial))
         else:
             self.cover(did, 'MG-01', False, nocfg if (cisco_fw or ios or edge or plat == 'unknown') else noplat)
         # MG-02
@@ -394,7 +401,7 @@ class CheckEngine(CheckEngineV12):
                         why = 'desde cualquier origen' if anyorig else 'por una interfaz EXTERNAL (%s)' % ext_why
                         self.add('MG-02', 'alta', did, e['value'], 'Administración %s %s: "%s".'
                                  % (kind.upper(), why, e['value']), e['ref'])
-        elif ios and full:
+        elif ios and afirma_ausencia(dev, 'MG-02'):
             self.cover(did, 'MG-02', True, 'evaluada')
             for ln in cfg['lines']:
                 if ln['vty'] and not ln['access_class'] and not (ln['transport'] == ['none']):
@@ -408,14 +415,14 @@ class CheckEngine(CheckEngineV12):
                     self.add('MG-02', 'alta', did, 'service %s' % svc, 'Servicio %s sin listen-address y sin firewall '
                              'local: accesible desde cualquier origen.' % svc, entries[0]['ref'])
         else:
-            self.cover(did, 'MG-02', False, (nofull if (ios or edge) else nocfg) if (cisco_fw or ios or edge or
-                                                                                     plat == 'unknown') else noplat)
+            self.cover(did, 'MG-02', False, (no_ev('MG-02', nofull) if (ios or edge) else nocfg)
+                       if (cisco_fw or ios or edge or plat == 'unknown') else noplat)
         # MG-03
         if ios and has_cfg:
             for e in cfg['ios_http_server']:
                 self.add('MG-03', 'media', did, 'ip http server', 'Servidor HTTP sin cifrar habilitado.', e['ref'])
-            self.cover(did, 'MG-03', bool(full or cfg['ios_http_server']), 'evaluada' if (full or cfg['ios_http_server'])
-                       else partial)
+            ok = afirma_ausencia(dev, 'MG-03') or bool(cfg['ios_http_server'])
+            self.cover(did, 'MG-03', ok, 'evaluada' if ok else no_ev('MG-03', partial))
         else:
             self.cover(did, 'MG-03', False, nocfg if ios else 'solo IOS/IOS-XE')
         # MG-04
@@ -424,20 +431,24 @@ class CheckEngine(CheckEngineV12):
                 e = cfg['snmp_v12'][0]
                 self.add('MG-04', 'media', did, 'snmp', 'SNMP v1/v2c con comunidad configurada (%d línea(s)).'
                          % len(cfg['snmp_v12']), e['ref'])
-            ok = full or 'snmp_evidence' in dev.flags or bool(cfg['snmp_v12'] or cfg['snmp_v3'])
-            self.cover(did, 'MG-04', ok, 'evaluada' if ok else partial)
+            ok = afirma_ausencia(dev, 'MG-04') or 'snmp_evidence' in dev.flags or \
+                bool(cfg['snmp_v12'] or cfg['snmp_v3'])
+            self.cover(did, 'MG-04', ok, 'evaluada' if ok else no_ev('MG-04', partial))
         else:
             self.cover(did, 'MG-04', False, nocfg)
         # MG-05
         fxos_time = (dev.facts.get('time_source') or {}).get('value', '').upper() == 'FXOS'
+        filtered = dev.config_scope() == 'filtrada'
+        absent = afirma_ausencia(dev, 'MG-05')
         if not full and 'ntp_assoc' in dev.flags and not dev.ntp_assoc and fxos_time:
             # ASA en un chasis Firepower: la hora y el NTP se configuran en FXOS; la salida vacía es lo esperado
             self.cover(did, 'MG-05', False, 'la hora viene de FXOS (show clock detail): el NTP se configura en el '
                        'chasis; capture show ntp en FXOS')
-        elif full or 'ntp_assoc' in dev.flags:
+        elif absent or 'ntp_assoc' in dev.flags or (filtered and cfg['ntp_servers']):
             self.cover(did, 'MG-05', True, 'evaluada')
-            if full and not cfg['ntp_servers']:
-                self.add('MG-05', 'media', did, 'ntp', 'Sin servidor NTP en la configuración completa.',
+            if absent and not cfg['ntp_servers']:
+                self.add('MG-05', 'media', did, 'ntp', 'Sin servidor NTP en la configuración completa.' if full else
+                         'Sin servidor NTP en la configuración (capturada con un filtro que no quita esas líneas).',
                          self._cfg_ref(dev))
             elif 'ntp_assoc' in dev.flags and not dev.ntp_assoc:
                 ref_ = next((ref(c['file'], c['line_start'], c['line_end']) for c in dev.commands
@@ -445,15 +456,17 @@ class CheckEngine(CheckEngineV12):
                 self.add('MG-05', 'media', did, 'ntp', 'Sin asociaciones NTP (la salida de NTP no muestra servidores).',
                          ref_, conf=CONF_OUTPUT)
         else:
-            self.cover(did, 'MG-05', False, nofull)
+            self.cover(did, 'MG-05', False, no_ev('MG-05', nofull))
         # MG-06
-        if full:
+        absent = afirma_ausencia(dev, 'MG-06')
+        if absent or (filtered and cfg['logging_hosts']):
             self.cover(did, 'MG-06', True, 'evaluada')
-            if not cfg['logging_hosts']:
-                self.add('MG-06', 'media', did, 'logging', 'Sin servidor de registro remoto en la configuración completa.',
-                         self._cfg_ref(dev))
+            if absent and not cfg['logging_hosts']:
+                self.add('MG-06', 'media', did, 'logging', 'Sin servidor de registro remoto en la configuración completa.'
+                         if full else 'Sin servidor de registro remoto en la configuración (capturada con un filtro '
+                         'que no quita esas líneas).', self._cfg_ref(dev))
         else:
-            self.cover(did, 'MG-06', False, nofull)
+            self.cover(did, 'MG-06', False, no_ev('MG-06', nofull))
         # MG-07
         logins = [c for c in dev.creds if c['kind'] == 'login']
         if logins:
@@ -466,7 +479,7 @@ class CheckEngine(CheckEngineV12):
                 self.add('MG-07', 'media', did, 'credenciales', 'Credenciales en texto claro, reversibles o MD5: %s '
                          '(%s).' % (det, labels), weak[0]['ref'])
         else:
-            self.cover(did, 'MG-07', False, 'sin credenciales de acceso en la evidencia capturada')
+            self.cover(did, 'MG-07', False, no_ev('MG-07', 'sin credenciales de acceso en la evidencia capturada'))
 
     # --- v1.2.0: secretos en la fuente y respaldos sin cifrar ---
     def secrets(self, dev):
@@ -501,9 +514,10 @@ class CheckEngine(CheckEngineV12):
             return
         n0 = len(self.findings)
         self._mg10_scan(dev)
-        ok = 'config_complete' in dev.flags or len(self.findings) > n0
-        self.cover(did, 'MG-10', ok, 'evaluada' if ok else 'configuración parcial o filtrada: sin evidencia en lo '
-                   'capturado (no se afirma ausencia)')
+        ok = afirma_ausencia(dev, 'MG-10') or len(self.findings) > n0
+        self.cover(did, 'MG-10', ok, 'evaluada' if ok else
+                   MOTIVO_FILTRO if excluida_por_filtro(dev, 'MG-10') else
+                   'configuración parcial o filtrada: sin evidencia en lo capturado (no se afirma ausencia)')
 
     def _mg10_scan(self, dev):
         did = dev.device_id
@@ -531,6 +545,9 @@ class CheckEngine(CheckEngineV12):
     def _cfg_ref(self, dev):
         for cb in dev.config_blocks:
             if cb['complete']:
+                return ref(cb['file'], cb['start'], cb['end'])
+        for cb in dev.config_blocks:
+            if cb.get('exclude') is not None:
                 return ref(cb['file'], cb['start'], cb['end'])
         return ''
 

@@ -8,7 +8,7 @@ import re
 from ..constantes import PORT_NAMES
 from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version_zeros
 from ..ipv4 import classful_len, is_contiguous_mask, is_ipv4, make_net, mask_to_len
-from ..comandos import RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
+from ..comandos import exclusiones, patron_exclusion
 from ..modelo import RouteRec, expand_iface
 from .registro import command_tokens, register
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
@@ -1054,11 +1054,14 @@ def parse_cisco_running_config(block, dev, ctx):
     dev.flags.add('config')
     if complete:
         dev.flags.add('config_complete')
-    norm_cmd = ' '.join(block.cmd.split())
-    if norm_cmd in (RUNNING_CONFIG_FILTER, ' '.join(RUNNING_CONFIG_FILTER_NXOS.split())) and terminated:
-        dev.flags.add('config_secret_filtered')   # completa salvo las líneas con palabras de secreto
+    # D26: con un filtro de solo exclusión y el terminador a la vista, es la configuración completa menos las líneas
+    # que quita el patrón. Si el patrón quita el propio terminador, queda parcial.
+    term = next((t for t in nonblank[:10] if t.startswith('!Command: show running-config')), marker) if nxos \
+        else marker
+    exclude = config_exclusions(block, term) if terminated and not extra else None
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
-                              'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(lines), 'complete': complete})
+                              'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(lines), 'complete': complete,
+                              'exclude': exclude})
     if is_asa:
         return _parse_asa_config(block, dev, ctx)
     for _ln, t in lines[:40]:
@@ -1068,6 +1071,14 @@ def parse_cisco_running_config(block, dev, ctx):
             dev.facts.setdefault('config_version_major', int(mv.group(1)))
             break
     return _parse_ios_config(block, dev, ctx)
+
+
+def config_exclusions(block, terminator):
+    """Patrones del filtro de una configuración si solo excluye líneas y ninguno quita el terminador; si no, None."""
+    pats = exclusiones(block.cmd)
+    if not isinstance(pats, list) or any(patron_exclusion(p).search(terminator) for p in pats):
+        return None
+    return pats
 
 
 def _parse_rancid_cisco_header(block, dev, ctx, is_asa):

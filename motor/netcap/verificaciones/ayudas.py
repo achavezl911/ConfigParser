@@ -17,6 +17,63 @@ from ..parsers.edgeos import _split_quoted
 
 
 # =============================================================================
+# AUSENCIA EN UNA CONFIGURACIÓN FILTRADA (D26)
+# =============================================================================
+
+# Motivo fijo de una verificación que no se evalúa porque el filtro de la captura pudo quitar sus líneas
+MOTIVO_FILTRO = 'línea excluida por el filtro de la captura'
+
+_EJ_TELNET = ('line vty 0 4', ' transport input telnet', ' transport input all',
+              'telnet 192.0.2.0 255.255.255.0 inside', 'feature telnet')
+_EJ_SNMP = ('snmp-server community x RO', 'snmp-server host 192.0.2.1 version 2c x',
+            'snmp-server host inside 192.0.2.1 community x')
+_EJ_CREDENCIALES = ('username admin privilege 15 secret 9 x', 'username admin password 0 x', 'enable secret 9 x',
+                    ' password 7 x')
+_EJ_ACL_REF = ('access-group ACL in interface inside', 'access-group ACL global', ' ip access-group ACL in',
+               ' access-class ACL in', ' match access-group name ACL', 'crypto map M 10 match address ACL')
+
+# Líneas de ejemplo que busca cada verificación (o fila de mgmt_plane) para afirmar que faltan
+LINEAS_EJEMPLO = {
+    'MG-01': _EJ_TELNET,
+    'MG-02': ('line vty 0 4', ' access-class 10 in', ' transport input none'),
+    'MG-03': ('ip http server',),
+    'MG-04': _EJ_SNMP,
+    'MG-05': ('ntp server 192.0.2.1', 'ntp server 192.0.2.1 key 1', 'ntp peer 192.0.2.1 key 1'),
+    'MG-06': ('logging host 192.0.2.1', 'logging 192.0.2.1', 'logging host inside 192.0.2.1',
+              'logging server 192.0.2.1'),
+    'MG-07': _EJ_CREDENCIALES,
+    'MG-10': (' path tftp://192.0.2.1/cfg', 'copy running-config ftp://192.0.2.1/cfg'),
+    'FW-11': _EJ_ACL_REF,
+    'FW-12': ('access-group ACL in interface inside', 'access-group ACL global'),
+    # filas de mgmt_plane
+    'ssh_access': ('ssh 192.0.2.0 255.255.255.0 inside', 'line vty 0 4', ' transport input ssh'),
+    'telnet_access': _EJ_TELNET,
+    'http_access': ('http 192.0.2.0 255.255.255.0 inside',),
+    'http_server': ('ip http server', 'ip http secure-server', 'http server enable'),
+    'snmp': _EJ_SNMP,
+    'aaa': ('aaa new-model', 'aaa authentication login default local', 'aaa-server TAC protocol tacacs+'),
+    'timezone': ('clock timezone CST -6 0', 'clock summer-time CDT recurring'),
+    'password_storage': _EJ_CREDENCIALES,
+}
+LINEAS_EJEMPLO['ntp'] = LINEAS_EJEMPLO['MG-05']
+LINEAS_EJEMPLO['logging_host'] = LINEAS_EJEMPLO['MG-06']
+
+
+def afirma_ausencia(dev, clave):
+    """True si se puede afirmar que faltan las líneas que busca `clave` (verificación o fila de mgmt_plane):
+    configuración completa, o filtrada con un filtro que no quita sus líneas de ejemplo. En alcance parcial es
+    False: cada verificación decide como antes, con la evidencia presente."""
+    if 'config_complete' in dev.flags:
+        return True
+    return dev.config_scope() == 'filtrada' and not dev.config_hides(*LINEAS_EJEMPLO[clave])
+
+
+def excluida_por_filtro(dev, clave):
+    """True si la configuración es filtrada y el filtro pudo quitar las líneas que busca `clave`."""
+    return dev.config_scope() == 'filtrada' and dev.config_hides(*LINEAS_EJEMPLO[clave])
+
+
+# =============================================================================
 # VERIFICACIONES (sección 11)
 # =============================================================================
 

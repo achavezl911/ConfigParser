@@ -6,9 +6,9 @@ import re
 from ..util import norm_space, to_int
 from ..ipv4 import is_contiguous_mask, make_net, mask_to_len
 from ..modelo import RouteRec
-from .registro import _p2
+from .registro import _p2, command_tokens
 from .comunes import KV_COLON_RE, _new_neighbor
-from .cisco import _generic_route_rows, parse_cisco_running_config
+from .cisco import _generic_route_rows, config_exclusions, parse_cisco_running_config
 from .routeros import _ros_records, _ros_rows, _ros_table
 
 
@@ -183,13 +183,19 @@ def parse_ros_bgp_peers(block, dev, ctx):
 def parse_running_configuration(block, dev, ctx):
     """show running-configuration (Dell OS10, ISE): sintaxis tipo IOS sin terminador 'end' obligatorio."""
     n = parse_cisco_running_config(block, dev, ctx)
+    nonblank = [t for _, t in block.lines if t.strip()]
     if block.truncated and not block.has_filter():
-        nonblank = [t for _, t in block.lines if t.strip()]
         if nonblank and nonblank[-1].strip() not in ('end',):
             block.truncated = False  # estas plataformas no siempre imprimen 'end'
             dev.flags.add('config_complete')
             if dev.config_blocks:
                 dev.config_blocks[-1]['complete'] = True
+    elif block.has_filter() and dev.config_blocks and dev.config_blocks[-1].get('exclude') is None and \
+            nonblank and nonblank[-1].strip() not in ('end',) and \
+            not [x for x in command_tokens('cisco', block.cmd)[2:] if x.lower() != 'all']:
+        # D26: lo mismo con un filtro de solo exclusión (Dell OS10 '| except ...'): sin 'end', es la configuración
+        # filtrada si el patrón no puede haber quitado el terminador
+        dev.config_blocks[-1]['exclude'] = config_exclusions(block, 'end')
     return n
 
 

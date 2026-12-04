@@ -9,6 +9,7 @@ from .ipv4 import mask_to_len
 from .comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .redaccion.crudo import command_blocked
 from .parsers.registro import find_parser
+from .verificaciones.ayudas import MOTIVO_FILTRO
 
 
 # --- Comandos faltantes ------------------------------------------------------------------
@@ -80,6 +81,9 @@ COMMAND_CATALOG = {
                  ('/system ntp client print', 'NTP', ''), ('/system clock print', 'reloj', '')],
 }
 COMMAND_CATALOG['cisco_iosxe'] = COMMAND_CATALOG['cisco_ios']
+# D26: comando operativo que resuelve una verificación no evaluada por el filtro de la captura ({plataforma: comando};
+# None = las demás)
+FILTER_RESOLVERS = {'MG-05': {'cisco_nxos': 'show ntp peer-status', None: 'show ntp associations'}}
 PROTOCOL_LABEL = {'ospf': 'OSPF', 'bgp': 'BGP', 'wireguard': 'WireGuard', 'ipsec': 'IPsec', 'failover': 'failover'}
 COMMENT_CHAR = {'edgeos': '#', 'pfsense': '#', 'routeros': '#'}  # Cisco, Dell y Hirschmann: '!'
 
@@ -218,6 +222,23 @@ def missing_command_rows(run, devices, tables):
                         cond = 'si el equipo corre %s' % PROTOCOL_LABEL.get(req, req)
                 rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': why,
                              'condition': cond})
+        # D26: una verificación no evaluada porque el filtro de la captura pudo quitar sus líneas pide el comando
+        # operativo que la resuelve, si existe y no está capturado
+        for c in (tables or {}).get('checks_coverage', []):
+            if c['device_id'] != dev.device_id or c['evaluated'] != 'no' or c['reason'] != MOTIVO_FILTRO:
+                continue
+            res = FILTER_RESOLVERS.get(c['check'], {})
+            cmd = res.get(plat, res.get(None))
+            func = find_parser(fam, cmd)[0] if cmd else None
+            if func is None or func.__name__ in have:
+                continue
+            why = '%s no evaluada (%s)' % (c['check'], MOTIVO_FILTRO)
+            prev = next((r for r in rows if r['device_id'] == dev.device_id and r['command'] == cmd), None)
+            if prev is not None:
+                prev['reason'] += '; ' + why
+            else:
+                rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': why,
+                             'condition': ''})
         for cmd, why in _missing_object_commands(dev):
             rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': why,
                          'condition': ''})

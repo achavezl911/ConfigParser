@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Comparación de comandos con abreviaturas y filtros de running-config"""
 
+import re
 
 # =============================================================================
 # COMPARACIÓN DE COMANDOS CON ABREVIATURAS
@@ -58,3 +59,90 @@ RUNNING_CONFIG_FILTER_NXOS = ('show running-config | exclude password | exclude 
                               'exclude community | exclude snmp-server | exclude authentication | exclude ://')
 # Plataformas cuya configuración se pide como export del repositorio (RANCID), nunca como comando.
 EXPORT_ONLY_PLATFORMS = ('edgeos', 'pfsense', 'routeros')
+
+
+# =============================================================================
+# FILTROS DE SOLO EXCLUSIÓN (D26)
+# =============================================================================
+
+# '_' de la sintaxis de IOS: inicio, fin, espacio, coma, llave o paréntesis
+_IOS_DELIMITER = r'(?:^|$|[ ,{}()])'
+_NEUTRAL_STAGES = ('no-more', 'nomore')
+_STAGE_SPLIT_RE = re.compile(r'\s+\|\s+')
+_PATTERN_CACHE = {}
+
+
+def _ios_regex(pat):
+    """Traduce el '_' de IOS (fuera de clases de caracteres y sin escapar) a delimitador."""
+    out = []
+    i, n, in_class = 0, len(pat), False
+    while i < n:
+        c = pat[i]
+        if c == '\\' and i + 1 < n:
+            out.append(pat[i:i + 2])
+            i += 2
+            continue
+        if in_class:
+            if c == ']':
+                in_class = False
+            out.append(c)
+        elif c == '[':
+            in_class = True
+            out.append(c)
+            # ']' justo después de '[' o '[^' es literal
+            j = i + 1 + (1 if pat[i + 1:i + 2] == '^' else 0)
+            if pat[j:j + 1] == ']':
+                out.append(pat[i + 1:j + 1])
+                i = j
+        elif c == '_':
+            out.append(_IOS_DELIMITER)
+        else:
+            out.append(c)
+        i += 1
+    return ''.join(out)
+
+
+def patron_exclusion(pat):
+    """Patrón de exclusión compilado con re (sensible a mayúsculas), o None si no compila."""
+    if pat not in _PATTERN_CACHE:
+        try:
+            _PATTERN_CACHE[pat] = re.compile(_ios_regex(pat))
+        except (re.error, OverflowError, RecursionError):
+            _PATTERN_CACHE[pat] = None
+    return _PATTERN_CACHE[pat]
+
+
+def _exclusion_word(word):
+    """'exclude' o 'except', completos o abreviados (las abreviaturas comunes son de exclusión en las dos)."""
+    w = word.lower()
+    return len(w) >= 2 and ('exclude'.startswith(w) or 'except'.startswith(w))
+
+
+def exclusiones(cmd):
+    """Filtro de un comando: None si no tiene '|'; la lista de patrones si todas las etapas solo excluyen líneas
+    (o son neutras, como no-more); False si alguna etapa hace otra cosa o su patrón no compila.
+
+    Las etapas son lo que sigue al primer '|', separadas por ' | ' con espacios a los lados; el '|' pegado es
+    alternancia dentro del patrón ('exclude password|secret')."""
+    _base, sep, rest = cmd.partition('|')
+    if not sep:
+        return None
+    pats = []
+    for stage in _STAGE_SPLIT_RE.split(rest.strip()):
+        words = stage.split()
+        if not words:
+            return False
+        w = words[0].lower()
+        if w in _NEUTRAL_STAGES and len(words) == 1:
+            continue
+        if _exclusion_word(w) and len(words) >= 2:
+            pat = stage.split(None, 1)[1].strip()
+        elif w in ('grep', 'egrep') and len(words) >= 3 and words[1] == '-v':
+            pat = stage.split(None, 2)[2].strip()
+        else:
+            return False
+        if patron_exclusion(pat) is None:
+            return False
+        if pat not in pats:
+            pats.append(pat)
+    return pats

@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## No publicado
+
+- **D26 (R-01): configuración filtrada por exclusión.** Un `show running-config` (familia `cisco`; también
+  `show running-configuration` de Dell OS10) cuyo filtro solo **excluye** líneas (`| exclude`, `| except`,
+  `| grep -v`, `| egrep -v`, más las etapas neutras `no-more`/`nomore`), con su terminador y sin argumentos extra, es
+  la configuración completa menos lo que quita el patrón: alcance **filtrado**. `comandos.exclusiones(cmd)` lee los
+  patrones del eco del comando (`re`, sensible a mayúsculas; `_` de IOS = delimitador); otra etapa (`include`,
+  `section`, `begin`…), un patrón que no compila o uno que quita el propio terminador dejan el bloque parcial, como
+  antes. El bloque sigue sin ser `complete` (`config_complete` = no). EdgeOS, RouterOS y pfSense no cambian.
+- `DeviceData.config_scope()` (`completa`/`filtrada`/`parcial`/vacío) y `config_hides(*líneas)`. La bandera
+  `config_secret_filtered` desaparece. Una sola ayuda (`verificaciones.ayudas.afirma_ausencia`) decide si se puede
+  afirmar ausencia: completa → sí; filtrada → sí salvo que el filtro quite las líneas de ejemplo de la verificación;
+  parcial → como antes. Con el filtro recomendado: MG-01, MG-02 (IOS), MG-03, MG-06, FW-11 y FW-12 se evalúan;
+  MG-04, MG-07 y MG-10 quedan no evaluadas con el motivo fijo «línea excluida por el filtro de la captura» (salvo
+  evidencia presente); MG-05 la decide `show ntp associations` si está (sin ella, el mismo motivo). El texto de
+  MG-05/MG-06 en alcance filtrado no dice «configuración completa». `mgmt_plane.evaluated` sigue la misma regla.
+- Dos capturas filtradas del mismo equipo no se suman: se evalúa la más reciente, como con dos completas; con la
+  misma «Last configuration change», la completa sin filtro gana a la filtrada.
+- `devices`: columna nueva al final `config_filter` (patrones de exclusión separados por `;`; vacía sin filtro).
+- `comandos_faltantes`: una verificación no evaluada por el filtro pide el comando operativo que la resuelve
+  (`show ntp associations`; NX-OS `show ntp peer-status`).
+- Muestras: solo cambia `devices.csv` (columna `config_filter` vacía). Selftest 608/608.
+
 ## 1.7.0 (2026-12-03) — motor de ConfigParser 1.4.0
 
 - Sin cambios de comportamiento. El código vive en el paquete `netcap/` (51 módulos ordenados por capas) y

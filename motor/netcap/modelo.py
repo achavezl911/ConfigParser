@@ -8,6 +8,7 @@ import sys
 
 from .constantes import IFACE_ABBREVIATIONS, PLATFORM_PRIORITY
 from .util import MONTHS, ref
+from .comandos import patron_exclusion
 
 
 # =============================================================================
@@ -106,9 +107,37 @@ class DeviceData(object):
                 return rec
         return None
 
+    # --- alcance de la configuración (D26) ---
+    def config_scope(self):
+        """'completa', 'filtrada' (solo exclusión), 'parcial' o '' (sin configuración), según config_blocks."""
+        if not self.config_blocks:
+            return ''
+        if any(cb.get('complete') for cb in self.config_blocks):
+            return 'completa'
+        if any(cb.get('exclude') is not None for cb in self.config_blocks):
+            return 'filtrada'
+        return 'parcial'
+
+    def config_exclusions(self):
+        """Patrones de exclusión de las configuraciones filtradas (vacío si el alcance no es 'filtrada')."""
+        if self.config_scope() != 'filtrada':
+            return []
+        out = []
+        for cb in self.config_blocks:
+            for p in cb.get('exclude') or []:
+                if p not in out:
+                    out.append(p)
+        return out
+
+    def config_hides(self, *lineas):
+        """True si el alcance es 'filtrada' y algún patrón de exclusión casa con alguna de las líneas de ejemplo."""
+        pats = [patron_exclusion(p) for p in self.config_exclusions()]
+        return any(p is not None and p.search(ln) for p in pats for ln in lineas)
+
     def latest_full_config(self):
-        """Última configuración completa del equipo: bloque, marca 'Last configuration change' y huella."""
-        blocks = [cb for cb in self.config_blocks if cb.get('complete')]
+        """Última configuración completa o filtrada del equipo: bloque, marca 'Last configuration change', huella
+        y si es filtrada."""
+        blocks = [cb for cb in self.config_blocks if cb.get('complete') or cb.get('exclude') is not None]
         if not blocks:
             return None
         cb = blocks[-1]
@@ -122,7 +151,8 @@ class DeviceData(object):
                          int(m.group(2)), int(m.group(3)))
             if st and not CONFIG_VOLATILE_RE.match(st):
                 body.append(st)
-        return {'block': cb, 'stamp': stamp, 'sig': hashlib.sha256('\n'.join(body).encode('utf-8', 'replace')).hexdigest()}
+        return {'block': cb, 'stamp': stamp, 'sig': hashlib.sha256('\n'.join(body).encode('utf-8', 'replace')).hexdigest(),
+                'filtered': not cb.get('complete')}
 
     def drop_config(self, cb):
         """Quita lo que salió de una configuración reemplazada por otra más reciente del mismo equipo. El bloque
@@ -157,22 +187,26 @@ class DeviceData(object):
             self.flags.discard('config_complete')
 
     def merge(self, other):
-        """Une los datos de otra sesión del mismo equipo. Si las dos traen una configuración completa distinta,
-        se evalúa la más reciente ('Last configuration change'; sin esa marca, la del archivo procesado después) y
-        la otra queda solo en configs_sanitized, marcada como reemplazada."""
+        """Une los datos de otra sesión del mismo equipo. Si las dos traen una configuración completa o filtrada
+        distinta, se evalúa la más reciente ('Last configuration change'; con la misma marca, la completa gana a la
+        filtrada; sin esa marca, la del archivo procesado después) y la otra queda solo en configs_sanitized,
+        marcada como reemplazada."""
         mine, theirs = self.latest_full_config(), other.latest_full_config()
         other_newer = False
         if mine and theirs and mine['sig'] != theirs['sig']:
             if mine['stamp'] and theirs['stamp'] and theirs['stamp'] != mine['stamp']:
                 other_newer = theirs['stamp'] > mine['stamp']
                 basis = 'Last configuration change'
+            elif mine['stamp'] and theirs['stamp'] and mine['filtered'] != theirs['filtered']:
+                other_newer = mine['filtered']
+                basis = 'misma Last configuration change: la completa sin filtro gana a la filtrada'
             else:
                 other_newer = True
                 basis = 'orden de los archivos (sin Last configuration change comparable)'
             old, new = (mine, theirs) if other_newer else (theirs, mine)
             (self if other_newer else other).drop_config(old['block'])
             self.config_conflicts.append({'used': new['block']['file'], 'superseded': old['block']['file'],
-                                          'basis': basis})
+                                          'basis': basis, 'kind': 'filtrada' if old['filtered'] else 'completa'})
             if other_newer and other.facts.get('last_config_change'):
                 self.facts['last_config_change'] = other.facts['last_config_change']
         elif mine and theirs:

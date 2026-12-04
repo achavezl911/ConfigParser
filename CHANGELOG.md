@@ -2,6 +2,20 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
+## No publicado
+
+**Para el cliente**
+- R-01 / D26: una configuración capturada con un filtro que solo excluye líneas (por ejemplo, el filtro de secretos
+  recomendado `show running-config | exclude password|…`) ya no se trata como parcial: las verificaciones cuyas
+  líneas no quita el filtro se evalúan; las demás quedan «no evaluadas» con el motivo «línea excluida por el filtro
+  de la captura», y `comandos_faltantes.txt` pide el comando operativo que las resuelve si existe
+  (`show ntp associations`). La tabla `devices` gana la columna `config_filter` (al final) con los patrones del
+  filtro. Detalle: `docs/netcap/CHANGELOG.md`.
+
+**Pruebas**
+- `tests/netcap/test_v150.py` (nuevo): criterios (a) a (j) de D26 con muestras sintéticas. Suite: 367 pruebas
+  (1 omitida); selftest 608/608.
+
 ## 1.4.0 (2026-12-03)
 
 Netcap por módulos, sin cambios de comportamiento (arquitectura: `docs/ARQUITECTURA.md` §16): con las mismas

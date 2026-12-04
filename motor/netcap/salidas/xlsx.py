@@ -77,6 +77,8 @@ COLUMN_LABELS = {
     'image_file': ('Imagen', 'Archivo de imagen de arranque (show version)'),
     'config_register': ('Registro de configuración', 'Configuration register (show version)'),
     'license': ('Licencia', 'Paquete de licencia y estado de Smart Licensing (show version)'),
+    'config_filter': ('Filtro de la configuración', 'Patrones de exclusión del filtro con que se capturó la '
+                      'configuración (| exclude, | except, | grep -v), separados por ";"; vacío si no tiene filtro'),
     'state': ('Estado', 'Estado'), 'remote_as': ('AS remoto', 'Sistema autónomo del vecino'), 'prefixes_received': ('Prefijos recibidos', 'Prefijos recibidos del vecino'),
     'established': ('Establecido', 'Adyacencia establecida'), 'drops': ('Conexiones caídas', 'Conexiones BGP caídas'),
     'last_reset': ('Último reinicio', 'Último reinicio de la sesión BGP'), 'notification': ('Notificación', 'Notification Error Message del último reinicio'),

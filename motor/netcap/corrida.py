@@ -98,8 +98,8 @@ class Run(object):
             n0 = len(reg.config_conflicts)
             reg.merge(dev)
             for c in reg.config_conflicts[n0:]:
-                msg = ('configuración completa de %s reemplazada por la de %s (más reciente según %s): no se evalúa; '
-                       'queda en configs_sanitized' % (device_id, c['used'], c['basis']))
+                msg = ('configuración %s de %s reemplazada por la de %s (más reciente según %s): no se evalúa; '
+                       'queda en configs_sanitized' % (c.get('kind', 'completa'), device_id, c['used'], c['basis']))
                 for info in self.files:
                     if info.name == c['superseded']:
                         info.message = (info.message + '; ' if info.message else '') + msg
