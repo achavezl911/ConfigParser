@@ -39,7 +39,7 @@ COLUMN_LABELS = {
     'config_complete': ('Configuración completa', 'Si la configuración capturada está completa'), 'source_files': ('Archivos de origen', 'Archivos de donde salen los datos'),
     'fuente_hostname': ('Fuente del nombre', 'De dónde sale el hostname (prompt, config, etiqueta)'),
     'fuente_plataforma': ('Fuente de la plataforma', 'contenido, prompt o firma'), 'plataforma_validada': ('Plataforma validada', 'Si la plataforma se determinó con evidencia validada'),
-    'clock': ('Reloj', 'Hora mostrada por el equipo'), 'clock_offset_s': ('Desfase de reloj (s)', 'Diferencia con la hora UTC anotada por la herramienta de captura tras show clock o, si no hay, con la hora de la corrida, en segundos'),
+    'clock': ('Reloj', 'Hora mostrada por el equipo'), 'clock_offset_s': ('Desfase de reloj (s)', 'Hora del equipo en UTC menos la referencia de hora de la captura (clock_ref), en segundos; vacío sin referencia con zona explícita (nunca se mide contra la hora de la corrida)'),
     'lifecycle': ('Ciclo de vida', 'Fechas de fin de venta y de soporte provistas por el usuario'),
     'unit': ('Unidad', 'Unidad física o lógica'), 'serial': ('Serie', 'Número de serie'), 'ha_role': ('Rol HA', 'Rol de alta disponibilidad'),
     'ha_state': ('Estado HA', 'Estado de alta disponibilidad'), 'fuente_ha': ('Fuente HA', 'De dónde sale el rol y el estado HA'),
@@ -79,6 +79,9 @@ COLUMN_LABELS = {
     'license': ('Licencia', 'Paquete de licencia y estado de Smart Licensing (show version)'),
     'config_filter': ('Filtro de la configuración', 'Patrones de exclusión del filtro con que se capturó la '
                       'configuración (| exclude, | except, | grep -v), separados por ";"; vacío si no tiene filtro'),
+    'clock_ref': ('Referencia de hora', 'Origen de la hora UTC contra la que se mide el desfase: archivo:línea de la '
+                  'anotación tras show clock, del sello con zona de su línea o del encabezado, o el nombre del '
+                  'archivo con sello; vacío si la captura no tiene referencia'),
     'state': ('Estado', 'Estado'), 'remote_as': ('AS remoto', 'Sistema autónomo del vecino'), 'prefixes_received': ('Prefijos recibidos', 'Prefijos recibidos del vecino'),
     'established': ('Establecido', 'Adyacencia establecida'), 'drops': ('Conexiones caídas', 'Conexiones BGP caídas'),
     'last_reset': ('Último reinicio', 'Último reinicio de la sesión BGP'), 'notification': ('Notificación', 'Notification Error Message del último reinicio'),

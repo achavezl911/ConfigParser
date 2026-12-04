@@ -1,10 +1,10 @@
 {
-  "_descripcion": "Sección 6: reloj (MG-11), ciclo de vida provisto por el usuario, grafo OSPF desde la LSDB y comandos faltantes.",
+  "_descripcion": "Sección 6: reloj (MG-11; sin referencia de hora en la captura no hay desfase, D27), ciclo de vida provisto por el usuario, grafo OSPF desde la LSDB y comandos faltantes.",
   "inputs": ["p6_edge_r8.txt", "int_ios_sw2.txt"],
   "options": {"run_time": "2026-12-01T12:00:00Z", "lifecycle": "p6_lifecycle.csv"},
   "devices": [
-    {"device_id": "r8", "clock": "Tue Dec  1 11:58:00 UTC 2026", "clock_offset_s": "-120"},
-    {"device_id": "sw9", "clock_offset_s": "60"},
+    {"device_id": "r8", "clock": "Tue Dec  1 11:58:00 UTC 2026", "clock_offset_s": "", "clock_ref": ""},
+    {"device_id": "sw9", "clock_offset_s": "", "clock_ref": ""},
     {"device_id": "sw2", "lifecycle~": "fin de soporte 2026-01-31 (sin soporte a la fecha de la corrida)"},
     {"device_id": "sw2", "lifecycle~": "modelo C9300-48P: fin de venta 2030-01-31"}
   ],

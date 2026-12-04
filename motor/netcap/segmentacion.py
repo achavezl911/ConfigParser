@@ -8,7 +8,7 @@ import re
 from .constantes import (CAPTURE_ANNOTATION_RE, CAPTURE_ANNOTATION_UTC_RE, COMMAND_ERROR_RE, CONTROL_COMMAND_RE,
                          ECHO_LOSS_PREFIXES, KNOWN_COMMAND_RE, MODIFYING_COMMAND_RE, SESSION_END_RE, SESSION_HOP_RE,
                          TECH_NO_PARSER_RE, TECH_PRELUDE_RE, TECH_SECTION_RE, is_show_tech)
-from .util import FAILOVER_PROMPT_SEGMENTS, host_key, ref
+from .util import FAILOVER_PROMPT_SEGMENTS, filename_utc, host_key, iso_utc, ref
 from .entradas import clean_line, iter_file_lines
 from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADER_RE
 from .redaccion.redactor import Redactor
@@ -152,6 +152,9 @@ class FileProcessor(object):
         self.banner_delim = None      # delimitador de un banner multilínea abierto (texto libre)
         self.tech = None              # 1.6.0 (D22): familia del show tech-support abierto (sus secciones son bloques)
         self.pre_tech = True          # 1.6.0 (D24): aún se acepta un 'show tech' sin prompt al inicio del archivo
+        self.header_open = True       # 1.5.0 (D27): aún no hubo prompt (encabezado del archivo)
+        self.header_ref = None        # 1.5.0 (D27): (utc, archivo:línea) del primer sello con zona del encabezado
+        self.line_stamps = {}         # 1.5.0 (D27): línea -> utc del sello con zona de su prefijo (bloque en curso)
 
     # --- ciclo principal ---
     def process(self):
@@ -159,9 +162,13 @@ class FileProcessor(object):
         last_ended = True
         for lineno, raw, ended in iter_file_lines(info):
             last_ended = ended
-            text, _ts = clean_line(raw, info)
+            text, ts = clean_line(raw, info)
+            ts_utc = iso_utc(ts) if ts else None
+            if ts_utc is not None:
+                self.line_stamps[lineno] = ts_utc
             if text.lstrip().startswith('#') and CAPTURE_ANNOTATION_RE.match(text.lstrip()):
                 info.annotations_removed += 1   # basura de la herramienta de captura: no es salida del equipo
+                self._header_stamp(text, ts_utc, lineno)
                 self._annotation_time(text, lineno)
                 continue
             if text.strip() and not text.lstrip().startswith('#'):
@@ -196,6 +203,7 @@ class FileProcessor(object):
                         info.commands_rejoined += 1
                         self._on_prompt(det[0], det[1], text.strip(), lineno)
                         continue
+            self._header_stamp(text, ts_utc, lineno)
             self._on_output(text, lineno)
         self._close_block(at_eof=True, eof_ended=last_ended)
         self._close_session()
@@ -220,9 +228,34 @@ class FileProcessor(object):
             info.message = (info.message + '; ' if info.message else '') + note
             self.run.warn('Archivo %s: %s' % (info.name, note))
 
+    def _header_stamp(self, text, ts_utc, lineno):
+        """1.5.0 (D27): el primer sello ISO 8601 con zona explícita antes del primer prompt (en el prefijo de la línea
+        o en su texto) es la referencia de hora de los equipos del archivo sin anotación ni sello en show clock."""
+        if not self.header_open or self.header_ref is not None:
+            return
+        utc = ts_utc if ts_utc is not None else iso_utc(text)
+        if utc is not None:
+            self.header_ref = (utc, ref(self.info.name, lineno))
+
+    def _clock_alt_ref(self, b):
+        """1.5.0 (D27): referencias 2 a 4 del show clock que fijó la hora del equipo, en orden: sello con zona en el
+        prefijo de la línea del comando o de su salida, sello del encabezado del archivo, sello del nombre del
+        archivo. La 1 (anotación tras show clock) se guarda aparte y gana sobre estas."""
+        end = b.line_end or b.line_start
+        for ln in sorted(self.line_stamps):
+            if b.line_start <= ln <= end:
+                return {'utc': self.line_stamps[ln], 'ref': ref(self.info.name, ln), 'source': 'prefijo'}
+        if self.header_ref is not None:
+            return {'utc': self.header_ref[0], 'ref': self.header_ref[1], 'source': 'encabezado'}
+        utc = filename_utc(self.info.name)
+        if utc is not None:
+            return {'utc': utc, 'ref': self.info.name, 'source': 'nombre'}
+        return None
+
     def _annotation_time(self, text, lineno):
         """Si la anotación sigue a 'show clock' (antes del siguiente comando), su hora UTC es la referencia con la
-        que se mide el desfase del reloj de ese equipo, en lugar de la hora de la corrida."""
+        que se mide el desfase del reloj de ese equipo (1.5.0, D27: la primera en prioridad; nunca la hora de la
+        corrida)."""
         m = CAPTURE_ANNOTATION_UTC_RE.search(text)
         if not m or self.session is None:
             return
@@ -362,6 +395,9 @@ class FileProcessor(object):
         tech-support entra por aquí con tech_section=True (mismo equipo, host=None) y el mismo flujo."""
         self._close_block()
         self.pre_tech = False
+        self.header_open = False
+        if self.line_stamps:
+            self.line_stamps = dict((k, v) for k, v in self.line_stamps.items() if k >= lineno)
         if host and host.strip().lower() in GENERIC_PROMPT_HOSTS:
             host = None  # prompt genérico (AireOS '(Cisco Controller) >'): el hostname sale de show sysinfo
         hk = host_key(host) if host else None
@@ -654,6 +690,7 @@ class FileProcessor(object):
             mine = ci.get('ref', '').rsplit(':', 1)
             if len(mine) == 2 and mine[0] == b.file and mine[1].isdigit() and \
                     b.line_start <= int(mine[1]) <= (b.line_end or b.line_start):
+                ci['ref_alt'] = self._clock_alt_ref(b)   # 1.5.0 (D27): viaja con la hora que la usa
                 if getattr(b, 'clock_ref_utc', None):
                     dev.facts.setdefault('clock_ref_utc', {'utc': b.clock_ref_utc[0], 'ref': b.clock_ref_utc[1]})
                 else:

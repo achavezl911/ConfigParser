@@ -459,7 +459,7 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo cubre todo lo que se escribe,
    incluidos los Excel. Ante la duda, falla cerrado (código 3).
 5. Nunca un traceback en consola. Ante un error o interrupción, nada sin verificar en `export/` ni `export.zip`.
-6. Determinismo: dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas (y `clock_offset_s`).
+6. Determinismo: dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas.
 7. Las salidas citan nombres de archivo, nunca rutas absolutas del equipo del cliente.
 8. Lo no resuelto nunca se interpreta como "any".
 9. Un PDF que no es una ACP no aporta ningún contenido al paquete.
@@ -600,7 +600,8 @@ bajan. Conviene preparar los mapas con el cliente.
   IP, vuelve a correr con `seudonimizar = si`.
 - Seudonimización: solo IPv4. Prefijo de 24 bits (colisiones posibles con miles de /24). No oculta hostnames ni
   descripciones. El orden de las filas se calcula con las IP reales, así que deja ver su orden relativo.
-- `clock_offset_s` depende de la hora de la corrida. Un Ctrl+C después de escrito el paquete sale con código 1.
+- `clock_offset_s` solo se mide con una referencia de hora con zona explícita en la captura (D27); sin ella queda
+  vacío. Un Ctrl+C después de escrito el paquete sale con código 1.
 - **`show tech-support`:** solo Cisco (`cisco`). Las secciones sin parser no aportan datos y su salida no se
   publica salvo la lista de permitidos; un secreto que una bitácora (`show logging`) muestre fuera del inicio de la
   línea no se redacta por regla, pero el autochequeo lo vigila como candidato. Si el prompt final de una captura sin

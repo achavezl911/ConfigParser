@@ -1328,6 +1328,8 @@ def _parse_asa_config(block, dev, ctx):
                 dev.cfg['aaa'].append({'value': s, 'ref': r})
             elif k == 'clock' and len(toks) >= 3 and toks[1] == 'timezone':
                 dev.cfg['timezone'].append({'value': ' '.join(toks[2:]), 'ref': r})
+            elif k == 'clock' and len(toks) >= 3 and toks[1] == 'summer-time':
+                dev.cfg['summer_time'].append({'value': ' '.join(toks[2:]), 'ref': r})   # 1.5.0 (D27)
             elif k == 'tunnel-group' and len(toks) >= 4 and toks[2] == 'type':
                 dev.cfg['vpn_peers'].append({'value': toks[1], 'type': toks[3], 'ref': r})
             elif k == 'route' and len(toks) >= 5:
@@ -1452,6 +1454,8 @@ def _parse_ios_config(block, dev, ctx):
                 dev.cfg['lines'].append(cur_line)
             elif k == 'clock' and len(toks) >= 3 and toks[1] == 'timezone':
                 dev.cfg['timezone'].append({'value': ' '.join(toks[2:]), 'ref': r})
+            elif k == 'clock' and len(toks) >= 3 and toks[1] == 'summer-time':
+                dev.cfg['summer_time'].append({'value': ' '.join(toks[2:]), 'ref': r})   # 1.5.0 (D27)
             elif k == 'aaa' or (k in ('tacacs', 'radius') and len(toks) > 1 and toks[1] == 'server') or \
                     k in ('tacacs-server', 'radius-server'):
                 dev.cfg['aaa'].append({'value': s, 'ref': r})

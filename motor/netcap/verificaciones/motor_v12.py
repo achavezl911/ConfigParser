@@ -5,60 +5,63 @@ import collections
 import ipaddress
 import re
 
-from ..constantes import CONF_CONFIG, CONF_NOT_CONCLUSIVE, CONF_OUTPUT, UNKNOWN_DOMAIN
+from ..constantes import CONF_CONFIG, CONF_INFERRED, CONF_NOT_CONCLUSIVE, CONF_OUTPUT, UNKNOWN_DOMAIN
 from ..util import _unique, human_seconds, ref
 from ..ipv4 import iface_net, is_ipv4, make_net
 from ..modelo import _ref_inside, iface_key
 from ..dominios import iface_domain
 from ..parsers.comunes import expand_vlan_list
 from ..consolidacion import route_is_artifact
-from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, P2P_IFACE_RE, SA_PARSERS, _acl_names_and_refs,
-                     _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt, _parse_handshake,
+from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, MOTIVO_SIN_REFERENCIA, P2P_IFACE_RE, SA_PARSERS,
+                     _acl_names_and_refs, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt,
+                     _parse_handshake,
                      _port_list, _role_key, afirma_ausencia, edgeos_model, excluida_por_filtro, is_public_ipv4,
                      rancid_without_snmp_community)
+
+# 1.5.0 (D27): de dónde salió la referencia de hora del desfase (MG-11), en el texto del hallazgo
+CLOCK_REF_SOURCES = {'anotacion': 'la hora UTC anotada por la herramienta de captura tras show clock',
+                     'prefijo': 'el sello de hora con zona de la línea de show clock',
+                     'encabezado': 'el sello de hora con zona del encabezado del archivo',
+                     'nombre': 'el sello de hora del nombre del archivo'}
 
 
 class CheckEngineV12(object):
     """Mezcla de métodos de verificación v1.2.0 (se agregan a CheckEngine)."""
 
     def clock(self, dev):
-        """MG-11: show clock con '*' (hora no autoritativa) o desfase contra la hora de la corrida."""
+        """MG-11: show clock con '*' o '.' (hora no autoritativa o sin sincronizar) y desfase contra la referencia de
+        hora de la captura. 1.5.0 (D27): nunca contra la hora de la corrida; sin referencia no se mide el desfase."""
         did = dev.device_id
         c = dev.facts.get('clock_info')
         if not c:
             self.cover(did, 'MG-11', False, 'sin show clock / date')
             return
-        if not c.get('unsynced') and c.get('utc') is None:
+        cr = dev.facts.get('clock_ref')
+        utc = dev.facts.get('clock_dt_utc')
+        if cr is None:
+            self.cover(did, 'MG-11', False, MOTIVO_SIN_REFERENCIA)
+        elif not c.get('unsynced') and utc is None:
             self.cover(did, 'MG-11', False, 'zona horaria %s no reconocida: no se calcula el desfase' % c.get('tz', ''))
             return
-        self.cover(did, 'MG-11', True, 'evaluada')
+        else:
+            self.cover(did, 'MG-11', True, 'evaluada')
         ntp_ok = bool(dev.cfg['ntp_servers']) or any(a.get('synced') in (True, 'si') for a in dev.ntp_assoc)
         if c.get('unsynced'):
+            # No depende de la referencia de hora: lo dice la salida del equipo
             self.add('MG-11', 'media', did, 'show clock', 'show clock marca la hora como %s: el equipo no está '
                      'sincronizado por NTP.' % ('no autoritativa (*)' if c.get('flag') == '*' else
                                                 'autoritativa pero sin sincronizar (.)'), c.get('ref', ''),
                      conf=CONF_OUTPUT)
         off = dev.facts.get('clock_offset_s')
         limit = _opt(self.run.opts, 'clock_skew', 300)
-        cr = dev.facts.get('clock_ref_utc')
-        if cr:
-            # Referencia anotada por la herramienta de captura justo después de 'show clock': desfase real.
-            if off is not None and abs(off) > limit:
-                fxos = (dev.facts.get('time_source') or {}).get('value', '').upper() == 'FXOS'
-                tail = ('; la hora viene de FXOS: revise el NTP del chasis' if fxos else
-                        ('' if ntp_ok else '; sin NTP configurado'))
-                self.add('MG-11', 'baja' if ntp_ok else 'media', did, 'desfase', 'Reloj desfasado %+d s (%s) respecto '
-                         'de la hora UTC anotada por la herramienta de captura tras show clock (umbral %d s)%s.'
-                         % (off, human_seconds(off), limit, tail),
-                         '%s;%s' % (c.get('ref', ''), cr['ref']), conf=CONF_OUTPUT)
-            return
-        # La referencia es la hora de la corrida: solo se evalúa si la captura es reciente (dentro de la ventana);
-        # una diferencia mayor es la antigüedad de la captura, no un desfase medible.
-        window = max(3600, 4 * limit)
-        if off is not None and limit < abs(off) <= window:
-            self.add('MG-11', 'baja' if ntp_ok else 'media', did, 'desfase', 'Reloj desfasado %+d s respecto de la '
-                     'hora de la corrida (umbral %d s)%s.' % (off, limit, '' if ntp_ok else '; sin NTP configurado'),
-                     c.get('ref', ''))
+        if cr is not None and off is not None and abs(off) > limit:
+            # La referencia la declara el operador o su herramienta de captura: inferido
+            fxos = (dev.facts.get('time_source') or {}).get('value', '').upper() == 'FXOS'
+            tail = ('; la hora viene de FXOS: revise el NTP del chasis' if fxos else
+                    ('' if ntp_ok else '; sin NTP configurado'))
+            self.add('MG-11', 'baja' if ntp_ok else 'media', did, 'desfase', 'Reloj desfasado %+d s (%s) respecto '
+                     'de %s (umbral %d s)%s.' % (off, human_seconds(off), CLOCK_REF_SOURCES[cr['source']], limit, tail),
+                     '%s;%s' % (c.get('ref', ''), cr['ref']), conf=CONF_INFERRED)
 
     def v12_checks(self, dev, devices):
         did = dev.device_id

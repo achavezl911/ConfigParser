@@ -72,7 +72,7 @@ El libro Excel y el autochequeo se leen en flujo. La memoria crece con los regis
   - Un «firewall sin uso» es un `firewall name` que ninguna interfaz ni `zone-policy` referencia.
   - El rol de un equipo es el hostname sin el número final (`r232` y `r233` comparten rol). Equipos del mismo rol con firewall local distinto generan una ocurrencia en cada equipo.
 - **V-08. ST-05.** La referencia es el reloj del equipo (`show date`) si se capturó; si no, el handshake más reciente del mismo equipo.
-- **V-09. MG-11 (reloj).** `show clock` con `*` indica hora no autoritativa y siempre se reporta. El desfase se mide contra la hora de la corrida y solo se reporta si es mayor que `--clock-skew` y menor que una hora (o 4 veces el umbral). Una diferencia mayor es la antigüedad de la captura, no un desfase medible. La fecha de modificación de los archivos tampoco sirve como referencia: al descargarlos o descomprimirlos cambia.
+- **V-09. MG-11 (reloj).** `show clock` con `*` indica hora no autoritativa y siempre se reporta. 1.5.0 (D27): el desfase se mide contra una referencia con zona explícita de la captura (anotación tras `show clock`, sello ISO 8601 en el prefijo de su línea, en el encabezado o en el nombre del archivo), nunca contra la hora de la corrida, que mide la antigüedad de la captura; sin referencia no se mide (MG-11 no evaluada). El hallazgo de desfase es `inferido`. La fecha de modificación de los archivos tampoco sirve como referencia: al descargarlos o descomprimirlos cambia.
 - **V-10. RT-01, RT-02 y RT-03.**
   - RT-01 solo evalúa los next-hop dentro de una red conectada del equipo (de los recursivos no se espera ARP).
   - RT-02 compara redes de interfaces distintas dentro de la misma VRF.

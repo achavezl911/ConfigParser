@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""ConfigParser 1.5.0 / Netcap: configuración filtrada por exclusión (R-01, D26) y CSV que no es del FMC (R-03, D28).
-Solo muestras sintéticas."""
+"""ConfigParser 1.5.0 / Netcap: configuración filtrada por exclusión (R-01, D26), referencia de hora (R-02, D27) y CSV
+que no es del FMC (R-03, D28). Solo muestras sintéticas."""
 
 import contextlib
 import csv
+import datetime
 import io
 import json
 import os
@@ -95,7 +96,8 @@ class TestConfiguracionFiltrada(_Corrida):
         fila = self.equipo(run, 'lab-sw-70')
         self.assertEqual(fila['config_complete'], 'no')
         self.assertEqual(fila['config_filter'], 'password|passwd|secret|key|community|snmp-server|authentication|://')
-        self.assertEqual(N.TABLE_COLUMNS['devices'][-1], 'config_filter')
+        # B (D27) agregó clock_ref después de config_filter
+        self.assertEqual(N.TABLE_COLUMNS['devices'][-2:], ['config_filter', 'clock_ref'])
         self.assertIn('config_filter', N.COLUMN_LABELS)
 
     def test_b_ios_filtrado_sin_ntp_ni_salida_operativa(self):
@@ -308,6 +310,127 @@ ANTES_MGMT = sorted(
                                             'telnet_access', 'timezone')] +
     [('lab-sw-80', 'http_server', 'ip http server', 'si'),
      ('lab-sw-80', 'ssh_access', 'line vty 0 4 transport input ssh; access-class 10', 'si')])
+
+
+SIN_REF = 'sin referencia de hora con zona explícita en la captura'
+
+
+def reloj(host, hora='14:00:00.000 UTC Fri Dec 4 2026', previas=()):
+    """Captura de IOS con show clock y show ip interface brief (líneas previas: encabezado del archivo)."""
+    return list(previas) + [
+        '%s#show clock' % host, hora,
+        '%s#show ip interface brief' % host,
+        'Interface              IP-Address      OK? Method Status                Protocol',
+        'GigabitEthernet0/0     10.80.0.1       YES NVRAM  up                    up', '%s#exit' % host]
+
+
+class TestReferenciaHora(_Corrida):
+    """R-02 / D27: la referencia del desfase sale de la captura, nunca de la hora de la corrida."""
+
+    @staticmethod
+    def equipo(run, did):
+        return [d for d in run.tables['devices'] if d['device_id'] == did][0]
+
+    @staticmethod
+    def mg11(run, did, obj):
+        return [f for f in run.tables['finding_items'] if f['device_id'] == did and f['check'] == 'MG-11' and
+                f['object'] == obj]
+
+    def test_a_sello_en_el_encabezado(self):
+        run = self.corrida({'lab-r-80.txt': reloj('lab-r-80', previas=[
+            'Captura iniciada 2026-12-04T15:43:03Z por el operador'])})
+        dev = self.equipo(run, 'lab-r-80')
+        self.assertAlmostEqual(int(dev['clock_offset_s']), -6183, delta=60)
+        self.assertEqual(dev['clock_ref'], 'lab-r-80.txt:1')
+        f = self.mg11(run, 'lab-r-80', 'desfase')
+        self.assertEqual(len(f), 1)
+        self.assertEqual(f[0]['confianza'], 'inferido')
+        self.assertIn('-6183 s', f[0]['description'])
+        self.assertIn('encabezado del archivo', f[0]['description'])
+        self.assertIn('lab-r-80.txt:1', f[0]['evidence_ref'])
+        self.assertEqual(self.cobertura(run, 'lab-r-80', 'MG-11'), ('si', 'evaluada'))
+
+    def test_b_sin_sello_no_se_mide(self):
+        run = self.corrida({
+            'lab-r-80.txt': reloj('lab-r-80'),
+            # Un sello sin zona nunca es referencia
+            'lab-r-85.txt': reloj('lab-r-85', previas=['Captura iniciada 2026-12-04T15:43:03 hora local']),
+            # La marca '*' de show clock no depende de la referencia: su hallazgo se conserva
+            'lab-r-86.txt': reloj('lab-r-86', hora='*14:00:00.000 UTC Fri Dec 4 2026')})
+        for did in ('lab-r-80', 'lab-r-85', 'lab-r-86'):
+            dev = self.equipo(run, did)
+            self.assertEqual((dev['clock_offset_s'], dev['clock_ref']), ('', ''), did)
+            self.assertEqual(self.cobertura(run, did, 'MG-11'), ('no', SIN_REF), did)
+            self.assertEqual(self.mg11(run, did, 'desfase'), [], did)
+        self.assertEqual(self.mg11(run, 'lab-r-80', 'show clock'), [])
+        self.assertEqual(len(self.mg11(run, 'lab-r-86', 'show clock')), 1)
+
+    def test_c_sello_en_el_nombre_del_archivo(self):
+        run = self.corrida({'lab-r-81_20261204T1543Z.txt': reloj('lab-r-81')})
+        dev = self.equipo(run, 'lab-r-81')
+        self.assertEqual(dev['clock_ref'], 'lab-r-81_20261204T1543Z.txt')
+        self.assertEqual(int(dev['clock_offset_s']), -6180)
+        self.assertIn('nombre del archivo', self.mg11(run, 'lab-r-81', 'desfase')[0]['description'])
+
+    def test_sello_con_zona_en_el_prefijo_de_show_clock(self):
+        run = self.corrida({'lab-r-82.txt': ['[2026-12-04T09:43:03-06:00] lab-r-82#show clock',
+                                             '[2026-12-04T09:43:03-06:00] 14:00:00.000 UTC Fri Dec 4 2026',
+                                             '[2026-12-04T09:43:04-06:00] lab-r-82#exit'],
+                            'lab-r-87.txt': ['[2026-12-04 15:43:03] lab-r-87#show clock',
+                                             '[2026-12-04 15:43:03] 14:00:00.000 UTC Fri Dec 4 2026',
+                                             '[2026-12-04 15:43:04] lab-r-87#exit']})
+        dev = self.equipo(run, 'lab-r-82')
+        self.assertEqual((int(dev['clock_offset_s']), dev['clock_ref']), (-6183, 'lab-r-82.txt:1'))
+        self.assertEqual(self.equipo(run, 'lab-r-87')['clock_ref'], '')   # el prefijo sin zona no es referencia
+
+    def test_d_hora_de_corrida_distinta_tablas_identicas(self):
+        archivos = {'lab-r-80.txt': reloj('lab-r-80', previas=['Captura 2026-12-04T15:43:03Z']),
+                    'lab-r-86.txt': reloj('lab-r-86', hora='*14:00:00.000 UTC Fri Dec 4 2026')}
+        d = os.path.join(self.work, 'in')
+        os.makedirs(d)
+        for name, lines in archivos.items():
+            with open(os.path.join(d, name), 'w', encoding='utf-8', newline='') as fh:
+                fh.write('\n'.join(lines) + '\n')
+        tablas = []
+        for i, rt in enumerate((datetime.datetime(2026, 12, 4, 15, 45, tzinfo=datetime.timezone.utc),
+                                datetime.datetime(2027, 6, 30, 3, 0, tzinfo=datetime.timezone.utc))):
+            out = os.path.join(self.work, 'o%d' % i)
+            N.run_pipeline(N.Options([d], out, quiet=True, run_time=rt))
+            carpeta = os.path.join(out, 'export', 'tables')
+            tablas.append({})
+            for n in sorted(os.listdir(carpeta)):
+                with open(os.path.join(carpeta, n), 'rb') as fh:
+                    tablas[-1][n] = fh.read()
+        self.assertEqual(sorted(tablas[0]), sorted(tablas[1]))
+        for n in tablas[0]:
+            self.assertEqual(tablas[0][n], tablas[1][n], n)
+        self.assertIn(b'lab-r-80.txt:1', tablas[0]['devices.csv'])
+
+    def test_e_clock_timezone_y_summer_time(self):
+        cfg = ['clock timezone EST -5', 'clock summer-time EST recurring']
+        run = self.corrida({
+            'lab-r-83.txt': reloj('lab-r-83', '10:00:00.000 EST Wed Jul 15 2026', ['Captura 2026-07-15T14:00:00Z'])
+            + ios('lab-r-83', 'show running-config', cfg),
+            'lab-r-88.txt': reloj('lab-r-88', '10:00:00.000 EST Tue Dec 15 2026', ['Captura 2026-12-15T15:00:00Z'])
+            + ios('lab-r-88', 'show running-config', cfg),
+            # Con nombres distintos decide la abreviatura de show clock (MXV no está en la tabla)
+            'lab-r-89.txt': reloj('lab-r-89', '10:00:00.000 MXV Wed Jul 15 2026', ['Captura 2026-07-15T15:00:00Z'])
+            + ios('lab-r-89', 'show running-config', ['clock timezone MX -6 0', 'clock summer-time MXV recurring'])})
+        self.assertEqual(self.equipo(run, 'lab-r-83')['clock_offset_s'], 0)   # julio: UTC-4
+        self.assertEqual(self.equipo(run, 'lab-r-88')['clock_offset_s'], 0)   # diciembre: UTC-5
+        self.assertEqual(self.equipo(run, 'lab-r-89')['clock_offset_s'], 0)   # MXV: UTC-5
+
+    def test_f_la_anotacion_gana_al_sello_del_encabezado(self):
+        run = self.corrida({'lab-r-84.txt': [
+            '#### HERRAMIENTA [2026-12-04T15:00:00.000Z UTC equipo local] INICIO lab-r-84',
+            'lab-r-84#show clock', '14:00:00.000 UTC Fri Dec 4 2026',
+            '#### HERRAMIENTA [2026-12-04T14:30:00.000Z UTC equipo local] hora UTC tras show clock',
+            'lab-r-84#exit']})
+        dev = self.equipo(run, 'lab-r-84')
+        self.assertEqual((int(dev['clock_offset_s']), dev['clock_ref']), (-1800, 'lab-r-84.txt:4'))
+        f = self.mg11(run, 'lab-r-84', 'desfase')
+        self.assertIn('anotada por la herramienta de captura', f[0]['description'])
+        self.assertEqual(f[0]['confianza'], 'inferido')
 
 
 class TestCsvNoReconocido(unittest.TestCase):

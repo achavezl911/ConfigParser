@@ -52,7 +52,7 @@ Recomendaciones:
 - El `router.db` de RANCID (`equipo;tipo;estado`) se carga como inventario en `rancid_inventory.csv` y se cruza con los equipos capturados. Así se ven los equipos del inventario sin captura y las capturas que no están en el inventario.
 - Si pega comandos sin prompt (por ejemplo, de pfSense: `ifconfig -a`, `pfctl -s rules`), el script los reconoce mientras el archivo no tenga ningún prompt. Si la captura no trae el hostname, el equipo toma el nombre del archivo (por ejemplo, `Captura fw-pf01.txt` → `fw-pf01`), marcado como INFERIDO.
 - Sin `--zones` y `--networks`, las interfaces con nombres como `inside`, `IDMZ` o `INET` quedan en dominio `DESCONOCIDO`. Las verificaciones que dependen de dominios (FW-04, FW-06, FW-10, FL-01, RT-03 y la severidad crítica de FW-01/FW-07) no se pueden evaluar bien. Prepare los mapas antes de la corrida definitiva. MG-02 no depende del mapa: también trata como externa una interfaz con IP pública o la que contiene el next-hop de la ruta por defecto.
-- Corra el script poco después de capturar. El desfase de reloj (MG-11) se mide contra la hora de la corrida; si la captura tiene más de una hora, la diferencia no se puede atribuir al reloj y no se reporta.
+- El desfase de reloj (MG-11) se mide contra una referencia de hora con zona explícita de la captura, nunca contra la hora de la corrida: la anotación de la herramienta de captura tras `show clock`, un sello ISO 8601 con `Z` u offset en el prefijo de la línea (`[2026-12-04T10:43:03Z] `), en el encabezado del archivo o en su nombre (`<equipo>_<AAAAMMDDTHHMM[SS]Z>.txt`). Sin referencia, el desfase queda vacío y MG-11 no evaluada.
 
 ### Si un documento de Word está protegido (Azure RMS / Purview)
 

@@ -22,6 +22,8 @@ from ..parsers.edgeos import _split_quoted
 
 # Motivo fijo de una verificación que no se evalúa porque el filtro de la captura pudo quitar sus líneas
 MOTIVO_FILTRO = 'línea excluida por el filtro de la captura'
+# 1.5.0 (D27): MG-11 sin referencia de hora no mide el desfase (nunca contra la hora de la corrida)
+MOTIVO_SIN_REFERENCIA = 'sin referencia de hora con zona explícita en la captura'
 
 _EJ_TELNET = ('line vty 0 4', ' transport input telnet', ' transport input all',
               'telnet 192.0.2.0 255.255.255.0 inside', 'feature telnet')

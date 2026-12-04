@@ -29,6 +29,30 @@
   finales de línea vacíos, como el PDF que no es ACP). Código de salida 2. Motivo: un CSV con secretos en columnas
   no tiene palabras clave que permitan redactarlo. Consecuencia: una captura con prompts guardada como `.csv` ya no
   se procesa; debe ir como `.txt`. El CSV del FMC, el CSV dañado y el `.xlsx` no cambian. Muestras sin cambios.
+- **D27 (R-02): referencia de hora — cambio de comportamiento.** El desfase del reloj (`clock_offset_s`, MG-11)
+  **nunca** se mide contra la hora de la corrida. Referencias válidas, en este orden: (1) la anotación con zona tras
+  `show clock` (como antes); (2) un sello ISO 8601 con `Z` u offset `±hh:mm` en el prefijo de la línea de
+  `show clock` o de su salida (`[2026-12-04T10:43:03Z] `; el prefijo con `T`, fracción o zona ahora también se
+  quita de la línea); (3) un sello ISO 8601 con zona en el encabezado del archivo (antes del primer prompt);
+  (4) un sello en el nombre del archivo (`<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>`). Un sello sin zona nunca es
+  referencia. Sin referencia, `clock_offset_s` y `clock_ref` quedan vacíos y MG-11 queda no evaluada con el motivo
+  fijo «sin referencia de hora con zona explícita en la captura»; el hallazgo por `show clock` con `*` o `.` se
+  conserva. Motivo: la hora de la corrida mide la antigüedad de la captura, no el reloj, y hacía la corrida no
+  determinista.
+- La hora del equipo pasa a UTC con su configuración (IOS, IOS-XE, ASA, NX-OS) si `clock timezone <nombre> <h>
+  [<m>]` tiene el nombre que muestra `show clock`: con `clock summer-time` (`recurring`, `date` o la forma de NX-OS),
+  decide la abreviatura si el nombre de verano es distinto y la regla (EE. UU. por defecto) aplicada a la hora local
+  si es el mismo. Sin esa configuración, la tabla de abreviaturas, como antes.
+- Los hallazgos de desfase de MG-11 llevan confianza `inferido` (antes `confirmado por salida`): la referencia la
+  declara el operador o su herramienta de captura. El texto dice de qué referencia sale.
+- `devices`: columna nueva al final `clock_ref` (`archivo:línea` de la referencia, o el nombre del archivo para la
+  fuente 4). El diccionario del libro corrige el texto de `clock_offset_s`.
+- Determinismo: dos corridas sobre la misma entrada dan las mismas tablas también en `clock_offset_s`, con
+  cualquier hora de corrida.
+- Muestras: lab-asa-01, lab-core-01, lab-pf-01 y lab-wan-r1 (sin referencia) pierden el desfase contra la hora de la
+  corrida y MG-11 pasa a no evaluada con el motivo fijo; lab-sw-30 y lab-fw-31 (anotación) ganan `clock_ref` y su
+  hallazgo de desfase pasa a `inferido`. `expected_results.json` no cambia; el fixture `p6_funcionalidad` espera el
+  desfase vacío (antes −120 y 60 contra la hora de la corrida). Selftest 608/608.
 
 ## 1.7.0 (2026-12-03) — motor de ConfigParser 1.4.0
 

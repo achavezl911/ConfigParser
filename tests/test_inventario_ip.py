@@ -279,9 +279,6 @@ class TestMuestras(unittest.TestCase):
         for n in nombres:
             a = _leer_csv(os.path.join(self.export, 'tables', n + '.csv'))
             b = _leer_csv(os.path.join(tmp, 'export', 'tables', n + '.csv'))
-            if n == 'devices':
-                for r in a + b:
-                    r.pop('clock_offset_s')
             self.assertEqual(a, b, n)
 
 

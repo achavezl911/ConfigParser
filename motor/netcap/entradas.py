@@ -502,7 +502,8 @@ PAGER_ERASE_RE = re.compile(r' ?(?:--More--|-- More --|<--- More --->)(?: or \(q
 PAGER_RE = re.compile(
     r'<--- More --->|\s?--More--(?: or \(q\)uit)?\s?|-- More --|Press any key to continue'
     r'(?:\s*\(Q to quit\)|,? or q to quit)?|\(?\b[Qq] to quit\)?')
-TIMESTAMP_PREFIX_RE = re.compile(r'^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] ')
+# 1.5.0 (D27): también ISO 8601 con 'T', fracción y zona ('[2026-12-04T10:43:03Z] '); con zona es referencia de hora
+TIMESTAMP_PREFIX_RE = re.compile(r'^\[(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)\] ')
 
 
 def _apply_backspaces(line):

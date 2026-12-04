@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Funciones de apoyo sin estado (rutas, hashes, texto, nombres seguros, celdas)"""
 
+import datetime
 import hashlib
 import os
 import re
@@ -93,6 +94,43 @@ def ref(file_name, line_start, line_end=None):
     if line_end is None or line_end == line_start:
         return '%s:%s' % (file_name, line_start)
     return '%s:%s-%s' % (file_name, line_start, line_end)
+
+
+# 1.5.0 (D27): sello ISO 8601 con zona explícita ('2026-12-04T10:00:00Z', '2026-12-04T04:00:00-06:00')
+ISO_ZONED_RE = re.compile(r'(?<![\d-])(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::(\d\d)(?:[.,]\d+)?)?(Z|[+-]\d\d:\d\d)'
+                          r'(?![\w:])')
+# Sello en el nombre del archivo: '<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>'
+FILENAME_STAMP_RE = re.compile(r'^.+_(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)?Z\.[A-Za-z0-9]+$')
+
+
+def _utc_or_none(y, mo, d, h, mi, s, zone):
+    try:
+        dt = datetime.datetime(int(y), int(mo), int(d), int(h), int(mi), int(s or 0))
+    except ValueError:
+        return None
+    if zone and zone != 'Z':
+        hh, mm = int(zone[1:3]), int(zone[4:6])
+        if hh > 23 or mm > 59:
+            return None
+        delta = datetime.timedelta(hours=hh, minutes=mm)
+        dt = dt - delta if zone[0] == '+' else dt + delta
+    return dt
+
+
+def iso_utc(text):
+    """1.5.0 (D27): primer sello ISO 8601 con zona explícita (Z u offset ±hh:mm) del texto -> datetime UTC sin
+    tzinfo, o None. Un sello sin zona nunca es una referencia de hora."""
+    for m in ISO_ZONED_RE.finditer(text or ''):
+        dt = _utc_or_none(*m.groups())
+        if dt is not None:
+            return dt
+    return None
+
+
+def filename_utc(name):
+    """1.5.0 (D27): hora UTC del sello del nombre del archivo ('lab-r1_20261204T1043Z.txt') o None."""
+    m = FILENAME_STAMP_RE.match((name or '').replace('\\', '/').rsplit('/', 1)[-1])
+    return _utc_or_none(*(m.groups() + ('Z',))) if m else None
 
 
 def strip_version_zeros(version):

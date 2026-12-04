@@ -12,7 +12,7 @@ TABLE_COLUMNS = collections.OrderedDict([
                  'uptime', 'last_config_change', 'last_reload_reason', 'ha_mode', 'management_ip',
                  'manager', 'config_complete', 'source_files', 'fuente_hostname', 'fuente_plataforma',
                  'plataforma_validada', 'clock', 'clock_offset_s', 'lifecycle', 'rom_version', 'image_file',
-                 'config_register', 'license', 'config_filter']),
+                 'config_register', 'license', 'config_filter', 'clock_ref']),
     ('units', ['device_id', 'unit', 'model', 'serial', 'ha_role', 'ha_state', 'fuente_ha', 'source_ref']),
     ('inventory_components', ['device_id', 'name', 'descr', 'pid', 'vid', 'sn', 'source_ref']),
     ('commands', ['device_id', 'file', 'line_start', 'line_end', 'command', 'status', 'parser', 'records',

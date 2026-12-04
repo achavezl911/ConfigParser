@@ -3,6 +3,7 @@
 
 import collections
 import csv
+import datetime
 import os
 import re
 
@@ -189,21 +190,129 @@ def build_segmentation(run, devices, flows):
 MG11 = ('MG-11', ('Reloj del equipo desfasado o sin sincronización NTP', 'sincronizar la hora con NTP', 'presencia'))
 
 
+# 1.5.0 (D27): reloj del equipo a UTC con su configuración (IOS, IOS-XE, ASA, NX-OS)
+_CLOCK_TZ_RE = re.compile(r'^(\S+)\s+([+-]?)(\d{1,2})(?:\s+(\d{1,2}))?\s*$')
+_WEEKDAYS = {'mon': 0, 'tue': 1, 'wed': 2, 'thu': 3, 'fri': 4, 'sat': 5, 'sun': 6}
+_MONTHS = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6, 'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10,
+           'nov': 11, 'dec': 12}
+_WEEK_NUM = {'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'last': 5}
+_US_RULE = ['2', 'sunday', 'march', '02:00', '1', 'sunday', 'november', '02:00']   # regla por defecto
+
+
+def _hhmm(tok):
+    m = re.match(r'^(\d{1,2}):(\d{2})$', tok)
+    return (int(m.group(1)), int(m.group(2))) if m and int(m.group(1)) < 24 and int(m.group(2)) < 60 else None
+
+
+def _nth_weekday(year, month, week, wd):
+    """Día del mes del n-ésimo día de la semana (week 5 = el último)."""
+    first = datetime.date(year, month, 1)
+    day = 1 + (wd - first.weekday()) % 7 + 7 * (week - 1)
+    last = (datetime.date(year + month // 12, month % 12 + 1, 1) - datetime.timedelta(days=1)).day
+    while day > last:
+        day -= 7
+    return day
+
+
+def _recurring_edge(toks, year):
+    """['2', 'sunday', 'march', '02:00'] -> datetime local del año, o None."""
+    week = _WEEK_NUM.get(toks[0].lower()) or (int(toks[0]) if toks[0].isdigit() and 1 <= int(toks[0]) <= 5 else None)
+    wd = _WEEKDAYS.get(toks[1].lower()[:3])
+    mon = _MONTHS.get(toks[2].lower()[:3])
+    hm = _hhmm(toks[3])
+    if not (week and wd is not None and mon and hm):
+        return None
+    return datetime.datetime(year, mon, _nth_weekday(year, mon, week, wd), hm[0], hm[1])
+
+
+def _date_edge(toks):
+    """['8', 'March', '2026', '02:00'] o ['March', '8', '2026', '02:00'] -> datetime local, o None."""
+    day, mon = (toks[0], toks[1]) if toks[0].isdigit() else (toks[1], toks[0])
+    mon = _MONTHS.get(mon.lower()[:3])
+    hm = _hhmm(toks[3])
+    if not (mon and day.isdigit() and toks[2].isdigit() and hm):
+        return None
+    try:
+        return datetime.datetime(int(toks[2]), mon, int(day), hm[0], hm[1])
+    except ValueError:
+        return None
+
+
+def _summer_time(value, year):
+    """'EDT recurring [...] [offset]', 'EDT date ... [offset]' o la forma de NX-OS (sin palabra clave) ->
+    (nombre, inicio, fin, minutos) con inicio y fin en hora local del año, o None si no se entiende."""
+    toks = value.split()
+    if len(toks) < 2:
+        return None
+    name, kind, rest = toks[0], toks[1].lower(), toks[2:]
+    if kind == 'date':
+        if len(rest) not in (8, 9):
+            return None
+        start, end = _date_edge(rest[:4]), _date_edge(rest[4:8])
+    else:
+        if kind != 'recurring':
+            rest = toks[1:]   # NX-OS: clock summer-time <zona> <semana> <día> <mes> <hh:mm> ... <minutos>
+        elif len(rest) <= 1:
+            rest = _US_RULE + rest
+        if len(rest) not in (8, 9):
+            return None
+        start, end = _recurring_edge(rest[:4], year), _recurring_edge(rest[4:8], year)
+    minutes = rest[8] if len(rest) == 9 else '60'
+    if start is None or end is None or not minutes.isdigit():
+        return None
+    return name, start, end, int(minutes)
+
+
+def device_clock_utc(dev, c):
+    """1.5.0 (D27): hora del reloj del equipo en UTC. Con 'clock timezone <nombre> <h> [<m>]' cuyo nombre es el que
+    muestra show clock, la zona sale de la configuración; con 'clock summer-time', decide la abreviatura si el
+    nombre de verano es distinto y la regla (EE. UU. por defecto) aplicada a la hora local si es el mismo. Sin esa
+    configuración, la tabla de abreviaturas (c['utc'])."""
+    tz = (c.get('tz') or '').upper()
+    for e in dev.cfg.get('timezone') or []:
+        m = _CLOCK_TZ_RE.match(e['value'])
+        if m:
+            break
+    else:
+        return c.get('utc')
+    name = m.group(1).upper()
+    minutes = int(m.group(3)) * 60 + int(m.group(4) or 0)
+    base = datetime.timedelta(minutes=-minutes if m.group(2) == '-' else minutes)
+    local = c['local']
+    st = None
+    for e in dev.cfg.get('summer_time') or []:
+        st = _summer_time(e['value'], local.year)
+        if st:
+            break
+    if st is None:
+        return local - base if tz == name else c.get('utc')
+    sname, start, end, dst = st[0].upper(), st[1], st[2], datetime.timedelta(minutes=st[3])
+    if sname != name:
+        return local - base - dst if tz == sname else (local - base if tz == name else c.get('utc'))
+    if tz != name:
+        return c.get('utc')
+    summer = (start <= local < end) if start <= end else (local >= start or local < end)
+    return local - base - (dst if summer else datetime.timedelta(0))
+
+
 def clock_offsets(run, devices):
-    """Desfase del reloj de cada equipo (devices.csv: clock, clock_offset_s). La referencia es la hora UTC que la
-    herramienta de captura anotó justo después de 'show clock'; si no hay, la hora de la corrida."""
-    run_time = run.started.replace(tzinfo=None)
+    """Desfase del reloj de cada equipo (devices.csv: clock, clock_offset_s, clock_ref). 1.5.0 (D27): la referencia
+    es, en este orden, la hora UTC anotada tras show clock, el sello con zona del prefijo de su línea, el del
+    encabezado del archivo o el del nombre del archivo; nunca la hora de la corrida. Sin referencia no hay desfase."""
     for dev in devices:
         c = dev.facts.get('clock_info')
         if not c:
             continue
         dev.facts['clock'] = c['raw']
-        if c['utc'] is not None:
-            dev.facts['clock_dt_utc'] = c['utc']
-            cr = dev.facts.get('clock_ref_utc')
-            ref_time = cr['utc'] if cr else run_time
-            dev.facts['clock_offset_ref'] = 'captura' if cr else 'corrida'
-            dev.facts['clock_offset_s'] = int((c['utc'] - ref_time).total_seconds())
+        cr = dev.facts.get('clock_ref_utc')
+        cr = dict(cr, source='anotacion') if cr else c.get('ref_alt')
+        if cr:
+            dev.facts['clock_ref'] = cr
+        utc = device_clock_utc(dev, c)
+        if utc is not None:
+            dev.facts['clock_dt_utc'] = utc
+            if cr:
+                dev.facts['clock_offset_s'] = int((utc - cr['utc']).total_seconds())
 
 
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------

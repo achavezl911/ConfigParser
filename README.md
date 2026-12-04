@@ -134,8 +134,9 @@ ejecuciones sobre el mismo árbol dan el mismo archivo.
   permitidos, su salida no se publica (cada una deja en `raw_sanitized/` un archivo con el encabezado y el motivo).
   Si el prompt final de una captura sin prompt inicial no coincide con el nombre de `show version`, ese prompt queda
   como salida de la última sección.
-- **Determinismo:** `clock_offset_s` de `tables/devices.csv` depende de la hora de corrida, así que dos corridas
-  sobre la misma entrada difieren ahí además de en las fechas.
+- **Desfase de reloj:** `clock_offset_s` y MG-11 se miden contra una referencia con zona explícita de la captura
+  (anotación tras `show clock`, sello ISO 8601 en el prefijo de su línea, en el encabezado o en el nombre del archivo),
+  nunca contra la hora de la corrida; sin referencia, el desfase queda vacío.
 
 ## Repositorio público
 

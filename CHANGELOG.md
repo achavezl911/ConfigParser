@@ -14,12 +14,23 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 - R-03 / D28 (cambio de comportamiento): un `.csv` que no es de eventos de conexión del FMC se omite sin procesarlo
   como texto, con un mensaje fijo que no cita ni cuenta su contenido; nada del archivo llega al paquete y la corrida
   termina con código 2. Una captura con prompts guardada como `.csv` ya no se procesa: guárdela como `.txt`.
+- R-02 / D27 (cambio de comportamiento): el desfase del reloj (MG-11, `clock_offset_s`) nunca se mide contra la hora
+  de la corrida, sino contra una referencia con zona explícita de la captura: la anotación tras `show clock`, un
+  sello ISO 8601 en el prefijo de su línea, en el encabezado del archivo o en su nombre
+  (`<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>`). Sin referencia, el desfase queda vacío y MG-11 no evaluada con el motivo
+  «sin referencia de hora con zona explícita en la captura»; la marca `*`/`.` de `show clock` se sigue reportando.
+  La hora del equipo usa su `clock timezone`/`clock summer-time`. El hallazgo de desfase es `inferido`. La tabla
+  `devices` gana la columna `clock_ref` (al final). Dos corridas sobre la misma entrada dan las mismas tablas.
+  Detalle: `docs/netcap/CHANGELOG.md`.
 
 **Pruebas**
 - `tests/netcap/test_v150.py` (nuevo): criterios (a) a (j) de D26 con muestras sintéticas. Suite: 367 pruebas
   (1 omitida); selftest 608/608.
 - `test_v150.py`: criterios (a), (b) y (c) de D28 (4 pruebas); dos pruebas anteriores esperaban el conteo de
   columnas en el mensaje y ahora esperan el texto fijo. Suite: 371 pruebas (1 omitida); selftest 608/608.
+- `test_v150.py`: criterios (a) a (f) de D27 y el sello en el prefijo (7 pruebas); la prueba de que las demás tablas
+  no cambian (`test_inventario_ip.py`) ya no exceptúa `clock_offset_s`; el fixture `p6_funcionalidad` espera el
+  desfase vacío. Suite: 378 pruebas (1 omitida); selftest 608/608.
 
 ## 1.4.0 (2026-12-03)
 
