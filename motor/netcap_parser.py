@@ -318,6 +318,19 @@ PROTECTED_MESSAGE = ('Documento protegido (Azure RMS / Purview) o formato antigu
 CORRUPTED_MESSAGE = ('Más del 1 % de caracteres inválidos (U+FFFD o NUL): típicamente un binario guardado '
                      'o subido como texto. Vuelva a exportar la salida original como texto.')
 DOCX_MAX_MEMBER_BYTES = 200 * 1024 * 1024
+# 1.6.0 (D25): motivos fijos de un archivo no procesado (files.csv y consola). Nunca citan contenido de la entrada.
+TEXT_WITHOUT_PROMPTS_MESSAGE = ('Sin prompts de equipo ni configuración reconocible. Cada comando debe ir con el prompt '
+                                'del equipo (equipo# comando); también se acepta la salida completa de show '
+                                'tech-support o el respaldo completo de la configuración.')
+FILE_STATUS_REASONS = {
+    'skipped_unsupported': 'Formato o contenido no reconocido: no es una captura con prompts de equipo, una '
+                           'configuración ni otro formato soportado.',
+    'skipped_corrupted': CORRUPTED_MESSAGE,
+    'skipped_protected': PROTECTED_MESSAGE,
+    'skipped_duplicate': 'Contenido idéntico a otro archivo de la entrada (mismo SHA-256): no se procesa dos veces.',
+    'error': 'Error al procesar el archivo.',
+}
+FILE_STATUS_REASON_DEFAULT = 'Archivo no procesado.'
 
 # Columnas de las tablas (sección 10). Toda fila con origen en una captura lleva source_ref (archivo:línea).
 TABLE_COLUMNS = collections.OrderedDict([
@@ -744,6 +757,7 @@ class FileInfo(object):
         self.codec = None
         self.line_endings = ''
         self.ends_with_newline = True
+        self.message_cites_input = False   # 1.6.0 (D25): el mensaje cita la entrada (no va a la consola)
         self.status = ''
         self.devices = set()
         self.images_ignored = 0
@@ -2803,6 +2817,7 @@ class FileProcessor(object):
             notes.append('%d línea(s) de anotación de la herramienta de captura ignoradas; %d comando(s) separados de '
                          'su prompt reunidos con él' % (info.annotations_removed, info.commands_rejoined))
         if info.commands_rebuilt:
+            info.message_cites_input = True   # cita comandos de la captura: la consola no muestra este mensaje
             notes.append('%d comando(s) con eco incompleto reconstruidos (%s)' % (
                 len(info.commands_rebuilt), ', '.join('línea %d: "%s" -> "%s"' % (ln, a, b_)
                                                       for a, b_, ln in info.commands_rebuilt[:5])))
@@ -9216,15 +9231,15 @@ class Run(object):
                                             'la primera fila tiene %d columna(s) y tampoco es una captura con prompts.'
                                             % (', '.join(FMC_REQUIRED), getattr(info, 'fmc_columns_seen', 0)))
                         else:
-                            info.message = ('Sin prompts de equipo ni configuración reconocible. Capture cada comando '
-                                            'con el prompt del equipo (equipo# comando) o envíe el respaldo completo '
-                                            'de la configuración.')
+                            info.message = TEXT_WITHOUT_PROMPTS_MESSAGE
         except FatalError:
             raise
         except Exception as exc:  # se registra el tipo, nunca el contenido
             info.status = 'error'
             info.message = 'Error al procesar el archivo (tipo de excepción: %s).' % type(exc).__name__
         if info.status != 'parsed':
+            if not info.message:   # 1.6.0 (D25): todo archivo no procesado lleva su motivo (texto fijo)
+                info.message = FILE_STATUS_REASONS.get(info.status, FILE_STATUS_REASON_DEFAULT)
             self.warn('Archivo %s: %s' % (info.name, info.status))
         info.docx_lines = None
         info.docx_tables = []
@@ -16659,6 +16674,31 @@ def _emergency_cleanup(opts):
     return True
 
 
+def wrap_words(text, width):
+    """Parte un texto en líneas de hasta width caracteres por palabras (una palabra más larga va sola)."""
+    lines, cur = [], ''
+    for w in text.split():
+        if cur and len(cur) + 1 + len(w) > width:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = (cur + ' ' + w) if cur else w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def console_file_reason(info):
+    """1.6.0 (D25): motivo de un archivo no procesado para la consola. Los mensajes de los archivos no procesados son
+    textos fijos del programa (con nombres de archivo y conteos). La única nota que cita la entrada (comandos con eco
+    incompleto reconstruidos) marca info.message_cites_input; con esa marca la consola muestra el motivo fijo del
+    estado (regla S-07: la consola nunca muestra contenido de la entrada)."""
+    msg = ' '.join((info.message or '').split())
+    if not msg or getattr(info, 'message_cites_input', False):
+        return FILE_STATUS_REASONS.get(info.status, FILE_STATUS_REASON_DEFAULT)
+    return msg
+
+
 def print_console_summary(run):
     """Consola: solo conteos y nombres de archivo, nunca contenido."""
     t = run.tables
@@ -16668,9 +16708,13 @@ def print_console_summary(run):
     print('Archivos de entrada: %d (procesados %d, omitidos o con error %d)'
           % (len(run.files), sum(1 for f in run.files if f.status == 'parsed'),
              sum(1 for f in run.files if f.status != 'parsed')))
-    for f in run.files:
-        if f.status != 'parsed':
-            print('  - %s: %s' % (f.name, f.status))
+    skipped = [f for f in run.files if f.status != 'parsed']
+    for f in skipped:
+        print('  - %s: %s' % (f.name, f.status))
+        for line in wrap_words(console_file_reason(f), 104):   # 1.6.0 (D25): el motivo, en texto fijo
+            print('      ' + line)
+    if skipped and run.secret_scan.get('result') == 'ok':
+        print('Detalle por archivo: export/tables/files.csv')
     print('Equipos: %d' % len(t['devices']))
     print('Comandos: %s' % ', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)))
     kl = collections.Counter(r['clasificacion'] for r in t['redactions'])
