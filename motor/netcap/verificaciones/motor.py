@@ -451,8 +451,10 @@ class CheckEngine(CheckEngineV12):
                          'Sin servidor NTP en la configuración (capturada con un filtro que no quita esas líneas).',
                          self._cfg_ref(dev))
             elif 'ntp_assoc' in dev.flags and not dev.ntp_assoc:
+                # D30: también con el comando abreviado ('sh nt as'), por el parser que lo leyó
                 ref_ = next((ref(c['file'], c['line_start'], c['line_end']) for c in dev.commands
-                             if re.search(r'\bntp\b|ntp client|show time', c['command'], re.I)), '')
+                             if c.get('parser') in ('parse_ntp', 'parse_ros_ntp', 'parse_aireos_time') or
+                             re.search(r'\bntp\b|ntp client|show time', c['command'], re.I)), '')
                 self.add('MG-05', 'media', did, 'ntp', 'Sin asociaciones NTP (la salida de NTP no muestra servidores).',
                          ref_, conf=CONF_OUTPUT)
         else:

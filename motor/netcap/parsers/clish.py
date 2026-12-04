@@ -24,7 +24,7 @@ def ftd_model_from_text(text):
     return ''
 
 
-@register(('clish',), 'show:2 version:3')
+@register(('clish',), 'show:1 version:2')
 def parse_ftd_clish_version(block, dev, ctx):
     """show version (CLISH): hostname del encabezado, modelo, versión, UUID, VDB."""
     n = 0
@@ -61,7 +61,7 @@ def parse_ftd_clish_version(block, dev, ctx):
     return n
 
 
-@register(('clish',), 'show:2 managers:4')
+@register(('clish',), 'show:1 managers:3')
 def parse_ftd_managers(block, dev, ctx):
     """show managers: FMC, versión y estado de registro."""
     recs = []
@@ -91,7 +91,7 @@ def parse_ftd_managers(block, dev, ctx):
     return len(recs)
 
 
-@register(('clish',), 'show:2 network:4')
+@register(('clish',), 'show:1 network:2')
 def parse_ftd_network(block, dev, ctx):
     """show network: hostname, management0 (IP/máscara), gateway y DNS."""
     section = 'system'
@@ -170,7 +170,7 @@ def _acc_log_key(k):
     return k
 
 
-@register(('clish',), 'show:2 access-control-config:4')
+@register(('clish',), 'show:1 access-control-config:2')
 def parse_ftd_acc(block, dev, ctx):
     """show access-control-config: política, acción por defecto y reglas (tolerante a variantes)."""
     acc = {'policy': '', 'default_action': '', 'default_ips': '', 'default_logging': {}, 'default_hits': None,

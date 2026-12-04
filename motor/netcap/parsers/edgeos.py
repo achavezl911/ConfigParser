@@ -21,7 +21,7 @@ def _split_quoted(s):
     return [a or b or c for a, b, c in re.findall(r"'([^']*)'|\"([^\"]*)\"|(\S+)", s)]
 
 
-@register(('edgeos',), 'show:2 version:3')
+@register(('edgeos',), 'show:1 version:2')
 def parse_edgeos_version(block, dev, ctx):
     """show version (EdgeOS): versión, modelo, serie y uptime."""
     n = 0
@@ -48,7 +48,7 @@ def parse_edgeos_version(block, dev, ctx):
     return n
 
 
-@register(('edgeos',), 'show:2 interfaces:3')
+@register(('edgeos',), 'show:1 interfaces:2')
 def parse_edgeos_interfaces(block, dev, ctx):
     """show interfaces (EdgeOS): una línea sin nombre agrega otra dirección a la interfaz anterior."""
     started = False
@@ -99,7 +99,7 @@ EDGE_ROUTE_RE = re.compile(r'^(?P<code>[A-Za-z][A-Za-z0-9]*(?:\s[A-Z][A-Z0-9])?)
                            r'(?P<prefix>\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})\s*(?P<rest>.*)$')
 
 
-@register(('edgeos',), ['show:2 ip:2 route:2', 'show:2 ip:2 route:2 static|connected|ospf|bgp'])
+@register(('edgeos',), ['show:1 ip:2 route:1', 'show:1 ip:2 route:1 static|connected|ospf|bgp'])
 def parse_edgeos_routes(block, dev, ctx):
     """show ip route (EdgeOS): '>' marca la ruta seleccionada."""
     n = 0
@@ -161,7 +161,7 @@ def _edgeos_braces_to_set(lines):
     return out
 
 
-@register(('edgeos',), ['show:2 configuration:4 commands:4 <REST>', 'show:2 configuration:4'])
+@register(('edgeos',), ['show:1 configuration:2 commands:1 <REST>', 'show:1 configuration:2'])
 def parse_edgeos_config(block, dev, ctx):
     """show configuration [commands] (EdgeOS/VyOS): router-id, servicios, ntp, syslog, firewall, interfaces."""
     complete = not block.has_filter() and not block.truncated and \

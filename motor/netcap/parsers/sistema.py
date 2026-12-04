@@ -4,8 +4,9 @@
 import collections
 import re
 
+from ..comandos import casa_palabra
 from ..ipv4 import IPV4_FULL_RE, is_ipv4
-from .registro import _p2, register
+from .registro import _p2, command_tokens, register
 from .comunes import _kv_dict
 from .cisco import (parse_cdp_detail, parse_cisco_routes, parse_inventory, parse_nxos_ip_brief, parse_ospf_neighbors,
                     parse_vrf_other)
@@ -14,14 +15,21 @@ from .hios import _hios_kv
 from .vpn import _ntp
 
 
-@_p2(('cisco', 'edgeos'), ['show:2 ntp:2 associations:2 <REST>', 'show:2 ntp:2 peer-status:6', 'show:2 ntp:2',
-                           'show:2 ntp:2 peers:4'])
+def _es_peer_status(block):
+    """show ntp peer-status (NX-OS), completo o abreviado (D30)."""
+    toks = command_tokens(block.family, block.cmd)
+    return len(toks) > 2 and casa_palabra(toks[2], 'peer-status:5')
+
+
+@_p2(('cisco', 'edgeos'), ['show:1 ntp:2 associations:1 <REST>', 'show:1 ntp:2 peer-status:5', 'show:1 ntp:2',
+                           'show:1 ntp:2 peers:1'])
 def parse_ntp(block, dev, ctx):
     """show ntp associations (IOS/ASA), show ntp peer-status (NX-OS), show ntp (EdgeOS ntpq -p; ISE)."""
     dev.flags.add('ntp_assoc')
     n = 0
     ise_sync = ''
     in_ise = False
+    peer_status = _es_peer_status(block)
     for ln, t in block.lines:
         s = t.rstrip()
         m = re.search(r'synchroni[sz]ed to (?:NTP server|local)\s*\(?(\d+\.\d+\.\d+\.\d+)?', s)
@@ -44,7 +52,7 @@ def parse_ntp(block, dev, ctx):
         if m and m.group(3) not in ('refid', 'ref'):
             mark = m.group(1).strip()
             # ntpq/IOS: when poll reach | NX-OS: local st poll reach
-            nx = IPV4_FULL_RE.match(m.group(3)) is not None and m.group(3) in ('0.0.0.0',) or 'peer-status' in block.cmd
+            nx = IPV4_FULL_RE.match(m.group(3)) is not None and m.group(3) in ('0.0.0.0',) or peer_status
             reach = m.group(7) if not nx else m.group(6)
             _ntp(dev, block, ln, m.group(2), '' if nx else m.group(3), m.group(4), reach, mark,
                  '*' in mark)
@@ -79,7 +87,7 @@ def parse_ros_ntp(block, dev, ctx):
     return len(servers)
 
 
-@_p2(('hios',), ['show:2 time:2'])
+@_p2(('hios',), ['show:1 time:1'])
 def parse_aireos_time(block, dev, ctx):
     """show time (AireOS): tabla de servidores NTP y su estado."""
     dev.flags.add('ntp_assoc')
@@ -95,7 +103,7 @@ def parse_aireos_time(block, dev, ctx):
 
 # --- Identidad, inventario y alta disponibilidad --------------------------------
 
-@_p2(('cisco',), ['show:2 hostname:4'])
+@_p2(('cisco',), ['show:1 hostname:2'])
 def parse_show_hostname(block, dev, ctx):
     """show hostname (NX-OS)."""
     for ln, t in block.lines:
@@ -106,7 +114,7 @@ def parse_show_hostname(block, dev, ctx):
     return 0
 
 
-@_p2(('cisco',), ['show:2 module:3'])
+@_p2(('cisco',), ['show:1 module:3'])
 def parse_show_module(block, dev, ctx):
     """show module (NX-OS): módulos y series como componentes de inventario."""
     mods = collections.OrderedDict()
@@ -124,7 +132,7 @@ def parse_show_module(block, dev, ctx):
     return len(mods)
 
 
-@_p2(('cisco',), ['show:2 switch:2', 'show:2 switch:2 detail:2', 'show:2 chassis:3', 'show:2 chassis:3 detail:3'])
+@_p2(('cisco',), ['show:1 switch:2', 'show:1 switch:2 detail:1', 'show:1 chassis:2', 'show:1 chassis:2 detail:1'])
 def parse_show_switch(block, dev, ctx):
     """show switch [detail] (stack IOS-XE) / show chassis (WLC 9800): rol y estado por miembro."""
     n = 0
@@ -146,7 +154,7 @@ def parse_show_switch(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:2 redundancy:3 <REST>'])
+@_p2(('cisco',), ['show:1 redundancy:2 <REST>'])
 def parse_show_redundancy(block, dev, ctx):
     """show redundancy (IOS-XE / WLC 9800): estado del procesador activo y del par."""
     side = None
@@ -171,7 +179,7 @@ def parse_show_redundancy(block, dev, ctx):
     return n
 
 
-@_p2(('hios',), ['show:2 redundancy:3 summary:2'])
+@_p2(('hios',), ['show:1 redundancy:1 summary:1'])
 def parse_aireos_redundancy(block, dev, ctx):
     """show redundancy summary (AireOS)."""
     d = _kv_dict(block, sep=r'\s*=\s*')
@@ -187,7 +195,7 @@ def parse_aireos_redundancy(block, dev, ctx):
     return n
 
 
-@_p2(('hios',), ['show:2 sysinfo:3'])
+@_p2(('hios',), ['show:1 sysinfo:4'])
 def parse_aireos_sysinfo(block, dev, ctx):
     """show sysinfo (AireOS): producto, versión, nombre e IP."""
     d = _hios_kv(block)
@@ -205,11 +213,11 @@ def parse_aireos_sysinfo(block, dev, ctx):
     return len(d)
 
 
-register(('hios',), ['show:2 inventory:3 <REST>'], validated=False)(parse_inventory)
-register(('hios',), ['show:2 cdp:2 neighbors:3 detail:3'], validated=False)(parse_cdp_detail)
+register(('hios',), ['show:1 inventory:3 <REST>'], validated=False)(parse_inventory)
+register(('hios',), ['show:1 cdp:1 neighbors:1 detail:1'], validated=False)(parse_cdp_detail)
 
 
-@_p2(('hios',), ['show:2 interface:3 summary:2'])
+@_p2(('hios',), ['show:1 interface:3 summary:1'])
 def parse_aireos_interfaces(block, dev, ctx):
     """show interface summary (AireOS): nombre, puerto, VLAN e IP."""
     n = 0
@@ -225,7 +233,7 @@ def parse_aireos_interfaces(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:2 udi:2'])
+@_p2(('cisco',), ['show:1 udi:1'])
 def parse_ise_udi(block, dev, ctx):
     """show udi (ISE): modelo y serie del appliance."""
     d = _kv_dict(block)
@@ -237,12 +245,12 @@ def parse_ise_udi(block, dev, ctx):
     return len(d)
 
 
-_p2(('cisco',), ['show:2 vrf:2 <REST>'])(parse_vrf_other)
+_p2(('cisco',), ['show:1 vrf:2 <REST>'])(parse_vrf_other)
 
 
-_p2(('cisco',), ['show:2 ip:2 interface:3 brief:2 vrf all'])(parse_nxos_ip_brief)
+_p2(('cisco',), ['show:1 ip:2 interface:1 brief:1 vrf all'])(parse_nxos_ip_brief)
 
 
-register(('cisco',), ['show:2 ip:2 route:2 vrf all'], validated=False)(parse_cisco_routes)
-register(('cisco',), ['show:2 ip:2 ospf:2 neighbors:2 <REST>', 'show:2 ospf:2 vrf <ARG> neighbor:2'],
+register(('cisco',), ['show:1 ip:2 route:1 vrf all'], validated=False)(parse_cisco_routes)
+register(('cisco',), ['show:1 ip:2 ospf:1 neighbors:1 <REST>', 'show:1 ospf:1 vrf <ARG> neighbor:1'],
          validated=False)(parse_ospf_neighbors)

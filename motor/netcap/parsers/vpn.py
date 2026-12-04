@@ -11,7 +11,7 @@ from .routeros import _ros_rows
 from .enrutamiento import _vpn
 
 
-@_p2(('cisco',), ['show:2 vpn-sessiondb:3 l2l <REST>', 'show:2 vpn-sessiondb:3 detail:3 l2l <REST>'])
+@_p2(('cisco',), ['show:1 vpn-sessiondb:3 l2l <REST>', 'show:1 vpn-sessiondb:3 detail:1 l2l <REST>'])
 def parse_vpn_sessiondb_l2l(block, dev, ctx):
     """show vpn-sessiondb [detail] l2l (ASA/FTD): túneles LAN-to-LAN conectados."""
     n = 0
@@ -37,7 +37,7 @@ def parse_vpn_sessiondb_l2l(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:2 crypto:3 ikev2 sa <REST>'])
+@_p2(('cisco',), ['show:1 crypto:2 ikev2 sa <REST>'])
 def parse_crypto_ikev2_sa(block, dev, ctx):
     """show crypto ikev2 sa (IOS, ASA/FTD): par remoto y estado de cada SA de IKEv2."""
     status = ''
@@ -55,7 +55,7 @@ def parse_crypto_ikev2_sa(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:2 crypto:3 isakmp:3 sa:2 <REST>', 'show:2 crypto:3 ikev1 sa <REST>'])
+@_p2(('cisco',), ['show:1 crypto:2 isakmp:2 sa:1 <REST>', 'show:1 crypto:2 ikev1 sa <REST>'])
 def parse_crypto_isakmp_sa(block, dev, ctx):
     """show crypto isakmp sa (IOS tabla; ASA 'IKE Peer:')."""
     n = 0
@@ -79,7 +79,7 @@ def parse_crypto_isakmp_sa(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:2 crypto:3 session:3 brief:2 <REST>', 'show:2 crypto:3 session:3'])
+@_p2(('cisco',), ['show:1 crypto:2 session:1 brief:1 <REST>', 'show:1 crypto:2 session:1'])
 def parse_crypto_session(block, dev, ctx):
     """show crypto session brief (IOS): par, interfaz, tiempo y estado."""
     n = 0
@@ -92,7 +92,7 @@ def parse_crypto_session(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:2 crypto:3 ipsec:3 sa:2 <REST>'])
+@_p2(('cisco',), ['show:1 crypto:2 ipsec:2 sa:1 <REST>'])
 def parse_crypto_ipsec_sa(block, dev, ctx):
     """show crypto ipsec sa [| include ...] (IOS, ASA/FTD): par, interfaz y redes remotas protegidas."""
     iface = ''
@@ -173,7 +173,7 @@ def parse_swanctl_conns(block, dev, ctx):
     return n
 
 
-@_p2(('edgeos',), ['show:2 vpn:2 ipsec:3 sa:2 <REST>'])
+@_p2(('edgeos',), ['show:1 vpn:2 ipsec:1 sa:1 <REST>'])
 def parse_edgeos_ipsec_sa(block, dev, ctx):
     """show vpn ipsec sa (EdgeOS): formato strongSwan (2.x) o tabla clásica 'Peer ID / IP' (1.x)."""
     if any(re.match(r'^\S+?:\s+#\d+,', t) for _, t in block.lines):

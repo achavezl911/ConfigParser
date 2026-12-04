@@ -24,6 +24,9 @@ from ..parsers.edgeos import _split_quoted
 MOTIVO_FILTRO = 'línea excluida por el filtro de la captura'
 # 1.5.0 (D27): MG-11 sin referencia de hora no mide el desfase (nunca contra la hora de la corrida)
 MOTIVO_SIN_REFERENCIA = 'sin referencia de hora con zona explícita en la captura'
+# 1.5.0 (D27, ajuste en D30): con '*' o '.' en show clock y sin referencia hay hallazgo, pero el desfase no se mide
+MOTIVO_MARCA_SIN_REFERENCIA = ('evaluada la marca de show clock; el desfase no se midió por falta de referencia de '
+                               'hora con zona explícita en la captura')
 
 _EJ_TELNET = ('line vty 0 4', ' transport input telnet', ' transport input all',
               'telnet 192.0.2.0 255.255.255.0 inside', 'feature telnet')

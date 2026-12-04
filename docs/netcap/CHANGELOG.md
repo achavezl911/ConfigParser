@@ -82,6 +82,34 @@
 - Muestras: `samples/` y `fixtures_v12` ganan las filas nuevas de `topology_edges` y un `ospf_area_*.dot`; sin cambios
   en los resultados esperados. Pruebas: `tests/netcap/test_lsdb_ospf.py`.
 
+- **D30: comandos abreviados coherentes en todo el registro.** Una sola forma de comparar palabras del comando
+  (`comandos.casa_palabra`; `comandos.resto_tras` para el inicio del comando): prefijo de la palabra completa con un
+  mínimo de letras, sin distinguir mayúsculas. La usan los patrones y ahora también los comparadores por función,
+  que exigían palabras completas: LSDB de OSPF (`sh ip os data ro`, `sh ospf da net`), proceso OSPF,
+  `show ip route <ip>`, `show ip bgp [<prefijo>]` y `show interface[s] <nombre>`.
+- El mínimo de cada palabra es el menor prefijo no ambiguo entre las palabras registradas en esa posición para la
+  familia (en CLISH cuentan también las de lina); si dos comparten prefijo, la más común se queda con él: `vl` =
+  vlan (`vlt` pide 3), `tr` = trunk (transceiver pide 3), `vr` = vrf (vrrp pide 3), `sys` = system (sysinfo pide 4),
+  `ru` = running-config (running-configuration pide 15). Bajan 85 mínimos (por ejemplo `show` 2→1, `brief` 2→1,
+  `spanning-tree` 5→2, `description` 4→3, `transceiver` 6→3); suben solo los ambiguos: `standby` y
+  `startup-config` 3→4 (`sh sta br` iba al parser de la configuración), `vlt` y `vrrp` 2→3, `sysinfo` 3→4,
+  `running-configuration` 9→15. Un comando abreviado que casa con un parser se trata igual que el completo; el texto
+  del comando en las salidas sigue siendo el tecleado.
+- Dentro de los parsers, las palabras del comando se leen con la misma ayuda: `failover exec mate show inventory`
+  abreviado ya no carga el inventario de la otra unidad como propio; `show route management-only` y
+  `show ntp peer-status` (NX-OS) abreviados; el proceso de `show ip ospf <n> database …` abreviado. MG-05 cita el
+  bloque de NTP también con el comando abreviado.
+- `show interface[s] <x>`: una palabra que puede abreviar un subcomando desde una letra (`d`, `c`, `p`…) ya no es un
+  nombre de interfaz para el detalle de interfaz.
+- Corrección: el patrón con literal `system:running-config` hacía fallar la búsqueda de parser (`ValueError`) con
+  `more system:running-config`.
+- Ajuste de D27: MG-11 con `*` o `.` en `show clock` y sin referencia de hora queda **evaluada** («si», hay hallazgo)
+  con el motivo fijo «evaluada la marca de show clock; el desfase no se midió por falta de referencia de hora con
+  zona explícita en la captura». Sin marca y sin referencia sigue «no» con el motivo de D27.
+- Muestras: solo cambia la cobertura de MG-11 de lab-core-01 (no → si, motivo nuevo); `expected_results.json` no
+  cambia. Pruebas: `tests/netcap/test_abreviaturas.py` (tabla de casos, coherencia del registro con dos excepciones
+  que ya existían, misma captura con comandos completos y abreviados).
+
 ## 1.7.0 (2026-12-03) — motor de ConfigParser 1.4.0
 
 - Sin cambios de comportamiento. El código vive en el paquete `netcap/` (51 módulos ordenados por capas) y

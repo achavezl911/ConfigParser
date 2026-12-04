@@ -3,6 +3,7 @@
 
 import re
 
+from ..comandos import casa_palabra, resto_tras
 from ..ipv4 import IPV4_FULL_RE, mask_to_len
 from .registro import _p2, command_tokens, register
 from .comunes import _new_neighbor
@@ -26,22 +27,25 @@ def parse_ospf_process(block, dev, ctx):
     return n
 
 
+def lsdb_partes(tokens):
+    """(proceso, vrf, palabras tras 'database') de 'show [ip] ospf [<proceso>] [vrf <nombre>] database ...', o None.
+    D30: las palabras se comparan como en los patrones del registro (abreviables, sin distinguir mayúsculas)."""
+    rest = resto_tras(tokens, 'show:1 ip:2? ospf:1')
+    if rest is None:
+        return None
+    process = rest[0] if rest and rest[0].isdigit() else ''
+    rest = rest[1:] if process else rest
+    vrf = ''
+    if len(rest) > 1 and casa_palabra(rest[0], 'vrf'):
+        vrf, rest = rest[1], rest[2:]
+    if not rest or not casa_palabra(rest[0], 'database:1'):
+        return None
+    return process, vrf, rest[1:]
+
+
 def _is_lsdb_cmd(tokens, cmd):
-    toks = [t.lower() for t in tokens]
-    if toks[:2] == ['show', 'ip']:
-        toks = toks[2:]
-    elif toks[:1] == ['show']:
-        toks = toks[1:]
-    else:
-        return False
-    if not toks or toks[0] != 'ospf':
-        return False
-    toks = toks[1:]
-    if toks and toks[0].isdigit():
-        toks = toks[1:]
-    if toks[:1] == ['vrf'] and len(toks) > 1:
-        toks = toks[2:]
-    return len(toks) >= 2 and toks[0] == 'database' and toks[1] in ('router', 'external')
+    p = lsdb_partes(tokens)
+    return p is not None and bool(p[2]) and (casa_palabra(p[2][0], 'router:1') or casa_palabra(p[2][0], 'external:1'))
 
 
 _LSDB_HEADER_RE = re.compile(r'OSPF Router with ID \((\d+\.\d+\.\d+\.\d+)\)(?:\s*\(Process ID ([^\s)]+))?')
@@ -51,9 +55,8 @@ def lsdb_header(block, dev):
     """Proceso OSPF de una salida de la LSDB (1.5.0, D29): el del encabezado 'OSPF Router with ID (rid) (Process ID
     n ...)' o el del comando ('show ip ospf 1 database ...'). Guarda el RID del encabezado en
     facts['ospf_lsdb_rids']: es del equipo que reporta y sirve para resolver los extremos de las aristas de la LSDB."""
-    toks = [x.lower() for x in command_tokens(block.family, block.cmd)]
-    i = toks.index('ospf') if 'ospf' in toks else -1
-    process = toks[i + 1] if 0 <= i < len(toks) - 1 and toks[i + 1].isdigit() else ''
+    parts = lsdb_partes(command_tokens(block.family, block.cmd))
+    process = parts[0] if parts else ''
     for _ln, t in block.lines:
         m = _LSDB_HEADER_RE.search(t)
         if m:
@@ -198,7 +201,7 @@ def parse_ospf_lsdb(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:2 ip:2 protocols:4 <REST>'])
+@_p2(('cisco',), ['show:1 ip:2 protocols:1 <REST>'])
 def parse_ip_protocols(block, dev, ctx):
     """show ip protocols (IOS): router-id de OSPF."""
     proto = ''
@@ -218,18 +221,18 @@ def parse_ip_protocols(block, dev, ctx):
 
 # --- BGP: resumen de EdgeOS/NX-OS y detalle de vecinos ---------------------------
 
-register(('edgeos',), ['show:2 ip:2 bgp:2 summary:2'], validated=False)(parse_bgp_summary)
-register(('cisco',), ['show:2 ip:2 bgp:2 summary:2 vrf <ARG>', 'show:2 ip:2 bgp:2 vpnv4:5 all summary:2',
-                      'show:2 bgp:2 ipv4 unicast:3 summary:2 vrf <ARG>'], validated=False)(parse_bgp_summary)
+register(('edgeos',), ['show:1 ip:2 bgp:1 summary:1'], validated=False)(parse_bgp_summary)
+register(('cisco',), ['show:1 ip:2 bgp:1 summary:1 vrf <ARG>', 'show:1 ip:2 bgp:1 vpnv4:1 all summary:1',
+                      'show:1 bgp:1 ipv4 unicast:1 summary:1 vrf <ARG>'], validated=False)(parse_bgp_summary)
 
 
-@_p2(('cisco', 'edgeos'), ['show:2 ip:2 bgp:2 neighbors:3', 'show:2 bgp:2 neighbors:3',
-                           'show:2 bgp:2 ipv4 unicast:3 neighbors:3', 'show:2 ip:2 bgp:2 neighbors:3 <ARG>',
-                           'show:2 bgp:2 neighbors:3 <ARG>'])
+@_p2(('cisco', 'edgeos'), ['show:1 ip:2 bgp:1 neighbors:1', 'show:1 bgp:1 neighbors:1',
+                           'show:1 bgp:1 ipv4 unicast:1 neighbors:1', 'show:1 ip:2 bgp:1 neighbors:1 <ARG>',
+                           'show:1 bgp:1 neighbors:1 <ARG>'])
 def parse_bgp_neighbors_detail(block, dev, ctx):
     """show [ip] bgp neighbors [<ip>] (IOS, ASA/FTD, EdgeOS): estado, AS y router-id de cada vecino."""
     ctoks = [x.lower() for x in command_tokens(block.family, block.cmd)]
-    idx = next((i for i, x in enumerate(ctoks) if 'neighbors'.startswith(x) and len(x) >= 3), len(ctoks) - 1)
+    idx = next((i for i, x in enumerate(ctoks) if casa_palabra(x, 'neighbors:1')), len(ctoks) - 1)
     rest = ctoks[idx + 1:]
     if rest and not (len(rest) == 1 and IPV4_FULL_RE.match(rest[0])):
         return 0  # 'neighbors X advertised-routes' y similares no son el detalle del vecino

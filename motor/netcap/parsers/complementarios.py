@@ -6,8 +6,9 @@ import re
 
 from ..util import MONTHS, si_no, to_int
 from ..ipv4 import is_ipv4, mask_to_len
+from ..comandos import casa_palabra, resto_tras
 from .registro import _p2, command_tokens
-from .enrutamiento import lsdb_header
+from .enrutamiento import lsdb_header, lsdb_partes
 
 
 # === FIN DE PARSERS DE PRIORIDAD 2 ===
@@ -37,7 +38,7 @@ def _split_fo_states(text):
     return '', '', text.strip()
 
 
-@_p2(('cisco',), 'show:2 failover:4 history:4')
+@_p2(('cisco',), 'show:1 failover:1 history:1')
 def parse_failover_history(block, dev, ctx):
     """show failover history (ASA/FTD): hora, estado anterior, estado nuevo, motivo."""
     n = 0
@@ -71,7 +72,7 @@ def parse_failover_history(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), 'show:2 route:2 summary:3')
+@_p2(('cisco',), 'show:1 route:2 summary:1')
 def parse_route_summary(block, dev, ctx):
     """show route summary (ASA): redes y subredes por origen de ruta."""
     n = 0
@@ -96,7 +97,7 @@ def parse_route_summary(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), 'show:2 xlate:2 count:2')
+@_p2(('cisco',), 'show:1 xlate:1 count:1')
 def parse_xlate_count(block, dev, ctx):
     """show xlate count (ASA): traducciones actuales y máximo."""
     for ln, t in block.lines:
@@ -109,14 +110,14 @@ def parse_xlate_count(block, dev, ctx):
 
 
 def _is_route_lookup_cmd(tokens, cmd):
-    toks = [t.lower() for t in tokens]
-    if toks[:3] not in (['show', 'ip', 'route'], ['sh', 'ip', 'route'], ['sho', 'ip', 'route']):
+    """show ip route [vrf <nombre>] <ip>[/len] (no longer-prefixes; D30: palabras abreviables)."""
+    rest = resto_tras(tokens, 'show:1 ip:2 route:1')
+    if rest is None:
         return False
-    rest = toks[3:]
-    if rest[:1] == ['vrf'] and len(rest) >= 2:
+    if len(rest) >= 2 and casa_palabra(rest[0], 'vrf'):
         rest = rest[2:]
     return len(rest) >= 1 and bool(re.match(r'^\d+\.\d+\.\d+\.\d+(?:/\d+)?$', rest[0])) and \
-        'longer-prefixes' not in rest
+        not any(casa_palabra(x, 'longer-prefixes:1') for x in rest[1:])
 
 
 @_p2(('cisco', 'edgeos'), _is_route_lookup_cmd)
@@ -181,8 +182,8 @@ def _num(tok):
         return ''
 
 
-@_p2(('cisco',), ['show:2 interfaces:3 transceiver:6', 'show:2 interfaces:3 transceiver:6 detail',
-                  'show:2 interfaces:3 <ARG> transceiver:6'])
+@_p2(('cisco',), ['show:1 interfaces:3 transceiver:3', 'show:1 interfaces:3 transceiver:3 detail',
+                  'show:1 interfaces:3 <ARG> transceiver:3'])
 def parse_transceivers(block, dev, ctx):
     """show interfaces transceiver (IOS/IOS-XE): temperatura, voltaje, corriente, Tx/Rx dBm y alarmas."""
     n = 0
@@ -219,7 +220,7 @@ _ERR_COLS = {'align-err': 'align_err', 'fcs-err': 'fcs_err', 'xmit-err': 'xmit_e
              'carri-sen': 'carri_sen', 'runts': 'runts', 'giants': 'giants'}
 
 
-@_p2(('cisco',), ['show:2 interfaces:3 counters:5 errors:3', 'show:2 interfaces:3 <ARG> counters:5 errors:3'])
+@_p2(('cisco',), ['show:1 interfaces:3 counters:2 errors:1', 'show:1 interfaces:3 <ARG> counters:2 errors:1'])
 def parse_interface_errors(block, dev, ctx):
     """show interfaces counters errors (IOS/IOS-XE): contadores de error por puerto (las dos tablas)."""
     cols = None
@@ -242,8 +243,8 @@ def parse_interface_errors(block, dev, ctx):
     return len(by_port)
 
 
-@_p2(('cisco',), ['show:2 spanning-tree:5', 'show:2 spanning-tree:5 vlan <REST>',
-                  'show:2 spanning-tree:5 detail'])
+@_p2(('cisco',), ['show:1 spanning-tree:2', 'show:1 spanning-tree:2 vlan <REST>',
+                  'show:1 spanning-tree:2 detail'])
 def parse_stp(block, dev, ctx):
     """show spanning-tree [vlan <lista>] (IOS/IOS-XE): raíz, bridge local y rol/estado/costo por puerto."""
     cur = None
@@ -296,7 +297,7 @@ def parse_stp(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), 'show:2 ip:2 http:2 server:3 status:3')
+@_p2(('cisco',), 'show:1 ip:2 http:1 server:1 status:1')
 def parse_http_server_status(block, dev, ctx):
     """show ip http server status (IOS/IOS-XE): HTTP/HTTPS, puertos, access-class y autenticación."""
     kv = {}
@@ -321,7 +322,7 @@ def parse_http_server_status(block, dev, ctx):
 
 # --- OSPF (EdgeOS / IOS) ---------------------------------------------------------
 
-@_p2(('edgeos', 'cisco'), ['show:2 ip:2 ospf:2 interface:3', 'show:2 ip:2 ospf:2 interface:3 <ARG>'])
+@_p2(('edgeos', 'cisco'), ['show:1 ip:2 ospf:1 interface:1', 'show:1 ip:2 ospf:1 interface:1 <ARG>'])
 def parse_ospf_interfaces(block, dev, ctx):
     """show ip ospf interface [brief] (EdgeOS/Quagga e IOS): área, costo, tipo, estado, vecinos, pasiva."""
     cur = None
@@ -380,7 +381,7 @@ def parse_ospf_interfaces(block, dev, ctx):
     return n
 
 
-@_p2(('edgeos', 'cisco'), 'show:2 ip:2 ospf:2 border-routers:3')
+@_p2(('edgeos', 'cisco'), 'show:1 ip:2 ospf:1 border-routers:1')
 def parse_ospf_border_routers(block, dev, ctx):
     """show ip ospf border-routers: ABR/ASBR con costo, next-hop, interfaz y área."""
     n = 0
@@ -405,19 +406,9 @@ def parse_ospf_border_routers(block, dev, ctx):
 
 
 def _is_lsdb_ns_cmd(tokens, cmd):
-    toks = [t.lower() for t in tokens]
-    if toks[:2] == ['show', 'ip']:
-        toks = toks[2:]
-    elif toks[:1] == ['show']:
-        toks = toks[1:]
-    else:
-        return False
-    if not toks or toks[0] != 'ospf':
-        return False
-    toks = toks[1:]
-    if toks and toks[0].isdigit():
-        toks = toks[1:]
-    return len(toks) >= 2 and toks[0] == 'database' and toks[1] in ('network', 'summary', 'asbr-summary')
+    p = lsdb_partes(tokens)
+    return p is not None and not p[1] and bool(p[2]) and \
+        any(casa_palabra(p[2][0], w) for w in ('network:1', 'summary:1', 'asbr-summary:1'))
 
 
 @_p2(('edgeos', 'cisco'), _is_lsdb_ns_cmd)
@@ -537,11 +528,9 @@ def _bgp_table_rows(block, query=''):
 
 
 def _is_bgp_rib_cmd(tokens, cmd):
-    toks = [t.lower() for t in tokens]
-    if toks[:3] != ['show', 'ip', 'bgp']:
-        return False
-    rest = toks[3:]
-    return not rest or (len(rest) == 1 and bool(re.match(r'^\d+\.\d+\.\d+\.\d+(?:/\d+)?$', rest[0])))
+    rest = resto_tras(tokens, 'show:1 ip:2 bgp:1')
+    return rest is not None and \
+        (not rest or (len(rest) == 1 and bool(re.match(r'^\d+\.\d+\.\d+\.\d+(?:/\d+)?$', rest[0]))))
 
 
 @_p2(('edgeos', 'cisco'), _is_bgp_rib_cmd)
@@ -591,8 +580,8 @@ def parse_bgp_rib(block, dev, ctx):
     return len(rows)
 
 
-@_p2(('edgeos', 'cisco'), ['show:2 ip:2 bgp:2 neighbors:3 <ARG> advertised-routes',
-                           'show:2 bgp:2 neighbors:3 <ARG> advertised-routes'])
+@_p2(('edgeos', 'cisco'), ['show:1 ip:2 bgp:1 neighbors:1 <ARG> advertised-routes',
+                           'show:1 bgp:1 neighbors:1 <ARG> advertised-routes'])
 def parse_bgp_advertised(block, dev, ctx):
     """show ip bgp neighbors <ip> advertised-routes: prefijos anunciados al vecino."""
     toks = command_tokens(block.family, block.cmd)

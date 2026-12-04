@@ -43,6 +43,16 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 - Una entrada sin LSDB no cambia ninguna tabla ni archivo, salvo el encabezado de las dos tablas LSDB y el
   diccionario del libro.
 
+**Netcap: comandos abreviados (D30)** (ver `docs/netcap/CHANGELOG.md`).
+- Los comandos abreviados se reconocen igual en todo el registro: `sh ip int b`, `sh vlan b`, `sh span`,
+  `sh int des`, `sh int trans` y la LSDB de OSPF abreviada (`sh ip os data ro`) ya tienen parser, y `sh vl b` va a
+  `show vlan brief` (antes al de VLT). Un comando abreviado da las mismas tablas que el completo; en las salidas se
+  conserva el texto tecleado.
+- MG-11 con `*` o `.` en `show clock` y sin referencia de hora queda evaluada («si») con un motivo fijo que dice que
+  el desfase no se midió; en las muestras solo cambia esa cobertura en lab-core-01.
+- Pruebas: `tests/netcap/test_abreviaturas.py` (nuevo); el ajuste de MG-11 en `test_v150.py`. Suite: 402 pruebas
+  (1 omitida); selftest 608/608.
+
 ## 1.4.0 (2026-12-03)
 
 Netcap por módulos, sin cambios de comportamiento (arquitectura: `docs/ARQUITECTURA.md` §16): con las mismas

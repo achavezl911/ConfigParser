@@ -12,7 +12,8 @@ from ..modelo import _ref_inside, iface_key
 from ..dominios import iface_domain
 from ..parsers.comunes import expand_vlan_list
 from ..consolidacion import route_is_artifact
-from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, MOTIVO_SIN_REFERENCIA, P2P_IFACE_RE, SA_PARSERS,
+from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_SIN_REFERENCIA,
+                     P2P_IFACE_RE, SA_PARSERS,
                      _acl_names_and_refs, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt,
                      _parse_handshake,
                      _port_list, _role_key, afirma_ausencia, edgeos_model, excluida_por_filtro, is_public_ipv4,
@@ -39,7 +40,11 @@ class CheckEngineV12(object):
         cr = dev.facts.get('clock_ref')
         utc = dev.facts.get('clock_dt_utc')
         if cr is None:
-            self.cover(did, 'MG-11', False, MOTIVO_SIN_REFERENCIA)
+            # Sin referencia no se mide el desfase; la marca '*' o '.' sí se evalúa (hay hallazgo, como en MG-01)
+            if c.get('unsynced'):
+                self.cover(did, 'MG-11', True, MOTIVO_MARCA_SIN_REFERENCIA)
+            else:
+                self.cover(did, 'MG-11', False, MOTIVO_SIN_REFERENCIA)
         elif not c.get('unsynced') and utc is None:
             self.cover(did, 'MG-11', False, 'zona horaria %s no reconocida: no se calcula el desfase' % c.get('tz', ''))
             return

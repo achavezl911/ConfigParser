@@ -13,24 +13,52 @@ def _tokenize_cmd(cmd):
     return base.strip().split(), filt.strip()
 
 
-def _spec_word_match(token, spec):
-    """Compara una palabra del comando contra 'palabra:n' (abreviable a n letras) o literal."""
+def casa_palabra(token, spec):
+    """Compara una palabra del comando contra 'palabra:n' (la palabra completa o un prefijo suyo de al menos n
+    letras, sin distinguir mayúsculas), '<ARG>', 'a|b' (literales) o un literal.
+
+    D30: es la única forma de comparar palabras del comando; la usan los patrones del registro y los comparadores
+    por función (LSDB de OSPF, detalle de interfaz, rutas y BGP). El mínimo de cada palabra es el menor prefijo que no
+    es ambiguo entre las palabras registradas en esa posición para la familia; si dos palabras comparten prefijo, el
+    prefijo común es de la más común (vl = vlan; vlt pide sus tres letras)."""
     t = token.lower()
     if spec == '<ARG>':
         return True
     if ':' in spec:
         word, n = spec.rsplit(':', 1)
-        n = int(n)
-        return len(t) >= n and word.startswith(t)
+        if n.isdigit():
+            return len(t) >= int(n) and word.startswith(t)
     if '|' in spec:
         return t in spec.split('|')
     return t == spec
 
 
+def resto_tras(tokens, spec):
+    """Palabras que quedan tras casar el inicio del comando con spec (mismas reglas que command_matches, incluido '?'
+    para una palabra opcional), o None si no casa. Si hay varias formas de casar, la que consume más palabras."""
+    specs = spec.split()
+    best = None
+    stack = [(0, 0)]
+    while stack:
+        i, j = stack.pop()
+        if j == len(specs):
+            if best is None or i > best:
+                best = i
+            continue
+        s = specs[j]
+        optional = s.endswith('?')
+        core = s[:-1] if optional else s
+        if optional:
+            stack.append((i, j + 1))
+        if i < len(tokens) and casa_palabra(tokens[i], core):
+            stack.append((i + 1, j + 1))
+    return None if best is None else list(tokens[best:])
+
+
 def command_matches(cmd_tokens, spec):
     """True si las palabras del comando cumplen la especificación.
 
-    La especificación es una cadena de palabras: 'show:2 ip:2 route:2 vrf:1 <ARG>'.
+    La especificación es una cadena de palabras: 'show:1 ip:2 route:1 vrf <ARG>'.
     'palabra:n' acepta abreviaturas de al menos n letras; '<ARG>' es un argumento
     cualquiera; '<REST>' acepta cero o más palabras restantes; '?' al final de una
     palabra la vuelve opcional.
@@ -45,7 +73,7 @@ def command_matches(cmd_tokens, spec):
             return True
         optional = s.endswith('?')
         core = s[:-1] if optional else s
-        if i < len(cmd_tokens) and _spec_word_match(cmd_tokens[i], core):
+        if i < len(cmd_tokens) and casa_palabra(cmd_tokens[i], core):
             if rec(i + 1, j + 1):
                 return True
         if optional:

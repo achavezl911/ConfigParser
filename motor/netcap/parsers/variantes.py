@@ -12,7 +12,7 @@ from .cisco import _generic_route_rows, config_exclusions, parse_cisco_running_c
 from .routeros import _ros_records, _ros_rows, _ros_table
 
 
-@_p2(('clish',), ['show:2 network-static-routes:9'])
+@_p2(('clish',), ['show:1 network-static-routes:8'])
 def parse_ftd_static_routes(block, dev, ctx):
     """show network-static-routes (FTD CLISH): rutas estáticas de la interfaz de gestión."""
     cur = {}
@@ -46,7 +46,7 @@ def parse_ftd_static_routes(block, dev, ctx):
 
 # --- Tiempos de actividad y rutas genéricas ------------------------------------
 
-@_p2(('edgeos', 'pfsense'), ['show:2 system:3 uptime:3', 'uptime'])
+@_p2(('edgeos', 'pfsense'), ['show:1 system:1 uptime:1', 'uptime'])
 def parse_unix_uptime(block, dev, ctx):
     """uptime / show system uptime (formato Unix)."""
     for ln, t in block.lines:
@@ -57,7 +57,7 @@ def parse_unix_uptime(block, dev, ctx):
     return 0
 
 
-@_p2(('hios',), ['show:2 ip:2 route:2 <REST>'])
+@_p2(('hios',), ['show:1 ip:2 route:1 <REST>'])
 def parse_hios_routes(block, dev, ctx):
     """show ip route (HiOS): tabla de red, máscara, siguiente salto e interfaz."""
     return _generic_route_rows(block, dev)
@@ -179,7 +179,7 @@ def parse_ros_bgp_peers(block, dev, ctx):
     return n
 
 
-@_p2(('cisco',), ['show:2 running-configuration:9 <REST>'])
+@_p2(('cisco',), ['show:1 running-configuration:15 <REST>'])
 def parse_running_configuration(block, dev, ctx):
     """show running-configuration (Dell OS10, ISE): sintaxis tipo IOS sin terminador 'end' obligatorio."""
     n = parse_cisco_running_config(block, dev, ctx)
@@ -199,7 +199,7 @@ def parse_running_configuration(block, dev, ctx):
     return n
 
 
-@_p2(('hios',), ['show:2 port:2 all:2', 'show:2 port:2 <ARG>'])
+@_p2(('hios',), ['show:1 port:1 all:1', 'show:1 port:1 <ARG>'])
 def parse_hios_ports(block, dev, ctx):
     """show port all (HiOS): puerto, estado administrativo y enlace."""
     n = 0
@@ -217,7 +217,7 @@ def parse_hios_ports(block, dev, ctx):
     return n
 
 
-@_p2(('hios',), ['show:2 ip:2 interface:3 <REST>'])
+@_p2(('hios',), ['show:1 ip:2 interface:1 <REST>'])
 def parse_hios_ip_interface(block, dev, ctx):
     """show ip interface (HiOS): interfaz de ruteo, IP y máscara."""
     n = 0

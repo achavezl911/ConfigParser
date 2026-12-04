@@ -313,6 +313,8 @@ ANTES_MGMT = sorted(
 
 
 SIN_REF = 'sin referencia de hora con zona explícita en la captura'
+MARCA_SIN_REF = ('evaluada la marca de show clock; el desfase no se midió por falta de referencia de hora con '
+                 'zona explícita en la captura')
 
 
 def reloj(host, hora='14:00:00.000 UTC Fri Dec 4 2026', previas=()):
@@ -360,8 +362,11 @@ class TestReferenciaHora(_Corrida):
         for did in ('lab-r-80', 'lab-r-85', 'lab-r-86'):
             dev = self.equipo(run, did)
             self.assertEqual((dev['clock_offset_s'], dev['clock_ref']), ('', ''), did)
-            self.assertEqual(self.cobertura(run, did, 'MG-11'), ('no', SIN_REF), did)
             self.assertEqual(self.mg11(run, did, 'desfase'), [], did)
+        for did in ('lab-r-80', 'lab-r-85'):
+            self.assertEqual(self.cobertura(run, did, 'MG-11'), ('no', SIN_REF), did)
+        # Ajuste en F (D30): con la marca y sin referencia hay hallazgo, así que la cobertura es «si» con motivo fijo
+        self.assertEqual(self.cobertura(run, 'lab-r-86', 'MG-11'), ('si', MARCA_SIN_REF))
         self.assertEqual(self.mg11(run, 'lab-r-80', 'show clock'), [])
         self.assertEqual(len(self.mg11(run, 'lab-r-86', 'show clock')), 1)
 
