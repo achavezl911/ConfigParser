@@ -262,6 +262,29 @@ KNOWN_COMMAND_RE = re.compile(
     r'^(?:show|sh|sho|terminal|term|enable|exit|logout|display|dis|cat|ifconfig|netstat|pfctl|hostname|'
     r'date|uptime|arp|sockstat|swanctl|grep|sudo|more|dir|failover|system|/[a-z]\S*)\b', re.I)
 
+# 1.6.0 (D22): show tech-support de Cisco. Dentro de su salida, cada encabezado de sección
+#   ------------------ show interfaces status ------------------
+# abre un bloque nuevo del mismo equipo, como si se hubiera tecleado 'equipo#show interfaces status'. Columna 0, seis
+# guiones o más, un espacio y el comando; los guiones finales pueden venir recortados o faltar. Las reglas de tabla
+# ('------ ----- -----') y los guiones sin un comando con esos verbos no son encabezados.
+TECH_SECTION_RE = re.compile(r'^-{6,} (?P<cmd>(?:show|sh|dir|more|remote command) +\S.*?)(?: +-+)?\s*$', re.I)
+# Secciones que nunca usan parser aunque su comando case con uno: 'remote command all show ...' es la salida de
+# cada miembro del stack, una tras otra con su encabezado 'Switch :N :'. Las demás secciones que casan por prefijo
+# ('show interfaces history', 'show mac-address-table count', 'show cdp neighbor', 'show lldp neighbors') se
+# probaron con salidas realistas y su parser no genera filas basura (tests/netcap/test_show_tech.py).
+TECH_NO_PARSER_RE = re.compile(r'^remote\s+command\b', re.I)
+# 1.6.0 (D24): líneas sueltas de control permitidas antes de un 'show tech' sin prompt ('term le 0', 'terminal
+# length 0', también con restos de basura de terminal).
+TECH_PRELUDE_RE = re.compile(r'^term(?:i\w*)?\s*(?:le|len|leng|lengt|length|wi|wid|widt|width)\s*\d+\s*$', re.I)
+
+
+def is_show_tech(cmd):
+    """True si el comando es 'show tech-support' en cualquier abreviatura o caja ('sh tech', 'SH TECH')."""
+    toks = (cmd or '').split('|')[0].lower().split()
+    return (len(toks) >= 2 and len(toks[0]) >= 2 and 'show'.startswith(toks[0]) and len(toks[1]) >= 4 and
+            'tech-support'.startswith(toks[1]))
+
+
 # Tipos de archivo
 TEXT_EXTENSIONS = ('', '.txt', '.log', '.cfg', '.conf', '.config', '.out', '.xml', '.text', '.cap')
 UNSUPPORTED_EXTENSIONS = {
@@ -2514,6 +2537,8 @@ class Block(object):
         self.last_text = ''
         self.backup = False  # respaldo de configuración (RANCID o archivo sin prompt): no hay sesión interactiva
         self.omitted = []    # líneas omitidas (interior de certificados), para alinear configs_sanitized
+        self.tech = False    # 1.6.0 (D22): sección de un show tech-support
+        self.tech_raw_reason = ''   # 1.6.0 (D23): motivo por el que la sección no va a raw_sanitized/
 
     def add(self, lineno, text):
         """Agrega una línea de salida (ya limpia y redactada)."""
@@ -2662,6 +2687,13 @@ class ParseContext(object):
         """Asocia el hostname a la sesión si aún no se conoce."""
         self.processor.bind_host(name, source)
 
+    def set_hostname_if_unknown(self, name, source):
+        """1.6.0 (D24): nombre del equipo solo si la sesión todavía no lo tiene (show tech-support sin prompt). Con
+        prompt, el nombre ya se conoce y no se registra nada."""
+        s = self.processor.session
+        if s is not None and s.host is None:
+            self.processor.bind_host(name, source)
+
     def platform(self, name):
         self.processor.session.dev.platform_hits.add(name)
 
@@ -2717,6 +2749,8 @@ class FileProcessor(object):
         self.session_redactor_dev = None
         self.prompt_mode = None       # texto del modo del último prompt ('(config-line)')
         self.banner_delim = None      # delimitador de un banner multilínea abierto (texto libre)
+        self.tech = None              # 1.6.0 (D22): familia del show tech-support abierto (sus secciones son bloques)
+        self.pre_tech = True          # 1.6.0 (D24): aún se acepta un 'show tech' sin prompt al inicio del archivo
 
     # --- ciclo principal ---
     def process(self):
@@ -2738,13 +2772,23 @@ class FileProcessor(object):
                 if m:
                     self._start_rancid(m.group(1).lower(), lineno)
             if self.rancid is None:
+                if self.tech is not None:
+                    mt = TECH_SECTION_RE.match(text)
+                    if mt:
+                        self._on_prompt(self.tech, None, mt.group('cmd').strip(), lineno, tech_section=True)
+                        continue
+                elif self.pre_tech and text.strip() and self._tech_without_prompt(text, lineno):
+                    continue
                 pm = self._match_prompt(text)
                 if pm is not None:
                     kind, host, cmd = pm
+                    self.tech = None   # el show tech-support termina con el siguiente prompt real del equipo
                     self._on_prompt(kind, host, cmd, lineno)
                     continue
                 if self._just_rejected:
                     self._just_rejected = False   # el prompt rechazado queda como salida del bloque actual
+                elif self.tech is not None:
+                    pass   # dentro de un show tech-support no se reúnen comandos sueltos con un prompt
                 else:
                     det = self._detached_command(text)
                     if det is not None:
@@ -2792,6 +2836,23 @@ class FileProcessor(object):
         if cb is not None and b is not None and b is self.bare_block and cb[0] is self.session.dev:
             cb[0].facts.setdefault('clock_ref_utc', {'utc': utc, 'ref': ref(self.info.name, lineno)})
             self.last_clock_block = None
+
+    def _tech_without_prompt(self, text, lineno):
+        """1.6.0 (D24): captura que empieza con un 'show tech' suelto, sin prompt ('sh tech', 'SH TECH'). Antes solo
+        se permiten líneas sueltas de control ('term len 0'). Abre una sesión cisco sin nombre de equipo y el bloque
+        show tech-support (D22); el nombre se fija después con show version, la configuración o el prompt final.
+
+        Devuelve True si la línea abrió el show tech-support. Cualquier otra línea con contenido cierra la
+        posibilidad: un texto sin prompt que no empieza con show tech sigue como antes."""
+        t = text.strip()
+        if text[0] not in ' \t' and is_show_tech(t):
+            self.pre_tech = False
+            self.bare_ok = False   # dentro del show tech no hay comandos de shell sin prompt
+            self._on_prompt('cisco', None, t, lineno)
+            return True
+        if not (TECH_PRELUDE_RE.match(t) or CONTROL_COMMAND_RE.match(t)):
+            self.pre_tech = False
+        return False
 
     def _detached_command(self, text):
         """Comando que quedó en su propia línea, separado de un prompt sin comando por basura (anotaciones de la
@@ -2863,6 +2924,17 @@ class FileProcessor(object):
 
     def _accept(self, kind, host, cmd):
         s = self.session
+        if self.tech is not None:
+            # 1.6.0 (D22/D24): dentro de un show tech-support solo el prompt real del mismo equipo termina el modo.
+            # Con el nombre aún desconocido (captura sin prompt inicial), solo un prompt sin comando o con un comando
+            # conocido ('lab-sw-01#', 'lab-sw-01#exit'); el resto es salida de la sección.
+            if kind != self.tech:
+                return False
+            if s is not None and s.host is not None:
+                if host_key(host) != s.host:
+                    return False
+            elif cmd and not (KNOWN_COMMAND_RE.match(cmd) or CONTROL_COMMAND_RE.match(cmd)):
+                return False
         if kind == 'clish':
             if s is None or s.family is None or s.host is None:
                 return bool(cmd) or (s is not None and s.is_ftd)
@@ -2883,8 +2955,11 @@ class FileProcessor(object):
         return self.last_cmd_ended or bool(KNOWN_COMMAND_RE.match(cmd))
 
     # --- eventos ---
-    def _on_prompt(self, kind, host, cmd, lineno):
+    def _on_prompt(self, kind, host, cmd, lineno, tech_section=False):
+        """Prompt con su comando: cierra el bloque anterior y abre uno nuevo. 1.6.0 (D22): una sección de un show
+        tech-support entra por aquí con tech_section=True (mismo equipo, host=None) y el mismo flujo."""
         self._close_block()
+        self.pre_tech = False
         if host and host.strip().lower() in GENERIC_PROMPT_HOSTS:
             host = None  # prompt genérico (AireOS '(Cisco Controller) >'): el hostname sale de show sysinfo
         hk = host_key(host) if host else None
@@ -2918,9 +2993,18 @@ class FileProcessor(object):
         self.last_cmd_ended = False
         if self.config_mode:
             cmd_red = publish_config_command(cmd_red)
-        self._start_block(kind, cmd_red, lineno)
+        self._start_block(kind, cmd_red, lineno, tech=tech_section)
+        if tech_section:
+            return
         self.last_prompt = (kind, host)
         self.bare_block = self.block if not cmd else None
+        if kind == 'cisco' and not self.config_mode and is_show_tech(cmd_red):
+            # 1.6.0 (D22): el show tech-support es el contenedor (estado control); cada encabezado de sección de su
+            # salida abre un bloque nuevo del mismo equipo hasta el siguiente prompt real.
+            self.block.control = True
+            self.block.buffer = False
+            self.block.parser, self.block.parser_name, self.block.validated = None, '', ''
+            self.tech = kind
 
     def _on_output(self, text, lineno):
         if self.block is None:
@@ -3005,8 +3089,9 @@ class FileProcessor(object):
             s.host_display = '/'.join([parts[0]] + [p for p in parts[1:] if p.lower() not in FAILOVER_PROMPT_SEGMENTS])
 
     # --- bloques ---
-    def _start_block(self, family, cmd, lineno, preamble=False):
+    def _start_block(self, family, cmd, lineno, preamble=False, tech=False):
         b = Block(family, cmd, lineno, self.info.name)
+        b.tech = tech
         if preamble:
             b.cmd = ''
             b.buffer = True
@@ -3021,8 +3106,9 @@ class FileProcessor(object):
             if in_cfg or MODIFYING_COMMAND_RE.match(c) or CONTROL_COMMAND_RE.match(c) or SESSION_HOP_RE.match(c):
                 b.control = True
             else:
-                func, validated = find_parser(family, cmd)
-                if func is None:
+                # 1.6.0 (D22): algunas secciones de show tech-support nunca usan parser (TECH_NO_PARSER_RE)
+                func, validated = (None, None) if tech and TECH_NO_PARSER_RE.match(c) else find_parser(family, cmd)
+                if func is None and not tech:
                     toks = c.split(None, 1)
                     full = ECHO_LOSS_PREFIXES.get(toks[0].lower()) if toks else None
                     if full and len(toks) > 1:
@@ -3037,6 +3123,13 @@ class FileProcessor(object):
                     b.parser_name = func.__name__
                     b.validated = 'si' if validated else 'no'
                     b.buffer = True
+                elif tech:
+                    # 1.6.0 (D23): sección sin parser. Se redacta y se registra igual línea por línea, pero su salida
+                    # solo se guarda (para raw_sanitized/) si el comando está en la lista de permitidos.
+                    if tech_raw_safe(c):
+                        b.buffer = bool(self.run.include_raw)
+                    else:
+                        b.tech_raw_reason = TECH_RAW_REASON
                 elif self.run.include_raw:
                     b.buffer = True
         self.block = b
@@ -3105,6 +3198,8 @@ class FileProcessor(object):
         records = 0
         if b.control:
             status = 'control'
+        elif b.tech and b.parser is None:
+            status = 'tech_section'   # 1.6.0 (D22): sección de show tech-support sin parser (no es advertencia)
         elif any(COMMAND_ERROR_RE.search(t) for t in b.head):
             status = 'error_en_fuente'  # el equipo respondió con error (comando mal escrito o no soportado)
         elif b.parser is not None:
@@ -3133,11 +3228,14 @@ class FileProcessor(object):
         # 1.2.5: todo bloque con salida va a raw_sanitized/ (ya redactado), también los que tienen parser: las tablas
         # no guardan todas las columnas. Una configuración va a configs_sanitized/ y no se repite aquí.
         if status not in ('control', 'empty', 'vacio_esperado') and not getattr(b, 'is_config', False):
-            if self.run.include_raw and b.lines:
+            if self.run.include_raw and b.tech_raw_reason:
+                # 1.6.0 (D23): solo el motivo, nunca la salida (las líneas ni siquiera se guardaron)
+                dev.raw_blocks.append((b.file, b.line_start, b.line_end, b.cmd, [], b.tech_raw_reason))
+            elif self.run.include_raw and b.lines:
                 lines = list(b.lines)
                 if b.parser_name not in FREE_TEXT_PARSERS and not raw_block_secret_reason(b.cmd):
                     lines = [(ln, raw_candidate_redact(self.run, t)) for ln, t in lines]
-                dev.raw_blocks.append((b.file, b.line_start, b.line_end, b.cmd, lines))
+                dev.raw_blocks.append((b.file, b.line_start, b.line_end, b.cmd, lines, ''))
         if status == 'truncated':
             self.run.warn('Bloque truncado: %s (%s)' % (b.ref(), b.base_cmd()[:60]))
         b.status = status
@@ -3569,6 +3667,9 @@ def _parse_ios_version(block, dev, ctx):
         m = re.match(r'^(\S+) uptime is (.+)$', s)
         if m:
             dev.set_fact('uptime', m.group(2).strip())
+            hint = getattr(ctx, 'set_hostname_if_unknown', None)   # 1.6.0 (D24): show tech sin prompt
+            if hint is not None:
+                hint(m.group(1), 'show version')
             continue
         m = re.match(r'^Last reload reason:\s*(.+)$', s)
         if m:
@@ -14096,6 +14197,23 @@ RAW_BLOCKED_RES = [
     (re.compile(r'^\s*show\s+vtp\s+password', re.I), 'show vtp password'),
     (re.compile(r'\bwg\s+showconf\b', re.I), 'wg showconf'),
 ]
+# 1.6.0 (D23): una sección de show tech-support sin parser no se copia a raw_sanitized/ (volcados de memoria,
+# bitácoras con comandos de configuración registrados) salvo que su comando esté en esta lista corta y explícita.
+# Editable: un comando por cadena, completo, tal como aparece en el encabezado de la sección.
+TECH_RAW_SAFE_RES = [re.compile(r'^%s$' % r'\s+'.join(re.escape(w) for w in c.split()), re.I) for c in (
+    'show interfaces switchport', 'show interfaces status err-disabled', 'show vtp status', 'show env all',
+    'show environment all', 'show power inline', 'show sdm prefer', 'show spanning-tree summary',
+    'show lacp neighbor detail', 'show lacp counters', 'show switch stack-ring speed', 'show version installed',
+    'show version running')]
+TECH_RAW_REASON = 'sección de show tech-support sin parser'
+
+
+def tech_raw_safe(cmd):
+    """True si la salida cruda de una sección de show tech-support sin parser se puede publicar (D23)."""
+    c = ' '.join((cmd or '').split())
+    return any(rx.match(c) for rx in TECH_RAW_SAFE_RES)
+
+
 RAW_SECRET_CMD_RE = re.compile(
     r'\bkeys?\b|key-?chain|keyring|key-string|private-key|community|passw|secret|\bpsk\b|pre-?shared|credential|'
     r'\bsnmp\b|\b(?:standby|vrrp|glbp|hsrp)\b(?!.*\bbrief\b)|wireguard|hotspot|e-mail|\bemail\b|script|scheduler|'
@@ -16238,10 +16356,10 @@ def write_outputs(run, opts, key, devices, tables):
                     json.dumps({'device_id': dev.device_id, 'files': metas}, indent=2, ensure_ascii=False,
                                sort_keys=True) + '\n')
         if opts.include_raw:
-            for file_name, start, end, cmd, lines in dev.raw_blocks:
+            for file_name, start, end, cmd, lines, tech_why in dev.raw_blocks:
                 body = ['# %s - %s, líneas %s-%s - comando: %s' % (dev.device_id, file_name, start, end, cmd)]
                 rel = 'raw_sanitized/%s/%s_%s.txt' % (safe_name(dev.device_id), safe_name(file_name), start)
-                why = raw_block_secret_reason(cmd)
+                why = tech_why or raw_block_secret_reason(cmd)   # 1.6.0 (D23): motivo fijo de la sección
                 if why:
                     # S-08: el comando muestra secretos en formas que ninguna regla reconoce de forma segura
                     body.append('# <bloque omitido: %s>' % why)
