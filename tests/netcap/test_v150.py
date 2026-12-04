@@ -1,11 +1,17 @@
 # -*- coding: utf-8 -*-
-"""ConfigParser 1.5.0 / Netcap: configuración filtrada por exclusión (R-01, D26). Solo muestras sintéticas."""
+"""ConfigParser 1.5.0 / Netcap: configuración filtrada por exclusión (R-01, D26) y CSV que no es del FMC (R-03, D28).
+Solo muestras sintéticas."""
 
+import contextlib
+import csv
+import io
+import json
 import os
 import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MOTOR = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'motor')
@@ -302,6 +308,115 @@ ANTES_MGMT = sorted(
                                             'telnet_access', 'timezone')] +
     [('lab-sw-80', 'http_server', 'ip http server', 'si'),
      ('lab-sw-80', 'ssh_access', 'line vty 0 4 transport input ssh; access-class 10', 'si')])
+
+
+class TestCsvNoReconocido(unittest.TestCase):
+    """Criterios (a), (b) y (c) del micro cambio C (ARQUITECTURA_150 §5, D28)."""
+
+    SECRETOS = ('Valor7qZ93kXw', 'Clave8mW42pRt')
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(prefix='netcap_v150c_')
+
+    def tearDown(self):
+        shutil.rmtree(self.work, ignore_errors=True)
+
+    def escribir(self, nombre, data):
+        d = os.path.join(self.work, 'in')
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, nombre), 'wb') as fh:
+            fh.write(data)
+        return d
+
+    def main(self, entrada, sub='out'):
+        o = os.path.join(self.work, sub)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = N.main(['--input', entrada, '--output', o])
+        return code, o, out.getvalue() + err.getvalue()
+
+    @staticmethod
+    def tabla(o, nombre):
+        with open(os.path.join(o, 'export', 'tables', nombre + '.csv'), encoding='utf-8-sig', newline='') as fh:
+            return list(csv.DictReader(fh))
+
+    def test_a_csv_con_secretos_y_prompt_se_omite_sin_procesarlo(self):
+        csv_txt = ('equipo_zq,usuario_zq,clave_zq\r\nlab-x#show version,admin,%s\r\nlab-sw-01,oper_zq,%s\r\n'
+                   % self.SECRETOS)
+        entrada = self.escribir('claves.csv', csv_txt.encode('utf-8'))
+        code, o, consola = self.main(entrada)
+        self.assertEqual(code, 2)
+        self.assertEqual(self.tabla(o, 'devices'), [])
+        fila, = self.tabla(o, 'files')
+        self.assertEqual((fila['file'], fila['status'], fila['message']),
+                         ('claves.csv', 'skipped_unsupported', N.CSV_UNRECOGNIZED_MESSAGE))
+        self.assertEqual(int(fila['size_bytes']), len(csv_txt.encode('utf-8')))
+        self.assertEqual(len(fila['sha256']), 64)
+        self.assertEqual((fila['encoding'], fila['line_endings'], fila['devices'], fila['images_ignored']),
+                         ('', '', '', '0'))
+        paquete = '\n'.join(N._read_all_outputs(o).values())   # export/, export.zip (y su xlsx) y local_only/
+        for v in self.SECRETOS + ('lab-x', 'lab-sw-01', 'usuario_zq', 'oper_zq'):
+            self.assertNotIn(v, paquete)
+            self.assertNotIn(v, consola)
+        self.assertIn('claves.csv: skipped_unsupported', consola)
+
+    def test_a_el_procesador_de_texto_no_lee_el_csv(self):
+        entrada = self.escribir('captura.csv', b'lab-x#show version\nCisco IOS Software, Version 15.2(4)E\nlab-x#\n')
+        llamadas = []
+        original = N._m_corrida.FileProcessor.process
+
+        def espia(fp):
+            llamadas.append(fp.info.name)
+            return original(fp)
+        N._m_corrida.FileProcessor.process = espia
+        try:
+            run = N.run_pipeline(N.Options([entrada], os.path.join(self.work, 'o'), quiet=True,
+                                           run_time=N.SELFTEST_RUN_TIME))
+        finally:
+            N._m_corrida.FileProcessor.process = original
+        self.assertEqual(llamadas, [])
+        self.assertEqual((run.files[0].status, run.files[0].message, run.files[0].kind),
+                         ('skipped_unsupported', N.CSV_UNRECOGNIZED_MESSAGE, ''))
+        self.assertEqual(run.registry, {})
+        self.assertEqual(run.exit_code, 2)
+
+    def test_b_csv_de_eventos_del_fmc_igual_que_antes(self):
+        csv_txt = ('Device,Source IP,Destination IP,Destination Port / ICMP Code,Protocol,Action,Connections\n'
+                   'lab-ftd-09,10.80.0.10,10.80.1.20,443 (https) / tcp,tcp,Allow,5\n'
+                   'lab-ftd-09,10.80.0.10,10.80.1.20,443 (https) / tcp,tcp,Allow,2\n'
+                   'lab-ftd-09,10.80.0.11,10.80.1.21,22 (ssh) / tcp,tcp,Block,1\n')
+        entrada = self.escribir('eventos.csv', csv_txt.encode('utf-8'))
+        run = N.run_pipeline(N.Options([entrada], os.path.join(self.work, 'o'), quiet=True,
+                                       run_time=N.SELFTEST_RUN_TIME))
+        info = run.files[0]
+        self.assertEqual((info.status, info.kind, info.rows, info.message, info.encoding, info.line_endings),
+                         ('parsed', 'fmc_connection_events', 3, 'fmc_connection_events: 3 filas', 'utf-8', 'LF'))
+        self.assertEqual(sorted(int(f['connections']) for f in run.tables['flows']), [1, 7])
+        # la muestra del FMC de samples/ conserva su resultado esperado
+        samples = os.path.join(HERE, 'samples')
+        with open(os.path.join(samples, 'expected', 'expected_results.json'), encoding='utf-8') as fh:
+            esperado = json.load(fh)['run']['files']['08_fmc_connection_events_lab-ftd-01.csv']
+        run = N.run_pipeline(N.Options([os.path.join(samples, 'inputs', '08_fmc_connection_events_lab-ftd-01.csv')],
+                                       os.path.join(self.work, 'o2'), quiet=True, run_time=N.SELFTEST_RUN_TIME))
+        info = run.files[0]
+        self.assertEqual({'status': info.status, 'kind': info.kind, 'rows': info.rows},
+                         dict((k, esperado[k]) for k in ('status', 'kind', 'rows')))
+
+    def test_c_xlsx_se_omite_con_su_mensaje_fijo(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            zf.writestr('xl/sharedStrings.xml', '<sst><si><t>lab-x#show version</t></si><si><t>%s</t></si></sst>'
+                        % self.SECRETOS[0])
+        entrada = self.escribir('hoja.xlsx', buf.getvalue())
+        code, o, consola = self.main(entrada)
+        self.assertEqual(code, 2)
+        fila, = self.tabla(o, 'files')
+        self.assertEqual((fila['status'], fila['message']),
+                         ('skipped_unsupported', 'Formato no soportado. ' + N.UNSUPPORTED_EXTENSIONS['.xlsx']))
+        paquete = '\n'.join(N._read_all_outputs(o).values())
+        for v in (self.SECRETOS[0], 'lab-x'):
+            self.assertNotIn(v, paquete)
+            self.assertNotIn(v, consola)
 
 
 if __name__ == '__main__':

@@ -10,7 +10,8 @@ import re
 import sys
 
 from .constantes import (CORRUPTED_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, FatalError,
-                         OLE_SIGNATURE, PROTECTED_MESSAGE, TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS)
+                         CSV_UNRECOGNIZED_MESSAGE, OLE_SIGNATURE, PROTECTED_MESSAGE, TEXT_WITHOUT_PROMPTS_MESSAGE,
+                         UNSUPPORTED_EXTENSIONS)
 from .util import fs_path, host_key, ref, sha256_file, to_int
 from .entradas import extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
@@ -180,8 +181,12 @@ class Run(object):
                 info.message = 'Archivo comprimido u Office no soportado. Exporte como CSV o texto (.txt).'
             elif ext == '.csv' and not sniff_text_file(info):
                 info.status, info.message = 'skipped_corrupted', CORRUPTED_MESSAGE
-            elif ext == '.csv' and self.process_fmc_csv(info):
-                pass
+            elif ext == '.csv':
+                if not self.process_fmc_csv(info):
+                    # 1.5.0 (D28): no pasa por el procesador de texto; files.csv solo lleva nombre, tamaño, huella,
+                    # estado y el mensaje fijo (como el PDF que no es ACP)
+                    info.status, info.message = 'skipped_unsupported', CSV_UNRECOGNIZED_MESSAGE
+                    info.codec, info.encoding, info.line_endings = None, '', ''
             else:
                 if info.size > self.opts.max_file_mb * 1024 * 1024:
                     info.status = 'error'
@@ -206,10 +211,6 @@ class Run(object):
                         elif ext == '.xml':
                             info.message = ('XML sin prompts ni configuración de pfSense (por ejemplo, un perfil de '
                                             'AnyConnect): no es una captura de equipo.')
-                        elif ext == '.csv':
-                            info.message = ('CSV sin las columnas obligatorias de eventos de conexión del FMC (%s); '
-                                            'la primera fila tiene %d columna(s) y tampoco es una captura con prompts.'
-                                            % (', '.join(FMC_REQUIRED), getattr(info, 'fmc_columns_seen', 0)))
                         else:
                             info.message = TEXT_WITHOUT_PROMPTS_MESSAGE
         except FatalError:
@@ -383,8 +384,8 @@ class Run(object):
     def process_fmc_csv(self, info):
         """CSV del FMC en flujo: agrega por llave sin cargar el archivo completo.
 
-        Devuelve False si el archivo no tiene el encabezado de eventos de conexión (se intenta como captura de
-        texto). Los mensajes nunca citan celdas de la entrada (ROB-01)."""
+        Devuelve False si el archivo no tiene el encabezado de eventos de conexión (se omite sin
+        procesarlo como texto, D28). Los mensajes nunca citan celdas de la entrada (ROB-01)."""
         with open(fs_path(info.path), 'rb') as fb:
             head = fb.read(65536).decode(info.codec, 'replace')
         first = next((x for x in head.splitlines() if x.strip()), '')
@@ -397,10 +398,9 @@ class Run(object):
         with open(fs_path(info.path), 'rb') as fb:
             tw = io.TextIOWrapper(fb, encoding=info.codec, errors='replace', newline='')
             reader = csv.reader(tw, delimiter=delim)
-            colmap, first_cols, rows, devices = self.aggregate_fmc_rows(
+            colmap, _first_cols, rows, devices = self.aggregate_fmc_rows(
                 info, ((reader.line_num, row) for row in reader))
         if colmap is None:
-            info.fmc_columns_seen = len(first_cols or [])
             return False
         info.status = 'parsed'
         info.kind = 'fmc_connection_events'

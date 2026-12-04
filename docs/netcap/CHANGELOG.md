@@ -22,6 +22,13 @@
 - `comandos_faltantes`: una verificación no evaluada por el filtro pide el comando operativo que la resuelve
   (`show ntp associations`; NX-OS `show ntp peer-status`).
 - Muestras: solo cambia `devices.csv` (columna `config_filter` vacía). Selftest 608/608.
+- **D28 (R-03): CSV que no es del FMC — cambio de comportamiento.** Un `.csv` que ningún manejador reconoce (sin el
+  encabezado de eventos de conexión del FMC) se omite **sin pasar por el procesador de texto**: `skipped_unsupported`
+  con el mensaje fijo `CSV_UNRECOGNIZED_MESSAGE`, que no cita ni cuenta su contenido (antes decía cuántas columnas
+  tenía la primera fila); en `files.csv` solo quedan nombre, tamaño, huella, estado y ese mensaje (codificación y
+  finales de línea vacíos, como el PDF que no es ACP). Código de salida 2. Motivo: un CSV con secretos en columnas
+  no tiene palabras clave que permitan redactarlo. Consecuencia: una captura con prompts guardada como `.csv` ya no
+  se procesa; debe ir como `.txt`. El CSV del FMC, el CSV dañado y el `.xlsx` no cambian. Muestras sin cambios.
 
 ## 1.7.0 (2026-12-03) — motor de ConfigParser 1.4.0
 

@@ -266,6 +266,11 @@ DOCX_MAX_MEMBER_BYTES = 200 * 1024 * 1024
 TEXT_WITHOUT_PROMPTS_MESSAGE = ('Sin prompts de equipo ni configuración reconocible. Cada comando debe ir con el prompt '
                                 'del equipo (equipo# comando); también se acepta la salida completa de show '
                                 'tech-support o el respaldo completo de la configuración.')
+# 1.5.0 (D28): un .csv que ningún manejador reconoce se omite sin pasar por el procesador de texto. Texto fijo: no
+# cita ni cuenta nada del archivo.
+CSV_UNRECOGNIZED_MESSAGE = ('CSV que no es de eventos de conexión del FMC (faltan las columnas obligatorias src_ip, '
+                            'dst_ip, dst_port y action): no se procesa. Una captura con prompts de equipo debe ir '
+                            'como texto (.txt).')
 FILE_STATUS_REASONS = {
     'skipped_unsupported': 'Formato o contenido no reconocido: no es una captura con prompts de equipo, una '
                            'configuración ni otro formato soportado.',

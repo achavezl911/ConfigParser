@@ -854,8 +854,9 @@ class TestCLI(unittest.TestCase):
             txt = fh.read()
         self.assertIn('report.pdf', txt)
         self.assertIn('events.csv', txt)
-        # 1.2.4 (ROB-01): el mensaje nunca cita celdas de la entrada, solo cuántas columnas hay
-        self.assertIn('la primera fila tiene 3 columna(s)', txt)
+        # 1.2.4 (ROB-01): el mensaje nunca cita celdas de la entrada; 1.5.0 (D28): tampoco las cuenta
+        self.assertIn(N.CSV_UNRECOGNIZED_MESSAGE, txt)
+        self.assertNotIn('columna(s)', txt)
         self.assertNotIn('a, b, c', txt)
         self.assertNotIn('.hidden.txt', txt)
         self.assertNotIn('~$doc.docx', txt)
@@ -2397,7 +2398,7 @@ class TestV124(unittest.TestCase):
         d = self._write('claves.csv', 'admin,Valor1xQ9,lab-sw-01\n')
         run = self._run(d)
         self.assertNotIn('Valor1xQ9', self._outputs_text('out'))
-        self.assertIn('3 columna(s)', run.tables['files'][0]['message'])
+        self.assertEqual(run.tables['files'][0]['message'], N.CSV_UNRECOGNIZED_MESSAGE)   # 1.5.0 (D28): texto fijo
 
     def test_rtf_surrogate_pair_does_not_crash(self):
         lines = N.rtf_to_lines(b'{\\rtf1\\ansi\\uc1 a\\u-10179?\\u-8704?b\\par \\u-10179?c\\par \\bin3 xyzd\\par}')

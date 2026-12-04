@@ -11,10 +11,15 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   de la captura», y `comandos_faltantes.txt` pide el comando operativo que las resuelve si existe
   (`show ntp associations`). La tabla `devices` gana la columna `config_filter` (al final) con los patrones del
   filtro. Detalle: `docs/netcap/CHANGELOG.md`.
+- R-03 / D28 (cambio de comportamiento): un `.csv` que no es de eventos de conexión del FMC se omite sin procesarlo
+  como texto, con un mensaje fijo que no cita ni cuenta su contenido; nada del archivo llega al paquete y la corrida
+  termina con código 2. Una captura con prompts guardada como `.csv` ya no se procesa: guárdela como `.txt`.
 
 **Pruebas**
 - `tests/netcap/test_v150.py` (nuevo): criterios (a) a (j) de D26 con muestras sintéticas. Suite: 367 pruebas
   (1 omitida); selftest 608/608.
+- `test_v150.py`: criterios (a), (b) y (c) de D28 (4 pruebas); dos pruebas anteriores esperaban el conteo de
+  columnas en el mensaje y ahora esperan el texto fijo. Suite: 371 pruebas (1 omitida); selftest 608/608.
 
 ## 1.4.0 (2026-12-03)
 
