@@ -9,7 +9,7 @@ from .redaccion.depuracion import build_scrubber, scrub_text
 from .politicas.vistas import ANY
 from .politicas.acp import acp_policy_row
 from .consolidacion import route_is_artifact
-from .analisis import ospf_router_rows
+from .analisis import decode_ospf_tag, ospf_router_rows
 from .comparacion import diff_rows
 from .inventario_ip import inventario_ip_rows
 from .verificaciones.ayudas import afirma_ausencia
@@ -145,6 +145,8 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
                 row['device_id'] = did
                 row['source_ref'] = rec.get('ref', '')
                 t[table].append(row)
+    for row in t['ospf_lsdb_external']:   # 1.5.0 (D29)
+        row['tag_decoded'] = decode_ospf_tag(row['tag']) if row['tag'] not in ('', None) else ''
     for r in flows:
         row = dict((k, r[k]) for k in TABLE_COLUMNS['flows'][:-1])
         row['source_ref'] = r.get('ref', '')

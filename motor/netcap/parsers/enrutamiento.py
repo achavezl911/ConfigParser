@@ -44,15 +44,42 @@ def _is_lsdb_cmd(tokens, cmd):
     return len(toks) >= 2 and toks[0] == 'database' and toks[1] in ('router', 'external')
 
 
+_LSDB_HEADER_RE = re.compile(r'OSPF Router with ID \((\d+\.\d+\.\d+\.\d+)\)(?:\s*\(Process ID ([^\s)]+))?')
+
+
+def lsdb_header(block, dev):
+    """Proceso OSPF de una salida de la LSDB (1.5.0, D29): el del encabezado 'OSPF Router with ID (rid) (Process ID
+    n ...)' o el del comando ('show ip ospf 1 database ...'). Guarda el RID del encabezado en
+    facts['ospf_lsdb_rids']: es del equipo que reporta y sirve para resolver los extremos de las aristas de la LSDB."""
+    toks = [x.lower() for x in command_tokens(block.family, block.cmd)]
+    i = toks.index('ospf') if 'ospf' in toks else -1
+    process = toks[i + 1] if 0 <= i < len(toks) - 1 and toks[i + 1].isdigit() else ''
+    for _ln, t in block.lines:
+        m = _LSDB_HEADER_RE.search(t)
+        if m:
+            dev.facts.setdefault('ospf_lsdb_rids', set()).add(m.group(1))
+            process = process or m.group(2) or ''
+    return process
+
+
+def lsdb_seq(value):
+    """Secuencia del LSA normalizada ('80000005', '0x80000005' -> '0x80000005') para comparar entre plataformas."""
+    v = value.lower()
+    v = v[2:] if v.startswith('0x') else v
+    return '0x%s' % v.zfill(8) if re.match(r'^[0-9a-f]{1,8}$', v) else value
+
+
 @_p2(('cisco', 'edgeos', 'hios'), _is_lsdb_cmd)
 def parse_ospf_lsdb(block, dev, ctx):
-    """show [ip] ospf database router|external: LSA de router (enlaces) y LSA externas (IOS, ASA, EdgeOS)."""
+    """show [ip] ospf database router|external [detail]: LSA de router (enlaces) y LSA externas (IOS, ASA/FTD,
+    NX-OS, EdgeOS)."""
     area = ''
     kind = None
     lsa = None
     link = None
     ext = None
     n = 0
+    process = lsdb_header(block, dev)
 
     def flush_ext():
         if ext and ext.get('prefix'):
@@ -77,21 +104,33 @@ def parse_ospf_lsdb(block, dev, ctx):
             continue
         if s.startswith('LS age:'):
             n += flush_ext()
-            lsa = {'area': area, 'lsa_id': '', 'adv_router': '', 'ref': block.ref(ln)}
+            age = s[len('LS age:'):].strip()
+            lsa = {'area': area, 'lsa_id': '', 'adv_router': '', 'ref': block.ref(ln),
+                   'age': int(age) if age.isdigit() else age, 'seq': ''}
             ext = {'prefix': '', 'prefix_len': '', 'adv_router': '', 'metric_type': '', 'metric': '',
-                   'forward_address': '', 'tag': '', 'ref': block.ref(ln)} if kind == 'external' else None
+                   'forward_address': '', 'tag': '', 'seq': '', 'ref': block.ref(ln)} if kind == 'external' else None
             link = None
             continue
         if lsa is None:
             continue
-        # Banderas del LSA de router (v1.2.0): ABR/ASBR para la tabla ospf_routers
+        m = re.match(r'^LS Seq Number:\s*(\S+)', s)
+        if m:
+            lsa['seq'] = lsdb_seq(m.group(1))
+            if ext is not None:
+                ext['seq'] = lsa['seq']
+            continue
+        # Banderas del LSA de router (v1.2.0): ABR/ASBR para la tabla ospf_routers. IOS, ASA y NX-OS las escriben
+        # después del Link State ID ('Area Border Router'; NX-OS: 'Area border router', 'AS border router').
+        low = s.lower()
         if kind == 'router' and (re.match(r'^Flags:.*\b(ABR|ASBR)\b', s) or
-                                 s in ('Area Border Router', 'AS Boundary Router')):
+                                 low in ('area border router', 'as boundary router', 'as border router')):
             fl = lsa.setdefault('flags', set())
-            if 'ABR' in s or 'Area Border' in s:
+            if 'ABR' in s or low == 'area border router':
                 fl.add('ABR')
-            if 'ASBR' in s or 'AS Boundary' in s:
+            if 'ASBR' in s or low.startswith('as b'):
                 fl.add('ASBR')
+            if lsa['lsa_id']:
+                dev.facts.setdefault('ospf_flags', {}).setdefault(lsa['lsa_id'], set()).update(fl)
             continue
         m = re.match(r'^Link State ID:\s*(\d+\.\d+\.\d+\.\d+)', s)
         if m:
@@ -115,7 +154,8 @@ def parse_ospf_lsdb(block, dev, ctx):
                     'point-to-point' if 'point-to-point' in lt or 'another router' in lt else \
                     'virtual' if 'virtual' in lt else lt
                 link = {'area': lsa['area'], 'lsa_id': lsa['lsa_id'], 'adv_router': lsa['adv_router'],
-                        'link_type': ltype, 'link_id': '', 'link_data': '', 'metric': '', 'ref': block.ref(ln)}
+                        'link_type': ltype, 'link_id': '', 'link_data': '', 'metric': '', 'process': process,
+                        'age': lsa['age'], 'seq': lsa['seq'], 'ref': block.ref(ln)}
                 continue
             if link is None:
                 continue
@@ -127,7 +167,7 @@ def parse_ospf_lsdb(block, dev, ctx):
             if m:
                 link['link_data'] = m.group(1)
                 continue
-            m = re.match(r'^TOS 0 Metrics?:\s*(\d+)', s)
+            m = re.match(r'^TOS\s+0\s+Metrics?:\s*(\d+)', s)   # NX-OS: 'TOS   0 Metric: 40'
             if m:
                 link['metric'] = int(m.group(1))
                 dev.lsdb_router.append(link)

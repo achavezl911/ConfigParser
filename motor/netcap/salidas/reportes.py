@@ -219,6 +219,8 @@ def diagram_topology(tables, devices):
     for d in devices:
         lines.append('  %s [label=%s];' % (dot_id(d.device_id), dot_id('%s\\n%s' % (d.device_id, d.platform))))
     for e in tables['topology_edges']:
+        if e['via'] == 'lsdb':
+            continue   # 1.5.0 (D29): las aristas de la LSDB tienen sus DOT (ospf_graph.dot, ospf_area_<área>.dot)
         if e['resolved'] == 'si':
             lines.append('  %s -- %s [label=%s];' % (dot_id(e['a_device']), dot_id(e['b_device']), dot_id(e['via'])))
         else:

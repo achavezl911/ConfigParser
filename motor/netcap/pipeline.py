@@ -23,7 +23,7 @@ from .politicas.acp import register_acp_policies
 from .consolidacion import finalize_device
 from .verificaciones.motor import evaluate_checks, flow_rows
 from .analisis import (annotate_lifecycle, build_segmentation, build_topology, clock_offsets, diagram_ospf,
-                       load_lifecycle)
+                       diagram_ospf_areas, load_lifecycle)
 from .comandos_faltantes import missing_commands_text
 from .comparacion import _read_previous_tables
 from .tablas import build_tables
@@ -210,11 +210,14 @@ def write_outputs(run, opts, key, devices, tables):
         ex.text(rel, text)
     if tables['flows']:
         ex.text('diagrams/flows.dot', diagram_flows(tables))
-    if tables['topology_edges']:
+    if any(e['via'] != 'lsdb' for e in tables['topology_edges']):   # 1.5.0: las aristas de la LSDB no entran
         ex.text('diagrams/topology.dot', diagram_topology(tables, devices))
     ospf_dot = diagram_ospf(run, tables)
     if ospf_dot:
         ex.text('diagrams/ospf_graph.dot', ospf_dot)
+    for area, text in diagram_ospf_areas(tables, devices):   # 1.5.0 (D29): un DOT por área
+        # el área punteada (0.0.0.5) se seudonimiza en el nombre igual que en el contenido
+        ex.text('diagrams/ospf_area_%s.dot' % safe_name(pseudo.apply(area) if pseudo is not None else area), text)
     missing = missing_commands_text(run, devices, tables)
     if missing:
         ex.text('comandos_faltantes.txt', missing)

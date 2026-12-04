@@ -7,6 +7,7 @@ import re
 from ..util import MONTHS, si_no, to_int
 from ..ipv4 import is_ipv4, mask_to_len
 from .registro import _p2, command_tokens
+from .enrutamiento import lsdb_header
 
 
 # === FIN DE PARSERS DE PRIORIDAD 2 ===
@@ -425,9 +426,12 @@ def parse_ospf_lsdb_ns(block, dev, ctx):
     area = ''
     cur = None
     n = 0
+    lsdb_header(block, dev)   # 1.5.0: RID del equipo que reporta
     for ln, t in block.lines:
         s = t.strip()
-        m = re.search(r'(Net|Summary ASB|Summary|ASBR-Summary) Link States \(Area (\S+?)(?:\s+\[\w+\])?\)', s)
+        # NX-OS: 'Network Link States', 'Summary Network Link States', 'Summary ASBR Link States'
+        m = re.search(r'(Net(?:work)?|Summary ASBR?|Summary|ASBR-Summary) Link States \(Area (\S+?)(?:\s+\[\w+\])?\)',
+                      s)
         if m:
             area = m.group(2)
             cur = None

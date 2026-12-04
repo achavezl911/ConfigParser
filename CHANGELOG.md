@@ -32,6 +32,17 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   no cambian (`test_inventario_ip.py`) ya no exceptúa `clock_offset_s`; el fixture `p6_funcionalidad` espera el
   desfase vacío. Suite: 378 pruebas (1 omitida); selftest 608/608.
 
+**Netcap: LSDB de OSPF (R-05, D29)** (ver `docs/netcap/CHANGELOG.md`).
+- Si varios equipos reportan la misma LSDB, lo derivado cuenta cada LSA una vez: `ospf_routers` (enlaces,
+  externas, etiquetas), las aristas y los DOT. Las tablas `ospf_lsdb_*` siguen siendo por equipo que reporta.
+- Columnas nuevas al final: `ospf_lsdb_router` + `process`, `age`, `seq`; `ospf_lsdb_external` + `tag_decoded`
+  («BGP AS n»), `seq`. Aristas `via = lsdb` al final de `topology_edges` (el diagrama de topología no las usa) y un
+  `diagrams/ospf_area_<área>.dot` por área; `ospf_graph.dot` no cambia.
+- `show ospf database …` (ASA/FTD) y `show ip ospf database … detail` (NX-OS) probados; se corrigieron las métricas,
+  las banderas ABR/ASBR y el área de la LSA de red de NX-OS, y las banderas de IOS/ASA.
+- Una entrada sin LSDB no cambia ninguna tabla ni archivo, salvo el encabezado de las dos tablas LSDB y el
+  diccionario del libro.
+
 ## 1.4.0 (2026-12-03)
 
 Netcap por módulos, sin cambios de comportamiento (arquitectura: `docs/ARQUITECTURA.md` §16): con las mismas

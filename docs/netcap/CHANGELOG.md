@@ -54,6 +54,31 @@
   hallazgo de desfase pasa a `inferido`. `expected_results.json` no cambia; el fixture `p6_funcionalidad` espera el
   desfase vacío (antes −120 y 60 contra la hora de la corrida). Selftest 608/608.
 
+- **LSDB de OSPF sin duplicados (R-05, D29).** Las tablas `ospf_lsdb_*` siguen siendo por equipo que reporta, pero
+  lo derivado cuenta cada LSA una vez (misma área, anunciante, LSA y, si está, secuencia; el LSA lo aporta el primer
+  equipo y proceso que lo reporta): `ospf_routers.links`, `.externals` y `.external_tags`, las aristas y los DOT.
+  Motivo: con la misma LSDB capturada en varios equipos los conteos se multiplicaban. El área se compara punteada
+  (`0` = `0.0.0.0`) y la secuencia normalizada (`0x80000005`).
+- Columnas al final: `ospf_lsdb_router` + `process` (encabezado `Process ID` o el del comando), `age` (LS age),
+  `seq`; `ospf_lsdb_external` + `tag_decoded` (`decode_ospf_tag`: `0xD000FDE8` → «BGP AS 65000»), `seq`. Entradas
+  nuevas en el diccionario del libro (`age` describe también la edad del LSA). La deduplicación por equipo ignora
+  `age` en `lsdb_router`: el mismo comando capturado dos veces sigue dando una fila por enlace.
+- `topology_edges`: aristas `via = lsdb` después de las actuales (que no cambian). Punto a punto = router ↔ router;
+  red de tránsito = cada router adjunto (LSA de red) o con enlace de tránsito (LSA de router) ↔
+  `red <prefijo>/<máscara>` (`red DR <IP>` si no hay LSA de red). El extremo es el `device_id` si el RID es de un
+  equipo capturado (índice de la topología o RID del encabezado `OSPF Router with ID` de su LSDB); si no, el RID.
+  `resolved = si` cuando se resolvieron todos los extremos que son routers. `topology.dot` no las usa y solo se
+  escribe si hay aristas que no son de la LSDB.
+- `diagrams/ospf_area_<área>.dot`: un grafo por área (routers con ABR/ASBR, punto a punto con métrica, redes de
+  tránsito). Con `--pseudonymize` el área punteada del nombre se seudonimiza como en el contenido.
+  `ospf_graph.dot` no cambia.
+- ASA/FTD (`show ospf database router|external|network`) y NX-OS (`show ip ospf database … detail`): `TOS   0
+  Metric:` (NX-OS) ya se lee; banderas `Area border router` / `AS border router` (NX-OS) y banderas escritas después
+  del `Link State ID` (IOS, ASA, NX-OS) llegan a `ospf_routers`; encabezados `Network Link States`, `Summary Network
+  Link States` y `Summary ASBR Link States` (NX-OS) dan el área.
+- Muestras: `samples/` y `fixtures_v12` ganan las filas nuevas de `topology_edges` y un `ospf_area_*.dot`; sin cambios
+  en los resultados esperados. Pruebas: `tests/netcap/test_lsdb_ospf.py`.
+
 ## 1.7.0 (2026-12-03) — motor de ConfigParser 1.4.0
 
 - Sin cambios de comportamiento. El código vive en el paquete `netcap/` (51 módulos ordenados por capas) y

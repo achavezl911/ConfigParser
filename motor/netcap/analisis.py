@@ -9,7 +9,7 @@ import re
 
 from .constantes import FatalError
 from .util import dot_id, fs_path, host_key, si_no, to_int
-from .ipv4 import is_ipv4
+from .ipv4 import is_ipv4, make_net
 from .modelo import expand_iface, iface_key
 
 
@@ -118,6 +118,16 @@ def build_topology(run, devices):
                      'b_device': key, 'b_interface': ';'.join(sorted(u['remote'])), 'via': u['proto'],
                      'resolved': 'no', 'source_ref': ';'.join(sorted(set(u['refs']))[:6])})
     rows.sort(key=lambda r: (r['resolved'] != 'si', r['a_device'], r['b_device']))
+    # 1.5.0 (D29): aristas de la LSDB al final; además del índice, el RID del encabezado de la LSDB de cada equipo
+    rids = collections.defaultdict(set)
+    for dev in devices:
+        for rid in dev.facts.get('ospf_lsdb_rids') or ():
+            rids[rid].add(dev.device_id)
+
+    def lookup_rid(value):
+        s = index.get(value, set()) | rids.get(value, set())
+        return next(iter(s)) if len(s) == 1 else None
+    rows.extend(lsdb_edges(devices, lookup_rid))
     return rows
 
 
@@ -371,9 +381,155 @@ def decode_ospf_tag(tag):
     return str(v)
 
 
+def ospf_area_key(area):
+    """Área como clave (1.5.0): sin la marca '[Stub]' y punteada ('0' y '0.0.0.0' son la misma área)."""
+    parts = str(area or '').split()
+    a = parts[0] if parts else ''
+    if a.isdigit() and int(a) <= 0xFFFFFFFF:
+        v = int(a)
+        return '%d.%d.%d.%d' % (v >> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255)
+    return a
+
+
+def lsdb_unique(devices):
+    """Cada LSA una vez aunque lo reporten varios equipos (1.5.0, D29): misma área, anunciante, LSA y, si está,
+    secuencia. El LSA lo aporta el primer equipo (y proceso) que lo reporta. Devuelve tres listas de
+    (device_id, registro): enlaces de los LSA de router, LSA externas y LSA de red."""
+    owner = {}
+    links, exts, nets = [], [], []
+    for dev in devices:
+        did = dev.device_id
+        for r in dev.lsdb_router:
+            k = ('router', ospf_area_key(r['area']), r['adv_router'] or r['lsa_id'], r['lsa_id'], r.get('seq', ''))
+            if owner.setdefault(k, (did, r.get('process', ''))) == (did, r.get('process', '')):
+                links.append((did, r))
+        for r in dev.lsdb_external:
+            k = ('external', r['adv_router'], r['prefix'], r.get('seq', ''))
+            if k not in owner:
+                owner[k] = did
+                exts.append((did, r))
+        for r in dev.lsdb_network:
+            k = ('network', ospf_area_key(r['area']), r['adv_router'], r['lsa_id'])
+            if k not in owner:
+                owner[k] = did
+                nets.append((did, r))
+    return links, exts, nets
+
+
+def _lsdb_transit_names(nets):
+    """(área, DR) -> 'red <prefijo>/<máscara>' según el LSA de red (Link State ID = IP del DR, Network Mask)."""
+    names = {}
+    for _did, r in nets:
+        mlen = r.get('mask_len')
+        net = make_net(r['lsa_id'], mlen) if is_ipv4(r['lsa_id']) and str(mlen).isdigit() else None
+        if net is not None:
+            names.setdefault((ospf_area_key(r['area']), r['lsa_id']), 'red %s' % net)
+    return names
+
+
+def _lsdb_graph(devices):
+    """Grafo de la LSDB sin duplicados: {área: {'name', 'routers', 'nets', 'edges'}}. Aristas punto a punto
+    (router <-> router) y de red de tránsito (cada router adjunto <-> red); la red es 'red <prefijo>/<máscara>' si hay
+    LSA de red, si no 'red DR <IP del DR>'. edges: (a, b) -> {'metric', 'refs'}."""
+    links, _exts, nets = lsdb_unique(devices)
+    names = _lsdb_transit_names(nets)
+    areas = collections.OrderedDict()
+
+    def area(raw):
+        k = ospf_area_key(raw)
+        return areas.setdefault(k, {'name': k if not raw else str(raw).split()[0], 'routers': set(),
+                                    'nets': collections.OrderedDict(), 'edges': collections.OrderedDict()})
+
+    def edge(g, a, b, metric, ref):
+        e = g['edges'].setdefault((a, b), {'metric': '', 'refs': []})
+        if e['metric'] == '' and metric not in ('', None):
+            e['metric'] = metric
+        if ref:
+            e['refs'].append(ref)
+
+    def transit(g, ak, dr):
+        name = names.get((ak, dr)) or 'red DR %s' % dr
+        g['nets'].setdefault(name, dr)
+        return name
+
+    for _did, r in links:
+        g = area(r['area'])
+        a = r['adv_router'] or r['lsa_id']
+        g['routers'].add(a)
+        lt = (r['link_type'] or '').lower()
+        if lt == 'point-to-point' and r['link_id']:
+            g['routers'].add(r['link_id'])
+            edge(g, min(a, r['link_id']), max(a, r['link_id']), r['metric'], r.get('ref', ''))
+        elif lt == 'transit' and r['link_id']:
+            edge(g, a, transit(g, ospf_area_key(r['area']), r['link_id']), r['metric'], r.get('ref', ''))
+    for _did, r in nets:
+        g = area(r['area'])
+        name = transit(g, ospf_area_key(r['area']), r['lsa_id'])
+        for rid in (r.get('attached') or str(r.get('attached_routers', '')).split(';')):
+            if rid:
+                g['routers'].add(rid)
+                edge(g, rid, name, '', r.get('ref', ''))
+    return areas
+
+
+def lsdb_edges(devices, lookup):
+    """Aristas de topology_edges con via = lsdb (1.5.0, D29). Un extremo es el device_id si su RID es de un equipo
+    capturado (lookup); si no, el RID. resolved = si cuando todos los extremos que son routers se resolvieron."""
+    edges = collections.OrderedDict()
+    for g in _lsdb_graph(devices).values():
+        for (a, b), e in g['edges'].items():
+            ends = []
+            for x in (a, b):
+                if x.startswith('red '):
+                    ends.append((x, True))
+                else:
+                    d = lookup(x)
+                    ends.append((d, True) if d else (x, False))
+            (na, ra), (nb, rb) = ends
+            if na == nb:
+                continue
+            if not b.startswith('red '):
+                (na, ra), (nb, rb) = sorted(ends)
+            x = edges.setdefault((na, nb), {'resolved': True, 'refs': set()})
+            x['resolved'] = x['resolved'] and ra and rb
+            x['refs'].update(e['refs'])
+    rows = [{'a_device': a, 'a_interface': '', 'b_device': b, 'b_interface': '', 'via': 'lsdb',
+             'resolved': si_no(x['resolved']), 'source_ref': ';'.join(sorted(x['refs'])[:6])}
+            for (a, b), x in edges.items()]
+    rows.sort(key=lambda r: (r['resolved'] != 'si', r['a_device'], r['b_device']))
+    return rows
+
+
+def diagram_ospf_areas(tables, devices):
+    """ospf_area_<área>.dot (1.5.0, D29): un grafo por área con cada LSA una vez. Devuelve [(área, texto)]."""
+    routers = dict((r['router_id'], r) for r in tables.get('ospf_routers', []))
+    out = []
+    for _k, g in sorted(_lsdb_graph(devices).items()):
+        if not g['name']:
+            continue
+        lines = ['graph ospf_area {', '  label=%s; labelloc=t;' % dot_id('OSPF área ' + g['name']),
+                 '  layout=neato; overlap=false; node [shape=box, fontsize=10];']
+        for rid in sorted(g['routers']):
+            r = routers.get(rid, {})
+            tag = (' (ABR)' if r.get('abr') == 'si' else '') + (' (ASBR)' if r.get('asbr') == 'si' else '')
+            lines.append('  %s [label=%s];' % (dot_id(rid), dot_id(rid + tag)))
+        for name, dr in sorted(g['nets'].items()):
+            label = 'tránsito\\n%s' % (name[len('red '):] if not name.startswith('red DR ') else 'DR ' + dr)
+            lines.append('  %s [shape=ellipse, label=%s];' % (dot_id(name), dot_id(label)))
+        for (a, b), e in sorted(g['edges'].items()):
+            attr = ' [label=%s]' % dot_id(str(e['metric'])) if e['metric'] != '' else ''
+            lines.append('  %s -- %s%s;' % (dot_id(a), dot_id(b), attr))
+        lines.append('}')
+        out.append((g['name'], '\n'.join(lines) + '\n'))
+    return out
+
+
 def ospf_router_rows(run, devices):
-    """Routers vistos en la LSDB: áreas, ABR/ASBR, enlaces y externas agrupadas por router anunciante."""
+    """Routers vistos en la LSDB: áreas, ABR/ASBR, enlaces y externas agrupadas por router anunciante. 1.5.0 (D29):
+    los enlaces y las externas cuentan cada LSA una vez aunque lo reporten varios equipos."""
     info = collections.OrderedDict()
+    links, exts, _nets = lsdb_unique(devices)
+    once = set(id(r) for _did, r in links + exts)
 
     def rec(rid):
         return info.setdefault(rid, {'router_id': rid, 'areas': set(), 'abr': False, 'asbr': False, 'links': 0,
@@ -382,16 +538,18 @@ def ospf_router_rows(run, devices):
         for r in dev.lsdb_router:
             x = rec(r['adv_router'] or r['lsa_id'])
             x['areas'].add(r['area'])
-            x['links'] += 1
+            if id(r) in once:
+                x['links'] += 1
             x['devices'].add(dev.device_id)
             x['ref'] = x['ref'] or r.get('ref', '')
         for r in dev.lsdb_external:
             x = rec(r['adv_router'])
             x['asbr'] = True
-            x['externals'] += 1
             x['devices'].add(dev.device_id)
-            if r.get('tag') not in ('', None, '0', 0):
-                x['tags'][decode_ospf_tag(r['tag'])] += 1
+            if id(r) in once:
+                x['externals'] += 1
+                if r.get('tag') not in ('', None, '0', 0):
+                    x['tags'][decode_ospf_tag(r['tag'])] += 1
             x['ref'] = x['ref'] or r.get('ref', '')
         for rid, flags in (dev.facts.get('ospf_flags') or {}).items():
             x = rec(rid)

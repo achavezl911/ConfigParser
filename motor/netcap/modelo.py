@@ -264,7 +264,7 @@ class DeviceData(object):
             if isinstance(self.cfg[k], list) and self.cfg[k] and all(isinstance(e, dict) for e in self.cfg[k]):
                 self.cfg[k] = dedupe_rows(self.cfg[k])
         for a in DEDUP_LIST_ATTRS:
-            setattr(self, a, dedupe_rows(getattr(self, a)))
+            setattr(self, a, dedupe_rows(getattr(self, a), DEDUP_IGNORE.get(a, ())))
 
 
 class Record(object):
@@ -317,15 +317,17 @@ DEDUP_LIST_ATTRS = ('units', 'inventory', 'routes', 'neighbors', 'acl_rows', 'na
                     'interface_errors', 'stp', 'ospf_interfaces', 'ospf_border_routers', 'lsdb_network',
                     'lsdb_summary', 'bgp_rib', 'bgp_advertised', 'pf_state_stats')
 _REF_KEYS = ('ref', 'refs', 'source_ref')
+# 1.5.0 (D29): campos que cambian entre dos capturas del mismo registro y no lo hacen distinto (la edad del LSA)
+DEDUP_IGNORE = {'lsdb_router': ('age',)}
 
 
-def _row_key(r):
+def _row_key(r, ignore=()):
     """Contenido de un registro sin sus referencias de evidencia (para detectar repetidos)."""
     slots = getattr(type(r), '__slots__', None)
     if slots:
-        return tuple((k, str(getattr(r, k, ''))) for k in slots if k not in _REF_KEYS)
+        return tuple((k, str(getattr(r, k, ''))) for k in slots if k not in _REF_KEYS and k not in ignore)
     if isinstance(r, dict):
-        return tuple(sorted((k, repr(v)) for k, v in r.items() if k not in _REF_KEYS))
+        return tuple(sorted((k, repr(v)) for k, v in r.items() if k not in _REF_KEYS and k not in ignore))
     return ('#', repr(r))
 
 
@@ -348,12 +350,12 @@ def _ref_inside(refstr, fname, start, end):
     return False
 
 
-def dedupe_rows(rows):
+def dedupe_rows(rows, ignore=()):
     """Quita registros repetidos (mismo contenido, otra referencia), conservando el primero y el orden."""
     seen = set()
     out = []
     for r in rows:
-        k = _row_key(r)
+        k = _row_key(r, ignore)
         if k in seen:
             continue
         seen.add(k)

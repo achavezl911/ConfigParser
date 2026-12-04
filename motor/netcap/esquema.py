@@ -51,9 +51,9 @@ TABLE_COLUMNS = collections.OrderedDict([
     ('ntp_associations', ['device_id', 'server', 'reference', 'stratum', 'reach', 'status', 'synced',
                           'source_ref']),
     ('ospf_lsdb_router', ['device_id', 'area', 'lsa_id', 'adv_router', 'link_type', 'link_id', 'link_data',
-                          'metric', 'source_ref']),
+                          'metric', 'source_ref', 'process', 'age', 'seq']),
     ('ospf_lsdb_external', ['device_id', 'prefix', 'prefix_len', 'adv_router', 'metric_type', 'metric',
-                            'forward_address', 'tag', 'source_ref']),
+                            'forward_address', 'tag', 'source_ref', 'tag_decoded', 'seq']),
     # --- v1.2.0 (sección 3, validado=no) ---
     ('failover_events', ['device_id', 'time', 'from_state', 'to_state', 'reason', 'unit', 'source_ref']),
     ('route_summary', ['device_id', 'source', 'networks', 'subnets', 'replicates', 'overhead', 'memory_bytes',
