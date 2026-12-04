@@ -1,4 +1,4 @@
-ConfigParser 1.2.0 - guía de uso
+ConfigParser 1.3.0 - guía de uso
 ================================
 
 ConfigParser procesa, en SU equipo, las salidas de comandos que le pedimos y el
@@ -22,9 +22,12 @@ REQUISITOS
 
 CÓMO SE USA
 -----------
-1. Descomprima ConfigParser_v1.2.0.zip en una carpeta.
+1. Descomprima ConfigParser_v1.3.0.zip en una carpeta.
 2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
    - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
+   - la salida completa de "show tech-support" de un switch o router Cisco,
+     un archivo por equipo, tal como sale (aunque empiece con "sh tech" sin
+     el nombre del equipo);
    - exports CSV de eventos de conexión del FMC;
    - el PDF "Access Control Policy Report" exportado desde el FMC (sin abrirlo
      ni volver a guardarlo con otro programa).
@@ -105,6 +108,36 @@ la reutilizan, así una misma IP recibe el mismo seudónimo en todas las corrida
 Si la borra, la próxima corrida con seudónimos crea una nueva y los seudónimos
 cambian. Sin seudónimos, la llave no se crea ni se usa (si existe de una corrida
 anterior, queda como está).
+
+
+SI UN ARCHIVO SALE COMO OMITIDO
+-------------------------------
+Al terminar, el resumen lista cada archivo que no se procesó y, debajo, el
+motivo. El detalle de todos los archivos está en export\tables\files.csv
+(columna "message"). Motivos y qué hacer:
+
+  skipped_unsupported  "Sin prompts de equipo ni configuración reconocible":
+                       el archivo no trae el prompt del equipo (equipo#) en
+                       cada comando. Vuelva a capturar cada comando con su
+                       prompt (equipo# show ...), o entregue la salida
+                       completa de show tech-support o el respaldo completo de
+                       la configuración. Si copió solo una parte de la salida,
+                       cópiela desde la línea del comando.
+                       "Formato no soportado" o "Archivo comprimido": Excel,
+                       imágenes o .zip; exporte la salida como texto (.txt).
+                       "El PDF no es un Access Control Policy Report": solo se
+                       procesa ese reporte del FMC; expórtelo de nuevo.
+  skipped_protected    Word protegido (Azure RMS / Purview) o formato antiguo:
+                       ábralo en Word y guárdelo como texto (.txt), UTF-8.
+  skipped_corrupted    el archivo no es texto (binario o mal exportado):
+                       vuelva a exportar la salida original como texto.
+  skipped_duplicate    mismo contenido que otro archivo: se procesó una vez;
+                       no hace falta hacer nada.
+  error                el archivo es demasiado grande o falló su lectura:
+                       avísenos con el nombre del archivo y el motivo.
+
+Un archivo omitido nunca se copia al paquete. Corrija el archivo y vuelva a
+ejecutar procesar.py (cada corrida crea una carpeta nueva).
 
 
 CÓDIGO DE SALIDA (para automatización)
