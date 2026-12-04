@@ -1,0 +1,556 @@
+# ConfigParser: contexto completo para un agente de IA
+
+> Documento de contexto para que un agente de IA entienda **para qué sirve** ConfigParser y **cómo está
+> construido**, antes de usarlo, analizar su salida o modificar su código. Estado al 3 de diciembre de 2026:
+> versión **1.2.0** en `main` (Netcap 1.5.0, ACP 1.2.0).
+> Repositorio: `github.com/achavezl911/ConfigParser` (**público**). El diseño formal (contrato y decisiones) está en
+> [`ARQUITECTURA.md`](ARQUITECTURA.md); este documento lo resume y lo conecta con el código.
+
+---
+
+## 1. Resumen en cinco líneas
+
+1. ConfigParser es una herramienta de Python (solo biblioteca estándar, Python ≥ 3.8) que una consultora de
+   ciberseguridad entrega a sus clientes.
+2. El cliente la ejecuta **en su propio equipo** con una sola instrucción sin banderas: `python procesar.py`.
+3. Procesa salidas de comandos de solo lectura de equipos de red y seguridad, los eventos de conexión del Cisco
+   FMC (CSV) y el reporte PDF "Access Control Policy Report" del FMC.
+4. Produce un paquete (`export.zip`) **sin secretos**, con inventario normalizado, un **inventario de IP**, 44
+   verificaciones de seguridad con evidencia rastreable, un libro Excel, un informe HTML y la política del firewall
+   convertida a Excel.
+5. El cliente revisa el paquete y lo envía a la consultora. La herramienta nunca usa la red.
+
+---
+
+## 2. Problema que resuelve
+
+Para evaluar la red de un cliente (segmentación IT/OT, reglas de firewall, plano de gestión, enrutamiento,
+estado) y armar su inventario de direccionamiento, la consultora necesita su configuración y estado. Hay tres
+obstáculos:
+
+- **Confidencialidad.** El cliente no quiere entregar contraseñas, llaves ni comunidades SNMP. Su área de
+  seguridad debe poder aprobar exactamente lo que sale.
+- **Heterogeneidad.** Las capturas llegan en texto, Word o RTF, con basura de terminal, comandos abreviados y
+  varias plataformas (Cisco IOS/ASA/FTD, MikroTik, EdgeOS, pfSense, Hirschmann…). La política del FTD a veces
+  solo existe como PDF exportado del FMC.
+- **Costo del análisis manual.** Revisar cientos de reglas y configuraciones a mano es lento y difícil de
+  rastrear.
+
+ConfigParser corre del lado del cliente, quita los secretos **antes** de que salgan, normaliza todo en tablas y
+ejecuta un catálogo fijo de verificaciones. Cada hallazgo y cada fila del inventario citan `archivo:línea` (o
+`archivo.pdf:p.N`) como evidencia.
+
+---
+
+## 3. Actores y flujo de uso
+
+| Actor | Qué hace |
+|---|---|
+| Consultora | Pide al cliente los comandos de solo lectura; prepara opcionalmente `config/` (mapas de dominios); entrega `ConfigParser_vX.Y.Z.zip` |
+| Cliente (operador) | Descomprime, copia sus archivos en `entrada\`, ejecuta `procesar.py` (o doble clic) |
+| Área de seguridad del cliente | Revisa `export\` con la guía `00_LEEME_REVISION.md` y aprueba. Desde la 1.2.0 la guía y la portada del HTML avisan que el paquete lleva las IP reales |
+| Cliente | Envía `export.zip` y su huella `export.zip.sha256` por su propio canal |
+| Consultora | Verifica la huella, analiza hallazgos, tablas e inventario de IP, y pide lo que falte (`comandos_faltantes.txt`) |
+
+La herramienta **no se conecta** a equipos, no usa red ni DNS, no envía nada y no modifica las entradas.
+
+---
+
+## 4. Entradas soportadas (`entrada\`, con subcarpetas)
+
+| Tipo | Detalle |
+|---|---|
+| Texto (`.txt`, `.log`, `.cfg`, sin extensión…) | Salidas de comandos con su prompt (`equipo#show version`). Tolera basura de terminal: ANSI, `--More--`, retrocesos, anotaciones de herramientas, saltos telnet/ssh. Reconoce comandos abreviados (`sh ip int br`) |
+| Word `.docx` | Párrafos, tablas y cuadros de texto. Las imágenes se cuentan pero no se procesan. Los documentos protegidos (RMS/Purview) se omiten con instrucciones |
+| RTF (también `.doc` guardado como RTF) | Exportes de MobaXterm, SecureCRT o Word |
+| CSV del FMC | Eventos de conexión (Analysis > Connections > Events); se lee en flujo, sin límite de tamaño |
+| PDF del FMC | Solo "Access Control Policy Report". Cualquier otro PDF (NAT Policy Report, documentos ajenos) se rechaza con un mensaje fijo que no cita su contenido |
+| RANCID | Respaldos de configuración y `router.db` (inventario) |
+
+**Plataformas validadas con muestras:** Cisco IOS/IOS-XE, ASA, Firepower/FTD, Ubiquiti EdgeOS/VyOS, MikroTik
+RouterOS, pfSense y Hirschmann HiOS. **Básicas (sin validar con salida real):** NX-OS, Dell OS9/OS10, Catalyst
+9800/AireOS y Cisco ISE.
+
+Cada equipo se reconoce por su prompt y cada comando por su firma. Varias capturas del mismo equipo se unen; si hay
+dos configuraciones completas, se evalúa la más reciente. Los archivos idénticos (mismo SHA-256) se procesan una
+sola vez.
+
+---
+
+## 5. Salidas
+
+Cada corrida crea `salida\<AAAAMMDD_HHMMSS>\` (nunca reutiliza una carpeta):
+
+```
+salida\<fecha_hora>\
+  export\                    <- lo único que se envía (dentro de export.zip)
+    00_LEEME_REVISION.md     guía y casillas de aprobación para el revisor del cliente (con el aviso de IP)
+    reporte.html             informe imprimible (carta); la portada lleva el aviso de IP reales o seudonimizadas
+    netcap_<fecha>.xlsx      Portada, Resumen, Hallazgos, Ocurrencias, una hoja por tabla (incluida
+                             "Inventario IP"), Diccionario
+    acp\<pdf>.xlsx           un Excel por cada PDF de ACP (Resumen, Reglas ACP, Reglas detalle, Objetos,
+                             Miembros de grupos, Variable Sets, Configuración, Validación)
+    tables\*.csv             48 tablas normalizadas, entre ellas inventario_ip.csv
+    reports\*.md             resumen, hallazgos, cobertura, segmentación, flujos
+    devices\*.md             ficha por equipo (incluye los equipos virtuales acp-<política>)
+    configs_sanitized\       configuración redactada; la línea N es la línea N de la fuente (+ .meta.json)
+    raw_sanitized\           salida redactada de cada comando
+    diagrams\*.dot           topología, flujos y OSPF (Graphviz)
+    comandos_faltantes.txt   comandos de solo lectura que conviene pedir
+    manifest.json            versiones, SHA-256 de entradas, salidas y archivos del producto, autochequeo,
+                             ip_addresses: reales | seudonimizadas
+  export.zip, export.zip.sha256
+  local_only\                bitácora y, solo con seudonimización, mapa de seudónimos: NUNCA se envía
+salida\llave_seudonimos.txt  llave de seudónimos (solo si se activa la seudonimización): NUNCA se envía
+```
+
+**Cómo se lee:** verificar la huella → Resumen → Hallazgos (una fila por equipo y verificación, con severidad y
+confianza) → Ocurrencias (cada caso con su evidencia) → tablas → `inventario_ip.csv` / hoja "Inventario IP" →
+`checks_coverage.csv` (qué no se pudo evaluar y por qué) → `comandos_faltantes.txt`.
+
+- **Severidades:** `critica`, `alta`, `media`, `baja`, `informativa`.
+- **Confianza:** `confirmado por config`, `confirmado por salida`, `inferido`, `no concluyente`.
+
+---
+
+## 6. Arquitectura
+
+### 6.1 Estructura del repositorio
+
+```
+ConfigParser/
+├── procesar.py              punto de entrada (31 líneas): valida Python ≥ 3.8 y llama al orquestador
+├── motor/
+│   ├── __init__.py          versión del producto
+│   ├── orquestador.py       flujo sin banderas (≈210 líneas)
+│   ├── manejador_acp.py     adaptador Netcap ↔ motor ACP (≈100 líneas)
+│   ├── acp_politica.py      conversión ACP → política normalizada, funciones puras (≈510 líneas)
+│   ├── fmc_acp.py           motor ACP: lector PDF propio + Excel (≈3,500 líneas)
+│   └── netcap_parser.py     motor Netcap: parseo, redacción, verificaciones, inventario, salidas (≈17,400 líneas)
+├── config/                  opciones.ini y ejemplos de mapas (*.ejemplo.csv); los reales no se versionan
+├── entrada/                 vacía (.gitkeep)
+├── tests/                   netcap/ (pruebas, muestras y fixtures sintéticos), acp/ (fixtures htmldoc v1 y
+│                            v2, verificadores), test_orquestador.py, test_inventario_ip.py
+├── tools/armar_entrega.py   arma dist/ConfigParser_v<versión>.zip reproducible + SHA256SUMS.txt
+├── docs/                    ARQUITECTURA.md (decisiones), CONTEXTO_IA.md (este documento), netcap/
+│                            (especificación, supuestos, changelog), acp/ (explicación para auditoría, cambios)
+├── LEEME.txt                guía del cliente (se entrega)
+├── README.md, CHANGELOG.md
+```
+
+**La entrega al cliente contiene solo** `procesar.py`, `motor/*.py`, `entrada/`, `config/` (LEEME, opciones.ini y
+ejemplos), `LEEME.txt` y `SHA256SUMS.txt`. Ni pruebas ni documentación de desarrollo.
+
+### 6.2 Componentes y responsabilidades
+
+| Componente | Responsabilidad | Depende de |
+|---|---|---|
+| `procesar.py` | Comprueba la versión de Python; desactiva el bytecode (`sys.dont_write_bytecode`) para no escribir `__pycache__` junto al producto; llama a `orquestador.main(raíz)` | orquestador |
+| `orquestador.py` | Resuelve la raíz (carpeta del script, no la actual); valida `entrada/`; lee `config/`; crea la carpeta de salida; gestiona la llave de seudónimos (solo si se activa); construye las opciones de Netcap con su propio `build_arg_parser()`; registra el manejador ACP; imprime el resumen y hace la pausa final (solo con TTY) | netcap_parser, manejador_acp, fmc_acp |
+| `netcap_parser.py` | Dueño del flujo de datos: descubrimiento, SHA-256, deduplicación, decodificación, segmentación, redacción, parsers, verificaciones, tablas (incluido el inventario de IP), reportes, Excel, HTML, seudonimización, autochequeo, manifiesto y zip | solo biblioteca estándar |
+| `manejador_acp.py` | Implementa el contrato de manejador externo de Netcap para `.pdf` | fmc_acp, acp_politica |
+| `fmc_acp.py` | Lee el PDF del FMC con un lector propio y lo convierte en un modelo (`ParsedReport`) y en Excel | solo biblioteca estándar |
+| `acp_politica.py` | Convierte `ParsedReport` en una política normalizada (zonas, redes, puertos resueltos) para evaluarla | solo `collections`, `ipaddress`, `re` |
+
+**Netcap no importa** `acp_politica` ni `fmc_acp`: sigue funcionando como script independiente (`python
+motor/netcap_parser.py --input … --output …`, `--selftest`). El acoplamiento ocurre solo por el punto de
+extensión (§6.6).
+
+### 6.3 Flujo de ejecución
+
+```
+python procesar.py
+  └─ orquestador.main(raíz)
+       ├─ entrada/ existe y no está vacía (ignora ocultos, ~$*, .gitkeep)  → si no: código 1
+       ├─ config/: zones_map.csv, networks_map.csv, ciclo.csv, logo.png, opciones.ini  → validados
+       ├─ consola: "seudonimización: no (el paquete lleva las direcciones IP reales)" o "sí (…seudonimizadas)"
+       ├─ salida/<AAAAMMDD_HHMMSS>/  (sufijo _2, _3… si existe)
+       ├─ opciones Netcap = build_arg_parser().parse_args([...]) + external_handlers={'.pdf': ManejadorACP()}
+       └─ netcap.run_guarded(opts)   ← captura Exception y BaseException (Ctrl+C) → limpieza de emergencia
+            └─ run_pipeline(opts)
+                 1. DomainResolver(zones, networks); llave de seudónimos (solo si se activa); ciclo de vida; diff
+                 2. discover_inputs → prepare_output
+                 3. por archivo: process_file
+                      ├─ duplicado por SHA-256 → skipped_duplicate
+                      ├─ extensión con manejador externo (.pdf) → process_external → handler.procesar()
+                      ├─ RTF / OLE protegido / DOCX / CSV del FMC / texto
+                      └─ FileProcessor: limpieza → sesiones (prompts) → bloques (comandos) → redacción → parsers
+                 4. register_acp_policies   (equipos virtuales acp-<política>; D12 y D13)
+                 5. finalize_device; ciclo de vida; desfase de reloj
+                 6. flow_rows   (CSV del FMC → flujos con dominios)
+                 7. evaluate_checks   (vistas de reglas por plataforma + CheckEngine: 44 verificaciones)
+                 8. build_topology; build_segmentation; build_tables
+                      └─ al final: inventario_ip_rows(run, tablas)  (solo lee las tablas ya construidas, §6.12)
+                 9. write_outputs
+                      ├─ Exporter: cada texto pasa por scrub_text (redacción de valores conocidos) → seudónimo
+                      │     (solo si se activa)
+                      ├─ salidas externas: handler.escribir(carga, transformar) → export/acp/*.xlsx
+                      ├─ CSV, reportes, fichas, configs y raw redactados, diagramas, Excel
+                      ├─ autochequeo por valor (SecretValueCheck) sobre export/ y local_only/
+                      │     └─ si hay fuga: borra export/, sin zip, código 3
+                      ├─ 00_LEEME_REVISION.md, reporte.html (con el aviso de IP), manifest.json (+ segundo autochequeo)
+                      └─ export.zip + .sha256
+  └─ resumen en consola (solo conteos y nombres, incluida la línea "Inventario de IP: …"), pausa "Presione
+     Enter" si hay consola interactiva
+```
+
+### 6.4 Netcap por dentro
+
+- **Lectura y limpieza.** Decodificación UTF-8, UTF-16, cp1252, RTF y DOCX; quita la basura de terminal sin
+  alterar las líneas reales y conserva la numeración de la fuente.
+- **Segmentación.** Sesiones por prompt de equipo (`equipo#`, `[admin@equipo] >`, etc.) y bloques por comando.
+- **Parsers.** Funciones registradas con un decorador `@register((familias), 'firma del comando')`, por ejemplo
+  `@register(('clish',), 'show:2 access-control-config:4')`. Las familias son `cisco`, `clish` (FTD), `edgeos`,
+  `routeros`, `pfsense` y `hios`; hay 46 parsers. Cada parser declara si está validado con salida real
+  (`commands.csv`, columna `validated`).
+- **Modelo.** Un `Device` por equipo (registro `run.registry`) con interfaces, rutas, ACL, NAT, objetos, VPN,
+  vecinos, etc. Un `Run` acumula archivos, secretos registrados, advertencias y tablas.
+- **Vistas de reglas.** `build_rule_views` arma, por plataforma, una vista normalizada por regla: zonas, redes,
+  servicios, dominios, acción, registro, IPS y contadores. Se usan en `build_ftd_views`, `build_asa_views`,
+  `build_pf_views` y, desde la 1.1.0, `build_acp_views`. Las ACE normalizadas (`NAce`) permiten calcular la
+  cobertura entre reglas (sombreado, `compute_shadowing`).
+- **Dominios.** `DomainResolver` clasifica interfaces, zonas y redes en `IT`, `OT`, `OT-DMZ`, `MGMT`,
+  `EXTERNAL` o `DESCONOCIDO`. Usa `zones_map.csv` (`device,interface_or_zone,domain`, `*` = cualquier equipo) y
+  `networks_map.csv` (`cidr,domain`, gana el prefijo más largo); sin mapa, aplica una heurística por nombre
+  (`INFERIDO`).
+- **Verificaciones.** `CheckEngine` agrega hallazgos (`add`) y cobertura (`cover`) por equipo y verificación. Una
+  verificación que afirma una ausencia exige la configuración completa; si no la hay, queda "no evaluada" con el
+  motivo.
+
+### 6.5 Motor ACP (`fmc_acp.py`)
+
+El FMC genera el "Access Control Policy Report" con **htmldoc**. Como no se pueden instalar librerías, el motor
+trae su propio lector de PDF:
+
+- `PdfDocument`: xref (incluye secciones incrementales y entradas libres), objetos, flujos `FlateDecode` (y
+  ASCII85), árbol de páginas comparado con `/Count`.
+- `extract_page` / `page_lines`: fragmentos de texto y rectángulos de color → líneas visuales con la "firma" de
+  sombreado.
+- `ReportLayout`: portada, índice, títulos y tablas. Une las filas partidas entre páginas usando la alternancia de
+  sombreado de las filas.
+- `_interpret_tables` → `ParsedReport`: reglas (`Rule`: número, nombre, categoría, campos), objetos (`ObjectRec`:
+  tipo, nombre, valores), Variable Sets, configuración, equipos destino y acción por defecto.
+- `_validate`: controles de integridad (índice contra cuerpo, páginas perdidas, superposición de exportaciones,
+  generador distinto de htmldoc, diseño de filas…). El estado resultante es `OK`/`CORRECTO`, `ADVERTENCIA` o
+  `ERROR`.
+- `XlsxBook`: escritor de .xlsx hecho a mano con `zipfile`. Acepta `transformar(texto)`, que se aplica a toda
+  cadena, para redactar y, si se activa, seudonimizar.
+- `NoEsACP(PdfError)`: la portada dice que es otro reporte (por ejemplo NAT).
+- La comparación de dos reportes (`compare_reports`) existe pero **no** forma parte del flujo del cliente.
+
+### 6.6 Punto de extensión Netcap ↔ manejadores
+
+`Options.external_handlers = {'.pdf': manejador}`. Sin manejadores, Netcap se comporta como si no existiera el
+PDF. Contrato del manejador:
+
+| Método | Cuándo | Devuelve |
+|---|---|---|
+| `procesar(ruta, nombre)` | en `process_file`, tras la deduplicación | `{'status', 'message', 'advertencias', 'carga', 'kind'}`; nunca propaga excepciones ni copia contenido del PDF en el mensaje |
+| `escribir(carga, transformar)` | en `write_outputs`, **antes** del autochequeo | `[(nombre, bytes)]` → `export/<kind>/` |
+| `describir(carga)` | reportes y guía de revisión | pares (encabezado, valor) |
+| `linea_consola(cargas)` | resumen de consola | una línea con conteos |
+| `politicas(carga)` | antes de `finalize_device` | política normalizada para evaluarla como equipo virtual |
+
+`transformar` aplica **primero** la redacción de secretos conocidos (`scrub_text`) y **después**, si se activa, el
+seudónimo, con la misma instancia que usa Netcap. Así una IP tiene el mismo seudónimo en todo el paquete.
+
+### 6.7 La ACP como equipo virtual (fase 2, versión 1.1.0)
+
+- **D11.** Cada política se evalúa una vez, en un equipo virtual `acp-<política>` con plataforma
+  `cisco_fmc_acp`; sus destinos son los FTD de `rep.devices`.
+- **D12.** Varios PDF de la misma política (mismo nombre y dominio): solo se evalúa el de `Last Modified` más
+  reciente. Los demás generan su Excel y se marcan "reemplazada por…".
+- **D13.** Si un FTD capturado por CLI, con su `show access-control-config` de la misma política, es destino de la
+  política, gana la CLI (tiene contadores reales) y el PDF no se evalúa.
+- **D14.** El PDF **no indica si una regla está habilitada**. Las reglas con la marca "(disable)" en el nombre
+  (convención de los administradores) se evalúan, pero sus hallazgos bajan a `informativa` y no participan en el
+  sombreado.
+- **D15.** Lo no resuelto **nunca** es "any": FQDN, geolocalización, objeto desconocido, valor negado, IPv6 o
+  ciclo real quedan como `unknown`. Si el campo contiene también el literal `any`, el campo es any (C7). Los rangos
+  IPv4 se convierten en CIDR exactos. Los valores de un objeto simple son literales; solo los miembros de un grupo
+  se buscan como nombres de objeto.
+- **D16.** Confianza `confirmado por config`, salvo dominio desconocido o inferido.
+- **D17.** FL-05 (nueva) señala las reglas con registro activo y sin conexiones en el CSV exportado. Es
+  `inferido` y cita los eventos y el periodo cubierto.
+- **D18.** Las reglas FW-01 de la política se asocian a sus FTD destino para FL-03.
+- **D19.** FW-02 (cero aciertos) no se evalúa desde el PDF: no trae contadores.
+- **Sombreado.** Expansión zona × zona × red × red × servicio (con tope). No pueden cubrir a otras las reglas con
+  criterios de capa 7 o identidad (usuarios, URL, aplicaciones, VLAN, SGT, ISE, horario), las Monitor ni las
+  marcadas "(disable)".
+- La evidencia de una regla del PDF es `archivo.pdf:p.N`, donde N es la página.
+
+### 6.8 Protección de secretos (el núcleo de la herramienta)
+
+1. **Redacción en la fuente.** Línea por línea, con el contexto del comando, cada secreto se reemplaza por
+   `<REDACTED:tipo>`: contraseñas, hashes, PSK, comunidades, llaves RADIUS/TACACS, autenticación OSPF/BGP/HSRP,
+   llaves privadas PEM y scripts de RouterOS. Los certificados se conservan (son públicos). Lo tecleado en modo
+   configuración se publica solo con su verbo. Los comandos que muestran secretos sin palabra clave (`show snmp`,
+   `show tech`, `show key chain`…) se excluyen de la salida cruda.
+2. **Depuración de reapariciones** (`scrub_text` con `SecretMatcher`). Todo valor registrado que reaparece fuera
+   de su lugar (una contraseña reutilizada en una descripción) se redacta en **todas** las salidas. La frontera,
+   desde Netcap 1.4.0:
+   - valores con forma débil (`public`, `1234`): frontera clásica;
+   - secretos de 4 a 7 caracteres: cuentan si no están pegados a un carácter alfanumérico (`.`, `-`, `_` ya no
+     los ocultan);
+   - secretos de 8 caracteres o más: cuentan como subcadena en cualquier posición.
+3. **Autochequeo por valor** (`SecretValueCheck`). Al final busca cada valor redactado y cada candidato con forma
+   de secreto en **todo** lo escrito (CSV, Markdown, JSON, HTML, interior de los Excel, `local_only`). Con
+   seudonimización también busca la forma seudonimizada de cada valor. Decide por posición: si el valor está en la
+   misma línea donde estaba en la fuente, es fuga. Ante una fuga borra `export/`, no genera zip, sale con
+   **código 3** y la consola solo muestra archivo, línea, tipo y longitud.
+4. **Sin trazas.** Un error inesperado nunca imprime un traceback (podría citar la entrada): solo el tipo y el
+   lugar, con limpieza de emergencia. Lo mismo ante Ctrl+C.
+
+El inventario de IP solo lee valores ya redactados: una IPv4 que formaba parte de un secreto no aparece en él.
+
+### 6.9 IP reales y seudonimización
+
+- **Por defecto (D20, desde la 1.2.0) el paquete lleva las IP reales**, porque la consultora arma con ellas el
+  inventario de IP del cliente. No se crea ni se usa `salida\llave_seudonimos.txt`; si existe de una corrida
+  anterior, no se toca. La consola, `00_LEEME_REVISION.md` y la portada de `reporte.html` lo avisan, y el
+  manifiesto dice `ip_addresses: reales`.
+- **Opcional:** con `seudonimizar = si` en `config/opciones.ini` el comportamiento es el de la 1.1.0. Formato
+  `N<6 hex>.<último octeto>`; los 6 hex son HMAC-SHA256 de la /24 con una llave secreta, así que las IP de la misma
+  /24 comparten prefijo. Solo IPv4. Se exceptúan `0.0.0.0`, `127.0.0.1` y máscaras/wildcards contiguas.
+- Con seudonimización se aplica a todo `export/`, también al Excel de la ACP, al inventario de IP y a los nombres
+  de archivo. No toca hostnames, FQDN, descripciones ni nombres de objetos. La llave persiste (mismo seudónimo
+  entre corridas); la llave y el mapa nunca se envían.
+- **Las verificaciones y el inventario se calculan siempre con las IP reales**; el seudónimo se aplica al escribir.
+
+### 6.10 Catálogo de verificaciones (44)
+
+| Grupo | IDs | Tema |
+|---|---|---|
+| Política de firewall | FW-01 a FW-12 | any-any, cero aciertos, sombreado, protocolo inseguro entre dominios, permiso sin registro, sin IPS entre dominios, NAT que expone hacia EXTERNAL, NAT sin uso, acción por defecto permisiva, puerto industrial IT/EXTERNAL→OT, ACL sin uso, interfaz ASA sin ACL |
+| Flujos (CSV del FMC) | FL-01 a FL-05 | puerto industrial hacia OT, administración en claro, flujo por regla any-any, bloqueados con OT, regla sin conexiones (FL-05, PDF) |
+| Plano de gestión | MG-01 a MG-11 | Telnet, administración desde cualquier origen, HTTP sin cifrar, SNMP v1/v2c, sin NTP, sin syslog, credenciales débiles, firewall local EdgeOS, administración desde orígenes públicos, respaldos sin cifrar, desfase de reloj |
+| Estado | ST-01 a ST-09 | vecinos caídos, failover degradado, interfaces err-disabled, OSPF sin vecino, WireGuard, IPsec, BGP inestable, configuración IPsec huérfana o deshabilitada |
+| Secretos | SEC-01 | secretos en claro en la fuente entregada |
+| Alta disponibilidad | HA-01, HA-02 | secundaria activa o failover manual, CARP inconsistente |
+| Enrutamiento | RT-01 a RT-03 | next-hop sin ARP, prefijos traslapados, prefijo enrutado a dominios distintos |
+| Capa 2 | L2-01 | VLAN referenciada inexistente |
+
+### 6.11 Tablas
+
+Son 48 tablas en la 1.2.0 (las 47 de la 1.1.0 más `inventario_ip`), por ejemplo: `files`, `commands`, `devices`,
+`units`, `interfaces`, `vrfs`, `routes`, `neighbors`, `acl_entries`, `policy_rules`, `nat_rules`, `objects`,
+`vpn_peers`, `mgmt_plane`, `vlans`, `arp`, `mac_table`, `stp`, `ospf_*`, `bgp_*`, `flows`, `segmentation_matrix`,
+`topology_edges`, `findings`, `finding_items`, `checks_coverage`, `redactions`, `rancid_inventory` e
+`inventario_ip`. Las tablas que vienen de una captura llevan `source_ref`. Una tabla vacía se escribe igual, solo
+con encabezados. Ningún campo lleva saltos de línea. Se declaran en `TABLE_COLUMNS` / `TABLE_DESCRIPTIONS`; la
+hoja del Excel, en `XLSX_SHEETS`; los encabezados en español, en `COLUMN_LABELS`. La especificación completa está
+en `docs/netcap/ESPECIFICACION_*.md`.
+
+### 6.12 Inventario de IP (`inventario_ip`, Netcap 1.5.0)
+
+Consolida **todas** las IPv4 que ya están en las demás tablas: una fila por (dirección, equipo, rol, contexto). No
+agrega parsers ni cambia las otras 47 tablas; `inventario_ip_rows(run, tablas)` se llama al final de
+`build_tables` y solo lee. Código en la sección "1.5.0: INVENTARIO DE IP" de `netcap_parser.py`
+(`inv_addresses`, `inventario_ip_rows`, `inventario_resumen`, `inventario_linea`). Diseño: `ARQUITECTURA.md` §14.
+
+**Columnas:** `ip`, `prefix_len`, `tipo` (`host` | `red`), `rol`, `device_id`, `interfaz`, `vrf`, `mac`, `red`,
+`dominio`, `detalle`, `tabla_origen`, `source_ref`.
+
+- `host`: `prefix_len` = 32; `red` = la red conectada más específica del mismo equipo que la contiene (de
+  `interfaces`, principal y secundarias), o vacío.
+- `red`: `ip` = dirección de red; `red` = el mismo CIDR.
+- `dominio`: el de la interfaz para las filas de `interfaces`; si no, por IP con `networks_map`; si no, el dominio
+  conocido de la interfaz de la fila en el mismo equipo; si no, `DESCONOCIDO`.
+
+| Tabla origen | Roles |
+|---|---|
+| `interfaces` | `interfaz`, `secundaria`, `standby`, `vip` (host); `red_conectada` (red) |
+| `devices` | `gestion` |
+| `arp` | `arp` (con MAC) |
+| `neighbors` | `vecino`; en HSRP/VRRP, `vip` (IP del grupo) y `standby` (router en espera) |
+| `routes` | `next_hop` (host); `red_enrutada` (red, sin `0.0.0.0/0`; `detalle` = protocolo) |
+| `vpn_peers` | `vpn_par`, `vpn_local` (host); `red_remota_vpn` (red) |
+| `ntp_associations` | `ntp` |
+| `mgmt_plane` | `servicio_gestion` (`detalle` = elemento de gestión) |
+| `nat_rules` | `nat_original`, `nat_traducida` (`detalle` = sección y línea) |
+| `objects` | `objeto`; en los equipos virtuales `acp-*`, `objeto_acp` (`detalle` = nombre del objeto) |
+| `flows` | `flujo_origen`, `flujo_destino` (una fila por equipo, rol e IP; `detalle` = conexiones y flujos) |
+
+**Reglas de extracción (`inv_addresses`):**
+
+- Los tokens se separan por espacios y `; , ( ) [ ] { } < > " ' = |`. `.`, `-`, `_`, `:` y `/` no separan: un
+  nombre como `10.1.1.1_srv` no es una IP.
+- Cuenta un token que es exactamente una IPv4, un CIDR, un rango (`a-b` o `range a b`) o `ip:puerto[/proto]`. Un
+  CIDR con bits de host es la dirección de ese host. Una IPv4 seguida de una máscara o wildcard forma una red.
+- Fuera: `0.0.0.0` (también `/0`), `255.255.255.255`, `127.0.0.0/8`, IPv6 y las máscaras o wildcards que aparecen
+  solas.
+- Un rango se convierte en sus CIDR exactos (`ipaddress.summarize_address_range`).
+- Sin duplicados: las filas iguales salvo `source_ref` se funden y juntan hasta 4 referencias.
+- Orden determinista: `tipo` (red primero), `ip` numérica, `prefix_len`, `device_id`, `rol`, `interfaz`,
+  `detalle`.
+
+**Salidas:** `tables/inventario_ip.csv`, hoja "Inventario IP" del Excel (después de Interfaces), Diccionario,
+manifiesto y autochequeo. `resumen.md`, `reporte.html`, `00_LEEME_REVISION.md`, la hoja Resumen y la consola dicen
+`Inventario de IP: N hosts y M redes únicos (K filas)` (hosts = direcciones distintas de tipo host; redes = pares
+dirección/longitud distintos de tipo red). Con seudonimización, `ip`, `red` y cualquier IPv4 de `detalle` salen
+seudonimizadas.
+
+---
+
+## 7. Garantías e invariantes (no romper nunca)
+
+1. Sin red ni DNS. Sin `subprocess`, `os.system`, `eval`, `exec`, `pickle`, `ctypes`, `__import__` ni imports
+   dinámicos en `procesar.py` y `motor/`.
+2. Solo biblioteca estándar; sintaxis compatible con Python 3.8.
+3. No modifica, mueve ni borra nada de `entrada/`; escribe solo en `salida/` (y crea `entrada/` si no existe).
+   No escribe `__pycache__` junto al producto.
+4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo cubre todo lo que se escribe,
+   incluidos los Excel. Ante la duda, falla cerrado (código 3).
+5. Nunca un traceback en consola. Ante un error o interrupción, nada sin verificar en `export/` ni `export.zip`.
+6. Determinismo: dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas (y `clock_offset_s`).
+7. Las salidas citan nombres de archivo, nunca rutas absolutas del equipo del cliente.
+8. Lo no resuelto nunca se interpreta como "any".
+9. Un PDF que no es una ACP no aporta ningún contenido al paquete.
+10. Las tablas existentes no cambian entre versiones salvo decisión explícita: una versión nueva solo agrega
+    tablas (regresión contra las muestras y contra la versión anterior).
+11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
+
+---
+
+## 8. Configuración opcional (`config/`)
+
+Se detecta por nombre exacto; si un archivo no existe, se ignora. Los `*.ejemplo.*` nunca se usan.
+
+| Archivo | Efecto |
+|---|---|
+| `zones_map.csv` | dominio por equipo e interfaz o zona (`device,interface_or_zone,domain`) |
+| `networks_map.csv` | dominio por red (`cidr,domain`); también da el `dominio` del inventario de IP |
+| `ciclo.csv` | fechas de fin de venta y soporte por modelo o versión |
+| `logo.png` | logo en la portada del HTML |
+| `opciones.ini` | `[general]`: `organizacion`, `proyecto`, `seudonimizar = si|no` (por defecto `no`: IP reales). Una clave desconocida detiene la corrida |
+
+Sin mapas de dominios, la segmentación IT/OT se infiere por nombre o queda `DESCONOCIDO` y las severidades
+bajan. Conviene preparar los mapas con el cliente.
+
+## 9. Códigos de salida
+
+| Código | Significado |
+|---|---|
+| 0 | Todo procesado |
+| 2 | Advertencias: archivos omitidos, comandos sin parser, ACP con validación ERROR, etc. |
+| 1 | Error: Python antiguo, `entrada/` vacía, configuración inválida, error interno o Ctrl+C |
+| 3 | El autochequeo encontró un secreto: no hay paquete |
+
+---
+
+## 10. Decisiones de diseño (resumen)
+
+| # | Decisión |
+|---|---|
+| D1 | Un solo punto de entrada sin banderas ni diálogos |
+| D2 | `entrada/` junto al script; `salida/<fecha_hora>/`; nunca se sobrescribe |
+| D3 | Paquete único: el Excel ACP dentro de `export/acp/`, cubierto por el autochequeo y el manifiesto |
+| D4 | (Reemplazada en 1.1.0) Las reglas del ACP no alimentaban las verificaciones |
+| D5 | (Reemplazada en 1.2.0 por D20) Seudonimización activa por defecto |
+| D6 | Pausa final solo si stdin y stdout son TTY |
+| D7 | Ajustes opcionales en `config/` por nombre exacto |
+| D8 | Sin comparación automática de reportes ACP en el flujo del cliente |
+| D9 | Repositorio público: nada de datos ni nombres de clientes, ni en el historial |
+| D10 | Solo biblioteca estándar, Python ≥ 3.8 |
+| D11–D19 | ACP como equipo virtual (§6.7) |
+| D20 | (1.2.0) IP reales por defecto, con aviso visible; seudónimos solo con `seudonimizar = si` (§6.9) |
+| D21 | (1.2.0) Tabla `inventario_ip`: solo lee las tablas existentes, una fila por dirección, equipo, rol y contexto (§6.12) |
+
+---
+
+## 11. Pruebas y validación
+
+- **Netcap:** pruebas unitarias y una autoprueba (`--selftest`) con 608 aserciones sobre 30 muestras sintéticas
+  (`lab-*`, `example.com`, rangos de documentación), más los fixtures de regresión `fixtures_v12`.
+- **ACP:** PDF sintéticos generados con htmldoc (el mismo generador del FMC): v1 (una política) y v2 (cuatro PDF:
+  dos versiones de una política, una política con acción por defecto permisiva y una política que gana la CLI)
+  con un CSV de eventos. Cada verificación tiene su resultado esperado explícito. Incluye regresión del Excel
+  contra la versión 1.1.0 del motor.
+- **Orquestador:** carpetas vacías, configuración inválida, llave persistente, códigos 0/1/2/3, Ctrl+C, secretos
+  pegados a puntuación, PDF ajenos, IP reales por defecto (sin llave, con avisos) y, con `seudonimizar = si`,
+  ninguna IP real en ningún archivo del paquete, incluido el interior de los Excel.
+- **Inventario de IP** (`tests/test_inventario_ip.py`): reglas de extracción y exclusiones; resultados esperados
+  por rol sobre las muestras y una captura IOS sintética; objetos de la ACP (rangos a CIDR); las 47 tablas
+  idénticas sin la tabla nueva.
+- **Suite actual:** 299 pruebas (1.2.0, 1 omitida): `python3 -m unittest discover -s tests -t .`.
+- **Validación con datos reales:** solo en la máquina del arquitecto, con reportes de clientes que nunca suben al
+  repositorio. Las copias se borran al terminar. En la 1.1.0 se confirmó de forma independiente que cada FW-01 es
+  realmente any-any y que cada FW-03 está realmente cubierta. En la 1.2.0, con los mismos reportes: las 47 tablas
+  y los Excel de la ACP salen idénticos a la 1.1.0 (salvo la cadena de versión); el inventario no tiene
+  direcciones inválidas ni duplicados; con seudonimización no queda ninguna IPv4 real en el paquete.
+
+## 12. Proceso de desarrollo
+
+- **Arquitecto** (Claude, en la máquina del propietario): diseña (`docs/ARQUITECTURA.md`), escribe los encargos,
+  audita código y pruebas, valida con datos reales locales y es el único que hace push a `main`.
+- **Implementador** (Claude Code sin interfaz, en un contenedor de desarrollo aislado): trabaja en una rama
+  `feat/*`, hace commits pequeños en español y entrega un informe. No tiene push (la URL de push está desactivada
+  a propósito), ni `gh`, ni red.
+- **Ramas:** una rama de trabajo por ronda. Tras integrarla en `main`, se borra; en GitHub solo existe `main`. Se
+  purgan los temporales y las entregas reemplazadas.
+- **Repositorio público:** antes de cada push se revisa `git log -p` completo buscando nombres de clientes, rutas
+  personales, correos e IP públicas reales. Las pruebas solo usan rangos privados o de documentación
+  (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`).
+
+## 13. Cómo extender
+
+- **Nuevo comando o plataforma:** un parser con `@register((familias), 'firma')` que llene el modelo del equipo.
+  Si alimenta una tabla nueva, se declara en `TABLE_COLUMNS`/`TABLE_DESCRIPTIONS`. Requiere una muestra
+  sintética y marcar `validated` solo si se probó con salida real.
+- **Nueva fuente para el inventario de IP:** se agrega un bloque en `inventario_ip_rows` que lea la tabla (nunca
+  el modelo ni la fuente) con un rol nuevo, su documentación en `COLUMN_LABELS['rol']` y su prueba con resultado
+  esperado.
+- **Nueva verificación:** se agrega al catálogo (ID, texto, recomendación), al método correspondiente de
+  `CheckEngine` (`add` y `cover`) y a la documentación. Toda verificación de ausencia exige la configuración
+  completa.
+- **Nuevo tipo de archivo:** un manejador con el contrato de §6.6, registrado en `external_handlers` por el
+  orquestador. Netcap no debe conocer el formato.
+- **Siempre:** respetar §7; ningún dato real en pruebas ni documentos; regresión de tablas contra la versión
+  anterior.
+
+## 14. Limitaciones conocidas
+
+- El PDF de la ACP no dice si una regla está habilitada; se depende de la marca "(disable)" en el nombre.
+- FW-02 requiere los contadores de la CLI. FL-05 es inferido: depende de que el CSV cubra a todos los destinos y
+  un periodo representativo, y cruza por nombre exacto de regla.
+- FQDN, geolocalización y objetos desconocidos quedan sin resolver; las reglas que los usan no cubren a otras ni
+  disparan FW-01.
+- Un secreto de 4 a 7 caracteres pegado a letras o dígitos no se redacta (por diseño, para evitar falsos
+  positivos).
+- El lector PDF no tiene tope de descompresión. No hay OCR. El truncado de celdas del Excel ACP se mide antes de
+  transformar.
+- **Inventario de IP:** solo entra lo que ya está en una tabla. No aparecen el `standby ip` de IOS sin
+  `show standby brief`, las IP en descripciones u otros textos libres, ni las de `acl_entries` y `policy_rules`
+  (no son fuentes). Una dirección real con forma de máscara (`192.0.0.0`, `224.0.0.0`) se excluye cuando aparece
+  sola. En `mgmt_plane`, una cadena con forma de IPv4 que no lo es contaría. La utilidad de los roles con
+  capturas CLI reales aún no se valida (las primeras pruebas reales fueron solo con PDF de ACP).
+- Con IP reales por defecto, el revisor del cliente debe leer el aviso antes de enviar; si no puede enviar las
+  IP, vuelve a correr con `seudonimizar = si`.
+- Seudonimización: solo IPv4. Prefijo de 24 bits (colisiones posibles con miles de /24). No oculta hostnames ni
+  descripciones. El orden de las filas se calcula con las IP reales, así que deja ver su orden relativo.
+- `clock_offset_s` depende de la hora de la corrida. Un Ctrl+C después de escrito el paquete sale con código 1.
+- Python 3.8 solo verificado por sintaxis; se ejecuta con 3.13.
+
+## 15. Estado y versiones
+
+| Versión | Contenido | Estado |
+|---|---|---|
+| 1.0.0 | Unificación: orquestador, paquete único, PDF ACP → Excel | Retirada; tenía una fuga heredada de redacción |
+| 1.1.0 | Netcap 1.4.0 + ACP 1.2.0: ACP evaluada como equipo virtual, FL-05, corrección de la frontera de redacción, objetos simples como literales | Reemplazada por la 1.2.0 |
+| 1.2.0 | Netcap 1.5.0 + ACP 1.2.0: **IP reales por defecto** (D20) y tabla **`inventario_ip`** (D21) | En `main`; entrega reproducible con `tools/armar_entrega.py` |
+
+## 16. Glosario
+
+| Término | Significado |
+|---|---|
+| FMC | Cisco Firepower Management Center: administra los FTD |
+| FTD | Cisco Firepower Threat Defense: firewall; su motor de ACL es LINA |
+| ACP | Access Control Policy del FMC: reglas ordenadas con zonas, redes, puertos, aplicaciones, usuarios, IPS y registro |
+| htmldoc | Generador de PDF que usa el FMC para sus reportes |
+| Equipo virtual | `acp-<política>`: representa una política del PDF para evaluarla una vez |
+| Sombreado | Una regla que nunca coincide porque otra anterior cubre todo su tráfico (FW-03); redundante si tienen la misma acción, conflicto si no |
+| Dominio | Clasificación de una red: IT, OT, OT-DMZ, MGMT, EXTERNAL, DESCONOCIDO |
+| Redacción | Reemplazo de un secreto por `<REDACTED:tipo>` |
+| Seudónimo | `N<6 hex>.<octeto>` en lugar de una IPv4 (opcional desde 1.2.0) |
+| Inventario de IP | Tabla `inventario_ip`: cada IPv4 conocida por equipo, rol y contexto, con su evidencia |
+| `source_ref` | Evidencia `archivo:línea` (o `archivo.pdf:p.N`) |
