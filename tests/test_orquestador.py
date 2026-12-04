@@ -194,6 +194,10 @@ class TestCorrida(Base):
         self.poner(*LIMPIAS)
         self.poner(ACP)
         self.seudonimizar()
+        cache = os.path.join(self.raiz, 'motor', 'netcap', '__pycache__')   # un .py en __pycache__ no es del producto
+        os.makedirs(cache, exist_ok=True)
+        with open(os.path.join(cache, 'sobrante.py'), 'w', encoding='utf-8') as fh:
+            fh.write('')
         antes = _sha_arbol(self.entrada)
         code, out, err = self.correr()
         self.assertEqual(code, 0, out + err)
@@ -202,11 +206,19 @@ class TestCorrida(Base):
         self.assertTrue(os.path.isfile(os.path.join(s, 'export', 'acp', 'acp_sintetico.xlsx')))
         man = json.loads(_texto(os.path.join(s, 'export', 'manifest.json')))
         self.assertIn('acp/acp_sintetico.xlsx', [o['path'] for o in man['outputs']])
-        self.assertEqual((man['product'], man['product_version']), ('ConfigParser', '1.3.0'))
-        self.assertEqual(man['engine_versions'], {'netcap_parser': '1.6.0', 'fmc_acp': '1.2.0'})
-        self.assertEqual(sorted(man['product_files_sha256']),
-                         ['motor/__init__.py', 'motor/acp_politica.py', 'motor/fmc_acp.py', 'motor/manejador_acp.py',
-                          'motor/netcap_parser.py', 'motor/orquestador.py', 'procesar.py'])
+        self.assertEqual((man['product'], man['product_version']), ('ConfigParser', '1.4.0'))
+        self.assertEqual(man['engine_versions'], {'netcap_parser': '1.7.0', 'fmc_acp': '1.2.0'})
+        claves = sorted(man['product_files_sha256'])
+        producto = ['procesar.py']
+        for root, _dirs, files in os.walk(os.path.join(self.raiz, 'motor')):
+            if '__pycache__' not in root.split(os.sep):
+                producto += [os.path.relpath(os.path.join(root, f), self.raiz).replace(os.sep, '/')
+                             for f in files if f.endswith('.py')]
+        self.assertEqual(claves, sorted(producto))
+        for rel in ('procesar.py', 'motor/orquestador.py', 'motor/netcap_parser.py', 'motor/netcap/__init__.py',
+                    'motor/netcap/util.py', 'motor/netcap/parsers/cisco.py'):
+            self.assertIn(rel, claves)
+        self.assertFalse([k for k in claves if '__pycache__' in k])
         self.assertIn('script_sha256', man)
         with zipfile.ZipFile(os.path.join(s, 'export.zip')) as z:
             nombres = z.namelist()
@@ -313,7 +325,7 @@ class TestCorrida(Base):
         def zip_interrumpido(src, dst):
             orig(src, dst)   # el zip ya existe cuando llega la interrupción
             raise KeyboardInterrupt
-        with mock.patch.object(N, 'write_zip', zip_interrumpido):
+        with mock.patch('motor.netcap.pipeline.write_zip', zip_interrumpido):
             code, out, err = self.correr()
         self.assertEqual(code, 1)
         self.assertIn('Interrumpido', err)
@@ -332,7 +344,7 @@ class TestCorrida(Base):
 
     def test_error_interno_sin_traza(self):
         self.poner(*LIMPIAS)
-        with mock.patch.object(N, 'build_html_report', side_effect=ValueError('CANARY-contenido')):
+        with mock.patch('motor.netcap.pipeline.build_html_report', side_effect=ValueError('CANARY-contenido')):
             code, out, err = self.correr()
         self.assertEqual(code, 1)
         self.assertIn('ERROR interno: ValueError', err)
@@ -525,7 +537,7 @@ class TestSecretoConIp(Base):
         def orden_viejo(run, pseudo):   # el orden de la 1.3.0 previa: seudónimo y luego redacción
             return lambda t: N.scrub_text(run, pseudo.apply(t) if t else t, False)
         self.poner(ACP)
-        with mock.patch.object(O, 'ManejadorACP', Inyecta), mock.patch.object(N, 'external_transform', orden_viejo):
+        with mock.patch.object(O, 'ManejadorACP', Inyecta), mock.patch('motor.netcap.pipeline.external_transform', orden_viejo):
             code, out, _ = self.correr()
         self._fallo_cerrado(code, out, 'acp/acp_sintetico.xlsx')
 

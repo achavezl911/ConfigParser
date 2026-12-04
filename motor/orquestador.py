@@ -188,8 +188,12 @@ def traducir(msg):
 
 def datos_manifiesto(raiz):
     """Producto, versiones y SHA-256 de cada .py del producto (manifest.json)."""
-    archivos = ['procesar.py'] + ['motor/' + f for f in sorted(os.listdir(os.path.join(raiz, 'motor')))
-                                  if f.endswith('.py')]
+    motor = []
+    for base, dirs, nombres in os.walk(os.path.join(raiz, 'motor')):
+        dirs[:] = [d for d in dirs if d != '__pycache__']
+        rel = os.path.relpath(base, raiz).replace(os.sep, '/')
+        motor.extend(rel + '/' + n for n in nombres if n.endswith('.py'))
+    archivos = ['procesar.py'] + sorted(motor)
     sha = {}
     for rel in archivos:
         p = os.path.join(raiz, *rel.split('/'))

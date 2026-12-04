@@ -264,11 +264,16 @@ class TestMuestras(unittest.TestCase):
         self.assertEqual(fila1[:4], ['IP', 'Longitud de prefijo', 'Tipo', 'Rol'])
 
     def test_las_demas_tablas_no_cambian(self):
-        """Sin la tabla nueva, las demás tablas son idénticas (la función solo lee)."""
+        """Sin la tabla nueva, las demás tablas son idénticas (la función solo lee).
+
+        El parche va al módulo que llama a inventario_ip_rows (motor/netcap/tablas.py): parchear la fachada no
+        surte efecto. Se comprueba que sí lo surtió: la corrida parcheada deja inventario_ip.csv sin filas."""
         tmp = os.path.join(self.tmp, 'sin')
         entradas = [os.path.join(MUESTRAS, 'inputs', f) for f in sorted(os.listdir(os.path.join(MUESTRAS, 'inputs')))]
-        with mock.patch.object(N, 'inventario_ip_rows', lambda run, t: []):
+        with mock.patch('motor.netcap.tablas.inventario_ip_rows', lambda run, t: []):
             _correr(entradas, tmp, textos={'lab-sw-95.txt': CAPTURA_SW95})
+        self.assertTrue(_leer_csv(os.path.join(self.export, 'tables', 'inventario_ip.csv')))
+        self.assertEqual(_leer_csv(os.path.join(tmp, 'export', 'tables', 'inventario_ip.csv')), [])
         nombres = [n for n in N.TABLE_COLUMNS if n != 'inventario_ip']
         self.assertEqual(len(nombres), 47)
         for n in nombres:

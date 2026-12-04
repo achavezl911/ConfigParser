@@ -1,0 +1,224 @@
+# -*- coding: utf-8 -*-
+"""Línea de comandos y resumen de consola"""
+
+import argparse
+import collections
+import os
+import shutil
+import sys
+
+from .constantes import FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, FatalError, SEVERITIES, __version__
+from .util import fs_path
+from .redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET
+from .inventario_ip import inventario_linea
+from .pipeline import Options, run_pipeline
+from .selftest import run_selftest
+
+
+# =============================================================================
+# LÍNEA DE COMANDOS
+# =============================================================================
+
+class _ArgParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise FatalError('Argumentos inválidos: %s' % message)
+
+
+def build_arg_parser():
+    p = _ArgParser(prog='netcap_parser.py', description='Procesa salidas de equipos de red y seguridad y produce un '
+                   'paquete export/ redactado para revisión.')
+    p.add_argument('--input', nargs='+', metavar='RUTA', help='archivos o directorios de entrada')
+    p.add_argument('--output', metavar='DIR', help='directorio de salida')
+    p.add_argument('--zones', metavar='CSV', help='mapa device,interface_or_zone,domain')
+    p.add_argument('--networks', metavar='CSV', help='mapa cidr,domain')
+    p.add_argument('--pseudonymize', action='store_true', help='seudonimiza las IPv4 en export/')
+    p.add_argument('--pseudo-key-file', metavar='ARCHIVO', help='reutiliza la llave de una corrida previa')
+    p.add_argument('--include-raw', action='store_true',
+                   help='compatibilidad: la salida cruda redactada ya se incluye por defecto')
+    p.add_argument('--no-raw', action='store_true',
+                   help='no copia la salida cruda redactada (raw_sanitized/): se pierde lo que las tablas no guardan')
+    p.add_argument('--overwrite', action='store_true', help='permite un --output existente y no vacío')
+    p.add_argument('--max-file-mb', type=float, default=500, metavar='MB', help='tamaño máximo de archivo de texto')
+    p.add_argument('--logo', metavar='PNG', help='logo PNG que se incrusta en reporte.html')
+    p.add_argument('--org-label', metavar='TEXTO', default='', help='organización/cliente para portada y pie')
+    p.add_argument('--project-label', metavar='TEXTO', default='', help='nombre del proyecto para la portada')
+    p.add_argument('--diff', metavar='EXPORT_ANTERIOR', help='carpeta export/ (o export.zip) de una corrida previa')
+    p.add_argument('--lifecycle', metavar='CSV', help='ciclo de vida: modelo o versión -> fechas (lo provee el usuario)')
+    p.add_argument('--stale-days', type=int, default=7, metavar='DÍAS', help='ST-05: handshake WireGuard antiguo')
+    p.add_argument('--bgp-drops', type=int, default=10, metavar='N', help='ST-07: umbral de conexiones BGP caídas')
+    p.add_argument('--clock-skew', type=int, default=300, metavar='SEG', help='desfase de reloj máximo (segundos)')
+    p.add_argument('--selftest', action='store_true', help='corre las pruebas contra samples/')
+    p.add_argument('--samples', metavar='DIR', help='directorio samples/ para --selftest')
+    p.add_argument('--version', action='store_true', help='muestra la versión')
+    return p
+
+
+def options_from_args(args, **extra):
+    """Options a partir de los argumentos ya interpretados por build_arg_parser() (1.3.0: también la usa el
+    orquestador de ConfigParser; extra = external_handlers, manifest_extra...)."""
+    if args.include_raw and args.no_raw:
+        raise FatalError('--include-raw y --no-raw no se pueden usar juntas.')
+    return Options(args.input or [], args.output, args.zones, args.networks, args.pseudonymize,
+                   args.pseudo_key_file, not args.no_raw, args.overwrite, args.max_file_mb, logo=args.logo,
+                   org_label=args.org_label, project_label=args.project_label, diff=args.diff,
+                   lifecycle=args.lifecycle, stale_days=args.stale_days, bgp_drops=args.bgp_drops,
+                   clock_skew=args.clock_skew, **extra)
+
+
+def main(argv=None):
+    """Punto de entrada. Devuelve 0 (todo procesado), 2 (advertencias) o 1 (error fatal)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors='replace')
+        except (AttributeError, ValueError):
+            pass
+    try:
+        args = build_arg_parser().parse_args(argv)
+        if args.version:
+            print('netcap_parser %s' % __version__)
+            return 0
+        if args.selftest:
+            if not args.samples:
+                raise FatalError('--selftest requiere --samples DIR_SAMPLES.')
+            return run_selftest(args.samples)
+        opts = options_from_args(args)
+    except FatalError as exc:
+        print('ERROR: %s' % exc, file=sys.stderr)
+        return 1
+    except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
+        return _internal_error(exc, locals().get('opts'))
+    run, code = run_guarded(opts)
+    if run is not None:
+        print_console_summary(run)
+    return code
+
+
+def run_guarded(opts):
+    """Corre run_pipeline sin trazas en consola. Devuelve (run, código); run es None si falló o se interrumpió.
+
+    1.3.0: una interrupción (Ctrl+C) o cualquier BaseException que no sea SystemExit también ejecuta la limpieza
+    de emergencia: no queda nada sin verificar en export/ ni en export.zip."""
+    try:
+        run = run_pipeline(opts)
+    except FatalError as exc:
+        print('ERROR: %s' % exc, file=sys.stderr)
+        return None, 1
+    except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
+        return None, _internal_error(exc, opts)
+    except BaseException as exc:
+        if isinstance(exc, SystemExit):
+            _emergency_cleanup(opts)
+            raise
+        cleaned = _emergency_cleanup(opts)
+        print('Interrumpido (%s). %s' % (type(exc).__name__, 'Se borró export/ y no se generó el paquete.'
+                                         if cleaned else 'No se generó el paquete.'), file=sys.stderr)
+        return None, 1
+    return run, run.exit_code
+
+
+def _internal_error(exc, opts):
+    """Error inesperado: tipo y lugar (nunca el mensaje, que puede citar la entrada), limpieza y código 1."""
+    where = ''
+    tb = exc.__traceback__
+    while tb is not None and tb.tb_next is not None:
+        tb = tb.tb_next
+    if tb is not None:
+        where = ' en %s (línea %d del script)' % (tb.tb_frame.f_code.co_name, tb.tb_lineno)
+    cleaned = _emergency_cleanup(opts)
+    print('ERROR interno: %s%s. %s' % (type(exc).__name__, where,
+                                       'Se borró export/ y no se generó el paquete.' if cleaned else
+                                       'No se generó el paquete.'), file=sys.stderr)
+    return 1
+
+
+def _emergency_cleanup(opts):
+    """Tras un error inesperado: nada sin verificar queda en export/ ni en export.zip."""
+    if opts is None or not getattr(opts, 'output_prepared', False):
+        return False
+    out = opts.output
+    shutil.rmtree(fs_path(os.path.join(out, 'export')), ignore_errors=True)
+    for name in ('export.zip', 'export.zip.sha256'):
+        p = os.path.join(out, name)
+        try:
+            if os.path.isfile(fs_path(p)):
+                os.remove(fs_path(p))
+        except OSError:
+            pass
+    return True
+
+
+def wrap_words(text, width):
+    """Parte un texto en líneas de hasta width caracteres por palabras (una palabra más larga va sola)."""
+    lines, cur = [], ''
+    for w in text.split():
+        if cur and len(cur) + 1 + len(w) > width:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = (cur + ' ' + w) if cur else w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def console_file_reason(info):
+    """1.6.0 (D25): motivo de un archivo no procesado para la consola. Los mensajes de los archivos no procesados son
+    textos fijos del programa (con nombres de archivo y conteos). La única nota que cita la entrada (comandos con eco
+    incompleto reconstruidos) marca info.message_cites_input; con esa marca la consola muestra el motivo fijo del
+    estado (regla S-07: la consola nunca muestra contenido de la entrada)."""
+    msg = ' '.join((info.message or '').split())
+    if not msg or getattr(info, 'message_cites_input', False):
+        return FILE_STATUS_REASONS.get(info.status, FILE_STATUS_REASON_DEFAULT)
+    return msg
+
+
+def print_console_summary(run):
+    """Consola: solo conteos y nombres de archivo, nunca contenido."""
+    t = run.tables
+    cmds = collections.Counter(c['status'] for c in t['commands'])
+    sev = collections.Counter(f['severity'] for f in t['findings'])
+    print('netcap_parser %s' % __version__)
+    print('Archivos de entrada: %d (procesados %d, omitidos o con error %d)'
+          % (len(run.files), sum(1 for f in run.files if f.status == 'parsed'),
+             sum(1 for f in run.files if f.status != 'parsed')))
+    skipped = [f for f in run.files if f.status != 'parsed']
+    for f in skipped:
+        print('  - %s: %s' % (f.name, f.status))
+        for line in wrap_words(console_file_reason(f), 104):   # 1.6.0 (D25): el motivo, en texto fijo
+            print('      ' + line)
+    if skipped and run.secret_scan.get('result') == 'ok':
+        print('Detalle por archivo: export/tables/files.csv')
+    print('Equipos: %d' % len(t['devices']))
+    print('Comandos: %s' % ', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)))
+    kl = collections.Counter(r['clasificacion'] for r in t['redactions'])
+    print('Redacciones: %d secretos (%d bloques de certificado conservados; %d referencias a archivo y %d '
+          'valores fijos '
+          'no redactados)' % (kl.get(CLASS_SECRET, 0), kl.get(CLASS_PUBLIC_BLOCK, 0), kl.get(CLASS_FILE_REF, 0),
+                              kl.get(CLASS_FIXED, 0)))
+    print('Hallazgos: %d (%s)' % (len(t['findings']), ', '.join('%s=%d' % (s, sev.get(s, 0)) for s in SEVERITIES)))
+    print(inventario_linea(t))
+    handlers = []
+    for x in run.external:
+        if x['handler'] not in handlers:
+            handlers.append(x['handler'])
+    for h in handlers:   # 1.3.0: una línea por manejador externo (solo conteos)
+        if hasattr(h, 'linea_consola'):
+            print(h.linea_consola([x['carga'] for x in run.external if x['handler'] is h]))
+    if run.acp_status:   # 1.4.0: solo conteos
+        st = [x[2] for x in run.acp_status]
+        print('Políticas ACP evaluadas: %d (reemplazadas por una versión más reciente %d, evaluadas desde la CLI %d, '
+              'con validación ERROR %d)' % (sum(1 for x in st if x.startswith('evaluada')),
+                                            sum(1 for x in st if x.startswith('reemplazada')),
+                                            sum(1 for x in st if 'CLI' in x), sum(1 for x in st if 'ERROR' in x)))
+    if run.secret_scan.get('result') != 'ok':
+        print('Verificación de secretos: FALLÓ; se borró export/ y no hay paquete (código 3). '
+              'Valores secretos encontrados en:')
+        for h in run.secret_scan.get('hits', []):
+            print('  - %s' % h)
+        return
+    ss = run.secret_scan
+    print('Verificación de secretos por valor: OK (%d valores en %d archivos; %d ambiguos)'
+          % (ss.get('values_checked', 0), ss.get('files_scanned', 0), ss.get('values_ambiguous', 0)))
+    print('Paquete: %s' % os.path.abspath(run.zip_path))
+    print('SHA-256: %s' % run.zip_sha256)
+    print('Revise export/00_LEEME_REVISION.md antes de enviar')

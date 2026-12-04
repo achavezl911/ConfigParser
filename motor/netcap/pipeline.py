@@ -1,0 +1,378 @@
+# -*- coding: utf-8 -*-
+"""Options, run_pipeline, write_outputs y manifiesto"""
+
+import collections
+import ipaddress
+import json
+import os
+import re
+import shutil
+import xml.parsers.expat
+
+from .constantes import FatalError, __version__
+from .esquema import TABLE_COLUMNS
+from .util import fs_path, program_sha256, safe_name, sha256_file
+from .entradas import FileInfo, discover_inputs
+from .seudonimizacion import Pseudonymizer
+from .redaccion.crudo import raw_block_secret_reason
+from .redaccion.depuracion import build_scrubber, scrub_text
+from .redaccion.autochequeo import SecretValueCheck
+from .dominios import DomainResolver
+from .corrida import Run
+from .politicas.acp import register_acp_policies
+from .consolidacion import finalize_device
+from .verificaciones.motor import evaluate_checks, flow_rows
+from .analisis import (annotate_lifecycle, build_segmentation, build_topology, clock_offsets, diagram_ospf,
+                       load_lifecycle)
+from .comandos_faltantes import missing_commands_text
+from .comparacion import _read_previous_tables
+from .tablas import build_tables
+from .salidas.exportador import Exporter, prepare_output, write_zip
+from .salidas.reportes import (TABLE_DESCRIPTIONS, config_sanitized_files, diagram_flows, diagram_topology,
+                               extra_reports, leeme_revision, report_cobertura, report_device, report_flujos,
+                               report_hallazgos, report_resumen, report_segmentacion)
+from .salidas.xlsx import build_xlsx, validate_xlsx
+from .salidas.html import build_html_report, validate_html
+
+
+# =============================================================================
+# CORRIDA COMPLETA
+# =============================================================================
+
+class Options(object):
+    """Opciones de una corrida (equivalentes a la línea de comandos)."""
+
+    def __init__(self, inputs, output, zones=None, networks=None, pseudonymize=False, pseudo_key_file=None,
+                 include_raw=False, overwrite=False, max_file_mb=500, quiet=False, logo=None, org_label='',
+                 project_label='', diff=None, lifecycle=None, stale_days=7, bgp_drops=10, clock_skew=300,
+                 inject_secret_for_test=False, run_time=None, external_handlers=None, manifest_extra=None):
+        # 1.3.0: {extensión: manejador} (p. ej. {'.pdf': ManejadorACP}); sin manejadores, igual que la 1.2.5
+        self.external_handlers = dict(external_handlers or {})
+        self.manifest_extra = dict(manifest_extra or {})   # 1.3.0: claves que agrega el producto al manifiesto
+        self.run_time = run_time  # solo pruebas: hora de corrida fija (determinismo)
+        self.logo = logo
+        self.org_label = org_label or ''
+        self.project_label = project_label or ''
+        self.diff = diff
+        self.lifecycle = lifecycle
+        self.stale_days = stale_days
+        self.bgp_drops = bgp_drops
+        self.clock_skew = clock_skew
+        self.inject_secret_for_test = inject_secret_for_test  # solo pruebas (no hay opción de línea de comandos)
+        self.inputs = list(inputs)
+        self.output = output
+        self.zones = zones
+        self.networks = networks
+        self.pseudonymize = pseudonymize
+        self.pseudo_key_file = pseudo_key_file
+        self.include_raw = include_raw
+        self.overwrite = overwrite
+        self.max_file_mb = max_file_mb
+        self.quiet = quiet
+
+
+def _load_pseudo_key(opts):
+    if not opts.pseudonymize:
+        return None
+    if opts.pseudo_key_file:
+        if not os.path.isfile(fs_path(opts.pseudo_key_file)):
+            raise FatalError('No existe --pseudo-key-file.')
+        with open(fs_path(opts.pseudo_key_file), 'r', encoding='utf-8') as fh:
+            txt = fh.read().strip()
+        if not re.match(r'^[0-9a-fA-F]{32,128}$', txt):
+            raise FatalError('--pseudo-key-file debe contener la llave en hexadecimal (archivo pseudonym_key.txt).')
+        return bytes(bytearray.fromhex(txt))
+    return os.urandom(32)
+
+
+def run_pipeline(opts):
+    """Ejecuta la corrida completa y devuelve el objeto Run (con exit_code)."""
+    run = Run(opts)
+    if not opts.inputs:
+        raise FatalError('Falta --input.')
+    if not opts.output:
+        raise FatalError('Falta --output.')
+    if opts.logo and not os.path.isfile(fs_path(opts.logo)):
+        raise FatalError('No existe --logo.')
+    for name, val, minimum in (('--max-file-mb', opts.max_file_mb, 0), ('--stale-days', opts.stale_days, 0),
+                               ('--bgp-drops', opts.bgp_drops, 0), ('--clock-skew', opts.clock_skew, 0)):
+        if val is not None and (val < minimum or (name == '--max-file-mb' and val == 0)):
+            raise FatalError('%s debe ser %s.' % (name, 'mayor que 0' if name == '--max-file-mb' else
+                                                 'mayor o igual que 0'))
+    zones = DomainResolver.load_zones(opts.zones)
+    nets = DomainResolver.load_networks(opts.networks)
+    run.resolver = DomainResolver(zones, nets)
+    key = _load_pseudo_key(opts)
+    run.pseudo_key = key   # 1.4.0: device_id de los equipos virtuales ACP sin IPv4 reales
+    run.lifecycle = load_lifecycle(opts.lifecycle)
+    run.prev_tables = _read_previous_tables(opts.diff) if opts.diff else None
+    inputs = discover_inputs(opts.inputs, opts.output)
+    prepare_output(opts.output, opts.overwrite)
+    opts.output_prepared = True
+    for name, path in inputs:
+        info = FileInfo(name, path)
+        run.files.append(info)
+        run.process_file(info)
+        run.log('Archivo %s: %s, %d equipo(s)' % (info.name, info.status, len(info.devices)))
+    register_acp_policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
+    devices = [run.registry[k] for k in sorted(run.registry)]
+    for dev in devices:
+        finalize_device(run, dev)
+    clock_offsets(run, devices)
+    annotate_lifecycle(run, devices)
+    flows = flow_rows(run)
+    findings, finding_items, coverage = evaluate_checks(run, devices, flows)
+    run.finding_items = finding_items
+    topology = build_topology(run, devices)
+    seg = build_segmentation(run, devices, flows)
+    tables = build_tables(run, devices, flows, findings, coverage, topology, seg)
+    run.tables = tables
+    run.findings = findings
+    run.finding_items = finding_items
+    run.coverage = coverage
+    run.devices = devices
+    unparsed = sum(1 for c in tables['commands'] if c['status'] in ('unparsed', 'truncated', 'error_parser'))
+    skipped = sum(1 for f in run.files if f.status != 'parsed')
+    write_outputs(run, opts, key, devices, tables)
+    if run.secret_scan.get('result') != 'ok':
+        run.exit_code = 3
+    elif skipped or unparsed or run.warnings:
+        run.exit_code = 2
+    else:
+        run.exit_code = 0
+    return run
+
+
+def _output_desc(rel, tables, external=None):
+    for e in external or []:
+        if rel in e['outputs']:
+            return '', 'Excel de %s: %s' % (e['info'].name, '; '.join('%s: %s' % kv for kv in
+                                                                      e['handler'].describir(e['carga'])))
+    name = rel.split('/')[-1].rsplit('.', 1)[0]
+    if rel.startswith('tables/'):
+        return len(tables.get(name, [])), TABLE_DESCRIPTIONS.get(name, '')
+    if rel.startswith('reports/'):
+        return '', 'reporte'
+    if rel.startswith('devices/'):
+        return '', 'documentación por equipo'
+    if rel.startswith('configs_sanitized/'):
+        return '', ('metadatos de la configuración redactada' if rel.endswith('.meta.json')
+                    else 'configuración redactada (línea N = línea N de la fuente)')
+    if rel.startswith('diagrams/'):
+        return '', 'diagrama Graphviz'
+    if rel.endswith('.xlsx'):
+        return '', 'libro Excel con todas las tablas'
+    if rel.endswith('.html'):
+        return '', 'informe imprimible'
+    if rel.endswith('.txt'):
+        return '', 'lista de comandos de solo lectura que faltan'
+    return '', 'salida cruda redactada'
+
+
+def _secret_failure(run, ex, leaks, checker, overflow=False):
+    """Fuga detectada: no hay paquete; se borra export/ y se informa archivo, línea, tipo y longitud.
+
+    La bitácora se reescribe sin ninguna línea que contenga un valor registrado (S-07)."""
+    shown = ['%s:%d (tipo %s, longitud %d)' % (f, ln, t, n) for f, ln, t, n, _v in leaks[:200]]
+    if overflow:
+        shown = ['más de %d candidatos a secreto en la fuente: la verificación no puede garantizarse'
+                 % Run.SECRET_REGISTRY_CAP]
+    run.secret_scan = {'result': 'fallo', 'hits': shown}
+    run.secret_scan.update(checker.summary())
+    shutil.rmtree(fs_path(ex.export_dir), ignore_errors=True)
+    for name in ('export.zip', 'export.zip.sha256'):
+        p = os.path.join(ex.outdir, name)
+        if os.path.isfile(fs_path(p)):
+            os.remove(fs_path(p))
+    run.log('Verificación de secretos FALLÓ (%d coincidencia(s)); se borró export/ y no se generó el paquete.'
+            % (len(leaks) if not overflow else 0))
+    for h in shown:
+        run.log('  valor secreto en ' + h if not overflow else '  ' + h)
+    safe = []
+    for line in run.logs:
+        safe.append('[línea omitida: contenía un valor secreto]' if checker.contains_value(line) else line)
+    ex.local('run.log', '\n'.join(['netcap_parser %s' % __version__] + safe) + '\n')
+
+
+def write_outputs(run, opts, key, devices, tables):
+    pseudo = Pseudonymizer(key) if key is not None else None
+    build_scrubber(run)
+    ex = Exporter(opts.output, pseudo, scrub=lambda t, xml: scrub_text(run, t, xml))
+    write_external(run, ex, pseudo)   # 1.3.0: primero, para que los reportes citen sus archivos de salida
+    for name, cols in TABLE_COLUMNS.items():
+        ex.csv('tables/%s.csv' % name, cols, tables[name])
+    ex.text('reports/resumen.md', report_resumen(run, tables, devices))
+    ex.text('reports/hallazgos.md', report_hallazgos(tables))
+    ex.text('reports/cobertura.md', report_cobertura(run, tables, devices))
+    ex.text('reports/segmentacion.md', report_segmentacion(tables))
+    ex.text('reports/flujos.md', report_flujos(tables))
+    for rel, text in extra_reports(run, tables, devices):
+        ex.text(rel, text)
+    if tables['flows']:
+        ex.text('diagrams/flows.dot', diagram_flows(tables))
+    if tables['topology_edges']:
+        ex.text('diagrams/topology.dot', diagram_topology(tables, devices))
+    ospf_dot = diagram_ospf(run, tables)
+    if ospf_dot:
+        ex.text('diagrams/ospf_graph.dot', ospf_dot)
+    missing = missing_commands_text(run, devices, tables)
+    if missing:
+        ex.text('comandos_faltantes.txt', missing)
+    for dev in devices:
+        ex.text('devices/%s.md' % safe_name(dev.device_id), report_device(run, dev, tables))
+        metas = []
+        for name, text, meta in config_sanitized_files(dev):
+            ex.text('configs_sanitized/%s.txt' % name, text)
+            run.line_maps['configs_sanitized/%s.txt' % name] = (meta['source_file'], None)
+            metas.append(meta)
+        if metas:
+            run.config_metas.extend(dict(m, device_id=dev.device_id) for m in metas)
+            ex.text('configs_sanitized/%s.meta.json' % safe_name(dev.device_id),
+                    json.dumps({'device_id': dev.device_id, 'files': metas}, indent=2, ensure_ascii=False,
+                               sort_keys=True) + '\n')
+        if opts.include_raw:
+            for file_name, start, end, cmd, lines, tech_why in dev.raw_blocks:
+                body = ['# %s - %s, líneas %s-%s - comando: %s' % (dev.device_id, file_name, start, end, cmd)]
+                rel = 'raw_sanitized/%s/%s_%s.txt' % (safe_name(dev.device_id), safe_name(file_name), start)
+                why = tech_why or raw_block_secret_reason(cmd)   # 1.6.0 (D23): motivo fijo de la sección
+                if why:
+                    # S-08: el comando muestra secretos en formas que ninguna regla reconoce de forma segura
+                    body.append('# <bloque omitido: %s>' % why)
+                else:
+                    body += [t for _, t in lines]   # candidatos ya redactados al cerrar el bloque
+                    run.line_maps[rel] = (file_name, [None] + [ln for ln, _ in lines])
+                ex.text(rel, '\n'.join(body) + '\n')
+    if run.raw_candidates_redacted:
+        run.log('Salida cruda: %d candidato(s) a secreto junto a una palabra clave redactados como '
+                '<REDACTED:candidato> (solo en raw_sanitized/)' % run.raw_candidates_redacted)
+    xlsx_rel = 'netcap_%s.xlsx' % run.started_file
+    xdata = build_xlsx(run, tables, devices, pseudo, scrub=lambda t: scrub_text(run, t, True))
+    for err in validate_xlsx(xdata, tables):
+        run.warn('Validación del libro Excel: %s' % err)
+    ex.binary(xlsx_rel, xdata)
+    outputs_info = []
+    for rel in sorted(ex.written):
+        recs, desc = _output_desc(rel, tables, run.external)
+        outputs_info.append({'path': rel, 'records': recs, 'desc': desc})
+    for rel in ('reporte.html', '00_LEEME_REVISION.md', 'manifest.json'):
+        outputs_info.append({'path': rel, 'records': '', 'desc': {
+            'reporte.html': 'informe imprimible (carta)', '00_LEEME_REVISION.md': 'guía de revisión',
+            'manifest.json': 'versión, SHA-256 y resultado del autochequeo'}[rel]})
+    outputs_info.sort(key=lambda x: x['path'])
+    run.secret_scan = {'result': 'pendiente'}
+    # Bitácora local (solo conteos y nombres de archivo)
+    ex.local('run.log', '\n'.join(['netcap_parser %s' % __version__] + run.logs) + '\n')
+    if pseudo is not None:
+        rows = ['ip,token'] + ['%s,%s' % (ip, tok) for ip, tok in sorted(pseudo.map.items(),
+                                                                         key=lambda x: ipaddress.IPv4Address(x[0]))]
+        ex.local('pseudonym_map.csv', '\r\n'.join(rows) + '\r\n', csv_bom=True)
+        ex.local('pseudonym_key.txt', binascii_hex(key) + '\n')
+    if getattr(opts, 'inject_secret_for_test', False) and run.secret_values:
+        # Solo para la prueba negativa: se escribe a propósito un valor redactado en una salida.
+        v = sorted(run.secret_values)[0]
+        with open(fs_path(os.path.join(ex.export_dir, 'reports', 'resumen.md')), 'ab') as fh:
+            fh.write(('\n' + v + '\n').encode('utf-8'))
+    # Autochequeo por valor sobre todo lo escrito (export/ y local_only/)
+    checker = SecretValueCheck(run, pseudo)
+    if run.secret_overflow:
+        _secret_failure(run, ex, [], checker, overflow=True)
+        return
+    hits = checker.scan(ex.export_dir)
+    hits += [('local_only/' + h[0],) + tuple(h[1:]) for h in checker.scan(ex.local_dir)
+             if not h[0].endswith('pseudonym_key.txt')]
+    leaks = checker.leaks(hits)
+    if leaks:
+        _secret_failure(run, ex, leaks, checker)
+        return
+    if checker.weak_hits:
+        where = ['%s:%d (tipo %s, longitud %d)' % (f, ln, t, n) for f, ln, t, n, _v in checker.weak_hits[:20]]
+        msg = ('Verificación de secretos: %d valor(es) con forma de palabra común quedaron en una posición donde '
+               'podrían ser un secreto; revise antes de enviar: %s' % (len(checker.weak_hits), '; '.join(where)))
+        run.warn(msg)
+        with open(fs_path(os.path.join(ex.local_dir, 'run.log')), 'ab') as fh:
+            fh.write(('ADVERTENCIA: ' + msg + '\n').encode('utf-8'))
+    run.secret_scan = {'result': 'ok'}
+    run.secret_scan.update(checker.summary())
+    leeme = leeme_revision(run, tables, outputs_info)
+    ex.text('00_LEEME_REVISION.md', leeme)
+    report_html = build_html_report(run, tables, devices, leeme)
+    for err in validate_html(report_html):
+        run.warn('Validación del informe HTML: %s' % err)
+    ex.text('reporte.html', report_html)
+    with open(fs_path(os.path.join(ex.local_dir, 'run.log')), 'ab') as fh:
+        fh.write(('Verificación de secretos por valor: OK (%d valores, %d archivos)\n'
+                  % (run.secret_scan['values_checked'], run.secret_scan['files_scanned'])).encode('utf-8'))
+    manifest = build_manifest(run, opts, ex)
+    ex.text('manifest.json', json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + '\n')
+    late = checker.scan(ex.export_dir, only=set(['00_LEEME_REVISION.md', 'reporte.html', 'manifest.json']))
+    leaks = checker.leaks(late)
+    if leaks:
+        _secret_failure(run, ex, leaks, checker)
+        return
+    run.zip_path = os.path.join(opts.output, 'export.zip')
+    write_zip(ex.export_dir, run.zip_path)
+    run.zip_sha256 = sha256_file(run.zip_path)
+    with open(fs_path(run.zip_path + '.sha256'), 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('%s  export.zip\n' % run.zip_sha256)
+
+
+def external_transform(run, pseudo):
+    """Texto -> texto con la misma redacción de secretos conocidos y la misma seudonimización (misma instancia) que
+    Netcap. Orden: primero la redacción y después el seudónimo (si el seudónimo va primero, un secreto que contiene
+    una IPv4 deja de coincidir y queda visible el resto del valor)."""
+    def transformar(text):
+        text = scrub_text(run, text, False)
+        if pseudo is not None and text:
+            text = pseudo.apply(text)
+        return text
+    return transformar
+
+
+def write_external(run, ex, pseudo):
+    """1.3.0: salidas de los manejadores externos en export/<kind>/ (p. ej. export/acp/), antes del autochequeo."""
+    transformar = external_transform(run, pseudo)
+    for e in run.external:
+        kind = safe_name(e['info'].kind or 'externo')
+        for rel, data in e['handler'].escribir(e['carga'], transformar):
+            rel = '%s/%s' % (kind, safe_name(rel))
+            if rel in ex.written:
+                run.warn('Salida %s repetida: se omitió la segunda.' % rel)
+                continue
+            ex.binary(rel, data)
+            e['outputs'].append(rel)
+
+
+def binascii_hex(b):
+    return ''.join('%02x' % x for x in bytearray(b))
+
+
+def build_manifest(run, opts, ex):
+    outputs = []
+    for rel in sorted(ex.written):
+        if rel == 'manifest.json':
+            continue
+        p = os.path.join(ex.export_dir, *rel.split('/'))
+        outputs.append({'path': rel, 'sha256': sha256_file(p), 'size_bytes': os.path.getsize(fs_path(p))})
+    try:
+        script_sha = program_sha256()
+    except (OSError, NameError):
+        script_sha = ''
+    manifest = {
+        'tool': 'netcap_parser', 'version': __version__, 'script_sha256': script_sha,
+        'arguments': {'input': [os.path.basename(os.path.normpath(p)) for p in opts.inputs],
+                      'zones': os.path.basename(opts.zones) if opts.zones else '',
+                      'networks': os.path.basename(opts.networks) if opts.networks else '',
+                      'pseudonymize': bool(opts.pseudonymize),
+                      'pseudo_key_file': bool(opts.pseudo_key_file), 'include_raw': bool(opts.include_raw),
+                      'overwrite': bool(opts.overwrite), 'max_file_mb': opts.max_file_mb},
+        'run_utc': run.started_iso,
+        'inputs': [{'file': f.name, 'sha256': f.sha256, 'size_bytes': f.size, 'status': f.status} for f in run.files],
+        'outputs': outputs,
+        'counts': dict((name, len(rows)) for name, rows in run.tables.items()),
+        'findings_by_severity': dict(collections.Counter(f['severity'] for f in run.findings)),
+        'secret_scan': run.secret_scan,
+        'configs_sanitized': getattr(run, 'config_metas', []),
+        'ip_addresses': 'seudonimizadas' if opts.pseudonymize else 'reales',
+    }
+    manifest.update(getattr(opts, 'manifest_extra', None) or {})
+    return manifest

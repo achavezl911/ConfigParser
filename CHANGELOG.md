@@ -2,6 +2,34 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
+## 1.4.0 (2026-12-03)
+
+Netcap por módulos, sin cambios de comportamiento (arquitectura: `docs/ARQUITECTURA.md` §16): con las mismas
+entradas, las tablas, los reportes, los hallazgos y el código de salida son los de la 1.3.0. Cambian solo la
+versión, la huella del programa, la lista de archivos del manifiesto y, como en toda corrida, las fechas.
+
+**Para el cliente**
+- Se usa igual (`python procesar.py`). El zip trae la carpeta `motor/netcap/` con el código de Netcap; se
+  descomprime completo, como siempre.
+
+**Motores**
+- Netcap 1.6.0 → 1.7.0 (ver `docs/netcap/CHANGELOG.md`). Motor ACP sin cambios (1.2.0). El código de Netcap vive en
+  el paquete `motor/netcap/` (51 módulos ordenados por capas) y `motor/netcap_parser.py` es la fachada que lo carga y
+  reexporta: `from motor import netcap_parser`, `import netcap_parser` y la línea de comandos siguen igual.
+- `script_sha256` del manifiesto (y la fila «SHA-256 del script» del libro) pasa a ser la huella de la fachada y de
+  todos los módulos del paquete, y `product_files_sha256` los lista (64 archivos: `procesar.py`, los 6 de `motor/`
+  y los 57 de `motor/netcap/`).
+
+**Pruebas**
+- `tests/netcap/test_estructura.py` (nuevo): la fachada carga los mismos módulos, en el mismo orden y con el alias
+  `_m_<módulo>`, en sus dos ramas; cada módulo importa solo módulos anteriores en el orden de capas; ninguna prueba
+  parchea la fachada; las dos formas de carga exportan los mismos nombres.
+- En las pruebas se parchea el módulo de `motor/netcap/` que usa el nombre
+  (`mock.patch('motor.netcap.tablas.inventario_ip_rows', ...)`), no la fachada: un parche sobre la fachada no surte
+  efecto.
+- La prueba estática revisa la fachada y cada archivo de `motor/netcap/`. Suite: 356 pruebas (1 omitida); selftest
+  608/608 (solo cambia la versión esperada).
+
 ## 1.3.0 (2026-12-03)
 
 `show tech-support` de Cisco y diagnóstico de archivos omitidos (diseño: `docs/ARQUITECTURA.md` §15, D22–D25).

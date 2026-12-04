@@ -13,6 +13,7 @@ import contextlib
 import hashlib
 import io
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -1741,7 +1742,82 @@ class TestV12Products(unittest.TestCase):
             N.run_pipeline(N.Options([b_in], os.path.join(work, 'oc'), quiet=True, diff=os.path.join(work, 'no')))
 
     def test_version(self):
-        self.assertEqual(N.__version__, '1.6.0')
+        self.assertEqual(N.__version__, '1.7.0')
+
+    def test_huella_del_programa_en_manifiesto_y_portada(self):
+        """script_sha256 del manifiesto y la celda «SHA-256 del script» de la portada son program_sha256()."""
+        import json
+        import zipfile
+        huella = N.program_sha256()
+        with open(self._export('manifest.json'), encoding='utf-8') as fh:
+            self.assertEqual(json.load(fh)['script_sha256'], huella)
+        with zipfile.ZipFile(self._export('netcap_20261201-120000.xlsx')) as zf:
+            xml = ''.join(zf.read(n).decode('utf-8') for n in zf.namelist() if n.endswith('.xml'))
+        m = re.search(r'SHA-256 del script</t>(?:(?!</row>).)*?<t[^>]*>([0-9a-f]{64})</t>', xml, re.S)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), huella)
+
+
+def _huella_esperada(base, rutas):
+    """SHA-256 de las líneas «<sha256>  <ruta>\\n» (formato de sha256sum) de 'rutas', en el orden dado."""
+    texto = ''
+    for rel in rutas:
+        with open(os.path.join(base, *rel.split('/')), 'rb') as fh:
+            texto += '%s  %s\n' % (hashlib.sha256(fh.read()).hexdigest(), rel)
+    return hashlib.sha256(texto.encode('utf-8')).hexdigest()
+
+
+class TestProgramSha256(unittest.TestCase):
+    """util.program_sha256: huella de la fachada y de todos los .py del paquete netcap/."""
+
+    ESPERADAS = ['netcap/__init__.py', 'netcap/a.py', 'netcap/sub/b.py', 'netcap_parser.py']
+    RUIDO = ['netcap/__pycache__/a.cpython-313.pyc', 'netcap/notas.txt', 'otro.py']
+
+    def setUp(self):
+        self.base = tempfile.mkdtemp(prefix='netcap_huella_')
+        self.addCleanup(shutil.rmtree, self.base, True)
+        for rel, data in (('netcap_parser.py', b'# fachada\n'), ('netcap/__init__.py', b''),
+                          ('netcap/a.py', b'A = 1\n'), ('netcap/sub/b.py', b'B = 2\n'),
+                          (self.RUIDO[0], b'\x00pyc'), (self.RUIDO[1], b'notas\n'), (self.RUIDO[2], b'OTRO = 3\n')):
+            self._escribir(rel, data)
+
+    def _escribir(self, rel, data):
+        path = os.path.join(self.base, *rel.split('/'))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as fh:
+            fh.write(data)
+
+    def test_arbol_inventado(self):
+        self.assertEqual(N.program_sha256(self.base), _huella_esperada(self.base, self.ESPERADAS))
+
+    def test_el_ruido_no_cuenta(self):
+        antes = N.program_sha256(self.base)
+        for rel in self.RUIDO:
+            self._escribir(rel, b'ruido distinto\n')
+        self.assertEqual(N.program_sha256(self.base), antes)
+
+    def test_cambia_con_un_byte(self):
+        antes = N.program_sha256(self.base)
+        self._escribir('netcap/sub/b.py', b'B = 3\n')
+        despues = N.program_sha256(self.base)
+        self.assertNotEqual(despues, antes)
+        self.assertEqual(despues, _huella_esperada(self.base, self.ESPERADAS))
+
+    def test_sin_fachada_oserror(self):
+        os.remove(os.path.join(self.base, 'netcap_parser.py'))
+        with self.assertRaises(OSError):
+            N.program_sha256(self.base)
+
+    def test_arbol_real(self):
+        huella = N.program_sha256()
+        self.assertRegex(huella, r'^[0-9a-f]{64}$')
+        rutas = ['netcap_parser.py']
+        for raiz, _dirs, nombres in os.walk(os.path.join(MOTOR, 'netcap')):
+            if '__pycache__' not in raiz.split(os.sep):
+                rutas += [os.path.relpath(os.path.join(raiz, n), MOTOR).replace(os.sep, '/')
+                          for n in nombres if n.endswith('.py')]
+        self.assertIn('netcap/parsers/cisco.py', rutas)
+        self.assertEqual(huella, _huella_esperada(MOTOR, sorted(rutas)))
 
 
 ALLOWED_MODULES = {'argparse', 'base64', 'html', 'codecs', 'difflib', 'collections', 'csv', 'datetime', 'hashlib', 'hmac', 'io', 'ipaddress',
@@ -2337,13 +2413,13 @@ class TestV124(unittest.TestCase):
     def test_unexpected_error_prints_no_traceback(self):
         d = self._write('a.txt', 'lab-a#show clock\n10:00:00.000 UTC Wed Dec 2 2026\nlab-a#\n')
         saved = N.build_tables
-        N.build_tables = lambda *a, **k: {}['Valor1xQ9']
+        sys.modules['netcap.pipeline'].build_tables = lambda *a, **k: {}['Valor1xQ9']
         err = io.StringIO()
         try:
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
                 code = N.main(['--input', d, '--output', os.path.join(self.work, 'o')])
         finally:
-            N.build_tables = saved
+            sys.modules['netcap.pipeline'].build_tables = saved
         self.assertEqual(code, 1)
         self.assertIn('ERROR interno: KeyError', err.getvalue())
         self.assertNotIn('Valor1xQ9', err.getvalue())
@@ -2657,41 +2733,173 @@ class TestV125(unittest.TestCase):
         self.assertEqual(info.docx_lines, lines)
 
 
+# --- Prueba estática: la fachada (netcap_parser.py) y todos los archivos de motor/netcap/**/*.py ---------------------
+# Rutas relativas a motor/ con '/'. Las listas ALLOWED_MODULES, FORBIDDEN_MODULES y FORBIDDEN_CALLS son las de arriba.
+
+FACADE = 'netcap_parser.py'
+FACADE_BEGIN = '# --- fachada: inicio ---'
+FACADE_END = '# --- fachada: fin ---'
+FACADE_MODULE_RE = re.compile(r'^netcap(\.[A-Za-z_][A-Za-z0-9_]*)?$')
+
+
+def static_files():
+    """{ruta relativa a motor/: texto} de la fachada y de cada .py de motor/netcap/ (descubiertos al correr)."""
+    out = {}
+    with open(SCRIPT, 'r', encoding='utf-8') as fh:
+        out[FACADE] = fh.read()
+    for root, dirs, files in os.walk(os.path.join(MOTOR, 'netcap')):
+        dirs[:] = sorted(d for d in dirs if d != '__pycache__')
+        for f in sorted(files):
+            if f.endswith('.py'):
+                path = os.path.join(root, f)
+                with open(path, 'r', encoding='utf-8') as fh:
+                    out[os.path.relpath(path, MOTOR).replace(os.sep, '/')] = fh.read()
+    return out
+
+
+def _stdlib_problem(name, rel, node):
+    top = name.split('.')[0]
+    if top in FORBIDDEN_MODULES or top not in ALLOWED_MODULES:
+        return '%s:%d: importación no permitida: %s' % (rel, node.lineno, name)
+    return None
+
+
+def _facade_block(source, rel):
+    """(inicio, fin) del bloque de fachada (líneas 1-based), None si no hay, o un texto de error."""
+    lines = source.split('\n')
+    ini = [i + 1 for i, ln in enumerate(lines) if ln.strip() == FACADE_BEGIN]
+    fin = [i + 1 for i, ln in enumerate(lines) if ln.strip() == FACADE_END]
+    if not ini and not fin:
+        return None
+    if len(ini) != 1 or len(fin) != 1 or fin[0] < ini[0]:
+        return '%s: marcadores de fachada mal puestos (inicio %d, fin %d)' % (rel, len(ini), len(fin))
+    return ini[0], fin[0]
+
+
+def static_import_problems(source, rel):
+    """Importaciones no permitidas en un archivo (texto y ruta relativa a motor/). Lista vacía si está bien.
+
+    Paquete (netcap/...): biblioteca estándar permitida con nivel 0, o relativas que no salgan de motor/netcap/.
+    Fachada: biblioteca estándar permitida con nivel 0 y, solo dentro del bloque de fachada,
+    'from .netcap[.sub] import <módulo> as _m_<sub>_<módulo>' (nivel 1) y la misma sin el punto (nivel 0), donde
+    <módulo> es un archivo de motor/netcap/ y el alias es '_m_' + el módulo con '.' -> '_' (sin el 'netcap.')."""
+    probs = []
+    tree = ast.parse(source)
+    if rel == FACADE:
+        block = _facade_block(source, rel)
+        if isinstance(block, str):
+            probs.append(block)
+            block = None
+        pkg = None
+    else:
+        parts = rel.split('/')
+        if parts[0] != 'netcap' or len(parts) < 2:
+            return ['%s: no es la fachada ni un archivo de netcap/' % rel]
+        pkg = parts[:-1]   # paquete del archivo, desde 'netcap'
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                probs.append(_stdlib_problem(a.name, rel, node))
+        elif isinstance(node, ast.ImportFrom):
+            mod = node.module or ''
+            if pkg is not None:
+                if node.level == 0:
+                    probs.append(_stdlib_problem(mod, rel, node))
+                elif node.level > len(pkg):
+                    probs.append('%s:%d: la importación relativa sale de motor/netcap/ (nivel %d)' % (
+                        rel, node.lineno, node.level))
+            elif node.level == 0 and not FACADE_MODULE_RE.match(mod):
+                probs.append(_stdlib_problem(mod, rel, node))
+            elif node.level not in (0, 1) or not FACADE_MODULE_RE.match(mod):
+                probs.append('%s:%d: importación relativa no permitida en la fachada: %s%s' % (
+                    rel, node.lineno, '.' * node.level, mod))
+            elif not block or not block[0] < node.lineno < block[1]:
+                probs.append('%s:%d: importación del paquete fuera del bloque de fachada: %s%s' % (
+                    rel, node.lineno, '.' * node.level, mod))
+            else:
+                for a in node.names:
+                    alias = '_m_' + '_'.join(mod.split('.')[1:] + [a.name])
+                    if a.asname != alias or not os.path.isfile(
+                            os.path.join(MOTOR, *(mod.split('.') + [a.name + '.py']))):
+                        probs.append('%s:%d: la fachada solo importa módulos del paquete como %s: %s as %s' % (
+                            rel, node.lineno, alias, a.name, a.asname))
+    return [p for p in probs if p]
+
+
+def static_call_problems(source, rel):
+    """Llamadas prohibidas (FORBIDDEN_CALLS, os.system y familia) y uso de socket.socket / os.system."""
+    probs = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call):
+            f = node.func
+            if isinstance(f, ast.Name) and f.id in FORBIDDEN_CALLS:
+                probs.append('%s:%d: llamada prohibida: %s' % (rel, node.lineno, f.id))
+            if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == 'os' and \
+                    f.attr in ('system', 'popen', 'spawnl', 'spawnv', 'execv', 'execl', 'startfile'):
+                probs.append('%s:%d: llamada prohibida: os.%s' % (rel, node.lineno, f.attr))
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and \
+                (node.value.id, node.attr) in {('socket', 'socket'), ('os', 'system')}:
+            probs.append('%s:%d: uso prohibido: %s.%s' % (rel, node.lineno, node.value.id, node.attr))
+    return probs
+
+
 class TestStatic(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with open(SCRIPT, 'r', encoding='utf-8') as fh:
-            cls.source = fh.read()
-        cls.tree = ast.parse(cls.source)
+        cls.files = static_files()
+
+    def test_discovers_facade_and_package(self):
+        self.assertIn(FACADE, self.files)
+        self.assertIn('netcap/__init__.py', self.files)
 
     def test_python38_syntax(self):
-        ast.parse(self.source, feature_version=(3, 8))
+        for rel, source in self.files.items():
+            with self.subTest(archivo=rel):
+                ast.parse(source, feature_version=(3, 8))
 
     def test_imports_are_stdlib_and_not_network(self):
-        for node in ast.walk(self.tree):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                names = [node.module or '']
-                self.assertEqual(node.level, 0)
-            for n in names:
-                top = n.split('.')[0]
-                self.assertNotIn(top, FORBIDDEN_MODULES, n)
-                self.assertIn(top, ALLOWED_MODULES, n)
+        for rel, source in self.files.items():
+            with self.subTest(archivo=rel):
+                self.assertEqual(static_import_problems(source, rel), [])
 
     def test_no_dynamic_code_or_os_system(self):
-        for node in ast.walk(self.tree):
-            if isinstance(node, ast.Call):
-                f = node.func
-                if isinstance(f, ast.Name):
-                    self.assertNotIn(f.id, FORBIDDEN_CALLS)
-                if isinstance(f, ast.Attribute):
-                    self.assertFalse(isinstance(f.value, ast.Name) and f.value.id == 'os' and
-                                     f.attr in ('system', 'popen', 'spawnl', 'spawnv', 'execv', 'execl', 'startfile'))
-            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-                self.assertNotIn((node.value.id, node.attr), {('socket', 'socket'), ('os', 'system')})
+        for rel, source in self.files.items():
+            with self.subTest(archivo=rel):
+                self.assertEqual(static_call_problems(source, rel), [])
+
+    def test_static_check_bites(self):
+        """El refuerzo muerde: módulos inventados (solo en memoria) con importaciones o llamadas prohibidas."""
+        malos_import = [
+            ('netcap/inventado.py', 'import socket\n'),
+            ('netcap/inventado.py', 'import importlib\n'),
+            ('netcap/inventado.py', 'from .. import orquestador\n'),
+            ('netcap/parsers/inventado.py', 'from ... import orquestador\n'),
+            ('netcap/inventado.py', 'from netcap import util\n'),
+            ('netcap/inventado.py', 'from socket import socket\n'),
+            (FACADE, 'import importlib\n'),
+            (FACADE, 'from .netcap import constantes as _m_constantes\n'),          # fuera del bloque de fachada
+            (FACADE, 'from netcap import constantes as _m_constantes\n'),
+            (FACADE, '%s\nfrom .orquestador import run as _m_run\n%s\n' % (FACADE_BEGIN, FACADE_END)),
+            (FACADE, '%s\nfrom .netcap import constantes\n%s\n' % (FACADE_BEGIN, FACADE_END)),
+            (FACADE, '%s\nfrom .netcap import no_existe as _m_no_existe\n%s\n' % (FACADE_BEGIN, FACADE_END)),
+            (FACADE, '%s\nfrom ..netcap import constantes as _m_constantes\n%s\n' % (FACADE_BEGIN, FACADE_END)),
+            (FACADE, '%s\nfrom .netcap import constantes as _m01\n%s\n' % (FACADE_BEGIN, FACADE_END)),
+            (FACADE, '%s\nfrom .netcap.parsers import cisco as _m_cisco\n%s\n' % (FACADE_BEGIN, FACADE_END)),
+            (FACADE, '%s\nfrom netcap.parsers import cisco as _m_parsers_hios\n%s\n' % (FACADE_BEGIN, FACADE_END)),
+        ]
+        for rel, source in malos_import:
+            with self.subTest(archivo=rel, texto=source):
+                self.assertNotEqual(static_import_problems(source, rel), [])
+        for source in ['x = eval("1")\n', 'import os\nos.system("x")\n', 'import socket\ns = socket.socket()\n']:
+            with self.subTest(texto=source):
+                self.assertNotEqual(static_call_problems(source, 'netcap/inventado.py'), [])
+        bueno = 'import re\nimport xml.etree.ElementTree as ET\nfrom ..util import fs_path\nfrom .registro import _p2\n'
+        self.assertEqual(static_import_problems(bueno, 'netcap/parsers/inventado.py'), [])
+        for linea in ('from .netcap import constantes as _m_constantes',
+                      'from netcap.parsers import cisco as _m_parsers_cisco'):
+            fachada = 'import sys\n%s\n%s\n%s\n' % (FACADE_BEGIN, linea, FACADE_END)
+            self.assertEqual(static_import_problems(fachada, FACADE), [])
 
     def test_has_version_and_registry(self):
         self.assertTrue(N.__version__)

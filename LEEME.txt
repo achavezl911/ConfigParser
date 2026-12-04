@@ -1,4 +1,4 @@
-ConfigParser 1.3.0 - guía de uso
+ConfigParser 1.4.0 - guía de uso
 ================================
 
 ConfigParser procesa, en SU equipo, las salidas de comandos que le pedimos y el
@@ -22,7 +22,7 @@ REQUISITOS
 
 CÓMO SE USA
 -----------
-1. Descomprima ConfigParser_v1.3.0.zip en una carpeta.
+1. Descomprima ConfigParser_v1.4.0.zip en una carpeta.
 2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
    - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
    - la salida completa de "show tech-support" de un switch o router Cisco,
@@ -163,4 +163,4 @@ SHA256SUMS.txt trae la huella SHA-256 de cada archivo de la entrega. En
 PowerShell, desde la carpeta de ConfigParser:
   Get-FileHash .\procesar.py -Algorithm SHA256
 y compare con la línea de procesar.py en SHA256SUMS.txt (igual para cada
-archivo de motor\ y config\).
+archivo de motor\, de sus subcarpetas, y de config\).

@@ -84,7 +84,7 @@ Códigos de salida:
 | `reporte.html` | Informe imprimible en carta: el cuerpo va dentro de una tabla cuyo `thead`/`tfoot` repiten encabezado y pie en cada página sin solaparse; sin salto forzado por equipo; cobertura resumida por verificación (C-19 a C-22) |
 | `comandos_faltantes.txt` | Solo comandos de lectura que pasan la lista de bloqueo (sección 7) |
 | `00_LEEME_REVISION.md` | Guía de revisión |
-| `manifest.json` | Versión, SHA-256 del script, de cada entrada y de cada salida, conteos, `secret_scan` y metadatos de `configs_sanitized` |
+| `manifest.json` | Versión, huella del programa (`script_sha256`: la fachada `netcap_parser.py` y el paquete `netcap/`), SHA-256 de cada entrada y de cada salida, conteos, `secret_scan` y metadatos de `configs_sanitized` |
 
 `export.zip` se arma con orden y fechas fijas. Dos corridas sobre la misma entrada producen los mismos hashes, salvo los campos que dependen de la fecha de corrida.
 

@@ -118,7 +118,8 @@ C:\salida_netcap\
                            (encabezados en español) y la hoja Diccionario (columna -> clave del CSV)
     comandos_faltantes.txt comandos de solo lectura que conviene capturar la próxima vez (nota en la línea
                            anterior; la configuración de EdgeOS, pfSense y RouterOS se pide en «Exports»)
-    manifest.json          versión y SHA-256 del script, de entradas y salidas, conteos y autochequeo
+    manifest.json          versión, huella del programa (fachada y paquete netcap/), SHA-256 de entradas y
+                           salidas, conteos y autochequeo
     tables\                CSV (se abren en Excel)
     reports\               resumen, hallazgos, cobertura, segmentación, flujos
     devices\               documentación por equipo

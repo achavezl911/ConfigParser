@@ -107,7 +107,7 @@ La guía completa para el operador está en `LEEME_USO.md`, y la especificación
 
 | Archivo | Para qué |
 |---|---|
-| `netcap_parser.py` | El script (lo único que necesita el cliente) |
+| `netcap_parser.py` | El script (lo único que necesitaba el cliente; desde Netcap 1.7.0 va con la carpeta `netcap/`, el paquete con el código) |
 | `EXPLICACION_PROYECTO.md` | Este documento |
 | `ULTIMOS_CAMBIOS.md` | Resumen de las versiones 1.2.4 y 1.2.5 |
 | `LEEME_USO.md` | Guía para el operador |

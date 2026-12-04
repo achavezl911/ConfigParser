@@ -2,7 +2,7 @@
 
 > Documento de contexto para que un agente de IA entienda **para qué sirve** ConfigParser y **cómo está
 > construido**, antes de usarlo, analizar su salida o modificar su código. Estado al 3 de diciembre de 2026:
-> versión **1.3.0** (Netcap 1.6.0, ACP 1.2.0).
+> versión **1.4.0** (Netcap 1.7.0, ACP 1.2.0).
 > Repositorio: `github.com/achavezl911/ConfigParser` (**público**). El diseño formal (contrato y decisiones) está en
 > [`ARQUITECTURA.md`](ARQUITECTURA.md); este documento lo resume y lo conecta con el código.
 
@@ -128,11 +128,15 @@ ConfigParser/
 │   ├── manejador_acp.py     adaptador Netcap ↔ motor ACP (≈100 líneas)
 │   ├── acp_politica.py      conversión ACP → política normalizada, funciones puras (≈510 líneas)
 │   ├── fmc_acp.py           motor ACP: lector PDF propio + Excel (≈3,500 líneas)
-│   └── netcap_parser.py     motor Netcap: parseo, redacción, verificaciones, inventario, salidas (≈17,400 líneas)
+│   ├── netcap_parser.py     Netcap: fachada que carga y reexporta el paquete netcap/ (≈180 líneas, sin lógica)
+│   └── netcap/              motor Netcap: parseo, redacción, verificaciones, inventario, salidas (51 módulos por
+│                            capas, ≈18,100 líneas; subpaquetes redaccion/, parsers/, politicas/,
+│                            verificaciones/, salidas/; ver §6.13)
 ├── config/                  opciones.ini y ejemplos de mapas (*.ejemplo.csv); los reales no se versionan
 ├── entrada/                 vacía (.gitkeep)
-├── tests/                   netcap/ (pruebas, muestras y fixtures sintéticos), acp/ (fixtures htmldoc v1 y
-│                            v2, verificadores), test_orquestador.py, test_inventario_ip.py
+├── tests/                   netcap/ (pruebas, estructura del paquete, muestras y fixtures sintéticos), acp/
+│                            (fixtures htmldoc v1 y v2, verificadores), test_orquestador.py,
+│                            test_inventario_ip.py, test_entrega.py
 ├── tools/armar_entrega.py   arma dist/ConfigParser_v<versión>.zip reproducible + SHA256SUMS.txt
 ├── docs/                    ARQUITECTURA.md (decisiones), CONTEXTO_IA.md (este documento), netcap/
 │                            (especificación, supuestos, changelog), acp/ (explicación para auditoría, cambios)
@@ -140,8 +144,8 @@ ConfigParser/
 ├── README.md, CHANGELOG.md
 ```
 
-**La entrega al cliente contiene solo** `procesar.py`, `motor/*.py`, `entrada/`, `config/` (LEEME, opciones.ini y
-ejemplos), `LEEME.txt` y `SHA256SUMS.txt`. Ni pruebas ni documentación de desarrollo.
+**La entrega al cliente contiene solo** `procesar.py`, `motor/*.py`, `motor/netcap/**/*.py`, `entrada/`, `config/`
+(LEEME, opciones.ini y ejemplos), `LEEME.txt` y `SHA256SUMS.txt`. Ni pruebas ni documentación de desarrollo.
 
 ### 6.2 Componentes y responsabilidades
 
@@ -149,7 +153,7 @@ ejemplos), `LEEME.txt` y `SHA256SUMS.txt`. Ni pruebas ni documentación de desar
 |---|---|---|
 | `procesar.py` | Comprueba la versión de Python; desactiva el bytecode (`sys.dont_write_bytecode`) para no escribir `__pycache__` junto al producto; llama a `orquestador.main(raíz)` | orquestador |
 | `orquestador.py` | Resuelve la raíz (carpeta del script, no la actual); valida `entrada/`; lee `config/`; crea la carpeta de salida; gestiona la llave de seudónimos (solo si se activa); construye las opciones de Netcap con su propio `build_arg_parser()`; registra el manejador ACP; imprime el resumen y hace la pausa final (solo con TTY) | netcap_parser, manejador_acp, fmc_acp |
-| `netcap_parser.py` | Dueño del flujo de datos: descubrimiento, SHA-256, deduplicación, decodificación, segmentación, redacción, parsers, verificaciones, tablas (incluido el inventario de IP), reportes, Excel, HTML, seudonimización, autochequeo, manifiesto y zip | solo biblioteca estándar |
+| `netcap_parser.py` + `netcap/` | Dueño del flujo de datos (el código en el paquete `netcap/`, la fachada `netcap_parser.py` lo reexporta; §6.13): descubrimiento, SHA-256, deduplicación, decodificación, segmentación, redacción, parsers, verificaciones, tablas (incluido el inventario de IP), reportes, Excel, HTML, seudonimización, autochequeo, manifiesto y zip | solo biblioteca estándar |
 | `manejador_acp.py` | Implementa el contrato de manejador externo de Netcap para `.pdf` | fmc_acp, acp_politica |
 | `fmc_acp.py` | Lee el PDF del FMC con un lector propio y lo convierte en un modelo (`ParsedReport`) y en Excel | solo biblioteca estándar |
 | `acp_politica.py` | Convierte `ParsedReport` en una política normalizada (zonas, redes, puertos resueltos) para evaluarla | solo `collections`, `ipaddress`, `re` |
@@ -359,8 +363,8 @@ en `docs/netcap/ESPECIFICACION_*.md`.
 
 Consolida **todas** las IPv4 que ya están en las demás tablas: una fila por (dirección, equipo, rol, contexto). No
 agrega parsers ni cambia las otras 47 tablas; `inventario_ip_rows(run, tablas)` se llama al final de
-`build_tables` y solo lee. Código en la sección "1.5.0: INVENTARIO DE IP" de `netcap_parser.py`
-(`inv_addresses`, `inventario_ip_rows`, `inventario_resumen`, `inventario_linea`). Diseño: `ARQUITECTURA.md` §14.
+`build_tables` y solo lee. Código en `motor/netcap/inventario_ip.py` (`inv_addresses`, `inventario_ip_rows`,
+`inventario_resumen`, `inventario_linea`). Diseño: `ARQUITECTURA.md` §14.
 
 **Columnas:** `ip`, `prefix_len`, `tipo` (`host` | `red`), `rol`, `device_id`, `interfaz`, `vrf`, `mac`, `red`,
 `dominio`, `detalle`, `tabla_origen`, `source_ref`.
@@ -403,6 +407,45 @@ manifiesto y autochequeo. `resumen.md`, `reporte.html`, `00_LEEME_REVISION.md`, 
 `Inventario de IP: N hosts y M redes únicos (K filas)` (hosts = direcciones distintas de tipo host; redes = pares
 dirección/longitud distintos de tipo red). Con seudonimización, `ip`, `red` y cualquier IPv4 de `detalle` salen
 seudonimizadas.
+
+### 6.13 Paquete `motor/netcap/` (Netcap 1.7.0): convenciones y dónde buscar
+
+Netcap vive en el paquete `motor/netcap/` (51 módulos) y `motor/netcap_parser.py` es la **fachada**: carga cada
+módulo y reexporta todos sus nombres (también los privados), así que `netcap_parser.<nombre>` sigue existiendo para
+el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la misma. Diseño completo y tabla de los
+51 módulos: `ARQUITECTURA.md` §16.
+
+- **Capas.** El orden del bloque de fachada es el orden de capas: un módulo importa (de forma relativa y con nombres
+  explícitos, `from .util import fs_path`) solo módulos anteriores. Ese orden es también el orden en que se
+  registran los parsers (`find_parser` toma el primero que coincide): **no se reordena**. El registro solo está
+  completo después de cargar la fachada.
+- **Fachada.** Dos ramas (`if __package__:` con `from .netcap… import … as _m_…`, `else:` sin el punto) con los
+  mismos módulos, en el mismo orden y con el alias `_m_` + módulo con `.` → `_` (`_m_parsers_cisco`), y una sola
+  llamada `_reexportar(...)` con esos alias. Importaciones estáticas: nada de `importlib` (§7).
+- **Parches en las pruebas.** Se parchea el módulo de `motor/netcap/` que **usa** el nombre
+  (`mock.patch('motor.netcap.tablas.inventario_ip_rows', …)`), nunca la fachada: allí el parche no surte efecto y
+  `tests/netcap/test_estructura.py` lo rechaza.
+- **Registros diferidos.** `parse_vrf_other` y `parse_nxos_ip_brief` tienen el código en `parsers/cisco.py` (los
+  llaman parsers de prioridad 1) y el registro en `parsers/sistema.py`, para conservar su lugar en el registro.
+- **Huella del programa.** `script_sha256` del manifiesto es el SHA-256 de la lista `sha256sum` de la fachada y de
+  todos los `.py` del paquete (`util.program_sha256`); `product_files_sha256` lista cada `.py` del producto.
+
+| Para… | Buscar en `motor/netcap/` |
+|---|---|
+| Versión, catálogo de verificaciones, patrones y mensajes fijos | `constantes.py` |
+| Columnas de las tablas | `esquema.py` (`TABLE_COLUMNS`); descripciones en `salidas/reportes.py`, etiquetas en `salidas/xlsx.py` |
+| Leer y decodificar entradas (texto, DOCX, RTF) | `entradas.py` |
+| Reconocer equipos, prompts, comandos y `show tech-support` | `segmentacion.py` |
+| Redacción de secretos y autochequeo | `redaccion/` (`reglas`, `redactor`, `candidatos`, `crudo`, `depuracion`, `autochequeo`) |
+| Un parser | `parsers/` (registro en `registro.py`; un módulo por familia: `cisco`, `clish`, `edgeos`, `routeros`, `pfsense`, `hios`; prioridad 2 por tema; `fmc_csv` para el CSV del FMC) |
+| Modelo por equipo y estado de la corrida | `modelo.py`, `corrida.py` |
+| Vistas de reglas y políticas de la ACP | `politicas/vistas.py`, `politicas/acp.py` |
+| Verificaciones | `verificaciones/motor.py` (`CheckEngine`), `verificaciones/motor_v12.py`, `verificaciones/ayudas.py` |
+| Topología, segmentación, reloj, ciclo de vida | `analisis.py` |
+| Tablas e inventario de IP | `tablas.py` (`build_tables`), `inventario_ip.py` |
+| Excel, HTML, Markdown y zip | `salidas/xlsx.py`, `salidas/html.py`, `salidas/reportes.py`, `salidas/exportador.py` |
+| Flujo completo, `Options` y manifiesto | `pipeline.py` |
+| Línea de comandos y resumen de consola; autoprueba | `cli.py`; `selftest.py` |
 
 ---
 
@@ -494,7 +537,10 @@ bajan. Conviene preparar los mapas con el cliente.
   IOS 12.2 en stack sin prompt, IOS-XE 16.12 con prompt, `SH TECH` sin prompt final y dos negativos, con resultados
   esperados explícitos (secciones, filas, hallazgos, secretos, `raw_sanitized/`, consola) y un show tech de ~70,000
   líneas (unos 3 s).
-- **Suite actual:** 336 pruebas (1.3.0, 1 omitida): `python3 -m unittest discover -s tests -t .`.
+- **Estructura del paquete** (`tests/netcap/test_estructura.py`): las dos ramas de la fachada, los alias
+  `_m_<módulo>`, la regla de capas, módulos huérfanos, parches a la fachada en las pruebas y las dos formas de carga
+  con los mismos nombres (§6.13).
+- **Suite actual:** 356 pruebas (1.4.0, 1 omitida): `python3 -m unittest discover -s tests -t .`.
 - **Validación con datos reales:** solo en la máquina del arquitecto, con reportes de clientes que nunca suben al
   repositorio. Las copias se borran al terminar. En la 1.1.0 se confirmó de forma independiente que cada FW-01 es
   realmente any-any y que cada FW-03 está realmente cubierta. En la 1.2.0, con los mismos reportes: las 47 tablas
@@ -516,7 +562,8 @@ bajan. Conviene preparar los mapas con el cliente.
 
 ## 13. Cómo extender
 
-- **Nuevo comando o plataforma:** un parser con `@register((familias), 'firma')` que llene el modelo del equipo.
+- **Nuevo comando o plataforma:** un parser con `@register((familias), 'firma')` (o `@_p2` si no está validado)
+  en el módulo de su familia en `motor/netcap/parsers/`, que llene el modelo del equipo.
   Si alimenta una tabla nueva, se declara en `TABLE_COLUMNS`/`TABLE_DESCRIPTIONS`. Requiere una muestra
   sintética y marcar `validated` solo si se probó con salida real.
 - **Nueva fuente para el inventario de IP:** se agrega un bloque en `inventario_ip_rows` que lea la tabla (nunca
@@ -525,6 +572,9 @@ bajan. Conviene preparar los mapas con el cliente.
 - **Nueva verificación:** se agrega al catálogo (ID, texto, recomendación), al método correspondiente de
   `CheckEngine` (`add` y `cover`) y a la documentación. Toda verificación de ausencia exige la configuración
   completa.
+- **Nuevo módulo de Netcap:** archivo en `motor/netcap/`, su lugar en el orden de capas, una línea en cada rama de
+  la fachada con el alias `_m_<módulo>` y el alias en `_reexportar(...)` (paso a paso en `ARQUITECTURA.md` §16.6;
+  `tests/netcap/test_estructura.py` lo verifica).
 - **Nuevo tipo de archivo:** un manejador con el contrato de §6.6, registrado en `external_handlers` por el
   orquestador. Netcap no debe conocer el formato.
 - **Siempre:** respetar §7; ningún dato real en pruebas ni documentos; regresión de tablas contra la versión
@@ -565,7 +615,8 @@ bajan. Conviene preparar los mapas con el cliente.
 | 1.0.0 | Unificación: orquestador, paquete único, PDF ACP → Excel | Retirada; tenía una fuga heredada de redacción |
 | 1.1.0 | Netcap 1.4.0 + ACP 1.2.0: ACP evaluada como equipo virtual, FL-05, corrección de la frontera de redacción, objetos simples como literales | Reemplazada por la 1.2.0 |
 | 1.2.0 | Netcap 1.5.0 + ACP 1.2.0: **IP reales por defecto** (D20) y tabla **`inventario_ip`** (D21) | Reemplazada por la 1.3.0 |
-| 1.3.0 | Netcap 1.6.0 + ACP 1.2.0: **`show tech-support` por secciones** (D22–D24, estado `tech_section`) y motivo de cada archivo omitido en la consola (D25) | Actual; entrega reproducible con `tools/armar_entrega.py` |
+| 1.3.0 | Netcap 1.6.0 + ACP 1.2.0: **`show tech-support` por secciones** (D22–D24, estado `tech_section`) y motivo de cada archivo omitido en la consola (D25) | Reemplazada por la 1.4.0 |
+| 1.4.0 | Netcap 1.7.0 + ACP 1.2.0: Netcap en el **paquete `motor/netcap/`** (51 módulos por capas; `netcap_parser.py` queda como fachada), sin cambios de comportamiento; huella del programa sobre fachada y paquete | Actual; entrega reproducible con `tools/armar_entrega.py` |
 
 ## 16. Glosario
 

@@ -1,0 +1,343 @@
+# -*- coding: utf-8 -*-
+"""Auxiliares de las verificaciones (redes públicas, bordes, ACL, modelo EdgeOS)"""
+
+import collections
+import datetime
+import ipaddress
+import re
+
+from ..constantes import SEVERITIES, UNKNOWN_DOMAIN
+from ..util import ref
+from ..ipv4 import iface_net, is_ipv4
+from ..modelo import iface_key
+from ..dominios import iface_domain
+from ..parsers.comunes import RANCID_HEADER_RE
+from ..parsers.cisco import port_number
+from ..parsers.edgeos import _split_quoted
+
+
+# =============================================================================
+# VERIFICACIONES (sección 11)
+# =============================================================================
+
+def _pairs_cross(src, dst):
+    return any(s != d for s in src for d in dst)
+
+
+def _unknown_involved(*sets):
+    return any(UNKNOWN_DOMAIN in s for s in sets)
+
+
+def _domain_note(v):
+    notes = []
+    if _unknown_involved(v['src_domains'], v['dst_domains']):
+        notes.append('dominio DESCONOCIDO: se aplicó la severidad menor')
+    if 'INFERIDO' in v['domain_sources']:
+        notes.append('dominio INFERIDO por nombre')
+    return '; '.join(notes)
+
+
+def _lower_severity(sev):
+    i = SEVERITIES.index(sev)
+    return SEVERITIES[min(i + 1, len(SEVERITIES) - 1)]
+
+
+# =============================================================================
+# v1.2.0: VERIFICACIONES NUEVAS Y AYUDAS (sección 4)
+# =============================================================================
+
+NON_PUBLIC_NETS = [ipaddress.IPv4Network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
+                                                       '100.64.0.0/10', '169.254.0.0/16', '127.0.0.0/8',
+                                                       '0.0.0.0/8')]
+
+
+def is_public_ipv4(ip):
+    """IPv4 pública: fuera de RFC 1918, RFC 6598, enlace local y loopback (las de documentación cuentan como públicas)."""
+    try:
+        a = ipaddress.IPv4Address(str(ip).split('/')[0])
+    except ValueError:
+        return False
+    if a.is_multicast or a.is_unspecified:
+        return False
+    return not any(a in n for n in NON_PUBLIC_NETS)
+
+
+def _default_next_hops(dev):
+    out = []
+    for r in dev.routes:
+        if r['prefix'] == '0.0.0.0' and str(r['prefix_len']) == '0' and is_ipv4(r['next_hop'] or ''):
+            out.append((r['next_hop'], r['interface']))
+    return out
+
+
+def is_external_iface(run, dev, name):
+    """Interfaz EXTERNAL por dominio (mapas), por dirección pública o porque contiene el next-hop por defecto.
+
+    Devuelve (bool, motivo).
+    """
+    rec = dev.iface_by_nameif(name) or dev.ifaces.get(iface_key(name))
+    dom, src = iface_domain(run, dev, name) if name else (UNKNOWN_DOMAIN, '')
+    if dom == 'EXTERNAL':
+        return True, 'dominio EXTERNAL'
+    if src in ('zones_map', 'networks_map') and dom != UNKNOWN_DOMAIN:
+        return False, ''   # el mapa del usuario dice que la interfaz no es EXTERNAL: se respeta
+    if rec is None:
+        return False, ''
+    if rec['ipv4'] and is_public_ipv4(rec['ipv4']):
+        return True, 'IP pública %s' % rec['ipv4']
+    net = iface_net(rec)
+    for nh, via in _default_next_hops(dev):
+        if net is not None and ipaddress.IPv4Address(nh) in net:
+            return True, 'contiene el next-hop de la ruta por defecto (%s)' % nh
+        if via and via.lower() in ((rec['nameif'] or '').lower(), rec['interface'].lower()):
+            return True, 'interfaz de la ruta por defecto'
+    return False, ''
+
+
+# --- EdgeOS: interfaces, firewall y servicios desde 'show configuration commands' -----------
+
+EDGE_IF_TYPES = ('ethernet', 'bonding', 'switch', 'wireguard', 'vti', 'openvpn', 'tunnel', 'pseudo-ethernet',
+                 'l2tpv3', 'bridge', 'loopback')
+
+
+def edgeos_model(dev):
+    """Interfaces (dirección y firewall in/out/local), firewalls con sus reglas y puertos de servicio."""
+    m = {'ifaces': collections.OrderedDict(), 'firewalls': collections.OrderedDict(), 'ssh_port': 22,
+         'gui_ports': set([443]), 'snmp': False, 'refs': {},
+         'groups': {'address-group': collections.OrderedDict(), 'network-group': collections.OrderedDict(),
+                    'port-group': collections.OrderedDict()}}
+    for cb in dev.config_blocks:
+        if cb.get('family') != 'edgeos':
+            continue
+        for ln, text in cb['lines']:
+            toks = _split_quoted(text.strip()) if text.startswith('set ') else []
+            if len(toks) < 3:
+                continue
+            r = ref(cb['file'], ln)
+            if toks[1] == 'interfaces' and len(toks) >= 4 and toks[2] in EDGE_IF_TYPES:
+                name = toks[3]
+                rest = toks[4:]
+                if rest[:1] == ['vif'] and len(rest) >= 2:
+                    name, rest = '%s.%s' % (name, rest[1]), rest[2:]
+                if rest[:1] == ['pppoe'] and len(rest) >= 2:
+                    name, rest = 'pppoe%s' % rest[1], rest[2:]
+                e = m['ifaces'].setdefault(name, {'type': toks[2], 'addresses': [], 'fw': {}, 'ref': r,
+                                                  'description': ''})
+                if rest[:1] == ['address'] and len(rest) > 1:
+                    e['addresses'].append(rest[1])
+                elif rest[:1] == ['description'] and len(rest) > 1:
+                    e['description'] = rest[1]
+                elif rest[:1] == ['firewall'] and len(rest) >= 4 and rest[1] in ('in', 'out', 'local') and \
+                        rest[2] == 'name':
+                    e['fw'][rest[1]] = rest[3]
+            elif toks[1] == 'firewall' and len(toks) >= 6 and toks[2] == 'group' and toks[3] in m['groups'] and \
+                    toks[5] in ('address', 'network', 'port') and len(toks) > 6:
+                m['groups'][toks[3]].setdefault(toks[4], []).append(toks[6])
+            elif toks[1] == 'firewall' and len(toks) >= 4 and toks[2] == 'name':
+                fw = m['firewalls'].setdefault(toks[3], {'rules': collections.OrderedDict(), 'default': '',
+                                                         'ref': r})
+                rest = toks[4:]
+                if rest[:1] == ['default-action'] and len(rest) > 1:
+                    fw['default'] = rest[1]
+                elif rest[:1] == ['rule'] and len(rest) >= 3:
+                    rule = fw['rules'].setdefault(rest[1], {'action': '', 'dport': '', 'src': '', 'proto': '',
+                                                            'disabled': False, 'states': set(), 'ref': r,
+                                                            'src_groups': [], 'dport_groups': []})
+                    k = rest[2:]
+                    if k[:1] == ['action'] and len(k) > 1:
+                        rule['action'] = k[1]
+                    elif k[:2] == ['destination', 'port'] and len(k) > 2:
+                        rule['dport'] = k[2]
+                    elif k[:2] == ['source', 'address'] and len(k) > 2:
+                        rule['src'] = k[2]
+                    elif k[:2] == ['source', 'group'] and len(k) > 3:
+                        rule['src_groups'].append((k[2], k[3]))
+                    elif k[:2] == ['destination', 'group'] and len(k) > 3 and k[2] == 'port-group':
+                        rule['dport_groups'].append(k[3])
+                    elif k[:1] == ['protocol'] and len(k) > 1:
+                        rule['proto'] = k[1]
+                    elif k[:1] == ['disable']:
+                        rule['disabled'] = True
+                    elif k[:1] == ['state'] and len(k) > 2 and k[2] == 'enable':
+                        rule['states'].add(k[1])
+            elif toks[1] == 'service' and len(toks) >= 4:
+                if toks[2] == 'ssh' and toks[3] == 'port' and len(toks) > 4 and toks[4].isdigit():
+                    m['ssh_port'] = int(toks[4])
+                elif toks[2] == 'gui' and toks[3] in ('https-port', 'http-port') and len(toks) > 4 and \
+                        toks[4].isdigit():
+                    m['gui_ports'].add(int(toks[4]))
+                elif toks[2] == 'snmp':
+                    m['snmp'] = True
+            elif toks[1] == 'zone-policy':
+                for t in toks:
+                    m['refs'][t] = r
+                zp = m.setdefault('_zones', {'ifs': collections.defaultdict(list), 'local': set(), 'from': {}})
+                if len(toks) >= 6 and toks[2] == 'zone' and toks[4] == 'interface':
+                    zp['ifs'][toks[3]].append(toks[5])
+                elif len(toks) >= 5 and toks[2] == 'zone' and toks[4] == 'local-zone':
+                    zp['local'].add(toks[3])
+                elif len(toks) >= 9 and toks[2] == 'zone' and toks[4] == 'from' and toks[6:8] == ['firewall', 'name']:
+                    zp['from'][(toks[3], toks[5])] = toks[8]
+    zp = m.get('_zones')
+    if zp:
+        # zone-policy: una zona con política hacia la zona local equivale al firewall local de sus interfaces
+        for (to_zone, from_zone), fw in zp['from'].items():
+            if to_zone in zp['local']:
+                for ifn in zp['ifs'].get(from_zone, []):
+                    if ifn in m['ifaces']:
+                        m['ifaces'][ifn]['fw'].setdefault('local', fw)
+    return m
+
+
+def _port_list(text):
+    out = set()
+    for part in str(text or '').split(','):
+        part = part.strip()
+        mm = re.match(r'^(\d+)-(\d+)$', part)
+        if mm:
+            a, b = int(mm.group(1)), int(mm.group(2))
+            if b - a <= 70000:
+                out.update(range(a, b + 1))
+        else:
+            p = port_number(part) if part else None
+            if p is not None:
+                out.add(p)
+    return out
+
+
+def _edge_is_lan_or_tunnel(name, e):
+    if e['type'] in ('wireguard', 'vti', 'openvpn', 'tunnel', 'l2tpv3'):
+        return True
+    if e['type'] == 'loopback':
+        return False
+    addrs = [a for a in e['addresses'] if re.match(r'^\d+\.\d+\.\d+\.\d+/\d+$', a)]
+    return bool(addrs) and not any(is_public_ipv4(a) for a in addrs)
+
+
+def _edge_is_wan(name, e, dev):
+    """WAN de un EdgeOS: IP pública, PPPoE, DHCP o descripción WAN/Internet/ISP.
+
+    No se usa la ruta por defecto: en un router interno apunta hacia el núcleo, no hacia Internet.
+    """
+    if name.startswith('pppoe') or any(is_public_ipv4(a) for a in e['addresses'] if '.' in a) or \
+            any(a == 'dhcp' for a in e['addresses']):
+        return True
+    return bool(re.search(r'\b(?:wan|internet|isp|inet)\b', e.get('description') or '', re.I))
+
+
+def _sources_public(src):
+    """Origen de una regla: vacío = cualquiera (público); lista: público si alguno lo es; grupo: no se evalúa."""
+    if not src:
+        return True
+    if src.startswith('grupo') or src.startswith('!'):
+        return False
+    parts = [x.strip() for x in src.split(',') if x.strip()]
+    return any(is_public_ipv4(x.split('/')[0]) for x in parts if re.match(r'^[\d./-]+$', x))
+
+
+def _role_key(device_id):
+    """Rol por nombre: el hostname sin el sufijo numérico final (r232 y r233 -> mismo rol)."""
+    return re.sub(r'\d+$', '', device_id)
+
+
+ADMIN_SNMP_PORT = 161
+ESTABLISHED_SA = re.compile(r'^(?:conectado|established|ready|up|up-active|active|qm_idle|mm_active|instalada|'
+                            r'installed|connected)$', re.I)
+SA_PARSERS = ('parse_vpn_sessiondb_l2l', 'parse_crypto_ikev2_sa', 'parse_crypto_isakmp_sa', 'parse_crypto_session',
+              'parse_crypto_ipsec_sa', 'parse_swanctl_sas', 'parse_edgeos_ipsec_sa', 'parse_ros_ipsec')
+
+
+P2P_IFACE_RE = re.compile(r'^(?:vti|tun|tunnel|wg|ppp|pppoe|gre|l2tp|ipsec|openvpn|ovpn|vtun|dialer|virtual-ppp)',
+                          re.I)
+
+
+def _parse_handshake(state):
+    m = re.search(r'(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})', state or '')
+    if not m:
+        return None
+    try:
+        return datetime.datetime.strptime(m.group(1), '%Y-%m-%d %H:%M:%S')
+    except ValueError:
+        return None
+
+
+ACL_REF_KEYWORDS = frozenset(['access-group', 'access-class', 'address', 'list', 'access-list', 'value', 'filter',
+                              'distribute-list', 'traffic-filter', 'boundary', 'access', 'ro', 'rw', 'acl',
+                              'vpn-filter', 'source-list', 'permit-list', 'deny-list', 'rx'])
+_ACL_REF_FREE_RE = re.compile(r'^(?:description|remark|name|names|banner|alias|nameif|hostname|interface)\b', re.I)
+
+
+def _acl_names_and_refs(dev):
+    """Nombres de ACL definidos y líneas de la configuración que los referencian (fuera de su definición)."""
+    defined = collections.OrderedDict()
+    refs = collections.defaultdict(list)
+    kinds = {}
+    lines = []
+    for cb in dev.config_blocks:
+        if cb.get('family') not in ('cisco', None):
+            continue
+        for ln, text in cb['lines']:
+            s = text.strip()
+            toks = s.split()
+            if len(toks) >= 2 and toks[0] == 'access-list' and toks[1] not in ('alert-interval', 'deny-flow-max'):
+                defined.setdefault(toks[1], ref(cb['file'], ln))
+                if toks[1].isdigit() and (1 <= int(toks[1]) <= 99 or 1300 <= int(toks[1]) <= 1999):
+                    kinds[toks[1]] = 'standard'
+                elif len(toks) > 2 and toks[2] == 'standard':
+                    kinds[toks[1]] = 'standard'
+            elif toks[:2] == ['ip', 'access-list'] and len(toks) >= 4:
+                defined.setdefault(toks[3], ref(cb['file'], ln))
+                kinds[toks[3]] = toks[2]
+            else:
+                lines.append((s, ref(cb['file'], ln)))
+    names = set(defined)
+    for s, r in lines:
+        if not s or s.startswith('!') or _ACL_REF_FREE_RE.match(s):
+            continue
+        toks = re.split(r'[\s,]+', s)
+        low = [x.lower() for x in toks]
+        for i, tok in enumerate(toks):
+            # Una referencia es el nombre justo después de una palabra que remite a una ACL (access-group,
+            # access-class, match address, snmp-server community ... RO <acl>, split-tunnel ... value <acl>), o después
+            # de otra ACL de la misma lista ('match ip address 101 102'): no un nameif, una descripción ni el número
+            # de una VLAN con el mismo texto.
+            if tok not in names or i == 0:
+                continue
+            j = i - 1
+            while j > 0 and toks[j] in names:
+                j -= 1
+            prev = low[j]
+            if prev in ACL_REF_KEYWORDS or (prev in ('name', 'peer', 'serve', 'serve-only', 'query-only') and
+                                            'access-group' in low[:j]):
+                refs[tok].append(r)
+    dev.cfg['_acl_kinds'] = kinds
+    return defined, refs
+
+
+def rancid_without_snmp_community(dev):
+    """Export RANCID sin líneas snmp-server community (RANCID las quita): referencias SNMP no verificables (C-06)."""
+    rancid = False
+    community = False
+    for cb in dev.config_blocks:
+        if cb['lines'] and RANCID_HEADER_RE.match(cb['lines'][0][1]):
+            rancid = True
+        for _ln, text in cb['lines']:
+            if re.match(r'^\s*snmp-server\s+community\b', text):
+                community = True
+                break
+    return rancid and not community
+
+
+def _opt(opts, name, default):
+    """Umbral de la línea de comandos: 0 es un valor válido (no se reemplaza por el valor por defecto)."""
+    v = getattr(opts, name, None)
+    return default if v is None else v
+
+
+def _first_ref(s):
+    """Primera referencia archivo:línea de un texto 'campo=archivo:línea; ...' o 'archivo:línea;...'."""
+    for part in re.split(r';\s*', s or ''):
+        part = part.split('=', 1)[1] if re.match(r'^[a-z_]+=', part) else part
+        if re.match(r'^.+:\d+(?:-\d+)?$', part.strip()):
+            return part.strip()
+    return ''

@@ -3,8 +3,9 @@
 
 Uso, desde cualquier carpeta:  python tools/armar_entrega.py
 
-El zip contiene solo: procesar.py, motor/*.py, entrada/ (vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*),
-LEEME.txt y SHA256SUMS.txt, dentro de la carpeta ConfigParser_v<versión>/. Es reproducible: orden fijo, fecha fija
+El zip contiene solo: procesar.py, motor/*.py, motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/
+(vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), LEEME.txt y SHA256SUMS.txt, dentro de la carpeta
+ConfigParser_v<versión>/. Es reproducible: orden fijo, fecha fija
 y permisos fijos, así que dos ejecuciones sobre el mismo árbol dan el mismo archivo. No incluye pruebas, muestras,
 documentación de desarrollo ni __pycache__.
 """
@@ -29,9 +30,20 @@ def archivos():
     """Rutas relativas (con '/') de lo que se entrega, en orden."""
     rels = ['procesar.py', 'LEEME.txt']
     rels += ['motor/' + f for f in os.listdir(os.path.join(RAIZ, 'motor')) if f.endswith('.py')]
+    rels += _paquete('motor/netcap')
     rels += ['config/' + f for f in os.listdir(os.path.join(RAIZ, 'config'))
              if f in ('LEEME.txt', 'opciones.ini') or fnmatch.fnmatch(f, '*.ejemplo.*')]
     return sorted(rels)
+
+
+def _paquete(rel):
+    """Los *.py de un paquete y sus subpaquetes, sin __pycache__ (vacío si la carpeta no existe)."""
+    rels = []
+    for raiz, dirs, nombres in os.walk(os.path.join(RAIZ, *rel.split('/'))):
+        dirs[:] = sorted(d for d in dirs if d != '__pycache__')
+        base = os.path.relpath(raiz, RAIZ).replace(os.sep, '/')
+        rels += [base + '/' + f for f in sorted(nombres) if f.endswith('.py')]
+    return rels
 
 
 def sha256(data):

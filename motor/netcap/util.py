@@ -1,0 +1,205 @@
+# -*- coding: utf-8 -*-
+"""Funciones de apoyo sin estado (rutas, hashes, texto, nombres seguros, celdas)"""
+
+import hashlib
+import os
+import re
+
+
+# =============================================================================
+# UTILIDADES GENERALES
+# =============================================================================
+
+def fs_path(path):
+    """Devuelve una ruta utilizable en Windows aunque supere 260 caracteres.
+
+    En Windows siempre usa la forma extendida (\\\\?\\): una carpeta corta puede contener archivos
+    cuya ruta completa sí pasa del límite (por ejemplo, carpetas sincronizadas con OneDrive).
+    """
+    if os.name == 'nt':
+        if path.startswith('\\\\?\\'):
+            return path
+        ap = os.path.abspath(path)
+        if ap.startswith('\\\\'):
+            return '\\\\?\\UNC\\' + ap[2:]
+        return '\\\\?\\' + ap
+    return path
+
+
+def sha256_file(path):
+    """SHA-256 de un archivo, leído en bloques."""
+    h = hashlib.sha256()
+    with open(fs_path(path), 'rb') as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def norm_space(text):
+    """Colapsa espacios en blanco."""
+    return ' '.join(text.split())
+
+
+def si_no(value):
+    """Convierte un booleano en 'si'/'no' ('' si es None)."""
+    if value is None:
+        return ''
+    return 'si' if value else 'no'
+
+
+def to_int(value, default=None):
+    """Convierte a entero quitando separadores de miles; default si no se puede."""
+    if value is None:
+        return default
+    s = str(value).strip().replace(',', '').replace('_', '')
+    if not s:
+        return default
+    try:
+        return int(s)
+    except ValueError:
+        try:
+            return int(float(s))
+        except (ValueError, OverflowError):
+            return default
+
+
+FAILOVER_PROMPT_SEGMENTS = ('pri', 'sec', 'act', 'stby', 'primary', 'secondary', 'active', 'standby')
+DOMAIN_SUFFIXES = ('local', 'lan', 'com', 'net', 'org', 'corp', 'int', 'internal', 'intra', 'home', 'mx', 'edu',
+                   'gov', 'gob', 'io', 'co', 'us', 'es', 'ar', 'cl', 'br', 'pe', 'example', 'test', 'localdomain')
+
+
+def host_key(name):
+    """device_id: hostname en minúsculas, sin dominio ni sufijo de failover. El contexto de un ASA multicontexto
+    ('fw/CLIENTE-A') es parte del equipo: cada contexto es un firewall distinto ('fw_cliente-a')."""
+    if not name:
+        return ''
+    n = name.strip().strip('"\'')
+    parts = n.split('/')
+    n = parts[0]
+    ctx = [p for p in parts[1:] if p and p.lower() not in FAILOVER_PROMPT_SEGMENTS]
+    if not re.match(r'^\d+\.\d+\.\d+\.\d+$', n) and '.' in n:
+        head, _, dom = n.partition('.')
+        # Se quita el dominio solo si lo que sigue tiene forma de dominio ('sw1.lab.example', 'sw1.local')
+        if '.' in dom or dom.lower() in DOMAIN_SUFFIXES:
+            n = head
+    key = n.lower()
+    if ctx:
+        key += '_' + ctx[0].lower()
+    return key
+
+
+def ref(file_name, line_start, line_end=None):
+    """Referencia de evidencia archivo:línea o archivo:inicio-fin."""
+    if line_end is None or line_end == line_start:
+        return '%s:%s' % (file_name, line_start)
+    return '%s:%s-%s' % (file_name, line_start, line_end)
+
+
+def strip_version_zeros(version):
+    """17.15.03 -> 17.15.3 (sin ceros a la izquierda por componente)."""
+    parts = version.split('.')
+    out = []
+    for p in parts:
+        out.append(re.sub(r'^0+(\d)', r'\1', p))
+    return '.'.join(out)
+
+
+MONTHS = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6, 'jul': 7, 'aug': 8, 'sep': 9,
+          'oct': 10, 'nov': 11, 'dec': 12}
+
+
+def normalize_cisco_timestamp(text):
+    """'09:12:44.120 UTC Nov 20 2026' o '17:42:42 EST Wed Nov 25 2026' -> '2026-11-20 09:12:44 UTC'."""
+    m = re.search(r'(\d{1,2}):(\d{2}):(\d{2})(?:\.\d+)?\s+(\S+)\s+(?:[A-Za-z]{3}\s+)?([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})',
+                  text)
+    if not m:
+        return text.strip()
+    hh, mi, ss, tz, mon, day, year = m.groups()
+    mon_n = MONTHS.get(mon.lower()[:3])
+    if not mon_n:
+        return text.strip()
+    return '%s-%02d-%02d %02d:%s:%s %s' % (year, mon_n, int(day), int(hh), mi, ss, tz)
+
+
+# =============================================================================
+# CONSTRUCCIÓN DE TABLAS
+# =============================================================================
+
+def _cell(v):
+    """Valor de celda: None -> '', bool -> si/no, listas -> ';'."""
+    if v is None:
+        return ''
+    if isinstance(v, bool):
+        return 'si' if v else 'no'
+    if isinstance(v, (list, tuple, set)):
+        return ';'.join(str(x) for x in v)
+    return str(v)
+
+
+def _unique(seq):
+    out = []
+    for x in seq:
+        if x not in out:
+            out.append(x)
+    return out
+
+
+def dot_id(s):
+    return '"%s"' % _cell(s).replace('"', "'")
+
+
+def human_seconds(sec):
+    """-6061 -> '1 h 41 min'; -376763188 -> '4360 días'."""
+    a = abs(int(sec))
+    if a >= 86400:
+        return '%d días' % (a // 86400)
+    if a >= 3600:
+        return '%d h %d min' % (a // 3600, a % 3600 // 60)
+    if a >= 60:
+        return '%d min' % (a // 60)
+    return '%d s' % a
+
+
+def _is_link_or_junction(p):
+    """Enlace simbólico o unión (junction) de Windows."""
+    try:
+        if os.path.islink(p):
+            return True
+        isj = getattr(os.path, 'isjunction', None)
+        if isj is not None and isj(p):
+            return True
+        if os.path.isdir(p):
+            return os.path.normcase(os.path.realpath(p)) != os.path.normcase(os.path.abspath(p)) and \
+                os.path.normcase(os.path.realpath(os.path.dirname(os.path.abspath(p)))) == \
+                os.path.normcase(os.path.dirname(os.path.abspath(p)))
+    except OSError:
+        return True
+    return False
+
+
+WINDOWS_RESERVED_NAMES = frozenset(['con', 'prn', 'aux', 'nul'] + ['com%d' % i for i in range(1, 10)] +
+                                   ['lpt%d' % i for i in range(1, 10)])
+
+
+def safe_name(s):
+    """Nombre de archivo seguro; los nombres reservados de Windows (CON, NUL, COM1...) llevan '_' delante."""
+    out = re.sub(r'[^A-Za-z0-9._-]+', '_', s)
+    if out.split('.')[0].lower() in WINDOWS_RESERVED_NAMES:
+        out = '_' + out
+    return out
+
+
+def program_sha256(base=None):
+    """Huella del programa: SHA-256 de la lista «<sha256>  <ruta>» (formato de sha256sum, una línea por archivo,
+    ordenada por ruta) de netcap_parser.py y de todos los .py del paquete netcap/. Lanza OSError si falta alguno."""
+    if base is None:
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    rutas = ['netcap_parser.py']
+    for raiz, dirs, nombres in os.walk(os.path.join(base, 'netcap')):
+        dirs[:] = [d for d in dirs if d != '__pycache__']
+        rel = os.path.relpath(raiz, base).replace(os.sep, '/')
+        rutas.extend(rel + '/' + n for n in nombres if n.endswith('.py'))
+    h = hashlib.sha256()
+    for rel in sorted(rutas):
+        h.update(('%s  %s\n' % (sha256_file(os.path.join(base, *rel.split('/'))), rel)).encode('utf-8'))
+    return h.hexdigest()

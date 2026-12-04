@@ -1,0 +1,104 @@
+# -*- coding: utf-8 -*-
+"""Comparación con una exportación anterior (diff)"""
+
+import collections
+import csv
+import io
+import os
+import re
+import zipfile
+
+from .constantes import FatalError
+from .util import _cell, fs_path
+
+
+# --- Diff contra una corrida previa ------------------------------------------------------
+
+DIFF_KEYS = [
+    ('equipos', 'devices', ('device_id',), ('platform', 'model', 'sw_version', 'serials', 'ha_mode')),
+    ('interfaces', 'interfaces', ('device_id', 'interface'), ('ipv4', 'prefix_len', 'nameif_or_zone', 'admin_status',
+                                                               'oper_status', 'vlan', 'description')),
+    ('rutas', 'routes', ('device_id', 'table', 'prefix', 'prefix_len', 'next_hop'), ()),
+    ('vecinos', 'neighbors', ('device_id', 'protocol', 'neighbor_ip', 'neighbor_id', 'remote_name'), ('state',)),
+    ('acl', 'acl_entries', ('device_id', 'acl', 'row_type', 'action', 'protocol', 'src', 'src_port', 'dst',
+                            'dst_port'), ()),
+    ('nat', 'nat_rules', ('device_id', 'section', 'line'), ('type', 'original', 'translated')),
+    ('vpn', 'vpn_peers', ('device_id', 'peer', 'kind', 'interface'), ('state',)),
+    ('hallazgos', 'finding_items', ('device_id', 'check', 'object'), ('severity',)),
+]
+DIFF_CAP = 5000
+
+
+def _read_previous_tables(path):
+    """Tablas CSV de una corrida previa: carpeta export/, carpeta de salida o export.zip."""
+    out = {}
+    p = path
+    if os.path.isdir(fs_path(p)) and os.path.isdir(fs_path(os.path.join(p, 'export'))):
+        p = os.path.join(p, 'export')
+    if os.path.isdir(fs_path(p)):
+        tdir = os.path.join(p, 'tables')
+        for name in os.listdir(fs_path(tdir)) if os.path.isdir(fs_path(tdir)) else []:
+            if name.endswith('.csv'):
+                with open(fs_path(os.path.join(tdir, name)), 'r', encoding='utf-8-sig', newline='') as fh:
+                    out[name[:-4]] = list(csv.DictReader(fh))
+    elif os.path.isfile(fs_path(p)) and zipfile.is_zipfile(fs_path(p)):
+        with zipfile.ZipFile(fs_path(p)) as zf:
+            for member in zf.namelist():
+                m = re.match(r'^(?:export/)?tables/([^/]+)\.csv$', member)
+                if m:
+                    text = zf.read(member).decode('utf-8-sig', 'replace')
+                    out[m.group(1)] = list(csv.DictReader(io.StringIO(text)))
+    else:
+        raise FatalError('--diff debe ser la carpeta export/ (o la de salida) o export.zip de una corrida previa.')
+    if 'finding_items' not in out and 'findings' in out:
+        out['finding_items'] = out['findings']  # corridas 1.1.0: hallazgos sin agrupar
+    return out
+
+
+def diff_rows(prev, tables, norm=None):
+    """cambios.csv: agregado / eliminado / modificado por categoría, con antes y después. norm normaliza el valor
+    actual como quedó escrito (depurado) para compararlo con el de la exportación previa."""
+    rows = []
+    norm = norm or (lambda v: v)
+    for cat, table, key, fields in DIFF_KEYS:
+        old = prev.get(table)
+        if old is None:
+            continue
+        new = tables.get(table, [])
+        if table == 'routes':
+            new = [r for r in new if r.get('fuente') != 'config']
+            old = [r for r in old if r.get('fuente', 'ejecucion') != 'config']
+
+        def k(r):
+            return tuple(_cell(r.get(c, '')) for c in key)
+        om = collections.OrderedDict((k(r), r) for r in old)
+        nm = collections.OrderedDict((k(r), r) for r in new)
+        n = 0
+
+        def push(row):
+            rows.append(row)
+        for kk in nm:
+            if kk not in om:
+                n += 1
+                if n <= DIFF_CAP:
+                    push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
+                          'cambio': 'agregado', 'antes': '', 'despues': ''})
+            elif fields:
+                diffs = [(f, _cell(om[kk].get(f, '')), norm(_cell(nm[kk].get(f, '')))) for f in fields
+                         if f in om[kk] and _cell(om[kk].get(f, '')) != norm(_cell(nm[kk].get(f, '')))]
+                if diffs:
+                    n += 1
+                    if n <= DIFF_CAP:
+                        push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
+                              'cambio': 'modificado', 'antes': '; '.join('%s=%s' % (f, a) for f, a, _b in diffs),
+                              'despues': '; '.join('%s=%s' % (f, b) for f, _a, b in diffs)})
+        for kk in om:
+            if kk not in nm:
+                n += 1
+                if n <= DIFF_CAP:
+                    push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
+                          'cambio': 'eliminado', 'antes': '', 'despues': ''})
+        if n > DIFF_CAP:
+            push({'categoria': cat, 'device_id': '', 'objeto': '(%d cambios más no listados)' % (n - DIFF_CAP),
+                  'cambio': 'resumen', 'antes': '', 'despues': ''})
+    return rows

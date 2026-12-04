@@ -1,0 +1,418 @@
+# -*- coding: utf-8 -*-
+"""Clase Run: estado de una corrida completa"""
+
+import collections
+import csv
+import datetime
+import io
+import os
+import re
+import sys
+
+from .constantes import (CORRUPTED_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, FatalError,
+                         OLE_SIGNATURE, PROTECTED_MESSAGE, TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS)
+from .util import fs_path, host_key, ref, sha256_file, to_int
+from .entradas import extract_docx, extract_rtf, iter_file_lines, sniff_text_file
+from .redaccion.candidatos import _candidate_shape
+from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, parse_fmc_port, parse_fmc_protocol
+from .segmentacion import FileProcessor
+
+
+# =============================================================================
+# ORQUESTACIÓN DE LA CORRIDA
+# =============================================================================
+
+class Run(object):
+    """Estado de una corrida: archivos, equipos consolidados, flujos y bitácora."""
+
+    def __init__(self, opts):
+        self.opts = opts
+        self.include_raw = bool(opts.include_raw)
+        self.raw_candidates_redacted = 0   # 1.2.5: candidatos redactados solo en raw_sanitized/
+        self.registry = collections.OrderedDict()
+        self.seen_sha256 = {}   # SHA-256 -> primer archivo con ese contenido
+        self.display_names = {}
+        self.files = []
+        self.flows = collections.OrderedDict()
+        self.flow_rows_in = 0
+        self.logs = []
+        self.warnings = 0
+        self.resolver = None
+        self.findings = []
+        self.coverage = []
+        self.tables = collections.OrderedDict()
+        self.rule_views = {}
+        self.counter_notes = []
+        self.topology = []
+        self.secret_scan = {}
+        self.exit_code = 0
+        self.outputs = []
+        self.zip_path = ''
+        self.zip_sha256 = ''
+        # Autochequeo por valor (solo en memoria, nunca en disco ni en la bitácora)
+        self.secret_values = {}      # valor redactado -> {'type', 'refs'}
+        self.secret_candidates = {}  # candidato amplio de la fuente cruda -> {'type', 'refs'}
+        self.secret_overflow = 0
+        self.scrubber = None         # valores redactados que se depuran en todas las salidas
+        self.scrubbed = 0
+        self.line_maps = {}          # salida alineada con la fuente -> (archivo_fuente, [línea_fuente] o None)
+        self.rancid_inventory = []   # filas de router.db de RANCID
+        self.config_metas = []       # metadatos de configs_sanitized (manifest.json)
+        self.external = []           # 1.3.0: [{'info', 'handler', 'carga', 'outputs'}] de manejadores externos
+        self.acp_status = []         # 1.4.0: [(archivo, política, estado de evaluación)] de los PDF ACP
+        now = getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        self.started = now
+        self.started_iso = now.strftime('%Y-%m-%dT%H:%M:%SZ')
+        self.started_file = now.strftime('%Y%m%d-%H%M%S')
+
+    SECRET_REGISTRY_CAP = 1000000   # candidatos; los valores redactados no tienen tope
+
+    def note_secret(self, value, kind, file_name, lineno, strict):
+        """Registra en memoria un valor secreto (redactado o candidato) con su referencia archivo:línea.
+
+        Si se supera el tope de candidatos, la verificación no puede garantizarse y la corrida falla cerrada
+        (código 3, sin paquete): nunca se descarta un valor en silencio."""
+        v = value if strict else value.strip('\'"')
+        if not v or (not strict and not _candidate_shape(v)):
+            return
+        store = self.secret_values if strict else self.secret_candidates
+        e = store.get(v)
+        if e is None:
+            if not strict and len(store) >= self.SECRET_REGISTRY_CAP:
+                self.secret_overflow += 1
+                return
+            e = store[v] = {'type': kind, 'refs': set()}
+        if len(e['refs']) < 256:
+            e['refs'].add((file_name, lineno))
+
+    def log(self, msg):
+        self.logs.append(msg)
+
+    def warn(self, msg):
+        self.logs.append('ADVERTENCIA: ' + msg)
+        self.warnings += 1
+
+    def registry_merge(self, device_id, dev, display):
+        if device_id in self.registry:
+            reg = self.registry[device_id]
+            n0 = len(reg.config_conflicts)
+            reg.merge(dev)
+            for c in reg.config_conflicts[n0:]:
+                msg = ('configuración completa de %s reemplazada por la de %s (más reciente según %s): no se evalúa; '
+                       'queda en configs_sanitized' % (device_id, c['used'], c['basis']))
+                for info in self.files:
+                    if info.name == c['superseded']:
+                        info.message = (info.message + '; ' if info.message else '') + msg
+                self.warn('Equipo %s: %s' % (device_id, msg))
+        else:
+            dev.device_id = device_id
+            dev.dedupe_lists()
+            self.registry[device_id] = dev
+        if display:
+            self.display_names.setdefault(device_id, display)
+
+    # --- archivos ---
+    def process_file(self, info):
+        try:
+            st = os.stat(fs_path(info.path))
+            info.size = st.st_size
+            info.sha256 = sha256_file(info.path)
+            with open(fs_path(info.path), 'rb') as fh:
+                head = fh.read(8)
+            ext = os.path.splitext(info.name)[1].lower()
+            first = self.seen_sha256.get(info.sha256)
+            if first is None:
+                self.seen_sha256[info.sha256] = info.name
+            handler = (getattr(self.opts, 'external_handlers', None) or {}).get(ext)
+            if first is not None:
+                # Mismo contenido que otro archivo: procesarlo de nuevo duplicaría registros del mismo equipo
+                info.status = 'skipped_duplicate'
+                info.message = 'Contenido idéntico a %s (mismo SHA-256): no se procesa dos veces.' % first
+            elif handler is not None:
+                self.process_external(info, handler)
+            elif head.startswith(b'{\\rtf'):
+                if info.size > self.opts.max_file_mb * 1024 * 1024:
+                    info.status, info.message = 'error', 'Supera --max-file-mb.'
+                else:
+                    extract_rtf(info)
+                    info.kind = 'rtf'
+                    if not any(t.strip() for t in info.docx_lines):
+                        info.status = 'skipped_unsupported'
+                        info.message = 'RTF sin texto.'
+                    else:
+                        FileProcessor(info, self).process()
+                        info.status = 'parsed'
+                        note = 'texto extraído de RTF: la línea N es la línea N del texto extraído'
+                        info.message = note + ('; ' + info.message if info.message else '')
+                        if not info.devices:
+                            info.status = 'skipped_unsupported'
+                            info.message = ('RTF sin prompts de equipo ni configuración reconocible. Pegue cada comando '
+                                            'con el prompt del equipo (equipo# comando).')
+            elif head.startswith(OLE_SIGNATURE):
+                info.status, info.message = 'skipped_protected', PROTECTED_MESSAGE
+            elif ext in UNSUPPORTED_EXTENSIONS and ext != '.docx':
+                info.status = 'skipped_unsupported'
+                info.message = 'Formato no soportado. ' + UNSUPPORTED_EXTENSIONS[ext]
+            elif head.startswith(b'PK\x03\x04') and ext in ('.docx', '.docm'):
+                if info.size > self.opts.max_file_mb * 1024 * 1024:
+                    info.status, info.message = 'error', 'Supera --max-file-mb.'
+                else:
+                    extract_docx(info)
+                    info.kind = 'docx'
+                    bad = sum(t.count('�') + t.count('\x00') for t in info.docx_lines)
+                    total = sum(len(t) for t in info.docx_lines) or 1
+                    if bad / float(total) > 0.01:
+                        info.status, info.message = 'skipped_corrupted', CORRUPTED_MESSAGE
+                    else:
+                        self.process_docx_fmc_tables(info)
+                        FileProcessor(info, self).process()
+                        info.status = 'parsed'
+                        if not info.devices and not info.rows:
+                            info.status = 'skipped_unsupported'
+                            info.message = ('Sin prompts de equipo, configuración ni tablas de eventos reconocibles. '
+                                            'Pegue cada comando con el prompt del equipo (equipo# comando).')
+                        if info.images_ignored:
+                            info.message = ((info.message + ' ') if info.message else '') + \
+                                ('%d imagen(es) ignorada(s): una captura de pantalla no se procesa; '
+                                 'pida la salida como texto.' % info.images_ignored)
+            elif head.startswith(b'PK\x03\x04'):
+                info.status = 'skipped_unsupported'
+                info.message = 'Archivo comprimido u Office no soportado. Exporte como CSV o texto (.txt).'
+            elif ext == '.csv' and not sniff_text_file(info):
+                info.status, info.message = 'skipped_corrupted', CORRUPTED_MESSAGE
+            elif ext == '.csv' and self.process_fmc_csv(info):
+                pass
+            else:
+                if info.size > self.opts.max_file_mb * 1024 * 1024:
+                    info.status = 'error'
+                    info.message = 'Supera --max-file-mb (%s MB); aumente el límite si es una salida legítima.' \
+                        % self.opts.max_file_mb
+                elif not sniff_text_file(info):
+                    info.status, info.message = 'skipped_corrupted', CORRUPTED_MESSAGE
+                else:
+                    info.kind = 'text'
+                    fp = FileProcessor(info, self)
+                    fp.process()
+                    info.status = 'parsed'
+                    if not info.devices:
+                        info.status = 'skipped_unsupported'
+                        if fp.is_routerdb():
+                            n = self.load_router_db(info)
+                            info.status = 'parsed'
+                            info.kind = 'rancid_router_db'
+                            info.rows = n
+                            info.message = ('router.db de RANCID: %d equipo(s) del inventario en '
+                                            'rancid_inventory.csv (no es una captura).' % n)
+                        elif ext == '.xml':
+                            info.message = ('XML sin prompts ni configuración de pfSense (por ejemplo, un perfil de '
+                                            'AnyConnect): no es una captura de equipo.')
+                        elif ext == '.csv':
+                            info.message = ('CSV sin las columnas obligatorias de eventos de conexión del FMC (%s); '
+                                            'la primera fila tiene %d columna(s) y tampoco es una captura con prompts.'
+                                            % (', '.join(FMC_REQUIRED), getattr(info, 'fmc_columns_seen', 0)))
+                        else:
+                            info.message = TEXT_WITHOUT_PROMPTS_MESSAGE
+        except FatalError:
+            raise
+        except Exception as exc:  # se registra el tipo, nunca el contenido
+            info.status = 'error'
+            info.message = 'Error al procesar el archivo (tipo de excepción: %s).' % type(exc).__name__
+        if info.status != 'parsed':
+            if not info.message:   # 1.6.0 (D25): todo archivo no procesado lleva su motivo (texto fijo)
+                info.message = FILE_STATUS_REASONS.get(info.status, FILE_STATUS_REASON_DEFAULT)
+            self.warn('Archivo %s: %s' % (info.name, info.status))
+        info.docx_lines = None
+        info.docx_tables = []
+
+    def process_external(self, info, handler):
+        """1.3.0: archivo cuya extensión tiene un manejador externo (p. ej. .pdf -> motor ACP).
+
+        El manejador devuelve {'status', 'message', 'advertencias', 'carga', 'kind'}; sus advertencias van a
+        run.warn (código 2) y la carga se guarda para write_outputs. Una excepción del manejador la captura
+        process_file (se registra solo el tipo)."""
+        if info.size > self.opts.max_file_mb * 1024 * 1024:
+            info.status = 'error'
+            info.message = 'Supera --max-file-mb (%s MB); aumente el límite si es una salida legítima.' \
+                % self.opts.max_file_mb
+            return
+        res = handler.procesar(info.path, info.name) or {}
+        status = res.get('status')
+        info.status = status if status in ('parsed', 'skipped_unsupported', 'skipped_corrupted', 'error') else 'error'
+        info.message = res.get('message') or ''
+        info.kind = res.get('kind') or 'externo'
+        for w in res.get('advertencias') or []:
+            self.warn('Archivo %s: %s' % (info.name, w))
+        if info.status == 'parsed' and res.get('carga') is not None:
+            self.external.append({'info': info, 'handler': handler, 'carga': res['carga'], 'outputs': []})
+
+    def load_router_db(self, info):
+        """router.db de RANCID: 'equipo;tipo;estado[;comentario]' (RANCID 3) o 'equipo:tipo:estado' (RANCID 2)."""
+        n = 0
+        for lineno, raw, _ended in iter_file_lines(info):
+            text = raw.strip().lstrip('﻿')
+            if not text or text.startswith('#'):
+                continue
+            parts = None
+            # RANCID 3 separa con ';' y RANCID 2 con ':'; el comentario (cuarto campo) puede contener el otro
+            # separador. El estado es cualquier palabra (up, down u otro que RANCID no recolecta).
+            for sep in (';', ':'):
+                cand = [x.strip() for x in text.split(sep, 3)]
+                if len(cand) >= 3 and re.match(r'^[\w.:-]+$', cand[0]) and re.match(r'^[\w-]+$', cand[1]) and \
+                        re.match(r'^[A-Za-z][\w-]*$', cand[2]):
+                    parts = cand
+                    break
+            if parts is None:
+                continue
+            self.rancid_inventory.append({'host': parts[0], 'type': parts[1], 'state': parts[2].lower(),
+                                          'comment': parts[3] if len(parts) > 3 else '',
+                                          'format': 'rancid3' if sep == ';' else 'rancid2',
+                                          'source_ref': ref(info.name, lineno)})
+            n += 1
+        return n
+
+    def aggregate_fmc_rows(self, info, numbered_rows):
+        """Agrega filas de eventos de conexión (CSV o tabla de Word) por la llave de flows.csv.
+
+        numbered_rows produce (línea, lista_de_celdas). El encabezado se busca en las primeras 20
+        filas no vacías y se mapea por nombre (sin distinguir mayúsculas, con alias), nunca por posición.
+        Devuelve (mapa_de_columnas o None, columnas_encontradas, filas, equipos).
+        """
+        colmap = None
+        first_cols = None
+        header_norm = None
+        rows = 0
+        seen = 0
+        devices = set()
+        self.fmc_bad_rows = 0
+        for line_num, row in numbered_rows:
+            if not row or not any(c.strip() for c in row):
+                continue
+            if colmap is None:
+                seen += 1
+                norm = [c.strip().lstrip('﻿').strip().lower() for c in row]
+                if first_cols is None:
+                    first_cols = [c.strip().lstrip('﻿') for c in row]
+                cm = {}
+                for field, aliases in FMC_ALIASES.items():
+                    for a in aliases:
+                        if a in norm:
+                            cm[field] = norm.index(a)
+                            break
+                if all(f in cm for f in FMC_REQUIRED):
+                    colmap = cm
+                    header_norm = norm
+                elif seen >= 20:
+                    break
+                continue
+            norm_row = [c.strip().lstrip('﻿').strip().lower() for c in row]
+            if norm_row == header_norm:
+                continue   # encabezado repetido (exportes concatenados)
+            if len(row) != len(header_norm):
+                self.fmc_bad_rows += 1   # comilla sin cerrar o fila corta: las columnas quedarían corridas
+                continue
+            rows += 1
+
+            def get(field):
+                idx = colmap.get(field)
+                return row[idx].strip() if idx is not None and idx < len(row) else ''
+
+            port, proto_port = parse_fmc_port(get('dst_port'))
+            proto = parse_fmc_protocol(get('protocol')) or proto_port
+            conns = to_int(get('connections'), 1) if 'connections' in colmap else 1
+            device = get('device')
+            devices.add(host_key(device))
+            key = (device, get('src_zone'), get('dst_zone'), get('src_ip'), get('dst_ip'), proto,
+                   port, get('action'), get('rule'))
+            acc = self.flows.get(key)
+            if acc is None:
+                acc = self.flows[key] = {'connections': 0, 'initiator_bytes': 0, 'responder_bytes': 0,
+                                         'first_seen': None, 'last_seen': None, 'apps': set(),
+                                         'ref': ref(info.name, line_num)}
+            acc['connections'] += conns if conns is not None else 1
+            acc['initiator_bytes'] += to_int(get('initiator_bytes'), 0) or 0
+            acc['responder_bytes'] += to_int(get('responder_bytes'), 0) or 0
+            fs, ls = get('first_seen'), get('last_seen')
+            if fs and (acc['first_seen'] is None or fs < acc['first_seen']):
+                acc['first_seen'] = fs
+            if ls and (acc['last_seen'] is None or ls > acc['last_seen']):
+                acc['last_seen'] = ls
+            if get('app'):
+                acc['apps'].add(get('app'))
+        return colmap, first_cols, rows, devices
+
+    def process_docx_fmc_tables(self, info):
+        """Tablas de Word con encabezado de eventos de conexión del FMC: se agregan como flujos.
+
+        Sus líneas se vacían del texto (conservando la numeración) para no tratarlas como salida de CLI.
+        No validado con un reporte real (no hay muestra): ver supuestos.
+        """
+        total = 0
+        for start, rows in getattr(info, 'docx_tables', []):
+            numbered = [(start + i + 1, cells) for i, cells in enumerate(rows)]
+            probe = [(n, c) for n, c in numbered[:20]]
+            colmap, _cols, _r, _d = self.aggregate_fmc_rows_probe(probe)
+            if colmap is None:
+                continue
+            _cm, _fc, n, devices = self.aggregate_fmc_rows(info, numbered)
+            total += n
+            info.devices |= set(d for d in devices if d)
+            for i in range(len(rows)):
+                info.docx_lines[start + i] = ''
+        if total:
+            self.flow_rows_in += total
+            info.rows += total
+            info.message = (info.message + ' ' if info.message else '') + \
+                'tabla(s) de eventos de conexión del FMC: %d filas (validado=no).' % total
+        return total
+
+    @staticmethod
+    def aggregate_fmc_rows_probe(numbered_rows):
+        """Solo detecta si hay un encabezado de eventos de conexión (sin agregar nada)."""
+        for _n, row in numbered_rows:
+            norm = [c.strip().lower() for c in row]
+            cm = {}
+            for field, aliases in FMC_ALIASES.items():
+                for a in aliases:
+                    if a in norm:
+                        cm[field] = norm.index(a)
+                        break
+            if all(f in cm for f in FMC_REQUIRED):
+                return cm, None, 0, None
+        return None, None, 0, None
+
+    def process_fmc_csv(self, info):
+        """CSV del FMC en flujo: agrega por llave sin cargar el archivo completo.
+
+        Devuelve False si el archivo no tiene el encabezado de eventos de conexión (se intenta como captura de
+        texto). Los mensajes nunca citan celdas de la entrada (ROB-01)."""
+        with open(fs_path(info.path), 'rb') as fb:
+            head = fb.read(65536).decode(info.codec, 'replace')
+        first = next((x for x in head.splitlines() if x.strip()), '')
+        delim = ','
+        if first.count(';') > first.count(',') and first.count(';') >= 2:
+            delim = ';'
+        elif first.count('\t') > first.count(',') and first.count('\t') >= 2:
+            delim = '\t'
+        csv.field_size_limit(min(sys.maxsize, 2 ** 31 - 1))   # una celda de más de 128 KB no detiene el archivo
+        with open(fs_path(info.path), 'rb') as fb:
+            tw = io.TextIOWrapper(fb, encoding=info.codec, errors='replace', newline='')
+            reader = csv.reader(tw, delimiter=delim)
+            colmap, first_cols, rows, devices = self.aggregate_fmc_rows(
+                info, ((reader.line_num, row) for row in reader))
+        if colmap is None:
+            info.fmc_columns_seen = len(first_cols or [])
+            return False
+        info.status = 'parsed'
+        info.kind = 'fmc_connection_events'
+        info.rows = rows
+        info.devices |= set(d for d in devices if d)
+        self.flow_rows_in += rows
+        info.message = 'fmc_connection_events: %d filas' % rows
+        if delim != ',':
+            info.message += ' (delimitador %s)' % ('punto y coma' if delim == ';' else 'tabulador')
+        if self.fmc_bad_rows:
+            info.message += ('; %d fila(s) omitida(s) por tener un número de columnas distinto del encabezado '
+                             '(comilla sin cerrar o fila incompleta)' % self.fmc_bad_rows)
+            self.warn('Archivo %s: %d fila(s) del CSV del FMC omitida(s) por columnas corridas'
+                      % (info.name, self.fmc_bad_rows))
+        return True

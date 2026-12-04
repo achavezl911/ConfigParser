@@ -1,7 +1,7 @@
 # ConfigParser: arquitectura unificada
 
-Versión del documento: 1.3 (3 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0 y §15 para la
-1.3.0). Autor: arquitecto del proyecto.
+Versión del documento: 1.4 (3 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
+1.3.0 y §16 para la 1.4.0). Autor: arquitecto del proyecto.
 Este documento es el contrato de diseño. Cualquier desviación se consulta con el arquitecto antes de implementarla.
 
 ## 1. Objetivo
@@ -58,11 +58,19 @@ Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y e
 ConfigParser/
 ├── procesar.py                 # único punto de entrada (delgado: valida Python y llama al orquestador)
 ├── motor/
-│   ├── __init__.py             # versión del producto: __version__ = '1.1.0'
+│   ├── __init__.py             # versión del producto (__version__)
 │   ├── orquestador.py          # flujo sin banderas (§6)
 │   ├── manejador_acp.py        # adaptador entre Netcap y el motor ACP (§7, §13)
 │   ├── acp_politica.py         # 1.1.0: reporte ACP -> política normalizada para las verificaciones (§13)
-│   ├── netcap_parser.py        # motor Netcap (1.2.5 → 1.3.0 → 1.4.0)
+│   ├── netcap_parser.py        # Netcap: fachada que carga y reexporta el paquete netcap/ (§16)
+│   ├── netcap/                 # paquete de Netcap (1.7.0): 51 módulos ordenados por capas (§16)
+│   │   ├── __init__.py         # solo docstring (igual en cada subpaquete)
+│   │   ├── constantes.py, esquema.py, util.py, …, pipeline.py, selftest.py, cli.py
+│   │   ├── redaccion/          # reglas, redactor y autochequeo de secretos
+│   │   ├── parsers/            # registro de parsers y un módulo por familia o grupo
+│   │   ├── politicas/          # vistas de reglas y políticas de la ACP
+│   │   ├── verificaciones/     # motor de verificaciones
+│   │   └── salidas/            # exportador, reportes, Excel y HTML
 │   └── fmc_acp.py              # motor ACP (de fmc_acp_pdf_a_excel.py 1.1.0 → 1.2.0)
 ├── entrada/.gitkeep            # vacía; el cliente deja aquí sus archivos
 ├── config/
@@ -79,7 +87,8 @@ ConfigParser/
 │   ├── netcap/                 # especificación, supuestos, changelog e informes de Netcap (limpios)
 │   └── acp/                    # explicación para auditoría y cambios del motor ACP (limpios)
 ├── tests/
-│   ├── netcap/                 # test_netcap_parser.py, samples/, fixtures_v12/, selftest_output.txt
+│   ├── netcap/                 # test_netcap_parser.py, test_estructura.py (paquete, §16), samples/, fixtures,
+│   │                           # selftest_output.txt
 │   ├── acp/                    # pruebas del motor ACP + fixture sintético + verificacion/ (indep*.py, tokens.py)
 │   └── test_orquestador.py     # pruebas del flujo completo
 ├── tools/
@@ -184,7 +193,8 @@ la seudonimización, el autochequeo y el paquete. Se agrega un **punto de extens
   resumen. Excepción del motor ACP → el manejador la convierte en `skipped_corrupted`/`error` con mensaje sin
   contenido del PDF; nunca se propaga.
 - El manifiesto agrega: `product` (`ConfigParser`), `product_version`, versiones de ambos motores y el SHA-256 de
-  cada archivo `.py` del producto. `script_sha256` se conserva por compatibilidad.
+  cada archivo `.py` del producto. `script_sha256` se conserva por compatibilidad (desde la 1.4.0 es la huella del
+  programa: fachada y paquete, §16.8).
 - `__version__` de Netcap pasa a `1.3.0`. Su línea de comandos (`--selftest`, `--input`, etc.) sigue funcionando
   para desarrollo y pruebas.
 
@@ -225,8 +235,9 @@ Cambios mínimos; **no se toca** el lector PDF, la reconstrucción del diseño, 
 
 `tools/armar_entrega.py` (biblioteca estándar) genera, de forma reproducible:
 
-- `dist/ConfigParser_v<versión>.zip` con **solo**: `procesar.py`, `motor/*.py`, `entrada/` (vacía),
-  `config/` (LEEME, `opciones.ini` y ejemplos), `LEEME.txt`, `SHA256SUMS.txt`.
+- `dist/ConfigParser_v<versión>.zip` con **solo**: `procesar.py`, `motor/*.py`, `motor/netcap/**/*.py` (el paquete
+  de Netcap, desde la 1.4.0), `entrada/` (vacía), `config/` (LEEME, `opciones.ini` y ejemplos), `LEEME.txt`,
+  `SHA256SUMS.txt`.
 - `SHA256SUMS.txt` con el SHA-256 de cada archivo, verificable con `Get-FileHash` en PowerShell.
 - No se entregan pruebas, muestras, documentación de desarrollo ni `__pycache__`.
 
@@ -584,3 +595,212 @@ que los parsers existentes bastan: faltaba reconocer el contenedor.
   con (d) → código 2 y el motivo en la consola.
 - Las 48 tablas y `raw_sanitized/` de `tests/netcap/samples/inputs` son idénticos a los de la 1.2.0.
 - ConfigParser 1.3.0; Netcap 1.6.0; motor ACP sin cambios (1.2.0).
+
+## 16. Paquete `motor/netcap/` (ConfigParser 1.4.0)
+
+### 16.1. Objetivo
+
+Desde Netcap 1.7.0 el código de Netcap vive en el paquete `motor/netcap/`, en 51 módulos ordenados por capas, y
+`motor/netcap_parser.py` es la fachada que los carga y reexporta. El comportamiento no cambia: con las mismas
+entradas, las tablas, los reportes, los hallazgos y el código de salida son los de la 1.3.0. Quien usa Netcap
+(orquestador, manejador ACP, pruebas, línea de comandos) no cambia: `netcap_parser.<nombre>` sigue existiendo para
+cada nombre.
+
+### 16.2. Módulos
+
+Un módulo con punto vive en un subpaquete: `parsers.cisco` es `motor/netcap/parsers/cisco.py`. La tabla sigue el
+orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`, `parsers/`, `politicas/`,
+`verificaciones/` y `salidas/`) solo llevan un docstring.
+
+| Módulo | Qué contiene |
+|---|---|
+| `constantes` | Datos fijos editables: puertos, dominios, catálogo de verificaciones, patrones de control, mensajes, `FatalError` y `__version__` |
+| `esquema` | `TABLE_COLUMNS`: columnas de cada tabla de salida |
+| `util` | Funciones de apoyo sin estado (rutas, hashes, huella del programa, texto, nombres seguros, celdas) |
+| `ipv4` | Direcciones, máscaras y redes IPv4 |
+| `comandos` | Comparación de comandos con abreviaturas y filtros de running-config |
+| `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf) |
+| `seudonimizacion` | `Pseudonymizer` (seudónimos deterministas, solo con `seudonimizar = si`) |
+| `redaccion.reglas` | Reglas de redacción de secretos y sus funciones de contexto y forma |
+| `redaccion.redactor` | Clase `Redactor`: aplica las reglas línea por línea |
+| `redaccion.candidatos` | Candidatos a secreto en la fuente cruda (autochequeo por valor) y `FREE_TEXT_PARSERS` |
+| `redaccion.crudo` | Qué comandos pueden guardarse en crudo y cuáles se bloquean |
+| `redaccion.depuracion` | Búsqueda de secretos en las salidas y depuración de textos (scrubber) |
+| `redaccion.autochequeo` | `SecretValueCheck`: comprobación final de que ningún secreto sale |
+| `modelo` | Estructuras por equipo: `DeviceData`, `Record`, `Block` y auxiliares |
+| `dominios` | Dominios de red: heurística, `DomainResolver`, dominios por interfaz |
+| `parsers.registro` | `PARSER_REGISTRY`, `@register`, `_p2` y `find_parser` |
+| `parsers.comunes` | Auxiliares compartidos por varias familias (reloj, vecinos, líneas de configuración) |
+| `parsers.clish` | FTD en CLISH |
+| `parsers.cisco` | Cisco IOS / IOS-XE / ASA / FTD diagnostic CLI y variantes NX-OS y Dell |
+| `parsers.edgeos` | Ubiquiti EdgeOS / VyOS |
+| `parsers.routeros` | MikroTik RouterOS |
+| `parsers.pfsense` | pfSense |
+| `parsers.hios` | Hirschmann HiOS (prioridad 1) |
+| `parsers.conmutacion` | Prioridad 2, capa 2: VLAN, troncales, interfaces, port-channel, MAC, ARP, SPAN |
+| `parsers.redundancia_vecinos` | Prioridad 2: HSRP, VRRP, EIGRP, vPC, VLT y descubrimiento de vecinos |
+| `parsers.enrutamiento` | Prioridad 2: OSPF, protocolos IP y BGP |
+| `parsers.vpn` | Prioridad 2: VPN (crypto, swanctl, WireGuard, IPsec) |
+| `parsers.sistema` | Prioridad 2: NTP, hostname, módulos, pila, redundancia, AireOS, ISE, VRF; los dos registros diferidos (§16.5) |
+| `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS y RouterOS adicionales |
+| `parsers.complementarios` | Parsers añadidos en Netcap 1.2.0: failover, rutas, transceptores, errores, STP, OSPF y BGP ampliados, pf |
+| `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
+| `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support` |
+| `corrida` | Clase `Run`: estado de una corrida completa |
+| `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense) y cobertura de ACE |
+| `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones |
+| `consolidacion` | Integridad y consolidación por equipo (`finalize_device`) |
+| `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL, modelo EdgeOS) |
+| `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0 |
+| `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings` |
+| `analisis` | Topología, matriz de segmentación, desfase de reloj, ciclo de vida y grafo OSPF |
+| `comandos_faltantes` | Catálogo de comandos y lista de comandos de solo lectura que faltan |
+| `comparacion` | Comparación con una exportación anterior (diff) |
+| `inventario_ip` | Tabla `inventario_ip` (solo lee las tablas ya construidas) |
+| `tablas` | Construcción de las tablas normalizadas (`build_tables`) |
+| `salidas.exportador` | `Exporter`, zip, preparación de la carpeta de salida y filas externas |
+| `salidas.reportes` | Reportes en Markdown, diagramas, `TABLE_DESCRIPTIONS` y `00_LEEME_REVISION.md` |
+| `salidas.xlsx` | Libro Excel (`COLUMN_LABELS`) |
+| `salidas.html` | Informe HTML imprimible |
+| `pipeline` | `Options`, `run_pipeline`, `write_outputs` y manifiesto |
+| `selftest` | Autoprueba (`--selftest`) |
+| `cli` | Línea de comandos (`main`) y resumen de consola |
+
+### 16.3. La fachada (`motor/netcap_parser.py`)
+
+La fachada no tiene lógica propia: conserva el docstring de Netcap (uso e historial de versiones), carga los 51
+módulos, reexporta sus nombres y conserva la entrada de línea de comandos (`sys.exit(main())`). Entre
+`# --- fachada: inicio ---` y `# --- fachada: fin ---` hay tres piezas:
+
+- `_reexportar(*modulos)` copia a los globales de la fachada todos los nombres de cada módulo, también los privados
+  (`_p2`, `_kv_dict`…), salvo los dunder (excepto `__version__`).
+- Un `if __package__:` con dos ramas que cargan los mismos módulos, en el mismo orden y con el mismo alias
+  (`_m_` + el módulo con `.` → `_`):
+  - **Como parte de `motor`** (`from motor import netcap_parser`, como lo cargan el orquestador y la mayoría de las
+    pruebas): `from .netcap.parsers import cisco as _m_parsers_cisco`.
+  - **Como script o módulo suelto** (`python motor/netcap_parser.py --selftest …`, o `import netcap_parser` con
+    `motor/` en `sys.path`): `from netcap.parsers import cisco as _m_parsers_cisco`.
+- Una sola llamada `_reexportar(_m_constantes, …, _m_cli)` con los alias en el mismo orden.
+
+Las dos formas de carga exportan exactamente los mismos nombres. Si dos módulos definieran el mismo nombre, en la
+fachada quedaría el del último reexportado: un nombre nuevo no repite el de otro módulo.
+
+**Por qué las importaciones son estáticas.** Un bucle con `importlib` sería más corto, pero:
+
+1. La garantía 1 de §3 prohíbe los imports dinámicos (`importlib`, `__import__`), y la prueba estática
+   (`TestStatic` en `tests/netcap/test_netcap_parser.py`) lo vigila en la fachada y en cada archivo del paquete.
+2. Con líneas `from … import … as …`, qué se carga y en qué orden se lee en el texto, sin ejecutar nada: las pruebas
+   de estructura comparan las dos ramas y toman el orden de capas del propio bloque.
+3. Un archivo que aparezca en `motor/netcap/` no se carga solo: tiene que figurar en la fachada (y si no figura, la
+   prueba de estructura lo marca como huérfano).
+
+### 16.4. Regla de capas
+
+El orden del bloque de fachada (rama `if __package__:`) **es** el orden de capas; no hay otra lista escrita a mano.
+
+- Un módulo importa del paquete solo módulos **anteriores** en ese orden, con importaciones relativas y nombres
+  explícitos (`from .util import fs_path`, `from ..ipv4 import make_net`), también dentro de funciones. Nunca
+  `import netcap…`, `motor…` ni `netcap_parser`, ni una relativa que salga del paquete.
+- Los `__init__.py` no importan nada del paquete.
+- Cada `.py` del paquete (salvo los `__init__.py`) figura en el orden una sola vez.
+
+Con esta regla, cuando la fachada carga un módulo, todo lo que él importa ya está cargado: los módulos se ejecutan
+exactamente en el orden del bloque. Cada `@register` / `@_p2` agrega su parser a `PARSER_REGISTRY` cuando se ejecuta
+su módulo, y `find_parser` devuelve el primer parser que coincide con el comando. Por eso el orden del bloque es
+también el orden en que se registran los parsers (198 entradas, las mismas y en el mismo orden que en la 1.6.0) y
+**no se reordena**: mover un módulo puede cambiar qué parser procesa un comando.
+
+El registro solo está completo después de cargar la fachada: para usar Netcap se importa `netcap_parser` (o
+`motor.netcap_parser`), nunca un módulo suelto del paquete (`motor.netcap.pipeline` solo deja el registro a medias).
+
+### 16.5. Registros diferidos
+
+Dos parsers de prioridad 2 tienen el código en `parsers.cisco` y el registro en `parsers.sistema`:
+
+| Parser | Quién lo llama (en `parsers.cisco`) | Registro (en `parsers.sistema`) |
+|---|---|---|
+| `parse_vrf_other` | `parse_ios_vrf` (`show vrf` con formato NX-OS / FTD) | `_p2(('cisco',), ['show:2 vrf:2 <REST>'])(parse_vrf_other)` |
+| `parse_nxos_ip_brief` | `parse_ip_int_brief` (`show ip interface brief` con formato NX-OS) | `_p2(('cisco',), ['show:2 ip:2 interface:3 brief:2 vrf all'])(parse_nxos_ip_brief)` |
+
+Los llaman parsers de prioridad 1 de `parsers.cisco` y un módulo solo importa módulos anteriores, así que su código
+tiene que estar en `parsers.cisco`. Pero si se registraran ahí con el decorador `@_p2`, entrarían al registro antes
+que los parsers que se registran entre `parsers.cisco` y su lugar en `parsers.sistema`, y cambiaría su posición. Por
+eso se definen sin decorador y se registran con la forma de llamada `_p2(…)(función)` (la misma que Netcap ya usa en
+`register(…)(parse_cisco_routes)`) en el punto de `parsers.sistema` que les corresponde en el orden del registro.
+
+### 16.6. Cómo agregar código
+
+**Un parser en un módulo existente.**
+
+- La función va en el módulo de su familia o grupo (`parsers/routeros.py`, `parsers/conmutacion.py`…) con
+  `@register((familias), 'firma')` si está validado con salida real (prioridad 1) o `@_p2((familias), 'firma')` si
+  no. Su posición dentro del módulo es su posición en el registro: uno más específico va antes que uno más general
+  que también coincide.
+- Lo que use de otros módulos se importa de forma relativa y solo de módulos anteriores. Si lo necesita llamar un
+  módulo anterior, el código va en ese módulo y el registro donde le corresponde (como en §16.5).
+- Si sus columnas de salida son texto libre (descripciones, nombres), su nombre va en `FREE_TEXT_PARSERS`
+  (`redaccion/candidatos.py`). Una tabla nueva se declara en `TABLE_COLUMNS` (`esquema.py`), `TABLE_DESCRIPTIONS`
+  (`salidas/reportes.py`) y `COLUMN_LABELS` (`salidas/xlsx.py`).
+- Muestra sintética y prueba; la suite y el selftest en verde. La fachada no se toca: reexporta el módulo entero.
+
+**Un módulo nuevo.**
+
+1. Archivo `motor/netcap/<módulo>.py` o `motor/netcap/<sub>/<módulo>.py` (un subpaquete nuevo lleva un
+   `__init__.py` con solo un docstring): docstring de una línea, importaciones de biblioteca estándar permitida
+   (`ALLOWED_MODULES` en `tests/netcap/test_netcap_parser.py`) y relativas de módulos anteriores.
+2. Su posición en el orden de capas: después de todos los módulos que importa y antes de los que lo importarán. Si
+   registra parsers, esa posición fija también su lugar en el registro.
+3. En la fachada, una línea en cada rama, en esa posición: `from .netcap[.<sub>] import <módulo> as
+   _m_[<sub>_]<módulo>` en `if __package__:` y la misma sin el punto inicial en `else:`.
+4. El alias, en la misma posición, en `_reexportar(...)`.
+5. Nada más: la entrega (`tools/armar_entrega.py`), la huella del programa y `product_files_sha256` recorren el
+   paquete completo.
+
+`tests/netcap/test_estructura.py` verifica las dos ramas, los alias, `_reexportar`, la regla de capas y que no haya
+módulos huérfanos.
+
+### 16.7. Parches en las pruebas
+
+Cada módulo busca los nombres que usa en sus propios globales: `tablas.py` hace
+`from .inventario_ip import inventario_ip_rows` y `build_tables` llama a esa referencia. La fachada solo guarda otra
+referencia al mismo objeto, así que parchear o reasignar un nombre en la fachada no surte efecto. Se parchea el
+módulo **que usa** el nombre, nunca la fachada:
+
+```python
+with mock.patch('motor.netcap.tablas.inventario_ip_rows', return_value=[]):
+    ...
+```
+
+Si la prueba cargó la fachada como `import netcap_parser` (con `motor/` en `sys.path`), el paquete se llama `netcap`:
+`mock.patch('netcap.tablas.inventario_ip_rows', …)` o `sys.modules['netcap.pipeline'].build_tables = …` (con su
+restauración). Leer y llamar a través de la fachada (`N.build_tables(...)`) sí sirve, igual que parchear un atributo
+de una clase (`mock.patch.object(N.Options, …)`), porque la clase es el mismo objeto. `tests/netcap/test_estructura.py`
+falla si una prueba parchea, reasigna o borra un nombre de la fachada (`patch.object(N, …)`,
+`patch('motor.netcap_parser.…')`, `setattr(N, …)`, `N.nombre = …`).
+
+### 16.8. Huella del programa y manifiesto
+
+- **Huella del programa** (`util.program_sha256()`): SHA-256 de la lista «`<sha256>  <ruta>`» (el formato de
+  `sha256sum`: una línea por archivo, ordenada por ruta) de `netcap_parser.py` y de todos los `.py` de `netcap/`,
+  con rutas relativas a `motor/`, `/` como separador y sin `__pycache__`. Va en `manifest.json` como
+  `script_sha256` y en la fila «SHA-256 del script» del libro Excel. Se reproduce desde la carpeta `motor/` de la
+  entrega:
+
+  ```
+  cd motor
+  find netcap_parser.py netcap -name '*.py' -not -path '*/__pycache__/*' | LC_ALL=C sort | xargs sha256sum | sha256sum
+  ```
+
+- **`product_files_sha256`** (`manifest.json`; lo agrega el orquestador): el SHA-256 de cada `.py` del producto,
+  por ruta relativa a la raíz: `procesar.py`, los de `motor/` y, recursivamente, los de `motor/netcap/` (64 en la
+  1.4.0: 1 + 6 + 57).
+
+### 16.9. Pruebas y versiones
+
+- `tests/netcap/test_estructura.py`: fachada (ramas, alias, `_reexportar`, nada del paquete fuera del bloque),
+  capas (orden, huérfanos, importaciones), parches a la fachada en `tests/` y las dos formas de carga con los mismos
+  nombres. Cada regla se prueba también con textos inventados que deben fallar.
+- `TestStatic` revisa la fachada y cada archivo de `motor/netcap/`; `TestProgramSha256` compara la huella con un
+  cálculo independiente.
+- Las 48 tablas y `raw_sanitized/` de las muestras no cambian; selftest 608/608.
+- ConfigParser 1.4.0; Netcap 1.7.0; motor ACP sin cambios (1.2.0).

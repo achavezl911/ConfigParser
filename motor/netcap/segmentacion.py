@@ -1,0 +1,702 @@
+# -*- coding: utf-8 -*-
+"""Reconocer equipos, prompts y comandos dentro de un archivo (FileProcessor)"""
+
+import datetime
+import os
+import re
+
+from .constantes import (CAPTURE_ANNOTATION_RE, CAPTURE_ANNOTATION_UTC_RE, COMMAND_ERROR_RE, CONTROL_COMMAND_RE,
+                         ECHO_LOSS_PREFIXES, KNOWN_COMMAND_RE, MODIFYING_COMMAND_RE, SESSION_END_RE, SESSION_HOP_RE,
+                         TECH_NO_PARSER_RE, TECH_PRELUDE_RE, TECH_SECTION_RE, is_show_tech)
+from .util import FAILOVER_PROMPT_SEGMENTS, host_key, ref
+from .entradas import clean_line, iter_file_lines
+from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADER_RE
+from .redaccion.redactor import Redactor
+from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
+from .redaccion.crudo import TECH_RAW_REASON, raw_block_secret_reason, raw_candidate_redact, tech_raw_safe
+from .modelo import Block, DeviceData
+from .parsers.registro import find_parser
+from .parsers.comunes import RANCID_HEADER_RE
+
+
+# =============================================================================
+# SEGMENTACIÓN EN EQUIPOS Y COMANDOS (sección 5.4)
+# =============================================================================
+
+PROMPT_PATTERNS = [
+    ('pfsense', re.compile(r'^\[(?P<ver>[^\]\s]+)\]\[(?P<user>[^@\]\s]+)@(?P<host>[^\]\s]+)\](?P<path>[^:\s]*): ?(?P<cmd>.*)$')),
+    ('routeros', re.compile(r'^\[(?P<user>[^@\]\s]+)@(?P<host>[^\]]+?)\] ?(?:<SAFE> ?)?(?P<path>/[^>]*?)?\s?> ?'
+                            r'(?P<cmd>.*)$')),
+    ('hios', re.compile(r'^[!*]?\((?P<host>[A-Za-z0-9][\w .\-]*?)\) ?(?:\([^)]*\))? ?[#>] ?(?P<cmd>.*)$')),
+    ('edgeos', re.compile(r'^(?P<user>[\w.\-]+)@(?P<host>[A-Za-z0-9][\w.\-]*):(?P<path>[^\s$#]*)[$#] ?(?P<cmd>.*)$')),
+    ('clish', re.compile(r'^>(?: ?(?P<cmd>[a-z].*))?\s*$')),
+    ('cisco', re.compile(r'^(?P<host>[A-Za-z0-9][\w.\-]*(?:/[\w.\-]+)*)(?P<mode>\((?:config|cfg)[^)]*\))?[#>] ?(?P<cmd>.*)$')),
+]
+
+CONFIG_SNIFF_RE = re.compile(r'^(?:: Saved|ASA Version|NGFW Version|Building configuration|Current configuration|'
+                             r'hostname\s+\S+|version\s+\d+\.\d+)')
+
+GENERIC_PROMPT_HOSTS = ('cisco controller',)
+RANCID_FAMILIES = {
+    'cisco': ('cisco', 'show running-config'), 'cisco-nx': ('cisco', 'show running-config'),
+    'cisco-xr': ('cisco', 'show running-config'), 'ios': ('cisco', 'show running-config'),
+    'asa': ('cisco', 'show running-config'), 'pix': ('cisco', 'show running-config'),
+    'vyos': ('edgeos', 'show configuration commands'), 'edgemax': ('edgeos', 'show configuration commands'),
+    'ubnt': ('edgeos', 'show configuration commands'), 'edgerouter': ('edgeos', 'show configuration commands'),
+}
+
+# Comandos de shell (pfSense/FreeBSD) pegados sin prompt: solo se aceptan si el archivo aún no tiene prompts.
+BARE_COMMAND_RE = re.compile(
+    r'^(?:date|uptime|hostname|cat /etc/version|ifconfig(?: -a| [a-z]+\d+)?|netstat -[a-z]+(?: -f inet6?)?|'
+    r'arp -an|sockstat(?: -[0-9a-z]+)*|pfctl -s ?[A-Za-z]+(?: -v+)?|pfctl -t \S+ -T show|'
+    r'swanctl --list-(?:sas|conns)|(?:cat|grep .*) \S*config\.xml)\s*$', re.I)
+
+# router.db de RANCID: "equipo;tipo;estado"
+ROUTER_DB_RE = re.compile(r'^(?:[\w.:-]+;[\w-]+;[A-Za-z][\w-]*\s*(?:;|$)|[\w.-]+:[\w-]+:[A-Za-z][\w-]*\s*(?::|$))')
+
+
+def hostname_from_filename(name):
+    """Hostname probable a partir del nombre del archivo ('Captura fw-pf01.txt' -> 'fw-pf01').
+
+    Solo se usa cuando la captura no trae hostname (fuente=INFERIDO). Exige una palabra con guion y dígitos.
+    """
+    stem = os.path.splitext(os.path.basename(name))[0]
+    cands = [t for t in re.findall(r'[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)+', stem) if re.search(r'\d', t)]
+    return cands[-1].lower() if cands else None
+
+
+class Session(object):
+    """Una sesión de un equipo dentro de un archivo (prompts del mismo hostname)."""
+
+    def __init__(self, family):
+        self.family = family
+        self.host = None
+        self.host_display = ''
+        self.dev = DeviceData()
+        self.is_ftd = family == 'clish'
+
+
+class ParseContext(object):
+    """Contexto que reciben los parsers: archivo, sesión y opciones."""
+
+    def __init__(self, processor, block):
+        self.processor = processor
+        self.block = block
+        self.file = block.file
+
+    def set_hostname(self, name, source):
+        """Asocia el hostname a la sesión si aún no se conoce."""
+        self.processor.bind_host(name, source)
+
+    def set_hostname_if_unknown(self, name, source):
+        """1.6.0 (D24): nombre del equipo solo si la sesión todavía no lo tiene (show tech-support sin prompt). Con
+        prompt, el nombre ya se conoce y no se registra nada."""
+        s = self.processor.session
+        if s is not None and s.host is None:
+            self.processor.bind_host(name, source)
+
+    def platform(self, name):
+        self.processor.session.dev.platform_hits.add(name)
+
+
+BANNER_START_RE = re.compile(r'^\s*banner\s+(?:motd|login|exec|incoming|prompt-timeout|slip-ppp|config-save)\s+'
+                             r'(\^C|\^c|\S)')
+
+
+def publish_config_command(cmd):
+    """Texto publicable de un comando tecleado en modo configuración (S-06): solo el verbo. IOS acepta
+    abreviaturas y argumentos posicionales, así que el resto del comando puede llevar un secreto que ninguna regla
+    reconoce. 'do <comando>' conserva el comando, sin el patrón de sus filtros."""
+    c = cmd.strip()
+    if not c or re.match(r'^(?:end|exit|quit|\^Z|\x1a)$', c, re.I):
+        return c
+    m = re.match(r'^do\s+(.*)$', c, re.I)
+    if m:
+        parts = m.group(1).split('|')
+        out = 'do ' + parts[0].strip()
+        for p in parts[1:]:
+            w = p.split()
+            out += ' | ' + (w[0] + ' <filtro omitido>' if w else '')
+        return out
+    toks = c.split()
+    n = 2 if toks[0].lower() == 'no' and len(toks) > 1 else 1
+    if len(toks) <= n:
+        return c
+    return ' '.join(toks[:n]) + ' <comando de configuración omitido>'
+
+
+class FileProcessor(object):
+    """Procesa un archivo de texto/docx: limpieza, segmentación, redacción y parseo en flujo."""
+
+    def __init__(self, info, run):
+        self.info = info
+        self.run = run
+        self.session = None
+        self.block = None
+        self.redactor = Redactor()
+        self.last_cmd_ended = False
+        self.unknown_counter = 0
+        self.rancid = None          # tipo de contenido RANCID si el archivo es un respaldo
+        self.bare_ok = True         # se aceptan comandos sin prompt mientras no aparezca un prompt real
+        self.nonblank_lines = 0
+        self.routerdb_lines = 0
+        self.preamble_dropped = 0
+        self.last_prompt = None     # (familia, host) del último prompt aceptado
+        self.bare_block = None      # bloque abierto por un prompt sin comando ('equipo#' solo)
+        self.rejected_bare = None   # (familia, host) de un prompt sin comando de otro equipo, aún no aceptado
+        self._just_rejected = False
+        self.last_clock_block = None  # último 'show clock' que fijó la hora del equipo (espera su anotación UTC)
+        self.config_mode = False      # el último prompt estaba en modo configuración ('equipo(config)#')
+        self.session_redactor_dev = None
+        self.prompt_mode = None       # texto del modo del último prompt ('(config-line)')
+        self.banner_delim = None      # delimitador de un banner multilínea abierto (texto libre)
+        self.tech = None              # 1.6.0 (D22): familia del show tech-support abierto (sus secciones son bloques)
+        self.pre_tech = True          # 1.6.0 (D24): aún se acepta un 'show tech' sin prompt al inicio del archivo
+
+    # --- ciclo principal ---
+    def process(self):
+        info = self.info
+        last_ended = True
+        for lineno, raw, ended in iter_file_lines(info):
+            last_ended = ended
+            text, _ts = clean_line(raw, info)
+            if text.lstrip().startswith('#') and CAPTURE_ANNOTATION_RE.match(text.lstrip()):
+                info.annotations_removed += 1   # basura de la herramienta de captura: no es salida del equipo
+                self._annotation_time(text, lineno)
+                continue
+            if text.strip() and not text.lstrip().startswith('#'):
+                self.nonblank_lines += 1
+                if ROUTER_DB_RE.match(text):
+                    self.routerdb_lines += 1
+            if lineno == 1:
+                m = RANCID_HEADER_RE.match(text)
+                if m:
+                    self._start_rancid(m.group(1).lower(), lineno)
+            if self.rancid is None:
+                if self.tech is not None:
+                    mt = TECH_SECTION_RE.match(text)
+                    if mt:
+                        self._on_prompt(self.tech, None, mt.group('cmd').strip(), lineno, tech_section=True)
+                        continue
+                elif self.pre_tech and text.strip() and self._tech_without_prompt(text, lineno):
+                    continue
+                pm = self._match_prompt(text)
+                if pm is not None:
+                    kind, host, cmd = pm
+                    self.tech = None   # el show tech-support termina con el siguiente prompt real del equipo
+                    self._on_prompt(kind, host, cmd, lineno)
+                    continue
+                if self._just_rejected:
+                    self._just_rejected = False   # el prompt rechazado queda como salida del bloque actual
+                elif self.tech is not None:
+                    pass   # dentro de un show tech-support no se reúnen comandos sueltos con un prompt
+                else:
+                    det = self._detached_command(text)
+                    if det is not None:
+                        info.commands_rejoined += 1
+                        self._on_prompt(det[0], det[1], text.strip(), lineno)
+                        continue
+            self._on_output(text, lineno)
+        self._close_block(at_eof=True, eof_ended=last_ended)
+        self._close_session()
+        notes = []
+        if info.annotations_removed or info.commands_rejoined:
+            notes.append('%d línea(s) de anotación de la herramienta de captura ignoradas; %d comando(s) separados de '
+                         'su prompt reunidos con él' % (info.annotations_removed, info.commands_rejoined))
+        if info.commands_rebuilt:
+            info.message_cites_input = True   # cita comandos de la captura: la consola no muestra este mensaje
+            notes.append('%d comando(s) con eco incompleto reconstruidos (%s)' % (
+                len(info.commands_rebuilt), ', '.join('línea %d: "%s" -> "%s"' % (ln, a, b_)
+                                                      for a, b_, ln in info.commands_rebuilt[:5])))
+        for note in notes:
+            info.message = (info.message + '; ' if info.message else '') + note
+            self.run.log('Archivo %s: %s' % (info.name, note))
+        if info.modifying_commands:
+            # Solo conteo y números de línea: el texto de un comando tecleado puede llevar un secreto (S-07)
+            lines = [ln for _c, ln in info.modifying_commands]
+            note = ('la captura incluye %d comando(s) que modifican el equipo (no son de solo lectura), en la(s) '
+                    'línea(s) %s%s' % (len(lines), ', '.join(str(x) for x in lines[:10]),
+                                       ' y otras' if len(lines) > 10 else ''))
+            info.message = (info.message + '; ' if info.message else '') + note
+            self.run.warn('Archivo %s: %s' % (info.name, note))
+
+    def _annotation_time(self, text, lineno):
+        """Si la anotación sigue a 'show clock' (antes del siguiente comando), su hora UTC es la referencia con la
+        que se mide el desfase del reloj de ese equipo, en lugar de la hora de la corrida."""
+        m = CAPTURE_ANNOTATION_UTC_RE.search(text)
+        if not m or self.session is None:
+            return
+        try:
+            utc = datetime.datetime.strptime(m.group(1) + ' ' + m.group(2), '%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            return
+        b = self.block
+        if b is not None and b.parser_name == 'parse_show_clock' and not b.control:
+            b.clock_ref_utc = (utc, ref(self.info.name, lineno))   # se asigna al cerrar el bloque
+            return
+        cb = self.last_clock_block
+        if cb is not None and b is not None and b is self.bare_block and cb[0] is self.session.dev:
+            cb[0].facts.setdefault('clock_ref_utc', {'utc': utc, 'ref': ref(self.info.name, lineno)})
+            self.last_clock_block = None
+
+    def _tech_without_prompt(self, text, lineno):
+        """1.6.0 (D24): captura que empieza con un 'show tech' suelto, sin prompt ('sh tech', 'SH TECH'). Antes solo
+        se permiten líneas sueltas de control ('term len 0'). Abre una sesión cisco sin nombre de equipo y el bloque
+        show tech-support (D22); el nombre se fija después con show version, la configuración o el prompt final.
+
+        Devuelve True si la línea abrió el show tech-support. Cualquier otra línea con contenido cierra la
+        posibilidad: un texto sin prompt que no empieza con show tech sigue como antes."""
+        t = text.strip()
+        if text[0] not in ' \t' and is_show_tech(t):
+            self.pre_tech = False
+            self.bare_ok = False   # dentro del show tech no hay comandos de shell sin prompt
+            self._on_prompt('cisco', None, t, lineno)
+            return True
+        if not (TECH_PRELUDE_RE.match(t) or CONTROL_COMMAND_RE.match(t)):
+            self.pre_tech = False
+        return False
+
+    def _detached_command(self, text):
+        """Comando que quedó en su propia línea, separado de un prompt sin comando por basura (anotaciones de la
+        herramienta de captura, líneas vacías). Devuelve (familia, host) del prompt o None.
+
+        Solo se reúne si el bloque abierto es el de un prompt sin comando y todavía no tiene salida, y si la línea
+        tiene forma de comando (verbo conocido, comando de control o comando con parser)."""
+        t = text.strip()
+        if not t:
+            return None
+        # Primer prompt de otro equipo (tras telnet/ssh) sin comando: solo se acepta si la siguiente línea con
+        # contenido es un comando. Cualquier otra línea con contenido cierra esa posibilidad.
+        rb, self.rejected_bare = self.rejected_bare, None
+        if text[0] in ' \t':
+            return None
+        if rb is not None and self._looks_like_command(rb[0], t):
+            return rb
+        b = self.block
+        if b is None or b is not self.bare_block or b.nonblank or self.last_prompt is None:
+            return None
+        kind, host = self.last_prompt
+        return (kind, host) if self._looks_like_command(kind, t) else None
+
+    @staticmethod
+    def _looks_like_command(kind, t):
+        return bool(CONTROL_COMMAND_RE.match(t) or SESSION_HOP_RE.match(t) or KNOWN_COMMAND_RE.match(t) or
+                    find_parser(kind, t)[0] is not None)
+
+    def _start_rancid(self, ctype, lineno):
+        """Respaldo de RANCID: todo el archivo es una configuración (con encabezado de comentarios)."""
+        self.rancid = ctype
+        family, cmd = RANCID_FAMILIES.get(ctype, (None, '(respaldo RANCID: %s)' % ctype))
+        self.session = Session(family)
+        self.redactor.start_block(family, cmd)
+        self._start_block(family, cmd, lineno)
+        self.block.backup = True
+        self.block.buffer = True
+        self.info.message = 'respaldo RANCID (tipo %s)' % ctype
+
+    def is_routerdb(self):
+        """True si el archivo es un router.db de RANCID (lista de equipos, no una captura)."""
+        return self.nonblank_lines > 0 and self.routerdb_lines >= 0.8 * self.nonblank_lines
+
+    def _match_prompt(self, text):
+        if not text or text[0] in ' \t':
+            return None
+        for kind, rx in PROMPT_PATTERNS:
+            m = rx.match(text)
+            if not m:
+                continue
+            gd = m.groupdict()
+            host = gd.get('host')
+            cmd = (gd.get('cmd') or '').strip()
+            if kind == 'routeros' and gd.get('path') and cmd and not cmd.startswith(('/', ':')):
+                cmd = gd['path'].strip() + ' ' + cmd   # prompt dentro de un menú: '/ip address> print'
+            if self._accept(kind, host, cmd):
+                self.bare_ok = False
+                self.rejected_bare = None
+                self.config_mode = bool(gd.get('mode'))
+                self.prompt_mode = gd.get('mode')
+                return kind, host, cmd
+            if not cmd and host:
+                self.rejected_bare = (kind, host)   # se decide con la siguiente línea (ver _detached_command)
+                self._just_rejected = True
+            return None
+        if self.bare_ok and BARE_COMMAND_RE.match(text):
+            return 'pfsense', None, text.strip()
+        return None
+
+    def _accept(self, kind, host, cmd):
+        s = self.session
+        if self.tech is not None:
+            # 1.6.0 (D22/D24): dentro de un show tech-support solo el prompt real del mismo equipo termina el modo.
+            # Con el nombre aún desconocido (captura sin prompt inicial), solo un prompt sin comando o con un comando
+            # conocido ('lab-sw-01#', 'lab-sw-01#exit'); el resto es salida de la sección.
+            if kind != self.tech:
+                return False
+            if s is not None and s.host is not None:
+                if host_key(host) != s.host:
+                    return False
+            elif cmd and not (KNOWN_COMMAND_RE.match(cmd) or CONTROL_COMMAND_RE.match(cmd)):
+                return False
+        if kind == 'clish':
+            if s is None or s.family is None or s.host is None:
+                return bool(cmd) or (s is not None and s.is_ftd)
+            return s.is_ftd
+        if host and host.strip().lower() in GENERIC_PROMPT_HOSTS:
+            return True
+        hk = host_key(host)
+        # Un texto con forma de prompt cuyo «comando» no tiene forma de comando no es un prompt: rutas de FRR
+        # ('K>* 0.0.0.0/0 via ...'), encabezados de tabla con el hostname de fábrica ('Switch#   Role  Mac Address').
+        if cmd and (not (cmd[0].isalpha() or cmd[0] in '/?!') or
+                    (cmd[0].isupper() and not KNOWN_COMMAND_RE.match(cmd) and find_parser(kind, cmd.lower())[0] is None
+                     and not CONTROL_COMMAND_RE.match(cmd.lower()))):
+            return False
+        if s is None or s.host is None:
+            return True
+        if hk == s.host:
+            return True
+        return self.last_cmd_ended or bool(KNOWN_COMMAND_RE.match(cmd))
+
+    # --- eventos ---
+    def _on_prompt(self, kind, host, cmd, lineno, tech_section=False):
+        """Prompt con su comando: cierra el bloque anterior y abre uno nuevo. 1.6.0 (D22): una sección de un show
+        tech-support entra por aquí con tech_section=True (mismo equipo, host=None) y el mismo flujo."""
+        self._close_block()
+        self.pre_tech = False
+        if host and host.strip().lower() in GENERIC_PROMPT_HOSTS:
+            host = None  # prompt genérico (AireOS '(Cisco Controller) >'): el hostname sale de show sysinfo
+        hk = host_key(host) if host else None
+        s = self.session
+        if s is None:
+            s = self.session = Session(kind)
+        elif hk and s.host and hk != s.host:
+            self._close_session()
+            s = self.session = Session(kind)
+        elif kind != 'clish' and s.host is None and s.family not in (None, 'clish', kind) and hk:
+            self._close_session()
+            s = self.session = Session(kind)
+        if s.family is None:
+            s.family = kind
+        if kind == 'clish' or re.match(r'^system\s+support\s+diagnostic-cli', cmd, re.I):
+            s.is_ftd = True
+        s.dev.prompt_families.add(kind)
+        if host and '/' in host and 'ha_prompt_ref' not in s.dev.facts and                 any(p.lower() in FAILOVER_PROMPT_SEGMENTS for p in host.split('/')[1:]):
+            s.dev.facts['ha_prompt_ref'] = ref(self.info.name, lineno)
+        if hk:
+            self.bind_host(host, 'prompt')
+        if s.dev is not None and self.session_redactor_dev is not s.dev:
+            self.session_redactor_dev = s.dev
+            self.redactor.asa = False   # el contexto ASA es por equipo
+        self.banner_delim = None
+        self._scan_candidates(cmd, lineno)
+        self.redactor.start_block(kind, cmd)
+        mode = self.prompt_mode if self.config_mode else None
+        cmd_red = self.redactor.redact_command(cmd, lineno, mode)
+        self._drain_redactions()
+        self.last_cmd_ended = False
+        if self.config_mode:
+            cmd_red = publish_config_command(cmd_red)
+        self._start_block(kind, cmd_red, lineno, tech=tech_section)
+        if tech_section:
+            return
+        self.last_prompt = (kind, host)
+        self.bare_block = self.block if not cmd else None
+        if kind == 'cisco' and not self.config_mode and is_show_tech(cmd_red):
+            # 1.6.0 (D22): el show tech-support es el contenedor (estado control); cada encabezado de sección de su
+            # salida abre un bloque nuevo del mismo equipo hasta el siguiente prompt real.
+            self.block.control = True
+            self.block.buffer = False
+            self.block.parser, self.block.parser_name, self.block.validated = None, '', ''
+            self.tech = kind
+
+    def _on_output(self, text, lineno):
+        if self.block is None:
+            if self.session is None:
+                self.session = Session(None)
+            self.redactor.start_block(self.session.family, '')
+            self._start_block(self.session.family, '', lineno, preamble=True)
+            self.block.line_start = lineno
+        if lineno <= 6 and self.block.cmd == '' and self.redactor.family != 'routeros' and \
+                ROS_EXPORT_HEADER_RE.match(text):
+            # /export de RouterOS sin prompt (respaldo): sus reglas (clave=valor, scripts) deben actuar desde aquí
+            self.redactor.start_block('routeros', '/export')
+        self._scan_candidates(text, lineno)
+        red = self.redactor.process(text, lineno)
+        if self.redactor.events or self.redactor.cert_events or self.redactor.values:
+            self._drain_redactions()
+        if red is None:
+            self.block.omitted.append(lineno)
+        if red is None:
+            return
+        self.block.add(lineno, red)
+
+    def _drain_redactions(self):
+        dev = self.session.dev if self.session else None
+        if dev is None:
+            self.session = Session(None)
+            dev = self.session.dev
+        for lineno, rtype, storage, cred, label, klass in self.redactor.events:
+            dev.redactions.append((self.info.name, lineno, rtype, klass))
+            if klass != CLASS_SECRET:
+                continue
+            if cred in ('login', 'key', 'xml'):
+                dev.creds.append({'kind': cred, 'storage': storage, 'label': label, 'type': rtype,
+                                  'ref': ref(self.info.name, lineno)})
+            elif cred == 'snmp':
+                dev.cfg['snmp_redacted'].append(ref(self.info.name, lineno))
+        for lineno in self.redactor.cert_events:
+            dev.redactions.append((self.info.name, lineno, 'certificate_block', CLASS_PUBLIC_BLOCK))
+        for value, rtype, lineno in self.redactor.values:
+            self.run.note_secret(value, rtype, self.info.name, lineno, strict=True)
+        self.redactor.events = []
+        self.redactor.cert_events = []
+        self.redactor.values = []
+
+    def _scan_candidates(self, text, lineno):
+        """Autochequeo: registra en memoria los candidatos amplios a secreto de la línea cruda."""
+        # Banner multilínea ('banner motd ^C' ... '^C'): texto libre, no hay candidatos (solo formas XML/URL)
+        if self.banner_delim is not None:
+            if self.banner_delim in text:
+                self.banner_delim = None
+            for kind, value in secret_candidates(text):
+                if kind.startswith('xml:') or kind == 'url_password':
+                    self.run.note_secret(value, kind, self.info.name, lineno, strict=False)
+            return
+        if self.block is not None and self.block.parser_name in FREE_TEXT_PARSERS:
+            # Salida de estado (descripciones, nombres): texto libre; solo cuentan las formas XML y URL
+            for kind, value in secret_candidates(text):
+                if kind.startswith('xml:') or kind == 'url_password':
+                    self.run.note_secret(value, kind, self.info.name, lineno, strict=False)
+            return
+        mb = BANNER_START_RE.match(text)
+        if mb:
+            delim = mb.group(1)
+            rest = text[mb.end():]
+            if delim not in rest:
+                self.banner_delim = delim
+        for kind, value in secret_candidates(text):
+            self.run.note_secret(value, kind, self.info.name, lineno, strict=False)
+
+    def bind_host(self, name, source):
+        """Fija el hostname de la sesión (primero que se conoce)."""
+        s = self.session
+        if s is None or not name:
+            return
+        hk = host_key(name)
+        if not hk:
+            return
+        s.dev.hostnames.append((source, name.strip()))
+        if s.host is None:
+            s.host = hk
+            parts = name.strip().split('/')
+            s.host_display = '/'.join([parts[0]] + [p for p in parts[1:] if p.lower() not in FAILOVER_PROMPT_SEGMENTS])
+
+    # --- bloques ---
+    def _start_block(self, family, cmd, lineno, preamble=False, tech=False):
+        b = Block(family, cmd, lineno, self.info.name)
+        b.tech = tech
+        if preamble:
+            b.cmd = ''
+            b.buffer = True
+        else:
+            c = cmd.strip()
+            in_cfg = self.config_mode and c and not CONTROL_COMMAND_RE.match(c) and not re.match(r'^do\s', c, re.I)
+            if in_cfg or (MODIFYING_COMMAND_RE.match(c) and not re.match(r'^conf(?:igure)?\s+t', c, re.I)):
+                self.info.modifying_commands.append((c, lineno))   # cmd ya viene redactado
+            if self.config_mode and re.match(r'^do\s', c, re.I):
+                cmd = c[3:].strip()
+                c = cmd
+            if in_cfg or MODIFYING_COMMAND_RE.match(c) or CONTROL_COMMAND_RE.match(c) or SESSION_HOP_RE.match(c):
+                b.control = True
+            else:
+                # 1.6.0 (D22): algunas secciones de show tech-support nunca usan parser (TECH_NO_PARSER_RE)
+                func, validated = (None, None) if tech and TECH_NO_PARSER_RE.match(c) else find_parser(family, cmd)
+                if func is None and not tech:
+                    toks = c.split(None, 1)
+                    full = ECHO_LOSS_PREFIXES.get(toks[0].lower()) if toks else None
+                    if full and len(toks) > 1:
+                        rebuilt = full + ' ' + toks[1]
+                        func, validated = find_parser(family, rebuilt)
+                        if func is not None:
+                            # Si el equipo respondió con la salida del comando completo, el eco perdió las primeras
+                            # letras. Se confirma al cerrar el bloque: si respondió con error, era un error de tipeo.
+                            b.rebuilt = (c, rebuilt, lineno)
+                if func is not None:
+                    b.parser = func
+                    b.parser_name = func.__name__
+                    b.validated = 'si' if validated else 'no'
+                    b.buffer = True
+                elif tech:
+                    # 1.6.0 (D23): sección sin parser. Se redacta y se registra igual línea por línea, pero su salida
+                    # solo se guarda (para raw_sanitized/) si el comando está en la lista de permitidos.
+                    if tech_raw_safe(c):
+                        b.buffer = bool(self.run.include_raw)
+                    else:
+                        b.tech_raw_reason = TECH_RAW_REASON
+                elif self.run.include_raw:
+                    b.buffer = True
+        self.block = b
+
+    def _sniff_preamble(self, b):
+        """Bloque sin prompt: si parece una configuración (respaldo), se trata como tal."""
+        first = [t for _, t in b.lines if t.strip() and not t.lstrip().startswith(('!', '#'))][:40]
+        if not first:
+            return
+        if any(ROS_EXPORT_HEADER_RE.match(t) for _, t in b.lines[:6]):
+            # 1.2.5: antes que EdgeOS; un /export de RouterOS también tiene líneas 'set ...'
+            b.family = 'routeros'
+            b.cmd = '/export'
+        elif any(t.startswith('set ') for t in first[:5]) and sum(1 for t in first if t.startswith('set ')) >= 3:
+            b.family = 'edgeos'
+            b.cmd = 'show configuration commands'
+        elif any(CONFIG_SNIFF_RE.match(t) for t in first) and any(t.startswith('interface ') for _, t in b.lines):
+            b.family = 'cisco'
+            b.cmd = 'show running-config'
+        elif any('<pfsense>' in t for t in first):
+            b.family = 'pfsense'
+            b.cmd = 'cat config.xml'
+        elif any(re.match(r'^#.*\bby RouterOS\b', t) for _, t in b.lines[:6]):
+            b.family = 'routeros'
+            b.cmd = '/export'
+        else:
+            return
+        b.backup = True
+        func, validated = find_parser(b.family, b.cmd)
+        if func:
+            b.parser, b.parser_name, b.validated = func, func.__name__, ('si' if validated else 'no')
+
+    def _close_block(self, at_eof=False, eof_ended=True):
+        b = self.block
+        if b is None:
+            return
+        self.block = None
+        s = self.session
+        dev = s.dev
+        dev.source_files.add(self.info.name)
+        preamble = (b.cmd == '' and b.parser is None)
+        if preamble:
+            if b.nonblank == 0:
+                return
+            b.cmd = '(sin prompt)'
+            self._sniff_preamble(b)
+            if b.parser is None:
+                # Texto antes del primer prompt (banner, login) o archivo sin nada reconocible:
+                # no es un comando; se registra solo el conteo de líneas.
+                self.preamble_dropped += b.nonblank
+                self.run.log('Archivo %s: %d línea(s) sin prompt ni configuración reconocible (%s)'
+                             % (self.info.name, b.nonblank, 'antes del primer prompt' if not at_eof
+                                else 'sin prompts en el archivo'))
+                # No se copia a raw_sanitized/: sin un comando no hay contexto para redactar, y un archivo sin
+                # prompts puede ser una lista de credenciales sin palabra clave ('admin,<clave>').
+                return
+        # Truncado: último bloque, sin salto de línea final, última línea incompleta. En un respaldo
+        # (RANCID o configuración sin prompt) o con el terminador de la configuración, la línea está completa.
+        if at_eof and not eof_ended and b.nonblank and b.last_text.strip() and not b.control and \
+                not b.backup and b.last_text.strip() not in ('end', ': end'):
+            b.truncated = True
+            if b.lines and b.lines[-1][1] == b.last_text:
+                b.lines.pop()
+            b.nonblank -= 1
+        status = ''
+        records = 0
+        if b.control:
+            status = 'control'
+        elif b.tech and b.parser is None:
+            status = 'tech_section'   # 1.6.0 (D22): sección de show tech-support sin parser (no es advertencia)
+        elif any(COMMAND_ERROR_RE.search(t) for t in b.head):
+            status = 'error_en_fuente'  # el equipo respondió con error (comando mal escrito o no soportado)
+        elif b.parser is not None:
+            ctx = ParseContext(self, b)
+            ncfg = len(dev.config_blocks) + len(dev.export_config_blocks)
+            try:
+                res = b.parser(b, dev, ctx)
+                b.is_config = len(dev.config_blocks) + len(dev.export_config_blocks) > ncfg
+                records = int(res or 0)
+                if b.truncated:
+                    status = 'truncated'
+                elif b.nonblank == 0:
+                    status = 'empty'
+                else:
+                    status = 'parsed'
+            except Exception as exc:  # el bloque queda sin datos; nunca se registra su contenido
+                status = 'error_parser'
+                self.run.log('Parser %s falló en %s (tipo de excepción: %s)'
+                             % (b.parser_name, b.ref(), type(exc).__name__))
+                dev.notes.append(('parser_error', b.ref(), b.parser_name, type(exc).__name__))
+                records = 0
+        else:
+            status = 'truncated' if b.truncated else ('empty' if b.nonblank == 0 else 'unparsed')
+        if status == 'empty' and EXPECTED_EMPTY_RE.search(b.cmd):
+            status = 'vacio_esperado'
+        # 1.2.5: todo bloque con salida va a raw_sanitized/ (ya redactado), también los que tienen parser: las tablas
+        # no guardan todas las columnas. Una configuración va a configs_sanitized/ y no se repite aquí.
+        if status not in ('control', 'empty', 'vacio_esperado') and not getattr(b, 'is_config', False):
+            if self.run.include_raw and b.tech_raw_reason:
+                # 1.6.0 (D23): solo el motivo, nunca la salida (las líneas ni siquiera se guardaron)
+                dev.raw_blocks.append((b.file, b.line_start, b.line_end, b.cmd, [], b.tech_raw_reason))
+            elif self.run.include_raw and b.lines:
+                lines = list(b.lines)
+                if b.parser_name not in FREE_TEXT_PARSERS and not raw_block_secret_reason(b.cmd):
+                    lines = [(ln, raw_candidate_redact(self.run, t)) for ln, t in lines]
+                dev.raw_blocks.append((b.file, b.line_start, b.line_end, b.cmd, lines, ''))
+        if status == 'truncated':
+            self.run.warn('Bloque truncado: %s (%s)' % (b.ref(), b.base_cmd()[:60]))
+        b.status = status
+        b.records = records
+        rb = getattr(b, 'rebuilt', None)
+        if rb is not None:
+            if status in ('parsed', 'truncated'):
+                self.info.commands_rebuilt.append(rb)   # hubo salida válida: el eco perdió letras
+            else:
+                b.parser, b.parser_name, b.validated = None, '', ''   # error de tipeo o sin salida: no se reconstruye
+        self.last_clock_block = None
+        if b.parser_name == 'parse_show_clock' and status == 'parsed':
+            ci = dev.facts.get('clock_info') or {}
+            mine = ci.get('ref', '').rsplit(':', 1)
+            if len(mine) == 2 and mine[0] == b.file and mine[1].isdigit() and \
+                    b.line_start <= int(mine[1]) <= (b.line_end or b.line_start):
+                if getattr(b, 'clock_ref_utc', None):
+                    dev.facts.setdefault('clock_ref_utc', {'utc': b.clock_ref_utc[0], 'ref': b.clock_ref_utc[1]})
+                else:
+                    self.last_clock_block = (dev, b)
+        dev.commands.append({'file': b.file, 'line_start': b.line_start, 'line_end': b.line_end,
+                             'command': b.cmd, 'status': status, 'parser': b.parser_name if status != 'control' else '',
+                             'records': records if (b.parser is not None and status != 'error') else '',
+                             'validated': b.validated if b.parser is not None else '',
+                             'family': b.family})
+        if SESSION_END_RE.match(b.cmd.strip()):
+            self.last_cmd_ended = True
+
+    def _close_session(self):
+        s = self.session
+        if s is None:
+            return
+        self.session = None
+        dev = s.dev
+        if not dev.commands:
+            return
+        if s.host:
+            device_id = s.host
+        else:
+            device_id = hostname_from_filename(self.info.name)
+            if device_id and device_id not in self.info.devices:
+                dev.facts['device_id_source'] = 'INFERIDO (nombre de archivo)'
+            else:
+                self.unknown_counter += 1
+                stem = re.sub(r'[^A-Za-z0-9_-]+', '_', os.path.splitext(os.path.basename(self.info.name))[0])
+                device_id = 'unknown-%s-%d' % (stem.lower(), self.unknown_counter)
+        dev.device_id = device_id
+        if s.is_ftd:
+            dev.platform_hits.add('cisco_ftd')
+        self.info.devices.add(device_id)
+        self.run.registry_merge(device_id, dev, s.host_display)
+
+
+# =============================================================================
+# CONSOLIDACIÓN POR EQUIPO
+# =============================================================================
+
+# =============================================================================
+# v1.2.0: INTEGRIDAD DE DATOS (sección 2)
+# =============================================================================
+
+EXPECTED_EMPTY_RE = re.compile(r'\breceived-routes\b', re.I)

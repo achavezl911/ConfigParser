@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 1.7.0 (2026-12-03) — motor de ConfigParser 1.4.0
+
+- Sin cambios de comportamiento. El código vive en el paquete `netcap/` (51 módulos ordenados por capas) y
+  `netcap_parser.py` es la fachada que lo carga y reexporta todos sus nombres (también los privados): `import
+  netcap_parser`, `from motor import netcap_parser` y la línea de comandos siguen igual. Arquitectura del paquete:
+  `docs/ARQUITECTURA.md`.
+- `script_sha256` (manifiesto y fila «SHA-256 del script» del libro) pasa a ser la huella de la fachada y de todos
+  los módulos del paquete, y `product_files_sha256` los lista.
+- Sin cambios en las 48 tablas ni en `raw_sanitized/` de las muestras. Selftest 608/608 (solo cambia la versión
+  esperada).
+
 ## 1.6.0 (2026-12-03) — motor de ConfigParser 1.3.0
 
 - **D22: `show tech-support` por secciones** (familia `cisco`; `sh tech`, `show tech`, `SH TECH`,

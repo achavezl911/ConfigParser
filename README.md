@@ -15,7 +15,7 @@ La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en
 
 | Motor | Archivo | Versión | Qué hace |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` | 1.6.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones |
+| Netcap | `motor/netcap_parser.py` (fachada) y `motor/netcap/` | 1.7.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones |
 | ACP | `motor/fmc_acp.py` | 1.2.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
 
 `motor/orquestador.py` arma la corrida sin banderas y `motor/manejador_acp.py` conecta los PDF con el punto de
@@ -45,16 +45,21 @@ Se acepta también la captura que empieza con `sh tech` sin prompt (D24): el nom
 `show version`, de la configuración o del prompt final. La consola muestra, debajo de cada archivo omitido, el
 motivo en texto fijo (D25).
 
+Desde ConfigParser 1.4.0 (diseño: `docs/ARQUITECTURA.md` §16) el código de Netcap vive en el paquete `motor/netcap/`
+(51 módulos ordenados por capas) y `motor/netcap_parser.py` es la fachada que lo carga y reexporta; el
+comportamiento no cambia.
+
 ## Estructura
 
 ```
 procesar.py            punto de entrada (valida Python >= 3.8 y llama al orquestador)
 motor/                 orquestador, manejador ACP, conversión ACP -> política (acp_politica.py) y los dos motores
+motor/netcap/          paquete de Netcap (51 módulos por capas); motor/netcap_parser.py es su fachada
 entrada/               el cliente deja aquí sus archivos (vacía en el repositorio)
 config/                ajustes opcionales (ver config/LEEME.txt); solo se versionan opciones.ini y los ejemplos
 salida/                una carpeta <AAAAMMDD_HHMMSS> por corrida y la llave de seudónimos (ignorada por git)
 docs/                  arquitectura y documentación heredada de cada motor (docs/netcap, docs/acp)
-tests/                 pruebas (netcap/, acp/, test_orquestador.py)
+tests/                 pruebas (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py)
 tools/armar_entrega.py arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
 ```
 
@@ -87,6 +92,8 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
 - `tests/netcap/test_show_tech.py`: `show tech-support` por secciones sobre los fixtures sintéticos de
   `tests/netcap/fixtures_v130/` (IOS 12.2 sin prompt, IOS-XE 16.12 con prompt, `SH TECH` sin prompt final y dos
   negativos), con resultados esperados por muestra, y un show tech de ~70,000 líneas.
+- `tests/netcap/test_estructura.py`: estructura del paquete `motor/netcap/` (las dos ramas de la fachada, alias
+  `_m_<módulo>`, regla de capas, ningún parche sobre la fachada y las dos formas de carga con los mismos nombres).
 
 ## Códigos de salida
 
@@ -103,8 +110,8 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
 python tools/armar_entrega.py
 ```
 
-Genera `dist/ConfigParser_v<versión>.zip` (solo `procesar.py`, `motor/*.py`, `entrada/`, `config/` con LEEME,
-`opciones.ini` y ejemplos, `LEEME.txt` y `SHA256SUMS.txt`) y `dist/SHA256SUMS.txt`. El zip es reproducible: dos
+Genera `dist/ConfigParser_v<versión>.zip` (solo `procesar.py`, `motor/*.py`, `motor/netcap/**/*.py`, `entrada/`,
+`config/` con LEEME, `opciones.ini` y ejemplos, `LEEME.txt` y `SHA256SUMS.txt`) y `dist/SHA256SUMS.txt`. El zip es reproducible: dos
 ejecuciones sobre el mismo árbol dan el mismo archivo.
 
 ## Limitaciones conocidas

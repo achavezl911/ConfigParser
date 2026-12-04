@@ -1,0 +1,422 @@
+# -*- coding: utf-8 -*-
+"""Prioridad 2, capa 2: VLAN, troncales, interfaces, port-channel, MAC, ARP, SPAN"""
+
+import re
+
+from ..ipv4 import IPV4_FULL_RE, mask_to_len
+from ..modelo import ArpRec, MacRec
+from .registro import _p2
+from .comunes import _cmd_vrf
+
+
+# =============================================================================
+# PARSERS DE PRIORIDAD 2 (sección 9.2): validado=no
+#
+# Escritos a partir de la documentación pública de cada fabricante y probados con
+# fixtures propios (test_netcap_parser.py). NO están validados con salida real de
+# samples/: son tolerantes (si una línea no se reconoce, se ignora) y se marcan
+# validado=no en commands.csv y cobertura.md.
+# =============================================================================
+
+MAC_RE = re.compile(r'(?<![0-9A-Fa-f:.\-])([0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}|'
+                    r'[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}|[0-9A-Fa-f]{2}(?:-[0-9A-Fa-f]{2}){5})(?![0-9A-Fa-f:.\-])')
+IP_IN_TEXT_RE = re.compile(r'(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])')
+
+
+def _ports_list(text):
+    return [p for p in re.split(r'[\s,]+', text or '') if p]
+
+
+# --- VLAN, troncales, descripciones e interfaces -----------------------------
+
+_VLAN_STATUS = r'(?:active|act/lshut|act/unsup|act/ishut|suspended|sus/lshut|inactive)'
+
+
+@_p2(('cisco', 'hios'), ['show:2 vlan:2 brief:2', 'show:2 vlan:2', 'show:2 vlan:2 id <ARG>'])
+def parse_vlan_brief(block, dev, ctx):
+    """show vlan [brief] (IOS, NX-OS, Dell OS9/OS10, HiOS): VLAN, nombre, estado y puertos."""
+    n = 0
+    last = None
+    for ln, t in block.lines:
+        tt = t.expandtabs().rstrip()
+        if re.match(r'^\s*(?:VLAN\s+Type|Remote SPAN|Primary\s+Secondary)\b', tt):
+            break  # secciones posteriores de 'show vlan' (IOS)
+        m = re.match(r'^\s*\*?\s*(\d{1,4})\s+(\S+)\s+(' + _VLAN_STATUS + r')\b\s*(.*)$', tt, re.I)
+        if not m:
+            m2 = re.match(r'^\s*\*?\s*(\d{1,4})\s+(Active|Inactive)\b\s*(.*)$', tt)  # Dell OS10
+            m3 = re.match(r'^\s*(\d{1,4})\s+(\S+)\s+(default|static|dynamic)\b', tt)  # HiOS
+            if m2:
+                rest = m2.group(3).split()
+                ports = [x for x in rest if re.search(r'\d', x) and x not in ('A', 'T')]
+                rec = {'vlan': m2.group(1), 'name': '', 'status': m2.group(2).lower(), 'ports': ports,
+                       'ref': block.ref(ln)}
+            elif m3:
+                rec = {'vlan': m3.group(1), 'name': m3.group(2), 'status': m3.group(3), 'ports': [],
+                       'ref': block.ref(ln)}
+            elif last is not None and re.match(r'^\s{20,}\S', tt):
+                last['ports'].extend(_ports_list(tt))
+                continue
+            else:
+                continue
+        else:
+            rec = {'vlan': m.group(1), 'name': m.group(2), 'status': m.group(3).lower(),
+                   'ports': _ports_list(m.group(4)), 'ref': block.ref(ln)}
+        if not 1 <= int(rec['vlan']) <= 4094:
+            continue
+        dev.vlans.append(rec)
+        last = rec
+        n += 1
+    return n
+
+
+@_p2(('cisco',), ['show:2 interfaces:3 trunk:2 <REST>'])
+def parse_interfaces_trunk(block, dev, ctx):
+    """show interfaces trunk (IOS) / show interface trunk (NX-OS): puertos troncales y VLAN permitidas."""
+    section = None
+    n = 0
+    for ln, t in block.lines:
+        tt = t.expandtabs()
+        low = tt.lower()
+        if not tt.strip():
+            continue
+        if low.lstrip().startswith('port') or low.lstrip().startswith('----'):
+            if 'allowed on trunk' in low:
+                section = 'allowed'
+            elif 'allowed and active' in low or 'spanning tree' in low or 'stp forwarding' in low or \
+                    'err-disabled' in low:
+                section = 'other'
+            elif 'mode' in low or 'native' in low or 'status' in low:
+                section = 'status'
+            continue
+        parts = tt.split()
+        if len(parts) < 2 or section is None or section == 'other':
+            continue
+        rec = dev.iface(parts[0])
+        if section == 'status':
+            rec['vlan'] = rec['vlan'] if str(rec['vlan']).startswith('trunk') else 'trunk'
+            rec['refs'].append(block.ref(ln))
+            n += 1
+        elif section == 'allowed':
+            rec['vlan'] = 'trunk (permitidas %s)' % parts[1]
+    return n
+
+
+@_p2(('cisco',), ['show:2 interfaces:3 description:4 <REST>'])
+def parse_interfaces_description(block, dev, ctx):
+    """show interfaces description (IOS) / show interface description (NX-OS)."""
+    n = 0
+    nxos = False
+    for ln, t in block.lines:
+        tt = t.expandtabs().rstrip()
+        if re.match(r'^\s*(?:Port|Interface)\s+Type\s+Speed\s+Description', tt):
+            nxos = True
+            continue
+        m = re.match(r'^(\S+)\s+(admin down|administratively down|up|down|deleted)\s+(up|down)\s*(.*)$', tt)
+        if m and not nxos:
+            rec = dev.iface(m.group(1))
+            if m.group(4).strip() and not rec['description']:
+                rec['description'] = m.group(4).strip()
+            rec['admin'] = 'down' if m.group(2).startswith('admin') else (rec['admin'] or 'up')
+            if rec['oper'] not in ('err-disabled',):
+                rec['oper'] = m.group(3)
+            rec['refs'].append(block.ref(ln))
+            n += 1
+            continue
+        if nxos:
+            m = re.match(r'^(\S+)\s+(\S+)\s+(\S+)\s+(.+)$', tt)
+            if m and m.group(4).strip() not in ('--', ''):
+                rec = dev.iface(m.group(1))
+                rec['description'] = rec['description'] or m.group(4).strip()
+                rec['refs'].append(block.ref(ln))
+                n += 1
+    return n
+
+
+def _is_iface_detail_cmd(tokens, cmd):
+    """show interface[s] [nombre|detail] (no status/description/trunk/counters/...)."""
+    toks = [t.lower() for t in tokens]
+    if len(toks) < 2 or not (len(toks[0]) >= 2 and 'show'.startswith(toks[0])):
+        return False
+    if not (len(toks[1]) >= 3 and 'interfaces'.startswith(toks[1])):
+        return False
+    if len(toks) == 2:
+        return True
+    for sub in toks[2:]:   # 'show interfaces Te1/1/1 transceiver': el subcomando va después de la interfaz
+        for w in ('status', 'description', 'trunk', 'summary', 'counters', 'transceiver', 'switchport',
+                  'capabilities', 'stats', 'ip', 'brief', 'mtu', 'flowcontrol', 'etherchannel', 'accounting',
+                  'private-vlan', 'port-channel', 'ipv6'):
+            if len(sub) >= 2 and w.startswith(sub):
+                return False
+    return True
+
+
+@_p2(('cisco',), _is_iface_detail_cmd)
+def parse_interface_detail(block, dev, ctx):
+    """show interface[s] <if> / show interface detail (IOS, NX-OS, ASA/FTD, ISE): estado, IP y descripción."""
+    cur = None
+    n = 0
+    for ln, t in block.lines:
+        s = t.strip()
+        if not s:
+            continue
+        top = not t[:1].isspace()
+        m = re.match(r'^Interface (\S+) "([^"]*)", is (administratively down|up|down)\s*,?\s*line protocol is (up|down)',
+                     s)
+        if m and top:
+            cur = dev.iface(m.group(1))
+            if m.group(2):
+                cur['nameif'] = cur['nameif'] or m.group(2)
+            cur['admin'] = 'down' if m.group(3).startswith('admin') else 'up'
+            cur['oper'] = m.group(4)
+            cur['refs'].append(block.ref(ln))
+            n += 1
+            continue
+        m = re.match(r'^(\S+) is (administratively down|up|down|deleted)\b(?:[^,]*)(?:,\s*line protocol is (up|down))?', s)
+        if m and top and m.group(1) not in ('Hardware', 'Encapsulation', 'Description', 'Internet'):
+            cur = dev.iface(m.group(1))
+            cur['admin'] = 'down' if m.group(2).startswith('admin') else 'up'
+            proto = m.group(3) or ('up' if m.group(2) == 'up' else 'down')
+            if cur['oper'] != 'err-disabled':
+                cur['oper'] = 'err-disabled' if 'err-disabled' in s else proto
+            cur['refs'].append(block.ref(ln))
+            n += 1
+            continue
+        if top and re.match(r'^[A-Za-z][\w-]*(?: \d+(?:/\d+)*)?$', s) and ' ' in s:
+            cur = dev.iface(s)  # ISE: 'GigabitEthernet 0'
+            cur['refs'].append(block.ref(ln))
+            n += 1
+            continue
+        if cur is None:
+            continue
+        m = re.match(r'^Description:\s*(.*)$', s)
+        if m:
+            cur['description'] = cur['description'] or m.group(1).strip()
+            continue
+        m = re.match(r'^Internet [Aa]ddress is (\d+\.\d+\.\d+\.\d+)/(\d+)', s)
+        if m:
+            cur['ipv4'], cur['prefix_len'] = m.group(1), int(m.group(2))
+            continue
+        m = re.match(r'^Secondary [Aa]ddress (\d+\.\d+\.\d+\.\d+)/(\d+)', s)
+        if m:
+            cur['secondary'].append('%s/%s' % (m.group(1), m.group(2)))
+            continue
+        m = re.match(r'^IP address (\d+\.\d+\.\d+\.\d+), subnet mask (\d+\.\d+\.\d+\.\d+)', s)
+        if m:
+            cur['ipv4'], cur['prefix_len'] = m.group(1), mask_to_len(m.group(2))
+            continue
+        m = re.match(r'^inet (?:addr:)?(\d+\.\d+\.\d+\.\d+)\s+(?:netmask|Mask:)\s*(\S+)', s)
+        if m:
+            cur['ipv4'], cur['prefix_len'] = m.group(1), mask_to_len(m.group(2))
+            continue
+        m = re.match(r'^flags=\d+<([^>]*)>', s)
+        if m:
+            fl = m.group(1).split(',')
+            cur['admin'] = 'up' if 'UP' in fl else 'down'
+            cur['oper'] = 'up' if 'RUNNING' in fl else 'down'
+    return n
+
+
+def _pc_members(text):
+    out = []
+    for name, flag in re.findall(r'([A-Za-z]*\s?\d+(?:/\d+)*)\s?\((\w+)\)', text or ''):
+        out.append('%s(%s)' % (name.replace(' ', ''), flag))
+    return out
+
+
+@_p2(('cisco',), ['show:2 etherchannel:5 summary:2', 'show:2 port-channel:6 summary:2',
+                  'show:2 interfaces:3 port-channel:6 brief:2'])
+def parse_port_channel(block, dev, ctx):
+    """show etherchannel summary (IOS) / show port-channel summary (NX-OS, Dell OS10) /
+    show interfaces port-channel brief (Dell OS9)."""
+    last = None
+    n = 0
+    for ln, t in block.lines:
+        tt = t.expandtabs()
+        m = re.match(r'^\s*(\d+)\s+((?:Po|Port-channel|port-channel)\s?\d+)\s*\(([A-Za-z]+)\)\s+(.*)$', tt)
+        m9 = re.match(r'^\s*\*?\s*(\d+)\s+(L2L3|L2|L3)\s+(up|down)\s+\S+\s+(.*)$', tt)
+        if m:
+            rest = m.group(4).split()
+            if rest and rest[0] in ('Eth', 'Ethernet'):
+                rest = rest[1:]
+            proto = ''
+            if rest and '(' not in rest[0]:
+                proto = rest[0]
+                rest = rest[1:]
+            rec = {'port_channel': m.group(2).replace(' ', ''), 'protocol': proto, 'status': m.group(3),
+                   'members': _pc_members(' '.join(rest)), 'ref': block.ref(ln)}
+        elif m9:
+            rec = {'port_channel': 'Port-channel%s' % m9.group(1), 'protocol': m9.group(2), 'status': m9.group(3),
+                   'members': _pc_members(m9.group(4)), 'ref': block.ref(ln)}
+        else:
+            if last is not None and tt[:1].isspace() and re.search(r'\S\s?\(\w+\)', tt):
+                last['members'].extend(_pc_members(tt))
+            continue
+        dev.port_channels.append(rec)
+        last = rec
+        n += 1
+    return n
+
+
+# --- MAC, ARP y SPAN ------------------------------------------------------------
+
+_MAC_TYPES = ('dynamic', 'static', 'secure', 'learned', 'self', 'permanent', 'igmp', 'system', 'mgmt', 'local',
+              'routed', 'sticky', 'management')
+_NOT_PORT = ('yes', 'no', '-', 'f', 't', 'n/a', 'na', 'active', 'inactive', 'arpa', 'ether', 'c', 'd', '*', 'r',
+             'permanent', 'incomplete', '(incomplete)')
+
+
+@_p2(('cisco', 'hios', 'edgeos'), ['show:2 mac:3 address-table:3 <REST>', 'show:2 mac-address-table:5 <REST>',
+                                   'show:2 mac-addr-table:5 <REST>'])
+def parse_mac_table(block, dev, ctx):
+    """Tabla MAC (IOS, NX-OS, Dell, HiOS): VLAN, MAC, tipo y puerto."""
+    n = 0
+    port_col = None
+    for ln, t in block.lines:
+        mh = re.match(r'(?i)^\s*vlan\s+mac\s+address\s+type\b.*\bprotocols\b.*?\b(ports?)\b', t)
+        if mh:
+            port_col = mh.start(1)   # Catalyst 4500: columna 'protocols' antes del puerto
+            continue
+        m = MAC_RE.search(t)
+        if not m:
+            continue
+        if port_col is not None:
+            cand = [(mm.start(), mm.group(0)) for mm in re.finditer(r'\S+', t) if mm.end() > port_col - 1]
+            if cand and cand[0][0] >= m.end():
+                before = t[:m.start()].split()
+                vlan = before[-1].lstrip('*+') if before else ''
+                typ = next((x for x in t[m.end():cand[0][0]].split() if x.lower() in _MAC_TYPES), '')
+                dev.macs.append(MacRec(vlan=vlan if vlan.isdigit() else '', mac=m.group(1).lower(), type=typ.lower(),
+                                       port=cand[0][1], ref=block.ref(ln)))
+                n += 1
+                continue
+        before = t[:m.start()].split()
+        after = t[m.end():].split()
+        vlan = before[-1].lstrip('*+') if before else ''
+        if vlan and not (vlan.isdigit() or vlan.lower() == 'all'):
+            vlan = ''
+        typ = next((x for x in after if x.lower() in _MAC_TYPES), '')
+        port = ''
+        for x in after:
+            xl = x.lower()
+            if xl in _MAC_TYPES or xl in _NOT_PORT or x.isdigit() or len(x) == 1:
+                continue
+            port = x
+            break
+        if not port and not vlan:
+            continue
+        dev.macs.append(MacRec(vlan=vlan, mac=m.group(1).lower(), type=typ.lower(), port=port, ref=block.ref(ln)))
+        n += 1
+    return n
+
+
+@_p2(('cisco', 'edgeos', 'pfsense', 'routeros', 'hios'),
+     ['show:2 ip:2 arp:2 <REST>', 'show:2 arp:2 <REST>', 'arp -an', 'arp -a', 'ip arp print <REST>'])
+def parse_arp(block, dev, ctx):
+    """Tabla ARP (IOS, NX-OS, ASA, EdgeOS, pfSense, RouterOS): IP, MAC e interfaz."""
+    vrf = _cmd_vrf(block)
+    n = 0
+    for ln, t in block.lines:
+        s = t.strip()
+        mip = IP_IN_TEXT_RE.search(s)
+        if not mip:
+            continue
+        mm = MAC_RE.search(s)
+        incomplete = 'incomplete' in s.lower()
+        if not mm and not incomplete:
+            continue
+        toks = s.replace('(', ' ').replace(')', ' ').split()
+        ip = mip.group(1)
+        mac = mm.group(1).lower() if mm else '(incompleta)'
+        iface = ''
+        if ' on ' in s:
+            iface = s.split(' on ', 1)[1].split()[0]
+        elif toks and not IPV4_FULL_RE.match(toks[0]) and toks[0] not in ('Internet', '?') and \
+                not toks[0].isdigit() and re.match(r'^[A-Za-z][\w./-]*$', toks[0]) and len(toks) <= 5:
+            iface = toks[0]  # ASA: nameif primero
+        else:
+            after = s[mm.end():].split() if mm else toks[toks.index(ip) + 1:] if ip in toks else []
+            for x in after:
+                xl = x.lower()
+                if xl in _NOT_PORT or xl in _MAC_TYPES or x.isdigit() or len(x) <= 1 or IPV4_FULL_RE.match(x) or \
+                        re.match(r'^0x', x) or re.match(r'^\d+:\d+', x) or xl.startswith('['):
+                    continue
+                iface = x
+                break
+        age = ''
+        if toks and toks[0] == 'Internet' and len(toks) > 2:
+            age = toks[2]
+        elif incomplete and not mm:
+            between = s[mip.end():].split()
+            if between and re.match(r'^\d+:\d+:\d+$', between[0]):
+                age = between[0]   # NX-OS: entrada INCOMPLETE con edad
+        elif mm:
+            between = s[mip.end():mm.start()].split()
+            after_mac = s[mm.end():].split()
+            if between and re.match(r'^(?:\d+:\d+:\d+|\d+|-)$', between[0]):
+                age = between[0]   # NX-OS: IP, edad (hh:mm:ss), MAC, interfaz
+            elif after_mac and after_mac[-1].isdigit() and iface and toks[0] == iface:
+                age = after_mac[-1]   # ASA: nameif, IP, MAC, edad en segundos
+        typ = 'permanente' if 'permanent' in s else ('incompleta' if incomplete else '')
+        if toks and toks[-1] == 'ARPA' or ' ARPA ' in s:
+            typ = 'ARPA'
+        dev.arp.append(ArpRec(vrf=vrf, ip=ip, mac=mac, interface=iface, age=age, type=typ, ref=block.ref(ln)))
+        n += 1
+    return n
+
+
+@_p2(('cisco', 'hios'), ['show:2 monitor:3 session:3 <REST>', 'show:2 monitor:3'])
+def parse_span(block, dev, ctx):
+    """show monitor session (IOS, NX-OS, Dell, HiOS): sesión, fuente, dirección y destino."""
+    sessions = []
+    cur = None
+    key = None
+    for ln, t in block.lines:
+        s = t.strip()
+        if not s or re.match(r'^-{3,}$', s):
+            continue
+        m = re.match(r'^[Ss]ession(?:\s+Number)?[\s.:]*(\d+)\s*$', s)
+        if m:
+            cur = {'session': m.group(1), 'type': '', 'state': '', 'sources': [], 'dest': [], 'ref': block.ref(ln)}
+            sessions.append(cur)
+            key = None
+            continue
+        md = re.match(r'^(\d+)\s+(\S+)\s+(\S+)\s+(rx|tx|both)\b.*?\b(true|false)\b', s, re.I)  # Dell OS10
+        if md:
+            sessions.append({'session': md.group(1), 'type': 'local', 'state': 'up' if md.group(5).lower() == 'true'
+                             else 'down', 'sources': [(md.group(2), md.group(4).lower())], 'dest': [md.group(3)],
+                             'ref': block.ref(ln)})
+            continue
+        if cur is None:
+            continue
+        m = re.match(r'^(.+?)(?:\s*:\s*|\.{2,}\s*)(.*)$', s)
+        if not m:
+            continue
+        k = re.sub(r'\s+', ' ', m.group(1).strip().lower())
+        v = m.group(2).strip()
+        k = {'rx only': 'rx', 'tx only': 'tx', 'ingress': 'rx', 'egress': 'tx'}.get(k, k)
+        if k == 'type':
+            cur['type'] = v
+        elif k in ('state', 'status', 'admin state', 'admin mode', 'operational status'):
+            cur['state'] = v
+        elif k.startswith('source') or k.startswith('src'):
+            key = 'src'
+            dm = re.search(r'\b(rx|tx|both)\b', k)
+            if v:
+                for p in _ports_list(v.replace('Direction', ' ')):
+                    if p.lower() not in ('rx', 'tx', 'both', 'none'):
+                        cur['sources'].append((p, dm.group(1) if dm else 'both'))
+        elif k.startswith('destination') or k.startswith('dest') or k.startswith('probe port'):
+            key = 'dst'
+            if v and v.lower() not in ('none', ''):
+                cur['dest'].extend(_ports_list(v))
+        elif k in ('rx', 'tx', 'both') and key == 'src' and v:
+            for p in _ports_list(v):
+                cur['sources'].append((p, k))
+    n = 0
+    for c in sessions:
+        srcs = c['sources'] or [('', '')]
+        for src, direction in srcs:
+            dev.span.append({'session': c['session'], 'type': c['type'], 'state': c['state'], 'source': src,
+                             'direction': direction, 'destination': ';'.join(c['dest']), 'ref': c['ref']})
+            n += 1
+    return n
