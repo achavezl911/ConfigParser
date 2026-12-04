@@ -40,7 +40,7 @@ Códigos de salida:
 | Código | Significado |
 |---|---|
 | `0` | Todo procesado |
-| `2` | Terminó con advertencias: archivos omitidos, comandos `unparsed`, `truncated` o `error_parser`, o un candidato con forma de palabra común en una posición donde podría ser un secreto |
+| `2` | Terminó con advertencias: archivos omitidos, comandos `unparsed`, `truncated` o `error_parser`, o un candidato con forma de palabra común en una posición donde podría ser un secreto (las secciones `tech_section` de un `show tech-support`, 1.6.0, no cuentan) |
 | `1` | Error fatal: argumentos, mapas, permisos o `--output`; también un error interno inesperado (sin traza; se borra `export/` si ya se había escrito) |
 | `3` | El autochequeo encontró un valor secreto en las salidas, o hay más candidatos de los que puede vigilar: no hay paquete |
 

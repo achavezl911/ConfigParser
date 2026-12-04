@@ -1,6 +1,7 @@
 # ConfigParser: arquitectura unificada
 
-Versión del documento: 1.1 (3 de diciembre de 2026; §13 agregado para ConfigParser 1.1.0). Autor: arquitecto del proyecto.
+Versión del documento: 1.3 (3 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0 y §15 para la
+1.3.0). Autor: arquitecto del proyecto.
 Este documento es el contrato de diseño. Cualquier desviación se consulta con el arquitecto antes de implementarla.
 
 ## 1. Objetivo
@@ -498,3 +499,88 @@ redes = pares dirección/longitud distintos de tipo red).
 - `tests/test_orquestador.py`: IP reales por defecto (sin llave, avisos, manifiesto `reales`), llave previa intacta
   y, con `seudonimizar = si`, ninguna IP real en el paquete (incluido el interior de los `.xlsx`).
 - ConfigParser 1.2.0; Netcap 1.5.0; motor ACP sin cambios (1.2.0).
+
+## 15. `show tech-support` y diagnóstico de archivos omitidos (ConfigParser 1.3.0)
+
+### 15.1. Objetivo
+
+Un cliente entregó 16 capturas de switches Catalyst (IOS 12.2/15.x e IOS-XE 16.x), cada una con la salida completa
+de `show tech-support`. Con la 1.2.0, 14 quedaron `skipped_unsupported` (la captura no trae prompt inicial: empieza
+con `sh tech`) y 2 "procesadas" sin aporte (`show tech-support` estaba bloqueado completo y sin parser). La consola
+no decía por qué. Un prototipo del arquitecto (cada encabezado de sección convertido en `equipo#comando`) confirmó
+que los parsers existentes bastan: faltaba reconocer el contenedor.
+
+### 15.2. Decisiones
+
+| # | Decisión |
+|---|---|
+| D22 | **`show tech-support` se parte en secciones** (Netcap 1.6.0, familia `cisco`, cualquier abreviatura o caja que ya resuelve Netcap: `sh tech`, `SH TECH`, `show tech-support`). Dentro de su salida, cada encabezado de sección abre un bloque del mismo equipo por el mismo flujo de `_on_prompt` (redactor con el contexto del comando, `find_parser`, `commands.csv`, `source_ref` con la línea real). El show tech queda como contenedor (`control`). Las secciones sin parser quedan con el estado nuevo **`tech_section`**: no es advertencia (no cuenta para el código 2 ni para las listas "Sin parser") y se cuenta en la consola y en `commands.csv`. El modo termina con el siguiente prompt real del equipo. |
+| D23 | **Crudo de las secciones sin parser: lista de permitidos.** Una sección sin parser no se copia a `raw_sanitized/` salvo que su comando esté en `TECH_RAW_SAFE_RES` (constante editable). Si no, el archivo de `raw_sanitized/` lleva solo el encabezado y el motivo fijo `<bloque omitido: sección de show tech-support sin parser>`, igual que los motivos de `raw_block_secret_reason`. La redacción línea por línea y el registro de secretos corren sobre todas las secciones. Las secciones con parser siguen las reglas actuales (`RAW_BLOCKED_RES`, `RAW_SECRET_CMD_RE`); `show running-config` dentro de un show tech es una configuración completa. |
+| D24 | **Captura que empieza sin prompt.** Si la primera línea con contenido de un texto (o RTF/DOCX), antes de cualquier prompt, es un `show tech…` suelto (antes solo se permiten líneas sueltas de control como `term len 0`, también con basura de terminal), se abre una sesión `cisco` sin nombre y el contenedor de D22. El nombre se fija con lo primero que aparezca: `show version` (`<equipo> uptime is …`), `hostname` de la configuración o el prompt final. Todo el archivo queda en un solo equipo. Sin nombre, se aplica lo de siempre (nombre del archivo o `unknown-…`). Un texto sin prompt que no empieza con show tech sigue como antes. |
+| D25 | **La consola dice por qué se omitió un archivo.** Cada archivo no procesado muestra su motivo (texto fijo del programa) debajo de su estado y, al final de la lista, `Detalle por archivo: export/tables/files.csv`. Todo archivo no procesado tiene siempre un mensaje. `LEEME.txt` documenta `show tech-support` como entrada y los motivos de omisión. |
+
+### 15.3. Diseño (Netcap 1.6.0)
+
+- **Encabezado de sección** (`TECH_SECTION_RE`): columna 0, seis guiones o más, un espacio, el comando y,
+  opcionalmente, espacios y guiones hasta el final (pueden venir recortados o faltar). El comando empieza por
+  `show `, `sh `, `dir `, `more ` o `remote command `. No son encabezados las reglas de tablas
+  (`------ ----- -----`, `---- --- ----`), los guiones seguidos de un tabulador ni los guiones sin un comando con
+  esos verbos. Fuera de un show tech, una línea así es salida normal.
+- **Contenedor.** `_on_prompt` marca el bloque del show tech como `control` (sin buffer) y activa el modo
+  (`FileProcessor.tech`). Cada encabezado llama a `_on_prompt(familia, None, comando, línea, tech_section=True)`:
+  cierra el bloque anterior y abre el nuevo con el mismo equipo. Las líneas entre `show tech` y el primer
+  encabezado pertenecen al contenedor.
+- **Fin del modo y prompts falsos.** Dentro del modo, `_accept` solo acepta el prompt del mismo equipo
+  (misma familia y mismo nombre). Si el nombre aún no se conoce (D24), solo un prompt sin comando o con un verbo
+  conocido (`lab-sw-01#`, `lab-sw-01#exit`). Así, `Switch#  Role   Mac Address …`, `Switch#<TAB><TAB>UDI` o una
+  línea `otro-equipo#show …` de una bitácora son salida de la sección. Dentro del modo no se reúnen comandos
+  sueltos con un prompt (`_detached_command`).
+- **Secciones sin parser.** `TECH_NO_PARSER_RE`: `remote command …` nunca usa parser (es la salida de cada miembro
+  del stack, una tras otra). Las secciones que casan por prefijo con un parser de otra salida
+  (`show interfaces history`, `show mac-address-table count`, `show cdp neighbor`, `show lldp neighbors`) se
+  probaron con salidas realistas: su parser no genera filas basura, así que se procesan (`parsed`, a veces con 0
+  registros). Una sección sin parser y fuera de la lista de permitidos ni siquiera guarda sus líneas en memoria.
+- **Lista de permitidos** (`TECH_RAW_SAFE_RES`): `show interfaces switchport`, `show interfaces status err-disabled`,
+  `show vtp status`, `show env all`, `show environment all`, `show power inline`, `show sdm prefer`,
+  `show spanning-tree summary`, `show lacp neighbor detail`, `show lacp counters`,
+  `show switch stack-ring speed`, `show version installed`, `show version running` (comando completo, cualquier
+  caja y espaciado).
+- **D24.** `FileProcessor._tech_without_prompt`: mientras no haya prompt, una línea `term…` de control
+  (`TECH_PRELUDE_RE`, también `term le0` tras quitar retrocesos y campanas) o un comando de control no cierra la
+  posibilidad; la primera línea con otro contenido sí. El nombre desde `show version` usa
+  `ParseContext.set_hostname_if_unknown`, que solo actúa si la sesión aún no tiene nombre (con prompt no registra
+  nada nuevo).
+- **D25.** `FILE_STATUS_REASONS` da el motivo fijo por estado cuando un archivo no procesado no trae mensaje;
+  `TEXT_WITHOUT_PROMPTS_MESSAGE` es el del texto sin prompts. `console_file_reason` muestra el mensaje del archivo
+  (todos los de archivos no procesados son textos fijos con nombres de archivo y conteos); la única nota que cita la
+  entrada (comandos con eco incompleto reconstruidos) marca `FileInfo.message_cites_input` y entonces la consola
+  muestra el motivo fijo del estado (S-07).
+
+### 15.4. Notas de implementación (1.3.0)
+
+- **`show interfaces history`** se deja con su parser (`parse_interface_detail`): con salida realista no crea
+  interfaces ni filas (prueba en `tests/netcap/test_show_tech.py`).
+- **Nombre desde `show version`.** Netcap no tomaba el hostname de `<equipo> uptime is` en IOS; se agregó solo para
+  sesiones sin nombre (D24). Las 48 tablas de las muestras no cambian.
+- **`raw_sanitized/`.** Una sección sin parser fuera de la lista deja un archivo de dos líneas (encabezado y motivo).
+  En un show tech real son cientos de archivos pequeños por equipo; nada de su salida se publica.
+- **Un secreto en `show logging`** (comando de configuración registrado) no se redacta por regla (no está al inicio
+  de la línea), pero queda como candidato del autochequeo por valor: si apareciera en cualquier salida, la corrida
+  falla cerrada (código 3). La salida de la sección no se publica.
+- **Rendimiento.** Un show tech sintético de 70,058 líneas (1,720 secciones) se procesa en unos 2.6 s; la 1.2.0 con
+  el mismo contenido convertido a prompts tarda unos 3.0 s.
+
+### 15.5. Pruebas y versiones
+
+- `tests/netcap/fixtures_v130/inputs`: (a) IOS 12.2 en stack sin prompt inicial (CRLF, prompt solo al final),
+  (b) IOS-XE 16.12 con `term le 0` con basura y `lab-sw-62#sh tech` … `exit`, (c) `SH TECH` sin prompt final
+  (nombre desde la configuración), (d) texto sin prompt que no es un show tech, (e) salida normal con líneas con
+  forma de encabezado.
+- `tests/netcap/test_show_tech.py`: secciones y estado de cada una, equipo, plataforma y versión, filas de
+  interfaces, VLAN, vecinos, MAC, port-channel, STP y stack, hallazgos exactos, `<removed>` frente a
+  `enable secret 4` (SEC-01), secreto de `show logging` en ningún archivo, `raw_sanitized/` según la lista, trampas
+  de prompt y de prefijo, DOCX y RTF, fin del modo, consola (D25) y un show tech de ~70,000 líneas.
+- `tests/test_orquestador.py`: (a)(b)(c) en subcarpetas (una con espacio) y sin extensión → código 0 y 3 equipos;
+  con (d) → código 2 y el motivo en la consola.
+- Las 48 tablas y `raw_sanitized/` de `tests/netcap/samples/inputs` son idénticos a los de la 1.2.0.
+- ConfigParser 1.3.0; Netcap 1.6.0; motor ACP sin cambios (1.2.0).

@@ -2,7 +2,7 @@
 
 > Documento de contexto para que un agente de IA entienda **para qué sirve** ConfigParser y **cómo está
 > construido**, antes de usarlo, analizar su salida o modificar su código. Estado al 3 de diciembre de 2026:
-> versión **1.2.0** en `main` (Netcap 1.5.0, ACP 1.2.0).
+> versión **1.3.0** (Netcap 1.6.0, ACP 1.2.0).
 > Repositorio: `github.com/achavezl911/ConfigParser` (**público**). El diseño formal (contrato y decisiones) está en
 > [`ARQUITECTURA.md`](ARQUITECTURA.md); este documento lo resume y lo conecta con el código.
 
@@ -61,6 +61,7 @@ La herramienta **no se conecta** a equipos, no usa red ni DNS, no envía nada y 
 | Tipo | Detalle |
 |---|---|
 | Texto (`.txt`, `.log`, `.cfg`, sin extensión…) | Salidas de comandos con su prompt (`equipo#show version`). Tolera basura de terminal: ANSI, `--More--`, retrocesos, anotaciones de herramientas, saltos telnet/ssh. Reconoce comandos abreviados (`sh ip int br`) |
+| `show tech-support` de Cisco (desde la 1.3.0) | La salida completa, un archivo por equipo, tal como sale. Cada sección (`------ show interfaces status ------`) se procesa como un comando del mismo equipo. Se acepta también la captura que empieza con `sh tech` sin prompt (D24); el nombre del equipo sale de `show version`, de la configuración o del prompt final |
 | Word `.docx` | Párrafos, tablas y cuadros de texto. Las imágenes se cuentan pero no se procesan. Los documentos protegidos (RMS/Purview) se omiten con instrucciones |
 | RTF (también `.doc` guardado como RTF) | Exportes de MobaXterm, SecureCRT o Word |
 | CSV del FMC | Eventos de conexión (Analysis > Connections > Events); se lee en flujo, sin límite de tamaño |
@@ -94,7 +95,8 @@ salida\<fecha_hora>\
     reports\*.md             resumen, hallazgos, cobertura, segmentación, flujos
     devices\*.md             ficha por equipo (incluye los equipos virtuales acp-<política>)
     configs_sanitized\       configuración redactada; la línea N es la línea N de la fuente (+ .meta.json)
-    raw_sanitized\           salida redactada de cada comando
+    raw_sanitized\           salida redactada de cada comando (de una sección de show tech sin parser, solo el
+                             motivo, salvo la lista de permitidos)
     diagrams\*.dot           topología, flujos y OSPF (Graphviz)
     comandos_faltantes.txt   comandos de solo lectura que conviene pedir
     manifest.json            versiones, SHA-256 de entradas, salidas y archivos del producto, autochequeo,
@@ -190,8 +192,9 @@ python procesar.py
                       │     └─ si hay fuga: borra export/, sin zip, código 3
                       ├─ 00_LEEME_REVISION.md, reporte.html (con el aviso de IP), manifest.json (+ segundo autochequeo)
                       └─ export.zip + .sha256
-  └─ resumen en consola (solo conteos y nombres, incluida la línea "Inventario de IP: …"), pausa "Presione
-     Enter" si hay consola interactiva
+  └─ resumen en consola (solo conteos y nombres, incluida la línea "Inventario de IP: …"; desde la 1.3.0, debajo
+     de cada archivo omitido su motivo en texto fijo y "Detalle por archivo: export/tables/files.csv"), pausa
+     "Presione Enter" si hay consola interactiva
 ```
 
 ### 6.4 Netcap por dentro
@@ -199,6 +202,17 @@ python procesar.py
 - **Lectura y limpieza.** Decodificación UTF-8, UTF-16, cp1252, RTF y DOCX; quita la basura de terminal sin
   alterar las líneas reales y conserva la numeración de la fuente.
 - **Segmentación.** Sesiones por prompt de equipo (`equipo#`, `[admin@equipo] >`, etc.) y bloques por comando.
+- **`show tech-support` (Netcap 1.6.0, D22–D24).** En la familia `cisco`, el `show tech` es un contenedor (estado
+  `control`) y cada encabezado de sección (`TECH_SECTION_RE`: columna 0, seis guiones o más, un espacio y un
+  comando `show`/`sh`/`dir`/`more`/`remote command`) abre un bloque del mismo equipo por el flujo de `_on_prompt`.
+  Las secciones con parser se procesan como cualquier comando; las demás quedan `tech_section` (no es advertencia) y
+  solo van a `raw_sanitized/` si su comando está en `TECH_RAW_SAFE_RES` (D23; si no, queda el motivo fijo). Dentro
+  del modo solo el prompt real del mismo equipo lo termina (`Switch#  Role …` es salida). Una captura que empieza
+  con `sh tech` sin prompt abre una sesión sin nombre (`_tech_without_prompt`); el nombre sale de `show version`
+  (`set_hostname_if_unknown`), de la configuración o del prompt final. Diseño: `ARQUITECTURA.md` §15.
+- **Estados de `commands.csv`.** `parsed`, `empty`, `truncated`, `unparsed` (sin parser: advertencia, código 2),
+  `control` (control de sesión, contenedor de show tech), `tech_section` (sección de show tech sin parser, no es
+  advertencia), `error_en_fuente`, `error_parser`, `vacio_esperado`.
 - **Parsers.** Funciones registradas con un decorador `@register((familias), 'firma del comando')`, por ejemplo
   `@register(('clish',), 'show:2 access-control-config:4')`. Las familias son `cisco`, `clish` (FTD), `edgeos`,
   `routeros`, `pfsense` y `hios`; hay 46 parsers. Cada parser declara si está validado con salida real
@@ -332,7 +346,7 @@ El inventario de IP solo lee valores ya redactados: una IPv4 que formaba parte d
 
 ### 6.11 Tablas
 
-Son 48 tablas en la 1.2.0 (las 47 de la 1.1.0 más `inventario_ip`), por ejemplo: `files`, `commands`, `devices`,
+Son 48 tablas desde la 1.2.0 (las 47 de la 1.1.0 más `inventario_ip`; la 1.3.0 no agrega tablas), por ejemplo: `files`, `commands`, `devices`,
 `units`, `interfaces`, `vrfs`, `routes`, `neighbors`, `acl_entries`, `policy_rules`, `nat_rules`, `objects`,
 `vpn_peers`, `mgmt_plane`, `vlans`, `arp`, `mac_table`, `stp`, `ospf_*`, `bgp_*`, `flows`, `segmentation_matrix`,
 `topology_edges`, `findings`, `finding_items`, `checks_coverage`, `redactions`, `rancid_inventory` e
@@ -432,7 +446,7 @@ bajan. Conviene preparar los mapas con el cliente.
 | Código | Significado |
 |---|---|
 | 0 | Todo procesado |
-| 2 | Advertencias: archivos omitidos, comandos sin parser, ACP con validación ERROR, etc. |
+| 2 | Advertencias: archivos omitidos, comandos sin parser, ACP con validación ERROR, etc. (las secciones `tech_section` de un show tech no cuentan) |
 | 1 | Error: Python antiguo, `entrada/` vacía, configuración inválida, error interno o Ctrl+C |
 | 3 | El autochequeo encontró un secreto: no hay paquete |
 
@@ -455,6 +469,10 @@ bajan. Conviene preparar los mapas con el cliente.
 | D11–D19 | ACP como equipo virtual (§6.7) |
 | D20 | (1.2.0) IP reales por defecto, con aviso visible; seudónimos solo con `seudonimizar = si` (§6.9) |
 | D21 | (1.2.0) Tabla `inventario_ip`: solo lee las tablas existentes, una fila por dirección, equipo, rol y contexto (§6.12) |
+| D22 | (1.3.0) `show tech-support` se parte en secciones; las secciones sin parser quedan `tech_section` (§6.4) |
+| D23 | (1.3.0) Crudo de las secciones sin parser solo con la lista de permitidos `TECH_RAW_SAFE_RES` |
+| D24 | (1.3.0) Captura que empieza con `sh tech` sin prompt: sesión sin nombre, el nombre sale del contenido |
+| D25 | (1.3.0) La consola muestra el motivo de cada archivo omitido (texto fijo); todo archivo omitido tiene mensaje |
 
 ---
 
@@ -472,7 +490,11 @@ bajan. Conviene preparar los mapas con el cliente.
 - **Inventario de IP** (`tests/test_inventario_ip.py`): reglas de extracción y exclusiones; resultados esperados
   por rol sobre las muestras y una captura IOS sintética; objetos de la ACP (rangos a CIDR); las 47 tablas
   idénticas sin la tabla nueva.
-- **Suite actual:** 299 pruebas (1.2.0, 1 omitida): `python3 -m unittest discover -s tests -t .`.
+- **`show tech-support`** (`tests/netcap/test_show_tech.py`, fixtures sintéticos en `tests/netcap/fixtures_v130/`):
+  IOS 12.2 en stack sin prompt, IOS-XE 16.12 con prompt, `SH TECH` sin prompt final y dos negativos, con resultados
+  esperados explícitos (secciones, filas, hallazgos, secretos, `raw_sanitized/`, consola) y un show tech de ~70,000
+  líneas (unos 3 s).
+- **Suite actual:** 336 pruebas (1.3.0, 1 omitida): `python3 -m unittest discover -s tests -t .`.
 - **Validación con datos reales:** solo en la máquina del arquitecto, con reportes de clientes que nunca suben al
   repositorio. Las copias se borran al terminar. En la 1.1.0 se confirmó de forma independiente que cada FW-01 es
   realmente any-any y que cada FW-03 está realmente cubierta. En la 1.2.0, con los mismos reportes: las 47 tablas
@@ -529,6 +551,11 @@ bajan. Conviene preparar los mapas con el cliente.
 - Seudonimización: solo IPv4. Prefijo de 24 bits (colisiones posibles con miles de /24). No oculta hostnames ni
   descripciones. El orden de las filas se calcula con las IP reales, así que deja ver su orden relativo.
 - `clock_offset_s` depende de la hora de la corrida. Un Ctrl+C después de escrito el paquete sale con código 1.
+- **`show tech-support`:** solo Cisco (`cisco`). Las secciones sin parser no aportan datos y su salida no se
+  publica salvo la lista de permitidos; un secreto que una bitácora (`show logging`) muestre fuera del inicio de la
+  línea no se redacta por regla, pero el autochequeo lo vigila como candidato. Si el prompt final de una captura sin
+  prompt inicial no coincide con el nombre de `show version` (p. ej. un nombre recortado), ese prompt queda como
+  salida de la última sección. Cada sección sin parser deja un archivo de dos líneas en `raw_sanitized/`.
 - Python 3.8 solo verificado por sintaxis; se ejecuta con 3.13.
 
 ## 15. Estado y versiones
@@ -537,7 +564,8 @@ bajan. Conviene preparar los mapas con el cliente.
 |---|---|---|
 | 1.0.0 | Unificación: orquestador, paquete único, PDF ACP → Excel | Retirada; tenía una fuga heredada de redacción |
 | 1.1.0 | Netcap 1.4.0 + ACP 1.2.0: ACP evaluada como equipo virtual, FL-05, corrección de la frontera de redacción, objetos simples como literales | Reemplazada por la 1.2.0 |
-| 1.2.0 | Netcap 1.5.0 + ACP 1.2.0: **IP reales por defecto** (D20) y tabla **`inventario_ip`** (D21) | En `main`; entrega reproducible con `tools/armar_entrega.py` |
+| 1.2.0 | Netcap 1.5.0 + ACP 1.2.0: **IP reales por defecto** (D20) y tabla **`inventario_ip`** (D21) | Reemplazada por la 1.3.0 |
+| 1.3.0 | Netcap 1.6.0 + ACP 1.2.0: **`show tech-support` por secciones** (D22–D24, estado `tech_section`) y motivo de cada archivo omitido en la consola (D25) | Actual; entrega reproducible con `tools/armar_entrega.py` |
 
 ## 16. Glosario
 

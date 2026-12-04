@@ -46,6 +46,7 @@ Recomendaciones:
   También reúne con su prompt el comando que quedó en otra línea. En `files.csv` (columna `message`) se ve cuántas anotaciones ignoró y cuántos comandos reunió en cada archivo.
 - Si un archivo está repetido (mismo contenido), se procesa una sola vez. Si el mismo equipo viene en varias capturas, se evalúa su configuración más reciente y no se repiten registros. `files.csv` dice qué configuración se reemplazó.
 - Una captura de solo lectura no debería tener `wr`, `copy`, `reload`, `clear` ni comandos en modo configuración. Si los tiene, `files.csv` los lista con su línea, para que el revisor lo sepa.
+- **`show tech-support` (1.6.0).** Se acepta la salida completa de un switch o router Cisco, un archivo por equipo, tal como sale, también si empieza con `sh tech` sin el prompt del equipo (el nombre sale de `show version`, de la configuración o del prompt final). Cada sección (`------------------ show vlan ------------------`) se procesa como un comando del mismo equipo; las secciones sin parser quedan `tech_section` y no son advertencias. Su `show running-config` cuenta como configuración completa.
 - Para las verificaciones de «ausencia» (sin NTP, sin syslog remoto, administración sin restricción) se necesita la configuración **completa**: `show running-config` sin filtro `|` y hasta su línea final (`end` o `: end`), o `show configuration commands` en EdgeOS.
 - Los archivos ocultos y los temporales de Office (`~$...`) se ignoran.
 - El `router.db` de RANCID (`equipo;tipo;estado`) se carga como inventario en `rancid_inventory.csv` y se cruza con los equipos capturados. Así se ven los equipos del inventario sin captura y las capturas que no están en el inventario.
@@ -142,6 +143,12 @@ Las tablas que vienen de una captura traen la columna `source_ref` (archivo y l�
 
 - La columna `validated` indica si el parser se probó contra una muestra real (`si`) o solo contra la documentación del fabricante (`no`). Revise con más cuidado lo que venga de parsers con `validated=no`.
 - `status` distingue estos casos:
+  - `parsed`, `empty`, `truncated`: con parser (procesado, sin salida o cortado al final del archivo);
+  - `unparsed`: sin parser (advertencia: la corrida termina con código 2 y el comando se lista en `cobertura.md`);
+  - `control`: control de sesión (`terminal length 0`, `exit`, saltos `telnet`/`ssh`, lo tecleado en modo
+    configuración) y, desde la 1.6.0, el contenedor `show tech-support`;
+  - `tech_section` (1.6.0): sección de un `show tech-support` sin parser. No es advertencia; su salida solo va a
+    `raw_sanitized/` si el comando está en la lista de permitidos (`TECH_RAW_SAFE_RES`);
   - `error_en_fuente`: el equipo respondió con error; la sintaxis correcta está en `comandos_faltantes.txt`;
   - `error_parser`: falló el script;
   - `vacio_esperado`: por ejemplo, `received-routes` sin soft-reconfiguration.
@@ -173,7 +180,7 @@ Desde la 1.2.4 se decide por posición: si el valor aparece en la misma línea d
 
 **Comandos tecleados durante la captura.** Lo que se tecleó en modo configuración (`equipo(config)#...`) se publica solo con su verbo (`snmp-server <comando de configuración omitido>`): IOS acepta abreviaturas y argumentos posicionales, y el resto del comando puede llevar un secreto. Los avisos de `files.csv` traen el número de comandos y sus líneas, no su texto.
 
-**Salida cruda (`raw_sanitized/`).** Desde la 1.2.5 el paquete trae, ya redactada, la salida de cada comando, también de los que tienen parser, porque las tablas no guardan todas las columnas: `raw_sanitized/<equipo>/<archivo>_<línea>.txt`, con una primera línea que dice equipo, archivo, líneas y comando. La configuración va a `configs_sanitized/` y no se repite. Quedan fuera, con el encabezado y el motivo, los comandos que muestran secretos sin una palabra clave que permita redactarlos: `show snmp ...`, `show tech`, `show key chain`, `show crypto isakmp key`, `show standby` (salvo `brief`), `/ppp secret`, scripts, `wg showconf` y similares. Si junto a `password`, `secret`, `key`, `community`, `clave` o `contraseña` queda un valor que ninguna regla redactó, en la salida cruda aparece como `<REDACTED:candidato>`.
+**Salida cruda (`raw_sanitized/`).** Desde la 1.2.5 el paquete trae, ya redactada, la salida de cada comando, también de los que tienen parser, porque las tablas no guardan todas las columnas: `raw_sanitized/<equipo>/<archivo>_<línea>.txt`, con una primera línea que dice equipo, archivo, líneas y comando. La configuración va a `configs_sanitized/` y no se repite. Quedan fuera, con el encabezado y el motivo, los comandos que muestran secretos sin una palabra clave que permita redactarlos: `show snmp ...`, `show tech`, `show key chain`, `show crypto isakmp key`, `show standby` (salvo `brief`), `/ppp secret`, scripts, `wg showconf` y similares. Si junto a `password`, `secret`, `key`, `community`, `clave` o `contraseña` queda un valor que ninguna regla redactó, en la salida cruda aparece como `<REDACTED:candidato>`. Desde la 1.6.0, de un `show tech-support` se publica la salida de cada sección con parser (con las mismas reglas) y, de las secciones sin parser, solo las de una lista corta (`show interfaces switchport`, `show vtp status`, `show env all`, `show power inline`, `show sdm prefer`, `show spanning-tree summary`, `show version running`…); las demás dejan el encabezado y el motivo `sección de show tech-support sin parser`.
 
 **Qué no se envía.** Los secretos; los bloques de la lista anterior; el texto antes del primer prompt (banner, inicio de sesión) y los archivos sin prompts, que `files.csv` informa; y las imágenes de Word. Los certificados se envían completos (son públicos); las llaves privadas no. Si necesita alguno de estos datos, capture el comando correspondiente con el prompt del equipo.
 

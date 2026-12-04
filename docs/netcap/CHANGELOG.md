@@ -1,5 +1,33 @@
 # CHANGELOG
 
+## 1.6.0 (2026-12-03) — motor de ConfigParser 1.3.0
+
+- **D22: `show tech-support` por secciones** (familia `cisco`; `sh tech`, `show tech`, `SH TECH`,
+  `show tech-support`). El show tech es un contenedor (estado `control`) y cada encabezado de sección de su salida
+  (`TECH_SECTION_RE`: columna 0, seis guiones o más, un espacio y un comando `show`, `sh`, `dir`, `more` o
+  `remote command`; los guiones finales pueden faltar) abre un bloque del mismo equipo por el flujo de `_on_prompt`:
+  redacción con el contexto del comando, parser, `commands.csv` y `source_ref` con la línea real. Las reglas de
+  tabla (`------ ----- -----`) no son encabezados, y fuera de un show tech una línea así es salida normal. El modo
+  termina con el siguiente prompt real del mismo equipo; dentro del modo `Switch#  Role …`, `Switch#<TAB>UDI` o
+  `otro-equipo#show …` son salida.
+- Estado nuevo de `commands.csv`: **`tech_section`** (sección de show tech sin parser). No es advertencia: no cuenta
+  para el código 2 ni para las listas "Sin parser"; se cuenta en la consola y en los reportes. `remote command …`
+  nunca usa parser (`TECH_NO_PARSER_RE`).
+- **D23:** una sección sin parser solo se copia a `raw_sanitized/` si su comando está en `TECH_RAW_SAFE_RES`; si no,
+  el archivo lleva el motivo fijo `sección de show tech-support sin parser`. La redacción y el registro de secretos
+  corren sobre todas las secciones.
+- **D24:** una captura (texto, RTF o DOCX) que empieza con `show tech…` sin prompt (antes solo líneas de control como
+  `term len 0`, también con basura de terminal) abre una sesión `cisco` sin nombre. El nombre sale de `show version`
+  (`<equipo> uptime is …`, nuevo: `ParseContext.set_hostname_if_unknown`, solo si la sesión no tiene nombre), del
+  `hostname` de la configuración o del prompt final.
+- **D25:** la consola imprime el motivo (texto fijo) debajo de cada archivo no procesado y
+  `Detalle por archivo: export/tables/files.csv`. Todo archivo no procesado tiene mensaje (`FILE_STATUS_REASONS`); el
+  del texto sin prompts (`TEXT_WITHOUT_PROMPTS_MESSAGE`) menciona show tech-support. La nota que cita comandos de la
+  captura (eco incompleto reconstruido) marca `message_cites_input` y no va a la consola (S-07).
+- `raw_blocks` lleva un sexto elemento (motivo de omisión de la sección).
+- Sin cambios en las 48 tablas ni en `raw_sanitized/` de las muestras. Selftest 608/608 (solo cambia la versión
+  esperada).
+
 ## 1.5.0 (2026-12-03) — motor de ConfigParser 1.2.0
 
 - Tabla nueva `inventario_ip` (`tables/inventario_ip.csv`, hoja "Inventario IP", Diccionario): consolida las IPv4

@@ -15,7 +15,7 @@ La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en
 
 | Motor | Archivo | Versión | Qué hace |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` | 1.5.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP |
+| Netcap | `motor/netcap_parser.py` | 1.6.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones |
 | ACP | `motor/fmc_acp.py` | 1.2.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
 
 `motor/orquestador.py` arma la corrida sin banderas y `motor/manejador_acp.py` conecta los PDF con el punto de
@@ -35,6 +35,15 @@ reemplaza D5; la consola, `00_LEEME_REVISION.md` y `reporte.html` lo avisan) y N
 `inventario_ip` (hoja "Inventario IP" del Excel): cada IPv4 de las demás tablas (interfaces, gestión, ARP, vecinos,
 rutas, VPN, NTP, plano de gestión, NAT, objetos —también los de la ACP— y flujos), una fila por dirección, equipo,
 rol y contexto, con su red conectada y su dominio. No agrega parsers: solo lee las tablas ya construidas.
+
+Desde ConfigParser 1.3.0 (diseño: `docs/ARQUITECTURA.md` §15) Netcap 1.6.0 acepta la salida completa de
+`show tech-support` de Cisco (un archivo por equipo, tal como sale): cada encabezado de sección
+(`------------------ show interfaces status ------------------`) se procesa como un comando del mismo equipo con los
+parsers que ya existen (D22). Las secciones sin parser quedan en `commands.csv` con el estado `tech_section` (no es
+advertencia) y su salida solo se copia a `raw_sanitized/` si el comando está en una lista corta de permitidos (D23).
+Se acepta también la captura que empieza con `sh tech` sin prompt (D24): el nombre del equipo sale de
+`show version`, de la configuración o del prompt final. La consola muestra, debajo de cada archivo omitido, el
+motivo en texto fijo (D25).
 
 ## Estructura
 
@@ -75,13 +84,16 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   persistente con `seudonimizar = si`, códigos de salida, Ctrl+C, paquete único y autochequeo sobre `export/acp/`).
 - `tests/test_inventario_ip.py`: tabla `inventario_ip` (extracción y exclusiones, resultados esperados sobre las
   muestras, una captura IOS sintética y el fixture v2 de la ACP).
+- `tests/netcap/test_show_tech.py`: `show tech-support` por secciones sobre los fixtures sintéticos de
+  `tests/netcap/fixtures_v130/` (IOS 12.2 sin prompt, IOS-XE 16.12 con prompt, `SH TECH` sin prompt final y dos
+  negativos), con resultados esperados por muestra, y un show tech de ~70,000 líneas.
 
 ## Códigos de salida
 
 | Código | Significado |
 |---|---|
 | 0 | Todo procesado |
-| 2 | Terminó con advertencias (archivos omitidos, comandos sin parser, ACP con validación ERROR, etc.) |
+| 2 | Terminó con advertencias (archivos omitidos, comandos sin parser, ACP con validación ERROR, etc.; las secciones `tech_section` de un show tech no cuentan) |
 | 1 | Error: Python viejo, `entrada/` vacía, configuración inválida, error interno o interrupción |
 | 3 | El autochequeo encontró un secreto: no hay paquete |
 
@@ -111,6 +123,10 @@ ejecuciones sobre el mismo árbol dan el mismo archivo.
 - **Inventario de IP:** solo contiene lo que ya está en las tablas. Las IP que Netcap no guarda en una tabla (p. ej.
   un `standby 1 ip` de IOS sin `show standby brief`, o una IP en una descripción) no aparecen; un objeto de grupo
   nombrado exactamente como una IP se toma como esa IP.
+- **`show tech-support`:** solo Cisco. Las secciones sin parser no aportan datos y, fuera de la lista de
+  permitidos, su salida no se publica (cada una deja en `raw_sanitized/` un archivo con el encabezado y el motivo).
+  Si el prompt final de una captura sin prompt inicial no coincide con el nombre de `show version`, ese prompt queda
+  como salida de la última sección.
 - **Determinismo:** `clock_offset_s` de `tables/devices.csv` depende de la hora de corrida, así que dos corridas
   sobre la misma entrada difieren ahí además de en las fechas.
 

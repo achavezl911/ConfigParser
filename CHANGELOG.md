@@ -2,6 +2,33 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
+## 1.3.0 (2026-12-03)
+
+`show tech-support` de Cisco y diagnóstico de archivos omitidos (diseño: `docs/ARQUITECTURA.md` §15, D22–D25).
+
+**Para el cliente**
+- Se puede entregar la salida completa de `show tech-support` de un switch o router Cisco, un archivo por equipo, tal
+  como sale (también en Word o RTF, en subcarpetas y sin extensión). Cada sección (`show version`,
+  `show running-config`, `show interfaces`, `show vlan`, `show cdp neighbors detail`, `show mac address-table`…) se
+  procesa como un comando del mismo equipo con los parsers que ya existían.
+- Se acepta la captura que empieza con `sh tech` sin el prompt del equipo (lo más común al copiar la salida): el
+  nombre del equipo sale de `show version`, del `hostname` de la configuración o del prompt final.
+- Las secciones sin parser (`show buffers`, `show stacks`, `show platform …`, `show logging`…) quedan en
+  `commands.csv` con el estado nuevo `tech_section`: no son advertencias ni cambian el código de salida. Su salida no
+  se copia a `raw_sanitized/` (puede traer volcados de memoria o comandos registrados con secretos), salvo una lista
+  corta de comandos inofensivos.
+- La consola dice por qué se omitió cada archivo (texto fijo, nunca su contenido) y dónde está el detalle
+  (`export/tables/files.csv`). `LEEME.txt` documenta `show tech-support` y qué hacer si un archivo sale omitido.
+
+**Motores**
+- Netcap 1.5.0 → 1.6.0 (ver `docs/netcap/CHANGELOG.md`). Motor ACP sin cambios (1.2.0). Las 48 tablas y
+  `raw_sanitized/` de las muestras son idénticos a los de la 1.2.0.
+
+**Pruebas**
+- `tests/netcap/test_show_tech.py` con fixtures sintéticos en `tests/netcap/fixtures_v130/` (IOS 12.2 en stack sin
+  prompt, IOS-XE 16.12 con prompt, `SH TECH` sin prompt final y dos negativos) y un show tech de ~70,000 líneas;
+  pruebas del orquestador con las capturas en subcarpetas y sin extensión.
+
 ## 1.2.0 (2026-12-03)
 
 IP reales por defecto e inventario de IP (diseño: `docs/ARQUITECTURA.md` §14; D20 reemplaza a D5).
