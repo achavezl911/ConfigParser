@@ -2,57 +2,69 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
-## No publicado
+## 1.5.0 (2026-12-04)
+
+Configuración filtrada, referencia de hora de la captura, CSV ajenos, LSDB de OSPF y comandos abreviados (diseño:
+`docs/ARQUITECTURA.md` §17). Dos cambios de comportamiento, marcados abajo (D27 y D28). Con una entrada que no
+ejercita ningún cambio, las tablas solo ganan las columnas nuevas (vacías).
 
 **Para el cliente**
-- R-01 / D26: una configuración capturada con un filtro que solo excluye líneas (por ejemplo, el filtro de secretos
-  recomendado `show running-config | exclude password|…`) ya no se trata como parcial: las verificaciones cuyas
-  líneas no quita el filtro se evalúan; las demás quedan «no evaluadas» con el motivo «línea excluida por el filtro
-  de la captura», y `comandos_faltantes.txt` pide el comando operativo que las resuelve si existe
-  (`show ntp associations`). La tabla `devices` gana la columna `config_filter` (al final) con los patrones del
-  filtro. Detalle: `docs/netcap/CHANGELOG.md`.
-- R-03 / D28 (cambio de comportamiento): un `.csv` que no es de eventos de conexión del FMC se omite sin procesarlo
-  como texto, con un mensaje fijo que no cita ni cuenta su contenido; nada del archivo llega al paquete y la corrida
-  termina con código 2. Una captura con prompts guardada como `.csv` ya no se procesa: guárdela como `.txt`.
-- R-02 / D27 (cambio de comportamiento): el desfase del reloj (MG-11, `clock_offset_s`) nunca se mide contra la hora
-  de la corrida, sino contra una referencia con zona explícita de la captura: la anotación tras `show clock`, un
-  sello ISO 8601 en el prefijo de su línea, en el encabezado del archivo o en su nombre
-  (`<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>`). Sin referencia, el desfase queda vacío y MG-11 no evaluada con el motivo
-  «sin referencia de hora con zona explícita en la captura»; la marca `*`/`.` de `show clock` se sigue reportando.
-  La hora del equipo usa su `clock timezone`/`clock summer-time`. El hallazgo de desfase es `inferido`. La tabla
-  `devices` gana la columna `clock_ref` (al final). Dos corridas sobre la misma entrada dan las mismas tablas.
-  Detalle: `docs/netcap/CHANGELOG.md`.
-
-**Pruebas**
-- `tests/netcap/test_v150.py` (nuevo): criterios (a) a (j) de D26 con muestras sintéticas. Suite: 367 pruebas
-  (1 omitida); selftest 608/608.
-- `test_v150.py`: criterios (a), (b) y (c) de D28 (4 pruebas); dos pruebas anteriores esperaban el conteo de
-  columnas en el mensaje y ahora esperan el texto fijo. Suite: 371 pruebas (1 omitida); selftest 608/608.
-- `test_v150.py`: criterios (a) a (f) de D27 y el sello en el prefijo (7 pruebas); la prueba de que las demás tablas
-  no cambian (`test_inventario_ip.py`) ya no exceptúa `clock_offset_s`; el fixture `p6_funcionalidad` espera el
-  desfase vacío. Suite: 378 pruebas (1 omitida); selftest 608/608.
-
-**Netcap: LSDB de OSPF (R-05, D29)** (ver `docs/netcap/CHANGELOG.md`).
-- Si varios equipos reportan la misma LSDB, lo derivado cuenta cada LSA una vez: `ospf_routers` (enlaces,
-  externas, etiquetas), las aristas y los DOT. Las tablas `ospf_lsdb_*` siguen siendo por equipo que reporta.
-- Columnas nuevas al final: `ospf_lsdb_router` + `process`, `age`, `seq`; `ospf_lsdb_external` + `tag_decoded`
-  («BGP AS n»), `seq`. Aristas `via = lsdb` al final de `topology_edges` (el diagrama de topología no las usa) y un
-  `diagrams/ospf_area_<área>.dot` por área; `ospf_graph.dot` no cambia.
-- `show ospf database …` (ASA/FTD) y `show ip ospf database … detail` (NX-OS) probados; se corrigieron las métricas,
-  las banderas ABR/ASBR y el área de la LSA de red de NX-OS, y las banderas de IOS/ASA.
-- Una entrada sin LSDB no cambia ninguna tabla ni archivo, salvo el encabezado de las dos tablas LSDB y el
-  diccionario del libro.
-
-**Netcap: comandos abreviados (D30)** (ver `docs/netcap/CHANGELOG.md`).
-- Los comandos abreviados se reconocen igual en todo el registro: `sh ip int b`, `sh vlan b`, `sh span`,
-  `sh int des`, `sh int trans` y la LSDB de OSPF abreviada (`sh ip os data ro`) ya tienen parser, y `sh vl b` va a
+- **D26 (R-01): configuración filtrada.** Una configuración capturada con un filtro que solo excluye líneas (por
+  ejemplo, el filtro de secretos recomendado `show running-config | exclude password|…`) ya no se trata como
+  parcial: las verificaciones cuyas líneas no quita el filtro se evalúan; las demás quedan «no evaluadas» con el
+  motivo «línea excluida por el filtro de la captura», y `comandos_faltantes.txt` pide el comando operativo que las
+  resuelve si existe (`show ntp associations`). Un filtro `include`, `section` o `begin` deja la configuración
+  parcial, como antes.
+- **D27 (R-02): referencia de hora — cambio de comportamiento.** El desfase del reloj (MG-11, `clock_offset_s`)
+  nunca se mide contra la hora de la corrida, sino contra una referencia con zona explícita de la captura, en este
+  orden: la anotación tras `show clock`, un sello ISO 8601 en el prefijo de su línea, en el encabezado del archivo o
+  en su nombre con la hora UTC (`<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>`). Sin referencia, el desfase queda vacío y
+  MG-11 no evaluada con el motivo «sin referencia de hora con zona explícita en la captura»; la marca `*`/`.` de
+  `show clock` se sigue reportando (MG-11 «si»). La hora del equipo usa su `clock timezone`/`clock summer-time`. El
+  hallazgo de desfase pasa a `inferido`. Consecuencias: el desfase ya no exige procesar poco después de capturar, y
+  dos corridas sobre la misma entrada dan las mismas tablas, también en `clock_offset_s`.
+- **D28 (R-03): CSV no reconocido — cambio de comportamiento.** Un `.csv` que no es de eventos de conexión del FMC
+  se omite sin procesarlo como texto, con un mensaje fijo que no cita ni cuenta su contenido; nada del archivo
+  llega al paquete y la corrida termina con código 2. Una captura con prompts guardada como `.csv` ya no se procesa:
+  guárdela como `.txt`.
+- **D29 (R-05): LSDB de OSPF.** Si varios equipos reportan la misma LSDB, lo derivado cuenta cada LSA una vez
+  (`ospf_routers`, aristas y DOT); un LSA refrescado entre dos capturas cuenta una vez. Aristas `via = lsdb` al
+  final de `topology_edges` (el diagrama de topología no las usa) y un `diagrams/ospf_area_<área>.dot` por área;
+  `ospf_graph.dot` no cambia. Se corrigieron métricas, banderas ABR/ASBR y el área de la LSA de red de NX-OS.
+- **D30: comandos abreviados.** Una sola regla en todo el registro: `sh ip int b`, `sh vlan b`, `sh span`,
+  `sh int des`, `sh int trans` y la LSDB abreviada (`sh ip os data ro`) ya tienen parser, y `sh vl b` va a
   `show vlan brief` (antes al de VLT). Un comando abreviado da las mismas tablas que el completo; en las salidas se
   conserva el texto tecleado. El verbo pide al menos dos letras, como en los equipos: `sh ver` tiene parser y
   `s ver` no.
-- MG-11 con `*` o `.` en `show clock` y sin referencia de hora queda evaluada («si») con un motivo fijo que dice que
-  el desfase no se midió; en las muestras solo cambia esa cobertura en lab-core-01.
-- Pruebas: `tests/netcap/test_abreviaturas.py` (nuevo); el ajuste de MG-11 en `test_v150.py`. Suite: 403 pruebas
-  (1 omitida); selftest 608/608.
+
+**Columnas nuevas** (al final de cada tabla, con su entrada en el diccionario del libro)
+- `devices`: `config_filter` (patrones del filtro de exclusión, separados por `;`) y `clock_ref` (`archivo:línea`
+  de la referencia de hora, o el nombre del archivo).
+- `ospf_lsdb_router`: `process`, `age`, `seq`. `ospf_lsdb_external`: `tag_decoded` («BGP AS n»), `seq`.
+
+**Motores**
+- Netcap 1.7.0 → 1.8.0 (detalle: `docs/netcap/CHANGELOG.md`). Motor ACP sin cambios (1.2.0).
+
+**Muestras y pruebas**
+- Muestras: `devices.csv` gana las dos columnas; lab-asa-01, lab-core-01, lab-pf-01 y lab-wan-r1 (sin referencia de
+  hora) pierden el desfase contra la hora de la corrida (MG-11 no evaluada, salvo lab-core-01, que con la marca `*`
+  queda «si»); lab-sw-30 y lab-fw-31 ganan `clock_ref` y su desfase pasa a
+  `inferido`; `topology_edges` gana las aristas `lsdb` y aparece un `ospf_area_*.dot`. `expected_results.json` solo
+  cambia la versión; el fixture `p6_funcionalidad` espera el desfase vacío.
+- Pruebas nuevas: `tests/netcap/test_v150.py` (D26, D27, D28), `tests/netcap/test_lsdb_ospf.py` (D29),
+  `tests/netcap/test_abreviaturas.py` (D30); la prueba de que las demás tablas no cambian
+  (`test_inventario_ip.py`) ya no exceptúa `clock_offset_s`. Suite: 403 pruebas (1 omitida); selftest 608/608.
+
+**Pospuesto** (1.6.0 o cuando haya salida real)
+- Manejador del export «Network Devices» de ISE.
+- Parsers nuevos de NX-OS, Dell OS9/OS10, HiOS, WLC e ISE, hasta tener salida real.
+- Dominio por VRF y dominio de terceros.
+- Túnel sin cifrar entre dominios.
+- Acceso remoto directo a OT.
+- NTP y syslog operativos.
+- Último cambio de configuración.
+- Verificaciones de SPAN (el parser y la tabla ya existen).
+- Fabricante por OUI.
 
 ## 1.4.0 (2026-12-03)
 

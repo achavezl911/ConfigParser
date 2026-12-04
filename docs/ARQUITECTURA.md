@@ -1,7 +1,7 @@
 # ConfigParser: arquitectura unificada
 
-Versión del documento: 1.4 (3 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
-1.3.0 y §16 para la 1.4.0). Autor: arquitecto del proyecto.
+Versión del documento: 1.5 (4 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
+1.3.0, §16 para la 1.4.0 y §17 para la 1.5.0). Autor: arquitecto del proyecto.
 Este documento es el contrato de diseño. Cualquier desviación se consulta con el arquitecto antes de implementarla.
 
 ## 1. Objetivo
@@ -804,3 +804,117 @@ falla si una prueba parchea, reasigna o borra un nombre de la fachada (`patch.ob
   cálculo independiente.
 - Las 48 tablas y `raw_sanitized/` de las muestras no cambian; selftest 608/608.
 - ConfigParser 1.4.0; Netcap 1.7.0; motor ACP sin cambios (1.2.0).
+
+## 17. Configuración filtrada, referencia de hora, CSV, LSDB de OSPF y abreviaturas (ConfigParser 1.5.0)
+
+### 17.1. Objetivo
+
+Que la herramienta sirva para capturas de solo lectura procesadas días después de capturar, con la configuración
+tomada con el filtro de secretos que la propia herramienta recomienda (`RUNNING_CONFIG_FILTER`). Netcap 1.8.0; motor
+ACP sin cambios. No se crean verificaciones: se corrigen MG-01 a MG-07, MG-10, MG-11, FW-11 y FW-12. Las columnas
+nuevas van al final de su tabla; con una entrada que no ejercita un cambio, las tablas solo ganan esas columnas.
+
+### 17.2. Decisiones
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D26 | Un `show running-config` cuyo filtro solo **excluye** líneas es la configuración completa menos lo que quita el patrón (alcance `filtrada`). Se afirma la ausencia de una línea si el filtro no pudo quitarla; si pudo, la verificación queda no evaluada con el motivo fijo «línea excluida por el filtro de la captura» | Con el filtro recomendado, seis verificaciones de ausencia no se evaluaban en ningún equipo |
+| D27 | El desfase del reloj se mide solo contra una referencia de hora con zona explícita **de la captura**; nunca contra la hora de la corrida. Sin referencia no hay desfase. El hallazgo de desfase es `inferido` | La hora de la corrida mide la antigüedad de la captura, no el reloj, y hacía la corrida no determinista |
+| D28 | Un `.csv` que ningún manejador reconoce se omite **sin pasar por el procesador de texto**, con un mensaje fijo que no cita ni cuenta su contenido (código 2) | Un CSV con secretos en columnas no tiene palabras clave que permitan redactarlo |
+| D29 | Lo derivado de la LSDB de OSPF (`ospf_routers`, aristas, DOT) cuenta cada LSA una vez aunque lo reporten varios equipos; las tablas `ospf_lsdb_*` siguen siendo por equipo que reporta | Con la misma LSDB capturada en varios equipos los conteos se multiplicaban |
+| D30 | Una sola forma de comparar palabras abreviadas del comando en todo el registro, con el menor mínimo no ambiguo por familia y al menos dos letras para el verbo | Abreviaturas válidas (`sh ip os data ro`, `sh span`, `sh ip int b`) no tenían parser o iban al equivocado |
+
+### 17.3. Qué módulo hace qué
+
+| Decisión | Módulo | Qué hace |
+|---|---|---|
+| D26 | `comandos` | `exclusiones(cmd)`: lee el filtro del eco del comando. Devuelve `None` (sin filtro), la lista de patrones (todas las etapas son `exclude`, `except`, `grep -v` o `egrep -v`; `no-more`/`nomore` son neutras) o `False` (otra etapa, o un patrón que no compila). Las etapas se separan por `|` con espacios; el `|` pegado es alternancia del patrón. `patron_exclusion(p)` lo compila (`_` de IOS = delimitador) |
+| D26 | `parsers.cisco`, `parsers.variantes` | `config_exclusions(block, terminador)`: con terminador y sin argumentos extra, guarda los patrones en `config_blocks[i]['exclude']`, salvo que alguno quite el propio terminador (entonces parcial). El bloque sigue sin ser `complete` |
+| D26 | `modelo` | `Device.config_scope()` (`completa`, `filtrada`, `parcial` o vacío, calculado de `config_blocks`), `config_exclusions()` y `config_hides(*líneas)`. `latest_full_config` trata igual una completa y una filtrada; a igual «Last configuration change», gana la completa |
+| D26 | `verificaciones.ayudas` | `LINEAS_EJEMPLO`, `afirma_ausencia(dev, clave)`, `excluida_por_filtro(dev, clave)` y los motivos fijos (`MOTIVO_FILTRO`) |
+| D26 | `comandos_faltantes` | `FILTER_RESOLVERS`: comando operativo que resuelve una verificación no evaluada por el filtro (MG-05 → `show ntp associations`; NX-OS `show ntp peer-status`) |
+| D26 | `verificaciones.motor`, `verificaciones.motor_v12` | MG-01 a MG-07, MG-10, FW-11 y FW-12 usan las dos ayudas de §17.4 |
+| D26 | `tablas` | `devices.config_filter` = patrones separados por `;`; `mgmt_plane.evaluated` usa `afirma_ausencia` por fila |
+| D27 | `util` | `iso_utc(texto)` (ISO 8601 con `Z` u offset `±hh:mm`; sin zona → `None`) y `filename_utc(nombre)` |
+| D27 | `entradas` | `TIMESTAMP_PREFIX_RE` acepta también el prefijo con `T`, fracción y zona, y lo quita de la línea |
+| D27 | `segmentacion` | Guarda las referencias: la anotación tras `show clock`, los sellos con zona del prefijo de cada línea, el primer sello con zona del encabezado (`_header_stamp`) y, por bloque de `show clock`, la mejor de las alternativas (`_clock_alt_ref`) |
+| D27 | `analisis` | `device_clock_utc(dev, c)`: hora del equipo a UTC con `clock timezone` y `clock summer-time` (IOS, IOS-XE, ASA, NX-OS) o con la tabla de abreviaturas. `clock_offsets`: elige la referencia y escribe `clock_offset_s` y `clock_ref` |
+| D27 | `verificaciones.motor_v12` | MG-11: desfase `inferido` con la referencia citada; sin referencia, `MOTIVO_SIN_REFERENCIA` (cobertura «no») o, con la marca `*`/`.`, `MOTIVO_MARCA_SIN_REFERENCIA` (cobertura «si») |
+| D28 | `corrida`, `constantes` | Un `.csv` sin el encabezado de eventos del FMC queda `skipped_unsupported` con `CSV_UNRECOGNIZED_MESSAGE`, sin `FileProcessor`; en `files.csv` solo nombre, tamaño, huella, estado y mensaje |
+| D29 | `parsers.enrutamiento` | Llena `process`, `age`, `seq` (router) y `seq` (externa); ASA/FTD y NX-OS (métrica `TOS 0 Metric:`, banderas, área de la LSA de red) |
+| D29, D26, D27 | `esquema`, `tablas` | Columnas nuevas al final (`esquema`); `tablas` llena `config_filter`, `clock_ref` y `tag_decoded` (`decode_ospf_tag`) |
+| D29 | `modelo` | `DEDUP_IGNORE`: la deduplicación por equipo ignora `age` en `lsdb_router` |
+| D29 | `analisis` | `lsdb_unique` (identidad y versión, §17.6), `lsdb_edges` (aristas `via = lsdb` al final de `topology_edges`) y `diagram_ospf_areas` (un `diagrams/ospf_area_<área>.dot` por área, que escribe `pipeline`) |
+| D30 | `comandos` | `casa_palabra(token, 'palabra:n')` y `resto_tras(tokens, spec)`: la única comparación de palabras; la usan `command_matches` (patrones) y los comparadores por función (LSDB, proceso OSPF, `show ip route <ip>`, `show ip bgp`, `show interface[s] <nombre>`) y los parsers que leen palabras del comando |
+| D30 | `parsers.*` | Los mínimos de cada palabra van escritos en los patrones (`show:2 spanning-tree:2`); `tests/netcap/test_abreviaturas.py` comprueba que son coherentes |
+
+### 17.4. Cómo declara una verificación las líneas que busca
+
+Cada verificación de ausencia (y cada fila de `mgmt_plane`) declara en `verificaciones.ayudas.LINEAS_EJEMPLO` las
+líneas de configuración que buscaría, incluidas las variantes con palabra de secreto que un filtro podría quitar:
+
+```python
+LINEAS_EJEMPLO = {
+    'MG-05': ('ntp server 192.0.2.1', 'ntp server 192.0.2.1 key 1', 'ntp peer 192.0.2.1 key 1'),
+    'MG-06': ('logging host 192.0.2.1', 'logging 192.0.2.1', 'logging host inside 192.0.2.1',
+              'logging server 192.0.2.1'),
+    ...
+    'ntp': ..., 'logging_host': ..., 'snmp': ...,      # filas de mgmt_plane
+}
+```
+
+- `afirma_ausencia(dev, clave)`: `True` con configuración completa, o filtrada si `config_hides(*LINEAS_EJEMPLO[clave])`
+  es falso. En alcance parcial es `False` y cada verificación decide como antes, con la evidencia presente.
+- `excluida_por_filtro(dev, clave)`: alcance filtrado y el filtro pudo quitar esas líneas → la verificación queda no
+  evaluada con `MOTIVO_FILTRO`, salvo evidencia presente; si `FILTER_RESOLVERS` tiene un comando operativo para
+  ella, lo decide su salida (MG-05 con `show ntp associations`) o `comandos_faltantes.txt` lo pide.
+- Una verificación nueva que afirme ausencia agrega su entrada a `LINEAS_EJEMPLO` y usa estas dos ayudas; no lee
+  `config_complete` ni el filtro directamente. El texto de un hallazgo en alcance filtrado no dice «configuración
+  completa».
+
+### 17.5. Referencia de hora: fuentes y orden
+
+La referencia es una hora UTC que trae la captura, con zona explícita. Se usa la primera que exista, en este orden:
+
+1. **Anotación** de la herramienta de captura justo después de `show clock` (`CAPTURE_ANNOTATION_UTC_RE`; la de
+   antes).
+2. **Prefijo** con zona en la línea del comando `show clock` o de su salida (`[2026-12-04T10:43:03Z] `).
+3. **Encabezado**: el primer sello ISO 8601 con zona antes del primer prompt del archivo.
+4. **Nombre del archivo**: `<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>` (hora UTC).
+
+Un sello sin zona nunca es referencia; la hora de la corrida y la fecha de modificación del archivo tampoco.
+`clock_ref` cita `archivo:línea` (fuentes 1 a 3) o el nombre del archivo (fuente 4). La hora del equipo se pasa a
+UTC con `clock timezone <nombre> <h> [<m>]` si su nombre es el que muestra `show clock`; con `clock summer-time`,
+decide la abreviatura si el nombre de verano es distinto y, si es el mismo, la regla (`recurring`, `date` o la
+forma de NX-OS; por defecto la de EE. UU.) aplicada a la hora local. Sin esa configuración, la tabla de
+abreviaturas (`TZ_OFFSETS`). `clock_offset_s` = hora del equipo en UTC − referencia. Sin referencia, `clock_offset_s`
+y `clock_ref` quedan vacíos.
+
+### 17.6. Identidad de un LSA
+
+`analisis.lsdb_unique` reúne los LSA de todos los equipos y procesos. La identidad **no** lleva la secuencia:
+
+| LSA | Identidad |
+|---|---|
+| Router | (área, anunciante, Link State ID) |
+| Externa | (anunciante, prefijo, longitud) |
+| Red | (área, anunciante, Link State ID) |
+
+El área se compara punteada (`0` = `0.0.0.0`, `ospf_area_key`). De cada LSA se usa una sola versión completa: la de
+mayor secuencia (`lsa_seq_rank`, entero con signo de 32 bits: `0x80000001` es la menor; una con secuencia gana a una
+sin ella); a igual secuencia o sin secuencia, la del primero que lo reporta. Todos los enlaces de un LSA de router
+salen de esa versión (equipo, proceso, secuencia). Así un LSA refrescado entre dos capturas cuenta una vez y la
+misma LSDB vista por dos equipos da las mismas aristas, los mismos conteos y los mismos DOT.
+
+### 17.7. Pruebas y versiones
+
+- `tests/netcap/test_v150.py`: criterios de D26 (a)–(j), D27 (a)–(f) y el sello en el prefijo, D28 (a)–(c).
+- `tests/netcap/test_lsdb_ospf.py`: LSDB sintética de un área (4 routers, red de tránsito, punto a punto, stub y tres
+  externas de dos ASBR), la misma LSDB vista por dos equipos, LSA refrescados, ASA/FTD y NX-OS.
+- `tests/netcap/test_abreviaturas.py`: tabla de casos, coherencia del registro (cada patrón con su abreviatura mínima
+  resuelve a su parser y ninguna casa con dos parsers de la familia; dos excepciones previas, listadas con su motivo),
+  el verbo con dos letras y la misma captura con comandos completos y abreviados.
+- Determinismo: dos corridas sobre la misma entrada dan las mismas tablas, también en `clock_offset_s`; la prueba de
+  que las demás tablas no cambian (`test_inventario_ip.py`) ya no lo exceptúa.
+- Suite: 403 pruebas (1 omitida); selftest 608/608.
+- ConfigParser 1.5.0; Netcap 1.8.0; motor ACP sin cambios (1.2.0).

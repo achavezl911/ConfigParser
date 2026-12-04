@@ -226,7 +226,7 @@ Otros cambios de la 1.2.2:
 - `show ip route` de IOS: en `X/len is subnetted, N subnets`, X es la red con clase (A /8, B /16, C /24) y /len es el largo de cada subred. Antes se tomaba X/len como la red mayor, y las subredes distintas de la primera quedaban con /32 y el bloque como truncado.
 - `show failover` del ASA, también con `| include This host|Other host`, es firma de plataforma ASA (`fuente_plataforma=firma`). Las dos unidades van a `units.csv` aunque el filtro oculte `Failover On`.
 - MG-05 no se evalúa en un ASA cuya hora viene de FXOS (`show clock detail` → `Time source is FXOS`): en un chasis Firepower el NTP se configura en FXOS.
-- `clock_offset_s` y MG-11 se miden contra la hora UTC que la herramienta de captura anota justo después de `show clock`, cuando existe. Sin esa anotación, la referencia sigue siendo la hora de la corrida.
+- `clock_offset_s` y MG-11 se miden contra la hora UTC que la herramienta de captura anota justo después de `show clock`, cuando existe. Sin esa anotación, la referencia sigue siendo la hora de la corrida. **Desde Netcap 1.8.0 (D27)** la hora de la corrida nunca es referencia: sirven la anotación, un sello ISO 8601 con zona en el prefijo de la línea o en el encabezado, o el nombre del archivo con hora UTC (`docs/ARQUITECTURA.md` §17.5); sin referencia, el desfase queda vacío.
 
 ## 9. Entradas variadas y el mismo equipo en varias capturas (1.2.3)
 

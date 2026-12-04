@@ -15,7 +15,7 @@ La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en
 
 | Motor | Archivo | Versión | Qué hace |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` (fachada) y `motor/netcap/` | 1.7.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones |
+| Netcap | `motor/netcap_parser.py` (fachada) y `motor/netcap/` | 1.8.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones; desde la 1.8.0, configuración filtrada, referencia de hora de la captura y LSDB de OSPF sin duplicados |
 | ACP | `motor/fmc_acp.py` | 1.2.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
 
 `motor/orquestador.py` arma la corrida sin banderas y `motor/manejador_acp.py` conecta los PDF con el punto de
@@ -48,6 +48,24 @@ motivo en texto fijo (D25).
 Desde ConfigParser 1.4.0 (diseño: `docs/ARQUITECTURA.md` §16) el código de Netcap vive en el paquete `motor/netcap/`
 (51 módulos ordenados por capas) y `motor/netcap_parser.py` es la fachada que lo carga y reexporta; el
 comportamiento no cambia.
+
+Desde ConfigParser 1.5.0 (diseño: `docs/ARQUITECTURA.md` §17), con Netcap 1.8.0:
+
+- **Configuración filtrada (D26).** Un `show running-config` con un filtro que solo quita líneas (`| exclude`,
+  `| except`, `| grep -v`; por ejemplo, el filtro de secretos recomendado) se evalúa como la configuración completa
+  menos lo que quita el filtro: las verificaciones cuyas líneas no quita se evalúan y las demás quedan «no
+  evaluadas» con el motivo «línea excluida por el filtro de la captura». `devices.config_filter` lista los patrones.
+- **Referencia de hora (D27, cambio de comportamiento).** El desfase del reloj (MG-11, `clock_offset_s`) se mide
+  contra una hora UTC que trae la captura, nunca contra la hora de la corrida: la anotación tras `show clock`, un
+  sello ISO 8601 con `Z` u offset en el prefijo de la línea o en el encabezado del archivo, o el nombre del archivo
+  `<equipo>_<AAAAMMDDTHHMM[SS]Z>.txt` (hora UTC). Sin referencia, el desfase queda vacío. `devices.clock_ref` dice
+  de dónde salió.
+- **CSV (D28, cambio de comportamiento).** Un `.csv` que no es un export de eventos de conexión del FMC se omite sin
+  leerlo como texto; una captura con prompts debe ir como `.txt`.
+- **LSDB de OSPF (D29).** Si varios equipos reportan la misma LSDB, cada LSA cuenta una vez; aristas `via = lsdb` en
+  `topology_edges` y un `diagrams/ospf_area_<área>.dot` por área.
+- **Comandos abreviados (D30).** `sh ip int b`, `sh span`, `sh ip os data ro` y demás abreviaturas válidas reciben
+  el mismo parser que el comando completo; el verbo pide al menos dos letras (`sh`, no `s`).
 
 ## Estructura
 
@@ -94,6 +112,9 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   negativos), con resultados esperados por muestra, y un show tech de ~70,000 líneas.
 - `tests/netcap/test_estructura.py`: estructura del paquete `motor/netcap/` (las dos ramas de la fachada, alias
   `_m_<módulo>`, regla de capas, ningún parche sobre la fachada y las dos formas de carga con los mismos nombres).
+- `tests/netcap/test_v150.py`: configuración filtrada (D26), referencia de hora (D27) y CSV no reconocido (D28);
+  `tests/netcap/test_lsdb_ospf.py`: LSDB de OSPF (D29); `tests/netcap/test_abreviaturas.py`: comandos abreviados
+  y coherencia del registro (D30).
 
 ## Códigos de salida
 

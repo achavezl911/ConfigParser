@@ -1,6 +1,11 @@
 # CHANGELOG
 
-## No publicado
+## 1.8.0 (2026-12-04) — motor de ConfigParser 1.5.0
+
+Cinco decisiones (D26 a D30; diseño: `docs/ARQUITECTURA.md` §17). Cambios de comportamiento: D27 (referencia de
+hora) y D28 (CSV no reconocido). Columnas nuevas, al final y con su entrada en el diccionario del libro:
+`devices.config_filter` y `devices.clock_ref`; `ospf_lsdb_router.process`, `.age`, `.seq`;
+`ospf_lsdb_external.tag_decoded`, `.seq`. Selftest 608/608 (cambia la versión esperada).
 
 - **D26 (R-01): configuración filtrada por exclusión.** Un `show running-config` (familia `cisco`; también
   `show running-configuration` de Dell OS10) cuyo filtro solo **excluye** líneas (`| exclude`, `| except`,
@@ -112,6 +117,11 @@
 - Muestras: solo cambia la cobertura de MG-11 de lab-core-01 (no → si, motivo nuevo); `expected_results.json` no
   cambia. Pruebas: `tests/netcap/test_abreviaturas.py` (tabla de casos, coherencia del registro con dos excepciones
   que ya existían y el verbo con dos letras, misma captura con comandos completos y abreviados).
+
+- **Pospuesto** (1.6.0 de ConfigParser o cuando haya salida real): manejador del export «Network Devices» de ISE;
+  parsers nuevos de NX-OS, Dell OS9/OS10, HiOS, WLC e ISE hasta tener salida real; dominio por VRF y de terceros;
+  túnel sin cifrar entre dominios; acceso remoto directo a OT; NTP y syslog operativos; último cambio de
+  configuración; verificaciones de SPAN (el parser y la tabla ya existen); fabricante por OUI.
 
 ## 1.7.0 (2026-12-03) — motor de ConfigParser 1.4.0
 

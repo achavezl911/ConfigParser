@@ -1,8 +1,8 @@
 # ConfigParser: contexto completo para un agente de IA
 
 > Documento de contexto para que un agente de IA entienda **para qué sirve** ConfigParser y **cómo está
-> construido**, antes de usarlo, analizar su salida o modificar su código. Estado al 3 de diciembre de 2026:
-> versión **1.4.0** (Netcap 1.7.0, ACP 1.2.0).
+> construido**, antes de usarlo, analizar su salida o modificar su código. Estado al 4 de diciembre de 2026:
+> versión **1.5.0** (Netcap 1.8.0, ACP 1.2.0).
 > Repositorio: `github.com/achavezl911/ConfigParser` (**público**). El diseño formal (contrato y decisiones) está en
 > [`ARQUITECTURA.md`](ARQUITECTURA.md); este documento lo resume y lo conecta con el código.
 
@@ -60,11 +60,11 @@ La herramienta **no se conecta** a equipos, no usa red ni DNS, no envía nada y 
 
 | Tipo | Detalle |
 |---|---|
-| Texto (`.txt`, `.log`, `.cfg`, sin extensión…) | Salidas de comandos con su prompt (`equipo#show version`). Tolera basura de terminal: ANSI, `--More--`, retrocesos, anotaciones de herramientas, saltos telnet/ssh. Reconoce comandos abreviados (`sh ip int br`) |
+| Texto (`.txt`, `.log`, `.cfg`, sin extensión…) | Salidas de comandos con su prompt (`equipo#show version`). Tolera basura de terminal: ANSI, `--More--`, retrocesos, anotaciones de herramientas, saltos telnet/ssh. Reconoce comandos abreviados con una sola regla en todo el registro (`sh ip int b`, `sh ip os data ro`; el verbo pide dos letras, D30). La configuración capturada con un filtro de solo exclusión (`| exclude`, `| except`, `| grep -v`) se evalúa como completa menos lo que quita el filtro (D26) |
 | `show tech-support` de Cisco (desde la 1.3.0) | La salida completa, un archivo por equipo, tal como sale. Cada sección (`------ show interfaces status ------`) se procesa como un comando del mismo equipo. Se acepta también la captura que empieza con `sh tech` sin prompt (D24); el nombre del equipo sale de `show version`, de la configuración o del prompt final |
 | Word `.docx` | Párrafos, tablas y cuadros de texto. Las imágenes se cuentan pero no se procesan. Los documentos protegidos (RMS/Purview) se omiten con instrucciones |
 | RTF (también `.doc` guardado como RTF) | Exportes de MobaXterm, SecureCRT o Word |
-| CSV del FMC | Eventos de conexión (Analysis > Connections > Events); se lee en flujo, sin límite de tamaño |
+| CSV del FMC | Eventos de conexión (Analysis > Connections > Events); se lee en flujo, sin límite de tamaño. Cualquier otro `.csv` se omite sin leerlo como texto, con un mensaje fijo (D28, 1.5.0) |
 | PDF del FMC | Solo "Access Control Policy Report". Cualquier otro PDF (NAT Policy Report, documentos ajenos) se rechaza con un mensaje fijo que no cita su contenido |
 | RANCID | Respaldos de configuración y `router.db` (inventario) |
 
@@ -73,7 +73,12 @@ RouterOS, pfSense y Hirschmann HiOS. **Básicas (sin validar con salida real):**
 9800/AireOS y Cisco ISE.
 
 Cada equipo se reconoce por su prompt y cada comando por su firma. Varias capturas del mismo equipo se unen; si hay
-dos configuraciones completas, se evalúa la más reciente. Los archivos idénticos (mismo SHA-256) se procesan una
+dos configuraciones completas o filtradas, se evalúa la más reciente.
+
+**Referencia de hora (D27, 1.5.0).** El desfase del reloj (MG-11) se mide contra una hora UTC con zona explícita
+que trae la captura, en este orden: anotación tras `show clock`, sello ISO 8601 en el prefijo de la línea
+(`[2026-12-04T10:43:03Z] `), sello en el encabezado del archivo o nombre del archivo con hora UTC
+(`<equipo>_<AAAAMMDDTHHMM[SS]Z>.<ext>`). Nunca la hora de la corrida. Los archivos idénticos (mismo SHA-256) se procesan una
 sola vez.
 
 ---
@@ -97,7 +102,8 @@ salida\<fecha_hora>\
     configs_sanitized\       configuración redactada; la línea N es la línea N de la fuente (+ .meta.json)
     raw_sanitized\           salida redactada de cada comando (de una sección de show tech sin parser, solo el
                              motivo, salvo la lista de permitidos)
-    diagrams\*.dot           topología, flujos y OSPF (Graphviz)
+    diagrams\*.dot           topología, flujos y OSPF (Graphviz; desde la 1.5.0, un ospf_area_<área>.dot por
+                             área)
     comandos_faltantes.txt   comandos de solo lectura que conviene pedir
     manifest.json            versiones, SHA-256 de entradas, salidas y archivos del producto, autochequeo,
                              ip_addresses: reales | seudonimizadas
@@ -220,7 +226,9 @@ python procesar.py
 - **Parsers.** Funciones registradas con un decorador `@register((familias), 'firma del comando')`, por ejemplo
   `@register(('clish',), 'show:2 access-control-config:2')`. Las familias son `cisco`, `clish` (FTD), `edgeos`,
   `routeros`, `pfsense` y `hios`; hay 46 parsers. Cada parser declara si está validado con salida real
-  (`commands.csv`, columna `validated`).
+  (`commands.csv`, columna `validated`). `palabra:n` acepta la palabra o un prefijo suyo de al menos `n` letras, sin
+  distinguir mayúsculas; `comandos.casa_palabra` es la única comparación de palabras del comando (patrones y
+  comparadores por función). El mínimo es el menor prefijo no ambiguo en la familia; el verbo pide dos (D30).
 - **Modelo.** Un `Device` por equipo (registro `run.registry`) con interfaces, rutas, ACL, NAT, objetos, VPN,
   vecinos, etc. Un `Run` acumula archivos, secretos registrados, advertencias y tablas.
 - **Vistas de reglas.** `build_rule_views` arma, por plataforma, una vista normalizada por regla: zonas, redes,
@@ -232,8 +240,16 @@ python procesar.py
   `networks_map.csv` (`cidr,domain`, gana el prefijo más largo); sin mapa, aplica una heurística por nombre
   (`INFERIDO`).
 - **Verificaciones.** `CheckEngine` agrega hallazgos (`add`) y cobertura (`cover`) por equipo y verificación. Una
-  verificación que afirma una ausencia exige la configuración completa; si no la hay, queda "no evaluada" con el
-  motivo.
+  verificación que afirma una ausencia exige la configuración completa, o filtrada con un filtro que no quite las
+  líneas que busca (D26): cada una las declara en `verificaciones.ayudas.LINEAS_EJEMPLO` y decide con
+  `afirma_ausencia` / `excluida_por_filtro`. Si no puede afirmar, queda "no evaluada" con el motivo (con filtro:
+  «línea excluida por el filtro de la captura»).
+- **Reloj (D27).** `segmentacion` guarda las referencias de hora (anotación, prefijo, encabezado, nombre);
+  `analisis.device_clock_utc` pasa la hora del equipo a UTC con `clock timezone`/`clock summer-time` y
+  `clock_offsets` escribe `clock_offset_s` y `clock_ref`. Sin referencia no hay desfase.
+- **LSDB de OSPF (D29).** `analisis.lsdb_unique` cuenta cada LSA una vez entre equipos: identidad sin secuencia
+  (router y red: área, anunciante, LSA; externa: anunciante, prefijo, longitud) y gana la versión de mayor
+  secuencia. De ahí salen `ospf_routers`, las aristas `via = lsdb` de `topology_edges` y los DOT por área.
 
 ### 6.5 Motor ACP (`fmc_acp.py`)
 
@@ -350,7 +366,8 @@ El inventario de IP solo lee valores ya redactados: una IPv4 que formaba parte d
 
 ### 6.11 Tablas
 
-Son 48 tablas desde la 1.2.0 (las 47 de la 1.1.0 más `inventario_ip`; la 1.3.0 no agrega tablas), por ejemplo: `files`, `commands`, `devices`,
+Son 48 tablas desde la 1.2.0 (las 47 de la 1.1.0 más `inventario_ip`; la 1.3.0, la 1.4.0 y la 1.5.0 no agregan
+tablas), por ejemplo: `files`, `commands`, `devices`,
 `units`, `interfaces`, `vrfs`, `routes`, `neighbors`, `acl_entries`, `policy_rules`, `nat_rules`, `objects`,
 `vpn_peers`, `mgmt_plane`, `vlans`, `arp`, `mac_table`, `stp`, `ospf_*`, `bgp_*`, `flows`, `segmentation_matrix`,
 `topology_edges`, `findings`, `finding_items`, `checks_coverage`, `redactions`, `rancid_inventory` e
@@ -358,6 +375,11 @@ Son 48 tablas desde la 1.2.0 (las 47 de la 1.1.0 más `inventario_ip`; la 1.3.0 
 con encabezados. Ningún campo lleva saltos de línea. Se declaran en `TABLE_COLUMNS` / `TABLE_DESCRIPTIONS`; la
 hoja del Excel, en `XLSX_SHEETS`; los encabezados en español, en `COLUMN_LABELS`. La especificación completa está
 en `docs/netcap/ESPECIFICACION_*.md`.
+
+Columnas nuevas de la 1.5.0 (al final de su tabla, con su entrada en el diccionario del libro): `devices.config_filter`
+(patrones del filtro de exclusión, separados por `;`), `devices.clock_ref` (`archivo:línea` de la referencia de
+hora o el nombre del archivo), `ospf_lsdb_router.process`, `.age`, `.seq` y `ospf_lsdb_external.tag_decoded`
+(«BGP AS n»), `.seq`.
 
 ### 6.12 Inventario de IP (`inventario_ip`, Netcap 1.5.0)
 
@@ -436,12 +458,13 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 | Columnas de las tablas | `esquema.py` (`TABLE_COLUMNS`); descripciones en `salidas/reportes.py`, etiquetas en `salidas/xlsx.py` |
 | Leer y decodificar entradas (texto, DOCX, RTF) | `entradas.py` |
 | Reconocer equipos, prompts, comandos y `show tech-support` | `segmentacion.py` |
+| Comparar palabras abreviadas del comando (D30) y leer el filtro de una configuración (D26) | `comandos.py` (`casa_palabra`, `resto_tras`, `exclusiones`) |
 | Redacción de secretos y autochequeo | `redaccion/` (`reglas`, `redactor`, `candidatos`, `crudo`, `depuracion`, `autochequeo`) |
 | Un parser | `parsers/` (registro en `registro.py`; un módulo por familia: `cisco`, `clish`, `edgeos`, `routeros`, `pfsense`, `hios`; prioridad 2 por tema; `fmc_csv` para el CSV del FMC) |
 | Modelo por equipo y estado de la corrida | `modelo.py`, `corrida.py` |
 | Vistas de reglas y políticas de la ACP | `politicas/vistas.py`, `politicas/acp.py` |
 | Verificaciones | `verificaciones/motor.py` (`CheckEngine`), `verificaciones/motor_v12.py`, `verificaciones/ayudas.py` |
-| Topología, segmentación, reloj, ciclo de vida | `analisis.py` |
+| Topología, segmentación, reloj (D27), LSDB de OSPF (D29), ciclo de vida | `analisis.py` |
 | Tablas e inventario de IP | `tablas.py` (`build_tables`), `inventario_ip.py` |
 | Excel, HTML, Markdown y zip | `salidas/xlsx.py`, `salidas/html.py`, `salidas/reportes.py`, `salidas/exportador.py` |
 | Flujo completo, `Options` y manifiesto | `pipeline.py` |
@@ -464,7 +487,7 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 8. Lo no resuelto nunca se interpreta como "any".
 9. Un PDF que no es una ACP no aporta ningún contenido al paquete.
 10. Las tablas existentes no cambian entre versiones salvo decisión explícita: una versión nueva solo agrega
-    tablas (regresión contra las muestras y contra la versión anterior).
+    tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
 11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
 
 ---
@@ -516,6 +539,11 @@ bajan. Conviene preparar los mapas con el cliente.
 | D23 | (1.3.0) Crudo de las secciones sin parser solo con la lista de permitidos `TECH_RAW_SAFE_RES` |
 | D24 | (1.3.0) Captura que empieza con `sh tech` sin prompt: sesión sin nombre, el nombre sale del contenido |
 | D25 | (1.3.0) La consola muestra el motivo de cada archivo omitido (texto fijo); todo archivo omitido tiene mensaje |
+| D26 | (1.5.0) Configuración filtrada por exclusión: completa menos lo que quita el filtro; ausencia solo si el filtro no pudo quitar la línea |
+| D27 | (1.5.0) Desfase del reloj solo contra una referencia de hora con zona de la captura; nunca la hora de la corrida |
+| D28 | (1.5.0) Un `.csv` no reconocido se omite sin pasar por el procesador de texto, con mensaje fijo |
+| D29 | (1.5.0) LSDB de OSPF: cada LSA cuenta una vez entre equipos (identidad sin secuencia, gana la mayor) |
+| D30 | (1.5.0) Una sola comparación de palabras abreviadas en todo el registro; el verbo pide dos letras |
 
 ---
 
@@ -540,7 +568,10 @@ bajan. Conviene preparar los mapas con el cliente.
 - **Estructura del paquete** (`tests/netcap/test_estructura.py`): las dos ramas de la fachada, los alias
   `_m_<módulo>`, la regla de capas, módulos huérfanos, parches a la fachada en las pruebas y las dos formas de carga
   con los mismos nombres (§6.13).
-- **Suite actual:** 356 pruebas (1.4.0, 1 omitida): `python3 -m unittest discover -s tests -t .`.
+- **1.5.0:** `tests/netcap/test_v150.py` (configuración filtrada, referencia de hora y determinismo con cualquier
+  hora de corrida, CSV no reconocido), `tests/netcap/test_lsdb_ospf.py` (LSDB sin duplicados, aristas y DOT por
+  área, ASA/FTD y NX-OS) y `tests/netcap/test_abreviaturas.py` (tabla de casos y coherencia del registro).
+- **Suite actual:** 403 pruebas (1.5.0, 1 omitida): `python3 -m unittest discover -s tests -t .`.
 - **Validación con datos reales:** solo en la máquina del arquitecto, con reportes de clientes que nunca suben al
   repositorio. Las copias se borran al terminar. En la 1.1.0 se confirmó de forma independiente que cada FW-01 es
   realmente any-any y que cada FW-03 está realmente cubierta. En la 1.2.0, con los mismos reportes: las 47 tablas
@@ -617,7 +648,8 @@ bajan. Conviene preparar los mapas con el cliente.
 | 1.1.0 | Netcap 1.4.0 + ACP 1.2.0: ACP evaluada como equipo virtual, FL-05, corrección de la frontera de redacción, objetos simples como literales | Reemplazada por la 1.2.0 |
 | 1.2.0 | Netcap 1.5.0 + ACP 1.2.0: **IP reales por defecto** (D20) y tabla **`inventario_ip`** (D21) | Reemplazada por la 1.3.0 |
 | 1.3.0 | Netcap 1.6.0 + ACP 1.2.0: **`show tech-support` por secciones** (D22–D24, estado `tech_section`) y motivo de cada archivo omitido en la consola (D25) | Reemplazada por la 1.4.0 |
-| 1.4.0 | Netcap 1.7.0 + ACP 1.2.0: Netcap en el **paquete `motor/netcap/`** (51 módulos por capas; `netcap_parser.py` queda como fachada), sin cambios de comportamiento; huella del programa sobre fachada y paquete | Actual; entrega reproducible con `tools/armar_entrega.py` |
+| 1.4.0 | Netcap 1.7.0 + ACP 1.2.0: Netcap en el **paquete `motor/netcap/`** (51 módulos por capas; `netcap_parser.py` queda como fachada), sin cambios de comportamiento; huella del programa sobre fachada y paquete | Reemplazada por la 1.5.0 |
+| 1.5.0 | Netcap 1.8.0 + ACP 1.2.0: **configuración filtrada** (D26), **referencia de hora de la captura** (D27), CSV no reconocido omitido (D28), **LSDB de OSPF sin duplicados** (D29), comandos abreviados (D30) | Actual; entrega reproducible con `tools/armar_entrega.py` |
 
 ## 16. Glosario
 

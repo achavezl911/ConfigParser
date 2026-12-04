@@ -27,7 +27,11 @@ Uso:
   python netcap_parser.py --selftest --samples DIR_SAMPLES
   python netcap_parser.py --version
 
-Versión 1.7.0 (ConfigParser 1.4.0): sin cambios de comportamiento. El código vive en el paquete netcap/ (51 módulos
+Versión 1.8.0 (ConfigParser 1.5.0): configuración filtrada por exclusión (D26); el desfase del reloj se mide contra
+una referencia de hora con zona de la captura, nunca contra la hora de la corrida (D27); un CSV no reconocido se
+omite sin procesarlo como texto (D28); LSDB de OSPF sin duplicados, aristas lsdb y un DOT por área (D29); comandos
+abreviados con una sola regla en todo el registro (D30).
+1.7.0 (ConfigParser 1.4.0): sin cambios de comportamiento. El código vive en el paquete netcap/ (51 módulos
 ordenados por capas) y este archivo es la fachada que lo carga y reexporta. script_sha256 pasa a ser la huella de la
 fachada y de todos los módulos del paquete, y product_files_sha256 los lista.
 1.6.0 (ConfigParser 1.3.0): la salida de show tech-support se parte en secciones (cada encabezado

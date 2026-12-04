@@ -1,4 +1,4 @@
-ConfigParser 1.4.0 - guía de uso
+ConfigParser 1.5.0 - guía de uso
 ================================
 
 ConfigParser procesa, en SU equipo, las salidas de comandos que le pedimos y el
@@ -22,19 +22,52 @@ REQUISITOS
 
 CÓMO SE USA
 -----------
-1. Descomprima ConfigParser_v1.4.0.zip en una carpeta.
+1. Descomprima ConfigParser_v1.5.0.zip en una carpeta.
 2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
    - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
    - la salida completa de "show tech-support" de un switch o router Cisco,
      un archivo por equipo, tal como sale (aunque empiece con "sh tech" sin
      el nombre del equipo);
-   - exports CSV de eventos de conexión del FMC;
+   - exports CSV de eventos de conexión del FMC (cualquier otro .csv se
+     omite sin leerlo; una captura de comandos va como .txt);
    - el PDF "Access Control Policy Report" exportado desde el FMC (sin abrirlo
      ni volver a guardarlo con otro programa).
 3. Doble clic en procesar.py, o en una consola, desde la carpeta:
        python procesar.py
    (si "python" no se reconoce, use "py procesar.py").
 4. Al terminar, la ventana muestra un resumen y espera que presione Enter.
+
+
+CONFIGURACIÓN CON FILTRO DE SECRETOS
+------------------------------------
+Puede capturar la configuración con un filtro que solo quita líneas, por
+ejemplo el filtro de secretos que recomendamos (comandos_faltantes.txt trae el
+comando completo):
+    show running-config | exclude password|passwd|secret|key|...
+Se revisa como la configuración completa menos lo que quita el filtro. Las
+revisiones que buscan líneas que el filtro quita (por ejemplo, comunidades
+SNMP o contraseñas) salen "no evaluadas" con el motivo "línea excluida por el
+filtro de la captura"; si existe un comando de solo lectura que las resuelve
+(por ejemplo "show ntp associations"), comandos_faltantes.txt lo pide.
+Un filtro que elige líneas (include, section, begin) deja la configuración
+como parcial.
+
+
+HORA DE LA CAPTURA (DESFASE DEL RELOJ)
+--------------------------------------
+El desfase del reloj de cada equipo se mide contra una hora UTC que trae la
+propia captura, nunca contra la hora en que usted ejecuta procesar.py (puede
+procesar días después). Sirve cualquiera de estas, con zona explícita:
+  - la hora UTC que su herramienta de captura anota después de "show clock";
+  - un sello al inicio de la línea, por ejemplo [2026-12-04T10:43:03Z] o
+    [2026-12-04T04:43:03-06:00];
+  - un sello así en el encabezado del archivo, antes del primer comando;
+  - el nombre del archivo con la hora UTC: <equipo>_<AAAAMMDDTHHMM>Z.txt,
+    por ejemplo lab-sw-01_20261204T1043Z.txt (o con segundos: T104303Z).
+Un sello sin zona (sin Z ni +hh:mm/-hh:mm) no sirve. Sin referencia, el
+desfase queda vacío y la revisión del reloj sale "no evaluada", salvo que
+"show clock" marque la hora como no confiable (* o .): eso se sigue
+reportando.
 
 
 RESULTADO
@@ -125,6 +158,9 @@ motivo. El detalle de todos los archivos está en export\tables\files.csv
                        cópiela desde la línea del comando.
                        "Formato no soportado" o "Archivo comprimido": Excel,
                        imágenes o .zip; exporte la salida como texto (.txt).
+                       "CSV que no es de eventos de conexión del FMC": solo
+                       se procesa ese export; si es una captura de comandos,
+                       guárdela como .txt.
                        "El PDF no es un Access Control Policy Report": solo se
                        procesa ese reporte del FMC; expórtelo de nuevo.
   skipped_protected    Word protegido (Azure RMS / Purview) o formato antiguo:
