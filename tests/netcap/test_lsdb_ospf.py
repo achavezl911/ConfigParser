@@ -53,8 +53,10 @@ def _external_lsa(prefix, plen, adv, seq, age, mtype, metric, tag):
             '']
 
 
-def ios_lsdb(host, rid, age=300):
-    """La LSDB del área 0 tal como la muestra un IOS con 'show ip ospf database router|network|external'."""
+def ios_lsdb(host, rid, age=300, refresh=False, extra_ext=()):
+    """La LSDB del área 0 tal como la muestra un IOS con 'show ip ospf database router|network|external'.
+    refresh: la captura es posterior a que 10.255.1.4 refrescara sus LSA (router 0x80000015 con un enlace punto a punto
+    más hacia 10.255.1.1; externa 192.0.2.0/24 0x80000034 con etiqueta de BGP). extra_ext: externas adicionales."""
     hdr = ['', '            OSPF Router with ID (%s) (Process ID 1)' % rid, '']
     lines = ['%s#show ip ospf database router' % host] + hdr + ['                Router Link States (Area 0)', '']
     lines += _router_lsa('10.255.1.1', '80000011', age + 1, [('transit', '10.10.0.1', '10.10.0.1', 1)])
@@ -63,9 +65,10 @@ def ios_lsdb(host, rid, age=300):
     lines += _router_lsa('10.255.1.3', '80000013', age + 3, [('transit', '10.10.0.1', '10.10.0.3', 1),
                                                               ('p2p', '10.255.1.4', '10.20.0.1', 10)],
                          flags=('AS Boundary Router',))
-    lines += _router_lsa('10.255.1.4', '80000014', age + 4, [('p2p', '10.255.1.3', '10.20.0.2', 10),
-                                                              ('p2p', '10.255.1.2', '10.20.0.6', 10),
-                                                              ('stub', '10.255.1.4', '255.255.255.255', 1)],
+    r4 = [('p2p', '10.255.1.3', '10.20.0.2', 10), ('p2p', '10.255.1.2', '10.20.0.6', 10),
+          ('stub', '10.255.1.4', '255.255.255.255', 1)]
+    lines += _router_lsa('10.255.1.4', '80000015' if refresh else '80000014', (5 if refresh else age + 4),
+                         r4 + ([('p2p', '10.255.1.1', '10.20.0.9', 5)] if refresh else []),
                          flags=('AS Boundary Router',))
     lines += ['%s#show ip ospf database network' % host] + hdr + ['                Net Link States (Area 0)', '',
                                                                   '  LS age: %d' % (age + 5),
@@ -81,7 +84,12 @@ def ios_lsdb(host, rid, age=300):
     lines += ['%s#show ip ospf database external' % host] + hdr + ['                Type-5 AS External Link States', '']
     lines += _external_lsa('172.16.0.0', 16, '10.255.1.3', '80000031', age + 6, 2, 20, '3489725928')  # 0xD000FDE8
     lines += _external_lsa('172.17.0.0', 16, '10.255.1.3', '80000032', age + 7, 2, 20, '0')
-    lines += _external_lsa('192.0.2.0', 24, '10.255.1.4', '80000033', age + 8, 1, 30, '0')
+    if refresh:
+        lines += _external_lsa('192.0.2.0', 24, '10.255.1.4', '80000034', 6, 1, 30, '3489725928')
+    else:
+        lines += _external_lsa('192.0.2.0', 24, '10.255.1.4', '80000033', age + 8, 1, 30, '0')
+    for args in extra_ext:
+        lines += _external_lsa(*args)
     return lines + ['%s#exit' % host, '']
 
 
@@ -201,6 +209,88 @@ class TestLsdbCriterio(unittest.TestCase):
                                   'b.txt': ios_lsdb('lab-ospf-r1', '10.255.1.1', age=700)})
         self.assertEqual(len(run.tables['ospf_lsdb_router']), 8)
         self.assertEqual(router_counts(run), EXPECTED_ROUTERS)
+
+
+# --- Un LSA refrescado entre las capturas de dos equipos cuenta una vez (corrección de D29) -------------------------
+
+def chosen(devices):
+    """Lo que lsdb_unique elige, sin depender del orden: (tipo, equipo, anunciante, secuencia, enlace o prefijo)."""
+    links, exts, nets = N.lsdb_unique(devices)
+    return sorted([('router', d, r['adv_router'], r['seq'], r['link_type'], r['link_id']) for d, r in links] +
+                  [('external', d, r['adv_router'], r['seq'], r['prefix'], str(r['prefix_len'])) for d, r in exts] +
+                  [('network', d, r['adv_router'], '', r['lsa_id'], '') for d, r in nets])
+
+
+class TestLsdbRefresco(unittest.TestCase):
+    """La misma LSDB por dos equipos; en uno, 10.255.1.4 ya refrescó su LSA de router (un enlace más) y una externa."""
+
+    @classmethod
+    def setUpClass(cls):
+        new_only = {'lab-ospf-r1.txt': ios_lsdb('lab-ospf-r1', '10.255.1.1', refresh=True),
+                    'lab-ospf-r2.txt': r2_process()}
+        cls.new = run_inputs(new_only)
+        cls.r2_new = run_inputs({'lab-ospf-r1.txt': ios_lsdb('lab-ospf-r1', '10.255.1.1'),
+                                 'lab-ospf-r2.txt': r2_process() + ios_lsdb('lab-ospf-r2', '10.255.1.2', age=900,
+                                                                            refresh=True)})
+        cls.r1_new = run_inputs({'lab-ospf-r1.txt': ios_lsdb('lab-ospf-r1', '10.255.1.1', refresh=True),
+                                 'lab-ospf-r2.txt': r2_process() + ios_lsdb('lab-ospf-r2', '10.255.1.2', age=900)})
+
+    def test_secuencia_con_signo(self):
+        seqs = ['0x7fffffff', '0x80000001', '0x00000005', '80000002', '0x80000014', '']
+        self.assertEqual(sorted(seqs, key=N.lsa_seq_rank),
+                         ['', '0x80000001', '80000002', '0x80000014', '0x00000005', '0x7fffffff'])
+        self.assertEqual(N.lsa_seq_rank('80000015'), N.lsa_seq_rank('0x80000015'))
+
+    def test_version_nueva_cuenta_una_vez(self):
+        run, texts = self.r2_new
+        # las tablas ospf_lsdb_* siguen por equipo que reporta, con su secuencia
+        self.assertEqual(len(run.tables['ospf_lsdb_router']), 8 + 9)
+        self.assertEqual(sorted((r['device_id'], r['seq']) for r in run.tables['ospf_lsdb_external']
+                                if r['prefix'] == '192.0.2.0'),
+                         [('lab-ospf-r1', '0x80000033'), ('lab-ospf-r2', '0x80000034')])
+        # enlaces y externas: la versión nueva, una vez
+        r4 = [r for r in router_counts(run) if r[0] == '10.255.1.4']
+        self.assertEqual(r4, [('10.255.1.4', '0', 'no', 'si', 4, 1, 'BGP AS 65000=1')])
+        self.assertEqual(router_counts(run), router_counts(self.new[0]))
+        self.assertEqual(sum(r['links'] for r in run.tables['ospf_routers']), 9)
+        self.assertEqual(sum(r['externals'] for r in run.tables['ospf_routers']), 3)
+        # aristas y DOT según la versión nueva
+        self.assertEqual(lsdb_edges(run), sorted(EXPECTED_EDGES + [('10.255.1.4', 'lab-ospf-r1', 'no')],
+                                                 key=lambda e: (e[2] != 'si', e[0], e[1])))
+        self.assertEqual(lsdb_edges(run), lsdb_edges(self.new[0]))
+        area = dots(texts)['export/diagrams/ospf_area_0.dot']
+        self.assertIn('"10.255.1.1" -- "10.255.1.4" [label="5"];', area)
+        self.assertEqual(area.count(' -- '), 6)
+        self.assertEqual(dots(texts), dots(self.new[1]))
+        # todos los enlaces del LSA de 10.255.1.4 salen de una sola versión
+        picked = [c for c in chosen(run.devices) if c[0] == 'router' and c[2] == '10.255.1.4']
+        self.assertEqual(set(c[1:4] for c in picked), {('lab-ospf-r2', '10.255.1.4', '0x80000015')})
+        self.assertEqual(len(picked), 4)
+
+    def test_orden_no_cambia_el_resultado(self):
+        (a, a_texts), (b, b_texts) = self.r2_new, self.r1_new
+        self.assertEqual(router_counts(a), router_counts(b))
+        self.assertEqual(lsdb_edges(a), lsdb_edges(b))
+        self.assertEqual(dots(a_texts), dots(b_texts))
+        def versions(devices):          # la versión elegida, sin el equipo que la aporta
+            return sorted(c[:1] + c[2:] for c in chosen(devices))
+        for run in (a, b):
+            self.assertEqual(versions(run.devices), versions(list(reversed(run.devices))))
+        self.assertEqual(versions(a.devices), versions(b.devices))
+        # igual secuencia: la del primero que lo reporta
+        self.assertEqual(set(c[1] for c in chosen(a.devices) if c[2] != '10.255.1.4'), {'lab-ospf-r1'})
+        self.assertEqual(set(c[1] for c in chosen(list(reversed(a.devices))) if c[2] != '10.255.1.4'),
+                         {'lab-ospf-r2'})
+
+    def test_externas_misma_red_distinta_longitud(self):
+        extra = (('172.16.0.0', 24, '10.255.1.3', '80000035', 310, 2, 20, '0'),)
+        run, _texts = run_inputs({'lab-ospf-r1.txt': ios_lsdb('lab-ospf-r1', '10.255.1.1'),
+                                  'lab-ospf-r2.txt': r2_process() + ios_lsdb('lab-ospf-r2', '10.255.1.2', age=900,
+                                                                             extra_ext=extra)})
+        r3 = [r for r in router_counts(run) if r[0] == '10.255.1.3']
+        self.assertEqual(r3, [('10.255.1.3', '0', 'no', 'si', 2, 3, 'BGP AS 65000=1')])
+        self.assertEqual(sorted(c[4:] for c in chosen(run.devices) if c[0] == 'external'),
+                         [('172.16.0.0', '16'), ('172.16.0.0', '24'), ('172.17.0.0', '16'), ('192.0.2.0', '24')])
 
 
 # --- ASA/FTD y NX-OS ---------------------------------------------------------------------------------------------

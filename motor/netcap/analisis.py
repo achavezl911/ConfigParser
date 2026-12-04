@@ -391,29 +391,47 @@ def ospf_area_key(area):
     return a
 
 
+def lsa_seq_rank(seq):
+    """Secuencia del LSA para comparar versiones (1.5.0, D29): entero con signo de 32 bits, así 0x80000001 es la menor
+    y 0x7FFFFFFF la mayor. (False, 0) si no hay secuencia, de modo que cualquier versión con secuencia la supera."""
+    s = str(seq or '').strip().lower()
+    s = s[2:] if s.startswith('0x') else s
+    if not re.match(r'^[0-9a-f]{1,8}$', s):
+        return (False, 0)
+    v = int(s, 16)
+    return (True, v - 0x100000000 if v & 0x80000000 else v)
+
+
 def lsdb_unique(devices):
-    """Cada LSA una vez aunque lo reporten varios equipos (1.5.0, D29): misma área, anunciante, LSA y, si está,
-    secuencia. El LSA lo aporta el primer equipo (y proceso) que lo reporta. Devuelve tres listas de
-    (device_id, registro): enlaces de los LSA de router, LSA externas y LSA de red."""
-    owner = {}
-    links, exts, nets = [], [], []
+    """Cada LSA una vez aunque lo reporten varios equipos o procesos (1.5.0, D29). La identidad no lleva la secuencia:
+    LSA de router (área, anunciante, LSA); externa (anunciante, prefijo, longitud); de red (área, anunciante, LSA).
+    De cada LSA se usa una sola versión completa, la de mayor secuencia (lsa_seq_rank: una con secuencia gana a una
+    sin ella); a igual secuencia, o si ninguna la tiene, la del primero que lo reporta. Así un LSA refrescado entre dos capturas cuenta una vez y todos
+    los enlaces de un LSA de router salen de la misma versión (equipo, proceso, secuencia). Devuelve tres listas de
+    (device_id, registro) en el orden en que aparece cada LSA: enlaces de los LSA de router, externas y LSA de red."""
+    best = collections.OrderedDict()    # identidad -> [rango, versión, [(device_id, registro)]]
+
+    def offer(k, version, did, r):
+        rank = lsa_seq_rank(r.get('seq', ''))
+        x = best.get(k)
+        if x is None or (x[1] != version and rank > x[0]):
+            x = best[k] = [rank, version, []]
+        if x[1] == version:
+            x[2].append((did, r))
+
     for dev in devices:
         did = dev.device_id
         for r in dev.lsdb_router:
-            k = ('router', ospf_area_key(r['area']), r['adv_router'] or r['lsa_id'], r['lsa_id'], r.get('seq', ''))
-            if owner.setdefault(k, (did, r.get('process', ''))) == (did, r.get('process', '')):
-                links.append((did, r))
+            offer(('router', ospf_area_key(r['area']), r['adv_router'] or r['lsa_id'], r['lsa_id']),
+                  (did, r.get('process', ''), r.get('seq', '')), did, r)
         for r in dev.lsdb_external:
-            k = ('external', r['adv_router'], r['prefix'], r.get('seq', ''))
-            if k not in owner:
-                owner[k] = did
-                exts.append((did, r))
+            offer(('external', r['adv_router'], r['prefix'], str(r.get('prefix_len', ''))), id(r), did, r)
         for r in dev.lsdb_network:
-            k = ('network', ospf_area_key(r['area']), r['adv_router'], r['lsa_id'])
-            if k not in owner:
-                owner[k] = did
-                nets.append((did, r))
-    return links, exts, nets
+            offer(('network', ospf_area_key(r['area']), r['adv_router'], r['lsa_id']), id(r), did, r)
+    out = {'router': [], 'external': [], 'network': []}
+    for k, x in best.items():
+        out[k[0]].extend(x[2])
+    return out['router'], out['external'], out['network']
 
 
 def _lsdb_transit_names(nets):
@@ -526,7 +544,8 @@ def diagram_ospf_areas(tables, devices):
 
 def ospf_router_rows(run, devices):
     """Routers vistos en la LSDB: áreas, ABR/ASBR, enlaces y externas agrupadas por router anunciante. 1.5.0 (D29):
-    los enlaces y las externas cuentan cada LSA una vez aunque lo reporten varios equipos."""
+    los enlaces y las externas cuentan cada LSA una vez aunque lo reporten varios equipos, en su versión más nueva
+    (lsdb_unique)."""
     info = collections.OrderedDict()
     links, exts, _nets = lsdb_unique(devices)
     once = set(id(r) for _did, r in links + exts)

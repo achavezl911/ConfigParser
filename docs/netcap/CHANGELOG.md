@@ -55,10 +55,13 @@
   desfase vacío (antes −120 y 60 contra la hora de la corrida). Selftest 608/608.
 
 - **LSDB de OSPF sin duplicados (R-05, D29).** Las tablas `ospf_lsdb_*` siguen siendo por equipo que reporta, pero
-  lo derivado cuenta cada LSA una vez (misma área, anunciante, LSA y, si está, secuencia; el LSA lo aporta el primer
-  equipo y proceso que lo reporta): `ospf_routers.links`, `.externals` y `.external_tags`, las aristas y los DOT.
-  Motivo: con la misma LSDB capturada en varios equipos los conteos se multiplicaban. El área se compara punteada
-  (`0` = `0.0.0.0`) y la secuencia normalizada (`0x80000005`).
+  lo derivado cuenta cada LSA una vez: `ospf_routers.links`, `.externals` y `.external_tags`, las aristas y los DOT.
+  La identidad del LSA no lleva la secuencia: router (área, anunciante, LSA), externa (anunciante, prefijo, longitud),
+  de red (área, anunciante, LSA). Si varios equipos o procesos lo reportan se usa una sola versión completa, la de
+  mayor secuencia (entero con signo de 32 bits: `0x80000001` es la menor; una con secuencia gana a una sin ella); a
+  igual secuencia o sin secuencia, la del primero que lo reporta. Todos los enlaces de un LSA de router salen de esa versión. Motivo: con la misma LSDB
+  capturada en varios equipos los conteos se multiplicaban, y un LSA refrescado entre dos capturas contaba dos veces.
+  El área se compara punteada (`0` = `0.0.0.0`) y la secuencia normalizada (`0x80000005`).
 - Columnas al final: `ospf_lsdb_router` + `process` (encabezado `Process ID` o el del comando), `age` (LS age),
   `seq`; `ospf_lsdb_external` + `tag_decoded` (`decode_ospf_tag`: `0xD000FDE8` → «BGP AS 65000»), `seq`. Entradas
   nuevas en el diccionario del libro (`age` describe también la edad del LSA). La deduplicación por equipo ignora
