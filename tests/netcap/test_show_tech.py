@@ -412,6 +412,22 @@ class TestNegativos(unittest.TestCase):
         run = correr([p], os.path.join(self.tmp, 'o'))
         self.assertEqual(run.tables['files'][0]['status'], 'skipped_unsupported')
 
+    def test_lineas_de_control_antes_de_sh_tech_sin_prompt(self):
+        # 'term le0' con retrocesos y campanas, y 'terminal length 0', antes del 'sh tech' suelto: no cierran D24
+        p = self._texto('captura_sw.txt', '\nterm le0\x08\x08 0\x07\x07\nterminal length 0\n\nsh tech\n\n'
+                                          '------------------ show version ------------------\n'
+                                          'Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version '
+                                          '15.2(7)E8, RELEASE SOFTWARE (fc3)\n'
+                                          'lab-sw-67 uptime is 1 day, 2 hours, 3 minutes\n'
+                                          '------------------ show buffers ------------------\nBuffer elements:\n',
+                        crlf=True)
+        run = correr([p], os.path.join(self.tmp, 'o'))
+        self.assertEqual([d['device_id'] for d in run.tables['devices']], ['lab-sw-67'])
+        self.assertEqual([(c['line_start'], c['command'], c['status']) for c in run.tables['commands']],
+                         [(5, 'sh tech', 'control'), (7, 'show version', 'parsed'),
+                          (10, 'show buffers', 'tech_section')])
+        self.assertEqual(run.exit_code, 0)
+
     def test_sin_nombre_en_ningun_lado(self):
         p = self._texto('captura.txt', 'sh tech\n------------------ show clock ------------------\n'
                                        '*10:01:02.003 UTC Thu Mar 14 2024\n'
@@ -505,9 +521,10 @@ class TestReglas(unittest.TestCase):
             self.assertTrue(N.is_show_tech(c), c)
         for c in ('show te', 'show techno', 'sh', 'show version', 's tech', 'show tech-supportx'):
             self.assertFalse(N.is_show_tech(c), c)
-        for t in ('term le 0', 'term le0', 'terminal length 0', 'term len 0', 'TERM LE 0', 'term width 512'):
+        for t in ('term le 0', 'term le0', 'term l 0', 'terminal length 0', 'term len 0', 'TERM LE 0',
+                  'term width 512', 'terminal monitor'):
             self.assertTrue(N.TECH_PRELUDE_RE.match(t), t)
-        for t in ('term', 'terminal monitor', 'Notas', 'term le abc'):
+        for t in ('Notas', 'terminales del sitio norte: lista', 'termometro', 'sh tech', 'term a b c d'):
             self.assertIsNone(N.TECH_PRELUDE_RE.match(t), t)
 
     def test_lista_de_permitidos(self):

@@ -277,9 +277,10 @@ TECH_SECTION_RE = re.compile(r'^-{6,} (?P<cmd>(?:show|sh|dir|more|remote command
 # ('show interfaces history', 'show mac-address-table count', 'show cdp neighbor', 'show lldp neighbors') se
 # probaron con salidas realistas y su parser no genera filas basura (tests/netcap/test_show_tech.py).
 TECH_NO_PARSER_RE = re.compile(r'^remote\s+command\b', re.I)
-# 1.6.0 (D24): líneas sueltas de control permitidas antes de un 'show tech' sin prompt ('term le 0', 'terminal
-# length 0', también con restos de basura de terminal).
-TECH_PRELUDE_RE = re.compile(r'^term(?:i\w*)?\s*(?:le|len|leng|lengt|length|wi|wid|widt|width)\s*\d+\s*$', re.I)
+# 1.6.0 (D24): líneas sueltas de control permitidas antes de un 'show tech' sin prompt: 'term le 0', 'terminal
+# length 0', 'term width 512' y lo que queda de ellas tras la basura de terminal ('term le0' con retrocesos puede
+# quedar 'term l 0'): 'term' o 'terminal' y hasta tres palabras.
+TECH_PRELUDE_RE = re.compile(r'^term(?:i|in|ina|inal)?(?:\s+\S+){0,3}\s*$', re.I)
 
 
 def is_show_tech(cmd):

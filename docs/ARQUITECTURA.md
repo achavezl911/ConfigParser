@@ -546,10 +546,10 @@ que los parsers existentes bastan: faltaba reconocer el contenedor.
   `show switch stack-ring speed`, `show version installed`, `show version running` (comando completo, cualquier
   caja y espaciado).
 - **D24.** `FileProcessor._tech_without_prompt`: mientras no haya prompt, una línea `term…` de control
-  (`TECH_PRELUDE_RE`, también `term le0` tras quitar retrocesos y campanas) o un comando de control no cierra la
-  posibilidad; la primera línea con otro contenido sí. El nombre desde `show version` usa
-  `ParseContext.set_hostname_if_unknown`, que solo actúa si la sesión aún no tiene nombre (con prompt no registra
-  nada nuevo).
+  (`TECH_PRELUDE_RE`: `term` o `terminal` y hasta tres palabras, también lo que queda de `term le0` con retrocesos y
+  campanas, p. ej. `term l 0`) o un comando de control no cierra la posibilidad; la primera línea con otro contenido
+  sí. El nombre desde `show version` usa `ParseContext.set_hostname_if_unknown`, que solo actúa si la sesión aún no
+  tiene nombre (con prompt no registra nada nuevo).
 - **D25.** `FILE_STATUS_REASONS` da el motivo fijo por estado cuando un archivo no procesado no trae mensaje;
   `TEXT_WITHOUT_PROMPTS_MESSAGE` es el del texto sin prompts. `console_file_reason` muestra el mensaje del archivo
   (todos los de archivos no procesados son textos fijos con nombres de archivo y conteos); la única nota que cita la
