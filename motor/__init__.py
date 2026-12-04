@@ -1,4 +1,4 @@
 # -*- coding: utf-8 -*-
 """ConfigParser: motores (Netcap y ACP), manejador ACP y orquestador del flujo sin banderas."""
 
-__version__ = '1.2.0'
+__version__ = '1.3.0'

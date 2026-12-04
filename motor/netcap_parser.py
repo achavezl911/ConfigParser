@@ -27,8 +27,12 @@ Uso:
   python netcap_parser.py --selftest --samples DIR_SAMPLES
   python netcap_parser.py --version
 
-Versión 1.5.0 (ConfigParser 1.2.0): tabla inventario_ip, que consolida las IPv4 de las demás tablas (una fila por
-dirección, equipo, rol y contexto) y aviso de IP reales o seudonimizadas para el revisor.
+Versión 1.6.0 (ConfigParser 1.3.0): la salida de show tech-support se parte en secciones (cada encabezado
+'------ show ... ------' es un bloque del mismo equipo; las secciones sin parser quedan con el estado tech_section y
+solo se copian a raw_sanitized/ si están en TECH_RAW_SAFE_RES); una captura que empieza con 'sh tech' sin prompt se
+acepta; la consola dice por qué se omitió cada archivo. 1.5.0 (ConfigParser 1.2.0): tabla inventario_ip, que
+consolida las IPv4 de las demás tablas (una fila por dirección, equipo, rol y contexto) y aviso de IP reales o
+seudonimizadas para el revisor.
 1.4.0 (ConfigParser 1.1.0): las políticas del PDF "Access Control Policy Report" del FMC se evalúan como
 equipos virtuales (cisco_fmc_acp) con las verificaciones FW y la nueva FL-05. 1.3.0: punto de extensión por
 extensión de archivo (external_handlers) e interrupciones (Ctrl+C) con limpieza de emergencia. Ver CHANGELOG.md y
@@ -62,7 +66,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 import xml.parsers.expat
 
-__version__ = '1.5.0'
+__version__ = '1.6.0'
 
 # =============================================================================
 # CONSTANTES EDITABLES
