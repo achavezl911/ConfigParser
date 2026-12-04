@@ -1,0 +1,8 @@
+Notas de la ventana de mantenimiento del laboratorio
+
+Port      Name               Status       Vlan       Duplex  Speed Type
+Gi1/0/1   PC-LAB-01          connected    10         a-full a-1000 10/100/1000BaseTX
+Gi1/0/2   CAM-LAB-02         err-disabled 20           auto   auto 10/100/1000BaseTX
+
+------------------ show clock ------------------
+*10:01:02.003 UTC Thu Mar 14 2024

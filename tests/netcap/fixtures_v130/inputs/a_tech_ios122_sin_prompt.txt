@@ -1,0 +1,563 @@
+sh tech
+
+------------------ show clock ------------------
+
+
+.17:32:29.271 MX Tue Mar 12 2024
+------------------ show version ------------------
+
+Cisco IOS Software, C3750E Software (C3750E-UNIVERSALK9-M), Version 12.2(55)SE12, RELEASE SOFTWARE (fc2)
+Technical Support: http://www.cisco.com/techsupport
+Copyright (c) 1986-2017 by Cisco Systems, Inc.
+Compiled Thu 02-Feb-17 10:52 by prod_rel_team
+
+ROM: Bootstrap program is C3750E boot loader
+BOOTLDR: C3750E Boot Loader (C3750X-HBOOT-M) Version 12.2(58r)SE, RELEASE SOFTWARE (fc1)
+
+lab-sw-61 uptime is 1 year, 12 weeks, 3 days, 4 hours, 2 minutes
+System returned to ROM by power-on
+System restarted at 10:12:31 MX Tue Dec 12 2023
+System image file is "flash:/c3750e-universalk9-mz.122-55.SE12/c3750e-universalk9-mz.122-55.SE12.bin"
+
+License Level: ipbase
+License Type: Permanent
+Next reload license Level: ipbase
+
+cisco WS-C3750X-48P (PowerPC405) processor (revision A0) with 262144K bytes of memory.
+Processor board ID FDO1111A0AA
+Last reset from power-on
+2 Virtual Ethernet interfaces
+1 FastEthernet interface
+104 Gigabit Ethernet interfaces
+4 Ten Gigabit Ethernet interfaces
+The password-recovery mechanism is enabled.
+
+512K bytes of flash-simulated non-volatile configuration memory.
+Base ethernet MAC Address       : 00:19:AA:AA:00:01
+Motherboard assembly number     : 73-12554-08
+Motherboard serial number       : FDO11110AAA
+Model revision number           : A0
+Motherboard revision number     : A0
+Model number                    : WS-C3750X-48P-S
+System serial number            : FDO1111A0AA
+
+Switch Ports Model              SW Version            SW Image
+------ ----- -----              ----------            ----------
+*    1 54    WS-C3750X-48P      12.2(55)SE12          C3750E-UNIVERSALK9-M
+     2 54    WS-C3750X-48P      12.2(55)SE12          C3750E-UNIVERSALK9-M
+
+
+Switch 02
+---------
+Switch Uptime                   : 1 year, 12 weeks, 3 days, 4 hours, 1 minute
+Base ethernet MAC Address       : 00:19:AA:AA:00:02
+Motherboard assembly number     : 73-12554-08
+Motherboard serial number       : FDO11110AAB
+Model revision number           : A0
+Motherboard revision number     : A0
+Model number                    : WS-C3750X-48P-S
+System serial number            : FDO1111A0AB
+
+Configuration register is 0xF
+
+------------------ show running-config ------------------
+
+
+Building configuration...
+
+Current configuration : 3912 bytes
+!
+! Last configuration change at 09:15:02 MX Mon Mar 4 2024 by lab
+! NVRAM config last updated at 09:15:10 MX Mon Mar 4 2024 by lab
+!
+version 12.2
+no service pad
+service timestamps debug datetime msec
+service timestamps log datetime msec
+no service password-encryption
+!
+hostname lab-sw-61
+!
+boot-start-marker
+boot-end-marker
+!
+enable secret 4 Lb7qGm2XcV9pRt4WsZ1yHk8NdJ3fUe6QaMo5BiTxEl0
+!
+username lab privilege 15 secret 5 <removed>
+!
+!
+!
+no aaa new-model
+clock timezone MX -6
+switch 1 provision ws-c3750x-48p
+switch 2 provision ws-c3750x-48p
+system mtu routing 1500
+ip domain-name lab.example.com
+!
+vtp mode transparent
+!
+spanning-tree mode rapid-pvst
+spanning-tree extend system-id
+!
+vlan internal allocation policy ascending
+!
+vlan 10
+ name LAB-USUARIOS
+!
+vlan 20
+ name LAB-CAMARAS
+!
+vlan 99
+ name LAB-GESTION
+!
+interface Port-channel1
+ description UPLINK-lab-dist-01
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10,20,99
+ switchport mode trunk
+!
+interface FastEthernet0
+ no ip address
+ shutdown
+!
+interface GigabitEthernet1/0/1
+ description PC-LAB-01
+ switchport access vlan 10
+ switchport mode access
+ spanning-tree portfast
+!
+interface GigabitEthernet1/0/2
+ description CAM-LAB-02
+ switchport access vlan 20
+ switchport mode access
+!
+interface GigabitEthernet1/0/3
+ shutdown
+!
+interface GigabitEthernet1/1/1
+ description UPLINK-lab-dist-01
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10,20,99
+ switchport mode trunk
+ channel-group 1 mode active
+!
+interface GigabitEthernet2/0/1
+ description PC-LAB-21
+ switchport access vlan 10
+ switchport mode access
+ spanning-tree portfast
+!
+interface GigabitEthernet2/1/1
+ description UPLINK-lab-dist-01
+ switchport trunk encapsulation dot1q
+ switchport trunk allowed vlan 10,20,99
+ switchport mode trunk
+ channel-group 1 mode active
+!
+interface Vlan1
+ no ip address
+ shutdown
+!
+interface Vlan99
+ ip address 10.61.99.11 255.255.255.0
+!
+ip default-gateway 10.61.99.1
+ip http server
+ip http secure-server
+!
+snmp-server community <removed> RO
+snmp-server host 10.0.0.5 informs version 2c <removed>
+!
+line con 0
+line vty 0 4
+ login local
+ transport input telnet ssh
+line vty 5 15
+ login local
+ transport input telnet ssh
+!
+ntp server 10.61.99.1
+end
+
+
+------------------ show stacks ------------------
+
+
+Minimum process stacks:
+ Free/Size   Name
+ 5352/6000   Router Init
+ 8648/12000  Init
+ 5164/6000   RADIUS INITCONFIG
+ 2716/3000   Rom Random Update Process
+
+Interrupt level stacks:
+Level    Called Unused/Size  Name
+  1    32847021   8928/9000  Interrupt Level 1
+  2           0   9000/9000  Interrupt Level 2
+  3     1291862   8824/9000  Interrupt Level 3
+
+
+------------------ show interfaces ------------------
+
+
+Vlan1 is administratively down, line protocol is down
+  Hardware is EtherSVI, address is 0019.aaaa.0041 (bia 0019.aaaa.0041)
+  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec,
+     reliability 255/255, txload 1/255, rxload 1/255
+  Encapsulation ARPA, loopback not set
+  ARP type: ARPA, ARP Timeout 04:00:00
+Vlan99 is up, line protocol is up
+  Hardware is EtherSVI, address is 0019.aaaa.0042 (bia 0019.aaaa.0042)
+  Internet address is 10.61.99.11/24
+  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec,
+     reliability 255/255, txload 1/255, rxload 1/255
+  Encapsulation ARPA, loopback not set
+GigabitEthernet1/0/1 is up, line protocol is up (connected)
+  Hardware is Gigabit Ethernet, address is 0019.aaaa.0101 (bia 0019.aaaa.0101)
+  Description: PC-LAB-01
+  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec,
+     reliability 255/255, txload 1/255, rxload 1/255
+  Full-duplex, 1000Mb/s, media type is 10/100/1000BaseTX
+GigabitEthernet1/0/2 is down, line protocol is down (err-disabled)
+  Hardware is Gigabit Ethernet, address is 0019.aaaa.0102 (bia 0019.aaaa.0102)
+  Description: CAM-LAB-02
+  MTU 1500 bytes, BW 10000 Kbit/sec, DLY 1000 usec,
+  Auto-duplex, Auto-speed, media type is 10/100/1000BaseTX
+GigabitEthernet1/0/3 is administratively down, line protocol is down (disabled)
+  Hardware is Gigabit Ethernet, address is 0019.aaaa.0103 (bia 0019.aaaa.0103)
+  MTU 1500 bytes, BW 10000 Kbit/sec, DLY 1000 usec,
+GigabitEthernet1/1/1 is up, line protocol is up (connected)
+  Hardware is Gigabit Ethernet, address is 0019.aaaa.0131 (bia 0019.aaaa.0131)
+  Description: UPLINK-lab-dist-01
+  Full-duplex, 1000Mb/s, link type is auto, media type is 1000BaseSX SFP
+GigabitEthernet2/0/1 is up, line protocol is up (connected)
+  Hardware is Gigabit Ethernet, address is 0019.aaaa.0201 (bia 0019.aaaa.0201)
+  Description: PC-LAB-21
+  Full-duplex, 100Mb/s, media type is 10/100/1000BaseTX
+GigabitEthernet2/1/1 is up, line protocol is up (connected)
+  Hardware is Gigabit Ethernet, address is 0019.aaaa.0231 (bia 0019.aaaa.0231)
+  Description: UPLINK-lab-dist-01
+  Full-duplex, 1000Mb/s, link type is auto, media type is 1000BaseSX SFP
+Port-channel1 is up, line protocol is up (connected)
+  Hardware is EtherChannel, address is 0019.aaaa.0131 (bia 0019.aaaa.0131)
+  Description: UPLINK-lab-dist-01
+  Members in this channel: Gi1/1/1 Gi2/1/1
+
+
+------------------ show interfaces status ------------------
+
+
+Port      Name               Status       Vlan       Duplex  Speed Type
+Gi1/0/1   PC-LAB-01          connected    10         a-full a-1000 10/100/1000BaseTX
+Gi1/0/2   CAM-LAB-02         err-disabled 20           auto   auto 10/100/1000BaseTX
+Gi1/0/3                      disabled     1            auto   auto 10/100/1000BaseTX
+Gi1/1/1   UPLINK-lab-dist-01 connected    trunk        full   1000 1000BaseSX SFP
+Gi2/0/1   PC-LAB-21          connected    10         a-full  a-100 10/100/1000BaseTX
+Gi2/1/1   UPLINK-lab-dist-01 connected    trunk        full   1000 1000BaseSX SFP
+Po1       UPLINK-lab-dist-01 connected    trunk      a-full a-1000
+
+
+------------------ show interfaces switchport ------------------
+
+
+Name: Gi1/0/1
+Switchport: Enabled
+Administrative Mode: static access
+Operational Mode: static access
+Administrative Trunking Encapsulation: negotiate
+Operational Trunking Encapsulation: native
+Negotiation of Trunking: Off
+Access Mode VLAN: 10 (LAB-USUARIOS)
+Trunking Native Mode VLAN: 1 (default)
+Voice VLAN: none
+
+Name: Po1
+Switchport: Enabled
+Administrative Mode: trunk
+Operational Mode: trunk (member of bundle Po1)
+Administrative Trunking Encapsulation: dot1q
+Operational Trunking Encapsulation: dot1q
+Trunking VLANs Enabled: 10,20,99
+
+
+------------------ show interfaces trunk ------------------
+
+
+Port        Mode             Encapsulation  Status        Native vlan
+Po1         on               802.1q         trunking      1
+
+Port        Vlans allowed on trunk
+Po1         10,20,99
+
+Port        Vlans allowed and active in management domain
+Po1         10,20,99
+
+Port        Vlans in spanning tree forwarding state and not pruned
+Po1         10,20,99
+
+
+------------------ show vlan ------------------
+
+
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+1    default                          active    Gi1/0/3, Gi1/0/4, Gi1/0/5
+10   LAB-USUARIOS                     active    Gi1/0/1, Gi2/0/1
+20   LAB-CAMARAS                      active    Gi1/0/2
+99   LAB-GESTION                      active
+1002 fddi-default                     act/unsup
+1003 token-ring-default               act/unsup
+1004 fddinet-default                  act/unsup
+1005 trnet-default                    act/unsup
+
+VLAN Type  SAID       MTU   Parent RingNo BridgeNo Stp  BrdgMode Trans1 Trans2
+---- ----- ---------- ----- ------ ------ -------- ---- -------- ------ ------
+1    enet  100001     1500  -      -      -        -    -        0      0
+10   enet  100010     1500  -      -      -        -    -        0      0
+
+
+------------------ show spanning-tree ------------------
+
+
+
+VLAN0010
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    4106
+             Address     0022.aaaa.0001
+             Cost        3
+             Port        488 (Port-channel1)
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    32778  (priority 32768 sys-id-ext 10)
+             Address     0019.aaaa.0001
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Gi1/0/1             Desg FWD 4         128.1    P2p Edge
+Gi2/0/1             Desg FWD 19        128.53   P2p Edge
+Po1                 Root FWD 3         128.488  P2p
+
+
+------------------ show spanning-tree summary ------------------
+
+
+Switch is in rapid-pvst mode
+Root bridge for: none
+Extended system ID                      is enabled
+Portfast Default                        is disabled
+BPDU Guard Default                      is disabled
+
+Name                   Blocking Listening Learning Forwarding STP Active
+---------------------- -------- --------- -------- ---------- ----------
+VLAN0010                     0         0        0          3          3
+---------------------- -------- --------- -------- ---------- ----------
+1 vlan                       0         0        0          3          3
+
+
+------------------ show etherchannel summary ------------------
+
+
+Flags:  D - down        P - bundled in port-channel
+        I - stand-alone s - suspended
+        H - Hot-standby (LACP only)
+        R - Layer3      S - Layer2
+        U - in use      f - failed to allocate aggregator
+
+Number of channel-groups in use: 1
+Number of aggregators:           1
+
+Group  Port-channel  Protocol    Ports
+------+-------------+-----------+-----------------------------------------------
+1      Po1(SU)         LACP      Gi1/1/1(P)  Gi2/1/1(P)
+
+
+------------------ show mac-address-table ------------------
+
+
+          Mac Address Table
+-------------------------------------------
+
+Vlan    Mac Address       Type        Ports
+----    -----------       --------    -----
+ All    0100.0ccc.cccc    STATIC      CPU
+ All    ffff.ffff.ffff    STATIC      CPU
+  10    0050.56aa.1001    DYNAMIC     Gi1/0/1
+  10    0050.56aa.2101    DYNAMIC     Gi2/0/1
+  99    0022.aaaa.0001    DYNAMIC     Po1
+Total Mac Addresses for this criterion: 5
+
+
+------------------ show mac-address-table count ------------------
+
+
+Mac Entries for Vlan 10:
+---------------------------
+Dynamic Address Count  : 2
+Static  Address Count  : 0
+Total Mac Addresses    : 2
+
+Total Mac Address Space Available: 5989
+
+
+------------------ show cdp neighbors detail ------------------
+
+
+-------------------------
+Device ID: lab-dist-01
+Entry address(es):
+  IP address: 10.61.99.1
+Platform: cisco WS-C4500X-16,  Capabilities: Router Switch IGMP
+Interface: GigabitEthernet1/1/1,  Port ID (outgoing port): TenGigabitEthernet1/1/1
+Holdtime : 143 sec
+
+Version :
+Cisco IOS Software, IOS-XE Software, Catalyst 4500 L3 Switch Software (cat4500e-UNIVERSALK9-M), Version 03.11.03.E RELEASE SOFTWARE (fc3)
+
+advertisement version: 2
+VTP Management Domain: ''
+Native VLAN: 1
+Duplex: full
+Management address(es):
+  IP address: 10.61.99.1
+
+-------------------------
+Device ID: lab-dist-01
+Entry address(es):
+  IP address: 10.61.99.1
+Platform: cisco WS-C4500X-16,  Capabilities: Router Switch IGMP
+Interface: GigabitEthernet2/1/1,  Port ID (outgoing port): TenGigabitEthernet2/1/1
+Holdtime : 151 sec
+
+advertisement version: 2
+Native VLAN: 1
+Duplex: full
+
+
+------------------ show inventory ------------------
+
+
+NAME: "1", DESCR: "WS-C3750X-48P"
+PID: WS-C3750X-48P-S   , VID: V03  , SN: FDO1111A0AA
+
+NAME: "Switch 1 - Power Supply 0", DESCR: "FRU Power Supply"
+PID: C3KX-PWR-715WAC   , VID: V01  , SN: LIT1111A1AA
+
+NAME: "2", DESCR: "WS-C3750X-48P"
+PID: WS-C3750X-48P-S   , VID: V03  , SN: FDO1111A0AB
+
+
+
+------------------ show switch detail ------------------
+
+
+Switch/Stack Mac Address : 0019.aaaa.0001
+                                           H/W   Current
+Switch#  Role   Mac Address     Priority Version  State
+----------------------------------------------------------
+*1       Master 0019.aaaa.0001     15     4       Ready
+ 2       Member 0019.aaaa.0002     1      4       Ready
+
+
+
+         Stack Port Status             Neighbors
+Switch#  Port 1     Port 2           Port 1   Port 2
+--------------------------------------------------------
+  1        Ok         Ok                2        2
+  2        Ok         Ok                1        1
+
+
+------------------ show switch stack-ring speed ------------------
+
+
+Stack Ring Speed        : 32G
+Stack Ring Configuration: Full
+Stack Ring Protocol     : StackWise
+
+
+------------------ show buffers ------------------
+
+
+Buffer elements:
+     1119 in free list (500 max allowed)
+     5713423 hits, 0 misses, 619 created
+
+Public buffer pools:
+Small buffers, 104 bytes (total 50, permanent 50, peak 87 @ 7w0d):
+     48 in free list (20 min, 150 max allowed)
+     1871283 hits, 37 misses, 111 trims, 111 created
+
+
+------------------ show logging ------------------
+
+
+Syslog logging: enabled (0 messages dropped, 2 messages rate-limited, 0 flushes, 0 overruns, xml disabled, filtering disabled)
+    Console logging: level debugging, 61 messages logged, xml disabled,
+    Buffer logging: level debugging, 61 messages logged, xml disabled,
+    Trap logging: level informational, 64 message lines logged
+
+Log Buffer (4096 bytes):
+
+Mar 12 17:20:01.123: %PARSER-5-CFGLOG_LOGGEDCMD: User:lab  logged command:username soporte privilege 15 password 0 Zq7-Inventada-Logging-4417
+Mar 12 17:20:05.456: %SYS-5-CONFIG_I: Configured from console by lab on vty0 (10.61.99.50)
+Mar 12 17:25:12.001: %PM-4-ERR_DISABLE: bpduguard error detected on Gi1/0/2, putting Gi1/0/2 in err-disable state
+
+
+------------------ remote command all show platform port-asic stats drop ------------------
+
+
+Switch :1 :
+------------
+
+  Port-asic Port Drop Statistics - Summary
+  ========================================
+  RxQueue Drop Statistics Slice0
+    RxQueue 0 Drop Stats Slice0: 0
+
+Switch :2 :
+------------
+
+  Port-asic Port Drop Statistics - Summary
+  ========================================
+  RxQueue Drop Statistics Slice0
+    RxQueue 0 Drop Stats Slice0: 0
+
+
+------------------ remote command all show mac-address-table count ------------------
+
+
+Switch :1 :
+------------
+
+Mac Entries for Vlan 10:
+---------------------------
+Dynamic Address Count  : 2
+Total Mac Addresses    : 2
+
+Switch :2 :
+------------
+
+Mac Entries for Vlan 10:
+---------------------------
+Dynamic Address Count  : 2
+Total Mac Addresses    : 2
+
+
+------------------ show platform spanning-tree synchronization detail -----
+
+
+Spanning Tree Instance : 10
+  Port Data Synchronized : Yes
+  Vlan Data Synchronized : Yes
+
+
+------------------ show controllers ethernet-controller tengigabitethernet1/1/1 phy detail
+
+
+ TenGigabitEthernet1/1/1 (gpn: 29, port-number: 1)
+ -----------------------------------------------------------
+ XCVR type:  Not present
+
+
+lab-sw-61#

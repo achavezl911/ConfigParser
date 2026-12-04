@@ -1,0 +1,36 @@
+lab-sw-64#terminal length 0
+lab-sw-64#show running-config
+Building configuration...
+
+Current configuration : 1024 bytes
+!
+version 15.2
+hostname lab-sw-64
+!
+banner motd ^C
+------------------ show version ------------------
+Acceso solo para personal autorizado del laboratorio
+^C
+!
+interface Vlan64
+ ip address 10.64.0.14 255.255.255.0
+!
+logging host 10.64.0.40
+ntp server 10.64.0.1
+!
+line vty 0 4
+ transport input ssh
+!
+end
+
+lab-sw-64#show logging
+Syslog logging: enabled (0 messages dropped, 0 messages rate-limited, 0 flushes, 0 overruns, xml disabled, filtering disabled)
+
+Log Buffer (4096 bytes):
+------------------ show interfaces status ------------------
+Mar 14 09:58:00.100: %SYS-5-CONFIG_I: Configured from console by lab on vty0 (10.64.0.50)
+lab-sw-64#show interfaces status
+
+Port      Name               Status       Vlan       Duplex  Speed Type
+Gi1/0/1   PC-LAB-64          connected    1          a-full a-1000 10/100/1000BaseTX
+lab-sw-64#exit

@@ -1,0 +1,158 @@
+
+
+SH TECH
+
+------------------ show clock ------------------
+
+
+*10:01:02.003 UTC Thu Mar 14 2024
+------------------ show running-config ------------------
+
+
+Building configuration...
+
+Current configuration : 2210 bytes
+!
+version 15.2
+no service pad
+service timestamps debug datetime msec
+service timestamps log datetime msec
+no service password-encryption
+!
+hostname lab-sw-63
+!
+boot-start-marker
+boot-end-marker
+!
+enable secret 5 <removed>
+!
+username lab privilege 15 secret 5 <removed>
+no aaa new-model
+system mtu routing 1500
+!
+vlan 40
+ name LAB-OT-PLC
+!
+interface FastEthernet0
+ no ip address
+ shutdown
+!
+interface GigabitEthernet1/0/1
+ description PLC-LAB-01
+ switchport access vlan 40
+ switchport mode access
+!
+interface GigabitEthernet1/0/2
+ description PLC-LAB-02
+ switchport access vlan 40
+ switchport mode access
+!
+interface GigabitEthernet1/0/52
+ description UPLINK-lab-sw-61
+ switchport mode trunk
+!
+interface Vlan40
+ ip address 10.63.40.13 255.255.255.0
+!
+ip default-gateway 10.63.40.1
+no ip http server
+no ip http secure-server
+!
+logging host 10.63.40.40
+snmp-server community <removed> RO
+!
+line con 0
+line vty 0 4
+ login local
+ transport input ssh
+line vty 5 15
+ login local
+ transport input ssh
+!
+end
+
+
+------------------ show version ------------------
+
+
+Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E8, RELEASE SOFTWARE (fc3)
+Technical Support: http://www.cisco.com/techsupport
+Copyright (c) 1986-2023 by Cisco Systems, Inc.
+Compiled Fri 17-Mar-23 10:22 by mcpre
+
+ROM: Bootstrap program is C2960X boot loader
+BOOTLDR: C2960X Boot Loader (C2960X-HBOOT-M) Version 15.2(7r)E1, RELEASE SOFTWARE (fc1)
+
+lab-sw-63 uptime is 9 weeks, 2 days, 1 hour, 7 minutes
+System returned to ROM by power-on
+System image file is "flash:/c2960x-universalk9-mz.152-7.E8/c2960x-universalk9-mz.152-7.E8.bin"
+
+cisco WS-C2960X-48TS-L (APM86XXX) processor (revision D0) with 524288K bytes of memory.
+Processor board ID FOC1999A0AA
+Last reset from power-on
+
+Model number                    : WS-C2960X-48TS-L
+System serial number            : FOC1999A0AA
+
+Configuration register is 0xF
+
+
+------------------ show interfaces status ------------------
+
+
+Port      Name               Status       Vlan       Duplex  Speed Type
+Gi1/0/1   PLC-LAB-01         connected    40         a-full  a-100 10/100/1000BaseTX
+Gi1/0/2   PLC-LAB-02         connected    40         a-full  a-100 10/100/1000BaseTX
+Gi1/0/52  UPLINK-lab-sw-61   connected    trunk        full   1000 1000BaseSX SFP
+
+
+------------------ show vlan brief ------------------
+
+
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+1    default                          active
+40   LAB-OT-PLC                       active    Gi1/0/1, Gi1/0/2
+1002 fddi-default                     act/unsup
+1003 token-ring-default               act/unsup
+1004 fddinet-default                  act/unsup
+1005 trnet-default                    act/unsup
+
+
+------------------ show cdp neighbors detail ------------------
+
+
+-------------------------
+Device ID: lab-sw-61
+Entry address(es):
+  IP address: 10.61.99.11
+Platform: cisco WS-C3750X-48P,  Capabilities: Switch IGMP
+Interface: GigabitEthernet1/0/52,  Port ID (outgoing port): GigabitEthernet1/0/48
+Holdtime : 170 sec
+
+advertisement version: 2
+Native VLAN: 1
+Duplex: full
+
+
+------------------ show mac address-table ------------------
+
+
+          Mac Address Table
+-------------------------------------------
+
+Vlan    Mac Address       Type        Ports
+----    -----------       --------    -----
+  40    0050.56cc.4001    DYNAMIC     Gi1/0/1
+  40    0050.56cc.4002    DYNAMIC     Gi1/0/2
+Total Mac Addresses for this criterion: 2
+
+
+------------------ show logging ------------------
+
+
+Syslog logging: enabled (0 messages dropped, 0 messages rate-limited, 0 flushes, 0 overruns, xml disabled, filtering disabled)
+
+Log Buffer (4096 bytes):
+
+Mar 14 09:58:00.100: %SYS-5-CONFIG_I: Configured from console by lab on vty0 (10.63.40.50)
