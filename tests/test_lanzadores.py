@@ -54,12 +54,16 @@ def _producto(tmp):
 
 
 def _python_instalado():
-    """Ejecutable de un Python instalado (no de un venv) con python.exe en su carpeta, o None."""
+    """Ejecutable de un Python instalado (no de un venv ni bajo WindowsApps) con python.exe en su carpeta, o None."""
     def en_venv(exe):
         d = os.path.dirname(exe)
         return any(os.path.isfile(os.path.join(x, 'pyvenv.cfg')) for x in (d, os.path.dirname(d)))
+
+    def en_windowsapps(exe):   # Tienda de Microsoft: alias de ejecución que no corre desde una unión
+        return 'windowsapps' in (p.lower() for p in re.split(r'[\\/]', exe))
     for exe in (sys.executable, getattr(sys, '_base_executable', None)):
-        if exe and os.path.isfile(os.path.join(os.path.dirname(exe), 'python.exe')) and not en_venv(exe):
+        if (exe and os.path.isfile(os.path.join(os.path.dirname(exe), 'python.exe'))
+                and not en_venv(exe) and not en_windowsapps(exe)):
             return os.path.abspath(exe)
     return None
 
@@ -169,7 +173,7 @@ class TestCmd(_ConCarpeta):
         """python\\python.exe vacío (como uno bloqueado): se usa python38\\ aunque no haya Python en PATH."""
         base = _python_instalado()
         if base is None:
-            self.skipTest('sys.executable está en un venv y no hay sys._base_executable fuera de él')
+            self.skipTest('no hay un Python instalado fuera de un venv y de WindowsApps')
         os.makedirs(os.path.join(self.carpeta, 'python'))
         open(os.path.join(self.carpeta, 'python', 'python.exe'), 'wb').close()
         union = os.path.join(self.carpeta, 'python38')   # unión a la carpeta real: python.exe halla sus DLL
@@ -177,6 +181,14 @@ class TestCmd(_ConCarpeta):
                                  dict(os.environ))
         self.assertEqual(codigo, 0, salida)
         try:
+            try:
+                prueba, _ = _correr([os.path.join(union, 'python.exe'), '-c', 'import sys'], self.tmp,
+                                    dict(os.environ))
+            except OSError:
+                prueba = None
+            if prueba != 0:
+                self.skipTest('el Python de la prueba no corre desde una unión de directorio '
+                              '(p. ej. el de la Tienda de Microsoft)')
             self.con_muestra()
             env = dict(os.environ, PATH=os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32'))
             env.pop('CONFIGPARSER_PYTHON', None)
