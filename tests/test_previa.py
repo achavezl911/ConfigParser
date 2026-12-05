@@ -41,13 +41,16 @@ Uso = collections.namedtuple('Uso', 'total used free')
 LINEA = re.compile(r'^Verificación previa: correcta \(copia íntegra: (\d+ archivos|no verificada); '
                    r'espacio libre: \d+ MB\)$', re.M)
 CORRIDA = re.compile(r'^\d{8}_\d{6}(_\d+)?$')
+AISLADO = [sys.executable, '-I', '-X', 'utf8']   # -X utf8 sí vale en modo aislado (PYTHONIOENCODING no)
 
 
 def _correr(args, cwd, **env):
+    """(código, salida). Con -I Python ignora PYTHONIOENCODING: quien lo use agrega -X utf8 (AISLADO).
+    La consola de Windows termina las líneas en \\r\\n: se normaliza a \\n para LINEA ($ con re.M)."""
     entorno = dict(os.environ, PYTHONIOENCODING='utf-8', **env)
     r = subprocess.run(args, cwd=cwd, env=entorno, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=300)
-    return r.returncode, r.stdout.decode('utf-8', 'replace')
+    return r.returncode, r.stdout.decode('utf-8', 'replace').replace('\r\n', '\n')
 
 
 def _orq(funcion, raiz):
@@ -113,7 +116,7 @@ class TestA_Comprobar(_ConEntrega):
 
     def test_a_comprobar_py_aislado(self):
         # -I: Python no agrega la carpeta del guion a sys.path (como el portátil con ._pth); desde otra carpeta
-        codigo, salida = _correr([sys.executable, '-I', os.path.join(self.raiz, 'comprobar.py')], self.tmp)
+        codigo, salida = _correr(AISLADO + [os.path.join(self.raiz, 'comprobar.py')], self.tmp)
         self.assert_listo(codigo, salida)
         self.assertIn('Python %s (' % sys.version.split()[0], salida)
 
@@ -141,7 +144,7 @@ class TestB_CopiaDanada(_ConEntrega):
         esperado = P.COPIA_DANADA % 'motor/fmc_acp.py'
         for guion in ('procesar.py', 'comprobar.py'):
             with self.subTest(guion=guion):
-                codigo, salida = _correr([sys.executable, '-I', os.path.join(self.raiz, guion)], self.tmp)
+                codigo, salida = _correr(AISLADO + [os.path.join(self.raiz, guion)], self.tmp)
                 self.assertEqual(codigo, 1, salida)
                 self.assertIn('ERROR: ' + esperado, salida)
                 self.assertNotIn('Verificación previa: correcta', salida)

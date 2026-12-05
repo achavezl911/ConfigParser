@@ -181,7 +181,9 @@ class TestGuionAislado(unittest.TestCase):
 
     def test_selftest_aislado_desde_otra_carpeta(self):
         with tempfile.TemporaryDirectory(prefix='ci_aislado_') as tmp:
-            r = subprocess.run([sys.executable, '-I', os.path.join(RAIZ, 'motor', 'netcap_parser.py'), '--selftest',
+            # -X utf8: en modo aislado Python ignora PYTHONIOENCODING; la consola de Windows no sería UTF-8
+            r = subprocess.run([sys.executable, '-I', '-X', 'utf8', os.path.join(RAIZ, 'motor', 'netcap_parser.py'),
+                                '--selftest',
                                 '--samples', os.path.join(RAIZ, 'tests', 'netcap', 'samples')], cwd=tmp,
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                timeout=ci.LIMITE_S)
