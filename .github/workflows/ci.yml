@@ -20,6 +20,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ['3.8', '3.x']
+        # setup-python ya no tiene 3.8 para ubuntu-latest (26.04): esa celda corre en ubuntu-24.04.
+        exclude:
+          - os: ubuntu-latest
+            python: '3.8'
+        include:
+          - os: ubuntu-24.04
+            python: '3.8'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
