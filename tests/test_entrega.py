@@ -46,6 +46,8 @@ ARBOL = {
     'config/zones_map.csv': 'no va',
     'tests/test_x.py': 'no va',
     'tools/armar_entrega.py': 'no va',
+    'tools/ci_local.py': 'no va',
+    '.github/workflows/ci.yml': 'no va',
 }
 
 ESPERADO = [
@@ -86,6 +88,12 @@ class TestEntrega(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), zsha)
             shas.append(zsha)
         self.assertEqual(shas[0], shas[1])
+
+    def test_no_empaqueta_github_ni_tools(self):   # 1.6.0 (D42)
+        self.assertEqual([r for r in E.archivos() if r.startswith(('.github/', 'tools/'))], [])
+        zpath = E.armar(os.path.join(self.tmp, 'd'))[0]
+        with zipfile.ZipFile(zpath) as zf:
+            self.assertEqual([n for n in zf.namelist() if '/.github/' in n or '/tools/' in n], [])
 
     def test_sin_paquete_es_igual_que_antes(self):
         shutil.rmtree(os.path.join(self.raiz, 'motor', 'netcap'))

@@ -29,6 +29,15 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   `tests/test_robustez.py`: 33 casos de entradas dañadas o raras y un control, en una sola corrida (código 2, sin
   trazas).
 
+**Muestras y pruebas**
+- **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
+  selftest, entrega armada dos veces con zips idénticos y `procesar.py` corrido desde la entrega extraída en una
+  ruta con espacios y acentos (código 0 o 2, `export.zip` con su `.sha256`); resumen «paso: OK/FALLA» y código 0
+  solo si todo pasa. `.github/workflows/ci.yml` lo corre en `push` y `pull_request` (Ubuntu y Windows × Python 3.8
+  y 3.x; solo lectura, sin secretos ni artefactos). Pruebas en `tests/test_ci.py`; `tests/test_entrega.py`
+  comprueba que la entrega no lleva `.github/` ni `tools/`. Motivo: hasta la 1.5.0 la suite, el selftest y el
+  armado se corrían a mano y nada probaba la entrega extraída. El producto y la entrega no cambian.
+
 ## 1.5.0 (2026-12-04)
 
 Configuración filtrada, referencia de hora de la captura, CSV ajenos, LSDB de OSPF y comandos abreviados (diseño:

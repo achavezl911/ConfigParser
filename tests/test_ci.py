@@ -1,0 +1,187 @@
+# -*- coding: utf-8 -*-
+"""1.6.0 (D42): tools/ci_local.py y .github/workflows/ci.yml.
+
+(a) ci_local devuelve 0 en el árbol limpio. Los pasos 2 a 4 corren de verdad; el paso 1 (la suite) no se puede
+    correr desde dentro de la suite sin recursión: se comprueba su comando aparte, y la corrida completa es la de
+    `python tools/ci_local.py` al cerrar cada micro cambio y la de cada celda de CI.
+(b) Devuelve distinto de 0 si un paso falla (cada paso simulado) y el resumen dice cuál.
+(c) Prueba estática del flujo, leído como texto (la biblioteca estándar no trae analizador de YAML).
+
+Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
+"""
+
+import contextlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(HERE)
+if os.path.join(RAIZ, 'tools') not in sys.path:
+    sys.path.insert(0, os.path.join(RAIZ, 'tools'))
+
+import ci_local as ci  # noqa: E402
+
+PASOS = ('suite', 'selftest', 'entrega', 'procesar')
+FLUJO = os.path.join(RAIZ, '.github', 'workflows', 'ci.yml')
+
+
+def _main():
+    """Corre ci.main() con la consola capturada; devuelve (código, texto)."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        codigo = ci.main()
+    return codigo, out.getvalue()
+
+
+def _resumen(texto):
+    """{paso: 'OK'|'FALLA'} a partir de las líneas del resumen final."""
+    cola = texto.split('Resumen (Python', 1)[1]
+    res = {}
+    for ln in cola.splitlines():
+        ln = ln.strip()
+        for p in PASOS:
+            if ln.startswith(p + ': '):
+                res[p] = ln[len(p) + 2:].split(' ', 1)[0]
+    return res
+
+
+class _Hecho(object):
+    """Resultado falso de subprocess.run."""
+    def __init__(self, returncode, stdout=b''):
+        self.returncode, self.stdout = returncode, stdout
+
+
+class TestA(unittest.TestCase):
+    def test_a_cero_en_el_arbol_limpio(self):
+        creadas = []
+        original = tempfile.mkdtemp
+
+        def registrar(*a, **k):
+            p = original(*a, **k)
+            creadas.append(p)
+            return p
+
+        with mock.patch.object(ci, 'paso_suite', return_value=(True, 'la suite es la que está corriendo')), \
+                mock.patch.object(ci.tempfile, 'mkdtemp', side_effect=registrar):
+            codigo, texto = _main()
+        self.assertEqual(codigo, 0, texto)
+        self.assertEqual(_resumen(texto), dict.fromkeys(PASOS, 'OK'))
+        self.assertIn('608 aserciones, 608 PASS, 0 FAIL', texto)
+        self.assertIn('«%s»' % ci.RUTA_RARA, texto)
+        self.assertIn(' ', ci.RUTA_RARA)
+        self.assertTrue({'ñ', 'á'} <= set(ci.RUTA_RARA))
+        self.assertEqual(len(creadas), 2)                       # entrega y procesar
+        self.assertEqual([p for p in creadas if os.path.exists(p)], [])   # se borran al terminar
+
+    def test_a_paso_suite_comando(self):
+        for rc, bien in ((0, True), (1, False)):
+            salida = ('Ran 3 tests in 0.1s\n\n%s\n' % ('OK' if rc == 0 else 'FAILED (failures=1)')).encode()
+            with mock.patch.object(ci.subprocess, 'run', return_value=_Hecho(rc, salida)) as run, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                r = ci.paso_suite()
+            self.assertEqual(r[0], bien)
+            self.assertIn('Ran 3 tests', r[1])
+            args, kw = run.call_args
+            self.assertEqual(args[0], [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-t', '.'])
+            self.assertEqual(kw['cwd'], ci.RAIZ)
+
+    def test_a_todo_con_sys_executable(self):
+        with mock.patch.object(ci.subprocess, 'run', return_value=_Hecho(1)) as run:
+            codigo, texto = _main()
+        self.assertEqual(codigo, 1)
+        cmds = [c[0][0] for c in run.call_args_list]
+        self.assertTrue(cmds)
+        self.assertEqual({c[0] for c in cmds}, {sys.executable})
+        hechos = ' '.join(' '.join(c[1:]) for c in cmds)
+        for parte in ('unittest', 'netcap_parser.py', 'armar_entrega.py'):
+            self.assertIn(parte, hechos)
+
+
+class TestB(unittest.TestCase):
+    def _con(self, fallas, efectos=None):
+        """Parchea los cuatro pasos (OK salvo los de fallas; efectos: paso -> excepción) y corre main()."""
+        parches = {p: mock.Mock(return_value=(p not in fallas, 'simulado ' + p)) for p in PASOS}
+        for p, exc in (efectos or {}).items():
+            parches[p].side_effect = exc
+        with contextlib.ExitStack() as pila:
+            for p, m in parches.items():
+                pila.enter_context(mock.patch.object(ci, 'paso_' + p, m))
+            codigo, texto = _main()
+        for m in parches.values():
+            m.assert_called_once_with()          # un paso que falla no impide correr los demás
+        return codigo, texto
+
+    def test_b_todos_ok(self):
+        codigo, texto = self._con(())
+        self.assertEqual(codigo, 0)
+        self.assertEqual(_resumen(texto), dict.fromkeys(PASOS, 'OK'))
+        self.assertIn('Resultado: OK', texto)
+
+    def test_b_cada_paso_que_falla(self):
+        for p in PASOS:
+            with self.subTest(paso=p):
+                codigo, texto = self._con((p,))
+                self.assertNotEqual(codigo, 0)
+                esperado = dict.fromkeys(PASOS, 'OK')
+                esperado[p] = 'FALLA'
+                self.assertEqual(_resumen(texto), esperado)
+                self.assertIn('  %s: FALLA (simulado %s)' % (p, p), texto)
+                self.assertIn('Resultado: FALLA', texto)
+
+    def test_b_excepcion_y_tiempo_agotado_son_falla(self):
+        for p, exc in (('entrega', OSError('x')), ('procesar', subprocess.TimeoutExpired(['x'], 1))):
+            with self.subTest(paso=p):
+                codigo, texto = self._con((), {p: exc})
+                self.assertNotEqual(codigo, 0)
+                self.assertEqual(_resumen(texto)[p], 'FALLA')
+
+    def test_b_pasos_detectan_la_falla(self):
+        with mock.patch.object(ci.subprocess, 'run', return_value=_Hecho(1, b'FAILED (errors=1)')), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(ci.paso_suite()[0])
+            self.assertFalse(ci.paso_selftest()[0])
+        self.assertIn('FAILED (errors=1)', out.getvalue())      # la salida del hijo queda en el registro
+        with tempfile.TemporaryDirectory() as tmp:
+            zips = []
+            for n in ('a', 'b'):
+                zips.append(os.path.join(tmp, n, 'ConfigParser_v9.zip'))
+                os.makedirs(os.path.dirname(zips[-1]))
+                with open(zips[-1], 'wb') as fh:
+                    fh.write(n.encode())
+            with mock.patch.object(ci, 'armar', side_effect=zips):
+                bien, detalle = ci.paso_entrega()
+            self.assertFalse(bien)
+            self.assertIn('no es reproducible', detalle)
+            os.makedirs(os.path.join(tmp, 'vacia'))
+            with mock.patch.object(ci, 'MUESTRAS', os.path.join(tmp, 'vacia')), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                bien, detalle = ci.paso_procesar()      # entrada/ vacía: procesar.py da código 1
+            self.assertFalse(bien)
+            self.assertIn('código 1', detalle)
+
+
+class TestC(unittest.TestCase):
+    def setUp(self):
+        with open(FLUJO, encoding='utf-8') as fh:
+            self.yml = fh.read()
+
+    def test_c_flujo_estatico(self):
+        for texto in ('on: [push, pull_request]', 'permissions:\n  contents: read', 'cancel-in-progress: true',
+                      'fail-fast: false', 'ubuntu-', 'windows-', "'3.8'", "'3.x'", 'actions/checkout@',
+                      'actions/setup-python@', 'run: python tools/ci_local.py'):
+            self.assertIn(texto, self.yml)
+        self.assertIn('group: ci-${{ github.ref }}', self.yml)    # concurrencia por rama
+
+    def test_c_sin_secretos_artefactos_ni_cache(self):
+        for texto in ('secrets.', 'upload-artifact', 'actions/cache', 'cache:', ': write', 'write-all'):
+            self.assertNotIn(texto, self.yml)
+        self.assertEqual(self.yml.count('run:'), 1)               # un solo paso propio: ci_local.py
+
+
+if __name__ == '__main__':
+    unittest.main()

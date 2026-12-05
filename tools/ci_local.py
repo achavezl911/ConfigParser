@@ -1,0 +1,175 @@
+# -*- coding: utf-8 -*-
+"""Comprobación local y de CI (1.6.0, D42): el único guion de comprobación. Solo biblioteca estándar.
+
+Uso, desde cualquier carpeta:  python tools/ci_local.py
+
+Pasos, todos con el mismo intérprete (sys.executable):
+  1. suite: python -m unittest discover -s tests -t .
+  2. selftest: python motor/netcap_parser.py --selftest --samples tests/netcap/samples
+  3. entrega: tools/armar_entrega.py dos veces en carpetas temporales; los dos zips deben ser idénticos.
+  4. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a entrada/ y corre
+     procesar.py: código 0 o 2 y salida/<corrida>/export.zip con su .sha256 (que debe coincidir).
+
+Cada paso es una función que devuelve (bien, detalle); un paso que falla no impide correr los demás. Las carpetas
+temporales se borran al terminar. Imprime un resumen «paso: OK/FALLA» y devuelve 0 solo si todos pasan.
+Los procesos hijos escriben su consola en UTF-8 (PYTHONIOENCODING) para que la salida capturada se lea igual en
+Linux y en Windows; no cambia la codificación de los archivos que leen o escriben.
+"""
+
+import contextlib
+import glob
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import traceback
+import zipfile
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MUESTRAS = os.path.join(RAIZ, 'tests', 'netcap', 'samples', 'inputs')
+RUTA_RARA = 'ConfigParser prueba ñá'
+LIMITE_S = 1800   # por proceso hijo
+CODIGOS_PROCESAR = (0, 2)
+
+
+@contextlib.contextmanager
+def temporal():
+    """Carpeta temporal que se borra al salir, pase lo que pase."""
+    tmp = tempfile.mkdtemp(prefix='ci_local_')
+    try:
+        yield tmp
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def correr(args, cwd=RAIZ):
+    """Corre [sys.executable] + args; devuelve (código, salida combinada como texto)."""
+    env = dict(os.environ, PYTHONIOENCODING='utf-8')
+    r = subprocess.run([sys.executable] + list(args), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMITE_S)
+    return r.returncode, r.stdout.decode('utf-8', 'replace')
+
+
+def _ultima(texto, inicio):
+    """Última línea de texto que empieza con inicio ('' si no hay)."""
+    lineas = [ln.strip() for ln in texto.splitlines() if ln.strip().startswith(inicio)]
+    return lineas[-1] if lineas else ''
+
+
+def _mostrar(titulo, texto):
+    """Ante una falla, la salida del proceso hijo queda en la consola (en CI es el registro)."""
+    print('--- %s: salida ---' % titulo)
+    print(texto.rstrip())
+    print('--- fin ---')
+
+
+def paso_suite():
+    codigo, salida = correr(['-m', 'unittest', 'discover', '-s', 'tests', '-t', '.'])
+    final = [ln.strip() for ln in salida.splitlines() if ln.strip().startswith(('OK', 'FAILED'))]
+    detalle = '%s; %s; código %d' % (_ultima(salida, 'Ran '), final[-1] if final else 'sin resultado', codigo)
+    if codigo != 0:
+        _mostrar('suite', salida)
+    return codigo == 0, detalle
+
+
+def paso_selftest():
+    codigo, salida = correr([os.path.join('motor', 'netcap_parser.py'), '--selftest', '--samples',
+                             os.path.join('tests', 'netcap', 'samples')])
+    detalle = '%s; código %d' % (_ultima(salida, 'Resultado:') or 'sin resultado', codigo)
+    if codigo != 0:
+        _mostrar('selftest', salida)
+    return codigo == 0, detalle
+
+
+def armar(destino):
+    """Arma la entrega en destino; devuelve la ruta del zip o None (y muestra la salida) si falla."""
+    codigo, salida = correr([os.path.join('tools', 'armar_entrega.py'), destino])
+    zips = glob.glob(os.path.join(destino, 'ConfigParser_v*.zip'))
+    if codigo != 0 or len(zips) != 1:
+        _mostrar('armar_entrega', salida)
+        return None
+    return zips[0]
+
+
+def _sha(ruta):
+    with open(ruta, 'rb') as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def paso_entrega():
+    with temporal() as tmp:
+        z1 = armar(os.path.join(tmp, 'd1'))
+        z2 = armar(os.path.join(tmp, 'd2'))
+        if not z1 or not z2:
+            return False, 'armar_entrega falló'
+        if os.path.basename(z1) != os.path.basename(z2):
+            return False, 'nombres distintos: %s y %s' % (os.path.basename(z1), os.path.basename(z2))
+        s1, s2 = _sha(z1), _sha(z2)
+        if s1 != s2:
+            return False, '%s no es reproducible (%s… y %s…)' % (os.path.basename(z1), s1[:12], s2[:12])
+        return True, '%s idéntico en las dos corridas (%s…)' % (os.path.basename(z1), s1[:12])
+
+
+def paso_procesar():
+    with temporal() as tmp:
+        zpath = armar(os.path.join(tmp, 'dist'))
+        if not zpath:
+            return False, 'armar_entrega falló'
+        destino = os.path.join(tmp, RUTA_RARA)
+        with zipfile.ZipFile(zpath) as zf:
+            zf.extractall(destino)
+        raiz = os.path.join(destino, os.path.splitext(os.path.basename(zpath))[0])
+        entrada = os.path.join(raiz, 'entrada')
+        if not os.path.isfile(os.path.join(raiz, 'procesar.py')) or not os.path.isdir(entrada):
+            return False, 'la entrega no trae procesar.py y entrada/'
+        muestras = sorted(n for n in os.listdir(MUESTRAS) if os.path.isfile(os.path.join(MUESTRAS, n)))
+        for nombre in muestras:
+            shutil.copy(os.path.join(MUESTRAS, nombre), entrada)
+        codigo, salida = correr(['procesar.py'], cwd=raiz)
+        zips = glob.glob(os.path.join(raiz, 'salida', '*', 'export.zip'))
+        problemas = []
+        if codigo not in CODIGOS_PROCESAR:
+            problemas.append('código %d' % codigo)
+        if len(zips) != 1:
+            problemas.append('%d export.zip' % len(zips))
+        elif not os.path.isfile(zips[0] + '.sha256'):
+            problemas.append('export.zip sin .sha256')
+        else:
+            with open(zips[0] + '.sha256', encoding='utf-8') as fh:
+                if fh.read().split()[:1] != [_sha(zips[0])]:
+                    problemas.append('el .sha256 no coincide con export.zip')
+        if problemas:
+            _mostrar('procesar.py', salida)
+            return False, '%s (en «%s», %d muestras)' % ('; '.join(problemas), RUTA_RARA, len(muestras))
+        return True, 'código %d; export.zip y .sha256 en «%s» (%d muestras)' % (codigo, RUTA_RARA, len(muestras))
+
+
+def main():
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(errors='replace')
+    pasos = [('suite', paso_suite), ('selftest', paso_selftest), ('entrega', paso_entrega),
+             ('procesar', paso_procesar)]
+    resultados = []
+    for nombre, paso in pasos:
+        print('== %s ...' % nombre, flush=True)
+        try:
+            bien, detalle = paso()
+        except subprocess.TimeoutExpired:
+            bien, detalle = False, 'tiempo agotado (%d s)' % LIMITE_S
+        except Exception as exc:   # un paso roto es una FALLA, no una traza que corta el resumen
+            traceback.print_exc()
+            bien, detalle = False, 'excepción %s' % type(exc).__name__
+        print('   %s' % ('OK' if bien else 'FALLA'), flush=True)
+        resultados.append((nombre, bien, detalle))
+    print('\nResumen (Python %s):' % sys.version.split()[0])
+    for nombre, bien, detalle in resultados:
+        print('  %s: %s (%s)' % (nombre, 'OK' if bien else 'FALLA', detalle))
+    todos = all(bien for _, bien, _ in resultados)
+    print('Resultado: %s' % ('OK' if todos else 'FALLA'))
+    return 0 if todos else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -77,8 +77,10 @@ entrada/               el cliente deja aquí sus archivos (vacía en el reposito
 config/                ajustes opcionales (ver config/LEEME.txt); solo se versionan opciones.ini y los ejemplos
 salida/                una carpeta <AAAAMMDD_HHMMSS> por corrida y la llave de seudónimos (ignorada por git)
 docs/                  arquitectura y documentación heredada de cada motor (docs/netcap, docs/acp)
-tests/                 pruebas (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py)
+tests/                 pruebas (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py, test_ci.py)
 tools/armar_entrega.py arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
+tools/ci_local.py      comprobación local y de CI (suite, selftest, entrega reproducible, corrida desde la entrega)
+.github/workflows/     flujo de CI (ci.yml): corre tools/ci_local.py en Linux y Windows con Python 3.8 y el actual
 ```
 
 ## Requisitos
@@ -115,6 +117,18 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
 - `tests/netcap/test_v150.py`: configuración filtrada (D26), referencia de hora (D27) y CSV no reconocido (D28);
   `tests/netcap/test_lsdb_ospf.py`: LSDB de OSPF (D29); `tests/netcap/test_abreviaturas.py`: comandos abreviados
   y coherencia del registro (D30).
+
+## Comprobación local y CI
+
+```
+python tools/ci_local.py
+```
+
+Es el único guion de comprobación y usa el mismo intérprete para todo: (1) la suite, (2) el selftest, (3) arma la
+entrega dos veces en carpetas temporales y exige zips idénticos, (4) la extrae en una ruta con espacios y acentos,
+copia las muestras a `entrada/` y corre `procesar.py` (código 0 o 2 y `export.zip` con su `.sha256`). Imprime
+«paso: OK/FALLA» por paso y devuelve 0 solo si todos pasan. El flujo `.github/workflows/ci.yml` lo corre en cada
+`push` y `pull_request` (Ubuntu y Windows, Python 3.8 y el actual), sin secretos ni artefactos.
 
 ## Códigos de salida
 
