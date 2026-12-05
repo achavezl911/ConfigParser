@@ -81,7 +81,9 @@ CÓMO SE USA
    Si ya tiene Python 3.8 o posterior, también vale:
        python procesar.py
    Las primeras líneas dicen la versión de ConfigParser y con qué Python corre.
-4. Al terminar, la ventana muestra un resumen y espera que presione Enter.
+   Si la lectura tarda, cada 5 segundos dice "Procesando archivo i de N".
+4. Al terminar, la ventana muestra un resumen y el bloque "CIERRE DE SITIO"
+   (ver "Antes de irse"), y espera que presione Enter.
 
 
 CONFIGURACIÓN CON FILTRO DE SECRETOS
@@ -126,8 +128,9 @@ Cada corrida crea una carpeta nueva; nunca se sobrescribe una anterior:
   salida\<fecha_hora>\export\            lo que se envía (revíselo primero)
   salida\<fecha_hora>\export.zip         el paquete
   salida\<fecha_hora>\export.zip.sha256  su huella SHA-256
-  salida\<fecha_hora>\local_only\        bitácora y mapa de seudónimos: NO se
-                                         envía
+  salida\<fecha_hora>\local_only\        bitácora, mapa de seudónimos y
+                                         consola.txt (lo que se vio en
+                                         pantalla): NO se envía
   salida\llave_seudonimos.txt            solo con seudónimos: NO se envía
 
 Con config\age_destinatarios.txt, además (ver "Salida cifrada"):
@@ -143,6 +146,30 @@ del Excel) reúne cada dirección IPv4 que aparece en las salidas: interfaces,
 gestión, ARP, vecinos, rutas, VPN, NTP, plano de gestión, NAT, objetos (también
 los del PDF de la ACP) y flujos del FMC, con el equipo, el rol, la interfaz y
 la red conectada a la que pertenece.
+
+
+ANTES DE IRSE
+-------------
+Las capturas no salen del sitio: antes de irse, lea el bloque "CIERRE DE
+SITIO" con el que termina cada corrida que deja paquete. Dice:
+
+  - cuántos equipos se procesaron;
+  - cuántos comandos de solo lectura faltan y en cuántos equipos, con una
+    línea "<equipo>: n" por equipo (hasta 30; el resto, "… y N más"). Los
+    comandos, con su motivo, están en export\comandos_faltantes.txt;
+  - cuántas verificaciones no se pudieron evaluar (N de T);
+  - qué archivos se omitieron o dieron error (el motivo está más arriba);
+  - con config\equipos_esperados.txt (ver config\LEEME.txt): qué equipos de la
+    lista no tienen captura y qué equipos capturados no estaban en la lista.
+
+Segunda pasada: recapture lo que falte (cada comando con el prompt del
+equipo), copie los archivos nuevos en entrada\ junto a los que ya estaban y
+vuelva a ejecutar. Cada corrida crea una carpeta nueva en salida\ y no toca
+las anteriores; la última reúne todo.
+
+Lo que se vio en pantalla queda en salida\<fecha_hora>\local_only\consola.txt
+(no se envía). Con código 3 no hay bloque de cierre: ver "Si la verificación
+encuentra un secreto".
 
 
 SALIDA CIFRADA
@@ -303,8 +330,8 @@ CÓDIGO DE SALIDA (para automatización)
 AJUSTES OPCIONALES
 ------------------
 La carpeta config\ admite archivos opcionales (mapas de zonas y redes, ciclo de
-vida, logo, organización, proyecto, activar los seudónimos). Ver
-config\LEEME.txt. Normalmente no necesita tocar nada.
+vida, logo, organización, proyecto, activar los seudónimos, equipos
+esperados). Ver config\LEEME.txt. Normalmente no necesita tocar nada.
 
 
 VERIFICAR LA ENTREGA (opcional)

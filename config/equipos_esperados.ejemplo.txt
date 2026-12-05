@@ -1,0 +1,21 @@
+# Equipos que se esperan en la captura de este sitio. Este ejemplo nunca se usa.
+#
+# Para usarlo, copie este archivo con el nombre exacto equipos_esperados.txt,
+# en esta misma carpeta, y escriba debajo un nombre de equipo por línea (el
+# hostname, como aparece en el prompt). Si equipos_esperados.txt existe, al
+# final de cada corrida el bloque "CIERRE DE SITIO" dice qué equipos de la
+# lista no tienen captura y qué equipos capturados no estaban en la lista.
+# El archivo no se envía: no entra a export\ ni al paquete.
+#
+# Reglas:
+# - Texto UTF-8 (el Bloc de notas de Windows 10 y 11 lo guarda así).
+# - Las líneas vacías y lo que sigue a # se ignoran.
+# - No distingue mayúsculas y no toma en cuenta el dominio:
+#   lab-sw-01.example.com, LAB-SW-01 y lab-sw-01 son el mismo equipo.
+# - Si el archivo no se puede leer (por ejemplo, guardado como "Unicode"),
+#   la corrida se detiene antes de procesar con un mensaje (código 1).
+#
+# Ejemplo (quite el # del principio de cada línea):
+# lab-fw-01
+# lab-core-01.example.com
+# LAB-SW-01

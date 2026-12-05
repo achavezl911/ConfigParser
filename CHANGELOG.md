@@ -89,6 +89,23 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   local_only\run.log.» y no hay «Qué hacer»; con el desbordamiento de candidatos, el mensaje de siempre y «No
   entregue nada y avise…». Nunca un valor. `LEEME.txt`: sección «Si la verificación encuentra un secreto (código
   3)». Motivo: en sitio, el código 3 dejaba al operador sin saber qué apartar.
+- **D47: cierre de sitio — cambio de consola; `export/` no cambia.** (1) Mientras Netcap lee las entradas, si pasaron
+  5 s desde la última línea (la primera cuenta desde el comienzo de la lectura): «Procesando archivo i de N»; una
+  corrida corta no imprime nada. (2) Con paquete (códigos 0, 2 y 4), la consola termina con el bloque «CIERRE DE
+  SITIO»: equipos procesados; «Comandos de solo lectura que faltan: M en K equipos (export/comandos_faltantes.txt)»
+  y una línea «<equipo>: n» por equipo en orden (hasta 30; luego «… y N más»); «Verificaciones no evaluadas: N de
+  T»; archivos omitidos o con error (hasta 30); y «Antes de irse: recapture lo que falte, cópielo en entrada\ y
+  vuelva a ejecutar; cada corrida crea una carpeta nueva.». Con código 3 o 1 no hay bloque; `comprobar` tampoco lo
+  muestra (captura sintética). (3) `config/equipos_esperados.txt` (opcional, por presencia; UTF-8 con o sin BOM; un
+  nombre por línea; `#` y líneas vacías se ignoran; sin mayúsculas y sin dominio, como el `device_id` de Netcap): el
+  bloque agrega «Equipos esperados sin captura (N): …» y «Equipos capturados que no estaban en la lista (N): …» (las
+  políticas del PDF ACP no cuentan como equipos capturados). Se valida al leer `config/` (también en `comprobar`):
+  ilegible, con bytes NUL o mal codificado → código 1 antes de procesar. No se pasa a Netcap ni entra a `export/`;
+  la línea «Configuración:» lo lista. Ejemplo: `config/equipos_esperados.ejemplo.txt`. (4) `local_only/consola.txt`:
+  todo lo que se imprimió (salida y error) desde la cabecera hasta el final, si la carpeta de la corrida existe
+  (con cualquier código; con código 1 antes de crearla, no se escribe); la pantalla y la pausa no cambian. Solo conteos, id de equipo,
+  nombres de archivo y textos fijos. `LEEME.txt`: sección «Antes de irse». Motivo: el operador no sabía qué faltaba
+  antes de irse del sitio ni le quedaba guardado lo que vio.
 
 **Muestras y pruebas**
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
@@ -115,6 +132,12 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   apuntando a un `age` real, descifrado con él (si no, se omite). `tools/ci_local.py` gana el paso `cifrado` (corrida
   de la entrega con un destinatario generado en el momento: `export.zip.age` existe, empieza con
   `age-encryption.org/v1` y coincide con su `.sha256`).
+- **D47: pruebas del cierre de sitio.** `tests/test_cierre.py`: criterios (a) a (g) — conteos del bloque contra
+  `comandos_faltantes.txt`, `devices.csv` y `checks_coverage.csv`; tope de 30; lista de esperados con y sin dominio,
+  BOM y comentarios; `export/` idéntico con y sin la lista; `consola.txt` igual a lo impreso y sin el secreto
+  redactado (códigos 0, 1, 2, 3 y 4, y `comprobar`); avance con el reloj simulado (`motor.netcap.corrida._now`);
+  lista latin-1, UTF-16, con NUL o carpeta → código 1. En `tests/test_cifrado_salida.py`, dos pruebas que pedían
+  «Cifrado: no» como última línea lo buscan antes del bloque de cierre.
 
 ## 1.5.0 (2026-12-04)
 

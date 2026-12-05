@@ -110,7 +110,8 @@ def run_pipeline(opts):
     inputs = discover_inputs(opts.inputs, opts.output)
     prepare_output(opts.output, opts.overwrite)
     opts.output_prepared = True
-    for name, path in inputs:
+    for i, (name, path) in enumerate(inputs, 1):
+        run.progress(i, len(inputs))   # 1.6.0 (D47)
         info = FileInfo(name, path)
         run.files.append(info)
         run.process_file(info)

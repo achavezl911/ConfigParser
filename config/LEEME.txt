@@ -36,5 +36,14 @@ con el nombre exacto y edítelo.
                      privada (AGE-SECRET-KEY-1...).
                      Nombre exacto: otro parecido (.txt.txt) da código 1.
                      Ejemplo: age_destinatarios.ejemplo.txt
+  equipos_esperados.txt
+                     Equipos que se esperan en la captura del sitio, un
+                     nombre por línea (# y líneas vacías se ignoran; sin
+                     distinguir mayúsculas y sin dominio: lab-sw-01.example.com
+                     = LAB-SW-01). El bloque "CIERRE DE SITIO" dice cuáles
+                     no tienen captura y qué equipos capturados no estaban en
+                     la lista. No entra a export\. Texto UTF-8: si no se
+                     puede leer, la corrida se detiene con un mensaje
+                     (código 1). Ejemplo: equipos_esperados.ejemplo.txt
 
 Los mapas describen la red del cliente: no los comparta fuera del proyecto.

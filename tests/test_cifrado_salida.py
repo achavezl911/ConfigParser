@@ -46,6 +46,12 @@ def _orq(funcion, raiz):
     return codigo, out.getvalue(), err.getvalue()
 
 
+def _antes_del_cierre(out):
+    """Líneas de la consola antes del bloque «CIERRE DE SITIO» (D47), que va al final con su línea en blanco."""
+    lineas = out.splitlines()
+    return lineas[:lineas.index(O.CIERRE_TITULO) - 1] if O.CIERRE_TITULO in lineas else lineas
+
+
 class _Arbol(unittest.TestCase):
     """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en entrada/ y, si se pide, destinatarios."""
 
@@ -125,7 +131,7 @@ class TestC_SinDestinatarios(_Arbol):
         carpeta, nombres = self.corrida()
         self.assertEqual(nombres, ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
         self.assert_zip_intacto(carpeta, out)
-        lineas = out.splitlines()
+        lineas = _antes_del_cierre(out)
         self.assertEqual(lineas[-1], 'Cifrado: no (no hay config/age_destinatarios.txt)')
         self.assertEqual(lineas[-2], 'Revise export/00_LEEME_REVISION.md antes de enviar')
         self.assertEqual(sum(1 for ln in lineas if 'Cifrado' in ln or '.age' in ln), 1)
@@ -294,7 +300,7 @@ class TestF_NombreCasiIgual(_Arbol):
         self.ejemplo()
         codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 0, out + err)
-        self.assertEqual(out.splitlines()[-1], 'Cifrado: no (no hay config/age_destinatarios.txt)')
+        self.assertEqual(_antes_del_cierre(out)[-1], 'Cifrado: no (no hay config/age_destinatarios.txt)')
         self.assertEqual(self.corrida()[1], ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
 
     def test_f_exacto_y_casi_igual(self):

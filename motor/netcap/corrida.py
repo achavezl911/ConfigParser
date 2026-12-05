@@ -19,6 +19,16 @@ from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, parse_fmc_port, parse_fm
 from .segmentacion import FileProcessor
 
 
+# 1.6.0 (D47): avance en consola mientras se leen las entradas
+PROGRESS_SECONDS = 5
+PROGRESS_LINE = 'Procesando archivo %d de %d'
+
+
+def _now():
+    """Hora del avance (D47). Es un nombre de este módulo para que las pruebas simulen el reloj."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
 # =============================================================================
 # ORQUESTACIÓN DE LA CORRIDA
 # =============================================================================
@@ -61,7 +71,8 @@ class Run(object):
         self.config_metas = []       # metadatos de configs_sanitized (manifest.json)
         self.external = []           # 1.3.0: [{'info', 'handler', 'carga', 'outputs'}] de manejadores externos
         self.acp_status = []         # 1.4.0: [(archivo, política, estado de evaluación)] de los PDF ACP
-        now = getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        self.progress_at = None      # 1.6.0 (D47): hora de la última línea de avance (o del comienzo de la lectura)
+        now =getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         self.started = now
         self.started_iso = now.strftime('%Y-%m-%dT%H:%M:%SZ')
         self.started_file = now.strftime('%Y%m%d-%H%M%S')
@@ -113,6 +124,19 @@ class Run(object):
             self.display_names.setdefault(device_id, display)
 
     # --- archivos ---
+    def progress(self, i, n):
+        """1.6.0 (D47): antes de leer el archivo i de n, «Procesando archivo i de n» si pasaron 5 s desde la última
+        línea. La primera llamada (i = 1) solo marca el comienzo: una lectura de menos de 5 s no imprime nada. Con
+        opts.quiet (selftest), nada. Solo conteos."""
+        if getattr(self.opts, 'quiet', False):
+            return
+        now = _now()
+        if self.progress_at is None:
+            self.progress_at = now
+        elif (now - self.progress_at).total_seconds() >= PROGRESS_SECONDS:
+            print(PROGRESS_LINE % (i, n), flush=True)
+            self.progress_at = now
+
     def process_file(self, info):
         try:
             st = os.stat(fs_path(info.path))
