@@ -165,6 +165,21 @@ class TestB(unittest.TestCase):
             self.assertIn('código 1', detalle)
 
 
+class TestGuionAislado(unittest.TestCase):
+    """D2: con -I (modo aislado) Python no agrega la carpeta del guion a sys.path, como el Python portátil de
+    Windows con archivo ._pth; netcap_parser.py como guion debe encontrar su paquete igual."""
+
+    def test_selftest_aislado_desde_otra_carpeta(self):
+        with tempfile.TemporaryDirectory(prefix='ci_aislado_') as tmp:
+            r = subprocess.run([sys.executable, '-I', os.path.join(RAIZ, 'motor', 'netcap_parser.py'), '--selftest',
+                                '--samples', os.path.join(RAIZ, 'tests', 'netcap', 'samples')], cwd=tmp,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               timeout=ci.LIMITE_S)
+        salida = r.stdout.decode('utf-8', 'replace')
+        self.assertEqual(r.returncode, 0, salida[-2000:])
+        self.assertIn(' 0 FAIL', ci._ultima(salida, 'Resultado:'))
+
+
 class TestC(unittest.TestCase):
     def setUp(self):
         with open(FLUJO, encoding='utf-8') as fh:
