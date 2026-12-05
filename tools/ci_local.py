@@ -11,10 +11,11 @@ Pasos, todos con el mismo intérprete (sys.executable):
      un export.zip en salida/comprobacion_*/resultado/ y entrada/ vacía.
   5. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a entrada/ y corre
      procesar.py: código 0 o 2 y salida/<corrida>/export.zip con su .sha256 (que debe coincidir).
-  6. cifrado (D45): extrae la entrega en una ruta con espacios y acentos, escribe config/age_destinatarios.txt con
-     un destinatario generado en el momento (la llave privada se descarta) y la captura sintética de comprobar en
-     entrada/, y corre procesar.py: código 0 o 2 y un export.zip.age que empieza con «age-encryption.org/v1», con
-     su .sha256 (que debe coincidir) y sin .tmp.
+  6. cifrado (D45): genera una identidad con tools/llaves.py (en la carpeta temporal, fuera de la entrega), extrae
+     la entrega en una ruta con espacios y acentos, escribe config/age_destinatarios.txt con su llave pública y la
+     captura sintética de comprobar en entrada/, y corre procesar.py: código 0 o 2 y un export.zip.age que empieza
+     con «age-encryption.org/v1», con su .sha256 (que debe coincidir) y sin .tmp; tools/descifrar.py lo abre con
+     la identidad, comprueba export.zip.sha256 y lo descifrado es igual a export.zip.
 
 Cada paso es una función que devuelve (bien, detalle); un paso que falla no impide correr los demás. Las carpetas
 temporales se borran al terminar. Imprime un resumen «paso: OK/FALLA» y devuelve 0 solo si todos pasan.
@@ -186,17 +187,35 @@ def paso_procesar():
 
 
 def _motor():
-    """Las primitivas del cifrado y la verificación previa del producto (para generar la llave y la captura)."""
+    """Las primitivas del cifrado y la verificación previa del producto (la captura sintética)."""
     if RAIZ not in sys.path:
         sys.path.insert(0, RAIZ)
     from motor import cifrado_primitivas, previa
     return cifrado_primitivas, previa
 
 
+def _descifrar(identidad, age, destino):
+    """I (D45): tools/descifrar.py abre export.zip.age, comprueba export.zip.sha256 y da los bytes de export.zip."""
+    codigo, salida = correr([os.path.join(RAIZ, 'tools', 'descifrar.py'), identidad, age, destino])
+    problemas = []
+    if codigo != 0 or 'Huella: coincide con export.zip.sha256' not in salida:
+        problemas.append('descifrar.py: código %d' % codigo)
+    elif _sha(destino) != _sha(age[:-4]):
+        problemas.append('lo descifrado no es igual a export.zip')
+    if problemas:
+        _mostrar('descifrar.py', salida)
+    return problemas
+
+
 def paso_cifrado():
-    primitivas, previa = _motor()
-    destinatario = primitivas.bech32_codificar('age', primitivas.x25519(os.urandom(32), primitivas.X25519_BASE))
+    _, previa = _motor()
     with temporal() as tmp:
+        identidad = os.path.join(tmp, 'identidad.txt')   # fuera de la entrega extraída, como en la oficina
+        codigo, salida = correr([os.path.join(RAIZ, 'tools', 'llaves.py'), 'generar', identidad])
+        destinatario = salida.strip()
+        if codigo != 0 or not destinatario.startswith('age1'):
+            _mostrar('llaves.py generar', salida)
+            return False, 'llaves.py generar: código %d' % codigo
         raiz = extraer(tmp)
         if not raiz:
             return False, 'armar_entrega falló'
@@ -221,6 +240,7 @@ def paso_cifrado():
                 with open(ages[0] + '.sha256', encoding='utf-8') as fh:
                     if fh.read().split()[:1] != [_sha(ages[0])]:
                         problemas.append('el .sha256 no coincide con export.zip.age')
+            problemas += _descifrar(identidad, ages[0], os.path.join(tmp, 'descifrado.zip'))
         if glob.glob(os.path.join(raiz, 'salida', '*', '*.tmp')):
             problemas.append('quedó un .tmp')
         if not _ultima(salida, 'Cifrado: export.zip.age'):
@@ -228,7 +248,8 @@ def paso_cifrado():
         if problemas:
             _mostrar('procesar.py (cifrado)', salida)
             return False, '%s (en «%s»)' % ('; '.join(problemas), RUTA_RARA)
-        return True, 'código %d; export.zip.age (age-encryption.org/v1) y su .sha256 en «%s»' % (codigo, RUTA_RARA)
+        return True, ('código %d; export.zip.age (age-encryption.org/v1) y su .sha256 en «%s»; descifrado con '
+                      'tools/descifrar.py = export.zip' % (codigo, RUTA_RARA))
 
 
 def main():

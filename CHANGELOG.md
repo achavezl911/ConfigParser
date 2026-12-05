@@ -75,6 +75,8 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   ahora el mismo formato sale del propio producto y lo abre `age` en la oficina.
   Sin el nombre exacto, otro `config/age_destinatarios*` (sin distinguir mayúsculas, salvo el ejemplo) da código 1.
   Una llave privada pegada (`AGE-SECRET-KEY-1…`) da código 1 con su propio motivo: borrarla del archivo y del equipo.
+  Oficina (no va en la entrega): `tools/llaves.py` genera el par y `tools/descifrar.py` abre el `.age` y comprueba
+  `export.zip.sha256`, sin age; procedimiento con dos destinatarios (cliente y consultor) en `docs/CIFRADO.md`.
 
 **Muestras y pruebas**
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
