@@ -18,6 +18,13 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   fijo con tipo y `errno` («No se pudo escribir en la carpeta de salida…»), código 1 y sin paquete. Motivo: antes
   cualquier `OSError` terminaba en «ERROR interno», código 1, sin paquete y sin decir qué hacer. Las tablas se
   escriben ahora después de las derivadas (el zip no cambia: va ordenado por nombre).
+- **D41: docx y rtf dañados — cambio de comportamiento.** Un `.docx` que no se puede leer (zip roto, sin
+  `word/document.xml` o con un `document.xml` que no es XML) pasa de `error` («tipo de excepción: BadZipFile», sin
+  instrucción) a `skipped_corrupted` con «El documento está dañado o no es un Word/RTF válido: ábralo en Word y
+  guárdelo como texto (.txt), o vuelva a exportar la salida.». Lo mismo un RTF cortado (grupos sin cerrar al final) o
+  con más de 1000 grupos anidados, que antes salía `skipped_unsupported` («RTF sin texto» o «sin prompts»). Motivo:
+  un problema de la entrada debe decir qué hacer. Nueva batería permanente `tests/test_robustez.py`: 31 casos de
+  entradas dañadas o raras y un control, en una sola corrida (código 2, sin trazas).
 
 ## 1.5.0 (2026-12-04)
 

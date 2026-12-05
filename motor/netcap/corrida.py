@@ -9,11 +9,11 @@ import os
 import re
 import sys
 
-from .constantes import (CORRUPTED_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, FatalError,
-                         CSV_UNRECOGNIZED_MESSAGE, OLE_SIGNATURE, PROTECTED_MESSAGE, TEXT_WITHOUT_PROMPTS_MESSAGE,
-                         UNSUPPORTED_EXTENSIONS)
+from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT,
+                         FatalError, CSV_UNRECOGNIZED_MESSAGE, OLE_SIGNATURE, PROTECTED_MESSAGE,
+                         TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS)
 from .util import fs_path, host_key, ref, sha256_file, to_int
-from .entradas import extract_docx, extract_rtf, iter_file_lines, sniff_text_file
+from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
 from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, parse_fmc_port, parse_fmc_protocol
 from .segmentacion import FileProcessor
@@ -215,6 +215,8 @@ class Run(object):
                             info.message = TEXT_WITHOUT_PROMPTS_MESSAGE
         except FatalError:
             raise
+        except DamagedDocument:   # 1.6.0 (D41): docx o rtf ilegible, motivo fijo con instrucción
+            info.status, info.message = 'skipped_corrupted', DAMAGED_DOCUMENT_MESSAGE
         except Exception as exc:  # se registra el tipo, nunca el contenido
             info.status = 'error'
             info.message = 'Error al procesar el archivo (tipo de excepción: %s).' % type(exc).__name__

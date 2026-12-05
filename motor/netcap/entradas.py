@@ -314,13 +314,20 @@ RTF_SKIP_DESTINATIONS = frozenset((
 RTF_SPECIAL = {'bullet': '\u2022', 'emdash': '\u2014', 'endash': '\u2013', 'lquote': '\u2018', 'rquote': '\u2019',
                'ldblquote': '\u201c', 'rdblquote': '\u201d', 'emspace': ' ', 'enspace': ' ', 'qmspace': ' '}
 RTF_MAX_BYTES = 64 * 1024 * 1024
+RTF_MAX_DEPTH = 1000   # 1.6.0 (D41): un RTF real no anida tantos grupos; más es un documento dañado
+
+
+class DamagedDocument(Exception):
+    """1.6.0 (D41): el .docx o .rtf no se puede leer (zip roto, sin word/document.xml, XML inválido, grupos RTF
+    sin cerrar o anidados de más). Sin texto: el motivo es fijo y no cita la entrada."""
 
 
 def rtf_to_lines(data):
     """Texto plano de un RTF (Word, WordPad, MobaXterm, SecureCRT...), solo con la biblioteca estándar.
 
     Respeta \\par/\\line (salto de línea), \\tab, \\'hh (página de códigos del documento), \\uN con su
-    carácter alternativo, y descarta tablas de fuentes y colores, imágenes y destinos ignorables (\\*)."""
+    carácter alternativo, y descarta tablas de fuentes y colores, imágenes y destinos ignorables (\\*).
+    Lanza DamagedDocument si los grupos pasan de RTF_MAX_DEPTH o quedan sin cerrar al final (RTF cortado)."""
     text = data.decode('latin-1')
     out = []
     n = len(text)
@@ -333,6 +340,8 @@ def rtf_to_lines(data):
     while i < n:
         ch = text[i]
         if ch == '{':
+            if len(stack) >= RTF_MAX_DEPTH:
+                raise DamagedDocument()
             stack.append((skip, uc))
             i += 1
             continue
@@ -444,6 +453,8 @@ def rtf_to_lines(data):
             continue
         if not skip and ch != '\x00':
             out.append(ch)
+    if stack:
+        raise DamagedDocument()
     joined = ''.join(out)
     # Caracteres fuera del plano básico (emoji): Word los escribe como dos \uN (par sustituto). Se combinan, y un
     # sustituto suelto se reemplaza (UTF-8 no puede escribirlo).
@@ -466,17 +477,22 @@ def extract_rtf(info):
 
 
 def extract_docx(info):
-    """Extrae el texto de un .docx con zipfile + xml.etree. Cuenta imágenes ignoradas."""
-    with zipfile.ZipFile(fs_path(info.path)) as zf:
-        names = zf.namelist()
-        info.images_ignored = sum(1 for n in names if n.startswith('word/media/') and not n.endswith('/'))
-        if 'word/document.xml' not in names:
-            raise ValueError('docx sin word/document.xml')
-        zi = zf.getinfo('word/document.xml')
-        if zi.file_size > DOCX_MAX_MEMBER_BYTES:
-            raise ValueError('docx demasiado grande')
-        data = zf.read('word/document.xml')
-    root = ET.fromstring(data)
+    """Extrae el texto de un .docx con zipfile + xml.etree. Cuenta imágenes ignoradas.
+
+    Lanza DamagedDocument si el zip está roto, le falta word/document.xml o este no es XML (1.6.0, D41)."""
+    try:
+        with zipfile.ZipFile(fs_path(info.path)) as zf:
+            names = zf.namelist()
+            info.images_ignored = sum(1 for n in names if n.startswith('word/media/') and not n.endswith('/'))
+            if 'word/document.xml' not in names:
+                raise DamagedDocument()
+            zi = zf.getinfo('word/document.xml')
+            if zi.file_size > DOCX_MAX_MEMBER_BYTES:
+                raise ValueError('docx demasiado grande')
+            data = zf.read('word/document.xml')
+        root = ET.fromstring(data)
+    except (zipfile.BadZipFile, EOFError, ET.ParseError):
+        raise DamagedDocument() from None
     body = root.find(W_NS + 'body')
     lines = []
     tables = []

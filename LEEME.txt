@@ -170,6 +170,10 @@ motivo. El detalle de todos los archivos está en export\tables\files.csv
                        ábralo en Word y guárdelo como texto (.txt), UTF-8.
   skipped_corrupted    el archivo no es texto (binario o mal exportado):
                        vuelva a exportar la salida original como texto.
+                       "El documento está dañado o no es un Word/RTF
+                       válido": un .docx o .rtf que no se puede leer; ábralo
+                       en Word y guárdelo como texto (.txt), o vuelva a
+                       exportar la salida.
   skipped_duplicate    mismo contenido que otro archivo: se procesó una vez;
                        no hace falta hacer nada.
   error                el archivo es demasiado grande o falló su lectura:

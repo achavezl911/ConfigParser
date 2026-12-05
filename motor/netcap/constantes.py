@@ -262,6 +262,9 @@ PROTECTED_MESSAGE = ('Documento protegido (Azure RMS / Purview) o formato antigu
 CORRUPTED_MESSAGE = ('Más del 1 % de caracteres inválidos (U+FFFD o NUL): típicamente un binario guardado '
                      'o subido como texto. Vuelva a exportar la salida original como texto.')
 DOCX_MAX_MEMBER_BYTES = 200 * 1024 * 1024
+# 1.6.0 (D41): .docx o .rtf que no se puede leer (antes «error (BadZipFile)», sin instrucción)
+DAMAGED_DOCUMENT_MESSAGE = ('El documento está dañado o no es un Word/RTF válido: ábralo en Word y guárdelo como '
+                            'texto (.txt), o vuelva a exportar la salida.')
 # 1.6.0 (D25): motivos fijos de un archivo no procesado (files.csv y consola). Nunca citan contenido de la entrada.
 TEXT_WITHOUT_PROMPTS_MESSAGE = ('Sin prompts de equipo ni configuración reconocible. Cada comando debe ir con el prompt '
                                 'del equipo (equipo# comando); también se acepta la salida completa de show '
