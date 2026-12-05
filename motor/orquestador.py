@@ -8,6 +8,10 @@ y, ante un error o una interrupción, no deja nada sin verificar en export/ ni e
 
 1.6.0 (D44): antes de crear la carpeta de la corrida, la verificación previa (previa.py). comprobar() la corre y
 luego procesa una captura sintética en salida/comprobacion_<AAAAMMDD_HHMMSS>/ (resultado/) sin leer entrada/.
+
+1.6.0 (D45): con config/age_destinatarios.txt, la verificación previa corre la autoprueba del cifrado y lee las
+llaves; tras una corrida con código 0 o 2, export.zip se cifra en formato age (cifrado.py) y se verifica de vuelta
+antes de quedar como export.zip.age. Si el cifrado falla: código 4 (export.zip queda en claro).
 """
 
 import configparser
@@ -18,6 +22,7 @@ import shutil
 import sys
 
 from . import __version__
+from . import cifrado
 from . import fmc_acp
 from . import netcap_parser as netcap
 from . import previa
@@ -31,9 +36,19 @@ OPCIONES = {'organizacion': '--org-label', 'proyecto': '--project-label', 'seudo
 SI_NO = {'si': True, 'sí': True, 'no': False}
 LLAVE = 'llave_seudonimos.txt'
 
+# D45: salida cifrada
+CODIGO_CIFRADO = 4
+CIFRADO_NO = 'Cifrado: no (no hay config/%s)' % previa.DESTINATARIOS
+CIFRADO_SI = 'Cifrado: export.zip.age (%d %s)'
+CIFRADO_SHA = 'SHA-256 (export.zip.age): %s'
+LLEVAR = ('Lleve solo export.zip.age, export.zip.age.sha256 y export.zip.sha256. export/ y export.zip quedan en claro '
+          'en este equipo para que el cliente los revise.')
+NO_CIFRADO = ('No se pudo cifrar la salida (%s); export.zip quedó en claro en %s. No lo lleve sin el acuerdo del '
+              'cliente.')
+
 
 def main(raiz=None):
-    """procesar.py. Devuelve el código de salida del producto: 0, 1, 2 o 3 (ver README.md)."""
+    """procesar.py. Devuelve el código de salida del producto: 0 a 4 (ver README.md)."""
     return _envolver(_correr, raiz)
 
 
@@ -73,28 +88,28 @@ def _correr(raiz):
         raise ErrorConfig('No hay archivos en %s. Copie ahí las salidas de los comandos (txt, log, docx, rtf, csv '
                           'del FMC) y el PDF de la Access Control Policy, y vuelva a ejecutar procesar.py.' % entrada)
     args, seudo = _config(raiz)
-    _previa(raiz, entrada)
+    destinatarios = _previa(raiz, entrada)
     base = os.path.join(raiz, 'salida')
     extra, llave_previa = _seudonimos(base, seudo)
     opts = _opciones(raiz, ['--input', entrada, '--output', carpeta_salida(base)] + args + extra)
-    return _ejecutar(opts, base, seudo, llave_previa)
+    return _ejecutar(opts, base, seudo, llave_previa, destinatarios=destinatarios)
 
 
 def _comprobar(raiz):
     """No lee ni exige entrada/: en salida/comprobacion_<fecha_hora>/ van la captura sintética (entrada_sintetica/)
     y la corrida con la config/ real (resultado/: Netcap no admite la entrada dentro de --output). La llave de
-    seudónimos se usa si existe; no se crea."""
+    seudónimos se usa si existe; no se crea. Con destinatarios, el paquete sintético también se cifra."""
     _cabecera()
     print('Comprobación: verificación previa y una corrida con una captura sintética (no lee entrada/).')
     args, seudo = _config(raiz)
-    _previa(raiz, None)
+    destinatarios = _previa(raiz, None)
     base = os.path.join(raiz, 'salida')
     extra, llave_previa = _seudonimos(base, seudo)
     carpeta = carpeta_salida(base, 'comprobacion_')
     entrada = os.path.join(carpeta, 'entrada_sintetica')
     opts = _opciones(raiz, ['--input', entrada, '--output', os.path.join(carpeta, 'resultado')] + args + extra)
     previa.escribir_captura(entrada)
-    codigo = _ejecutar(opts, base, seudo, llave_previa, persistir_llave=False)
+    codigo = _ejecutar(opts, base, seudo, llave_previa, persistir_llave=False, destinatarios=destinatarios)
     if codigo == 0:
         print(previa.LISTO)
     return codigo
@@ -115,11 +130,14 @@ def _config(raiz):
 
 
 def _previa(raiz, entrada):
-    """D44: verificación previa (ErrorConfig si falla) y su línea de consola."""
+    """D44: verificación previa (ErrorConfig si falla) y su línea de consola. D45: devuelve lo de
+    previa.destinatarios (None sin config/age_destinatarios.txt; si no, (llaves, avisos))."""
     n, libre = previa.verificar(raiz, entrada)
+    destinatarios = previa.destinatarios(raiz)
     if n is None:
         print(previa.LINEA_SIN_SUMAS)
     print(previa.LINEA_CORRECTA % ('no verificada' if n is None else '%d archivos' % n, libre))
+    return destinatarios
 
 
 def _seudonimos(base, seudo):
@@ -143,8 +161,9 @@ def _opciones(raiz, args):
         raise ErrorConfig(traducir(str(exc)))
 
 
-def _ejecutar(opts, base, seudo, llave_previa, persistir_llave=True):
-    """Corre Netcap. Sin llave previa, la generada se copia a salida/ (base) solo si persistir_llave."""
+def _ejecutar(opts, base, seudo, llave_previa, persistir_llave=True, destinatarios=None):
+    """Corre Netcap. Sin llave previa, la generada se copia a salida/ (base) solo si persistir_llave. Con código 0
+    o 2, el paso de cifrado (D45), que puede cambiarlo a 4."""
     llave = os.path.join(base, LLAVE)
     run, codigo = netcap.run_guarded(opts)
     if seudo and not llave_previa and persistir_llave:
@@ -157,7 +176,53 @@ def _ejecutar(opts, base, seudo, llave_previa, persistir_llave=True):
     if seudo and (llave_previa or persistir_llave):
         print('Llave de seudónimos: %s (%s). No la envíe: con ella se revierten los seudónimos.'
               % (llave, 'reutilizada' if llave_previa else 'nueva'))
+    if codigo in (0, 2):
+        codigo = _cifrar(run, destinatarios, codigo)
     return codigo
+
+
+def _cifrar(run, destinatarios, codigo):
+    """D45: export.zip -> export.zip.age.tmp, verificación de ida y vuelta, os.replace a export.zip.age y su .sha256.
+
+    La llave de archivo pasa de cifrar_archivo a verificar_archivo sin guardarse en ningún nombre. Si algo falla se
+    borran el .tmp, el .age y su .sha256, export.zip queda en claro y el código es 4; una interrupción borra lo
+    mismo y sigue su curso (código 1). local_only/ y la llave de seudónimos no se tocan."""
+    if destinatarios is None:
+        print(CIFRADO_NO)
+        return codigo
+    llaves, avisos = destinatarios
+    zip_ = os.path.abspath(run.zip_path)
+    age = zip_ + '.age'
+    tmp = age + '.tmp'
+    try:
+        cifrado.verificar_archivo(netcap.fs_path(tmp), cifrado.cifrar_archivo(
+            netcap.fs_path(zip_), netcap.fs_path(tmp), llaves), run.zip_sha256)
+        os.replace(netcap.fs_path(tmp), netcap.fs_path(age))
+        sha = netcap.sha256_file(age)
+        with open(netcap.fs_path(age + '.sha256'), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write('%s  export.zip.age\n' % sha)
+    except Exception as exc:   # nunca una traza ni el mensaje: tipo y texto fijo
+        _borrar((tmp, age, age + '.sha256'))
+        print('ERROR: ' + NO_CIFRADO % (type(exc).__name__, os.path.dirname(zip_)), file=sys.stderr)
+        return CODIGO_CIFRADO
+    except BaseException:
+        _borrar((tmp, age, age + '.sha256'))
+        raise
+    print(CIFRADO_SI % (len(llaves), 'destinatario' if len(llaves) == 1 else 'destinatarios'))
+    print(CIFRADO_SHA % sha)
+    print(LLEVAR)
+    for aviso in avisos:
+        print('Aviso: %s.' % aviso)
+    return codigo
+
+
+def _borrar(rutas):
+    """Borra los archivos que existan; lo que no se pueda borrar se deja (ya se informa la falla)."""
+    for ruta in rutas:
+        try:
+            os.remove(netcap.fs_path(ruta))
+        except OSError:
+            pass
 
 
 def contar_entradas(entrada):
@@ -219,6 +284,8 @@ def leer_config(carpeta):
                 elif valor:
                     args.append('%s=%s' % (OPCIONES[clave], valor))   # '=' por si el valor empieza con '-'
         usados.append('opciones.ini')
+    if os.path.exists(os.path.join(carpeta, previa.DESTINATARIOS)):   # D45: lo lee previa.destinatarios
+        usados.append(previa.DESTINATARIOS)
     return args, usados, seudo
 
 

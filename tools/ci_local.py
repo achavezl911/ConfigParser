@@ -11,6 +11,10 @@ Pasos, todos con el mismo intérprete (sys.executable):
      un export.zip en salida/comprobacion_*/resultado/ y entrada/ vacía.
   5. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a entrada/ y corre
      procesar.py: código 0 o 2 y salida/<corrida>/export.zip con su .sha256 (que debe coincidir).
+  6. cifrado (D45): extrae la entrega en una ruta con espacios y acentos, escribe config/age_destinatarios.txt con
+     un destinatario generado en el momento (la llave privada se descarta) y la captura sintética de comprobar en
+     entrada/, y corre procesar.py: código 0 o 2 y un export.zip.age que empieza con «age-encryption.org/v1», con
+     su .sha256 (que debe coincidir) y sin .tmp.
 
 Cada paso es una función que devuelve (bien, detalle); un paso que falla no impide correr los demás. Las carpetas
 temporales se borran al terminar. Imprime un resumen «paso: OK/FALLA» y devuelve 0 solo si todos pasan.
@@ -34,6 +38,7 @@ MUESTRAS = os.path.join(RAIZ, 'tests', 'netcap', 'samples', 'inputs')
 RUTA_RARA = 'ConfigParser prueba ñá'
 LIMITE_S = 1800   # por proceso hijo
 CODIGOS_PROCESAR = (0, 2)
+INTRO_AGE = b'age-encryption.org/v1\n'
 
 
 @contextlib.contextmanager
@@ -180,11 +185,57 @@ def paso_procesar():
         return True, 'código %d; export.zip y .sha256 en «%s» (%d muestras)' % (codigo, RUTA_RARA, len(muestras))
 
 
+def _motor():
+    """Las primitivas del cifrado y la verificación previa del producto (para generar la llave y la captura)."""
+    if RAIZ not in sys.path:
+        sys.path.insert(0, RAIZ)
+    from motor import cifrado_primitivas, previa
+    return cifrado_primitivas, previa
+
+
+def paso_cifrado():
+    primitivas, previa = _motor()
+    destinatario = primitivas.bech32_codificar('age', primitivas.x25519(os.urandom(32), primitivas.X25519_BASE))
+    with temporal() as tmp:
+        raiz = extraer(tmp)
+        if not raiz:
+            return False, 'armar_entrega falló'
+        with open(os.path.join(raiz, 'config', 'age_destinatarios.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write('# generado por ci_local.py\n%s\n' % destinatario)
+        with open(os.path.join(raiz, 'entrada', previa.CAPTURA_NOMBRE), 'w', encoding='ascii', newline='\n') as fh:
+            fh.write(previa.CAPTURA)
+        codigo, salida = correr(['procesar.py'], cwd=raiz)
+        ages = glob.glob(os.path.join(raiz, 'salida', '*', 'export.zip.age'))
+        problemas = []
+        if codigo not in CODIGOS_PROCESAR:
+            problemas.append('código %d' % codigo)
+        if len(ages) != 1:
+            problemas.append('%d export.zip.age' % len(ages))
+        else:
+            with open(ages[0], 'rb') as fh:
+                if fh.read(len(INTRO_AGE)) != INTRO_AGE:
+                    problemas.append('export.zip.age no empieza con age-encryption.org/v1')
+            if not os.path.isfile(ages[0] + '.sha256'):
+                problemas.append('export.zip.age sin .sha256')
+            else:
+                with open(ages[0] + '.sha256', encoding='utf-8') as fh:
+                    if fh.read().split()[:1] != [_sha(ages[0])]:
+                        problemas.append('el .sha256 no coincide con export.zip.age')
+        if glob.glob(os.path.join(raiz, 'salida', '*', '*.tmp')):
+            problemas.append('quedó un .tmp')
+        if not _ultima(salida, 'Cifrado: export.zip.age'):
+            problemas.append('sin la línea «Cifrado: export.zip.age»')
+        if problemas:
+            _mostrar('procesar.py (cifrado)', salida)
+            return False, '%s (en «%s»)' % ('; '.join(problemas), RUTA_RARA)
+        return True, 'código %d; export.zip.age (age-encryption.org/v1) y su .sha256 en «%s»' % (codigo, RUTA_RARA)
+
+
 def main():
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='replace')
     pasos = [('suite', paso_suite), ('selftest', paso_selftest), ('entrega', paso_entrega),
-             ('comprobar', paso_comprobar), ('procesar', paso_procesar)]
+             ('comprobar', paso_comprobar), ('procesar', paso_procesar), ('cifrado', paso_cifrado)]
     resultados = []
     for nombre, paso in pasos:
         print('== %s ...' % nombre, flush=True)

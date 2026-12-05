@@ -51,6 +51,28 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   leer `entrada/`. Termina con «LISTO: este equipo puede procesar.» y código 0, o con el error y su código.
   `LEEME.txt`: sección «Antes de procesar: comprobar». Motivo: en sitio no hay segunda oportunidad; una copia
   dañada, una carpeta sin escritura o un disco lleno se detectan antes de procesar y no a medias.
+- **D45: salida cifrada en formato age, sin programa externo — cambio de comportamiento (reformula D31).** Si existe
+  `config/age_destinatarios.txt` (llaves públicas X25519 `age1…`, una por línea; UTF-8 con o sin BOM; `#` y líneas
+  vacías se ignoran; duplicadas cuentan una vez; de 1 a 20), la verificación previa corre una autoprueba del cifrado
+  (un vector de cada primitiva y un caso de respuesta conocida) y valida las llaves: una línea mal formada, una llave
+  post-cuántica (`age1pq1…`), una de las llaves de prueba públicas, un punto de orden bajo, un archivo sin llaves o
+  más de 20 dan código 1 antes de procesar, con el número de línea y a lo sumo sus primeros 8 caracteres. La línea
+  «Configuración:» lista el archivo. Tras una corrida con código 0 o 2, `export.zip` se cifra en formato age v1
+  (`motor/cifrado.py`, Python puro, por trozos de 64 KiB) a `export.zip.age.tmp`, se vuelve a leer (MAC del
+  encabezado, carga descifrada con la llave de archivo en memoria y SHA-256 igual al de `export.zip`) y solo entonces
+  pasa a `export.zip.age`, con `export.zip.age.sha256`. Consola: «Cifrado: export.zip.age (N destinatarios)», su
+  SHA-256 y «Lleve solo export.zip.age, export.zip.age.sha256 y export.zip.sha256. export/ y export.zip quedan en
+  claro en este equipo para que el cliente los revise.»; con una sola llave, el aviso de que si se pierde su llave
+  privada nadie podrá abrir la salida. Si el cifrado o su verificación fallan: se borran el `.tmp` y lo cifrado, «No
+  se pudo cifrar la salida (<Tipo>); export.zip quedó en claro en <carpeta>. No lo lleve sin el acuerdo del cliente.»
+  y **código 4** (nuevo). Una interrupción durante el cifrado borra lo mismo y da código 1. Con código 1 o 3 no hay
+  paquete y no se cifra. `comprobar` también cifra su paquete sintético. Sin el archivo, la salida es la de antes y
+  la consola agrega «Cifrado: no (no hay config/age_destinatarios.txt)». `local_only/` y la llave de seudónimos nunca
+  se cifran; el determinismo se sigue midiendo sobre `export.zip`. La llave de archivo no se escribe ni se imprime.
+  Nuevo `config/age_destinatarios.ejemplo.txt` (solo comentarios, sin llaves); el archivo real no se sube al
+  repositorio ni va en la entrega. `LEEME.txt`: sección «Salida cifrada» y código 4. Motivo: la salida tiene que
+  salir cifrada con llave pública; el diseño anterior (D31) llamaba a `age.exe`, que un equipo protegido bloquea;
+  ahora el mismo formato sale del propio producto y lo abre `age` en la oficina.
 
 **Muestras y pruebas**
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
@@ -69,6 +91,14 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   extraída en una ruta con espacios, ñ, `&` y paréntesis; disco y escritura simulados parcheando `motor.previa`.
   `tools/ci_local.py` gana el paso `comprobar` (comprobar.py en la entrega extraída: código 0, «LISTO», paquete y
   `entrada/` vacía).
+- **D45: pruebas del cifrado.** `tests/test_cifrado_primitivas.py`: vectores de los RFC 7748, 5869 y 8439 y de
+  BIP-173; ChaCha20 por carriles contra una implementación simple. `tests/test_cifrado.py` y
+  `tests/test_cifrado_salida.py` (las corridas): criterios (a) a (k) — los cuatro casos de respuesta conocida byte a
+  byte, ida y vuelta con un descifrador que vive en la prueba (que también abre un archivo cifrado por age 1.4.0
+  real), cada regla de `age_destinatarios.txt`, códigos 2, 3 y 4 (fallas simuladas), y con `CONFIGPARSER_AGE`
+  apuntando a un `age` real, descifrado con él (si no, se omite). `tools/ci_local.py` gana el paso `cifrado` (corrida
+  de la entrega con un destinatario generado en el momento: `export.zip.age` existe, empieza con
+  `age-encryption.org/v1` y coincide con su `.sha256`).
 
 ## 1.5.0 (2026-12-04)
 

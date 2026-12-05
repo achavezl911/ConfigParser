@@ -128,7 +128,9 @@ python tools/ci_local.py
 
 Es el único guion de comprobación y usa el mismo intérprete para todo: (1) la suite, (2) el selftest, (3) arma la
 entrega dos veces en carpetas temporales y exige zips idénticos, (4) la extrae en una ruta con espacios y acentos,
-copia las muestras a `entrada/` y corre `procesar.py` (código 0 o 2 y `export.zip` con su `.sha256`). Imprime
+copia las muestras a `entrada/` y corre `procesar.py` (código 0 o 2 y `export.zip` con su `.sha256`); también corre
+`comprobar.py` (D44) y una corrida con un destinatario age generado en el momento (D45: `export.zip.age` que empieza
+con `age-encryption.org/v1`, con su `.sha256`). Imprime
 «paso: OK/FALLA» por paso y devuelve 0 solo si todos pasan. El flujo `.github/workflows/ci.yml` lo corre en cada
 `push` y `pull_request` (Ubuntu y Windows, Python 3.8 y el actual), sin secretos ni artefactos.
 
@@ -140,6 +142,7 @@ copia las muestras a `entrada/` y corre `procesar.py` (código 0 o 2 y `export.z
 | 2 | Terminó con advertencias (archivos omitidos, comandos sin parser, ACP con validación ERROR, etc.; las secciones `tech_section` de un show tech no cuentan) |
 | 1 | Error: Python viejo, `entrada/` vacía, configuración inválida, error interno o interrupción |
 | 3 | El autochequeo encontró un secreto: no hay paquete |
+| 4 | Con `config/age_destinatarios.txt`: no se pudo cifrar o verificar `export.zip.age`; `export.zip` queda en claro y no hay `.age` (desde la 1.6.0, D45) |
 
 ## Entrega
 

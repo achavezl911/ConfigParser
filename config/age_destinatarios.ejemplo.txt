@@ -1,0 +1,23 @@
+# Destinatarios de la salida cifrada (formato age). Este ejemplo nunca se usa.
+#
+# Para cifrar la salida, copie este archivo con el nombre exacto
+# age_destinatarios.txt, en esta misma carpeta, y escriba debajo las llaves
+# públicas del proyecto, una por línea. Si age_destinatarios.txt existe, cada
+# corrida deja salida\<fecha_hora>\export.zip.age; si no existe, la salida no
+# se cifra.
+#
+# Formato de cada línea: la llave pública X25519 de age completa, "age1"
+# seguido de 58 caracteres en minúsculas, sin espacios intermedios. Las líneas
+# vacías y las que empiezan con # se ignoran. Máximo 20 llaves.
+#
+# Ponga dos, de dos personas distintas del proyecto: con una sola, si se pierde
+# su llave privada nadie podrá abrir la salida.
+#
+# Dónde se genera la llave: en la oficina, en un equipo propio, nunca en el
+# equipo del cliente, con
+#     python tools/llaves.py generar
+# o con
+#     age-keygen -pq=false
+# (las llaves post-cuánticas, age1pq1..., no se admiten). De lo que genera,
+# aquí va solo la línea age1... La llave privada (AGE-SECRET-KEY-1...) se
+# queda en la oficina: nunca se copia aquí ni viaja con el kit.

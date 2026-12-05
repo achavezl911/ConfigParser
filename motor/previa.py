@@ -2,6 +2,7 @@
 """Verificación previa (1.6.0, D44): lo que puede fallar se comprueba antes de procesar.
 
 Comprobaciones, en orden (verificar): copia íntegra contra SHA256SUMS.txt, escritura en salida/ y espacio libre.
+Después, si hay config/age_destinatarios.txt (D45, destinatarios): autoprueba del cifrado y lectura de las llaves.
 Cada falla lanza ErrorConfig con un texto fijo (código 1 y nada procesado). No imprime nada: devuelve los datos
 de la línea de consola. También escribe la captura sintética de comprobar.py (escribir_captura).
 """
@@ -9,6 +10,8 @@ de la línea de consola. También escribe la captura sintética de comprobar.py 
 import hashlib
 import os
 import shutil
+
+from . import cifrado
 
 SUMAS = 'SHA256SUMS.txt'
 PRUEBA = 'prueba_escritura.tmp'
@@ -24,6 +27,9 @@ SIN_ESPACIO = 'Espacio libre insuficiente en %s: hay %d MB y se necesitan %d MB.
 LINEA_SIN_SUMAS = 'Integridad de la copia: no verificada'
 LINEA_CORRECTA = 'Verificación previa: correcta (copia íntegra: %s; espacio libre: %d MB)'
 LISTO = 'LISTO: este equipo puede procesar.'
+DESTINATARIOS = 'age_destinatarios.txt'
+AUTOPRUEBA_FALLA = ('La autoprueba del cifrado falló (%s). Vuelva a copiar la carpeta completa desde el medio '
+                    'original.')
 
 # Captura sintética de comprobar.py: un equipo de laboratorio, rangos de documentación (RFC 5737), sin secretos.
 CAPTURA_NOMBRE = 'lab-sw-01.txt'
@@ -184,6 +190,24 @@ def tamano(carpeta):
             except OSError:
                 pass
     return total
+
+
+def destinatarios(raiz):
+    """D45: None si no existe config/age_destinatarios.txt; si existe, autoprueba del cifrado y lectura de las
+    llaves (ESPEC_CIFRADO_160.md §6). Devuelve (llaves públicas, avisos). Falla: ErrorConfig con texto fijo."""
+    ruta = os.path.join(raiz, 'config', DESTINATARIOS)
+    if not os.path.exists(ruta):
+        return None
+    try:
+        cifrado.autoprueba()
+    except cifrado.ErrorAutoprueba as exc:
+        raise ErrorConfig(AUTOPRUEBA_FALLA % exc.args[0])
+    except Exception as exc:
+        raise ErrorConfig(AUTOPRUEBA_FALLA % type(exc).__name__)
+    try:
+        return cifrado.leer_destinatarios(ruta)
+    except cifrado.ErrorDestinatarios as exc:
+        raise ErrorConfig(exc.args[0])
 
 
 def escribir_captura(carpeta):
