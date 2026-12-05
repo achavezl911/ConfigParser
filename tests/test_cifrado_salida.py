@@ -102,6 +102,19 @@ class _Arbol(unittest.TestCase):
         self.assertNotIn('ERROR', err)
         return out, err, carpeta
 
+    def assert_codigo_1(self, mensaje):
+        """Procesar y comprobar: código 1 con el mensaje, antes de procesar (salida/ vacía). Devuelve la consola."""
+        consola = ''
+        for funcion in (O.main, O.comprobar):
+            with self.subTest(funcion=funcion.__name__):
+                codigo, out, err = _orq(funcion, self.raiz)
+                consola += out + err
+                self.assertEqual(codigo, 1, out + err)
+                self.assertEqual(err, 'ERROR: %s\n' % mensaje)
+                self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [])   # previa la crea vacía
+                self.assertNotIn('Verificación previa: correcta', out)
+        return consola
+
 
 class TestC_SinDestinatarios(_Arbol):
     """(c) Sin config/age_destinatarios.txt: la salida es la de antes y la consola dice «Cifrado: no»."""
@@ -165,13 +178,7 @@ class TestF_ReglasDelArchivo(_Arbol):
 
     def assert_rechazo(self, contenido, mensaje):
         _escribir(self.archivo, contenido)
-        for funcion in (O.main, O.comprobar):
-            with self.subTest(funcion=funcion.__name__):
-                codigo, out, err = _orq(funcion, self.raiz)
-                self.assertEqual(codigo, 1, out + err)
-                self.assertEqual(err, 'ERROR: %s\n' % mensaje)
-                self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [])   # previa la crea vacía
-                self.assertNotIn('Verificación previa: correcta', out)
+        return self.assert_codigo_1(mensaje)
 
     def linea(self, n, texto, motivo):
         """Mensaje esperado: los primeros 8 caracteres, con «?» en lo que no es ASCII imprimible."""
@@ -211,6 +218,21 @@ class TestF_ReglasDelArchivo(_Arbol):
             with self.subTest(contenido=contenido):
                 self.assert_rechazo(contenido, C.ERROR_VACIO)
 
+    def test_f_llave_privada(self):
+        """Una identidad AGE-SECRET-KEY-1… (o en minúsculas) pegada: motivo propio y solo su prefijo fijo."""
+        _, d, identidad = generar()
+        for privada in (identidad, identidad.lower()):
+            with self.subTest(muestra=privada[:8]):
+                consola = self.assert_rechazo('# uno\n%s\n  %s  \n' % (d, privada),
+                                              self.linea(3, privada, C.MOTIVO_PRIVADA))
+                self.assertIn('(«%s»)' % privada[:8], consola)
+                self.assertNotIn(privada[8:16], consola)
+                self.assertNotIn(identidad[16:].lower(), consola.lower())
+                for base, _, nombres in os.walk(os.path.join(self.raiz, 'salida')):
+                    self.assertEqual(nombres, [], base)
+        self.assertEqual(C.MOTIVO_PRIVADA, 'es una llave PRIVADA: no debe estar en este equipo. Bórrela de este '
+                         'archivo y de este equipo y ponga solo las llaves públicas (age1…).')
+
     def test_f_mas_de_20(self):
         llaves = [generar()[1] for _ in range(21)]
         self.assert_rechazo('\n'.join(llaves) + '\n', C.ERROR_DEMASIADOS % 21)
@@ -245,7 +267,41 @@ class TestF_ReglasDelArchivo(_Arbol):
         self.assertIsNone(PR.destinatarios(os.path.join(self.raiz, 'otra')))
 
 
-class TestG_FallaDelCifrado(_Arbol):
+class TestF_NombreCasiIgual(_Arbol):
+    """(f) Sin el nombre exacto, otro archivo que empieza por age_destinatarios (sin distinguir mayúsculas) y no es
+    el ejemplo: código 1 antes de procesar, en procesar y en comprobar. Con el nombre exacto, los demás no cuentan."""
+
+    def otro(self, nombre, contenido=None):
+        _escribir(os.path.join(self.raiz, 'config', nombre), generar()[1] + '\n' if contenido is None else contenido)
+
+    def test_f_texto_fijo(self):
+        self.assertEqual(PR.NOMBRE_PARECIDO % 'x', 'Hay un archivo de destinatarios con otro nombre (x). Renómbrelo '
+                         'a age_destinatarios.txt (Windows puede ocultar la extensión .txt) y vuelva a ejecutar.')
+
+    def ejemplo(self):
+        self.otro(PR.EJEMPLO, _leer(os.path.join(RAIZ, 'config', PR.EJEMPLO)))
+
+    def test_f_nombre_casi_igual(self):
+        self.ejemplo()
+        for nombre in ('age_destinatarios.txt.txt', 'Age_Destinatarios.TXT', 'AGE_DESTINATARIOS - copia.txt'):
+            with self.subTest(nombre=nombre):
+                self.otro(nombre)
+                if not os.path.exists(self.archivo):   # en Windows, Age_Destinatarios.TXT es el nombre exacto
+                    self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre)
+                os.remove(os.path.join(self.raiz, 'config', nombre))
+
+    def test_f_solo_el_ejemplo(self):
+        self.ejemplo()
+        codigo, out, err = _orq(O.main, self.raiz)
+        self.assertEqual(codigo, 0, out + err)
+        self.assertEqual(out.splitlines()[-1], 'Cifrado: no (no hay config/age_destinatarios.txt)')
+        self.assertEqual(self.corrida()[1], ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
+
+    def test_f_exacto_y_casi_igual(self):
+        llaves = self.destinatarios(2)
+        self.otro('age_destinatarios.txt.txt')
+        self.assert_cifrado(0, llaves)
+
     """(g) Falla al escribir el .tmp y verificación que no coincide (simuladas): código 4, sin .tmp ni .age y
     export.zip intacto. Una interrupción durante el cifrado borra el .tmp y da código 1."""
 

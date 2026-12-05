@@ -34,6 +34,7 @@ con el nombre exacto y edítelo.
                      una post-cuántica (age1pq1...) detienen la corrida con
                      un mensaje (código 1). Nunca copie aquí una llave
                      privada (AGE-SECRET-KEY-1...).
+                     Nombre exacto: otro parecido (.txt.txt) da código 1.
                      Ejemplo: age_destinatarios.ejemplo.txt
 
 Los mapas describen la red del cliente: no los comparta fuera del proyecto.

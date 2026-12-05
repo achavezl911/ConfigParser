@@ -41,6 +41,8 @@ MOTIVO_FORMA = ('no es una llave pública age válida (age1 y 58 caracteres más
                 'completa del archivo de la llave pública.')
 MOTIVO_PQ = ('llave post-cuántica: esta versión cifra solo para llaves X25519; genere la llave con «python '
              'tools/llaves.py generar» o «age-keygen -pq=false».')
+MOTIVO_PRIVADA = ('es una llave PRIVADA: no debe estar en este equipo. Bórrela de este archivo y de este equipo y '
+                  'ponga solo las llaves públicas (age1…).')
 MOTIVO_PRUEBA = ('es una llave de prueba pública: cualquiera puede abrir lo cifrado con ella. Use las llaves '
                  'públicas del proyecto.')
 MOTIVO_ORDEN_BAJO = ('no es una llave pública utilizable (punto de orden bajo: lo cifrado no quedaría protegido). '
@@ -112,6 +114,8 @@ def _muestra(linea):
 
 def llave_publica(texto):
     """age1… → 32 octetos. ErrorDestinatarios(motivo) si no es un destinatario X25519 utilizable (ESPEC §6)."""
+    if texto.lower().startswith('age-secret-key-1'):
+        raise ErrorDestinatarios(MOTIVO_PRIVADA)
     if texto.startswith('age1pq1'):
         raise ErrorDestinatarios(MOTIVO_PQ)
     if texto != texto.lower():

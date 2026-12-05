@@ -28,6 +28,9 @@ LINEA_SIN_SUMAS = 'Integridad de la copia: no verificada'
 LINEA_CORRECTA = 'Verificación previa: correcta (copia íntegra: %s; espacio libre: %d MB)'
 LISTO = 'LISTO: este equipo puede procesar.'
 DESTINATARIOS = 'age_destinatarios.txt'
+EJEMPLO = 'age_destinatarios.ejemplo.txt'
+NOMBRE_PARECIDO = ('Hay un archivo de destinatarios con otro nombre (%s). Renómbrelo a age_destinatarios.txt (Windows '
+                   'puede ocultar la extensión .txt) y vuelva a ejecutar.')
 AUTOPRUEBA_FALLA = ('La autoprueba del cifrado falló (%s). Vuelva a copiar la carpeta completa desde el medio '
                     'original.')
 
@@ -192,11 +195,30 @@ def tamano(carpeta):
     return total
 
 
+def _parecido(carpeta):
+    """D45: el primer archivo de carpeta (en orden) cuyo nombre empieza por age_destinatarios sin distinguir
+    mayúsculas y no es el ejemplo (p. ej. age_destinatarios.txt.txt); None si no hay."""
+    try:
+        nombres = sorted(os.listdir(carpeta))
+    except OSError:
+        return None
+    for nombre in nombres:
+        minusculas = nombre.lower()
+        if (minusculas.startswith('age_destinatarios') and minusculas != EJEMPLO
+                and os.path.isfile(os.path.join(carpeta, nombre))):
+            return nombre
+    return None
+
+
 def destinatarios(raiz):
-    """D45: None si no existe config/age_destinatarios.txt; si existe, autoprueba del cifrado y lectura de las
-    llaves (ESPEC_CIFRADO_160.md §6). Devuelve (llaves públicas, avisos). Falla: ErrorConfig con texto fijo."""
+    """D45: None si no existe config/age_destinatarios.txt ni otro con nombre casi igual (este da ErrorConfig); si
+    existe, autoprueba del cifrado y lectura de las llaves (ESPEC_CIFRADO_160.md §6). Devuelve (llaves públicas,
+    avisos). Falla: ErrorConfig con texto fijo."""
     ruta = os.path.join(raiz, 'config', DESTINATARIOS)
     if not os.path.exists(ruta):
+        parecido = _parecido(os.path.dirname(ruta))
+        if parecido is not None:
+            raise ErrorConfig(NOMBRE_PARECIDO % parecido)
         return None
     try:
         cifrado.autoprueba()

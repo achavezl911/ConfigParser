@@ -73,6 +73,8 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   repositorio ni va en la entrega. `LEEME.txt`: sección «Salida cifrada» y código 4. Motivo: la salida tiene que
   salir cifrada con llave pública; el diseño anterior (D31) llamaba a `age.exe`, que un equipo protegido bloquea;
   ahora el mismo formato sale del propio producto y lo abre `age` en la oficina.
+  Sin el nombre exacto, otro `config/age_destinatarios*` (sin distinguir mayúsculas, salvo el ejemplo) da código 1.
+  Una llave privada pegada (`AGE-SECRET-KEY-1…`) da código 1 con su propio motivo: borrarla del archivo y del equipo.
 
 **Muestras y pruebas**
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
