@@ -68,10 +68,19 @@ def _python_instalado():
     return None
 
 
-def _correr(args, cwd, env):
+def _correr(args, cwd, env, timeout=300):
     r = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, timeout=300)
+                       stderr=subprocess.STDOUT, timeout=timeout)
     return r.returncode, r.stdout.decode('utf-8', 'replace')
+
+
+def _icacls(ruta, *args):
+    """Corre icacls sobre ruta; (código, salida), o (None, motivo) si no pudo correr o no terminó en 30 s."""
+    icacls = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'icacls.exe')
+    try:
+        return _correr([icacls, ruta] + list(args), os.path.dirname(ruta), dict(os.environ), timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, str(e)
 
 
 class _ConCarpeta(unittest.TestCase):
@@ -147,9 +156,9 @@ class TestB_Entrega(unittest.TestCase):
 class TestCmd(_ConCarpeta):
     """(c) y (e) con procesar.cmd en una carpeta con espacios, ñ, & y paréntesis."""
 
-    def cmd(self, env):
+    def cmd(self, env, timeout=300):
         ruta = os.path.join(self.carpeta, 'procesar.cmd')
-        return _correr('cmd.exe /d /s /c ""%s""' % ruta, self.tmp, env)   # /s: conserva las comillas internas
+        return _correr('cmd.exe /d /s /c ""%s""' % ruta, self.tmp, env, timeout)   # /s: conserva comillas internas
 
     def test_c_uno_sin_entradas_y_cero_con_muestra(self):
         env = dict(os.environ, CONFIGPARSER_PYTHON=sys.executable)
@@ -170,12 +179,33 @@ class TestCmd(_ConCarpeta):
         self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))   # el producto no corrió
 
     def test_kit_python_que_no_corre_pasa_a_python38(self):
-        """python\\python.exe vacío (como uno bloqueado): se usa python38\\ aunque no haya Python en PATH."""
+        """python\\python.exe bloqueado (ejecución denegada): se usa python38\\ aunque no haya Python en PATH."""
         base = _python_instalado()
         if base is None:
             self.skipTest('no hay un Python instalado fuera de un venv y de WindowsApps')
-        os.makedirs(os.path.join(self.carpeta, 'python'))
-        open(os.path.join(self.carpeta, 'python', 'python.exe'), 'wb').close()
+        sistema = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32')
+        bloqueado = os.path.join(self.carpeta, 'python', 'python.exe')
+        os.makedirs(os.path.dirname(bloqueado))
+        shutil.copyfile(os.path.join(sistema, 'where.exe'), bloqueado)   # ejecutable real que no es Python
+        try:
+            codigo, salida = _icacls(bloqueado, '/deny', '*S-1-1-0:(X)')   # Todos: sin ejecución
+            if codigo != 0:
+                self.skipTest('icacls no pudo negar la ejecución de python\\python.exe: %s' % salida.strip())
+            motivo = None
+            try:
+                if _correr([bloqueado, '-c', 'import sys'], self.tmp, dict(os.environ), timeout=30)[0] == 0:
+                    motivo = 'terminó con código 0'
+            except OSError:   # PermissionError (acceso denegado): lo esperado
+                pass
+            except subprocess.TimeoutExpired:
+                motivo = 'no terminó en 30 s'
+            if motivo:
+                self.skipTest('python\\python.exe con la ejecución denegada no falla: %s' % motivo)
+            self._con_python38(base)
+        finally:
+            _icacls(bloqueado, '/reset')   # quita la regla antes de que tearDown borre la carpeta
+
+    def _con_python38(self, base):
         union = os.path.join(self.carpeta, 'python38')   # unión a la carpeta real: python.exe halla sus DLL
         codigo, salida = _correr(['cmd', '/d', '/c', 'mklink', '/J', union, os.path.dirname(base)], self.tmp,
                                  dict(os.environ))
@@ -192,7 +222,12 @@ class TestCmd(_ConCarpeta):
             self.con_muestra()
             env = dict(os.environ, PATH=os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32'))
             env.pop('CONFIGPARSER_PYTHON', None)
-            codigo, salida = self.cmd(env)
+            try:
+                codigo, salida = self.cmd(env, timeout=120)
+            except subprocess.TimeoutExpired:
+                codigo = None
+            if codigo is None:   # fuera del except: falla clara, sin la traza de TimeoutExpired
+                self.fail('el lanzador no terminó en 120 s')
             self.assertEqual(codigo, 0, salida)
             linea = [x for x in salida.splitlines() if x.startswith('Python ')]
             self.assertEqual(len(linea), 1, salida)
