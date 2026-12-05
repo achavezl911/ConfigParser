@@ -219,11 +219,19 @@ WINDOWS_RESERVED_NAMES = frozenset(['con', 'prn', 'aux', 'nul'] + ['com%d' % i f
                                    ['lpt%d' % i for i in range(1, 10)])
 
 
-def safe_name(s):
-    """Nombre de archivo seguro; los nombres reservados de Windows (CON, NUL, COM1...) llevan '_' delante."""
+def safe_name(s, max_len=120):
+    """Nombre de archivo seguro; los nombres reservados de Windows (CON, NUL, COM1...) llevan '_' delante.
+
+    1.6.0 (D39): si pasa de max_len queda <primeros 30>~<8 hex>~<últimos max_len - 40> (8 hex = inicio del SHA-256
+    de s en UTF-8): el mismo en cada corrida y distinto para orígenes distintos. El '_' de un nombre reservado se
+    pone antes de acotar, así cuenta en el límite; el resultado acotado no es reservado (su primer segmento antes
+    del '.' es el de out o lleva '~'). 'surrogatepass': un nombre de archivo con bytes no UTF-8 no lanza error."""
     out = re.sub(r'[^A-Za-z0-9._-]+', '_', s)
     if out.split('.')[0].lower() in WINDOWS_RESERVED_NAMES:
         out = '_' + out
+    if len(out) > max_len:
+        out = '%s~%s~%s' % (out[:30], hashlib.sha256(s.encode('utf-8', 'surrogatepass')).hexdigest()[:8],
+                            out[len(out) - (max_len - 40):])
     return out
 
 

@@ -2,6 +2,15 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
+## No publicado
+
+**Para el cliente**
+- **D39: nombres derivados acotados — cambio de comportamiento.** Un nombre de archivo o carpeta de `export/` que
+  sale de la entrada (equipo, ruta relativa de la captura, área OSPF, PDF del ACP) y pasa de 120 caracteres queda
+  `<primeros 30>~<8 hex>~<últimos 80>` (8 hex = inicio del SHA-256 del original): el mismo en cada corrida y distinto
+  para orígenes distintos. Los nombres de hasta 120 caracteres no cambian. Motivo: una captura bajo 8 niveles de
+  carpetas daba un nombre de 275 en `raw_sanitized/` y la corrida terminaba en «ERROR interno», sin paquete.
+
 ## 1.5.0 (2026-12-04)
 
 Configuración filtrada, referencia de hora de la captura, CSV ajenos, LSDB de OSPF y comandos abreviados (diseño:
