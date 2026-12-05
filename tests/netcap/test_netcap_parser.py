@@ -1821,8 +1821,9 @@ class TestProgramSha256(unittest.TestCase):
         self.assertEqual(huella, _huella_esperada(MOTOR, sorted(rutas)))
 
 
+# zlib (1.6.0, D41): biblioteca estándar; motor/fmc_acp.py ya la usa y la escritura del zip ya depende de ella.
 ALLOWED_MODULES = {'argparse', 'base64', 'html', 'codecs', 'difflib', 'collections', 'csv', 'datetime', 'hashlib', 'hmac', 'io', 'ipaddress',
-                   'json', 'os', 're', 'shutil', 'stat', 'sys', 'tempfile', 'zipfile', 'xml'}
+                   'json', 'os', 're', 'shutil', 'stat', 'sys', 'tempfile', 'zipfile', 'zlib', 'xml'}
 FORBIDDEN_MODULES = {'socket', 'urllib', 'http', 'ssl', 'subprocess', 'ctypes', 'pickle', 'importlib', 'ftplib',
                      'smtplib', 'telnetlib', 'requests', 'asyncio', 'multiprocessing', 'marshal', 'shelve',
                      'xmlrpc', 'socketserver', 'webbrowser', 'pty', 'cffi'}

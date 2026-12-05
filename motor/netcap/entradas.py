@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
 
 from .constantes import DOCX_MAX_MEMBER_BYTES, FatalError
@@ -479,7 +480,9 @@ def extract_rtf(info):
 def extract_docx(info):
     """Extrae el texto de un .docx con zipfile + xml.etree. Cuenta imágenes ignoradas.
 
-    Lanza DamagedDocument si el zip está roto, le falta word/document.xml o este no es XML (1.6.0, D41)."""
+    Lanza DamagedDocument si el zip está roto, le falta word/document.xml, este no es XML (1.6.0, D41), tiene los
+    datos comprimidos dañados (zlib.error), un método de compresión no soportado (NotImplementedError) o está cifrado
+    (RuntimeError)."""
     try:
         with zipfile.ZipFile(fs_path(info.path)) as zf:
             names = zf.namelist()
@@ -491,7 +494,7 @@ def extract_docx(info):
                 raise ValueError('docx demasiado grande')
             data = zf.read('word/document.xml')
         root = ET.fromstring(data)
-    except (zipfile.BadZipFile, EOFError, ET.ParseError):
+    except (zipfile.BadZipFile, EOFError, ET.ParseError, zlib.error, NotImplementedError, RuntimeError):
         raise DamagedDocument() from None
     body = root.find(W_NS + 'body')
     lines = []

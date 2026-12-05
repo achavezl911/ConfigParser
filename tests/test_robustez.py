@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""1.6.0 (D41): batería permanente de entradas dañadas (ARQUITECTURA_160 §5, criterios a-f; 31 casos de BRIEF_v160c).
+"""1.6.0 (D41): batería permanente de entradas dañadas (ARQUITECTURA_160 §5, criterios a-f; 31 casos de BRIEF_v160c
+y los 32-33 de la corrección C2: docx con la compresión dañada).
 
 Los casos se generan en una carpeta temporal con semilla fija, junto a un control válido (lab-sw-01, rangos de
 documentación). Un solo proceso de procesar.py corre sobre todos a la vez; después se comprueba cada caso en
@@ -13,12 +14,15 @@ import io
 import os
 import random
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 import zipfile
+import zlib
+from xml.sax.saxutils import escape
 
 from tests import test_orquestador as T
 from motor.netcap.constantes import DAMAGED_DOCUMENT_MESSAGE
@@ -57,6 +61,49 @@ def zip_de(miembros):
         for nombre, data in miembros:
             z.writestr(nombre, data)
     return buf.getvalue()
+
+
+def docx_xml(texto):
+    """word/document.xml válido: un párrafo por línea del texto."""
+    parrafos = ''.join('<w:p><w:r><w:t>%s</w:t></w:r></w:p>' % escape(x) for x in texto.split('\n'))
+    return ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            '<w:body>%s</w:body></w:document>' % parrafos)
+
+
+def docx_partes(xml):
+    """(docx, posición del método en el encabezado local y en el directorio central, inicio y tamaño de los datos
+    comprimidos) con word/document.xml en deflate como última entrada."""
+    data = bytearray(zip_de([('[Content_Types].xml', '<Types/>'), ('word/document.xml', xml)]))
+    with zipfile.ZipFile(io.BytesIO(bytes(data))) as z:
+        zi = z.getinfo('word/document.xml')
+    local = zi.header_offset
+    nlen, xlen = struct.unpack('<HH', data[local + 26:local + 30])
+    central = data.rfind(b'PK\x01\x02')   # la última entrada del directorio central es la de document.xml
+    assert data[central + 46:central + 46 + nlen] == b'word/document.xml'
+    return data, local + 8, central + 10, local + 30 + nlen + xlen, zi.compress_size
+
+
+def docx_deflate_danado(xml):
+    """16 bytes cambiados a mitad de los datos comprimidos de document.xml; encabezados del zip intactos. Desde la
+    mitad se toma el primer tramo que rompe el deflate, para no depender del compresor de zlib instalado."""
+    data, _ml, _mc, inicio, tam = docx_partes(xml)
+    comprimido = bytes(data[inicio:inicio + tam])
+    for desde in range(tam // 2, tam - 16):
+        roto = comprimido[:desde] + b'\xff' * 16 + comprimido[desde + 16:]
+        try:
+            zlib.decompressobj(-15).decompress(roto)
+        except zlib.error:
+            data[inicio:inicio + tam] = roto
+            return bytes(data)
+    raise AssertionError('no se pudo dañar el deflate de la muestra')
+
+
+def docx_metodo_desconocido(xml):
+    """document.xml declara el método de compresión 99 (encabezado local y directorio central)."""
+    data, ml, mc, _ini, _tam = docx_partes(xml)
+    for pos in (ml, mc):
+        data[pos:pos + 2] = struct.pack('<H', 99)
+    return bytes(data)
 
 
 def generar(entrada):
@@ -126,6 +173,9 @@ def generar(entrada):
         os.symlink('c31_ciclo_a.txt', os.path.join(entrada, 'c31_ciclo_b.txt'))
         os.symlink('.', os.path.join(entrada, 'c31_bucle_dir'))
         casos[31] = ('O?', ['c31_ciclo_a.txt', 'c31_ciclo_b.txt'], [])
+    xml32 = docx_xml(captura('lab-sw-32', 32, ' description %s\n' % CANARIO))
+    caso(32, 'C', docx_deflate_danado(xml32), 'c32_docx_deflate_danado.docx')
+    caso(33, 'C', docx_metodo_desconocido(docx_xml(captura('lab-sw-33', 33))), 'c33_docx_metodo_99.docx')
     return casos
 
 
@@ -135,7 +185,7 @@ def leer_csv(path):
 
 
 class TestRobustez(unittest.TestCase):
-    """Una corrida de procesar.py con los 31 casos y el control (criterios a-e); el (f) revisa LEEME.txt."""
+    """Una corrida de procesar.py con los 33 casos y el control (criterios a-e); el (f) revisa LEEME.txt."""
 
     @classmethod
     def setUpClass(cls):
@@ -212,10 +262,17 @@ class TestRobustez(unittest.TestCase):
                 self.assertTrue(set(equipos) <= self.devices, equipos)
 
     def test_d_docx_y_rtf_danados(self):
-        for num in (15, 16, 17, 18, 19):
+        for num in (15, 16, 17, 18, 19, 32, 33):
             with self.subTest(caso=num):
                 r = self.fila(self.casos[num][1][0])
                 self.assertEqual((r['status'], r['message']), ('skipped_corrupted', DAMAGED_DOCUMENT_MESSAGE))
+
+    def test_d2_docx_32_33_llegan_como_zlib_y_metodo(self):
+        """Las muestras 32 y 33 ejercen zlib.error y NotImplementedError en zipfile (no BadZipFile)."""
+        for num, exc in ((32, zlib.error), (33, NotImplementedError)):
+            with self.subTest(caso=num):
+                with zipfile.ZipFile(fs_path(os.path.join(self.raiz, 'entrada', self.casos[num][1][0]))) as z:
+                    self.assertRaises(exc, z.read, 'word/document.xml')
 
     def test_e_300_capturas_300_equipos(self):
         _exige, archivos, equipos = self.casos[28]
