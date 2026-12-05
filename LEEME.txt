@@ -15,9 +15,14 @@ reporte PDF de la Access Control Policy del FMC, y deja un solo paquete
 
 REQUISITOS
 ----------
-- Python 3.8 o posterior (https://www.python.org/downloads/). En Windows marque
-  "Add python.exe to PATH" al instalar.
-- No necesita instalar nada más.
+- No necesita instalar nada. procesar.cmd (Windows) y procesar.sh (Linux)
+  buscan un Python 3.8 o posterior, en este orden: el que indique la variable
+  CONFIGPARSER_PYTHON; en Windows, el del kit completo (carpeta python, o
+  python38 en Windows anteriores a 10); el del sistema (py o python en
+  Windows; python3 o python en Linux).
+- Si no encuentran ninguno, lo dicen y terminan con código 1: use el kit
+  completo (carpeta python) o defina CONFIGPARSER_PYTHON con la ruta del
+  ejecutable de Python.
 
 
 CÓMO SE USA
@@ -32,9 +37,12 @@ CÓMO SE USA
      omite sin procesarlo; una captura de comandos va como .txt);
    - el PDF "Access Control Policy Report" exportado desde el FMC (sin abrirlo
      ni volver a guardarlo con otro programa).
-3. Doble clic en procesar.py, o en una consola, desde la carpeta:
+3. Windows: doble clic en procesar.cmd. Linux: en una terminal, desde la
+   carpeta:
+       sh procesar.sh
+   Si ya tiene Python 3.8 o posterior, también vale:
        python procesar.py
-   (si "python" no se reconoce, use "py procesar.py").
+   Las primeras líneas dicen la versión de ConfigParser y con qué Python corre.
 4. Al terminar, la ventana muestra un resumen y espera que presione Enter.
 
 

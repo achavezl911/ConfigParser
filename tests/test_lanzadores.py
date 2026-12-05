@@ -1,0 +1,252 @@
+# -*- coding: utf-8 -*-
+"""Lanzadores procesar.cmd y procesar.sh (1.6.0, D43): criterios (a) a (g).
+
+(a), (b) y (g) corren en cualquier sistema (leen los archivos, arman la entrega o llaman al orquestador). Las que
+ejecutan procesar.cmd solo corren en Windows y las que ejecutan procesar.sh solo en POSIX; el CI corre ambas. (h), la
+elección python\\ / python38\\ según la versión de Windows, la comprueba el arquitecto en el ensayo.
+
+Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
+"""
+
+import contextlib
+import glob
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(HERE)
+for _p in (RAIZ, os.path.join(RAIZ, 'tools')):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import armar_entrega as E  # noqa: E402
+from motor import orquestador as O  # noqa: E402
+
+MENSAJE = ('No se encontro Python 3.8 o posterior. Use el kit completo (carpeta python) o defina '
+           'CONFIGPARSER_PYTHON.')
+MUESTRA = os.path.join(HERE, 'netcap', 'samples', 'inputs', '01_ftd_lab-ftd-01.txt')
+CARPETA = 'con espacios (ñ) & co'
+VERSION_PY = sys.version.split()[0]
+PRODUCTO = ('procesar.py', 'procesar.cmd', 'procesar.sh')
+
+
+def _leer(nombre):
+    with open(os.path.join(RAIZ, nombre), 'rb') as fh:
+        return fh.read()
+
+
+def _producto(tmp):
+    """Copia el producto (lanzadores, procesar.py y motor/) a tmp/<CARPETA> y devuelve esa carpeta."""
+    destino = os.path.join(tmp, CARPETA)
+    shutil.copytree(os.path.join(RAIZ, 'motor'), os.path.join(destino, 'motor'),
+                    ignore=shutil.ignore_patterns('__pycache__'))
+    for nombre in PRODUCTO:
+        shutil.copy2(os.path.join(RAIZ, nombre), destino)
+    return destino
+
+
+def _correr(args, cwd, env):
+    r = subprocess.run(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, timeout=300)
+    return r.returncode, r.stdout.decode('utf-8', 'replace')
+
+
+class _ConCarpeta(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='lanzadores_')
+        self.carpeta = _producto(self.tmp)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def con_muestra(self):
+        os.makedirs(os.path.join(self.carpeta, 'entrada'), exist_ok=True)
+        shutil.copy(MUESTRA, os.path.join(self.carpeta, 'entrada'))
+
+    def paquetes(self):
+        return glob.glob(os.path.join(glob.escape(self.carpeta), 'salida', '*', 'export.zip'))
+
+
+class TestA_Archivos(unittest.TestCase):
+    """(a) .cmd: solo ASCII y CRLF; .sh: LF y #!/bin/sh; ninguno trae rutas absolutas."""
+
+    def test_a_cmd_ascii_crlf(self):
+        data = _leer('procesar.cmd')
+        texto = data.decode('ascii')
+        self.assertTrue(data.endswith(b'\r\n'))
+        self.assertEqual(data.count(b'\n'), data.count(b'\r\n'))
+        self.assertEqual(data.count(b'\r'), data.count(b'\r\n'))
+        self.assertEqual(texto.split('\r\n')[0], '@echo off')
+        self.assertIn('setlocal EnableExtensions DisableDelayedExpansion', texto)
+        self.assertNotIn('enabledelayedexpansion', texto.lower())   # una ruta puede traer '!'
+        self.assertIn('set "CP_DIR=%~dp0"', texto)
+        self.assertIn('exit /b %errorlevel%', texto)
+        self.assertIn(MENSAJE, texto)
+
+    def test_a_sh_lf_y_shebang(self):
+        data = _leer('procesar.sh')
+        texto = data.decode('ascii')
+        self.assertNotIn(b'\r', data)
+        self.assertTrue(data.startswith(b'#!/bin/sh\n'))
+        self.assertTrue(data.endswith(b'\n'))
+        self.assertIn('aqui=$(dirname "$0")', texto)
+        self.assertIn('exec "$py" "$aqui/procesar.py"', texto)
+        self.assertIn(MENSAJE, texto)
+
+    def test_a_sin_rutas_absolutas(self):
+        cmd = _leer('procesar.cmd').decode('ascii')
+        self.assertIsNone(re.search(r'[A-Za-z]:[\\/]|\\\\', cmd))
+        sh = _leer('procesar.sh').decode('ascii').split('\n', 1)[1].replace('>/dev/null', '>')
+        self.assertIsNone(re.search(r'(^|[\s"\'=(<>|;:])/', sh, re.M))
+
+
+class TestB_Entrega(unittest.TestCase):
+    """(b) La entrega incluye los dos lanzadores tal cual; el .sh con modo 755 (zip de sistema Unix)."""
+
+    def test_b_lanzadores_en_el_zip(self):
+        tmp = tempfile.mkdtemp(prefix='entrega_')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        zpath, _, rels = E.armar(tmp)
+        self.assertIn('procesar.cmd', rels)
+        self.assertIn('procesar.sh', rels)
+        base = 'ConfigParser_v%s/' % E.version()
+        with zipfile.ZipFile(zpath) as zf:
+            for nombre, modo in (('procesar.sh', 0o100755), ('procesar.cmd', 0o100644), ('procesar.py', 0o100644)):
+                zi = zf.getinfo(base + nombre)
+                self.assertEqual((zi.external_attr >> 16, zi.create_system), (modo, 3), nombre)
+                self.assertEqual(zf.read(zi), _leer(nombre), nombre)
+            sums = zf.read(base + 'SHA256SUMS.txt').decode('ascii')
+        self.assertIn('  procesar.cmd\r\n', sums)
+        self.assertIn('  procesar.sh\r\n', sums)
+
+
+@unittest.skipUnless(os.name == 'nt', 'procesar.cmd solo corre en Windows')
+class TestCmd(_ConCarpeta):
+    """(c) y (e) con procesar.cmd en una carpeta con espacios, ñ, & y paréntesis."""
+
+    def cmd(self, env):
+        ruta = os.path.join(self.carpeta, 'procesar.cmd')
+        return _correr('cmd.exe /d /s /c ""%s""' % ruta, self.tmp, env)   # /s: conserva las comillas internas
+
+    def test_c_uno_sin_entradas_y_cero_con_muestra(self):
+        env = dict(os.environ, CONFIGPARSER_PYTHON=sys.executable)
+        codigo, salida = self.cmd(env)
+        self.assertEqual(codigo, 1, salida)
+        self.assertIn('Python %s (' % VERSION_PY, salida)   # (g)
+        self.con_muestra()
+        codigo, salida = self.cmd(env)
+        self.assertEqual(codigo, 0, salida)
+        self.assertEqual(len(self.paquetes()), 1)
+
+    def test_e_sin_python(self):
+        env = dict(os.environ, CONFIGPARSER_PYTHON=os.path.join(self.tmp, 'no existe', 'python.exe'),
+                   PATH=os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32'))
+        codigo, salida = self.cmd(env)
+        self.assertEqual(codigo, 1, salida)
+        self.assertIn(MENSAJE, salida)
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))   # el producto no corrió
+
+
+@unittest.skipUnless(os.name == 'posix', 'procesar.sh solo corre en POSIX')
+class TestSh(_ConCarpeta):
+    """(d), (e) y (f) con procesar.sh en una carpeta con espacios, ñ, & y paréntesis."""
+
+    def setUp(self):
+        super().setUp()
+        self.sh = shutil.which('sh')
+        self.ruta = os.path.join(self.carpeta, 'procesar.sh')
+        self.registro = os.path.join(self.tmp, 'falso.log')
+
+    def bin(self, nombre, python=False):
+        """Carpeta para PATH con dirname y, si se pide, un `python` que es el intérprete de la prueba."""
+        d = os.path.join(self.tmp, nombre)
+        os.makedirs(d)
+        os.symlink(shutil.which('dirname'), os.path.join(d, 'dirname'))
+        if python:
+            os.symlink(sys.executable, os.path.join(d, 'python'))
+        return d
+
+    def python3_falso(self):
+        """python3 que dice ser 3.7: sale con 1 ante la comprobación de versión y anota cada llamada."""
+        d = os.path.join(self.tmp, 'falso')
+        os.makedirs(d)
+        p = os.path.join(d, 'python3')
+        with open(p, 'w', encoding='ascii', newline='\n') as fh:
+            fh.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> '%s'\ncase \"$1\" in\n"
+                     "    --version|-V) echo 'Python 3.7.17' ;;\n    -c) exit 1 ;;\n    *) exit 3 ;;\nesac\n"
+                     % self.registro)
+        os.chmod(p, 0o755)
+        return d
+
+    def llamadas(self):
+        if not os.path.isfile(self.registro):
+            return []
+        with open(self.registro, encoding='ascii') as fh:
+            return fh.read().splitlines()
+
+    def test_d_uno_sin_entradas_y_cero_con_muestra(self):
+        env = dict(os.environ, CONFIGPARSER_PYTHON=sys.executable)
+        codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)   # desde otra carpeta
+        self.assertEqual(codigo, 1, salida)
+        self.assertIn('Python %s (%s)' % (VERSION_PY, sys.executable), salida)   # (g)
+        self.con_muestra()
+        codigo, salida = _correr(['./procesar.sh'], self.carpeta, env)   # el modo 755 y #!/bin/sh
+        self.assertEqual(codigo, 0, salida)
+        self.assertEqual(len(self.paquetes()), 1)
+
+    def test_e_sin_python(self):
+        env = dict(os.environ, PATH=self.bin('bin'),
+                   CONFIGPARSER_PYTHON=os.path.join(self.tmp, 'no existe', 'python3'))
+        codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
+        self.assertEqual(codigo, 1, salida)
+        self.assertEqual(salida.strip(), MENSAJE)
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))   # el producto no corrió
+
+    def test_f_python3_de_37_se_descarta(self):
+        falso = self.python3_falso()
+        env = dict(os.environ, PATH=os.pathsep.join([falso, self.bin('bin')]))
+        env.pop('CONFIGPARSER_PYTHON', None)
+        codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
+        self.assertEqual(codigo, 1, salida)
+        self.assertEqual(salida.strip(), MENSAJE)
+        self.assertEqual([c.split()[0] for c in self.llamadas()], ['-c'])   # se probó y no corrió procesar.py
+        # con un `python` válido detrás, el producto corre con ese y no con el falso
+        env['PATH'] = os.pathsep.join([falso, self.bin('bin2', python=True)])
+        codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
+        self.assertEqual(codigo, 1, salida)   # entrada/ vacía
+        self.assertIn('Python %s (' % VERSION_PY, salida)
+        self.assertEqual([c.split()[0] for c in self.llamadas()], ['-c', '-c'])
+        self.assertTrue(os.path.isdir(os.path.join(self.carpeta, 'entrada')))
+
+
+class TestG_Cabecera(unittest.TestCase):
+    """(g) La cabecera muestra «Python <versión> (<ruta del ejecutable>)»; Python viejo remite al kit."""
+
+    def test_g_cabecera(self):
+        tmp = tempfile.mkdtemp(prefix='cabecera_')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.makedirs(os.path.join(tmp, 'entrada'))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            codigo = O.main(tmp)
+        self.assertEqual(codigo, 1)
+        lineas = out.getvalue().splitlines()
+        self.assertTrue(lineas[0].startswith('ConfigParser '))
+        self.assertEqual(lineas[1], 'Python %s (%s)' % (VERSION_PY, sys.executable))
+
+    def test_g_python_viejo_remite_al_kit(self):
+        texto = _leer('procesar.py').decode('utf-8')
+        self.assertNotIn('python.org', texto)
+        self.assertIn('Ejecute procesar.cmd del kit', texto)
+        self.assertIn('CONFIGPARSER_PYTHON', texto)
+
+
+if __name__ == '__main__':
+    unittest.main()

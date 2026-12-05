@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """ConfigParser: procesa lo que hay en entrada/ y deja el paquete en salida/<fecha_hora>/export.zip.
 
-Uso: python procesar.py   (o doble clic). Sin banderas; los ajustes opcionales van en config/ (ver config/LEEME.txt).
+Uso: procesar.cmd (Windows) o sh procesar.sh (Linux), que buscan Python (D43); con Python 3.8 o posterior también
+python procesar.py. Sin banderas; los ajustes opcionales van en config/ (ver config/LEEME.txt).
 """
 
 import os
@@ -22,8 +23,9 @@ def _pausa():
 
 if __name__ == '__main__':
     if sys.version_info < (3, 8):
-        print('ConfigParser requiere Python 3.8 o posterior (versión actual: %s). Descárguelo de '
-              'https://www.python.org/downloads/' % sys.version.split()[0])
+        print('ConfigParser requiere Python 3.8 o posterior (versión actual: %s). Ejecute procesar.cmd del kit '
+              'completo (trae Python en la carpeta python) o defina CONFIGPARSER_PYTHON con la ruta de un Python 3.8 '
+              'o posterior.' % sys.version.split()[0])
         _pausa()
         sys.exit(1)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

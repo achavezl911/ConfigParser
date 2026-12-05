@@ -28,6 +28,16 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   texto» o «sin prompts»). Motivo: un problema de la entrada debe decir qué hacer. Nueva batería permanente
   `tests/test_robustez.py`: 33 casos de entradas dañadas o raras y un control, en una sola corrida (código 2, sin
   trazas).
+- **D43: lanzadores y Python — cambio de comportamiento.** Nuevos `procesar.cmd` (Windows; ASCII y CRLF) y
+  `procesar.sh` (Linux; `#!/bin/sh`, POSIX, LF, modo 755 en el zip), en la raíz y en la entrega: corren el
+  `procesar.py` de su carpeta (rutas con espacios, acentos, `&` y paréntesis) con el primer Python 3.8 o posterior
+  que encuentran —`CONFIGPARSER_PYTHON`; en Windows, el del kit (`python\` en Windows 10 o posterior, `python38\` en
+  uno anterior o si falta `python\`); `py -3` y `python` (Windows) o `python3` y `python` (Linux)— y devuelven su
+  código. Sin ninguno: «No se encontro Python 3.8 o posterior. Use el kit completo (carpeta python) o defina
+  CONFIGPARSER_PYTHON.», pausa si es interactivo y código 1. La consola agrega la línea «Python <versión> (<ruta>)»
+  bajo la de versiones; con un Python anterior a 3.8, `procesar.py` remite al kit en vez de mandar a descargar
+  Python. `LEEME.txt` ya no pide instalar Python. Motivo: en el equipo del cliente no se puede instalar nada y la
+  consola no decía con qué Python corría.
 
 **Muestras y pruebas**
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
@@ -37,6 +47,11 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   y 3.x; solo lectura, sin secretos ni artefactos). Pruebas en `tests/test_ci.py`; `tests/test_entrega.py`
   comprueba que la entrega no lleva `.github/` ni `tools/`. Motivo: hasta la 1.5.0 la suite, el selftest y el
   armado se corrían a mano y nada probaba la entrega extraída. El producto y la entrega no cambian.
+- **D43: pruebas de los lanzadores.** `tests/test_lanzadores.py`: criterios (a) a (g); las que ejecutan
+  `procesar.cmd` corren solo en Windows y las de `procesar.sh` solo en POSIX (el CI corre ambas). `.gitattributes`
+  fija CRLF en `*.cmd` y LF en `*.sh` aunque `core.autocrlf` esté activo. `tools/armar_entrega.py` marca cada
+  entrada del zip como de sistema Unix para que `unzip` respete el 755 aunque se arme en Windows (en Linux el zip
+  solo cambia por los dos lanzadores).
 
 ## 1.5.0 (2026-12-04)
 

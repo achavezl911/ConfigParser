@@ -1,0 +1,3 @@
+# Lanzadores (D43): CRLF en los .cmd y LF en los .sh, con cualquier core.autocrlf.
+*.cmd text eol=crlf
+*.sh text eol=lf

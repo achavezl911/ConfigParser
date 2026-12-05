@@ -55,6 +55,7 @@ def main(raiz=None):
 
 def _correr(raiz):
     print('ConfigParser %s (Netcap %s, ACP %s)' % (__version__, netcap.__version__, fmc_acp.__version__))
+    print('Python %s (%s)' % (sys.version.split()[0], sys.executable or '?'))   # D43: con qué Python corre
     entrada = os.path.join(raiz, 'entrada')
     n = contar_entradas(entrada)
     print('Entradas: %s (%d archivos)' % (entrada, n))

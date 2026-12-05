@@ -3,7 +3,7 @@
 
 Uso, desde cualquier carpeta:  python tools/armar_entrega.py
 
-El zip contiene solo: procesar.py, motor/*.py, motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/
+El zip contiene solo: procesar.py, procesar.cmd, procesar.sh (modo 755), motor/*.py, motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/
 (vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), LEEME.txt y SHA256SUMS.txt, dentro de la carpeta
 ConfigParser_v<versión>/. Es reproducible: orden fijo, fecha fija
 y permisos fijos, así que dos ejecuciones sobre el mismo árbol dan el mismo archivo. No incluye pruebas, muestras,
@@ -28,7 +28,7 @@ def version():
 
 def archivos():
     """Rutas relativas (con '/') de lo que se entrega, en orden."""
-    rels = ['procesar.py', 'LEEME.txt']
+    rels = ['procesar.py', 'procesar.cmd', 'procesar.sh', 'LEEME.txt']
     rels += ['motor/' + f for f in os.listdir(os.path.join(RAIZ, 'motor')) if f.endswith('.py')]
     rels += _paquete('motor/netcap')
     rels += ['config/' + f for f in os.listdir(os.path.join(RAIZ, 'config'))
@@ -53,7 +53,9 @@ def sha256(data):
 def _miembro(zf, nombre, data, directorio=False):
     zi = zipfile.ZipInfo(nombre, date_time=FECHA)
     zi.compress_type = zipfile.ZIP_DEFLATED
-    zi.external_attr = ((0o40755 if directorio else 0o100644) << 16) | (0x10 if directorio else 0)
+    zi.create_system = 3   # Unix en cualquier plataforma: unzip respeta el modo (procesar.sh 755, D43)
+    modo = 0o40755 if directorio else (0o100755 if nombre.endswith('.sh') else 0o100644)
+    zi.external_attr = (modo << 16) | (0x10 if directorio else 0)
     zf.writestr(zi, data)
 
 
