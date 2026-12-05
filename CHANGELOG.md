@@ -10,6 +10,14 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   `<primeros 30>~<8 hex>~<últimos 80>` (8 hex = inicio del SHA-256 del original): el mismo en cada corrida y distinto
   para orígenes distintos. Los nombres de hasta 120 caracteres no cambian. Motivo: una captura bajo 8 niveles de
   carpetas daba un nombre de 275 en `raw_sanitized/` y la corrida terminaba en «ERROR interno», sin paquete.
+- **D40: una falla de escritura por archivo no tumba el paquete — cambio de comportamiento.** Si no se puede escribir
+  una salida derivada (`raw_sanitized/`, `configs_sanitized/`, `devices/`, `acp/`), se borra el parcial y la corrida
+  sigue con advertencia (código 2): la consola, `00_LEEME_REVISION.md`, `manifest.json` (`outputs_not_written`, solo
+  si hay alguna) y el `message` del archivo de origen en `files.csv` y en el Excel lo dicen. Una común (tablas,
+  reportes, Excel, manifiesto, zip, `local_only/`), el disco lleno o más de 20 derivadas fallidas son fatales: texto
+  fijo con tipo y `errno` («No se pudo escribir en la carpeta de salida…»), código 1 y sin paquete. Motivo: antes
+  cualquier `OSError` terminaba en «ERROR interno», código 1, sin paquete y sin decir qué hacer. Las tablas se
+  escriben ahora después de las derivadas (el zip no cambia: va ordenado por nombre).
 
 ## 1.5.0 (2026-12-04)
 

@@ -186,6 +186,7 @@ CÓDIGO DE SALIDA (para automatización)
      reporte ACP con errores de validación, etc.): revise el resumen
   1  error: Python antiguo, entrada\ vacía, configuración inválida,
      error interno o interrupción (Ctrl+C); no queda paquete a medias
+     "No se pudo escribir": libere espacio o revise permisos de salida\
   3  la verificación encontró un secreto: no se generó el paquete
 
 

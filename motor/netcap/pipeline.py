@@ -9,7 +9,7 @@ import re
 import shutil
 import xml.parsers.expat
 
-from .constantes import FatalError, __version__
+from .constantes import NOT_WRITTEN_MESSAGE, FatalError, __version__
 from .esquema import TABLE_COLUMNS
 from .util import fs_path, program_sha256, safe_name, sha256_file
 from .entradas import FileInfo, discover_inputs
@@ -27,7 +27,7 @@ from .analisis import (annotate_lifecycle, build_segmentation, build_topology, c
 from .comandos_faltantes import missing_commands_text
 from .comparacion import _read_previous_tables
 from .tablas import build_tables
-from .salidas.exportador import Exporter, prepare_output, write_zip
+from .salidas.exportador import Exporter, prepare_output, write_fatal, write_zip
 from .salidas.reportes import (TABLE_DESCRIPTIONS, config_sanitized_files, diagram_flows, diagram_topology,
                                extra_reports, leeme_revision, report_cobertura, report_device, report_flujos,
                                report_hallazgos, report_resumen, report_segmentacion)
@@ -199,8 +199,6 @@ def write_outputs(run, opts, key, devices, tables):
     build_scrubber(run)
     ex = Exporter(opts.output, pseudo, scrub=lambda t, xml: scrub_text(run, t, xml))
     write_external(run, ex, pseudo)   # 1.3.0: primero, para que los reportes citen sus archivos de salida
-    for name, cols in TABLE_COLUMNS.items():
-        ex.csv('tables/%s.csv' % name, cols, tables[name])
     ex.text('reports/resumen.md', report_resumen(run, tables, devices))
     ex.text('reports/hallazgos.md', report_hallazgos(tables))
     ex.text('reports/cobertura.md', report_cobertura(run, tables, devices))
@@ -222,17 +220,18 @@ def write_outputs(run, opts, key, devices, tables):
     if missing:
         ex.text('comandos_faltantes.txt', missing)
     for dev in devices:
-        ex.text('devices/%s.md' % safe_name(dev.device_id), report_device(run, dev, tables))
+        dev_src = next(iter(dev.source_files)) if len(dev.source_files) == 1 else None
+        ex.text('devices/%s.md' % safe_name(dev.device_id), report_device(run, dev, tables), source=dev_src)
         metas = []
         for name, text, meta in config_sanitized_files(dev):
-            ex.text('configs_sanitized/%s.txt' % name, text)
+            ex.text('configs_sanitized/%s.txt' % name, text, source=meta['source_file'])
             run.line_maps['configs_sanitized/%s.txt' % name] = (meta['source_file'], None)
             metas.append(meta)
         if metas:
             run.config_metas.extend(dict(m, device_id=dev.device_id) for m in metas)
             ex.text('configs_sanitized/%s.meta.json' % safe_name(dev.device_id),
                     json.dumps({'device_id': dev.device_id, 'files': metas}, indent=2, ensure_ascii=False,
-                               sort_keys=True) + '\n')
+                               sort_keys=True) + '\n', source=dev_src)
         if opts.include_raw:
             for file_name, start, end, cmd, lines, tech_why in dev.raw_blocks:
                 body = ['# %s - %s, líneas %s-%s - comando: %s' % (dev.device_id, file_name, start, end, cmd)]
@@ -244,7 +243,11 @@ def write_outputs(run, opts, key, devices, tables):
                 else:
                     body += [t for _, t in lines]   # candidatos ya redactados al cerrar el bloque
                     run.line_maps[rel] = (file_name, [None] + [ln for ln, _ in lines])
-                ex.text(rel, '\n'.join(body) + '\n')
+                ex.text(rel, '\n'.join(body) + '\n', source=file_name)
+    # 1.6.0 (D40): las tablas van después de todas las derivadas, para que files.csv y el Excel citen las no escritas
+    _note_not_written(run, ex, tables)
+    for name, cols in TABLE_COLUMNS.items():
+        ex.csv('tables/%s.csv' % name, cols, tables[name])
     if run.raw_candidates_redacted:
         run.log('Salida cruda: %d candidato(s) a secreto junto a una palabra clave redactados como '
                 '<REDACTED:candidato> (solo en raw_sanitized/)' % run.raw_candidates_redacted)
@@ -292,8 +295,7 @@ def write_outputs(run, opts, key, devices, tables):
         msg = ('Verificación de secretos: %d valor(es) con forma de palabra común quedaron en una posición donde '
                'podrían ser un secreto; revise antes de enviar: %s' % (len(checker.weak_hits), '; '.join(where)))
         run.warn(msg)
-        with open(fs_path(os.path.join(ex.local_dir, 'run.log')), 'ab') as fh:
-            fh.write(('ADVERTENCIA: ' + msg + '\n').encode('utf-8'))
+        ex.append_local('run.log', 'ADVERTENCIA: ' + msg + '\n')
     run.secret_scan = {'result': 'ok'}
     run.secret_scan.update(checker.summary())
     leeme = leeme_revision(run, tables, outputs_info)
@@ -302,9 +304,8 @@ def write_outputs(run, opts, key, devices, tables):
     for err in validate_html(report_html):
         run.warn('Validación del informe HTML: %s' % err)
     ex.text('reporte.html', report_html)
-    with open(fs_path(os.path.join(ex.local_dir, 'run.log')), 'ab') as fh:
-        fh.write(('Verificación de secretos por valor: OK (%d valores, %d archivos)\n'
-                  % (run.secret_scan['values_checked'], run.secret_scan['files_scanned'])).encode('utf-8'))
+    ex.append_local('run.log', 'Verificación de secretos por valor: OK (%d valores, %d archivos)\n'
+                    % (run.secret_scan['values_checked'], run.secret_scan['files_scanned']))
     manifest = build_manifest(run, opts, ex)
     ex.text('manifest.json', json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + '\n')
     late = checker.scan(ex.export_dir, only=set(['00_LEEME_REVISION.md', 'reporte.html', 'manifest.json']))
@@ -313,10 +314,27 @@ def write_outputs(run, opts, key, devices, tables):
         _secret_failure(run, ex, leaks, checker)
         return
     run.zip_path = os.path.join(opts.output, 'export.zip')
-    write_zip(ex.export_dir, run.zip_path)
-    run.zip_sha256 = sha256_file(run.zip_path)
-    with open(fs_path(run.zip_path + '.sha256'), 'w', encoding='utf-8', newline='\n') as fh:
-        fh.write('%s  export.zip\n' % run.zip_sha256)
+    try:   # 1.6.0 (D40): el zip y su .sha256 son comunes: una falla es fatal (texto fijo)
+        write_zip(ex.export_dir, run.zip_path)
+        run.zip_sha256 = sha256_file(run.zip_path)
+        with open(fs_path(run.zip_path + '.sha256'), 'w', encoding='utf-8', newline='\n') as fh:
+            fh.write('%s  export.zip\n' % run.zip_sha256)
+    except OSError as exc:
+        raise write_fatal(exc) from None
+
+
+def _note_not_written(run, ex, tables):
+    """1.6.0 (D40): cada derivada no escrita deja una advertencia (código 2) y, si sale de un solo archivo de entrada,
+    el aviso en el message de ese archivo (files.csv y hoja Archivos del Excel)."""
+    run.outputs_not_written = ex.not_written
+    notes = collections.OrderedDict()
+    for f in ex.not_written:
+        run.warn('Salida no escrita: %s (%s, errno %s)' % (f['path'], f['type'], f['errno']))
+        if f['source']:
+            notes.setdefault(f['source'], []).append(NOT_WRITTEN_MESSAGE % (f['path'], f['type']))
+    for row in tables['files']:
+        if row['file'] in notes:
+            row['message'] = '; '.join(([row['message']] if row['message'] else []) + notes[row['file']])
 
 
 def external_transform(run, pseudo):
@@ -336,13 +354,14 @@ def write_external(run, ex, pseudo):
     transformar = external_transform(run, pseudo)
     for e in run.external:
         kind = safe_name(e['info'].kind or 'externo')
+        ex.external_dirs.add(kind)   # 1.6.0 (D40): salidas derivadas
         for rel, data in e['handler'].escribir(e['carga'], transformar):
             rel = '%s/%s' % (kind, safe_name(rel))
             if rel in ex.written:
                 run.warn('Salida %s repetida: se omitió la segunda.' % rel)
                 continue
-            ex.binary(rel, data)
-            e['outputs'].append(rel)
+            if ex.binary(rel, data, source=e['info'].name):
+                e['outputs'].append(rel)
 
 
 def binascii_hex(b):
@@ -377,5 +396,8 @@ def build_manifest(run, opts, ex):
         'configs_sanitized': getattr(run, 'config_metas', []),
         'ip_addresses': 'seudonimizadas' if opts.pseudonymize else 'reales',
     }
+    if ex.not_written:   # 1.6.0 (D40): solo si hay alguna
+        manifest['outputs_not_written'] = [{'path': f['path'], 'type': f['type'], 'errno': f['errno']}
+                                           for f in ex.not_written]
     manifest.update(getattr(opts, 'manifest_extra', None) or {})
     return manifest

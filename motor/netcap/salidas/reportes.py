@@ -4,7 +4,7 @@
 import collections
 import re
 
-from ..constantes import CHECKS, SEVERITIES, SEVERITY_LABEL, __version__
+from ..constantes import CHECKS, NOT_WRITTEN_ACTION, SEVERITIES, SEVERITY_LABEL, __version__
 from ..util import _cell, dot_id, safe_name, si_no
 from ..redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET
 from ..parsers.registro import PARSER_REGISTRY
@@ -395,6 +395,16 @@ def ip_aviso(opts):
                else 'vuelva a correr con --pseudonymize'))
 
 
+def leeme_not_written(run):
+    """1.6.0 (D40): sección de las salidas derivadas que no se pudieron escribir (solo si hay alguna)."""
+    fallas = getattr(run, 'outputs_not_written', None) or []
+    if not fallas:
+        return []
+    return (['## Salidas no escritas', '',
+             '- %d salida(s) no se pudieron escribir y no están en el paquete. %s' % (len(fallas), NOT_WRITTEN_ACTION)]
+            + ['- `%s` (%s, errno %s)' % (f['path'], f['type'], f['errno']) for f in fallas] + [''])
+
+
 def leeme_revision(run, tables, outputs_info):
     pseudo = run.opts.pseudonymize
     aviso_t, aviso_x = ip_aviso(run.opts)
@@ -444,7 +454,7 @@ def leeme_revision(run, tables, outputs_info):
              '- `comandos_faltantes.txt` solo trae comandos de lectura. Cada comando lleva su nota en la línea '
              'anterior (`!` en Cisco, Dell y Hirschmann; `#` en EdgeOS, pfSense y RouterOS). La configuración de '
              'EdgeOS, pfSense y RouterOS se pide como export del repositorio, en la sección «Exports», nunca como '
-             'comando.', '',
+             'comando.', ''] + leeme_not_written(run) + [
              '## Contenido', '',
              md_table(['path', 'records', 'desc'], outputs_info, ['Archivo', 'Registros', 'Qué contiene']), '',
              '## Aprobación', '',

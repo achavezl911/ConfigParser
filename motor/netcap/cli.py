@@ -7,7 +7,8 @@ import os
 import shutil
 import sys
 
-from .constantes import FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, FatalError, SEVERITIES, __version__
+from .constantes import (FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, NOT_WRITTEN_ACTION, FatalError, SEVERITIES,
+                         __version__)
 from .util import fs_path
 from .redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET
 from .inventario_ip import inventario_linea
@@ -101,6 +102,8 @@ def run_guarded(opts):
     try:
         run = run_pipeline(opts)
     except FatalError as exc:
+        # 1.6.0 (D40): un FatalError con la salida ya preparada (falla de escritura) también limpia export/
+        _emergency_cleanup(opts)
         print('ERROR: %s' % exc, file=sys.stderr)
         return None, 1
     except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
@@ -204,6 +207,13 @@ def print_console_summary(run):
     for h in handlers:   # 1.3.0: una línea por manejador externo (solo conteos)
         if hasattr(h, 'linea_consola'):
             print(h.linea_consola([x['carga'] for x in run.external if x['handler'] is h]))
+    not_written = getattr(run, 'outputs_not_written', None) or []
+    if not_written:   # 1.6.0 (D40): solo rutas de export/ y tipo de excepción
+        print('Salidas no escritas: %d' % len(not_written))
+        for f in not_written:
+            print('  - %s (%s)' % (f['path'], f['type']))
+        for line in wrap_words(NOT_WRITTEN_ACTION, 104):
+            print('      ' + line)
     if run.acp_status:   # 1.4.0: solo conteos
         st = [x[2] for x in run.acp_status]
         print('Políticas ACP evaluadas: %d (reemplazadas por una versión más reciente %d, evaluadas desde la CLI %d, '

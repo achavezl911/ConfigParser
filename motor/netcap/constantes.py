@@ -280,6 +280,12 @@ FILE_STATUS_REASONS = {
     'error': 'Error al procesar el archivo.',
 }
 FILE_STATUS_REASON_DEFAULT = 'Archivo no procesado.'
+# 1.6.0 (D40): fallas de escritura. Textos fijos: tipo de excepción y errno, nunca str(exc) (puede citar una ruta).
+WRITE_FATAL_TEXT = ('No se pudo escribir en la carpeta de salida (%s, errno %s). Revise el espacio libre y los '
+                    'permisos de salida\\ y vuelva a ejecutar.')
+NOT_WRITTEN_ACTION = ('El resto del paquete está completo. Para completarlas, revise el espacio libre y los permisos '
+                      'de salida\\ y vuelva a ejecutar.')
+NOT_WRITTEN_MESSAGE = 'salida no escrita: %s (%s)'   # message de files.csv y del Excel: ruta y tipo
 
 # Nombres de puerto conocidos (ASA/IOS/pfSense) -> número
 PORT_NAMES = {
