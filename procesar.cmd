@@ -1,8 +1,9 @@
 @echo off
 rem ConfigParser: lanzador para Windows (D43). Busca Python 3.8 o posterior y
 rem corre procesar.py de esta misma carpeta. Orden: CONFIGPARSER_PYTHON; el del
-rem kit (python\ en Windows 10 o posterior; python38\ en uno anterior o si falta
-rem python\); py -3 y python del sistema. Devuelve el codigo de procesar.py.
+rem kit (en Windows 10 o posterior python\ y, si falta o no pasa la prueba,
+rem python38\; en uno anterior solo python38\); py -3 y python del sistema.
+rem Devuelve el codigo de procesar.py.
 setlocal EnableExtensions DisableDelayedExpansion
 set "CP_DIR=%~dp0"
 set "CP_ARG="
@@ -22,7 +23,6 @@ set "CP_EXE=%CP_DIR%python\python.exe"
 if not exist "%CP_EXE%" goto kit38
 call :probar
 if "%errorlevel%"=="0" goto correr
-goto sistema
 
 :kit38
 set "CP_EXE=%CP_DIR%python38\python.exe"

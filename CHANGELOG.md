@@ -32,7 +32,7 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   `procesar.sh` (Linux; `#!/bin/sh`, POSIX, LF, modo 755 en el zip), en la raíz y en la entrega: corren el
   `procesar.py` de su carpeta (rutas con espacios, acentos, `&` y paréntesis) con el primer Python 3.8 o posterior
   que encuentran —`CONFIGPARSER_PYTHON`; en Windows, el del kit (`python\` en Windows 10 o posterior, `python38\` en
-  uno anterior o si falta `python\`); `py -3` y `python` (Windows) o `python3` y `python` (Linux)— y devuelven su
+  uno anterior o si `python\` falta o no corre); `py -3` y `python` (Windows) o `python3` y `python` (Linux)— y devuelven su
   código. Sin ninguno: «No se encontro Python 3.8 o posterior. Use el kit completo (carpeta python) o defina
   CONFIGPARSER_PYTHON.», pausa si es interactivo y código 1. La consola agrega la línea «Python <versión> (<ruta>)»
   bajo la de versiones; con un Python anterior a 3.8, `procesar.py` remite al kit en vez de mandar a descargar

@@ -3,7 +3,8 @@
 
 (a), (b) y (g) corren en cualquier sistema (leen los archivos, arman la entrega o llaman al orquestador). Las que
 ejecutan procesar.cmd solo corren en Windows y las que ejecutan procesar.sh solo en POSIX; el CI corre ambas. (h), la
-elección python\\ / python38\\ según la versión de Windows, la comprueba el arquitecto en el ensayo.
+elección python\\ / python38\\ según la versión de Windows, la comprueba el arquitecto en el ensayo; TestCmd comprueba
+que, si python\\python.exe no corre, se usa python38\\ antes que el Python del sistema.
 
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
 """
@@ -50,6 +51,17 @@ def _producto(tmp):
     for nombre in PRODUCTO:
         shutil.copy2(os.path.join(RAIZ, nombre), destino)
     return destino
+
+
+def _python_instalado():
+    """Ejecutable de un Python instalado (no de un venv) con python.exe en su carpeta, o None."""
+    def en_venv(exe):
+        d = os.path.dirname(exe)
+        return any(os.path.isfile(os.path.join(x, 'pyvenv.cfg')) for x in (d, os.path.dirname(d)))
+    for exe in (sys.executable, getattr(sys, '_base_executable', None)):
+        if exe and os.path.isfile(os.path.join(os.path.dirname(exe), 'python.exe')) and not en_venv(exe):
+            return os.path.abspath(exe)
+    return None
 
 
 def _correr(args, cwd, env):
@@ -152,6 +164,30 @@ class TestCmd(_ConCarpeta):
         self.assertEqual(codigo, 1, salida)
         self.assertIn(MENSAJE, salida)
         self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))   # el producto no corrió
+
+    def test_kit_python_que_no_corre_pasa_a_python38(self):
+        """python\\python.exe vacío (como uno bloqueado): se usa python38\\ aunque no haya Python en PATH."""
+        base = _python_instalado()
+        if base is None:
+            self.skipTest('sys.executable está en un venv y no hay sys._base_executable fuera de él')
+        os.makedirs(os.path.join(self.carpeta, 'python'))
+        open(os.path.join(self.carpeta, 'python', 'python.exe'), 'wb').close()
+        union = os.path.join(self.carpeta, 'python38')   # unión a la carpeta real: python.exe halla sus DLL
+        codigo, salida = _correr(['cmd', '/d', '/c', 'mklink', '/J', union, os.path.dirname(base)], self.tmp,
+                                 dict(os.environ))
+        self.assertEqual(codigo, 0, salida)
+        try:
+            self.con_muestra()
+            env = dict(os.environ, PATH=os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32'))
+            env.pop('CONFIGPARSER_PYTHON', None)
+            codigo, salida = self.cmd(env)
+            self.assertEqual(codigo, 0, salida)
+            linea = [x for x in salida.splitlines() if x.startswith('Python ')]
+            self.assertEqual(len(linea), 1, salida)
+            self.assertIn('\\python38\\python.exe)', linea[0])
+            self.assertEqual(len(self.paquetes()), 1)
+        finally:
+            os.rmdir(union)   # quita solo la unión; shutil.rmtree entraría en la carpeta real
 
 
 @unittest.skipUnless(os.name == 'posix', 'procesar.sh solo corre en POSIX')
