@@ -9,6 +9,8 @@ revisable (`export.zip`), sin secretos, con un inventario de IP y, por defecto, 
 python procesar.py
 ```
 
+Antes, en el equipo nuevo: `comprobar.cmd` / `sh comprobar.sh` (`python comprobar.py`) verifica la copia, la escritura y el espacio y procesa una captura sintética; «LISTO» = puede procesar (1.6.0, D44).
+
 La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md). Un resumen para agentes de IA (qué hace la herramienta y cómo está construida) está en [`docs/CONTEXTO_IA.md`](docs/CONTEXTO_IA.md).
 
 ## Motores

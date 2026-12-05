@@ -27,6 +27,9 @@ ARBOL = {
     'procesar.py': 'x',
     'procesar.cmd': 'x',
     'procesar.sh': 'x',
+    'comprobar.py': 'x',
+    'comprobar.cmd': 'x',
+    'comprobar.sh': 'x',
     'LEEME.txt': 'x',
     'README.md': 'no va',
     'motor/__init__.py': "__version__ = '9.9.9'\n",
@@ -53,7 +56,7 @@ ARBOL = {
 }
 
 ESPERADO = [
-    'LEEME.txt', 'config/LEEME.txt', 'config/opciones.ini', 'config/zones_map.ejemplo.csv', 'motor/__init__.py',
+    'LEEME.txt', 'comprobar.cmd', 'comprobar.py', 'comprobar.sh', 'config/LEEME.txt', 'config/opciones.ini', 'config/zones_map.ejemplo.csv', 'motor/__init__.py',
     'motor/netcap/__init__.py', 'motor/netcap/parsers/__init__.py', 'motor/netcap/parsers/cisco.py',
     'motor/netcap/redaccion/reglas.py', 'motor/netcap/util.py', 'motor/netcap_parser.py', 'procesar.cmd',
     'procesar.py', 'procesar.sh',

@@ -7,7 +7,9 @@ Pasos, todos con el mismo intérprete (sys.executable):
   1. suite: python -m unittest discover -s tests -t .
   2. selftest: python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   3. entrega: tools/armar_entrega.py dos veces en carpetas temporales; los dos zips deben ser idénticos.
-  4. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a entrada/ y corre
+  4. comprobar (D44): extrae la entrega en una ruta con espacios y acentos y corre comprobar.py: código 0, «LISTO»,
+     un export.zip en salida/comprobacion_*/resultado/ y entrada/ vacía.
+  5. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a entrada/ y corre
      procesar.py: código 0 o 2 y salida/<corrida>/export.zip con su .sha256 (que debe coincidir).
 
 Cada paso es una función que devuelve (bien, detalle); un paso que falla no impide correr los demás. Las carpetas
@@ -112,15 +114,47 @@ def paso_entrega():
         return True, '%s idéntico en las dos corridas (%s…)' % (os.path.basename(z1), s1[:12])
 
 
+def extraer(tmp):
+    """Arma la entrega y la extrae en tmp/RUTA_RARA; devuelve la carpeta del producto o None si armar falló."""
+    zpath = armar(os.path.join(tmp, 'dist'))
+    if not zpath:
+        return None
+    destino = os.path.join(tmp, RUTA_RARA)
+    with zipfile.ZipFile(zpath) as zf:
+        zf.extractall(destino)
+    return os.path.join(destino, os.path.splitext(os.path.basename(zpath))[0])
+
+
+def paso_comprobar():
+    with temporal() as tmp:
+        raiz = extraer(tmp)
+        if not raiz:
+            return False, 'armar_entrega falló'
+        if not os.path.isfile(os.path.join(raiz, 'comprobar.py')):
+            return False, 'la entrega no trae comprobar.py'
+        codigo, salida = correr(['comprobar.py'], cwd=raiz)
+        zips = glob.glob(os.path.join(raiz, 'salida', 'comprobacion_*', 'resultado', 'export.zip'))
+        entrada = os.path.join(raiz, 'entrada')
+        problemas = []
+        if codigo != 0:
+            problemas.append('código %d' % codigo)
+        if not _ultima(salida, 'LISTO:'):
+            problemas.append('sin «LISTO»')
+        if len(zips) != 1:
+            problemas.append('%d export.zip' % len(zips))
+        if not os.path.isdir(entrada) or os.listdir(entrada):
+            problemas.append('entrada/ no quedó vacía')
+        if problemas:
+            _mostrar('comprobar.py', salida)
+            return False, '%s (en «%s»)' % ('; '.join(problemas), RUTA_RARA)
+        return True, 'código 0, «LISTO» y export.zip en «%s»' % RUTA_RARA
+
+
 def paso_procesar():
     with temporal() as tmp:
-        zpath = armar(os.path.join(tmp, 'dist'))
-        if not zpath:
+        raiz = extraer(tmp)
+        if not raiz:
             return False, 'armar_entrega falló'
-        destino = os.path.join(tmp, RUTA_RARA)
-        with zipfile.ZipFile(zpath) as zf:
-            zf.extractall(destino)
-        raiz = os.path.join(destino, os.path.splitext(os.path.basename(zpath))[0])
         entrada = os.path.join(raiz, 'entrada')
         if not os.path.isfile(os.path.join(raiz, 'procesar.py')) or not os.path.isdir(entrada):
             return False, 'la entrega no trae procesar.py y entrada/'
@@ -150,7 +184,7 @@ def main():
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='replace')
     pasos = [('suite', paso_suite), ('selftest', paso_selftest), ('entrega', paso_entrega),
-             ('procesar', paso_procesar)]
+             ('comprobar', paso_comprobar), ('procesar', paso_procesar)]
     resultados = []
     for nombre, paso in pasos:
         print('== %s ...' % nombre, flush=True)

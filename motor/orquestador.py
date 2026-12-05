@@ -5,6 +5,9 @@ entrada/ -> Netcap (con el manejador ACP para .pdf) -> salida/<AAAAMMDD_HHMMSS>/
 
 Garantías: no modifica entrada/, escribe solo en salida/ (y crea entrada/ si no existe), nunca muestra una traza
 y, ante un error o una interrupción, no deja nada sin verificar en export/ ni en export.zip.
+
+1.6.0 (D44): antes de crear la carpeta de la corrida, la verificación previa (previa.py). comprobar() la corre y
+luego procesa una captura sintética en salida/comprobacion_<AAAAMMDD_HHMMSS>/ (resultado/) sin leer entrada/.
 """
 
 import configparser
@@ -17,7 +20,9 @@ import sys
 from . import __version__
 from . import fmc_acp
 from . import netcap_parser as netcap
+from . import previa
 from .manejador_acp import ManejadorACP
+from .previa import ErrorConfig   # D44: definida en previa.py para que previa no importe este módulo
 
 # config/<archivo> -> bandera de Netcap
 CONFIG_ARCHIVOS = (('zones_map.csv', '--zones'), ('networks_map.csv', '--networks'), ('ciclo.csv', '--lifecycle'),
@@ -27,19 +32,25 @@ SI_NO = {'si': True, 'sí': True, 'no': False}
 LLAVE = 'llave_seudonimos.txt'
 
 
-class ErrorConfig(Exception):
-    """Error de configuración o de entrada: mensaje claro para el cliente y código 1."""
-
-
 def main(raiz=None):
-    """Devuelve el código de salida del producto: 0, 1, 2 o 3 (ver README.md)."""
+    """procesar.py. Devuelve el código de salida del producto: 0, 1, 2 o 3 (ver README.md)."""
+    return _envolver(_correr, raiz)
+
+
+def comprobar(raiz=None):
+    """comprobar.py (D44): verificación previa y corrida sobre la captura sintética. Mismos códigos."""
+    return _envolver(_comprobar, raiz)
+
+
+def _envolver(funcion, raiz):
+    """Consola tolerante, nunca una traza, pausa final y el código de salida."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(errors='replace')
         except (AttributeError, ValueError):
             pass
     try:
-        codigo = _correr(os.path.abspath(raiz or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        codigo = funcion(os.path.abspath(raiz or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     except ErrorConfig as exc:
         print('ERROR: %s' % exc, file=sys.stderr)
         codigo = 1
@@ -54,43 +65,96 @@ def main(raiz=None):
 
 
 def _correr(raiz):
-    print('ConfigParser %s (Netcap %s, ACP %s)' % (__version__, netcap.__version__, fmc_acp.__version__))
-    print('Python %s (%s)' % (sys.version.split()[0], sys.executable or '?'))   # D43: con qué Python corre
+    _cabecera()
     entrada = os.path.join(raiz, 'entrada')
     n = contar_entradas(entrada)
     print('Entradas: %s (%d archivos)' % (entrada, n))
     if n == 0:
         raise ErrorConfig('No hay archivos en %s. Copie ahí las salidas de los comandos (txt, log, docx, rtf, csv '
                           'del FMC) y el PDF de la Access Control Policy, y vuelva a ejecutar procesar.py.' % entrada)
+    args, seudo = _config(raiz)
+    _previa(raiz, entrada)
+    base = os.path.join(raiz, 'salida')
+    extra, llave_previa = _seudonimos(base, seudo)
+    opts = _opciones(raiz, ['--input', entrada, '--output', carpeta_salida(base)] + args + extra)
+    return _ejecutar(opts, base, seudo, llave_previa)
+
+
+def _comprobar(raiz):
+    """No lee ni exige entrada/: en salida/comprobacion_<fecha_hora>/ van la captura sintética (entrada_sintetica/)
+    y la corrida con la config/ real (resultado/: Netcap no admite la entrada dentro de --output). La llave de
+    seudónimos se usa si existe; no se crea."""
+    _cabecera()
+    print('Comprobación: verificación previa y una corrida con una captura sintética (no lee entrada/).')
+    args, seudo = _config(raiz)
+    _previa(raiz, None)
+    base = os.path.join(raiz, 'salida')
+    extra, llave_previa = _seudonimos(base, seudo)
+    carpeta = carpeta_salida(base, 'comprobacion_')
+    entrada = os.path.join(carpeta, 'entrada_sintetica')
+    opts = _opciones(raiz, ['--input', entrada, '--output', os.path.join(carpeta, 'resultado')] + args + extra)
+    previa.escribir_captura(entrada)
+    codigo = _ejecutar(opts, base, seudo, llave_previa, persistir_llave=False)
+    if codigo == 0:
+        print(previa.LISTO)
+    return codigo
+
+
+def _cabecera():
+    print('ConfigParser %s (Netcap %s, ACP %s)' % (__version__, netcap.__version__, fmc_acp.__version__))
+    print('Python %s (%s)' % (sys.version.split()[0], sys.executable or '?'))   # D43: con qué Python corre
+
+
+def _config(raiz):
+    """leer_config y su línea de consola. Devuelve (argumentos para Netcap, seudonimizar)."""
     args, usados, seudo = leer_config(os.path.join(raiz, 'config'))
     print('Configuración: %s; seudonimización: %s' % (
         ', '.join(usados) or '(ninguna)', 'sí (las direcciones IP van seudonimizadas)' if seudo
         else 'no (el paquete lleva las direcciones IP reales)'))
-    base = os.path.join(raiz, 'salida')
-    salida = carpeta_salida(base)
+    return args, seudo
+
+
+def _previa(raiz, entrada):
+    """D44: verificación previa (ErrorConfig si falla) y su línea de consola."""
+    n, libre = previa.verificar(raiz, entrada)
+    if n is None:
+        print(previa.LINEA_SIN_SUMAS)
+    print(previa.LINEA_CORRECTA % ('no verificada' if n is None else '%d archivos' % n, libre))
+
+
+def _seudonimos(base, seudo):
+    """(argumentos, hay llave previa). Con seudonimización, la llave de salida/ se valida y se usa si existe."""
+    if not seudo:
+        return [], False
     llave = os.path.join(base, LLAVE)
-    llave_previa = seudo and os.path.isfile(llave)
-    if seudo:
-        args.append('--pseudonymize')
-        if llave_previa:
-            validar_llave(llave)
-            args += ['--pseudo-key-file', llave]
-    args = ['--input', entrada, '--output', salida] + args
+    if os.path.isfile(llave):
+        validar_llave(llave)
+        return ['--pseudonymize', '--pseudo-key-file', llave], True
+    return ['--pseudonymize'], False
+
+
+def _opciones(raiz, args):
+    """Opciones de Netcap con su propio build_arg_parser(); sus errores citan config/<archivo>."""
     try:
         parsed = netcap.build_arg_parser().parse_args(args)
-        opts = netcap.options_from_args(parsed, external_handlers={'.pdf': ManejadorACP()},
+        return netcap.options_from_args(parsed, external_handlers={'.pdf': ManejadorACP()},
                                         manifest_extra=datos_manifiesto(raiz))
     except netcap.FatalError as exc:
         raise ErrorConfig(traducir(str(exc)))
+
+
+def _ejecutar(opts, base, seudo, llave_previa, persistir_llave=True):
+    """Corre Netcap. Sin llave previa, la generada se copia a salida/ (base) solo si persistir_llave."""
+    llave = os.path.join(base, LLAVE)
     run, codigo = netcap.run_guarded(opts)
-    if seudo and not llave_previa:
-        generada = os.path.join(salida, 'local_only', 'pseudonym_key.txt')
+    if seudo and not llave_previa and persistir_llave:
+        generada = os.path.join(opts.output, 'local_only', 'pseudonym_key.txt')
         if os.path.isfile(generada):
             shutil.copyfile(generada, llave)
     if run is None:
         return codigo
     netcap.print_console_summary(run)
-    if seudo:
+    if seudo and (llave_previa or persistir_llave):
         print('Llave de seudónimos: %s (%s). No la envíe: con ella se revierten los seudónimos.'
               % (llave, 'reutilizada' if llave_previa else 'nueva'))
     return codigo
@@ -158,9 +222,9 @@ def leer_config(carpeta):
     return args, usados, seudo
 
 
-def carpeta_salida(base):
-    """salida/<AAAAMMDD_HHMMSS>; si existe, _2, _3... Nunca se reutiliza una carpeta (Netcap la crea)."""
-    sello = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+def carpeta_salida(base, prefijo=''):
+    """salida/<prefijo><AAAAMMDD_HHMMSS>; si existe, _2, _3... Nunca se reutiliza una carpeta (Netcap la crea)."""
+    sello = prefijo + datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     ruta, n = os.path.join(base, sello), 1
     while os.path.exists(ruta):
         n += 1

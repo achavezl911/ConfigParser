@@ -25,6 +25,42 @@ REQUISITOS
   ejecutable de Python.
 
 
+ANTES DE PROCESAR: COMPROBAR
+----------------------------
+En el equipo donde va a procesar, antes de copiar las capturas, ejecute
+comprobar.cmd (Windows, doble clic) o, en Linux, desde la carpeta:
+    sh comprobar.sh
+(con Python 3.8 o posterior también vale: python comprobar.py).
+
+Qué hace: comprueba que la copia de ConfigParser está completa (contra
+SHA256SUMS.txt), que se puede escribir en salida\ y que hay espacio libre, y
+procesa una captura de ejemplo (un equipo de laboratorio inventado) con su
+config\. No lee ni necesita entrada\. Lo que genera queda en
+salida\comprobacion_<fecha_hora>\ y se puede borrar.
+
+"LISTO: este equipo puede procesar." significa que la copia está íntegra, que
+se puede escribir, que hay espacio y que la corrida de ejemplo generó su
+paquete con su config\: copie sus archivos en entrada\ y ejecute procesar.
+procesar repite las tres comprobaciones cada vez, antes de procesar; si alguna
+falla, no procesa nada (código 1).
+
+Los tres mensajes y qué hacer:
+- "La copia de ConfigParser está incompleta o dañada (<archivo>)."
+  Falta o cambió un archivo del programa (copia cortada, antivirus). Vuelva a
+  copiar la carpeta completa desde el medio original. Los archivos de config\
+  no se comprueban: puede cambiarlos.
+- "No se puede escribir en <carpeta> (<tipo>)."
+  La carpeta es de solo lectura (CD, recurso de red, carpeta protegida). Copie
+  la carpeta de ConfigParser a un disco local donde pueda escribir.
+- "Espacio libre insuficiente en <unidad>: hay X MB y se necesitan Y MB."
+  Se necesitan 200 MB, o 4 veces lo que ocupa entrada\ si es más. Libere
+  espacio o copie la carpeta de ConfigParser a otra unidad.
+Sin SHA256SUMS.txt (una copia armada a mano) la consola dice "Integridad de la
+copia: no verificada" y sigue. Cualquier otro error de comprobar es el mismo
+que daría procesar (por ejemplo, config\opciones.ini no válido): corríjalo y
+vuelva a comprobar.
+
+
 CÓMO SE USA
 -----------
 1. Descomprima ConfigParser_v1.5.0.zip en una carpeta.

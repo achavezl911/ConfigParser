@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """1.6.0 (D42): tools/ci_local.py y .github/workflows/ci.yml.
 
-(a) ci_local devuelve 0 en el árbol limpio. Los pasos 2 a 4 corren de verdad; el paso 1 (la suite) no se puede
+(a) ci_local devuelve 0 en el árbol limpio. Los pasos 2 a 5 corren de verdad; el paso 1 (la suite) no se puede
     correr desde dentro de la suite sin recursión: se comprueba su comando aparte, y la corrida completa es la de
     `python tools/ci_local.py` al cerrar cada micro cambio y la de cada celda de CI.
 (b) Devuelve distinto de 0 si un paso falla (cada paso simulado) y el resumen dice cuál.
@@ -26,7 +26,7 @@ if os.path.join(RAIZ, 'tools') not in sys.path:
 
 import ci_local as ci  # noqa: E402
 
-PASOS = ('suite', 'selftest', 'entrega', 'procesar')
+PASOS = ('suite', 'selftest', 'entrega', 'comprobar', 'procesar')
 FLUJO = os.path.join(RAIZ, '.github', 'workflows', 'ci.yml')
 
 
@@ -75,7 +75,8 @@ class TestA(unittest.TestCase):
         self.assertIn('«%s»' % ci.RUTA_RARA, texto)
         self.assertIn(' ', ci.RUTA_RARA)
         self.assertTrue({'ñ', 'á'} <= set(ci.RUTA_RARA))
-        self.assertEqual(len(creadas), 2)                       # entrega y procesar
+        self.assertIn('LISTO', texto.split('comprobar: OK', 1)[1].splitlines()[0])   # D44
+        self.assertEqual(len(creadas), 3)                       # entrega, comprobar y procesar
         self.assertEqual([p for p in creadas if os.path.exists(p)], [])   # se borran al terminar
 
     def test_a_paso_suite_comando(self):
@@ -104,7 +105,7 @@ class TestA(unittest.TestCase):
 
 class TestB(unittest.TestCase):
     def _con(self, fallas, efectos=None):
-        """Parchea los cuatro pasos (OK salvo los de fallas; efectos: paso -> excepción) y corre main()."""
+        """Parchea los cinco pasos (OK salvo los de fallas; efectos: paso -> excepción) y corre main()."""
         parches = {p: mock.Mock(return_value=(p not in fallas, 'simulado ' + p)) for p in PASOS}
         for p, exc in (efectos or {}).items():
             parches[p].side_effect = exc
@@ -163,6 +164,15 @@ class TestB(unittest.TestCase):
                 bien, detalle = ci.paso_procesar()      # entrada/ vacía: procesar.py da código 1
             self.assertFalse(bien)
             self.assertIn('código 1', detalle)
+            real = ci.correr
+
+            def comprobar_falla(args, cwd=ci.RAIZ):   # D44: comprobar.py con código 1 es FALLA
+                return (1, 'ERROR: simulado') if args == ['comprobar.py'] else real(args, cwd)
+            with mock.patch.object(ci, 'correr', side_effect=comprobar_falla), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                bien, detalle = ci.paso_comprobar()
+            self.assertFalse(bien)
+            self.assertIn('código 1; sin «LISTO»; 0 export.zip', detalle)
 
 
 class TestGuionAislado(unittest.TestCase):

@@ -3,10 +3,13 @@ rem ConfigParser: lanzador para Windows (D43). Busca Python 3.8 o posterior y
 rem corre procesar.py de esta misma carpeta. Orden: CONFIGPARSER_PYTHON; el del
 rem kit (en Windows 10 o posterior python\ y, si falta o no pasa la prueba,
 rem python38\; en uno anterior solo python38\); py -3 y python del sistema.
-rem Devuelve el codigo de procesar.py.
+rem Devuelve el codigo de procesar.py. Con el argumento comprobar corre
+rem comprobar.py (D44: lo usa comprobar.cmd).
 setlocal EnableExtensions DisableDelayedExpansion
 set "CP_DIR=%~dp0"
 set "CP_ARG="
+set "CP_GUION=procesar.py"
+if /i "%~1"=="comprobar" set "CP_GUION=comprobar.py"
 
 if not defined CONFIGPARSER_PYTHON goto kit
 set "CP_EXE=%CONFIGPARSER_PYTHON:"=%"
@@ -44,7 +47,7 @@ pause
 exit /b 1
 
 :correr
-"%CP_EXE%" %CP_ARG% "%CP_DIR%procesar.py"
+"%CP_EXE%" %CP_ARG% "%CP_DIR%%CP_GUION%"
 exit /b %errorlevel%
 
 :probar

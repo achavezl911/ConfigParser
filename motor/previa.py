@@ -1,0 +1,196 @@
+# -*- coding: utf-8 -*-
+"""Verificación previa (1.6.0, D44): lo que puede fallar se comprueba antes de procesar.
+
+Comprobaciones, en orden (verificar): copia íntegra contra SHA256SUMS.txt, escritura en salida/ y espacio libre.
+Cada falla lanza ErrorConfig con un texto fijo (código 1 y nada procesado). No imprime nada: devuelve los datos
+de la línea de consola. También escribe la captura sintética de comprobar.py (escribir_captura).
+"""
+
+import hashlib
+import os
+import shutil
+
+SUMAS = 'SHA256SUMS.txt'
+PRUEBA = 'prueba_escritura.tmp'
+MB = 1024 * 1024
+MINIMO_MB = 200
+FACTOR_ENTRADA = 4
+
+COPIA_DANADA = ('La copia de ConfigParser está incompleta o dañada (%s). Vuelva a copiar la carpeta completa desde '
+                'el medio original.')
+SIN_ESCRITURA = ('No se puede escribir en %s (%s). Copie la carpeta de ConfigParser a un disco local con permiso de '
+                 'escritura.')
+SIN_ESPACIO = 'Espacio libre insuficiente en %s: hay %d MB y se necesitan %d MB.'
+LINEA_SIN_SUMAS = 'Integridad de la copia: no verificada'
+LINEA_CORRECTA = 'Verificación previa: correcta (copia íntegra: %s; espacio libre: %d MB)'
+LISTO = 'LISTO: este equipo puede procesar.'
+
+# Captura sintética de comprobar.py: un equipo de laboratorio, rangos de documentación (RFC 5737), sin secretos.
+CAPTURA_NOMBRE = 'lab-sw-01.txt'
+CAPTURA = '''lab-sw-01#show version
+Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E8, RELEASE SOFTWARE (fc1)
+ROM: Bootstrap program is C2960X boot loader
+lab-sw-01 uptime is 1 week, 2 days, 3 hours, 4 minutes
+System image file is "flash:c2960x-universalk9-mz.152-7.E8.bin"
+cisco WS-C2960X-24TS-L (APM86XXX) processor (revision D0) with 524288K bytes of memory.
+Processor board ID LAB0000X001
+Model number                    : WS-C2960X-24TS-L
+System serial number            : LAB0000X001
+Configuration register is 0xF
+
+lab-sw-01#show running-config
+Building configuration...
+
+Current configuration : 512 bytes
+!
+version 15.2
+hostname lab-sw-01
+!
+interface GigabitEthernet1/0/1
+ description enlace-lab
+ switchport mode access
+ switchport access vlan 10
+!
+interface Vlan10
+ ip address 192.0.2.10 255.255.255.0
+!
+ip default-gateway 192.0.2.1
+ntp server 198.51.100.5
+logging host 203.0.113.50
+!
+line vty 0 4
+ transport input ssh
+!
+end
+
+lab-sw-01#exit
+'''
+
+
+class ErrorConfig(Exception):
+    """Error de configuración, de entrada o de la verificación previa: mensaje claro para el cliente y código 1.
+
+    Vive aquí y no en orquestador.py para que este módulo no lo importe (orquestador lo reexporta)."""
+
+
+def verificar(raiz, entrada):
+    """Corre las tres comprobaciones en orden. Devuelve (archivos verificados o None sin SHA256SUMS.txt, MB libres).
+
+    entrada: carpeta cuyo tamaño fija el espacio necesario (None en comprobar.py, que no lee entrada/)."""
+    n = copia_integra(raiz)
+    salida = os.path.join(raiz, 'salida')
+    escritura(salida)
+    libre = espacio(salida, tamano(entrada))
+    return n, libre
+
+
+def copia_integra(raiz):
+    """Cada archivo de SHA256SUMS.txt fuera de config/ existe y coincide. Devuelve cuántos (None si no hay lista)."""
+    sumas = os.path.join(raiz, SUMAS)
+    if not os.path.isfile(sumas):
+        return None
+    try:
+        with open(sumas, 'rb') as fh:
+            lineas = fh.read().decode('ascii').splitlines()   # CRLF o LF
+    except (OSError, UnicodeDecodeError):
+        raise ErrorConfig(COPIA_DANADA % SUMAS)
+    n = 0
+    for linea in lineas:
+        if not linea.strip():
+            continue
+        esperado, _, rel = linea.partition(' ')
+        rel = rel.lstrip(' *')   # «hash  ruta» o «hash *ruta» (sha256sum)
+        partes = rel.split('/')
+        if len(esperado) != 64 or not rel or rel.startswith('/') or '..' in partes or ':' in rel or '\\' in rel:
+            raise ErrorConfig(COPIA_DANADA % SUMAS)
+        if partes[0] == 'config':
+            continue
+        if sha256(os.path.join(raiz, *partes)) != esperado.lower():
+            raise ErrorConfig(COPIA_DANADA % rel)
+        n += 1
+    return n
+
+
+def sha256(ruta):
+    """SHA-256 en hexadecimal, o None si el archivo falta o no se puede leer."""
+    h = hashlib.sha256()
+    try:
+        with open(ruta, 'rb') as fh:
+            for bloque in iter(lambda: fh.read(1 << 20), b''):
+                h.update(bloque)
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
+def escritura(salida):
+    """Crea salida/ si falta; escribe, relee y borra un archivo de prueba (se borra aunque algo falle)."""
+    prueba = os.path.join(salida, PRUEBA)
+    datos = b'ConfigParser: prueba de escritura\r\n' + os.urandom(16)
+    try:
+        os.makedirs(salida, exist_ok=True)
+        bien = False
+        try:
+            with open(prueba, 'wb') as fh:
+                fh.write(datos)
+            with open(prueba, 'rb') as fh:
+                if fh.read() != datos:
+                    raise OSError('relectura distinta')
+            bien = True
+        finally:
+            _borrar(prueba, estricto=bien)
+    except OSError as exc:
+        raise ErrorConfig(SIN_ESCRITURA % (salida, type(exc).__name__))
+
+
+def _borrar(ruta, estricto):
+    """Borra el archivo de prueba. Que no exista no es falla; que no se pueda borrar lo es solo si lo demás salió
+    bien (estricto); si ya hubo una falla, se intenta en silencio para no tapar su tipo."""
+    try:
+        os.remove(ruta)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        if estricto:
+            raise
+
+
+def espacio(salida, tamano_entrada):
+    """MB libres en la unidad de salida/; falla si son menos que máx(200 MB, 4 × entrada)."""
+    try:
+        libre = shutil.disk_usage(salida).free
+    except OSError as exc:
+        raise ErrorConfig(SIN_ESCRITURA % (salida, type(exc).__name__))
+    necesario = max(MINIMO_MB * MB, FACTOR_ENTRADA * tamano_entrada)
+    if libre < necesario:
+        raise ErrorConfig(SIN_ESPACIO % (unidad(salida), libre // MB, -(-necesario // MB)))
+    return libre // MB
+
+
+def unidad(ruta):
+    """La unidad de Windows (C:, \\\\servidor\\recurso); en Linux, la ruta misma."""
+    return os.path.splitdrive(ruta)[0] or ruta
+
+
+def tamano(carpeta):
+    """Bytes de todos los archivos bajo carpeta (0 si es None o no existe; los ilegibles no cuentan)."""
+    if carpeta is None:
+        return 0
+    total = 0
+    for base, _, nombres in os.walk(carpeta):
+        for nombre in nombres:
+            try:
+                total += os.path.getsize(os.path.join(base, nombre))
+            except OSError:
+                pass
+    return total
+
+
+def escribir_captura(carpeta):
+    """Escribe la captura sintética en carpeta (la crea). Falla de escritura: ErrorConfig con su texto."""
+    try:
+        os.makedirs(carpeta)
+        with open(os.path.join(carpeta, CAPTURA_NOMBRE), 'w', encoding='ascii', newline='\n') as fh:
+            fh.write(CAPTURA)
+    except OSError as exc:
+        raise ErrorConfig(SIN_ESCRITURA % (carpeta, type(exc).__name__))

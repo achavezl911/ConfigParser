@@ -3,7 +3,8 @@
 
 Uso, desde cualquier carpeta:  python tools/armar_entrega.py
 
-El zip contiene solo: procesar.py, procesar.cmd, procesar.sh (modo 755), motor/*.py, motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/
+El zip contiene solo: procesar.py, procesar.cmd, procesar.sh (modo 755), comprobar.py, comprobar.cmd, comprobar.sh
+(modo 755; D44), motor/*.py, motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/
 (vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), LEEME.txt y SHA256SUMS.txt, dentro de la carpeta
 ConfigParser_v<versión>/. Es reproducible: orden fijo, fecha fija
 y permisos fijos, así que dos ejecuciones sobre el mismo árbol dan el mismo archivo. No incluye pruebas, muestras,
@@ -28,7 +29,7 @@ def version():
 
 def archivos():
     """Rutas relativas (con '/') de lo que se entrega, en orden."""
-    rels = ['procesar.py', 'procesar.cmd', 'procesar.sh', 'LEEME.txt']
+    rels = ['procesar.py', 'procesar.cmd', 'procesar.sh', 'comprobar.py', 'comprobar.cmd', 'comprobar.sh', 'LEEME.txt']
     rels += ['motor/' + f for f in os.listdir(os.path.join(RAIZ, 'motor')) if f.endswith('.py')]
     rels += _paquete('motor/netcap')
     rels += ['config/' + f for f in os.listdir(os.path.join(RAIZ, 'config'))

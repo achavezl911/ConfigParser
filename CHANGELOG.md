@@ -38,6 +38,19 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   bajo la de versiones; con un Python anterior a 3.8, `procesar.py` remite al kit en vez de mandar a descargar
   Python. `LEEME.txt` ya no pide instalar Python. Motivo: en el equipo del cliente no se puede instalar nada y la
   consola no decía con qué Python corría.
+- **D44: verificación previa y `comprobar` — cambio de comportamiento.** `procesar.py`, después de leer `config/` y
+  antes de crear `salida/<fecha_hora>/`, comprueba (`motor/previa.py`): cada archivo de `SHA256SUMS.txt` fuera de
+  `config/` existe y coincide («La copia de ConfigParser está incompleta o dañada (<ruta>)…»; sin la lista, «Integridad
+  de la copia: no verificada» y sigue); `salida/` admite escribir, releer y borrar un archivo de prueba («No se puede
+  escribir en <ruta> (<Tipo>)…»); y hay al menos máx(200 MB, 4 × `entrada/`) libres («Espacio libre insuficiente
+  en <unidad>: hay X MB y se necesitan Y MB.»). Si algo falla: código 1 y nada procesado; si no, «Verificación
+  previa: correcta (copia íntegra: N archivos; espacio libre: X MB)». Nuevos `comprobar.py`, `comprobar.cmd` y
+  `comprobar.sh` (en la entrega y en `SHA256SUMS.txt`; los lanzadores son los de procesar con el argumento
+  `comprobar`): la misma verificación y una corrida con la `config/` real sobre una captura sintética
+  (`lab-sw-01`) en `salida/comprobacion_<fecha_hora>/entrada_sintetica/`, con el paquete en `resultado/`; sin
+  leer `entrada/`. Termina con «LISTO: este equipo puede procesar.» y código 0, o con el error y su código.
+  `LEEME.txt`: sección «Antes de procesar: comprobar». Motivo: en sitio no hay segunda oportunidad; una copia
+  dañada, una carpeta sin escritura o un disco lleno se detectan antes de procesar y no a medias.
 
 **Muestras y pruebas**
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
@@ -52,6 +65,10 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   fija CRLF en `*.cmd` y LF en `*.sh` aunque `core.autocrlf` esté activo. `tools/armar_entrega.py` marca cada
   entrada del zip como de sistema Unix para que `unzip` respete el 755 aunque se arme en Windows (en Linux el zip
   solo cambia por los dos lanzadores).
+- **D44: pruebas de la verificación previa.** `tests/test_previa.py`: criterios (a) a (i) sobre la entrega armada y
+  extraída en una ruta con espacios, ñ, `&` y paréntesis; disco y escritura simulados parcheando `motor.previa`.
+  `tools/ci_local.py` gana el paso `comprobar` (comprobar.py en la entrega extraída: código 0, «LISTO», paquete y
+  `entrada/` vacía).
 
 ## 1.5.0 (2026-12-04)
 

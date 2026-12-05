@@ -122,7 +122,8 @@ class TestA_Archivos(unittest.TestCase):
         self.assertTrue(data.startswith(b'#!/bin/sh\n'))
         self.assertTrue(data.endswith(b'\n'))
         self.assertIn('aqui=$(dirname "$0")', texto)
-        self.assertIn('exec "$py" "$aqui/procesar.py"', texto)
+        self.assertIn('guion=procesar.py\n', texto)
+        self.assertIn('exec "$py" "$aqui/$guion"', texto)   # D44: con el argumento comprobar, comprobar.py
         self.assertIn(MENSAJE, texto)
 
     def test_a_sin_rutas_absolutas(self):
