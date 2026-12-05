@@ -225,6 +225,8 @@ def print_console_summary(run):
               'Valores secretos encontrados en:')
         for h in run.secret_scan.get('hits', []):
             print('  - %s' % h)
+        for line in run.secret_scan.get('guidance', []):   # 1.6.0 (D46): archivos implicados y qué hacer
+            print(line)
         return
     ss = run.secret_scan
     print('Verificación de secretos por valor: OK (%d valores en %d archivos; %d ambiguos)'

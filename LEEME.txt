@@ -266,6 +266,26 @@ Un archivo omitido nunca se copia al paquete. Corrija el archivo y vuelva a
 ejecutar procesar.py (cada corrida crea una carpeta nueva).
 
 
+SI LA VERIFICACIÓN ENCUENTRA UN SECRETO (CÓDIGO 3)
+--------------------------------------------------
+Antes de armar el paquete, ConfigParser busca en todo lo que escribió cada
+secreto que vio en la entrada. Si encuentra uno, borra export\, no genera el
+paquete y termina con código 3. La consola (y local_only\run.log) lista dónde
+lo encontró (archivo de salida, línea, tipo y longitud; nunca el valor) y,
+debajo, "Archivos de entrada implicados (N):" con sus nombres.
+
+Si después dice "Qué hacer":
+  1) mueva fuera de entrada\ TODOS los archivos de la lista, no solo el
+     primero: cualquiera que quede vuelve a detener la corrida;
+  2) vuelva a ejecutar: el paquete saldrá sin ellos;
+  3) recapture esos comandos con el filtro de secretos (ver "Configuración
+     con filtro de secretos") y ejecute de nuevo con las capturas nuevas.
+
+Si en cambio dice "Coincidencias sin archivo de entrada atribuible" (o "más
+de ... candidatos a secreto"): no entregue nada y avise al equipo del
+proyecto con local_only\run.log.
+
+
 CÓDIGO DE SALIDA (para automatización)
 --------------------------------------
   0  todo procesado
@@ -275,6 +295,7 @@ CÓDIGO DE SALIDA (para automatización)
      error interno o interrupción (Ctrl+C); no queda paquete a medias
      "No se pudo escribir": libere espacio o revise permisos de salida\
   3  la verificación encontró un secreto: no se generó el paquete
+     (ver "Si la verificación encuentra un secreto")
   4  no se pudo cifrar la salida: export.zip quedó en claro y no hay
      export.zip.age (ver "Salida cifrada")
 

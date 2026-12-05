@@ -290,6 +290,15 @@ NOT_WRITTEN_ACTION = ('El resto del paquete está completo. Para completarlas, r
                       'de salida\\ y vuelva a ejecutar.')
 NOT_WRITTEN_MESSAGE = 'salida no escrita: %s (%s)'   # message de files.csv y del Excel: ruta y tipo
 
+# 1.6.0 (D46): código 3 en sitio. Archivos de entrada implicados (sobre todas las coincidencias) y qué hacer; con una
+# coincidencia sin archivo atribuible (o con el desbordamiento de candidatos) solo el aviso, nunca «Qué hacer».
+SECRET_FILES_HEAD = 'Archivos de entrada implicados (%d):'
+SECRET_NOTIFY = 'No entregue nada y avise al equipo del proyecto con local_only\\run.log.'
+SECRET_UNATTRIBUTED = 'Coincidencias sin archivo de entrada atribuible: %d. ' + SECRET_NOTIFY
+SECRET_WHAT_TO_DO = ('Qué hacer: 1) mueva esos archivos fuera de entrada\\ (todos); 2) vuelva a ejecutar: el paquete '
+                     'saldrá sin ellos; 3) recapture esos comandos con el filtro de secretos (LEEME.txt) y ejecute de '
+                     'nuevo.')
+
 # Nombres de puerto conocidos (ASA/IOS/pfSense) -> número
 PORT_NAMES = {
     'aol': 5190, 'bgp': 179, 'chargen': 19, 'cifs': 3020, 'citrix-ica': 1494, 'cmd': 514, 'ctiqbe': 2748,

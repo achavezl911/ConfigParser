@@ -77,6 +77,18 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   Una llave privada pegada (`AGE-SECRET-KEY-1…`) da código 1 con su propio motivo: borrarla del archivo y del equipo.
   Oficina (no va en la entrega): `tools/llaves.py` genera el par y `tools/descifrar.py` abre el `.age` y comprueba
   `export.zip.sha256`, sin age; procedimiento con dos destinatarios (cliente y consultor) en `docs/CIFRADO.md`.
+- **D46: el código 3 dice qué archivos apartar y qué hacer — cambio de texto en consola.** La garantía no cambia: con
+  una fuga se borra `export/`, no hay paquete y el código es 3. Después de las coincidencias (hasta 200), la consola y
+  `local_only/run.log` agregan «Archivos de entrada implicados (N):» con sus nombres, calculados sobre **todas** las
+  coincidencias. Una coincidencia se atribuye a un archivo de entrada solo por la línea de la fuente
+  (`configs_sanitized/`, `raw_sanitized/`) o por el archivo de origen de una salida de manejador externo (`acp/`).
+  Si todas se atribuyen: «Qué hacer: 1) mueva esos archivos fuera de entrada\ (todos); 2) vuelva a ejecutar: el
+  paquete saldrá sin ellos; 3) recapture esos comandos con el filtro de secretos (LEEME.txt) y ejecute de nuevo.».
+  Si alguna no (tablas, reportes, Excel, HTML, manifiesto, `local_only/`, o un archivo cuyo nombre contiene el
+  valor): «Coincidencias sin archivo de entrada atribuible: N. No entregue nada y avise al equipo del proyecto con
+  local_only\run.log.» y no hay «Qué hacer»; con el desbordamiento de candidatos, el mensaje de siempre y «No
+  entregue nada y avise…». Nunca un valor. `LEEME.txt`: sección «Si la verificación encuentra un secreto (código
+  3)». Motivo: en sitio, el código 3 dejaba al operador sin saber qué apartar.
 
 **Muestras y pruebas**
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,

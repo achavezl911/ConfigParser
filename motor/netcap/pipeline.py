@@ -9,7 +9,8 @@ import re
 import shutil
 import xml.parsers.expat
 
-from .constantes import NOT_WRITTEN_MESSAGE, FatalError, __version__
+from .constantes import (NOT_WRITTEN_MESSAGE, SECRET_FILES_HEAD, SECRET_NOTIFY, SECRET_UNATTRIBUTED,
+                         SECRET_WHAT_TO_DO, FatalError, __version__)
 from .esquema import TABLE_COLUMNS
 from .util import fs_path, program_sha256, safe_name, sha256_file
 from .entradas import FileInfo, discover_inputs
@@ -188,10 +189,42 @@ def _secret_failure(run, ex, leaks, checker, overflow=False):
             % (len(leaks) if not overflow else 0))
     for h in shown:
         run.log('  valor secreto en ' + h if not overflow else '  ' + h)
+    run.secret_scan['guidance'] = _secret_guidance(run, leaks, checker, overflow)
+    for line in run.secret_scan['guidance']:
+        run.log(line)
     safe = []
     for line in run.logs:
         safe.append('[línea omitida: contenía un valor secreto]' if checker.contains_value(line) else line)
     ex.local('run.log', '\n'.join(['netcap_parser %s' % __version__] + safe) + '\n')
+
+
+def _secret_guidance(run, leaks, checker, overflow):
+    """1.6.0 (D46): líneas que siguen a las coincidencias en la consola y en run.log (solo nombres y conteos).
+
+    Se calculan sobre todas las coincidencias, no sobre las 200 mostradas. Una coincidencia se atribuye a un archivo
+    de entrada solo por line_maps (la posición de la fuente, como la decide el autochequeo) o por el origen único de
+    una salida de manejador externo; cualquier otra (tablas, reportes, Excel, HTML, manifiesto, local_only/) queda sin
+    archivo atribuible, y también la de un archivo cuyo nombre contiene un valor registrado (no se puede mostrar)."""
+    if overflow:
+        return [SECRET_NOTIFY]
+    external = {}
+    for e in run.external:
+        for rel in e['outputs']:
+            external[rel] = e['info'].name
+    found = set()
+    loose = 0
+    for rel, line, _t, _n, _v in leaks:
+        pos = checker._source_pos(rel, line)
+        src = pos[0] if pos is not None else external.get(rel.split('!')[0])
+        if src is None or checker.contains_value(src):
+            loose += 1
+        else:
+            found.add(src)
+    names = [f.name for f in run.files if f.name in found]
+    names += sorted(found - set(names))
+    out = [SECRET_FILES_HEAD % len(names)] + ['  - %s' % n for n in names]
+    out.append(SECRET_UNATTRIBUTED % loose if loose else SECRET_WHAT_TO_DO)
+    return out
 
 
 def write_outputs(run, opts, key, devices, tables):
