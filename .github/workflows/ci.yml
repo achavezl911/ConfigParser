@@ -49,7 +49,8 @@ jobs:
       - run: python tools/ci_local.py
 
   # D48: arma el kit de campo con los Python embebibles oficiales (tools/terceros.json), lo extrae en una ruta con
-  # espacios y acentos y corre los lanzadores: comprobar.cmd (código 0) y procesar.cmd con las muestras (0 o 2).
+  # espacios y acentos y corre los lanzadores: comprobar.cmd (código 0) y procesar.cmd con las muestras (0 o 2),
+  # con cifrado y con cada Python del kit (AUD-13).
   kit:
     name: kit de campo (windows-latest)
     runs-on: windows-latest
@@ -77,22 +78,66 @@ jobs:
           python tools/armar_kit.py --python "$env:RUNNER_TEMP\zips\python-3.15.2-embed-amd64.zip" `
             --python38 "$env:RUNNER_TEMP\zips\python-3.8.10-embed-amd64.zip" --destino "$env:RUNNER_TEMP\kit"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: Extraer en C:\kit prueba ñá\ y correr comprobar.cmd y procesar.cmd
+      # AUD-13: con una identidad de prueba (fuera del kit y del repositorio) en config\age_destinatarios.txt; dos
+      # pasadas, python\ y python38\ (CONFIGPARSER_PYTHON); en cada una, «Cifrado: export.zip.age» en comprobar.cmd y
+      # un único salida\*\export.zip.age que tools/descifrar.py abre y que es idéntico al export.zip de su carpeta.
+      - name: Extraer en C:\kit prueba ñá\ y correr comprobar.cmd y procesar.cmd con cifrado (python\ y python38\)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $zip = (Get-ChildItem "$env:RUNNER_TEMP\kit\ConfigParser_kit_v*.zip").FullName
           Expand-Archive -LiteralPath $zip -DestinationPath 'C:\kit prueba ñá'
           $raiz = (Get-ChildItem -Directory 'C:\kit prueba ñá\ConfigParser_v*').FullName
-          Set-Location -LiteralPath $raiz
-          cmd /c "comprobar.cmd <NUL"
+          $llaves = Join-Path $env:RUNNER_TEMP 'llaves'
+          New-Item -ItemType Directory -Force -Path $llaves | Out-Null
+          $identidad = Join-Path $llaves 'ci_identidad.txt'
+          $publica = @(python "$env:GITHUB_WORKSPACE\tools\llaves.py" generar $identidad)
           $codigo = $LASTEXITCODE
-          Write-Host "comprobar.cmd: código $codigo"
-          if ($codigo -ne 0) { exit 1 }
+          $age1 = @($publica | Where-Object { "$_".StartsWith('age1') })
+          Write-Host "llaves.py generar: código $codigo, $($age1.Count) línea(s) age1"
+          if ($codigo -ne 0 -or $age1.Count -ne 1) { exit 1 }
+          $destinatarios = Join-Path $raiz 'config\age_destinatarios.txt'
+          $linea = "$($age1[0])".Trim() + "`r`n"
+          [IO.File]::WriteAllText($destinatarios, $linea, [Text.Encoding]::ASCII)
           Get-ChildItem -File "$env:GITHUB_WORKSPACE\tests\netcap\samples\inputs" |
             Copy-Item -Destination (Join-Path $raiz 'entrada')
-          cmd /c "procesar.cmd <NUL"
-          $codigo = $LASTEXITCODE
-          Write-Host "procesar.cmd: código $codigo"
-          if ($codigo -ne 0 -and $codigo -ne 2) { exit 1 }
+          Set-Location -LiteralPath $raiz
+          foreach ($carpeta in @('python', 'python38')) {
+            if ($carpeta -eq 'python38') {
+              Remove-Item -LiteralPath (Join-Path $raiz 'salida') -Recurse -Force
+              $env:CONFIGPARSER_PYTHON = "$raiz\python38\python.exe"
+            }
+            foreach ($lanzador in @('comprobar.cmd', 'procesar.cmd')) {
+              $consola = @(cmd /c "$lanzador <NUL 2>&1")
+              $codigo = $LASTEXITCODE
+              $consola | ForEach-Object { Write-Host $_ }
+              $py = @($consola | Where-Object { "$_" -match '^Python \d' })
+              $usado = if ($py.Count -ge 1) { "$($py[0])" } else { 'sin línea «Python …»' }
+              Write-Host "Pasada ${carpeta}: $lanzador, código $codigo; $usado"
+              if (-not ($usado -like "*\$carpeta\python.exe)")) { exit 1 }
+              if ($lanzador -eq 'comprobar.cmd') {
+                if ($codigo -ne 0) { exit 1 }
+                if (-not (($consola -join "`n").Contains('Cifrado: export.zip.age'))) {
+                  Write-Host 'comprobar.cmd: falta la línea «Cifrado: export.zip.age»'
+                  exit 1
+                }
+                continue
+              }
+              if ($codigo -ne 0 -and $codigo -ne 2) { exit 1 }
+              $ages = @(Get-ChildItem -File -Path "$raiz\salida\*\export.zip.age" -ErrorAction SilentlyContinue)
+              Write-Host "procesar.cmd: $($ages.Count) salida\*\export.zip.age"
+              if ($ages.Count -ne 1) { exit 1 }
+              $claro = Join-Path $ages[0].DirectoryName 'export.zip'
+              $descifrado = Join-Path $env:RUNNER_TEMP "descifrado_$carpeta.zip"
+              python "$env:GITHUB_WORKSPACE\tools\descifrar.py" $identidad $ages[0].FullName $descifrado
+              $codigo = $LASTEXITCODE
+              Write-Host "descifrar.py: código $codigo"
+              if ($codigo -ne 0) { exit 1 }
+              if (-not (Test-Path -LiteralPath $claro) -or -not (Test-Path -LiteralPath $descifrado)) { exit 1 }
+              $h1 = (Get-FileHash -Algorithm SHA256 -LiteralPath $descifrado).Hash
+              $h2 = (Get-FileHash -Algorithm SHA256 -LiteralPath $claro).Hash
+              Write-Host "descifrado $h1; export.zip $h2"
+              if ($h1 -ne $h2) { exit 1 }
+            }
+          }
           exit 0

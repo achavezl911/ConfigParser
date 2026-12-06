@@ -368,6 +368,8 @@ Antes del primer push se eliminan de **todo** el repositorio (código, documento
    selftest, entrega armada dos veces (zips idénticos), `comprobar` y `procesar` desde la entrega extraída en una
    ruta con espacios y acentos, y una corrida cifrada que `tools/descifrar.py` abre. El flujo
    `.github/workflows/ci.yml` lo corre en Linux y Windows con 3.8 y el actual, y arma y prueba el kit en Windows.
+   El trabajo «kit» corre los lanzadores con un destinatario de prueba, descifra el `export.zip.age` y lo compara
+   con el `export.zip`, dos veces: con `python\` y con `python38\` (`CONFIGPARSER_PYTHON`).
 
 ## 12. Fase 2 (fuera de la 1.0.0)
 

@@ -3,7 +3,7 @@
 
 Uso:  python tools/descifrar.py <identidad> <archivo.age> [salida]
 
-<identidad>: archivo de la llave privada (AGE-SECRET-KEY-1…, de «tools/llaves.py generar» o «age-keygen
+<identidad>: archivo de la llave privada (AGE-SECRET-KEY-1…, de «tools/llaves.py generar <archivo>» o «age-keygen
 -pq=false»). [salida]: por defecto, el nombre del archivo sin «.age»; nunca se sobrescribe. Si junto al archivo hay
 <nombre sin .age>.sha256 (export.zip.sha256 para export.zip.age), el SHA-256 de lo descifrado debe coincidir.
 

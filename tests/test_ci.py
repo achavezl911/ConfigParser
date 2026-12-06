@@ -13,6 +13,7 @@ Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -218,6 +219,22 @@ class TestC(unittest.TestCase):
             self.assertNotIn(texto, self.yml)
         # pasos propios: ci_local.py, age en Linux y los tres del trabajo «kit» (D48; ver tests/test_kit.py)
         self.assertEqual(self.yml.count('run:'), 5)
+
+    def test_c_acciones_fijadas_y_sin_credenciales(self):
+        usos = re.findall(r'^\s*- uses: (\S+)', self.yml, re.M)
+        self.assertEqual(len(usos), 4)                          # checkout y setup-python en cada trabajo
+        for uso in usos:
+            self.assertRegex(uso, r'^actions/[a-z-]+@[0-9a-f]{40}$')
+        self.assertEqual(self.yml.count('persist-credentials: false'), self.yml.count('actions/checkout@'))
+
+    def test_c_kit_cifra_y_prueba_python38(self):
+        """AUD-13 (N4): el trabajo «kit» pone un destinatario de prueba, exige export.zip.age, lo descifra y repite
+        con python38\\ por CONFIGPARSER_PYTHON."""
+        kit = self.yml.split('\n  kit:\n', 1)[1]
+        for texto in ('age_destinatarios.txt', 'export.zip.age', 'descifrar.py', 'CONFIGPARSER_PYTHON',
+                      'tools\\llaves.py" generar', '$env:RUNNER_TEMP', 'Cifrado: export.zip.age', 'Get-FileHash',
+                      "[Text.Encoding]::ASCII", 'python38\\python.exe', 'Write-Host'):
+            self.assertIn(texto, kit)
 
 
 if __name__ == '__main__':

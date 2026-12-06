@@ -209,7 +209,11 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
   `windows-latest` (descarga los dos zip, arma el kit, lo extrae en `C:\kit prueba ñá\` y corre `comprobar.cmd`,
   código 0, y `procesar.cmd` con las muestras, 0 o 2) y, en las celdas de Linux, age 1.4.0 verificado por SHA-256
   en `CONFIGPARSER_AGE` (las pruebas cruzadas con age real ya no se omiten en CI). `tests/test_ci.py` cuenta cinco
-  pasos `run:`.
+  pasos `run:`. Tras la auditoría (AUD-13), el trabajo `kit` pone en `config\age_destinatarios.txt` la llave pública
+  de una identidad de prueba creada con `tools/llaves.py generar` en `RUNNER_TEMP`, exige «Cifrado: export.zip.age»
+  en `comprobar.cmd` y un único `salida\*\export.zip.age` que `tools/descifrar.py` abre idéntico al `export.zip`, y
+  lo repite con `python38\` (`CONFIGPARSER_PYTHON`); `tests/test_ci.py` lo pide, con acciones fijadas por SHA y
+  `persist-credentials: false`.
 - **M2: pruebas.** `tests/test_cifrado.py::test_ejemplo_sin_llaves` pide «una o dos» y «consultor responsable»
   (ya no «ponga dos»), también en `ERROR_VACIO`. `tests/test_entrega.py`: un argumento que empieza con «-» (`--help`)
   da el uso en stderr y código 2 sin escribir nada; antes `tools/armar_entrega.py` lo tomaba como carpeta.
