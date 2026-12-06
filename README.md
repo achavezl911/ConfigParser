@@ -13,8 +13,11 @@ python procesar.py    (con Python 3.8 o posterior)
 
 Antes, en el equipo nuevo: `comprobar.cmd` / `sh comprobar.sh` (`python comprobar.py`) verifica la copia, la
 escritura, el espacio y, si los hay, los destinatarios del cifrado, y procesa una captura sintética; «LISTO» = puede
-procesar (1.6.0, D44). Procedimiento en sitio: [`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md); llaves y descifrado:
-[`docs/CIFRADO.md`](docs/CIFRADO.md).
+procesar (1.6.0, D44). En sitio, antes de «LISTO» debe estar «Cifrado: export.zip.age (N destinatario…)»; si dice
+«Cifrado: no», falta `config/age_destinatarios.txt`: no se procesa ni se lleva nada. La carpeta va en un disco local
+que no se sincronice con la nube (no Escritorio ni Documentos de OneDrive o similar). Procedimiento en sitio:
+[`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md); llaves y descifrado (la llave privada, fuera de la carpeta de
+ConfigParser y de carpetas sincronizadas): [`docs/CIFRADO.md`](docs/CIFRADO.md).
 
 La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md). Un resumen para agentes de IA (qué hace la herramienta y cómo está construida) está en [`docs/CONTEXTO_IA.md`](docs/CONTEXTO_IA.md).
 
@@ -151,7 +154,7 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   `tests/test_ci.py` (D42), `tests/test_lanzadores.py` (D43), `tests/test_previa.py` (D44),
   `tests/test_cifrado_primitivas.py`, `tests/test_cifrado.py`, `tests/test_cifrado_salida.py` y
   `tests/test_oficina.py` (D45; con `CONFIGPARSER_AGE` apuntando a un `age` real, también las pruebas cruzadas),
-  `tests/test_codigo3.py` (D46), `tests/test_cierre.py` (D47) y `tests/test_kit.py` (D48). Suite: 599 pruebas;
+  `tests/test_codigo3.py` (D46), `tests/test_cierre.py` (D47) y `tests/test_kit.py` (D48). Suite: 600 pruebas;
   selftest 608/608.
 
 ## Comprobación local y CI

@@ -141,6 +141,17 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
   una o dos llaves (la del consultor responsable siempre; la del cliente si la acepta; con una sola, el aviso «un
   solo destinatario…» es lo esperado). Motivo: el kit del lunes se armaba a mano, sin lista de comandos ni guía, y
   la decisión del cliente sobre su llave no quedaba por escrito.
+- **N1: textos de campo tras la auditoría final — solo texto; el comportamiento no cambia.**
+  (1) `docs/GUIA_CAMPO.md` §3 y `LEEME.txt`: la carpeta va en un disco local que no se sincronice con la nube
+  (`C:\cp\` o `%LOCALAPPDATA%\cp\`; no Escritorio, Documentos ni OneDrive, Google Drive, Dropbox o similar).
+  (2) Guía §3 y `LEEME.txt`: la consola debe decir «Cifrado: export.zip.age (N destinatario…)»; con «Cifrado: no»
+  falta `config\age_destinatarios.txt` o tiene otro nombre: detenerse, no llevarse nada y avisar al consultor.
+  (3) Guía §2, `docs/CIFRADO.md` §2, el ejemplo de destinatarios y los motivos `MOTIVO_PQ` y `MOTIVO_ORDEN_BAJO`:
+  `llaves.py generar <archivo>`, con la llave privada fuera de la carpeta de ConfigParser y de carpetas sincronizadas.
+  (4) Ejemplo de destinatarios y `docs/CIFRADO.md` §3: cada comentario en su propia línea; al final de la línea de
+  una llave, hace que se rechace.
+  (5) Guía: sin «sin medir todavía» en «Límites»; códigos de §4 en lista, con cómo se reconoce cada uno en la
+  consola. `LEEME.txt`: el código 1 no deja nada que llevarse; «Antes de enviar» pasa a «Antes de irse».
 
 **Motores**
 - Netcap 1.8.0 → 1.9.0 (detalle: `docs/netcap/CHANGELOG.md`): D39, D40, D41, D46, el avance de D47 y la fachada con
@@ -148,7 +159,7 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
 
 **Muestras y pruebas**
 - Muestras: `export/` de `tests/netcap/samples` igual al de la 1.5.0 salvo la versión, las fechas y las huellas
-  del programa; `expected_results.json` solo cambia la versión. Suite: 599 pruebas (en Linux se omiten 5: cuatro solo de
+  del programa; `expected_results.json` solo cambia la versión. Suite: 600 pruebas (en Linux se omiten 5: cuatro solo de
   Windows y la de LibreOffice); selftest 608/608.
 - **D39, D40, D41 y D46: pruebas.** `tests/netcap/test_nombres.py` (carpetas profundas, 120 sin cambio y 121
   acotado, mismo nombre en dos corridas, orígenes distintos, nombres reservados de Windows, equipo de 200
@@ -198,6 +209,8 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
 - **M2: pruebas.** `tests/test_cifrado.py::test_ejemplo_sin_llaves` pide «una o dos» y «consultor responsable»
   (ya no «ponga dos»), también en `ERROR_VACIO`. `tests/test_entrega.py`: un argumento que empieza con «-» (`--help`)
   da el uso en stderr y código 2 sin escribir nada; antes `tools/armar_entrega.py` lo tomaba como carpeta.
+- **N1: pruebas.** `tests/test_cifrado.py::test_textos_de_campo_n1`: la guía y `LEEME.txt` mencionan `OneDrive` y
+  `Cifrado: no`; `MOTIVO_PQ` y `MOTIVO_ORDEN_BAJO` contienen `generar <`.
 
 **Pospuesto** (no entra en la 1.6.0)
 - Llave post-cuántica de age (`age1pq1…`): se rechaza con código 1.

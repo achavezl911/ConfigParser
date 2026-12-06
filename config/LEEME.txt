@@ -38,6 +38,8 @@ con el nombre exacto y edítelo.
                      un mensaje (código 1). Nunca copie aquí una llave
                      privada (AGE-SECRET-KEY-1...).
                      Nombre exacto: otro parecido (.txt.txt) da código 1.
+                     Si falta o tiene otro nombre, la consola dice
+                     "Cifrado: no (...)": no procese (ver LEEME.txt).
                      Ejemplo: age_destinatarios.ejemplo.txt
   equipos_esperados.txt
                      Equipos que se esperan en la captura del sitio, un

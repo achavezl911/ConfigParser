@@ -130,10 +130,13 @@ No se usa ningún módulo llamado `configparser.py`: taparía el módulo estánd
 Desde la 1.6.0 quien corre el producto suele ser el consultor, en un equipo del cliente y con el kit de campo
 (§18.1; guía: `docs/GUIA_CAMPO.md`, que va en la entrega como `GUIA_CAMPO.txt`):
 
-1. Copia a un disco local la entrega extraída (`ConfigParser_v1.6.0.zip`) o el kit de campo, con `config\` ya
-   preparado (destinatarios del cifrado, equipos esperados, mapas).
+1. Copia a un disco local que no se sincronice con la nube (no Escritorio ni Documentos de OneDrive o similar) la
+   entrega extraída (`ConfigParser_v1.6.0.zip`) o el kit de campo, con `config\` ya preparado (destinatarios del
+   cifrado, equipos esperados, mapas).
 2. Ejecuta `comprobar.cmd` (Windows) o `sh comprobar.sh` (Linux): verificación previa y una corrida con una captura
-   sintética. Debe terminar en «LISTO: este equipo puede procesar.» (código 0).
+   sintética. Debe terminar en «LISTO: este equipo puede procesar.» (código 0), con «Cifrado: export.zip.age (N
+   destinatario…)» antes; si dice «Cifrado: no», falta `config\age_destinatarios.txt`: se detiene y avisa al
+   consultor responsable.
 3. Copia los archivos (txt, log, docx, rtf, csv del FMC, PDF de la ACP) en `entrada\`. Puede usar subcarpetas.
 4. Ejecuta `procesar.cmd` o `sh procesar.sh` (con Python 3.8 o posterior también vale `python procesar.py`).
 5. Lee el bloque «CIERRE DE SITIO», recaptura lo que falte y vuelve a ejecutar; cada corrida crea una carpeta nueva.
@@ -1115,6 +1118,6 @@ mismo salvo el punto 2 (no lee `entrada/`; el espacio necesario es 200 MB) y des
   `tests/test_kit.py` (D48, (a)–(e) y la constancia de la entrega real).
 - Muestras: el `export/` de `tests/netcap/samples` es el de la 1.5.0 salvo la versión, las fechas y las huellas del
   programa; `expected_results.json` solo cambia la versión.
-- Suite: 599 pruebas (en Linux, con `CONFIGPARSER_AGE`, se omiten 5: cuatro que solo corren en Windows y la de
+- Suite: 600 pruebas (en Linux, con `CONFIGPARSER_AGE`, se omiten 5: cuatro que solo corren en Windows y la de
   LibreOffice si no está instalado); selftest 608/608; `tools/ci_local.py` OK con Python 3.8 y el actual.
 - ConfigParser 1.6.0; Netcap 1.9.0; motor ACP sin cambios (1.2.0).

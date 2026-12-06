@@ -50,7 +50,7 @@ ejecuta un catálogo fijo de verificaciones. Cada hallazgo y cada fila del inven
 | Actor | Qué hace |
 |---|---|
 | Consultora | Pide al cliente los comandos de solo lectura (`COMANDOS_CAPTURA.txt`); prepara `config/` (mapas de dominios, equipos esperados, llaves públicas del cifrado); entrega `ConfigParser_vX.Y.Z.zip` o arma el kit de campo (entrega + Python embebible) |
-| Operador (consultor en sitio o cliente) | Copia la carpeta a un disco local, corre `comprobar` («LISTO»), copia las capturas en `entrada\`, corre `procesar`, lee el «CIERRE DE SITIO», recaptura lo que falte y vuelve a correr (guía: `docs/GUIA_CAMPO.md`) |
+| Operador (consultor en sitio o cliente) | Copia la carpeta a un disco local que no se sincronice con la nube (no Escritorio ni Documentos de OneDrive o similar), corre `comprobar` («LISTO» y «Cifrado: export.zip.age (…)»; con «Cifrado: no» se detiene), copia las capturas en `entrada\`, corre `procesar`, lee el «CIERRE DE SITIO», recaptura lo que falte y vuelve a correr (guía: `docs/GUIA_CAMPO.md`) |
 | Área de seguridad del cliente | Revisa `export\` con la guía `00_LEEME_REVISION.md` y aprueba. Desde la 1.2.0 la guía y la portada del HTML avisan que el paquete lleva las IP reales |
 | Cliente / consultor | Sin cifrado, el cliente envía `export.zip` y su `.sha256` por su canal; con cifrado se lleva solo `export.zip.age` y sus dos huellas, y `CONSTANCIA_CIFRADO.txt` firmada (qué llaves, ensayo, SHA-256) |
 | Consultora | Verifica la huella, analiza hallazgos, tablas e inventario de IP, y pide lo que falte (`comandos_faltantes.txt`) |
@@ -637,7 +637,7 @@ bajan. Conviene preparar los mapas con el cliente.
 - **Comprobación:** `python tools/ci_local.py` (suite, selftest, entrega armada dos veces e idéntica, `comprobar`,
   `procesar` y una corrida cifrada desde la entrega extraída en una ruta con espacios y acentos). El CI de GitHub lo
   corre en Linux y Windows con Python 3.8 y el actual y arma y prueba el kit en Windows.
-- **Suite actual:** 599 pruebas (1.6.0; en Linux se omiten 5: cuatro solo de Windows y la de LibreOffice):
+- **Suite actual:** 600 pruebas (1.6.0; en Linux se omiten 5: cuatro solo de Windows y la de LibreOffice):
   `python3 -m unittest discover -s tests -t .`.
 - **Validación con datos reales:** solo en la máquina del arquitecto, con reportes de clientes que nunca suben al
   repositorio. Las copias se borran al terminar. En la 1.1.0 se confirmó de forma independiente que cada FW-01 es

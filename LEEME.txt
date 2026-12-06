@@ -44,6 +44,13 @@ paquete con su config\: copie sus archivos en entrada\ y ejecute procesar.
 procesar repite las tres comprobaciones cada vez, antes de procesar; si alguna
 falla, no procesa nada (código 1).
 
+Antes de "LISTO" debe estar la línea del cifrado activo:
+"Cifrado: export.zip.age (1 destinatario)" o
+"Cifrado: export.zip.age (2 destinatarios)".
+Si en cambio dice "Cifrado: no (no hay config/age_destinatarios.txt)": falta
+config\age_destinatarios.txt o tiene otro nombre. Deténgase: no procese y no
+se lleve nada; avise al consultor responsable.
+
 Los tres mensajes y qué hacer:
 - "La copia de ConfigParser está incompleta o dañada (<archivo>)."
   Falta o cambió un archivo del programa (copia cortada, antivirus). Vuelva a
@@ -66,7 +73,11 @@ ejemplo (ver "Salida cifrada").
 CÓMO SE USA
 -----------
 1. Descomprima ConfigParser_v1.6.0.zip (o el kit de campo) en una carpeta
-   de un disco local y ejecute comprobar (ver arriba).
+   de un disco local que no se sincronice con la nube, por ejemplo C:\cp\
+   (si no puede crearla, %LOCALAPPDATA%\cp\). No en Escritorio, Documentos
+   ni otra carpeta de OneDrive, Google Drive, Dropbox o similar: mientras se
+   procesa, la sincronización subiría a la nube las capturas y el export.zip
+   en claro. Después ejecute comprobar (ver arriba).
 2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
    - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
    - la salida completa de "show tech-support" de un switch o router Cisco,
@@ -168,6 +179,11 @@ equipo), copie los archivos nuevos en entrada\ junto a los que ya estaban y
 vuelva a ejecutar. Cada corrida crea una carpeta nueva en salida\ y no toca
 las anteriores; la última reúne todo.
 
+Antes de enviar:
+1. Lea export\00_LEEME_REVISION.md y siga su lista de revisión.
+2. Envíe export.zip junto con export.zip.sha256 (con salida cifrada:
+   export.zip.age y sus huellas; ver "Salida cifrada").
+
 Lo que se vio en pantalla queda en salida\<fecha_hora>\local_only\consola.txt
 (no se envía). Con código 3 no hay bloque de cierre: ver "Si la verificación
 encuentra un secreto".
@@ -206,8 +222,12 @@ cliente." y el código es 4: no queda ningún export.zip.age a medias. Vuelva a
 ejecutar procesar (crea una carpeta nueva) o, si se repite, consulte con la
 oficina.
 
-Sin config\age_destinatarios.txt la salida no se cifra y la consola dice
-"Cifrado: no (no hay config/age_destinatarios.txt)".
+Con config\age_destinatarios.txt, antes del bloque "CIERRE DE SITIO" la
+consola debe decir "Cifrado: export.zip.age (1 destinatario)" o
+"Cifrado: export.zip.age (2 destinatarios)", y "SHA-256 (export.zip.age): ...".
+Si en cambio dice "Cifrado: no (no hay config/age_destinatarios.txt)", la
+salida no se cifró: falta config\age_destinatarios.txt o tiene otro nombre.
+Deténgase: no procese y no se lleve nada; avise al consultor responsable.
 
 
 EL PDF DE LA ACCESS CONTROL POLICY
@@ -232,11 +252,6 @@ habilitada. Muchos administradores deshabilitan una regla y le agregan
 como "informativa" con la nota "regla marcada como deshabilitada en su nombre",
 y no se usan para decidir si otra regla queda sombreada. Si una regla dice
 "(disable)" pero en realidad está activa, revísela como cualquier otra.
-
-Antes de enviar:
-1. Lea export\00_LEEME_REVISION.md y siga su lista de revisión.
-2. Envíe export.zip junto con export.zip.sha256 (con salida cifrada:
-   export.zip.age y sus huellas; ver "Salida cifrada").
 
 
 DIRECCIONES IP: REALES POR DEFECTO, SEUDÓNIMOS SI LOS PIDE
@@ -329,7 +344,8 @@ CÓDIGO DE SALIDA (para automatización)
   1  error: Python antiguo, entrada\ vacía, configuración inválida,
      verificación previa fallida (copia dañada, sin escritura, sin
      espacio, destinatarios del cifrado), error interno o interrupción
-     (Ctrl+C); no queda paquete a medias
+     (Ctrl+C). Con código 1 no se lleva nada, aunque haya archivos en
+     salida\.
      "No se pudo escribir": libere espacio o revise permisos de salida\
   3  la verificación encontró un secreto: no se generó el paquete
      (ver "Si la verificación encuentra un secreto")

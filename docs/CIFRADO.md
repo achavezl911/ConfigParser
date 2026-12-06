@@ -21,17 +21,26 @@ podrá abrir la salida.»: es lo esperado si el cliente declinó; la llave priva
 
 ## 2. Generar las llaves (cada dueño, en su propio equipo)
 
-Cada dueño genera **su propio par** de llaves en **su** equipo, con cualquiera de estas dos herramientas:
+Cada dueño genera **su propio par** de llaves en **su** equipo. La llave privada: créela fuera de la carpeta de
+ConfigParser y de cualquier carpeta sincronizada; al terminar el proyecto, guárdela en el gestor de secretos. Desde
+la carpeta del repositorio, creando antes la carpeta de la llave:
 
 ```
-python tools/llaves.py generar mi_identidad.txt
-age-keygen -pq=false -o mi_identidad.txt
+Windows (Símbolo del sistema):
+mkdir "%USERPROFILE%\llaves_configparser"
+python tools\llaves.py generar "%USERPROFILE%\llaves_configparser\<nombre>_configparser.txt"
+
+Linux o macOS:
+mkdir -p ~/llaves_configparser
+python3 tools/llaves.py generar ~/llaves_configparser/<nombre>_configparser.txt
 ```
 
-- `mi_identidad.txt` es la **llave privada** (`AGE-SECRET-KEY-1…`). `tools/llaves.py` la crea con permisos 600 donde
-  el sistema lo permite y nunca sobrescribe un archivo existente.
+Con age, la misma ruta: `age-keygen -pq=false -o <ruta>`.
+
+- `<nombre>_configparser.txt` es la **llave privada** (`AGE-SECRET-KEY-1…`). `tools/llaves.py` la crea con permisos
+  600 donde el sistema lo permite y nunca sobrescribe un archivo existente.
 - En pantalla sale solo la **llave pública** (`age1…`, 62 caracteres). Para volver a verla:
-  `python tools/llaves.py publica mi_identidad.txt` (o `age-keygen -y mi_identidad.txt`).
+  `python tools/llaves.py publica <ruta>` (o `age-keygen -y <ruta>`).
 - Con `age-keygen` hace falta `-pq=false`: esta versión cifra solo para llaves X25519; una llave post-cuántica
   (`age1pq1…`) da código 1 en la verificación previa.
 
@@ -49,7 +58,8 @@ dueño, nunca en el equipo donde se procesa.
 ## 3. Preparar `config/age_destinatarios.txt`
 
 Un archivo de texto UTF-8 con **una o dos llaves públicas**, una por línea; las líneas vacías y las que empiezan con
-`#` se ignoran:
+`#` se ignoran. Cada comentario va en su propia línea: un comentario al final de la línea de una llave
+(`age1… # consultor`) hace que se rechace.
 
 ```
 # consultor responsable (siempre)
@@ -94,7 +104,7 @@ En el equipo del dueño de la llave, con los tres archivos en una misma carpeta:
 2. Descifrar:
 
    ```
-   python tools/descifrar.py mi_identidad.txt export.zip.age
+   python tools/descifrar.py <ruta de la llave privada> export.zip.age
    ```
 
    Deja `export.zip` junto al cifrado (o en el nombre que se dé como tercer argumento; nunca sobrescribe). Como
@@ -112,8 +122,8 @@ En el equipo del dueño de la llave, con los tres archivos en una misma carpeta:
    | 3 | «archivo dañado o alterado» | volver a copiar el archivo cifrado desde el original |
    | 4 | «la huella no coincide con export.zip.sha256» | volver a copiar el cifrado y su `.sha256` |
 
-   Con age instalado también sirve: `age -d -i mi_identidad.txt -o export.zip export.zip.age`, y después comparar
-   a mano el SHA-256 de `export.zip` con `export.zip.sha256`.
+   Con age instalado también sirve: `age -d -i <ruta de la llave privada> -o export.zip export.zip.age`, y después
+   comparar a mano el SHA-256 de `export.zip` con `export.zip.sha256`.
 
 ## 7. Qué no cubre
 

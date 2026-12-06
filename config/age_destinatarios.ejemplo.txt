@@ -10,15 +10,25 @@
 # seguido de 58 caracteres en minúsculas, sin espacios intermedios. Las líneas
 # vacías y las que empiezan con # se ignoran. Máximo 20 llaves.
 #
+# Comentarios: cada uno en su propia línea, empezando por #. Un comentario al
+# final de la línea de una llave (age1... # consultor) hace que se rechace.
+#
 # Ponga una o dos llaves: la del consultor responsable, siempre, y la del
 # cliente si entregó la suya. Con una sola, si se pierde su llave privada nadie
 # podrá abrir la salida.
 #
 # Dónde se genera la llave: cada dueño la genera en un equipo suyo, nunca en el
 # equipo donde se procesa, con
-#     python tools/llaves.py generar
+#     python tools/llaves.py generar <archivo>
 # o con
-#     age-keygen -pq=false
-# (las llaves post-cuánticas, age1pq1..., no se admiten). De lo que genera,
+#     age-keygen -pq=false -o <archivo>
+# (las llaves post-cuánticas, age1pq1..., no se admiten). <archivo> es la llave
+# privada: créela fuera de la carpeta de ConfigParser y de cualquier carpeta
+# sincronizada; al terminar el proyecto, guárdela en el gestor de secretos.
+# Por ejemplo, creando antes la carpeta, en Windows
+#     %USERPROFILE%\llaves_configparser\<nombre>_configparser.txt
+# y en Linux o macOS
+#     ~/llaves_configparser/<nombre>_configparser.txt
+# De lo que genera,
 # aquí va solo la línea age1... La llave privada (AGE-SECRET-KEY-1...) se
 # queda con su dueño: nunca se copia aquí ni viaja con el kit.

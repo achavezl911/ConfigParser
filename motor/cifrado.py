@@ -40,13 +40,15 @@ ERROR_LINEA = NOMBRE + ', línea %d («%s»): %s'
 MOTIVO_FORMA = ('no es una llave pública age válida (age1 y 58 caracteres más, en minúsculas). Copie la línea '
                 'completa del archivo de la llave pública.')
 MOTIVO_PQ = ('llave post-cuántica: esta versión cifra solo para llaves X25519; genere la llave con «python '
-             'tools/llaves.py generar» o «age-keygen -pq=false».')
+             'tools/llaves.py generar <archivo>» o «age-keygen -pq=false -o <archivo>», con <archivo> fuera de la '
+             'carpeta de ConfigParser y de cualquier carpeta sincronizada.')
 MOTIVO_PRIVADA = ('es una llave PRIVADA: no debe estar en este equipo. Bórrela de este archivo y de este equipo y '
                   'ponga solo las llaves públicas (age1…).')
 MOTIVO_PRUEBA = ('es una llave de prueba pública: cualquiera puede abrir lo cifrado con ella. Use las llaves '
                  'públicas del proyecto.')
 MOTIVO_ORDEN_BAJO = ('no es una llave pública utilizable (punto de orden bajo: lo cifrado no quedaría protegido). '
-                     'Genere la llave con «python tools/llaves.py generar» o con age-keygen.')
+                     'Genere la llave con «python tools/llaves.py generar <archivo>» o con age-keygen, con <archivo> '
+                     'fuera de la carpeta de ConfigParser y de cualquier carpeta sincronizada.')
 ERROR_LEER = 'No se pudo leer %s (%%s). Guárdelo como texto UTF-8, una llave pública por línea.' % NOMBRE
 ERROR_VACIO = ('%s no tiene ningún destinatario. Escriba las llaves públicas del proyecto (age1…), una por línea '
                '(la del consultor responsable y, si la hay, la del cliente).' % NOMBRE)
