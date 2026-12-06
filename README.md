@@ -6,10 +6,15 @@ revisable (`export.zip`), sin secretos, con un inventario de IP y, por defecto, 
 `seudonimizar = si` en `config/opciones.ini`, todas las IPv4 del paquete van seudonimizadas).
 
 ```
-python procesar.py
+procesar.cmd          (Windows; doble clic)
+sh procesar.sh        (Linux)
+python procesar.py    (con Python 3.8 o posterior)
 ```
 
-Antes, en el equipo nuevo: `comprobar.cmd` / `sh comprobar.sh` (`python comprobar.py`) verifica la copia, la escritura y el espacio y procesa una captura sintética; «LISTO» = puede procesar (1.6.0, D44).
+Antes, en el equipo nuevo: `comprobar.cmd` / `sh comprobar.sh` (`python comprobar.py`) verifica la copia, la
+escritura, el espacio y, si los hay, los destinatarios del cifrado, y procesa una captura sintética; «LISTO» = puede
+procesar (1.6.0, D44). Procedimiento en sitio: [`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md); llaves y descifrado:
+[`docs/CIFRADO.md`](docs/CIFRADO.md).
 
 La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md). Un resumen para agentes de IA (qué hace la herramienta y cómo está construida) está en [`docs/CONTEXTO_IA.md`](docs/CONTEXTO_IA.md).
 
@@ -17,7 +22,7 @@ La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en
 
 | Motor | Archivo | Versión | Qué hace |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` (fachada) y `motor/netcap/` | 1.8.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones; desde la 1.8.0, configuración filtrada, referencia de hora de la captura y LSDB de OSPF sin duplicados |
+| Netcap | `motor/netcap_parser.py` (fachada) y `motor/netcap/` | 1.9.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones; desde la 1.8.0, configuración filtrada, referencia de hora de la captura y LSDB de OSPF sin duplicados; desde la 1.9.0, nombres acotados, fallas de escritura y documentos dañados sin tumbar el paquete |
 | ACP | `motor/fmc_acp.py` | 1.2.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
 
 `motor/orquestador.py` arma la corrida sin banderas y `motor/manejador_acp.py` conecta los PDF con el punto de
@@ -69,20 +74,42 @@ Desde ConfigParser 1.5.0 (diseño: `docs/ARQUITECTURA.md` §17), con Netcap 1.8.
 - **Comandos abreviados (D30).** `sh ip int b`, `sh span`, `sh ip os data ro` y demás abreviaturas válidas reciben
   el mismo parser que el comando completo; el verbo pide al menos dos letras (`sh`, no `s`).
 
+Desde ConfigParser 1.6.0, «listo para sitio» (diseño: `docs/ARQUITECTURA.md` §18), con Netcap 1.9.0. Sin
+verificaciones ni tablas nuevas:
+
+- **Arranque sin instalar nada (D43).** Lanzadores `procesar.cmd` y `procesar.sh` que usan el Python del kit o el
+  del sistema; la consola dice con qué Python corre.
+- **Verificación previa y `comprobar` (D44).** Antes de procesar: copia íntegra contra `SHA256SUMS.txt`, escritura
+  en `salida/` y espacio libre; si algo falla, código 1 y nada procesado.
+- **Salida cifrada (D45, reformula D31).** Con `config/age_destinatarios.txt`, `export.zip` se cifra en formato age
+  en Python puro, se verifica de ida y vuelta y queda `export.zip.age`; código 4 si falla. En la oficina,
+  `tools/llaves.py` y `tools/descifrar.py`.
+- **No se cae a medias (D39 a D41).** Nombres de más de 120 caracteres acotados; una falla de escritura de una
+  salida derivada no tumba el paquete; un `.docx` o RTF dañado queda `skipped_corrupted` con instrucción.
+- **Código 3 en sitio (D46)** con los archivos de entrada implicados y qué hacer; **cierre de sitio (D47)**: avance,
+  bloque «CIERRE DE SITIO», `config/equipos_esperados.txt` y `local_only/consola.txt`.
+- **Kit de campo (D48)** y **CI (D42)**: ver abajo.
+
 ## Estructura
 
 ```
 procesar.py            punto de entrada (valida Python >= 3.8 y llama al orquestador)
-motor/                 orquestador, manejador ACP, conversión ACP -> política (acp_politica.py) y los dos motores
+procesar.cmd, .sh      lanzadores de Windows y Linux (buscan Python 3.8 o posterior)
+comprobar.py/.cmd/.sh  verificación previa y corrida sintética
+motor/                 orquestador, verificación previa (previa.py), cifrado (cifrado.py, cifrado_primitivas.py),
+                       manejador ACP, conversión ACP -> política (acp_politica.py) y los dos motores
 motor/netcap/          paquete de Netcap (51 módulos por capas); motor/netcap_parser.py es su fachada
 entrada/               el cliente deja aquí sus archivos (vacía en el repositorio)
 config/                ajustes opcionales (ver config/LEEME.txt); solo se versionan opciones.ini y los ejemplos
 salida/                una carpeta <AAAAMMDD_HHMMSS> por corrida y la llave de seudónimos (ignorada por git)
 docs/                  arquitectura, cifrado, guía de campo y constancia; heredada de cada motor (netcap, acp)
-tests/                 pruebas (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py, test_ci.py)
+tests/                 pruebas (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py y una
+                       batería por decisión de la 1.6.0)
 tools/armar_entrega.py arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
 tools/armar_kit.py     arma el kit de campo (entrega + Python embebibles de tools/terceros.json); no se publica
 tools/ci_local.py      comprobación local y de CI (suite, selftest, entrega reproducible, corrida desde la entrega)
+tools/llaves.py        oficina: genera el par de llaves age (no va en la entrega)
+tools/descifrar.py     oficina: abre export.zip.age y comprueba export.zip.sha256 (no va en la entrega)
 .github/workflows/     flujo de CI (ci.yml): tools/ci_local.py en Linux y Windows con Python 3.8 y el actual; kit
 ```
 
@@ -120,6 +147,12 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
 - `tests/netcap/test_v150.py`: configuración filtrada (D26), referencia de hora (D27) y CSV no reconocido (D28);
   `tests/netcap/test_lsdb_ospf.py`: LSDB de OSPF (D29); `tests/netcap/test_abreviaturas.py`: comandos abreviados
   y coherencia del registro (D30).
+- 1.6.0: `tests/netcap/test_nombres.py` (D39), `tests/test_escritura.py` (D40), `tests/test_robustez.py` (D41),
+  `tests/test_ci.py` (D42), `tests/test_lanzadores.py` (D43), `tests/test_previa.py` (D44),
+  `tests/test_cifrado_primitivas.py`, `tests/test_cifrado.py`, `tests/test_cifrado_salida.py` y
+  `tests/test_oficina.py` (D45; con `CONFIGPARSER_AGE` apuntando a un `age` real, también las pruebas cruzadas),
+  `tests/test_codigo3.py` (D46), `tests/test_cierre.py` (D47) y `tests/test_kit.py` (D48). Suite: 598 pruebas;
+  selftest 608/608.
 
 ## Comprobación local y CI
 
@@ -141,8 +174,8 @@ con `age-encryption.org/v1`, con su `.sha256`). Imprime
 |---|---|
 | 0 | Todo procesado |
 | 2 | Terminó con advertencias (archivos omitidos, comandos sin parser, ACP con validación ERROR, etc.; las secciones `tech_section` de un show tech no cuentan) |
-| 1 | Error: Python viejo, `entrada/` vacía, configuración inválida, error interno o interrupción |
-| 3 | El autochequeo encontró un secreto: no hay paquete |
+| 1 | Error: Python viejo, `entrada/` vacía, configuración inválida, verificación previa fallida (copia dañada, sin escritura, sin espacio, destinatarios), falla de escritura común o disco lleno, error interno o interrupción |
+| 3 | El autochequeo encontró un secreto: no hay paquete; la consola lista los archivos de entrada implicados y qué hacer (desde la 1.6.0, D46) |
 | 4 | Con `config/age_destinatarios.txt`: no se pudo cifrar o verificar `export.zip.age`; `export.zip` queda en claro y no hay `.age` (desde la 1.6.0, D45) |
 
 ## Entrega
@@ -151,10 +184,11 @@ con `age-encryption.org/v1`, con su `.sha256`). Imprime
 python tools/armar_entrega.py
 ```
 
-Genera `dist/ConfigParser_v<versión>.zip` (solo `procesar.py`, `motor/*.py`, `motor/netcap/**/*.py`, `entrada/`,
-`config/` con LEEME, `opciones.ini` y ejemplos, `LEEME.txt`, `COMANDOS_CAPTURA.txt`, `GUIA_CAMPO.txt`,
-`CONSTANCIA_CIFRADO.txt` y `SHA256SUMS.txt`) y `dist/SHA256SUMS.txt`. El zip es reproducible: dos ejecuciones sobre
-el mismo árbol dan el mismo archivo.
+Genera `dist/ConfigParser_v<versión>.zip` (solo `procesar.py`, `procesar.cmd`, `procesar.sh`, `comprobar.py`,
+`comprobar.cmd`, `comprobar.sh`, `motor/*.py`, `motor/netcap/**/*.py`, `entrada/`, `config/` con LEEME,
+`opciones.ini` y ejemplos, `LEEME.txt`, `COMANDOS_CAPTURA.txt`, `GUIA_CAMPO.txt`, `CONSTANCIA_CIFRADO.txt` y
+`SHA256SUMS.txt`: 84 archivos) y `dist/SHA256SUMS.txt`. El zip es reproducible: dos ejecuciones sobre el mismo árbol
+con el mismo intérprete dan el mismo archivo (la compresión puede cambiar entre versiones de Python).
 
 ## Kit de campo
 
@@ -185,6 +219,10 @@ licencias en `LICENCIAS/` y un único `SHA256SUMS.txt` de todo el kit, que la ve
   la hoja Validación (la celda sí muestra la marca `[... TEXTO TRUNCADO ...]`).
 - **PDF sin tope de descompresión:** el lector PDF no limita lo que descomprime (`zlib`); un PDF malicioso (zip
   bomb) podría agotar la memoria. `--max-file-mb` (500 MB) solo limita el tamaño del archivo.
+- **Cifrado:** solo llaves X25519 de age (sin post-cuánticas, frase de paso ni llaves SSH); con una sola llave, si
+  se pierde su llave privada nadie puede abrir la salida. `export/` y `export.zip` quedan en claro en el equipo del
+  cliente para su revisión.
+- **Kit:** Python embebible solo para Windows de 64 bits; en Linux se usa el `python3` del sistema.
 - **Ctrl+C después de escrito el paquete:** si la interrupción llega tras verificar y escribir `export.zip` (al
   copiar la llave o imprimir el resumen), la corrida sale con código 1 aunque el paquete está completo y verificado.
 - **Políticas del PDF:** el reporte no indica si una regla está habilitada (ver "(disable)" en `LEEME.txt`); FL-05

@@ -52,8 +52,8 @@ segunda visita**; todo se comprueba antes de irse. Esta guía va en la entrega c
 6. Anotar con el cliente en la constancia la carpeta `salida\<fecha_hora>` de la **última** corrida y su línea
    «SHA-256 (export.zip.age): …» (64 caracteres), y firmarla los dos.
 
-Con una sola llave la consola dice «Aviso: un solo destinatario: si se pierde su llave privada nadie podrá abrir la
-salida.»: es lo esperado si el cliente declinó.
+Con una sola llave, después de «Lleve solo…», la consola dice «Aviso: un solo destinatario: si se pierde su llave
+privada nadie podrá abrir la salida.»: es lo esperado si el cliente declinó.
 
 ## 4. Qué hacer con cada código
 

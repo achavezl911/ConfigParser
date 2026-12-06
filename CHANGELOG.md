@@ -2,7 +2,25 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
-## No publicado
+## 1.6.0 (2026-12-05)
+
+Listo para sitio: el producto corre en el equipo del cliente sin instalar nada, comprueba antes de procesar lo que
+puede fallar, no se cae a medias, deja la salida cifrada con llave pública y dice qué falta antes de irse (diseño:
+`docs/ARQUITECTURA.md` §18). Diez decisiones, D39 a D48 (D45 reformula D31). Sin verificaciones ni tablas nuevas:
+con una entrada que no ejercita un cambio, las tablas y los reportes son los de la 1.5.0 (salvo la versión).
+
+**Cambios de comportamiento**
+- Nombres de `export/` de más de 120 caracteres: quedan acotados y con huella (D39).
+- `.docx` dañado (y RTF cortado o con más de 1000 grupos anidados): `skipped_corrupted` con instrucción; antes
+  `error` o `skipped_unsupported` (D41).
+- Texto del código 3: la consola y `local_only/run.log` agregan los archivos de entrada implicados y qué hacer
+  (D46); la garantía no cambia.
+- Código 4, nuevo: con `config/age_destinatarios.txt`, no se pudo cifrar o verificar `export.zip.age` (D45).
+- `LEEME.txt` ya no pide instalar Python: lanzadores `procesar.cmd` y `procesar.sh` con el Python del kit (D43).
+
+Además, una falla de escritura que antes terminaba en «ERROR interno» ahora sigue con aviso (salida derivada) o se
+detiene con texto fijo (D40), y la verificación previa detiene la corrida antes de procesar si la copia, la
+escritura, el espacio o los destinatarios del cifrado fallan (D44).
 
 **Para el cliente**
 - **D39: nombres derivados acotados — cambio de comportamiento.** Un nombre de archivo o carpeta de `export/` que
@@ -121,7 +139,19 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   solo destinatario…» es lo esperado). Motivo: el kit del lunes se armaba a mano, sin lista de comandos ni guía, y
   la decisión del cliente sobre su llave no quedaba por escrito.
 
+**Motores**
+- Netcap 1.8.0 → 1.9.0 (detalle: `docs/netcap/CHANGELOG.md`): D39, D40, D41, D46, el avance de D47 y la fachada con
+  el Python portátil (D42). Motor ACP sin cambios (1.2.0).
+
 **Muestras y pruebas**
+- Muestras: `export/` de `tests/netcap/samples` igual al de la 1.5.0 salvo la versión, las fechas y las huellas
+  del programa; `expected_results.json` solo cambia la versión. Suite: 598 pruebas (en Linux se omiten 5: cuatro solo de
+  Windows y la de LibreOffice); selftest 608/608.
+- **D39, D40, D41 y D46: pruebas.** `tests/netcap/test_nombres.py` (carpetas profundas, 120 sin cambio y 121
+  acotado, mismo nombre en dos corridas, orígenes distintos, nombres reservados de Windows, equipo de 200
+  caracteres, mismas muestras), `tests/test_escritura.py` (falla derivada, también de la ACP; común, disco lleno y 21
+  derivadas: fatales), `tests/test_robustez.py` (33 entradas dañadas o raras y un control, en una corrida) y
+  `tests/test_codigo3.py` (archivos implicados, más de 200 coincidencias, desbordamiento, atribución por salida).
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
   selftest, entrega armada dos veces con zips idénticos y `procesar.py` corrido desde la entrega extraída en una
   ruta con espacios y acentos (código 0 o 2, `export.zip` con su `.sha256`); resumen «paso: OK/FALLA» y código 0
@@ -162,6 +192,13 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   código 0, y `procesar.cmd` con las muestras, 0 o 2) y, en las celdas de Linux, age 1.4.0 verificado por SHA-256
   en `CONFIGPARSER_AGE` (las pruebas cruzadas con age real ya no se omiten en CI). `tests/test_ci.py` cuenta cinco
   pasos `run:`.
+
+**Pospuesto** (no entra en la 1.6.0)
+- Llave post-cuántica de age (`age1pq1…`): se rechaza con código 1.
+- Python portátil para Linux: en Linux se usa el `python3` del sistema (3.8 o posterior).
+- Windows de 32 bits: el kit trae solo los Python embebibles de 64 bits.
+- R-06 a R-12 (decisiones D32 a D38) y los parsers nuevos: pasan a la 1.7.0. Lo pospuesto en la 1.5.0 sigue
+  pendiente.
 
 ## 1.5.0 (2026-12-04)
 

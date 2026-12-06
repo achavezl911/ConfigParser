@@ -432,9 +432,9 @@ PASS v121.C-01.comandos.incluye.show ip route 192.0.2.0/22
 PASS v121.C-01.comandos.incluye.pfctl -t RemoteMgmt -T show
 PASS v121.C-01.comandos.incluye.show object-group id REMOTE_NETS
 PASS v121.C-01.comandos.incluye.show running-config | exclude password|passwd|secret|key|com
-PASS v121.C-01.comandos.incluye.# - lab-er-23 (edgeos): export de configuración del reposito
-PASS v121.C-01.comandos.incluye.# - lab-hub-01 (routeros): export de configuración del repos
-PASS v121.C-01.comandos.incluye.# - lab-pf-25 (pfsense): export de configuración del reposit
+PASS v121.C-01.comandos.incluye.# - lab-er-23 (edgeos): export de configuraciÃ³n del reposito
+PASS v121.C-01.comandos.incluye.# - lab-hub-01 (routeros): export de configuraciÃ³n del repos
+PASS v121.C-01.comandos.incluye.# - lab-pf-25 (pfsense): export de configuraciÃ³n del reposit
 PASS v121.C-01.comandos.excluye.show ip route 192.0.2.0 255.255.252.0 longer-prefixes
 PASS v121.C-01.comandos.excluye.show ip route 192.0.2.0/22 longer-prefixes
 PASS v121.C-01.comandos.excluye.show running-config
@@ -466,7 +466,7 @@ PASS v121.columna_al_final.ospf_routers.stub_areas
 PASS v121.C-25.leeme.Detalle en Ocurrencias
 PASS v121.C-25.leeme.`tables/finding_items.csv`
 PASS v121.C-25.leeme.Diccionario
-PASS v121.C-25.leeme.«Exports»
+PASS v121.C-25.leeme.Â«ExportsÂ»
 PASS v121.html.contiene.<table class="frame">
 PASS v121.html.contiene.<thead>
 PASS v121.html.contiene.<tfoot>
@@ -516,8 +516,8 @@ PASS v123.varias_capturas.absent.lab-sw-42.MG-06
 PASS v123.rtf.devices.lab-sw-41
 PASS v123.rtf.files.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc
 PASS v123.modifica.commands.lab-sw-41,wr
-PASS v123.modifica.commands.lab-sw-41,snmp-server <comando de configuración omitido>
-PASS v123.no_comando.commands.lab-sw-41,no snmp-server <comando de configuración omitido>
+PASS v123.modifica.commands.lab-sw-41,snmp-server <comando de configuraciÃ³n omitido>
+PASS v123.no_comando.commands.lab-sw-41,no snmp-server <comando de configuraciÃ³n omitido>
 PASS v123.abreviaturas.commands.lab-sw-42,show sw
 PASS v123.abreviaturas.commands.lab-sw-42,show cdp ne de
 PASS v123.abreviaturas.commands.lab-sw-42,show mac add
@@ -544,7 +544,7 @@ PASS v124.acl_estandar.absent.lab-fw-51.FW-01
 PASS v124.transport_ssh.absent.lab-sw-50.MG-01
 PASS v124.bgp_estado_pegado.bgp_rib.lab-sw-50,10.40.0.0/16,10.255.0.2
 PASS v124.bgp_estado_pegado.bgp_rib.lab-sw-50,10.40.0.0/16,10.255.0.3
-PASS v124.comando_tecleado.commands.lab-sw-50,snmp-server <comando de configuración omitido>
+PASS v124.comando_tecleado.commands.lab-sw-50,snmp-server <comando de configuraciÃ³n omitido>
 PASS v124.acl_estandar.acl_entries.lab-fw-51,SPLIT,1
 PASS v124.dos_grupos.acl_entries.lab-fw-51,OUT_IN
 PASS v124.routeros_banderas.routes.lab-mt-52,0.0.0.0

@@ -24,7 +24,7 @@ import zipfile
 # empaqueta (las pruebas lo cambian por uno de juguete).
 CODIGO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAIZ = CODIGO
-FECHA = (2026, 12, 3, 0, 0, 0)
+FECHA = (2026, 12, 5, 0, 0, 0)
 SUMAS = 'SHA256SUMS.txt'
 COMANDOS = 'COMANDOS_CAPTURA.txt'
 GUIA = ('GUIA_CAMPO.txt', 'docs/GUIA_CAMPO.md')

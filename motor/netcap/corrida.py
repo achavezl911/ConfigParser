@@ -72,7 +72,7 @@ class Run(object):
         self.external = []           # 1.3.0: [{'info', 'handler', 'carga', 'outputs'}] de manejadores externos
         self.acp_status = []         # 1.4.0: [(archivo, política, estado de evaluación)] de los PDF ACP
         self.progress_at = None      # 1.6.0 (D47): hora de la última línea de avance (o del comienzo de la lectura)
-        now =getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+        now = getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         self.started = now
         self.started_iso = now.strftime('%Y-%m-%dT%H:%M:%SZ')
         self.started_file = now.strftime('%Y%m%d-%H%M%S')

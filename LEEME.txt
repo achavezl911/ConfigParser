@@ -1,4 +1,4 @@
-ConfigParser 1.5.0 - guía de uso
+ConfigParser 1.6.0 - guía de uso
 ================================
 
 ConfigParser procesa, en SU equipo, las salidas de comandos que le pedimos y el
@@ -65,7 +65,8 @@ ejemplo (ver "Salida cifrada").
 
 CÓMO SE USA
 -----------
-1. Descomprima ConfigParser_v1.5.0.zip en una carpeta.
+1. Descomprima ConfigParser_v1.6.0.zip (o el kit de campo) en una carpeta
+   de un disco local y ejecute comprobar (ver arriba).
 2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
    - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
    - la salida completa de "show tech-support" de un switch o router Cisco,
@@ -174,11 +175,13 @@ encuentra un secreto".
 
 SALIDA CIFRADA
 --------------
-Si existe config\age_destinatarios.txt (las llaves públicas del proyecto, una
-por línea; ver config\LEEME.txt), cada corrida que termina con código 0 o 2
-cifra export.zip en formato age (un formato abierto; no hace falta instalar
-nada) y deja export.zip.age y export.zip.age.sha256. Antes de dejarlo, vuelve
-a leer el archivo cifrado y comprueba que reproduce export.zip.
+Si existe config\age_destinatarios.txt (una o dos llaves públicas, una por
+línea: la del consultor responsable siempre y la del cliente si la acepta; ver
+config\LEEME.txt y CONSTANCIA_CIFRADO.txt), cada corrida que termina con
+código 0 o 2 cifra export.zip en formato age (un formato abierto; no hace
+falta instalar nada) y deja export.zip.age y export.zip.age.sha256. Antes de
+dejarlo, vuelve a leer el archivo cifrado y comprueba que reproduce
+export.zip.
 En el equipo del cliente solo hay llaves públicas: export.zip.age se abre en la
 oficina, con una de las llaves privadas.
 
@@ -190,8 +193,12 @@ Qué se lleva y qué se queda:
 
 Antes de procesar, la verificación previa (y comprobar) hace una autoprueba
 del cifrado y lee config\age_destinatarios.txt; si algo no está bien, no
-procesa nada (código 1) y dice qué línea corregir. Con una sola llave avisa:
-si se pierde su llave privada nadie podrá abrir la salida; ponga dos.
+procesa nada (código 1) y dice qué línea corregir.
+
+Con una sola llave, después de "Cifrado: export.zip.age (1 destinatario)",
+su SHA-256 y "Lleve solo...", la consola avisa: "Aviso: un solo destinatario:
+si se pierde su llave privada nadie podrá abrir la salida.". Es lo esperado si
+el cliente declinó dar su llave (queda en CONSTANCIA_CIFRADO.txt).
 
 Si no se pudo cifrar, la consola dice "No se pudo cifrar la salida (<tipo>);
 export.zip quedó en claro en <carpeta>. No lo lleve sin el acuerdo del
@@ -228,7 +235,8 @@ y no se usan para decidir si otra regla queda sombreada. Si una regla dice
 
 Antes de enviar:
 1. Lea export\00_LEEME_REVISION.md y siga su lista de revisión.
-2. Envíe export.zip junto con export.zip.sha256.
+2. Envíe export.zip junto con export.zip.sha256 (con salida cifrada:
+   export.zip.age y sus huellas; ver "Salida cifrada").
 
 
 DIRECCIONES IP: REALES POR DEFECTO, SEUDÓNIMOS SI LOS PIDE
@@ -319,7 +327,9 @@ CÓDIGO DE SALIDA (para automatización)
   2  terminó con advertencias (archivos omitidos, comandos sin parser,
      reporte ACP con errores de validación, etc.): revise el resumen
   1  error: Python antiguo, entrada\ vacía, configuración inválida,
-     error interno o interrupción (Ctrl+C); no queda paquete a medias
+     verificación previa fallida (copia dañada, sin escritura, sin
+     espacio, destinatarios del cifrado), error interno o interrupción
+     (Ctrl+C); no queda paquete a medias
      "No se pudo escribir": libere espacio o revise permisos de salida\
   3  la verificación encontró un secreto: no se generó el paquete
      (ver "Si la verificación encuentra un secreto")
@@ -336,8 +346,10 @@ esperados). Ver config\LEEME.txt. Normalmente no necesita tocar nada.
 
 VERIFICAR LA ENTREGA (opcional)
 -------------------------------
-SHA256SUMS.txt trae la huella SHA-256 de cada archivo de la entrega. En
-PowerShell, desde la carpeta de ConfigParser:
+SHA256SUMS.txt trae la huella SHA-256 de cada archivo de la entrega.
+comprobar y procesar ya la comprueban solos (verificación previa), salvo los
+archivos de config\. Para hacerlo a mano en PowerShell, desde la carpeta de
+ConfigParser:
   Get-FileHash .\procesar.py -Algorithm SHA256
 y compare con la línea de procesar.py en SHA256SUMS.txt (igual para cada
 archivo de motor\, de sus subcarpetas, y de config\).

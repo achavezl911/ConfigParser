@@ -1,7 +1,7 @@
 # ConfigParser: arquitectura unificada
 
-Versión del documento: 1.5 (4 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
-1.3.0, §16 para la 1.4.0 y §17 para la 1.5.0). Autor: arquitecto del proyecto.
+Versión del documento: 1.6 (5 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
+1.3.0, §16 para la 1.4.0, §17 para la 1.5.0 y §18 para la 1.6.0). Autor: arquitecto del proyecto.
 Este documento es el contrato de diseño. Cualquier desviación se consulta con el arquitecto antes de implementarla.
 
 ## 1. Objetivo
@@ -52,18 +52,30 @@ Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y e
 7. Dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas.
 8. Las rutas que se escriben en las salidas son nombres de archivo, nunca rutas absolutas del equipo del cliente.
 
+Desde la 1.6.0 (§18) la lista **no cambia**: las ocho siguen y se comprueban igual. La garantía 1 cubre también
+`comprobar.py` y los módulos nuevos de `motor/` (`previa.py`, `cifrado.py`, `cifrado_primitivas.py`); `tools/` y
+`tests/` pueden usar `subprocess`. La verificación previa y `comprobar` escriben solo dentro de `salida/` (garantía
+3). Se agrega: **la salida puede salir cifrada** (D45). Con `config/age_destinatarios.txt`, `export.zip` se cifra en
+formato age para una o dos llaves públicas, sin programa externo; `export/`, `export.zip`, `local_only/` y la llave
+de seudónimos quedan en el equipo sin cifrar, y el determinismo (garantía 7) se mide sobre `export.zip`.
+
 ## 4. Estructura del repositorio
 
 ```
 ConfigParser/
-├── procesar.py                 # único punto de entrada (delgado: valida Python y llama al orquestador)
+├── procesar.py                 # punto de entrada (delgado: valida Python y llama al orquestador)
+├── procesar.cmd, procesar.sh   # 1.6.0 (D43): lanzadores de Windows y Linux; buscan Python 3.8 o posterior
+├── comprobar.py, .cmd, .sh     # 1.6.0 (D44): verificación previa y corrida sintética (lanzadores de procesar)
 ├── motor/
 │   ├── __init__.py             # versión del producto (__version__)
-│   ├── orquestador.py          # flujo sin banderas (§6)
+│   ├── orquestador.py          # flujo sin banderas (§6): config, verificación previa, cifrado, cierre de sitio
+│   ├── previa.py               # 1.6.0 (D44, D45): copia, escritura, espacio, destinatarios, captura sintética
+│   ├── cifrado.py              # 1.6.0 (D45): formato age v1 (X25519), autoprueba y verificación de ida y vuelta
+│   ├── cifrado_primitivas.py   # 1.6.0 (D45): X25519, HKDF-SHA256, ChaCha20-Poly1305 y bech32 en Python puro
 │   ├── manejador_acp.py        # adaptador entre Netcap y el motor ACP (§7, §13)
 │   ├── acp_politica.py         # 1.1.0: reporte ACP -> política normalizada para las verificaciones (§13)
 │   ├── netcap_parser.py        # Netcap: fachada que carga y reexporta el paquete netcap/ (§16)
-│   ├── netcap/                 # paquete de Netcap (1.7.0): 51 módulos ordenados por capas (§16)
+│   ├── netcap/                 # paquete de Netcap (1.9.0): 51 módulos ordenados por capas (§16)
 │   │   ├── __init__.py         # solo docstring (igual en cada subpaquete)
 │   │   ├── constantes.py, esquema.py, util.py, …, pipeline.py, selftest.py, cli.py
 │   │   ├── redaccion/          # reglas, redactor y autochequeo de secretos
@@ -76,51 +88,92 @@ ConfigParser/
 ├── config/
 │   ├── LEEME.txt               # qué archivo hace qué
 │   ├── opciones.ini            # valores por defecto comentados
-│   ├── zones_map.ejemplo.csv
-│   ├── networks_map.ejemplo.csv
-│   └── ciclo.ejemplo.csv
+│   ├── zones_map.ejemplo.csv, networks_map.ejemplo.csv, ciclo.ejemplo.csv
+│   ├── age_destinatarios.ejemplo.txt   # 1.6.0 (D45): solo comentarios; el real no se versiona
+│   └── equipos_esperados.ejemplo.txt   # 1.6.0 (D47)
 ├── LEEME.txt                   # guía del cliente (se entrega)
 ├── README.md                   # guía del repositorio y del desarrollador
 ├── CHANGELOG.md                # historial del producto unificado
 ├── docs/
 │   ├── ARQUITECTURA.md         # este documento
+│   ├── CONTEXTO_IA.md          # resumen para agentes de IA
+│   ├── CIFRADO.md              # 1.6.0: llaves, ensayo y descifrado (oficina)
+│   ├── GUIA_CAMPO.md           # 1.6.0: guía de campo (va en la entrega como GUIA_CAMPO.txt)
+│   ├── CONSTANCIA_CIFRADO.txt  # 1.6.0: plantilla de la constancia de cifrado (va en la entrega)
 │   ├── netcap/                 # especificación, supuestos, changelog e informes de Netcap (limpios)
 │   └── acp/                    # explicación para auditoría y cambios del motor ACP (limpios)
 ├── tests/
-│   ├── netcap/                 # test_netcap_parser.py, test_estructura.py (paquete, §16), samples/, fixtures,
-│   │                           # selftest_output.txt
+│   ├── netcap/                 # test_netcap_parser.py, test_estructura.py (paquete, §16), test_nombres.py (D39),
+│   │                           # samples/, fixtures, selftest_output.txt
 │   ├── acp/                    # pruebas del motor ACP + fixture sintético + verificacion/ (indep*.py, tokens.py)
-│   └── test_orquestador.py     # pruebas del flujo completo
+│   ├── test_orquestador.py     # pruebas del flujo completo
+│   └── test_*.py               # inventario de IP, entrega y, desde la 1.6.0, una por decisión (§18.6)
 ├── tools/
-│   └── armar_entrega.py        # arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
+│   ├── armar_entrega.py        # arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
+│   ├── armar_kit.py            # 1.6.0 (D48): kit de campo = entrega + Python embebibles (no se publica)
+│   ├── terceros.json           # 1.6.0 (D48): versión, URL, SHA-256 y licencia de cada Python embebible
+│   ├── ci_local.py             # 1.6.0 (D42): único guion de comprobación (local y CI)
+│   └── llaves.py, descifrar.py # 1.6.0 (D45): oficina; generar llaves y abrir export.zip.age (no van en la entrega)
+├── .github/workflows/ci.yml    # 1.6.0 (D42): ci_local en Linux y Windows con 3.8 y el actual; trabajo kit (D48)
+├── .gitattributes              # 1.6.0 (D43): CRLF en *.cmd y LF en *.sh
 └── .gitignore                  # entrada/*, salida/, dist/, config real del cliente, __pycache__
 ```
 
 `.gitignore` debe impedir que se suban: todo `entrada/` salvo `.gitkeep`; `salida/`; `dist/`; en `config/`, todo
-salvo `LEEME.txt`, `opciones.ini` y `*.ejemplo.*` (los mapas reales describen la red de un cliente).
+salvo `LEEME.txt`, `opciones.ini` y `*.ejemplo.*` (los mapas reales describen la red de un cliente; desde la 1.6.0
+tampoco se suben `age_destinatarios.txt` ni `equipos_esperados.txt`).
 
 No se usa ningún módulo llamado `configparser.py`: taparía el módulo estándar del mismo nombre.
 
 ## 5. Experiencia del cliente
 
-1. Descomprime `ConfigParser_v1.0.0.zip`.
-2. Copia sus archivos (txt, log, docx, rtf, csv del FMC, PDF de la ACP) en `entrada\`. Puede usar subcarpetas.
-3. Ejecuta `python procesar.py` o da doble clic en `procesar.py`.
-4. Revisa `salida\<fecha_hora>\export\00_LEEME_REVISION.md` y envía `export.zip` con su `.sha256`.
+Desde la 1.6.0 quien corre el producto suele ser el consultor, en un equipo del cliente y con el kit de campo
+(§18.1; guía: `docs/GUIA_CAMPO.md`, que va en la entrega como `GUIA_CAMPO.txt`):
 
-Consola (solo conteos y nombres de archivo, en español):
+1. Copia a un disco local la entrega extraída (`ConfigParser_v1.6.0.zip`) o el kit de campo, con `config\` ya
+   preparado (destinatarios del cifrado, equipos esperados, mapas).
+2. Ejecuta `comprobar.cmd` (Windows) o `sh comprobar.sh` (Linux): verificación previa y una corrida con una captura
+   sintética. Debe terminar en «LISTO: este equipo puede procesar.» (código 0).
+3. Copia los archivos (txt, log, docx, rtf, csv del FMC, PDF de la ACP) en `entrada\`. Puede usar subcarpetas.
+4. Ejecuta `procesar.cmd` o `sh procesar.sh` (con Python 3.8 o posterior también vale `python procesar.py`).
+5. Lee el bloque «CIERRE DE SITIO», recaptura lo que falte y vuelve a ejecutar; cada corrida crea una carpeta nueva.
+6. Revisa con el cliente `salida\<fecha_hora>\export\00_LEEME_REVISION.md` y se lleva `export.zip.age`,
+   `export.zip.age.sha256` y `export.zip.sha256` (sin cifrado, `export.zip` y su `.sha256`).
+
+Consola (solo conteos, nombres de archivo, id de equipo y textos fijos, en español); corrida de las muestras de
+`tests/netcap/samples` con un destinatario:
 
 ```
-ConfigParser 1.2.0 (Netcap 1.5.0, ACP 1.2.0)
-Entradas: C:\...\entrada (12 archivos)
-Configuración: zones_map.csv, networks_map.csv; seudonimización: no (el paquete lleva las direcciones IP reales)
-... resumen de Netcap (incluye "Inventario de IP: N hosts y M redes únicos (K filas)") ...
-Reportes ACP: 2 (CORRECTO 1, ADVERTENCIA 1, ERROR 0)
-Paquete: C:\...\salida\20261203_154210\export.zip
+ConfigParser 1.6.0 (Netcap 1.9.0, ACP 1.2.0)
+Python 3.15.2 (C:\...\python\python.exe)
+Entradas: C:\...\entrada (30 archivos)
+Configuración: opciones.ini, age_destinatarios.txt; seudonimización: no (el paquete lleva las direcciones IP reales)
+Verificación previa: correcta (copia íntegra: N archivos; espacio libre: X MB)
+... resumen de Netcap (archivos omitidos con su motivo, equipos, hallazgos, inventario de IP, verificación de
+    secretos; «Procesando archivo i de N» cada 5 s si la lectura tarda) ...
+Paquete: C:\...\salida\20261205_203319\export.zip
 SHA-256: ...
-Revise export\00_LEEME_REVISION.md antes de enviar.
+Revise export/00_LEEME_REVISION.md antes de enviar
+Cifrado: export.zip.age (1 destinatario)
+SHA-256 (export.zip.age): ...
+Lleve solo export.zip.age, export.zip.age.sha256 y export.zip.sha256. export/ y export.zip quedan en claro …
+Aviso: un solo destinatario: si se pierde su llave privada nadie podrá abrir la salida.
+
+CIERRE DE SITIO
+---------------
+Equipos procesados: 25
+Comandos de solo lectura que faltan: 272 en 22 equipos (export/comandos_faltantes.txt)
+  lab-acc-01: 19
+  ... (una línea por equipo, hasta 30)
+Verificaciones no evaluadas: 872 de 1075
+Archivos omitidos o con error: 3
+  - 10_protected_rms.docx
+  ...
+Antes de irse: recapture lo que falte, cópielo en entrada\ y vuelva a ejecutar; cada corrida crea una carpeta nueva.
 Presione Enter para cerrar...
 ```
+
+Lo impreso queda también en `salida\<fecha_hora>\local_only\consola.txt` (D47).
 
 ## 6. Orquestador (`motor/orquestador.py`)
 
@@ -129,7 +182,8 @@ Presione Enter para cerrar...
 
 Flujo de `main()`:
 
-1. **Raíz** = carpeta de `procesar.py` (no la carpeta actual).
+1. **Raíz** = carpeta de `procesar.py` (no la carpeta actual). **Cabecera**: versiones y, desde la 1.6.0 (D43),
+   «Python <versión> (<ruta>)».
 2. **Entrada**: si `entrada/` no existe, la crea, explica qué poner y sale con 1. Si no tiene archivos utilizables
    (se ignoran ocultos, `~$*`, `.gitkeep`), lo explica y sale con 1.
 3. **Configuración** (`config/`), cada archivo opcional:
@@ -141,9 +195,14 @@ Flujo de `main()`:
    | `ciclo.csv` | `--lifecycle` |
    | `logo.png` | `--logo` |
    | `opciones.ini` | sección `[general]`: `organizacion` → `--org-label`, `proyecto` → `--project-label`, `seudonimizar = si|no` (por defecto `no` desde la 1.2.0, D20) |
+   | `age_destinatarios.txt` | no va a Netcap: lo lee la verificación previa (1.6.0, D45) |
+   | `equipos_esperados.txt` | no va a Netcap: lo usa el cierre de sitio; se valida al leer `config/` (1.6.0, D47) |
 
    Un `opciones.ini` con una clave desconocida o un valor inválido es error de configuración: mensaje claro y código 1.
    Los archivos `*.ejemplo.*` nunca se usan.
+   **Verificación previa** (1.6.0, D44 y D45; §18.5): antes de crear la carpeta de la corrida, `previa.verificar` y
+   `previa.destinatarios`. Si algo falla: texto fijo con la acción, código 1 y nada procesado; si no, «Verificación
+   previa: correcta (copia íntegra: N archivos; espacio libre: X MB)».
 4. **Salida**: `salida/<AAAAMMDD_HHMMSS>/` (si existe, sufijo `_2`, `_3`…). Nunca se reutiliza una carpeta.
 5. **Llave de seudónimos persistente**: si la seudonimización está activa y existe `salida/llave_seudonimos.txt`,
    se pasa como `--pseudo-key-file`; si no existe, al terminar la corrida se copia ahí la llave generada
@@ -157,17 +216,29 @@ Flujo de `main()`:
 7. **Interrupción**: `KeyboardInterrupt` (y cualquier `BaseException` que no sea `SystemExit`) durante la corrida
    ejecuta la limpieza de emergencia de Netcap (`export/`, `export.zip`, `.sha256`) y sale con 1. Hoy Netcap solo
    captura `Exception`; se corrige en el motor o en el orquestador, pero debe quedar probado.
-8. **Resumen y pausa**: imprime el resumen (§5) y, si `sys.stdin` y `sys.stdout` son TTY, espera Enter
-   (tolerando `EOFError` y `KeyboardInterrupt`).
+8. **Resumen**: imprime el resumen (§5).
+9. **Cifrado** (1.6.0, D45): con destinatarios y código 0 o 2, `export.zip` → `export.zip.age.tmp`, verificación de
+   ida y vuelta y `export.zip.age` con su `.sha256`; si falla, se borra lo cifrado y el código pasa a 4. Sin
+   destinatarios: «Cifrado: no (no hay config/age_destinatarios.txt)».
+10. **Cierre de sitio** (1.6.0, D47): con paquete (códigos 0, 2 y 4), el bloque «CIERRE DE SITIO» al final; todo lo
+    impreso desde la cabecera queda en `local_only/consola.txt` si la carpeta de la corrida existe.
+11. **Pausa**: si `sys.stdin` y `sys.stdout` son TTY, espera Enter (tolerando `EOFError` y `KeyboardInterrupt`).
 
-Códigos de salida del producto (los de Netcap, sin cambios de significado):
+`comprobar()` (D44) hace lo mismo sin `entrada/`: cabecera, `config/`, verificación previa y una corrida con la
+`config/` real sobre una captura sintética (`lab-sw-01`) en `salida/comprobacion_<fecha_hora>/` (`entrada_sintetica/`
+y `resultado/`), con cifrado si hay destinatarios y sin cierre de sitio; con código 0 termina en «LISTO: este equipo
+puede procesar.».
+
+Códigos de salida del producto (0 a 3 son los de Netcap, sin cambios de significado; 4 es del producto desde la
+1.6.0):
 
 | Código | Significado |
 |---|---|
 | 0 | Todo procesado |
-| 2 | Terminó con advertencias (archivos omitidos, comandos sin parser, ACP con validación ERROR, etc.) |
-| 1 | Error: Python viejo, `entrada/` vacía, configuración inválida, error interno o interrupción |
-| 3 | El autochequeo encontró un secreto: no hay paquete |
+| 2 | Terminó con advertencias (archivos omitidos, comandos sin parser, ACP con validación ERROR, salidas derivadas no escritas —D40—, etc.) |
+| 1 | Error: Python viejo, `entrada/` vacía, configuración inválida (también `age_destinatarios.txt` y `equipos_esperados.txt`), verificación previa fallida, falla de escritura común o disco lleno (D40), error interno o interrupción (también durante el cifrado) |
+| 3 | El autochequeo encontró un secreto: no hay paquete; la consola lista los archivos de entrada implicados y qué hacer (D46) |
+| 4 | Con `config/age_destinatarios.txt`: no se pudo cifrar o verificar `export.zip.age`; `export.zip` queda en claro y no hay `.age` (D45) |
 
 ## 7. Integración Netcap ↔ ACP
 
@@ -237,9 +308,23 @@ Cambios mínimos; **no se toca** el lector PDF, la reconstrucción del diseño, 
 
 - `dist/ConfigParser_v<versión>.zip` con **solo**: `procesar.py`, `motor/*.py`, `motor/netcap/**/*.py` (el paquete
   de Netcap, desde la 1.4.0), `entrada/` (vacía), `config/` (LEEME, `opciones.ini` y ejemplos), `LEEME.txt`,
-  `SHA256SUMS.txt`.
-- `SHA256SUMS.txt` con el SHA-256 de cada archivo, verificable con `Get-FileHash` en PowerShell.
-- No se entregan pruebas, muestras, documentación de desarrollo ni `__pycache__`.
+  `SHA256SUMS.txt` y, desde la 1.6.0, `procesar.cmd`, `procesar.sh`, `comprobar.py`, `comprobar.cmd`,
+  `comprobar.sh` (D43, D44), `COMANDOS_CAPTURA.txt` (generado de `COMMAND_CATALOG`), `GUIA_CAMPO.txt`
+  (`docs/GUIA_CAMPO.md`) y `CONSTANCIA_CIFRADO.txt` (`docs/CONSTANCIA_CIFRADO.txt`) (D48): 84 archivos en la 1.6.0.
+- `SHA256SUMS.txt` con el SHA-256 de cada archivo, verificable con `Get-FileHash` en PowerShell; desde la 1.6.0 la
+  verificación previa lo comprueba sola (salvo `config/`).
+- No se entregan pruebas, muestras, documentación de desarrollo, `tools/`, `.github/`, `__pycache__` ni
+  `config/age_destinatarios.txt`.
+- Reproducible con un mismo intérprete: orden y fecha fijos (la del cierre de la versión), cada entrada marcada como
+  de sistema Unix y `*.sh` con modo 755 aunque se arme en Windows. La compresión puede cambiar entre versiones de
+  Python (3.15 comprime distinto que 3.8 y 3.13).
+
+Kit de campo (1.6.0, D48): `tools/armar_kit.py --python <zip> [--python38 <zip>]` arma
+`dist/ConfigParser_kit_v<versión>.zip` = entrega + `python/` (Python 3.15.2 embebible de Windows) + `python38/`
+(3.8.10, para Windows anteriores a 10) + `LICENCIAS/` + un único `SHA256SUMS.txt` de todo el kit. No descarga nada:
+acepta solo zip cuya huella esté en `tools/terceros.json` y rechaza el de la otra carpeta, uno sin `python.exe` o
+`LICENSE.txt` y miembros de ruta absoluta, con unidad o con `..` (código 1, sin kit). El kit no se publica; las
+llaves públicas se agregan al `config/` del kit extraído (`docs/CIFRADO.md`).
 
 ## 10. Repositorio público: limpieza
 
@@ -269,10 +354,17 @@ Antes del primer push se eliminan de **todo** el repositorio (código, documento
    una IP presente en capturas y en el ACP tiene el mismo seudónimo en ambos; un PDF NAT queda
    `skipped_unsupported`; un secreto conocido de las capturas inyectado en una celda ACP hace fallar el autochequeo
    (código 3, sin paquete).
-6. **Garantías**: búsqueda estática en `procesar.py` y `motor/` sin `subprocess`, `socket`, `urllib`, `eval(`,
-   `exec(`, `pickle`, `ctypes`, `__import__`, `os.system`.
-7. **Compatibilidad**: sintaxis válida para Python 3.8 (`ast.parse(..., feature_version=(3, 8))`).
-8. **Windows**: el arquitecto corre la entrega en Windows 11 con Python 3.13 antes de aprobar.
+6. **Garantías**: búsqueda estática en `procesar.py`, `comprobar.py` (1.6.0) y `motor/` sin `subprocess`, `socket`,
+   `urllib`, `eval(`, `exec(`, `pickle`, `ctypes`, `__import__`, `os.system`.
+7. **Compatibilidad**: sintaxis válida para Python 3.8 (`ast.parse(..., feature_version=(3, 8))`); desde la 1.6.0 la
+   suite completa corre también con 3.8 (`tools/ci_local.py` y CI).
+8. **Windows**: el arquitecto corre la entrega en Windows 11 antes de aprobar; desde la 1.6.0, `tools/ci_local.py`
+   con 3.13 y con los Python portátiles 3.8.10 y 3.15.2, y el kit real extraído en una ruta con espacios y acentos.
+9. **1.6.0** (§18.6): una batería por decisión (nombres, escritura, robustez, CI, lanzadores, verificación previa,
+   cifrado, oficina, código 3, cierre de sitio, kit) y `tools/ci_local.py` como único guion de comprobación: suite,
+   selftest, entrega armada dos veces (zips idénticos), `comprobar` y `procesar` desde la entrega extraída en una
+   ruta con espacios y acentos, y una corrida cifrada que `tools/descifrar.py` abre. El flujo
+   `.github/workflows/ci.yml` lo corre en Linux y Windows con 3.8 y el actual, y arma y prueba el kit en Windows.
 
 ## 12. Fase 2 (fuera de la 1.0.0)
 
@@ -918,3 +1010,111 @@ misma LSDB vista por dos equipos da las mismas aristas, los mismos conteos y los
   que las demás tablas no cambian (`test_inventario_ip.py`) ya no lo exceptúa.
 - Suite: 403 pruebas (1 omitida); selftest 608/608.
 - ConfigParser 1.5.0; Netcap 1.8.0; motor ACP sin cambios (1.2.0).
+
+## 18. Listo para sitio (ConfigParser 1.6.0)
+
+### 18.1. Objetivo y modelo de operación
+
+Que el producto corra en el equipo del cliente y no falle. El consultor lo corre **en un equipo del cliente** y solo
+se lleva la salida. Consecuencias:
+
+1. No se controla el equipo: sistema desconocido, sin red, sin instalar nada, usuario sin privilegios y una
+   protección que puede bloquear ejecutables sin firma. Lo que haga falta (Python incluido) va en el kit antes de la
+   visita.
+2. No hay segunda oportunidad: las capturas no salen del sitio. Lo que puede fallar se comprueba **antes** de
+   procesar, y lo que falla a medias no tumba el resto.
+3. Lo que sale va cifrado con llave pública; en el sitio solo hay llaves públicas.
+4. Antes de irse, el operador tiene que saber qué falta: lo dice el producto, no su memoria.
+
+Netcap 1.9.0; motor ACP sin cambios (1.2.0). No se crean verificaciones ni tablas: con una entrada que no ejercita
+un cambio, las tablas y los reportes son los de la 1.5.0 (salvo la versión). Fuera de esta versión: R-06 a R-12
+(D32 a D38) y los parsers nuevos (pasan a la 1.7.0), la llave post-cuántica de age, un Python portátil para Linux y
+Windows de 32 bits. Procedimientos: `docs/GUIA_CAMPO.md` (sitio) y `docs/CIFRADO.md` (llaves, ensayo, descifrado).
+
+### 18.2. Decisiones
+
+| # | Decisión | Motivo |
+|---|---|---|
+| D39 | Todo nombre de `export/` que sale de la entrada y pasa de 120 caracteres queda `<primeros 30>~<8 hex>~<últimos 80>` (8 hex del SHA-256 del original): el mismo en cada corrida y distinto para orígenes distintos | Una captura bajo 8 niveles de carpetas daba un nombre de 275 y la corrida terminaba en «ERROR interno», sin paquete |
+| D40 | Una falla de escritura de una salida derivada borra el parcial y la corrida sigue (código 2, `outputs_not_written`); una común, el disco lleno o más de 20 derivadas son fatales con texto fijo (código 1, sin paquete) | Cualquier `OSError` terminaba en «ERROR interno», sin paquete y sin decir qué hacer |
+| D41 | Un `.docx` o RTF que no se puede leer queda `skipped_corrupted` con instrucción; batería permanente de entradas dañadas | Un problema de la entrada debe decir qué hacer, no `error` con el tipo de excepción |
+| D42 | `tools/ci_local.py`, único guion de comprobación, y CI en Linux y Windows con Python 3.8 y el actual | Hasta la 1.5.0 todo se corría a mano y nada probaba la entrega extraída |
+| D43 | Lanzadores `procesar.cmd` y `procesar.sh` que buscan Python 3.8 o posterior (variable, kit, sistema); `LEEME.txt` no pide instalar Python; la consola dice con qué Python corre | En el equipo del cliente no se puede instalar nada |
+| D44 | Verificación previa antes de crear la carpeta de la corrida (copia íntegra, escritura, espacio) y `comprobar` (la misma verificación y una corrida sintética con la `config/` real) | Una copia dañada, una carpeta sin escritura o un disco lleno se detectan antes de procesar, no a medias |
+| D45 | Reformula D31: `export.zip` se cifra en formato age v1 (X25519) en Python puro, se verifica de ida y vuelta y solo entonces queda `export.zip.age`; código 4 si falla. En la oficina, `tools/llaves.py` y `tools/descifrar.py` | D31 llamaba a `age.exe`, que un equipo protegido bloquea; el mismo formato sale del propio producto y lo abre `age` |
+| D46 | El código 3 lista los archivos de entrada implicados (sobre todas las coincidencias) y, si todas se atribuyen a un archivo, qué hacer | En sitio, el operador no sabía qué apartar |
+| D47 | Avance cada 5 s, bloque «CIERRE DE SITIO», `config/equipos_esperados.txt` opcional y `local_only/consola.txt` | El operador no sabía qué faltaba antes de irse ni le quedaba guardado lo que vio |
+| D48 | La entrega lleva `COMANDOS_CAPTURA.txt`, `GUIA_CAMPO.txt` y `CONSTANCIA_CIFRADO.txt`; `tools/armar_kit.py` arma el kit con Python embebibles verificados por huella | El kit se armaba a mano, sin lista de comandos ni guía, y la decisión del cliente sobre su llave no quedaba por escrito |
+
+### 18.3. Qué módulo hace qué
+
+| Decisión | Módulo | Qué hace |
+|---|---|---|
+| D39 | `netcap.util` | `safe_name(s, max_len=120)`; el `_` de un nombre reservado de Windows va antes de acotar |
+| D40 | `netcap.salidas.exportador` | `Exporter.is_derived(rel)` (derivadas: `raw_sanitized/`, `configs_sanitized/`, `devices/`, `acp/`) y `Exporter._guarded`, por donde pasa toda escritura: borra el parcial y anota la derivada o lanza `FatalError` |
+| D40 | `netcap.pipeline`, `netcap.salidas.reportes`, `netcap.cli`, `netcap.constantes` | Tablas después de las derivadas; sección «Salidas no escritas» de `00_LEEME_REVISION.md`; consola; `WRITE_FATAL_TEXT` y `NOT_WRITTEN_ACTION` |
+| D41 | `netcap.entradas`, `netcap.corrida` | `DamagedDocument` (zip roto, sin `word/document.xml`, XML inválido, `zlib.error`, `NotImplementedError`, `RuntimeError`; RTF con grupos sin cerrar o más de `RTF_MAX_DEPTH`); una cláusula en `corrida` da `skipped_corrupted` con `DAMAGED_DOCUMENT_MESSAGE` |
+| D42 | `tools/ci_local.py`, `.github/workflows/ci.yml`, `netcap_parser.py` | Seis pasos: suite, selftest, entrega (dos armados idénticos), comprobar, procesar y cifrado; la fachada agrega su carpeta a `sys.path` cuando corre como guion (Python portátil, `-I`) |
+| D43 | `procesar.cmd`, `procesar.sh`, `procesar.py`, `orquestador._cabecera`, `tools/armar_entrega.py` | Búsqueda: `CONFIGPARSER_PYTHON`; en Windows `python\` (10 o posterior), `python38\` (anterior, o si `python\` falta o no corre), `py -3`, `python`; en Linux `python3`, `python`. Línea «Python <versión> (<ruta>)». La entrega marca cada entrada como Unix y el `.sh` con 755 |
+| D44 | `previa`, `orquestador._previa`, `orquestador._comprobar`, `comprobar.py` | `verificar` = `copia_integra`, `escritura` y `espacio` (§18.5); `escribir_captura` (captura sintética `lab-sw-01`); `ErrorConfig` vive en `previa` |
+| D45 | `cifrado_primitivas` | X25519 (RFC 7748), HKDF-SHA256 (RFC 5869), ChaCha20-Poly1305 (RFC 8439; ChaCha20 por carriles) y bech32 (BIP-173), solo con `hashlib`, `hmac` y `struct` |
+| D45 | `cifrado` | `leer_destinatarios`, `autoprueba`, `cifrar_archivo` (trozos de 64 KiB) y `verificar_archivo` (MAC del encabezado, carga descifrada con la llave de archivo en memoria y SHA-256 igual al de `export.zip`) |
+| D45 | `previa.destinatarios`, `orquestador._cifrar` | Nombre casi igual: código 1; autoprueba y llaves antes de procesar; tras código 0 o 2, `.tmp`, verificación, `export.zip.age` y su `.sha256`; si falla, borra lo cifrado y código 4 |
+| D45 | `tools/llaves.py`, `tools/descifrar.py` | Oficina, fuera de la entrega: generar el par (sin sobrescribir, permisos 600) y abrir el `.age` comprobando `export.zip.sha256` (sus códigos: `docs/CIFRADO.md` §6) |
+| D46 | `netcap.pipeline`, `netcap.constantes`, `netcap.cli` | `_secret_guidance`: archivos implicados por `line_maps` o por el origen único de una salida externa; «Qué hacer» solo si todas se atribuyen; textos `SECRET_*`; las mismas líneas en consola y `run.log` |
+| D47 | `netcap.corrida` | `Run.progress(i, n)` con el reloj `corrida._now` (parcheable): «Procesando archivo i de N» si pasaron 5 s |
+| D47 | `orquestador` | `_cierre` (de las tablas `devices` y `checks_coverage` y de `missing_command_rows`), `leer_esperados` (clave `host_key`, como el `device_id`) y `_Consola`/`_Duplicado` (`local_only/consola.txt`) |
+| D48 | `tools/armar_entrega.py`, `tools/armar_kit.py`, `tools/terceros.json` | `comandos_captura()` desde `COMMAND_CATALOG`; guía y constancia copiadas de `docs/`; kit con `leer_terceros`, `miembros` (rechaza rutas no admitidas) y un `SHA256SUMS.txt` único |
+
+### 18.4. Códigos de salida
+
+| Código | Cuándo | Paquete | Cifrado | Cierre de sitio |
+|---|---|---|---|---|
+| 0 | Todo procesado | sí | sí, si hay destinatarios | sí |
+| 2 | Advertencias: archivos omitidos, comandos sin parser, ACP con validación ERROR, salidas derivadas no escritas | sí | sí, si hay destinatarios | sí |
+| 1 | Python viejo, `entrada/` vacía, `config/` inválida, verificación previa fallida, escritura fatal, error interno o interrupción | no (una interrupción durante el cifrado deja `export.zip` en claro, sin `.age`) | no | no |
+| 3 | El autochequeo encontró un secreto | no (`export/` se borra) | no | no: archivos implicados y qué hacer |
+| 4 | No se pudo cifrar o verificar `export.zip.age` | sí, en claro, sin `.age` | falló | sí |
+
+`comprobar` usa los mismos códigos y no muestra el cierre de sitio (la captura es sintética).
+
+### 18.5. Qué se comprueba antes de procesar
+
+En este orden. La primera falla detiene la corrida con código 1 y un texto fijo con la acción, sin crear la carpeta
+de la corrida:
+
+1. **Python** 3.8 o posterior (los lanzadores; `procesar.py` y `comprobar.py` remiten al kit).
+2. **Entrada** (solo `procesar`): `entrada/` existe y tiene archivos utilizables.
+3. **`config/`**: mapas, `opciones.ini` y `equipos_esperados.txt` legibles y válidos.
+4. **Copia íntegra**: cada archivo de `SHA256SUMS.txt` fuera de `config/` existe y su SHA-256 coincide («La copia de
+   ConfigParser está incompleta o dañada (<ruta>)…»). Sin la lista: «Integridad de la copia: no verificada» y sigue.
+5. **Escritura**: en `salida/` se crea, se escribe, se relee y se borra `prueba_escritura.tmp` («No se puede
+   escribir en <ruta> (<Tipo>)…»).
+6. **Espacio**: al menos máx(200 MB, 4 × tamaño de `entrada/`) libres («Espacio libre insuficiente en <unidad>: hay
+   X MB y se necesitan Y MB.»).
+7. **Destinatarios**, si existe `config/age_destinatarios.txt` (otro con nombre casi igual da código 1): autoprueba
+   del cifrado (un vector de cada primitiva y un caso de respuesta conocida) y cada línea: llave X25519 `age1…`
+   válida, ni post-cuántica, ni de prueba, ni de orden bajo, ni una llave privada pegada; de 1 a 20 distintas. Los
+   errores citan el número de línea y a lo sumo sus primeros 8 caracteres.
+
+Si todo pasa: «Verificación previa: correcta (copia íntegra: N archivos; espacio libre: X MB)». `comprobar` hace lo
+mismo salvo el punto 2 (no lee `entrada/`; el espacio necesario es 200 MB) y después la corrida sintética.
+
+### 18.6. Pruebas y versiones
+
+- `tests/netcap/test_nombres.py` (D39, (a)–(g)); `tests/test_escritura.py` (D40, (a)–(f)); `tests/test_robustez.py`
+  (D41: 33 casos y un control en una sola corrida, código 2, sin trazas).
+- `tests/test_ci.py` (D42: pasos, resumen y código; la entrega no lleva `.github/` ni `tools/`; la fachada con
+  `-I`); `tests/test_lanzadores.py` (D43, (a)–(g); las del `.cmd` solo en Windows, las del `.sh` solo en POSIX).
+- `tests/test_previa.py` (D44, (a)–(i), sobre la entrega extraída en una ruta con espacios, ñ, `&` y paréntesis).
+- `tests/test_cifrado_primitivas.py` (vectores de los RFC 7748, 5869 y 8439 y de BIP-173), `tests/test_cifrado.py`
+  y `tests/test_cifrado_salida.py` (D45, (a)–(k)) y `tests/test_oficina.py` (llaves y descifrado, (a)–(g)); con
+  `CONFIGPARSER_AGE` apuntando a un `age` real, las pruebas cruzadas en las dos direcciones (sin la variable, se
+  omiten; el CI de Linux la define).
+- `tests/test_codigo3.py` (D46, (a)–(f) y atribución por salida); `tests/test_cierre.py` (D47, (a)–(g));
+  `tests/test_kit.py` (D48, (a)–(e) y la constancia de la entrega real).
+- Muestras: el `export/` de `tests/netcap/samples` es el de la 1.5.0 salvo la versión, las fechas y las huellas del
+  programa; `expected_results.json` solo cambia la versión.
+- Suite: 598 pruebas (en Linux, con `CONFIGPARSER_AGE`, se omiten 5: cuatro que solo corren en Windows y la de
+  LibreOffice si no está instalado); selftest 608/608; `tools/ci_local.py` OK con Python 3.8 y el actual.
+- ConfigParser 1.6.0; Netcap 1.9.0; motor ACP sin cambios (1.2.0).

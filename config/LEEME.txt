@@ -28,7 +28,10 @@ con el nombre exacto y edítelo.
   logo.png           Logo PNG para la portada de reporte.html.
   age_destinatarios.txt
                      Llaves públicas age (age1...) para cifrar la salida,
-                     una por línea (máximo 20; ponga dos). Si existe, cada
+                     una por línea: una o dos (la del consultor responsable
+                     siempre; la del cliente si la acepta; máximo 20). Con
+                     una sola, la consola avisa después de cifrar: es lo
+                     esperado si el cliente declinó. Si existe, cada
                      corrida deja export.zip.age; ver "Salida cifrada" en
                      LEEME.txt. Una línea inválida, una llave de prueba o
                      una post-cuántica (age1pq1...) detienen la corrida con

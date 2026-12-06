@@ -20,14 +20,18 @@ Qué hace, en este orden:
   6. Antes de empaquetar, busca cada valor secreto en todo lo escrito; si aparece
      alguno, no hay paquete (código de salida 3).
 
-Requisitos: solo la biblioteca estándar de Python 3.8 a 3.13 (Windows o Linux).
+Requisitos: solo la biblioteca estándar de Python 3.8 o posterior (probado con 3.8, 3.13 y 3.15; Windows o Linux).
 
 Uso:
   python netcap_parser.py --input RUTA [RUTA ...] --output DIR [opciones]
   python netcap_parser.py --selftest --samples DIR_SAMPLES
   python netcap_parser.py --version
 
-Versión 1.8.0 (ConfigParser 1.5.0): configuración filtrada por exclusión (D26); el desfase del reloj se mide contra
+Versión 1.9.0 (ConfigParser 1.6.0, «listo para sitio»): nombres derivados de más de 120 caracteres acotados (D39);
+una falla de escritura de una salida derivada no tumba el paquete (D40); docx y rtf dañados quedan skipped_corrupted
+con instrucción (D41); la fachada encuentra su paquete con el Python portátil (D42); el código 3 lista los archivos
+de entrada implicados y qué hacer (D46); avance «Procesando archivo i de N» cada 5 s (D47).
+1.8.0 (ConfigParser 1.5.0): configuración filtrada por exclusión (D26); el desfase del reloj se mide contra
 una referencia de hora con zona de la captura, nunca contra la hora de la corrida (D27); un CSV no reconocido se
 omite sin procesarlo como texto (D28); LSDB de OSPF sin duplicados, aristas lsdb y un DOT por área (D29); comandos
 abreviados con una sola regla en todo el registro (D30).

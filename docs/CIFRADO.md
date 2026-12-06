@@ -15,9 +15,9 @@ Cada salida se cifra para **una o dos llaves públicas**:
   el cliente y el consultor.
 
 Con dos llaves, cualquiera de los dos puede abrir la salida con su propia llave privada; si uno pierde la suya, el
-otro todavía puede. Con una sola, la verificación previa avisa «un solo destinatario: si se pierde su llave privada
-nadie podrá abrir la salida»: es lo esperado si el cliente declinó; la llave privada del consultor necesita
-respaldo.
+otro todavía puede. Con una sola, la consola de `procesar` (y de `comprobar`), después de «Cifrado: export.zip.age (1
+destinatario)», su SHA-256 y «Lleve solo…», avisa «Aviso: un solo destinatario: si se pierde su llave privada nadie
+podrá abrir la salida.»: es lo esperado si el cliente declinó; la llave privada del consultor necesita respaldo.
 
 ## 2. Generar las llaves (cada dueño, en su propio equipo)
 
@@ -79,10 +79,11 @@ llave) se anota en `CONSTANCIA_CIFRADO.txt`.
 ## 5. En sitio
 
 Se procesa como siempre. Con el archivo de destinatarios, la consola dice «Cifrado: export.zip.age (2
-destinatarios)» (o «(1 destinatario)», seguido del aviso de un solo destinatario) y su SHA-256, que se anota en
-`CONSTANCIA_CIFRADO.txt` con la carpeta `salida/<fecha_hora>` de la última corrida. Se llevan **solo** `export.zip.age`, `export.zip.age.sha256` y `export.zip.sha256`;
-`export/` y `export.zip` quedan en claro en el equipo del cliente para que el cliente los revise. Si el cifrado
-falla (código 4), `export.zip` queda en claro: no se lleva sin el acuerdo del cliente.
+destinatarios)» (o «(1 destinatario)») y «SHA-256 (export.zip.age): …»; con una sola llave, el aviso de un solo
+destinatario sale después de «Lleve solo…». Ese SHA-256 se anota en `CONSTANCIA_CIFRADO.txt` con la carpeta
+`salida/<fecha_hora>` de la última corrida. Se llevan **solo** `export.zip.age`, `export.zip.age.sha256` y
+`export.zip.sha256`; `export/` y `export.zip` quedan en claro en el equipo del cliente para que el cliente los
+revise. Si el cifrado falla (código 4), `export.zip` queda en claro: no se lleva sin el acuerdo del cliente.
 
 ## 6. Al volver: comprobar y descifrar
 

@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## 1.9.0 (2026-12-05) — motor de ConfigParser 1.6.0
+
+Ronda «listo para sitio» (diseño: `docs/ARQUITECTURA.md` §18). Sin verificaciones, tablas ni columnas nuevas: con
+una entrada que no ejercita un cambio, las tablas y los reportes son los de la 1.8.0 (salvo la versión). Lo que no
+es de Netcap (verificación previa, cifrado, lanzadores, cierre de sitio, kit) está en el `CHANGELOG.md` del
+producto. Selftest 608/608 (cambia la versión esperada).
+
+- **D39: nombres derivados acotados — cambio de comportamiento.** `util.safe_name(s, max_len=120)`: un nombre de
+  más de 120 caracteres queda `<primeros 30>~<8 hex>~<últimos 80>` (8 hex = inicio del SHA-256 del original, en
+  UTF-8 con `surrogatepass`); el `_` de un nombre reservado de Windows se pone antes de acotar. Todos los nombres
+  de `export/` que salen de la entrada ya pasaban por ella. Hasta 120 caracteres, sin cambio.
+- **D40: fallas de escritura.** `Exporter.is_derived` clasifica cada salida (derivada: `raw_sanitized/`,
+  `configs_sanitized/`, `devices/`, `acp/`); toda escritura pasa por `Exporter._guarded`, que borra el parcial.
+  Derivada: `outputs_not_written` (manifiesto, solo si hay alguna), `message` del archivo de origen en `files.csv` y
+  el Excel, sección «Salidas no escritas» en `00_LEEME_REVISION.md`, consola y código 2. Común, disco lleno o más
+  de 20 derivadas: `FatalError` con `WRITE_FATAL_TEXT` (tipo y `errno`, nunca la ruta ni `str(exc)`), limpieza de
+  emergencia y código 1. Las tablas se escriben después de las derivadas.
+- **D41: docx y rtf dañados — cambio de comportamiento.** `entradas.DamagedDocument`: zip roto, sin
+  `word/document.xml`, XML inválido, `zlib.error`, `NotImplementedError` o `RuntimeError` (cifrado) en un `.docx`;
+  grupos sin cerrar o más de `RTF_MAX_DEPTH` (1000) anidados en un RTF → `skipped_corrupted` con
+  `DAMAGED_DOCUMENT_MESSAGE`. `zlib` entra a los módulos permitidos.
+- **D42: fachada con el Python portátil.** Como guion, `netcap_parser.py` agrega su carpeta a `sys.path` antes de
+  cargar el paquete (el Python embebible de Windows y `-I` no lo hacen); importada como paquete no cambia nada.
+- **D46: código 3 — cambio de texto en consola.** `pipeline._secret_guidance`: «Archivos de entrada implicados
+  (N):» calculado sobre todas las coincidencias (por `line_maps` o por el origen único de una salida de manejador
+  externo); «Qué hacer: …» solo si todas se atribuyen; si no, «Coincidencias sin archivo de entrada atribuible: N.
+  No entregue nada y avise…». Mismas líneas en consola y `local_only/run.log`; nunca un valor.
+- **D47: avance.** `Run.progress(i, n)`: «Procesando archivo i de N» si pasaron 5 s desde la última línea
+  (`PROGRESS_SECONDS`); la primera llamada solo marca el comienzo; nada con `quiet` (selftest). El reloj es
+  `corrida._now`, parcheable en las pruebas.
+
 ## 1.8.0 (2026-12-04) — motor de ConfigParser 1.5.0
 
 Cinco decisiones (D26 a D30; diseño: `docs/ARQUITECTURA.md` §17). Cambios de comportamiento: D27 (referencia de

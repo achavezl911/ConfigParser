@@ -1743,7 +1743,7 @@ class TestV12Products(unittest.TestCase):
             N.run_pipeline(N.Options([b_in], os.path.join(work, 'oc'), quiet=True, diff=os.path.join(work, 'no')))
 
     def test_version(self):
-        self.assertEqual(N.__version__, '1.8.0')
+        self.assertEqual(N.__version__, '1.9.0')
 
     def test_huella_del_programa_en_manifiesto_y_portada(self):
         """script_sha256 del manifiesto y la celda «SHA-256 del script» de la portada son program_sha256()."""

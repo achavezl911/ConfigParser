@@ -5,7 +5,7 @@ Lugar: ________________________________________   Fecha: ___________________
 
 1. Esquema y decisión del cliente
    El paquete de resultados se cifra en el equipo del cliente (export.zip.age)
-   antes de copiarlo. Solo lo abre quien tenga una de las llaves privadas de
+   antes de copiarlo. Solo lo abre quien tenga la llave privada de alguna de
    las llaves públicas de config\age_destinatarios.txt. Cada llave privada la
    guarda su dueño y nunca va al equipo donde se procesa. Con una sola llave,
    si esa llave privada se pierde, nadie puede abrir la salida.
@@ -19,9 +19,9 @@ Lugar: ________________________________________   Fecha: ___________________
    Cliente (opcional):                age1... _ _ _ _ _ _ _ _   [ ] no aplica
 
 3. Ensayo de llaves (archivo de prueba de comprobar, antes de la visita)
-   Llave                    Resultado                  Fecha
-   Consultor responsable    [ ] abre    [ ] no abre    ____________________
-   Cliente                  [ ] abre    [ ] no abre    ____________________
+   Llave                  Resultado                             Fecha
+   Consultor responsable  [ ] abre  [ ] no abre                 ____________
+   Cliente                [ ] abre  [ ] no abre  [ ] no aplica  ____________
 
 4. Última corrida en sitio (la salida que se lleva)
    Carpeta: salida\_______________________________ (fecha_hora)

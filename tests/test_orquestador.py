@@ -206,8 +206,8 @@ class TestCorrida(Base):
         self.assertTrue(os.path.isfile(os.path.join(s, 'export', 'acp', 'acp_sintetico.xlsx')))
         man = json.loads(_texto(os.path.join(s, 'export', 'manifest.json')))
         self.assertIn('acp/acp_sintetico.xlsx', [o['path'] for o in man['outputs']])
-        self.assertEqual((man['product'], man['product_version']), ('ConfigParser', '1.5.0'))
-        self.assertEqual(man['engine_versions'], {'netcap_parser': '1.8.0', 'fmc_acp': '1.2.0'})
+        self.assertEqual((man['product'], man['product_version']), ('ConfigParser', '1.6.0'))
+        self.assertEqual(man['engine_versions'], {'netcap_parser': '1.9.0', 'fmc_acp': '1.2.0'})
         claves = sorted(man['product_files_sha256'])
         producto = ['procesar.py']
         for root, _dirs, files in os.walk(os.path.join(self.raiz, 'motor')):

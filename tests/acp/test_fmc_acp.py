@@ -205,7 +205,7 @@ class TestManejador(unittest.TestCase):
         h = ManejadorACP()
         data = h.escribir(h.procesar(ACP, 'acp.pdf')['carga'], None)[0][1]
         self.assertIn(HERRAMIENTA, _cadenas(data))
-        self.assertEqual(HERRAMIENTA, 'ConfigParser 1.5.0 (motor ACP 1.2.0)')
+        self.assertEqual(HERRAMIENTA, 'ConfigParser 1.6.0 (motor ACP 1.2.0)')
         app = _miembros(data)['docProps/app.xml'].decode('utf-8')
         self.assertIn('<Application>%s</Application>' % HERRAMIENTA, app)
         self.assertNotIn('fmc_acp_pdf_a_excel', ' '.join(_cadenas(data)) + app)
