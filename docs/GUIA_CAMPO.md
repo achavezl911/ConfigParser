@@ -122,7 +122,9 @@ desde una consola; si la protección del equipo bloquea `python.exe`, pedir al c
 2. `python tools/descifrar.py <identidad> export.zip.age` (comprueba sola `export.zip.sha256`).
 3. Guardar otra vez la llave privada; borrar cualquier copia en claro.
 
-## Límites (medidos el 2026-12-05)
+## Límites (medidos el 2026-12-05 y el 2026-12-06)
 
 - 46 archivos de captura: 26 a 47 s según la versión de Python. Cifrado: unos 18 MB por segundo.
+- Memoria: con esos 46 archivos (31 MB), el pico fue de 157 MB con `python\` y de 173 MB con `python38\`; cuente
+  con 200 MB libres.
 - Rutas de entrada muy profundas y nombres largos: soportados.

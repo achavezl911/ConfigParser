@@ -712,7 +712,8 @@ bajan. Conviene preparar los mapas con el cliente.
 - **Cifrado (1.6.0):** solo destinatarios X25519 (sin llaves post-cuánticas, frase de paso, llaves SSH ni
   complementos de age). Con una sola llave, si se pierde su llave privada nadie puede abrir la salida (la consola lo
   avisa). `export/` y `export.zip` quedan en claro en el equipo del cliente para su revisión. Cifrado en Python
-  puro: unos 18 MB por segundo (medido el 2026-12-05, `docs/GUIA_CAMPO.md`).
+  puro: unos 18 MB por segundo (medido el 2026-12-05, `docs/GUIA_CAMPO.md`); memoria pico 173 MB con 46 archivos
+  (2026-12-06).
 - **Código 3 (1.6.0):** una coincidencia en tablas, reportes, Excel, HTML, manifiesto o en un nombre de archivo no
   se atribuye a un archivo de entrada: entonces no hay «Qué hacer» y la consola pide avisar al equipo del proyecto.
 
