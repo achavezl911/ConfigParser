@@ -37,8 +37,10 @@ con el nombre exacto y edítelo.
                      una post-cuántica (age1pq1...) detienen la corrida con
                      un mensaje (código 1). Nunca copie aquí una llave
                      privada (AGE-SECRET-KEY-1...).
-                     Nombre exacto: otro parecido (.txt.txt) da código 1.
-                     Si falta o tiene otro nombre, la consola dice
+                     Nombre exacto: cualquier otro archivo cuyo nombre
+                     contenga "destinatarios", salvo el ejemplo
+                     (age-destinatarios.txt, .txt.txt...), da código 1.
+                     Si falta, la consola dice
                      "Cifrado: no (...)": no procese (ver LEEME.txt).
                      Ejemplo: age_destinatarios.ejemplo.txt
   equipos_esperados.txt

@@ -181,8 +181,11 @@ las anteriores; la última reúne todo.
 
 Antes de enviar:
 1. Lea export\00_LEEME_REVISION.md y siga su lista de revisión.
-2. Envíe export.zip junto con export.zip.sha256 (con salida cifrada:
-   export.zip.age y sus huellas; ver "Salida cifrada").
+2. Con salida cifrada (lo normal), lleve y envíe solo export.zip.age con
+   export.zip.age.sha256 y export.zip.sha256 (la huella con la que la
+   oficina comprueba lo descifrado); export.zip se queda en este equipo.
+   export.zip y export.zip.sha256 se llevan solo si no hay cifrado y con el
+   acuerdo del cliente (ver "Salida cifrada").
 
 Lo que se vio en pantalla queda en salida\<fecha_hora>\local_only\consola.txt
 (no se envía). Con código 3 no hay bloque de cierre: ver "Si la verificación

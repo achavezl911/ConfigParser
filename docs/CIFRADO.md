@@ -68,7 +68,9 @@ age1…
 age1…
 ```
 
-El nombre debe ser exacto. El archivo real no se sube al repositorio ni va en la entrega; el ejemplo
+El nombre debe ser exacto: sin él, cualquier otro archivo de `config/` cuyo nombre contenga `destinatarios` (sin
+distinguir mayúsculas; p. ej. `age-destinatarios.txt`, `destinatarios.txt` o `.txt.txt`), salvo el ejemplo, da
+código 1 antes de procesar. El archivo real no se sube al repositorio ni va en la entrega; el ejemplo
 `config/age_destinatarios.ejemplo.txt` solo trae comentarios.
 
 ## 4. Ensayo de llaves (antes de la visita)

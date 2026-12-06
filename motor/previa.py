@@ -196,15 +196,16 @@ def tamano(carpeta):
 
 
 def _parecido(carpeta):
-    """D45: el primer archivo de carpeta (en orden) cuyo nombre empieza por age_destinatarios sin distinguir
-    mayúsculas y no es el ejemplo (p. ej. age_destinatarios.txt.txt); None si no hay."""
+    """D45 (corrección N2): el primer archivo de carpeta (en orden) cuyo nombre en minúsculas contiene
+    «destinatarios» y no es age_destinatarios.txt (nombre exacto) ni el ejemplo (sin distinguir mayúsculas); p. ej.
+    age-destinatarios.txt, destinatarios.txt, Age_Destinatarios.txt.txt o «age destinatarios.txt». None si no hay."""
     try:
         nombres = sorted(os.listdir(carpeta))
     except OSError:
         return None
     for nombre in nombres:
         minusculas = nombre.lower()
-        if (minusculas.startswith('age_destinatarios') and minusculas != EJEMPLO
+        if ('destinatarios' in minusculas and nombre != DESTINATARIOS and minusculas != EJEMPLO
                 and os.path.isfile(os.path.join(carpeta, nombre))):
             return nombre
     return None

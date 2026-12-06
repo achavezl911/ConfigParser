@@ -92,6 +92,8 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
   salir cifrada con llave pública; el diseño anterior (D31) llamaba a `age.exe`, que un equipo protegido bloquea;
   ahora el mismo formato sale del propio producto y lo abre `age` en la oficina.
   Sin el nombre exacto, otro `config/age_destinatarios*` (sin distinguir mayúsculas, salvo el ejemplo) da código 1.
+  Corrección N2: también cualquier otro archivo de `config/` cuyo nombre contenga `destinatarios`
+  (`age-destinatarios.txt`, `destinatarios.txt`, …).
   Una llave privada pegada (`AGE-SECRET-KEY-1…`) da código 1 con su propio motivo: borrarla del archivo y del equipo.
   Oficina (no va en la entrega): `tools/llaves.py` genera el par y `tools/descifrar.py` abre el `.age` y comprueba
   `export.zip.sha256`, sin age; procedimiento con dos destinatarios (cliente y consultor) en `docs/CIFRADO.md`.

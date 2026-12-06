@@ -274,8 +274,9 @@ class TestF_ReglasDelArchivo(_Arbol):
 
 
 class TestF_NombreCasiIgual(_Arbol):
-    """(f) Sin el nombre exacto, otro archivo que empieza por age_destinatarios (sin distinguir mayúsculas) y no es
-    el ejemplo: código 1 antes de procesar, en procesar y en comprobar. Con el nombre exacto, los demás no cuentan."""
+    """(f) Sin el nombre exacto, otro archivo de config/ cuyo nombre contiene «destinatarios» (sin distinguir
+    mayúsculas) y no es el ejemplo: código 1 antes de procesar, en procesar y en comprobar (corrección N2: antes solo
+    los que empezaban por age_destinatarios). Con el nombre exacto, los demás no cuentan."""
 
     def otro(self, nombre, contenido=None):
         _escribir(os.path.join(self.raiz, 'config', nombre), generar()[1] + '\n' if contenido is None else contenido)
@@ -296,6 +297,17 @@ class TestF_NombreCasiIgual(_Arbol):
                     self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre)
                 os.remove(os.path.join(self.raiz, 'config', nombre))
 
+    def test_f_nombre_parecido_n2(self):
+        """N2 (AUD-02b): con guion, sin «age_», con espacio o con mayúsculas y .txt.txt; el texto lleva ese nombre."""
+        self.ejemplo()
+        for nombre in ('age-destinatarios.txt', 'destinatarios.txt', 'Age_Destinatarios.txt.txt',
+                       'age destinatarios.txt'):
+            with self.subTest(nombre=nombre):
+                self.otro(nombre)
+                self.assertFalse(os.path.exists(self.archivo))
+                self.assertIn('(%s)' % nombre, self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre))
+                os.remove(os.path.join(self.raiz, 'config', nombre))
+
     def test_f_solo_el_ejemplo(self):
         self.ejemplo()
         codigo, out, err = _orq(O.main, self.raiz)
@@ -308,6 +320,8 @@ class TestF_NombreCasiIgual(_Arbol):
         self.otro('age_destinatarios.txt.txt')
         self.assert_cifrado(0, llaves)
 
+
+class TestG_FallaDelCifrado(_Arbol):
     """(g) Falla al escribir el .tmp y verificación que no coincide (simuladas): código 4, sin .tmp ni .age y
     export.zip intacto. Una interrupción durante el cifrado borra el .tmp y da código 1."""
 

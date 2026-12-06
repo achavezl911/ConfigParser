@@ -1095,8 +1095,9 @@ de la corrida:
    escribir en <ruta> (<Tipo>)…»).
 6. **Espacio**: al menos máx(200 MB, 4 × tamaño de `entrada/`) libres («Espacio libre insuficiente en <unidad>: hay
    X MB y se necesitan Y MB.»).
-7. **Destinatarios**, si existe `config/age_destinatarios.txt` (otro con nombre casi igual da código 1): autoprueba
-   del cifrado (un vector de cada primitiva y un caso de respuesta conocida) y cada línea: llave X25519 `age1…`
+7. **Destinatarios**, si existe `config/age_destinatarios.txt` (sin él, otro de `config/` cuyo nombre contenga
+   `destinatarios`, salvo el ejemplo, da código 1): autoprueba del cifrado (un vector de cada primitiva y un caso de
+   respuesta conocida) y cada línea: llave X25519 `age1…`
    válida, ni post-cuántica, ni de prueba, ni de orden bajo, ni una llave privada pegada; de 1 a 20 distintas. Los
    errores citan el número de línea y a lo sumo sus primeros 8 caracteres.
 
