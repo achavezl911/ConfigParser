@@ -637,7 +637,7 @@ bajan. Conviene preparar los mapas con el cliente.
 - **Comprobación:** `python tools/ci_local.py` (suite, selftest, entrega armada dos veces e idéntica, `comprobar`,
   `procesar` y una corrida cifrada desde la entrega extraída en una ruta con espacios y acentos). El CI de GitHub lo
   corre en Linux y Windows con Python 3.8 y el actual y arma y prueba el kit en Windows.
-- **Suite actual:** 598 pruebas (1.6.0; en Linux se omiten 5: cuatro solo de Windows y la de LibreOffice):
+- **Suite actual:** 599 pruebas (1.6.0; en Linux se omiten 5: cuatro solo de Windows y la de LibreOffice):
   `python3 -m unittest discover -s tests -t .`.
 - **Validación con datos reales:** solo en la máquina del arquitecto, con reportes de clientes que nunca suben al
   repositorio. Las copias se borran al terminar. En la 1.1.0 se confirmó de forma independiente que cada FW-01 es

@@ -43,8 +43,8 @@ Reglas de custodia:
    `config/age_destinatarios.txt`, el producto se detiene con código 1: bórrela de ese archivo y de ese equipo.
 3. No use las llaves de prueba de la documentación: el producto las rechaza.
 
-`tools/` no va en la entrega ni en el kit de campo: las herramientas de llaves y descifrado se usan en la oficina, en
-el equipo de cada dueño.
+`tools/` no va en la entrega ni en el kit de campo: las herramientas de llaves y descifrado se usan en el equipo de cada
+dueño, nunca en el equipo donde se procesa.
 
 ## 3. Preparar `config/age_destinatarios.txt`
 

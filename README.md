@@ -82,8 +82,8 @@ verificaciones ni tablas nuevas:
 - **Verificación previa y `comprobar` (D44).** Antes de procesar: copia íntegra contra `SHA256SUMS.txt`, escritura
   en `salida/` y espacio libre; si algo falla, código 1 y nada procesado.
 - **Salida cifrada (D45, reformula D31).** Con `config/age_destinatarios.txt`, `export.zip` se cifra en formato age
-  en Python puro, se verifica de ida y vuelta y queda `export.zip.age`; código 4 si falla. En la oficina,
-  `tools/llaves.py` y `tools/descifrar.py`.
+  en Python puro, se verifica de ida y vuelta y queda `export.zip.age`; código 4 si falla. En el equipo de cada
+  dueño, nunca en el que procesa: `tools/llaves.py` y `tools/descifrar.py`.
 - **No se cae a medias (D39 a D41).** Nombres de más de 120 caracteres acotados; una falla de escritura de una
   salida derivada no tumba el paquete; un `.docx` o RTF dañado queda `skipped_corrupted` con instrucción.
 - **Código 3 en sitio (D46)** con los archivos de entrada implicados y qué hacer; **cierre de sitio (D47)**: avance,
@@ -151,7 +151,7 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   `tests/test_ci.py` (D42), `tests/test_lanzadores.py` (D43), `tests/test_previa.py` (D44),
   `tests/test_cifrado_primitivas.py`, `tests/test_cifrado.py`, `tests/test_cifrado_salida.py` y
   `tests/test_oficina.py` (D45; con `CONFIGPARSER_AGE` apuntando a un `age` real, también las pruebas cruzadas),
-  `tests/test_codigo3.py` (D46), `tests/test_cierre.py` (D47) y `tests/test_kit.py` (D48). Suite: 598 pruebas;
+  `tests/test_codigo3.py` (D46), `tests/test_cierre.py` (D47) y `tests/test_kit.py` (D48). Suite: 599 pruebas;
   selftest 608/608.
 
 ## Comprobación local y CI

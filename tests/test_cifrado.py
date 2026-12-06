@@ -408,8 +408,13 @@ class TestArchivos(unittest.TestCase):
         with self.assertRaises(C.ErrorDestinatarios) as cm:
             C.leer_destinatarios(ruta)
         self.assertEqual(cm.exception.args[0], C.ERROR_VACIO)
-        for palabra in ('age1', 'ponga dos', 'tools/llaves.py generar', 'age-keygen -pq=false'):
-            self.assertIn(palabra, texto.lower() if palabra == 'ponga dos' else texto)
+        for palabra in ('age1', 'una o dos', 'consultor responsable', 'tools/llaves.py generar',
+                        'age-keygen -pq=false'):
+            self.assertIn(palabra, texto)
+        self.assertNotIn('ponga dos', texto.lower())
+        self.assertNotIn('oficina', texto.lower())
+        self.assertIn('consultor responsable', C.ERROR_VACIO)
+        self.assertNotIn('ponga dos', C.ERROR_VACIO)
         self.assertIn('config/age_destinatarios.ejemplo.txt', E.archivos())
 
     def test_gitignore(self):

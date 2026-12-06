@@ -7,7 +7,9 @@ no cambia cuando se agregan módulos al paquete.
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
 """
 
+import contextlib
 import hashlib
+import io
 import os
 import shutil
 import sys
@@ -114,6 +116,21 @@ class TestEntrega(unittest.TestCase):
     def test_sin_paquete_es_igual_que_antes(self):
         shutil.rmtree(os.path.join(self.raiz, 'motor', 'netcap'))
         self.assertEqual(E.archivos(), [r for r in ESPERADO if not r.startswith('motor/netcap/')])
+
+    def test_opcion_no_es_carpeta(self):   # 1.6.0 (M2): «--help» no crea una carpeta «--help»
+        antes = os.getcwd()
+        os.chdir(self.tmp)
+        try:
+            for argv in (['--help'], ['-h'], [os.path.join(self.tmp, 'd'), '--x']):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(E.main(argv), 2)
+                self.assertIn('Uso: python tools/armar_entrega.py', err.getvalue())
+                self.assertEqual(out.getvalue(), '')
+                self.assertEqual(sorted(os.listdir(self.tmp)), ['arbol'])
+                self.assertFalse(os.path.exists(os.path.join(self.raiz, 'dist')))
+        finally:
+            os.chdir(antes)
 
 
 if __name__ == '__main__':

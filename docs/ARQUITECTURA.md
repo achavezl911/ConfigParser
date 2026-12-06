@@ -1041,7 +1041,7 @@ Windows de 32 bits. Procedimientos: `docs/GUIA_CAMPO.md` (sitio) y `docs/CIFRADO
 | D42 | `tools/ci_local.py`, único guion de comprobación, y CI en Linux y Windows con Python 3.8 y el actual | Hasta la 1.5.0 todo se corría a mano y nada probaba la entrega extraída |
 | D43 | Lanzadores `procesar.cmd` y `procesar.sh` que buscan Python 3.8 o posterior (variable, kit, sistema); `LEEME.txt` no pide instalar Python; la consola dice con qué Python corre | En el equipo del cliente no se puede instalar nada |
 | D44 | Verificación previa antes de crear la carpeta de la corrida (copia íntegra, escritura, espacio) y `comprobar` (la misma verificación y una corrida sintética con la `config/` real) | Una copia dañada, una carpeta sin escritura o un disco lleno se detectan antes de procesar, no a medias |
-| D45 | Reformula D31: `export.zip` se cifra en formato age v1 (X25519) en Python puro, se verifica de ida y vuelta y solo entonces queda `export.zip.age`; código 4 si falla. En la oficina, `tools/llaves.py` y `tools/descifrar.py` | D31 llamaba a `age.exe`, que un equipo protegido bloquea; el mismo formato sale del propio producto y lo abre `age` |
+| D45 | Reformula D31: `export.zip` se cifra en formato age v1 (X25519) en Python puro, se verifica de ida y vuelta y solo entonces queda `export.zip.age`; código 4 si falla. En el equipo de cada dueño (nunca en el que procesa), `tools/llaves.py` y `tools/descifrar.py` | D31 llamaba a `age.exe`, que un equipo protegido bloquea; el mismo formato sale del propio producto y lo abre `age` |
 | D46 | El código 3 lista los archivos de entrada implicados (sobre todas las coincidencias) y, si todas se atribuyen a un archivo, qué hacer | En sitio, el operador no sabía qué apartar |
 | D47 | Avance cada 5 s, bloque «CIERRE DE SITIO», `config/equipos_esperados.txt` opcional y `local_only/consola.txt` | El operador no sabía qué faltaba antes de irse ni le quedaba guardado lo que vio |
 | D48 | La entrega lleva `COMANDOS_CAPTURA.txt`, `GUIA_CAMPO.txt` y `CONSTANCIA_CIFRADO.txt`; `tools/armar_kit.py` arma el kit con Python embebibles verificados por huella | El kit se armaba a mano, sin lista de comandos ni guía, y la decisión del cliente sobre su llave no quedaba por escrito |
@@ -1115,6 +1115,6 @@ mismo salvo el punto 2 (no lee `entrada/`; el espacio necesario es 200 MB) y des
   `tests/test_kit.py` (D48, (a)–(e) y la constancia de la entrega real).
 - Muestras: el `export/` de `tests/netcap/samples` es el de la 1.5.0 salvo la versión, las fechas y las huellas del
   programa; `expected_results.json` solo cambia la versión.
-- Suite: 598 pruebas (en Linux, con `CONFIGPARSER_AGE`, se omiten 5: cuatro que solo corren en Windows y la de
+- Suite: 599 pruebas (en Linux, con `CONFIGPARSER_AGE`, se omiten 5: cuatro que solo corren en Windows y la de
   LibreOffice si no está instalado); selftest 608/608; `tools/ci_local.py` OK con Python 3.8 y el actual.
 - ConfigParser 1.6.0; Netcap 1.9.0; motor ACP sin cambios (1.2.0).

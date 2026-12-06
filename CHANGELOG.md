@@ -95,6 +95,9 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
   Una llave privada pegada (`AGE-SECRET-KEY-1…`) da código 1 con su propio motivo: borrarla del archivo y del equipo.
   Oficina (no va en la entrega): `tools/llaves.py` genera el par y `tools/descifrar.py` abre el `.age` y comprueba
   `export.zip.sha256`, sin age; procedimiento con dos destinatarios (cliente y consultor) en `docs/CIFRADO.md`.
+  Corrección M2: el ejemplo de destinatarios y el error de archivo sin llaves piden una o dos (la del consultor
+  responsable siempre; la del cliente si entregó la suya), y cada dueño genera su par en un equipo suyo, nunca en
+  el equipo donde se procesa.
 - **D46: el código 3 dice qué archivos apartar y qué hacer — cambio de texto en consola.** La garantía no cambia: con
   una fuga se borra `export/`, no hay paquete y el código es 3. Después de las coincidencias (hasta 200), la consola y
   `local_only/run.log` agregan «Archivos de entrada implicados (N):» con sus nombres, calculados sobre **todas** las
@@ -145,7 +148,7 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
 
 **Muestras y pruebas**
 - Muestras: `export/` de `tests/netcap/samples` igual al de la 1.5.0 salvo la versión, las fechas y las huellas
-  del programa; `expected_results.json` solo cambia la versión. Suite: 598 pruebas (en Linux se omiten 5: cuatro solo de
+  del programa; `expected_results.json` solo cambia la versión. Suite: 599 pruebas (en Linux se omiten 5: cuatro solo de
   Windows y la de LibreOffice); selftest 608/608.
 - **D39, D40, D41 y D46: pruebas.** `tests/netcap/test_nombres.py` (carpetas profundas, 120 sin cambio y 121
   acotado, mismo nombre en dos corridas, orígenes distintos, nombres reservados de Windows, equipo de 200
@@ -192,6 +195,9 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
   código 0, y `procesar.cmd` con las muestras, 0 o 2) y, en las celdas de Linux, age 1.4.0 verificado por SHA-256
   en `CONFIGPARSER_AGE` (las pruebas cruzadas con age real ya no se omiten en CI). `tests/test_ci.py` cuenta cinco
   pasos `run:`.
+- **M2: pruebas.** `tests/test_cifrado.py::test_ejemplo_sin_llaves` pide «una o dos» y «consultor responsable»
+  (ya no «ponga dos»), también en `ERROR_VACIO`. `tests/test_entrega.py`: un argumento que empieza con «-» (`--help`)
+  da el uso en stderr y código 2 sin escribir nada; antes `tools/armar_entrega.py` lo tomaba como carpeta.
 
 **Pospuesto** (no entra en la 1.6.0)
 - Llave post-cuántica de age (`age1pq1…`): se rechaza con código 1.

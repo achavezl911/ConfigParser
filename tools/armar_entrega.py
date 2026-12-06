@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Arma la entrega del cliente: dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt (solo biblioteca estándar).
 
-Uso, desde cualquier carpeta:  python tools/armar_entrega.py
+Uso, desde cualquier carpeta:  python tools/armar_entrega.py [carpeta_destino]   (sin carpeta: dist/)
+Un argumento que empieza con «-» no es una carpeta: imprime el uso en stderr, código 2 y no escribe nada.
 
 El zip contiene solo: procesar.py, procesar.cmd, procesar.sh (modo 755), comprobar.py, comprobar.cmd, comprobar.sh
 (modo 755; D44), motor/*.py, motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/
@@ -29,6 +30,7 @@ SUMAS = 'SHA256SUMS.txt'
 COMANDOS = 'COMANDOS_CAPTURA.txt'
 GUIA = ('GUIA_CAMPO.txt', 'docs/GUIA_CAMPO.md')
 CONSTANCIA = ('CONSTANCIA_CIFRADO.txt', 'docs/CONSTANCIA_CIFRADO.txt')
+USO = 'Uso: python tools/armar_entrega.py [carpeta_destino]   (sin carpeta: dist/ del repositorio)'
 
 COMANDOS_INTRO = (
     'Comandos de captura (ConfigParser %s): de solo lectura, por plataforma, en el orden del catálogo del\n'
@@ -155,8 +157,12 @@ def armar(destino=None):
     return zpath, zsha, [rel for rel, _ in datos]
 
 
-def main():
-    zpath, zsha, rels = armar(sys.argv[1] if len(sys.argv) > 1 else None)
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if any(a.startswith('-') for a in argv):
+        print(USO, file=sys.stderr)
+        return 2
+    zpath, zsha, rels = armar(argv[0] if argv else None)
     print('Entrega: %s (%d archivos)' % (zpath, len(rels)))
     for rel in rels:
         print('  ' + rel)

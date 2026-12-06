@@ -48,8 +48,8 @@ MOTIVO_PRUEBA = ('es una llave de prueba pública: cualquiera puede abrir lo cif
 MOTIVO_ORDEN_BAJO = ('no es una llave pública utilizable (punto de orden bajo: lo cifrado no quedaría protegido). '
                      'Genere la llave con «python tools/llaves.py generar» o con age-keygen.')
 ERROR_LEER = 'No se pudo leer %s (%%s). Guárdelo como texto UTF-8, una llave pública por línea.' % NOMBRE
-ERROR_VACIO = ('%s no tiene ningún destinatario. Escriba las llaves públicas del proyecto (age1…), una por línea; '
-               'ponga dos.' % NOMBRE)
+ERROR_VACIO = ('%s no tiene ningún destinatario. Escriba las llaves públicas del proyecto (age1…), una por línea '
+               '(la del consultor responsable y, si la hay, la del cliente).' % NOMBRE)
 ERROR_DEMASIADOS = '%s tiene %%d destinatarios distintos; el máximo es %d. Deje solo los del proyecto.' % (
     NOMBRE, MAXIMO)
 AVISO_UNO = 'un solo destinatario: si se pierde su llave privada nadie podrá abrir la salida'
