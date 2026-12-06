@@ -12,6 +12,11 @@ config/*
 !config/opciones.ini
 !config/*.ejemplo.*
 
+# Llaves privadas age y salidas cifradas: nunca se suben (no usar *llave*: atraparía tools/llaves.py)
+*identidad*
+*.age
+*.age.tmp
+
 # Python
 __pycache__/
 *.py[cod]

@@ -8,8 +8,8 @@ Uso:
 
 No va en la entrega ni en el kit: corre en el equipo del dueño de la llave, nunca en el equipo donde se procesa.
 Usa las primitivas del producto (motor/cifrado_primitivas.py). El archivo de identidad es como el de age-keygen:
-«# created:», «# public key:» y la línea AGE-SECRET-KEY-1…; se crea con permisos 600 donde el sistema lo permite y
-nunca se sobrescribe. Ningún mensaje imprime ni cita la llave privada. Códigos: 0 bien, 1 error (texto fijo).
+«# created:», «# public key:» y la línea AGE-SECRET-KEY-1…; se crea con permisos 600 donde el sistema lo permite,
+nunca se sobrescribe ni se crea dentro de la carpeta de ConfigParser. Ningún mensaje imprime ni cita la llave privada. Códigos: 0 bien, 1 error (texto fijo).
 Procedimiento completo: docs/CIFRADO.md.
 """
 
@@ -33,7 +33,9 @@ ERROR_EXISTE = 'ya existe %s; no se sobrescribe. Elija otro nombre de archivo.'
 ERROR_CREAR = 'no se pudo crear %s (%s). Revise la carpeta y los permisos.'
 ERROR_LEER = 'no se pudo leer la identidad %s (%s). Debe ser el archivo de texto de la llave privada.'
 ERROR_LINEA = ('la línea %d de %s no es una identidad age X25519 (AGE-SECRET-KEY-1…). Genere la llave con «python '
-               'tools/llaves.py generar» o «age-keygen -pq=false».')
+               'tools/llaves.py generar <archivo>» o «age-keygen -pq=false».')
+ERROR_EN_RAIZ = ('No cree la llave privada dentro de la carpeta de ConfigParser: use una carpeta suya, fuera de ella '
+                 'y fuera de carpetas sincronizadas (por ejemplo %USERPROFILE%\\llaves_configparser\\).')
 ERROR_ES_PUBLICA = ('la línea %d de %s es una llave pública (age1…), no la privada. Indique el archivo de la llave '
                     'privada.')
 ERROR_SIN_IDENTIDAD = '%s no tiene ninguna identidad (AGE-SECRET-KEY-1…). Indique el archivo de la llave privada.'
@@ -107,9 +109,22 @@ def crear_exclusivo(ruta):
         raise
 
 
+def dentro_de_raiz(ruta):
+    """True si la carpeta de ruta (una relativa, desde el directorio actual) es RAIZ o queda dentro de ella, comparando
+    las rutas reales (enlaces resueltos; sin distinguir mayúsculas donde el sistema no las distingue)."""
+    carpeta = os.path.normcase(os.path.realpath(os.path.dirname(ruta) or os.curdir))
+    raiz = os.path.normcase(os.path.realpath(RAIZ))
+    try:
+        return os.path.commonpath([carpeta, raiz]) == raiz
+    except ValueError:   # en Windows, otra unidad
+        return False
+
+
 def generar(ruta, aleatorio=os.urandom):
-    """Crea la identidad en ruta (nunca sobrescribe; permisos 600 donde el sistema lo permite) y devuelve su llave
-    pública. Si la escritura falla a medias, borra el archivo que creó."""
+    """Crea la identidad en ruta (nunca sobrescribe ni la crea dentro de RAIZ; permisos 600 donde el sistema lo
+    permite) y devuelve su llave pública. Si la escritura falla a medias, borra el archivo que creó."""
+    if dentro_de_raiz(ruta):
+        raise Fallo(ERROR_EN_RAIZ)
     secreto = aleatorio(32)
     if not isinstance(secreto, bytes) or len(secreto) != 32:
         raise Fallo(ERROR_CREAR % (ruta, 'azar'))

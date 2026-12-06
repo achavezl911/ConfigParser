@@ -100,6 +100,8 @@ escritura, el espacio o los destinatarios del cifrado fallan (D44).
   Corrección M2: el ejemplo de destinatarios y el error de archivo sin llaves piden una o dos (la del consultor
   responsable siempre; la del cliente si entregó la suya), y cada dueño genera su par en un equipo suyo, nunca en
   el equipo donde se procesa.
+  Corrección N3: `tools/llaves.py generar <archivo>` se niega (código 1, sin crear nada) si `<archivo>` queda dentro
+  de la carpeta de ConfigParser, y `.gitignore` excluye `*identidad*`, `*.age` y `*.age.tmp`.
 - **D46: el código 3 dice qué archivos apartar y qué hacer — cambio de texto en consola.** La garantía no cambia: con
   una fuga se borra `export/`, no hay paquete y el código es 3. Después de las coincidencias (hasta 200), la consola y
   `local_only/run.log` agregan «Archivos de entrada implicados (N):» con sus nombres, calculados sobre **todas** las

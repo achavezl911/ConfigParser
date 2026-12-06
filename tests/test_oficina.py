@@ -338,6 +338,55 @@ class TestE_NoSobrescribe(_Base):
             self.assertFalse(os.path.lexists(self.ruta('destino.txt')))
 
 
+class TestE_FueraDeRaiz(_Base):
+    """(e) Corrección N3: generar rechaza una ruta dentro de la carpeta de ConfigParser (código 1, texto fijo, sin crear
+    archivo ni carpeta); fuera de ella, como siempre. Una ruta relativa se resuelve desde el directorio actual."""
+
+    NOMBRE = 'n3_prueba_identidad.txt'
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(os.chdir, os.getcwd())
+
+    def test_dentro_de_raiz(self):
+        carpetas = (RAIZ, os.path.join(RAIZ, 'config'))
+        for carpeta in carpetas:   # si la regla fallara, que no quede una llave en el repositorio
+            self.addCleanup(lambda r=os.path.join(carpeta, self.NOMBRE): os.path.lexists(r) and os.remove(r))
+        antes = [sorted(os.listdir(c)) for c in carpetas]
+        esperado = (1, '', 'ERROR: %s\n' % L.ERROR_EN_RAIZ)
+        rutas = [os.path.join(RAIZ, self.NOMBRE), os.path.join(RAIZ, 'config', self.NOMBRE),
+                 os.path.join(RAIZ, 'n3_carpeta_nueva', self.NOMBRE), os.path.join(RAIZ, 'tests', '..', self.NOMBRE)]
+        if hasattr(os, 'symlink') and os.name == 'posix':           # por un enlace a la carpeta: se compara la real
+            os.symlink(RAIZ, self.ruta('enlace'))
+            rutas.append(os.path.join(self.ruta('enlace'), 'config', self.NOMBRE))
+        for ruta in rutas:
+            with self.subTest(ruta=ruta):
+                self.assertEqual(_main(L, 'generar', ruta), esperado)
+        self.assertEqual(_guion('llaves.py', 'generar', rutas[0]), esperado)
+        for actual, relativas in ((RAIZ, (self.NOMBRE, os.path.join('config', self.NOMBRE))),
+                                  (os.path.join(RAIZ, 'config'), (self.NOMBRE, os.path.join('..', self.NOMBRE)))):
+            os.chdir(actual)
+            for relativa in relativas:
+                with self.subTest(actual=actual, relativa=relativa):
+                    self.assertEqual(_main(L, 'generar', relativa), esperado)
+        self.assertEqual([sorted(os.listdir(c)) for c in carpetas], antes)
+        self.assertFalse(os.path.lexists(os.path.join(RAIZ, 'n3_carpeta_nueva')))
+
+    def test_fuera_de_raiz(self):
+        os.chdir(self.tmp)                                          # relativa, desde una carpeta fuera de RAIZ
+        codigo, out, err = _main(L, 'generar', self.NOMBRE)
+        self.assertEqual((codigo, err), (0, ''))
+        self.assertEqual(L.publica(L.leer_identidades(self.ruta(self.NOMBRE))[0]), out.strip())
+        os.makedirs(self.ruta('llaves_configparser'))
+        ruta = self.ruta(os.path.join('llaves_configparser', self.NOMBRE))
+        codigo, out, err = _guion('llaves.py', 'generar', ruta)
+        self.assertEqual((codigo, err), (0, ''))
+        self.assertEqual(L.publica(L.leer_identidades(ruta)[0]), out.strip())
+        with mock.patch.object(L, 'RAIZ', self.ruta('cp')):          # un hermano con el mismo prefijo no está dentro
+            self.assertFalse(L.dentro_de_raiz(self.ruta(os.path.join('cp_otra', self.NOMBRE))))
+            self.assertTrue(L.dentro_de_raiz(self.ruta(os.path.join('cp', 'sub', self.NOMBRE))))
+
+
 class TestF_Entrega(unittest.TestCase):
     """(f) La entrega no incluye tools/ (tampoco las herramientas de oficina)."""
 

@@ -39,6 +39,8 @@ Con age, la misma ruta: `age-keygen -pq=false -o <ruta>`.
 
 - `<nombre>_configparser.txt` es la **llave privada** (`AGE-SECRET-KEY-1…`). `tools/llaves.py` la crea con permisos
   600 donde el sistema lo permite y nunca sobrescribe un archivo existente.
+- Si la ruta queda dentro de la carpeta de ConfigParser (también relativa, como `mi_identidad.txt` o
+  `config\mi_identidad.txt`), `tools/llaves.py generar` se niega con código 1 y no crea nada.
 - En pantalla sale solo la **llave pública** (`age1…`, 62 caracteres). Para volver a verla:
   `python tools/llaves.py publica <ruta>` (o `age-keygen -y <ruta>`).
 - Con `age-keygen` hace falta `-pq=false`: esta versión cifra solo para llaves X25519; una llave post-cuántica
