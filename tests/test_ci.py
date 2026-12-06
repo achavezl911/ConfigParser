@@ -216,7 +216,8 @@ class TestC(unittest.TestCase):
     def test_c_sin_secretos_artefactos_ni_cache(self):
         for texto in ('secrets.', 'upload-artifact', 'actions/cache', 'cache:', ': write', 'write-all'):
             self.assertNotIn(texto, self.yml)
-        self.assertEqual(self.yml.count('run:'), 1)               # un solo paso propio: ci_local.py
+        # pasos propios: ci_local.py, age en Linux y los tres del trabajo «kit» (D48; ver tests/test_kit.py)
+        self.assertEqual(self.yml.count('run:'), 5)
 
 
 if __name__ == '__main__':

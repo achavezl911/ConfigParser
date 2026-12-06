@@ -5,10 +5,12 @@ Uso, desde cualquier carpeta:  python tools/armar_entrega.py
 
 El zip contiene solo: procesar.py, procesar.cmd, procesar.sh (modo 755), comprobar.py, comprobar.cmd, comprobar.sh
 (modo 755; D44), motor/*.py, motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/
-(vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), LEEME.txt y SHA256SUMS.txt, dentro de la carpeta
-ConfigParser_v<versión>/. Es reproducible: orden fijo, fecha fija
-y permisos fijos, así que dos ejecuciones sobre el mismo árbol dan el mismo archivo. No incluye pruebas, muestras,
-documentación de desarrollo ni __pycache__.
+(vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), LEEME.txt, COMANDOS_CAPTURA.txt (generado de
+COMMAND_CATALOG), GUIA_CAMPO.txt (docs/GUIA_CAMPO.md), CONSTANCIA_CIFRADO.txt (copia exacta de
+docs/CONSTANCIA_CIFRADO.txt; D48) y SHA256SUMS.txt, dentro de la carpeta ConfigParser_v<versión>/. Es reproducible:
+orden fijo, fecha fija y permisos fijos, así que dos ejecuciones sobre el mismo árbol dan el mismo archivo. No
+incluye pruebas, muestras, documentación de desarrollo ni __pycache__. tools/armar_kit.py reutiliza contenido(),
+sumas() y escribir().
 """
 
 import fnmatch
@@ -18,8 +20,24 @@ import re
 import sys
 import zipfile
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# CODIGO: el repositorio de esta herramienta (de ahí se lee el catálogo de comandos). RAIZ: el árbol que se
+# empaqueta (las pruebas lo cambian por uno de juguete).
+CODIGO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RAIZ = CODIGO
 FECHA = (2026, 12, 3, 0, 0, 0)
+SUMAS = 'SHA256SUMS.txt'
+COMANDOS = 'COMANDOS_CAPTURA.txt'
+GUIA = ('GUIA_CAMPO.txt', 'docs/GUIA_CAMPO.md')
+CONSTANCIA = ('CONSTANCIA_CIFRADO.txt', 'docs/CONSTANCIA_CIFRADO.txt')
+
+COMANDOS_INTRO = (
+    'Comandos de captura (ConfigParser %s): de solo lectura, por plataforma, en el orden del catálogo del\n'
+    'producto. Ninguno muestra secretos ni modifica la configuración. Capture cada comando con el prompt del\n'
+    'equipo, un archivo de texto por equipo, y guárdelo en entrada\\. La configuración va con el filtro de\n'
+    'secretos tal como está aquí. Cada nota va en su línea, antes del comando: para qué sirve y, si depende de\n'
+    'un protocolo, «si el equipo corre …» (solo si el equipo tiene esa función).\n'
+    '%s: la configuración se pide como export del repositorio de configuraciones (por\n'
+    'ejemplo, RANCID), con el filtro de secretos del repositorio activo, no como comando.')
 
 
 def version():
@@ -28,7 +46,7 @@ def version():
 
 
 def archivos():
-    """Rutas relativas (con '/') de lo que se entrega, en orden."""
+    """Rutas relativas (con '/') de lo que se copia del árbol, en orden (sin los archivos de D48)."""
     rels = ['procesar.py', 'procesar.cmd', 'procesar.sh', 'comprobar.py', 'comprobar.cmd', 'comprobar.sh', 'LEEME.txt']
     rels += ['motor/' + f for f in os.listdir(os.path.join(RAIZ, 'motor')) if f.endswith('.py')]
     rels += _paquete('motor/netcap')
@@ -47,8 +65,51 @@ def _paquete(rel):
     return rels
 
 
+def _leer(rel):
+    with open(os.path.join(RAIZ, *rel.split('/')), 'rb') as fh:
+        return fh.read()
+
+
+def comandos_captura():
+    """D48: COMANDOS_CAPTURA.txt (UTF-8, LF) de COMMAND_CATALOG: por plataforma y en el orden del catálogo, cada
+    comando precedido de su nota (comentario de la plataforma, como en comandos_faltantes.txt). Las plataformas que
+    comparten lista van juntas en la primera."""
+    if CODIGO not in sys.path:
+        sys.path.insert(0, CODIGO)
+    from motor.netcap import comandos_faltantes as cf
+    grupos = []   # [(plataformas, lista)]
+    for plat, lista in cf.COMMAND_CATALOG.items():
+        previo = next((g for g in grupos if g[1] is lista), None)
+        if previo is not None:
+            previo[0].append(plat)
+        else:
+            grupos.append(([plat], lista))
+    intro = COMANDOS_INTRO % (version(), ', '.join(cf.EXPORT_ONLY_PLATFORMS))
+    lineas = ['# ' + t for t in intro.split('\n')]
+    for plats, lista in grupos:
+        ch = cf.COMMENT_CHAR.get(plats[0], '!')
+        lineas += ['', '%s ===== %s =====' % (ch, ', '.join(plats))]
+        for cmd, para, proto in lista:
+            nota = para + ('; si el equipo corre %s' % cf.PROTOCOL_LABEL.get(proto, proto) if proto else '')
+            lineas += ['%s %s' % (ch, nota), cmd]
+    return ('\n'.join(lineas) + '\n').encode('utf-8')
+
+
+def contenido():
+    """[(ruta relativa, bytes)] de la entrega sin SHA256SUMS.txt, en orden."""
+    out = [(rel, _leer(rel)) for rel in archivos()]
+    out.append((COMANDOS, comandos_captura()))
+    out += [(nombre, _leer(origen)) for nombre, origen in (GUIA, CONSTANCIA)]
+    return sorted(out)
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def sumas(contenido):
+    """SHA256SUMS.txt (ASCII, CRLF) de [(ruta, bytes)], en el orden dado."""
+    return ''.join('%s  %s\r\n' % (sha256(d), rel) for rel, d in contenido).encode('ascii')
 
 
 def _miembro(zf, nombre, data, directorio=False):
@@ -60,29 +121,38 @@ def _miembro(zf, nombre, data, directorio=False):
     zf.writestr(zi, data)
 
 
-def armar(destino=None):
-    ver = version()
-    destino = destino or os.path.join(RAIZ, 'dist')
-    os.makedirs(destino, exist_ok=True)
-    base = 'ConfigParser_v%s' % ver
-    contenido = []
-    for rel in archivos():
-        with open(os.path.join(RAIZ, *rel.split('/')), 'rb') as fh:
-            contenido.append((rel, fh.read()))
-    sums = ''.join('%s  %s\r\n' % (sha256(d), rel) for rel, d in contenido).encode('ascii')
-    contenido.append(('SHA256SUMS.txt', sums))
-    zpath = os.path.join(destino, base + '.zip')
-    with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as zf:
-        _miembro(zf, base + '/entrada/', b'', directorio=True)
-        for rel, data in sorted(contenido):
-            _miembro(zf, '%s/%s' % (base, rel), data)
-    with open(os.path.join(destino, 'SHA256SUMS.txt'), 'wb') as fh:
-        fh.write(sums)
+def escribir(zpath, base, contenido):
+    """Escribe zpath (base/entrada/ vacía y contenido en orden, en .tmp y luego renombra) y zpath.sha256; devuelve
+    el SHA-256 del zip."""
+    tmp = zpath + '.tmp'
+    try:
+        with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zf:
+            _miembro(zf, base + '/entrada/', b'', directorio=True)
+            for rel, data in sorted(contenido):
+                _miembro(zf, '%s/%s' % (base, rel), data)
+        os.replace(tmp, zpath)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
     with open(zpath, 'rb') as fh:
         zsha = sha256(fh.read())
     with open(zpath + '.sha256', 'w', encoding='ascii', newline='\n') as fh:
         fh.write('%s  %s\n' % (zsha, os.path.basename(zpath)))
-    return zpath, zsha, [rel for rel, _ in contenido]
+    return zsha
+
+
+def armar(destino=None):
+    destino = destino or os.path.join(RAIZ, 'dist')
+    os.makedirs(destino, exist_ok=True)
+    base = 'ConfigParser_v%s' % version()
+    datos = contenido()
+    sums = sumas(datos)
+    datos.append((SUMAS, sums))
+    zpath = os.path.join(destino, base + '.zip')
+    zsha = escribir(zpath, base, datos)
+    with open(os.path.join(destino, SUMAS), 'wb') as fh:
+        fh.write(sums)
+    return zpath, zsha, [rel for rel, _ in datos]
 
 
 def main():

@@ -78,11 +78,12 @@ motor/netcap/          paquete de Netcap (51 módulos por capas); motor/netcap_p
 entrada/               el cliente deja aquí sus archivos (vacía en el repositorio)
 config/                ajustes opcionales (ver config/LEEME.txt); solo se versionan opciones.ini y los ejemplos
 salida/                una carpeta <AAAAMMDD_HHMMSS> por corrida y la llave de seudónimos (ignorada por git)
-docs/                  arquitectura y documentación heredada de cada motor (docs/netcap, docs/acp)
+docs/                  arquitectura, cifrado, guía de campo y constancia; heredada de cada motor (netcap, acp)
 tests/                 pruebas (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py, test_ci.py)
 tools/armar_entrega.py arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
+tools/armar_kit.py     arma el kit de campo (entrega + Python embebibles de tools/terceros.json); no se publica
 tools/ci_local.py      comprobación local y de CI (suite, selftest, entrega reproducible, corrida desde la entrega)
-.github/workflows/     flujo de CI (ci.yml): corre tools/ci_local.py en Linux y Windows con Python 3.8 y el actual
+.github/workflows/     flujo de CI (ci.yml): tools/ci_local.py en Linux y Windows con Python 3.8 y el actual; kit
 ```
 
 ## Requisitos
@@ -151,8 +152,31 @@ python tools/armar_entrega.py
 ```
 
 Genera `dist/ConfigParser_v<versión>.zip` (solo `procesar.py`, `motor/*.py`, `motor/netcap/**/*.py`, `entrada/`,
-`config/` con LEEME, `opciones.ini` y ejemplos, `LEEME.txt` y `SHA256SUMS.txt`) y `dist/SHA256SUMS.txt`. El zip es reproducible: dos
-ejecuciones sobre el mismo árbol dan el mismo archivo.
+`config/` con LEEME, `opciones.ini` y ejemplos, `LEEME.txt`, `COMANDOS_CAPTURA.txt`, `GUIA_CAMPO.txt`,
+`CONSTANCIA_CIFRADO.txt` y `SHA256SUMS.txt`) y `dist/SHA256SUMS.txt`. El zip es reproducible: dos ejecuciones sobre
+el mismo árbol dan el mismo archivo.
+
+## Kit de campo
+
+```
+python tools/armar_kit.py --python python-3.15.2-embed-amd64.zip --python38 python-3.8.10-embed-amd64.zip
+```
+
+El kit (D48) es lo que el consultor lleva al equipo del cliente para correr sin instalar nada: la entrega más los
+Python embebibles de Windows en `python/` (3.15.2) y `python38/` (3.8.10, para Windows anteriores a 10), sus
+licencias en `LICENCIAS/` y un único `SHA256SUMS.txt` de todo el kit, que la verificación previa comprueba. Deja
+`dist/ConfigParser_kit_v<versión>.zip` y su `.sha256`; es reproducible con un mismo intérprete.
+
+- `tools/armar_kit.py` no descarga nada: los zip se bajan a mano de las URL oficiales que da `tools/terceros.json`
+  (nombre, versión, URL, SHA-256, licencia y carpeta) y se rechaza cualquier zip cuya huella no esté ahí, o con
+  miembros de ruta absoluta o con `..`.
+- En la entrega (y por tanto en el kit) van `COMANDOS_CAPTURA.txt` (los comandos de solo lectura por plataforma,
+  generados del catálogo del producto), `GUIA_CAMPO.txt` (`docs/GUIA_CAMPO.md`) y `CONSTANCIA_CIFRADO.txt`
+  (`docs/CONSTANCIA_CIFRADO.txt`, para imprimir y firmar con el cliente).
+- El kit no lleva `tests/`, `tools/`, `docs/` ni `config/age_destinatarios.txt`: las llaves públicas se agregan al
+  `config/` del kit extraído (ver `docs/CIFRADO.md` y `docs/GUIA_CAMPO.md`).
+- **El kit no se publica** (ni en el repositorio ni como versión): lo arma quien prepara la visita. El flujo de CI lo
+  arma y lo prueba en Windows (trabajo `kit`) sin guardarlo.
 
 ## Limitaciones conocidas
 

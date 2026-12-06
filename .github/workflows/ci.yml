@@ -34,4 +34,65 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python }}
+      # D48: age 1.4.0 real, verificado por huella, para las pruebas cruzadas del cifrado (H, criterio j; I).
+      - name: age 1.4.0 (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o age.tar.gz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age.tar.gz" | sha256sum -c -
+          tar -xzf age.tar.gz
+          "$RUNNER_TEMP/age/age" --version
+          echo "CONFIGPARSER_AGE=$RUNNER_TEMP/age/age" >> "$GITHUB_ENV"
       - run: python tools/ci_local.py
+
+  # D48: arma el kit de campo con los Python embebibles oficiales (tools/terceros.json), lo extrae en una ruta con
+  # espacios y acentos y corre los lanzadores: comprobar.cmd (código 0) y procesar.cmd con las muestras (0 o 2).
+  kit:
+    name: kit de campo (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Descargar los Python embebibles
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\zips" | Out-Null
+          foreach ($url in @('https://www.python.org/ftp/python/3.15.2/python-3.15.2-embed-amd64.zip',
+                             'https://www.python.org/ftp/python/3.8.10/python-3.8.10-embed-amd64.zip')) {
+            Invoke-WebRequest -Uri $url -OutFile (Join-Path "$env:RUNNER_TEMP\zips" ($url -split '/')[-1])
+          }
+      - name: Armar el kit (rechaza un zip cuya huella no esté en tools/terceros.json)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/armar_kit.py --python "$env:RUNNER_TEMP\zips\python-3.15.2-embed-amd64.zip" `
+            --python38 "$env:RUNNER_TEMP\zips\python-3.8.10-embed-amd64.zip" --destino "$env:RUNNER_TEMP\kit"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Extraer en C:\kit prueba ñá\ y correr comprobar.cmd y procesar.cmd
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = (Get-ChildItem "$env:RUNNER_TEMP\kit\ConfigParser_kit_v*.zip").FullName
+          Expand-Archive -LiteralPath $zip -DestinationPath 'C:\kit prueba ñá'
+          $raiz = (Get-ChildItem -Directory 'C:\kit prueba ñá\ConfigParser_v*').FullName
+          Set-Location -LiteralPath $raiz
+          cmd /c "comprobar.cmd <NUL"
+          $codigo = $LASTEXITCODE
+          Write-Host "comprobar.cmd: código $codigo"
+          if ($codigo -ne 0) { exit 1 }
+          Get-ChildItem -File "$env:GITHUB_WORKSPACE\tests\netcap\samples\inputs" |
+            Copy-Item -Destination (Join-Path $raiz 'entrada')
+          cmd /c "procesar.cmd <NUL"
+          $codigo = $LASTEXITCODE
+          Write-Host "procesar.cmd: código $codigo"
+          if ($codigo -ne 0 -and $codigo -ne 2) { exit 1 }
+          exit 0

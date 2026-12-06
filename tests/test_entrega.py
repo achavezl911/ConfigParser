@@ -49,6 +49,10 @@ ARBOL = {
     'config/opciones.ini': 'x',
     'config/zones_map.ejemplo.csv': 'x',
     'config/zones_map.csv': 'no va',
+    'config/age_destinatarios.txt': 'no va',
+    'docs/GUIA_CAMPO.md': 'guía',
+    'docs/CONSTANCIA_CIFRADO.txt': 'constancia',
+    'docs/ARQUITECTURA.md': 'no va',
     'tests/test_x.py': 'no va',
     'tools/armar_entrega.py': 'no va',
     'tools/ci_local.py': 'no va',
@@ -61,6 +65,9 @@ ESPERADO = [
     'motor/netcap/redaccion/reglas.py', 'motor/netcap/util.py', 'motor/netcap_parser.py', 'procesar.cmd',
     'procesar.py', 'procesar.sh',
 ]
+# D48: generados o copiados de docs/ (no salen de archivos())
+D48 = ['COMANDOS_CAPTURA.txt', 'CONSTANCIA_CIFRADO.txt', 'GUIA_CAMPO.txt']
+ENTREGA = sorted(ESPERADO + D48)
 
 
 class TestEntrega(unittest.TestCase):
@@ -86,20 +93,23 @@ class TestEntrega(unittest.TestCase):
         shas = []
         for n in ('d1', 'd2'):
             zpath, zsha, rels = E.armar(os.path.join(self.tmp, n))
-            self.assertEqual(rels, ESPERADO + ['SHA256SUMS.txt'])
+            self.assertEqual(rels, ENTREGA + ['SHA256SUMS.txt'])
             with zipfile.ZipFile(zpath) as zf:
                 self.assertEqual(zf.namelist(), ['ConfigParser_v9.9.9/entrada/'] +
-                                 ['ConfigParser_v9.9.9/' + r for r in sorted(ESPERADO + ['SHA256SUMS.txt'])])
+                                 ['ConfigParser_v9.9.9/' + r for r in sorted(ENTREGA + ['SHA256SUMS.txt'])])
+                self.assertEqual(zf.read('ConfigParser_v9.9.9/GUIA_CAMPO.txt'), 'guía'.encode('utf-8'))
+                self.assertEqual(zf.read('ConfigParser_v9.9.9/CONSTANCIA_CIFRADO.txt'), b'constancia')
             with open(zpath, 'rb') as fh:
                 self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), zsha)
             shas.append(zsha)
         self.assertEqual(shas[0], shas[1])
 
-    def test_no_empaqueta_github_ni_tools(self):   # 1.6.0 (D42)
-        self.assertEqual([r for r in E.archivos() if r.startswith(('.github/', 'tools/'))], [])
+    def test_no_empaqueta_github_ni_tools(self):   # 1.6.0 (D42; D48: ni docs/ ni destinatarios)
+        self.assertEqual([r for r in E.archivos() if r.startswith(('.github/', 'tools/', 'docs/'))], [])
         zpath = E.armar(os.path.join(self.tmp, 'd'))[0]
         with zipfile.ZipFile(zpath) as zf:
-            self.assertEqual([n for n in zf.namelist() if '/.github/' in n or '/tools/' in n], [])
+            self.assertEqual([n for n in zf.namelist() if '/.github/' in n or '/tools/' in n or '/docs/' in n
+                              or n.endswith('/age_destinatarios.txt')], [])
 
     def test_sin_paquete_es_igual_que_antes(self):
         shutil.rmtree(os.path.join(self.raiz, 'motor', 'netcap'))

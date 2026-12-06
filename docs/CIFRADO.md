@@ -5,15 +5,19 @@ Desde la 1.6.0 (D45), si existe `config/age_destinatarios.txt`, el producto cifr
 huellas. Este documento es el procedimiento completo: quién genera las llaves, cómo se prepara el archivo, el
 ensayo antes de la visita y cómo se descifra al volver.
 
-## 1. Dos destinatarios
+## 1. Una o dos llaves
 
-Cada salida se cifra para **dos destinatarios**:
+Cada salida se cifra para **una o dos llaves públicas**:
 
-- uno del **cliente**, y
-- uno del **consultor responsable** del proyecto.
+- la del **consultor responsable** del proyecto, **siempre**, y
+- la del **cliente**, si la acepta. Se le informa del esquema y se le ofrece generar su propio par; lo que decida
+  (entregó su llave pública o declinó) queda por escrito en `CONSTANCIA_CIFRADO.txt` (en la entrega), firmada por
+  el cliente y el consultor.
 
-Cualquiera de los dos puede abrir la salida con su propia llave privada; si uno pierde la suya, el otro todavía
-puede. Con un solo destinatario el producto avisa: si se pierde esa llave privada, nadie podrá abrir la salida.
+Con dos llaves, cualquiera de los dos puede abrir la salida con su propia llave privada; si uno pierde la suya, el
+otro todavía puede. Con una sola, la verificación previa avisa «un solo destinatario: si se pierde su llave privada
+nadie podrá abrir la salida»: es lo esperado si el cliente declinó; la llave privada del consultor necesita
+respaldo.
 
 ## 2. Generar las llaves (cada dueño, en su propio equipo)
 
@@ -44,13 +48,13 @@ el equipo de cada dueño.
 
 ## 3. Preparar `config/age_destinatarios.txt`
 
-Un archivo de texto UTF-8 con las **dos llaves públicas**, una por línea; las líneas vacías y las que empiezan con
+Un archivo de texto UTF-8 con **una o dos llaves públicas**, una por línea; las líneas vacías y las que empiezan con
 `#` se ignoran:
 
 ```
-# cliente
+# consultor responsable (siempre)
 age1…
-# consultor responsable
+# cliente (solo si entregó su llave pública; si declinó, borre estas dos líneas)
 age1…
 ```
 
@@ -68,13 +72,15 @@ Con el kit ya preparado y el archivo de destinatarios en `config/`:
 2. Llevar esos tres archivos al equipo de **cada** dueño (no al revés: la llave privada no se mueve).
 3. **Cada dueño** lo descifra con su llave privada (sección 6) y comprueba que la huella coincide.
 
-Si alguno de los dos no puede abrirlo, corrija su llave pública en `config/age_destinatarios.txt` y repita el
-ensayo. No se sale a sitio sin que los dos hayan abierto el archivo de prueba.
+Si alguna llave no lo abre, corrija esa llave pública en `config/age_destinatarios.txt` y repita el ensayo. No se
+sale a sitio sin que cada llave del archivo haya abierto el archivo de prueba. El resultado (abre / no abre, por
+llave) se anota en `CONSTANCIA_CIFRADO.txt`.
 
 ## 5. En sitio
 
-Se procesa como siempre. Con el archivo de destinatarios, la consola termina con «Cifrado: export.zip.age (2
-destinatarios)» y su SHA-256. Se llevan **solo** `export.zip.age`, `export.zip.age.sha256` y `export.zip.sha256`;
+Se procesa como siempre. Con el archivo de destinatarios, la consola dice «Cifrado: export.zip.age (2
+destinatarios)» (o «(1 destinatario)», seguido del aviso de un solo destinatario) y su SHA-256, que se anota en
+`CONSTANCIA_CIFRADO.txt` con la carpeta `salida/<fecha_hora>` de la última corrida. Se llevan **solo** `export.zip.age`, `export.zip.age.sha256` y `export.zip.sha256`;
 `export/` y `export.zip` quedan en claro en el equipo del cliente para que el cliente los revise. Si el cifrado
 falla (código 4), `export.zip` queda en claro: no se lleva sin el acuerdo del cliente.
 
@@ -101,7 +107,7 @@ En el equipo del dueño de la llave, con los tres archivos en una misma carpeta:
    |---|---|---|
    | 0 | «Descifrado: …», «SHA-256: …», «Huella: …» | — |
    | 1 | uso, lectura o escritura (por ejemplo, la salida ya existe) | lo que indica el mensaje |
-   | 2 | «la identidad no abre este archivo» | usar la llave privada de uno de los dos destinatarios |
+   | 2 | «la identidad no abre este archivo» | usar la llave privada de uno de los destinatarios |
    | 3 | «archivo dañado o alterado» | volver a copiar el archivo cifrado desde el original |
    | 4 | «la huella no coincide con export.zip.sha256» | volver a copiar el cifrado y su `.sha256` |
 

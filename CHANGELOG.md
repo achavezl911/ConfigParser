@@ -106,6 +106,20 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   (con cualquier código; con código 1 antes de crearla, no se escribe); la pantalla y la pausa no cambian. Solo conteos, id de equipo,
   nombres de archivo y textos fijos. `LEEME.txt`: sección «Antes de irse». Motivo: el operador no sabía qué faltaba
   antes de irse del sitio ni le quedaba guardado lo que vio.
+- **D48: kit de campo — la entrega gana tres archivos; el producto no cambia.** La entrega agrega
+  `COMANDOS_CAPTURA.txt` (de `COMMAND_CATALOG`: por plataforma y en el orden del catálogo, cada comando precedido de
+  su para qué y, si depende de un protocolo, «si el equipo corre …»), `GUIA_CAMPO.txt` (`docs/GUIA_CAMPO.md`) y
+  `CONSTANCIA_CIFRADO.txt` (copia exacta de `docs/CONSTANCIA_CIFRADO.txt`: plantilla de una hoja, sin nombres, para
+  que el cliente y el consultor firmen qué llaves públicas van, si el cliente entregó la suya o declinó, el ensayo de
+  llaves y el SHA-256 de `export.zip.age` de la última corrida); los tres entran a `SHA256SUMS.txt`.
+  `tools/armar_kit.py --python <zip> [--python38 <zip>] [--destino] [--terceros]` arma
+  `ConfigParser_kit_v<versión>.zip` = entrega + `python/` + `python38/` + `LICENCIAS/` + un único `SHA256SUMS.txt`
+  de todo el kit; no descarga y rechaza un zip cuya huella no esté en `tools/terceros.json` (Python 3.15.2 y 3.8.10
+  embebibles de python.org, PSF-2.0), de la otra carpeta, sin `python.exe` o `LICENSE.txt`, o con miembros de ruta
+  absoluta, con unidad o con `..`; ante un error, código 1 y sin kit. `docs/CIFRADO.md`: de «dos destinatarios» a
+  una o dos llaves (la del consultor responsable siempre; la del cliente si la acepta; con una sola, el aviso «un
+  solo destinatario…» es lo esperado). Motivo: el kit del lunes se armaba a mano, sin lista de comandos ni guía, y
+  la decisión del cliente sobre su llave no quedaba por escrito.
 
 **Muestras y pruebas**
 - **D42: guion de comprobación y flujo de CI.** `tools/ci_local.py` es el único guion de comprobación: suite,
@@ -138,6 +152,16 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   redactado (códigos 0, 1, 2, 3 y 4, y `comprobar`); avance con el reloj simulado (`motor.netcap.corrida._now`);
   lista latin-1, UTF-16, con NUL o carpeta → código 1. En `tests/test_cifrado_salida.py`, dos pruebas que pedían
   «Cifrado: no» como última línea lo buscan antes del bloque de cierre.
+- **D48: pruebas del kit y flujo de CI.** `tests/test_kit.py`: criterios (a) a (e) con zips falsos pequeños y un
+  `terceros.json` temporal — estructura y `SHA256SUMS.txt` completos, `comprobar.py` da «LISTO» en el kit extraído
+  en una ruta con espacios y acentos; dos armados idénticos; huella desconocida, zip de la otra carpeta y miembros
+  con ruta absoluta, con unidad o con `..` → código 1 sin kit; cada comando del catálogo en su plataforma y en
+  orden; sin `tests/`, `tools/`, `docs/` ni destinatarios — y la constancia de la entrega real (idéntica a `docs/`,
+  en `SHA256SUMS.txt`, 60 líneas o menos de 80 columnas o menos). `.github/workflows/ci.yml`: trabajo `kit` en
+  `windows-latest` (descarga los dos zip, arma el kit, lo extrae en `C:\kit prueba ñá\` y corre `comprobar.cmd`,
+  código 0, y `procesar.cmd` con las muestras, 0 o 2) y, en las celdas de Linux, age 1.4.0 verificado por SHA-256
+  en `CONFIGPARSER_AGE` (las pruebas cruzadas con age real ya no se omiten en CI). `tests/test_ci.py` cuenta cinco
+  pasos `run:`.
 
 ## 1.5.0 (2026-12-04)
 
