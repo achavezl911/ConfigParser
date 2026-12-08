@@ -65,7 +65,7 @@ def _entrada(nombre, huella, carpeta):
 def _copiar_arbol(destino):
     """Lo que armar_entrega lee del repositorio, más las trampas de (e)."""
     for rel in ('procesar.py', 'procesar.cmd', 'procesar.sh', 'comprobar.py', 'comprobar.cmd', 'comprobar.sh',
-                'LEEME.txt'):
+                'LEEME.txt', 'diagnostico.py', 'diagnostico.cmd', 'diagnostico.sh'):
         os.makedirs(destino, exist_ok=True)
         shutil.copy(os.path.join(RAIZ, rel), destino)
     ignorar = shutil.ignore_patterns('__pycache__')

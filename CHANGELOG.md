@@ -4,6 +4,19 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 
 ## No publicado (1.6.1)
 
+**Lo que ve el cliente (161-D1)**
+- **Diagnóstico autónomo.** `diagnostico.cmd` (o `sh diagnostico.sh`) funciona aunque la copia esté dañada o a
+  medio parchar: no importa nada de `motor\`, no toma `salida\EN_USO.txt` y nunca muestra una traza. Verifica la
+  copia contra `SHA256SUMS.txt` o las listas del aplicador (versión por huella; si no coincide ninguna, cuántos
+  archivos están en base, en destino, ausentes y otros, y nombra los del producto que fallan; los sobrantes, solo
+  contados por extensión), el Python del kit por huella (sin ejecutarlo), el diario de parches, el ambiente, la marca
+  de corrida y `entrada\` (por archivo: número, extensión, tamaño, SHA-256 corto y tipo por sus primeros bytes; el
+  hash tiene un presupuesto de 120 s o 2 GB). Deja `salida\diagnostico_<fecha>\` con `diagnostico.txt` y
+  `diagnostico.zip` en claro, con aviso; los nombres de archivo solo en `local_only\correspondencia.txt`, que no va en
+  el zip. Si no puede escribir en `salida\`, código 1 y el resumen con códigos en la consola. Toda línea pasa por un
+  validador de plantillas con huecos tipados; lo que viene del disco y no casa sale como «línea omitida». La parte
+  completa (configuración, corridas, autoprueba y cifrado) llega en 161-D2.
+
 **Lo que ve el cliente (161-C)**
 - **Traza técnica.** Cada corrida deja `salida\<corrida>\local_only\diagnostico.txt`: versiones, Python, Windows,
   CPU, codificaciones, espacio libre, largo de la ruta del kit y si la carpeta está sincronizada; la verificación
@@ -41,6 +54,9 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   verificación previa sigue como antes (lo fija una prueba: el aplicador de parches depende de eso).
 
 **Pruebas**
+- 161-D1: `tests/test_diagnostico.py` (EG4, EG7, EG8 con una prueba por hueco, EG10, EG11, EG12, fuga con marcas
+  sembradas, listas del aplicador y marca intacta). `tools/armar_entrega.py` empaqueta `diagnostico.py`,
+  `diagnostico.cmd` y `diagnostico.sh`.
 - 161-C: `tests/test_traza.py` (EG2, EG3 con un proceso real cortado, EG6, EG9, EG13 y fuga con marcas sembradas) y
   `tests/test_motivos.py` (avisos y salidas 1 y 4 con código). Netcap gana un observador opcional
   (`Options.observer`, `util.OBSERVER_EVENTS`); sin él se comporta igual. `_Consola` pasa a `motor/consola.py`.

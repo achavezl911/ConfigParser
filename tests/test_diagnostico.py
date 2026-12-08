@@ -1,0 +1,603 @@
+# -*- coding: utf-8 -*-
+"""diagnostico.py autónomo (1.6.1, 161-D1; DISENO_DIAGNOSTICO_161.md D79 a D81 y ensayos EG).
+
+- Estático: tamaño, solo ALLOWED_MODULES (nunca motor), listas cerradas iguales a motor/traza.py, aviso D85 igual al
+  de motor/ubicacion.py, lanzadores derivados de los de procesar (simulación del .cmd) y entrada con SHA256SUMS.txt.
+- EG8: una prueba por hueco del validador y las plantillas del registro del aplicador (161-E).
+- Sobre la entrega extraída: EG4 (archivo alterado), EG7 (.sh con el Python de la suite: 3.13 y 3.8 en ci_local),
+  EG10 (sin escritura), EG11 (sin motor en sys.modules), EG12 (presupuesto), fuga (EG1) y listas del aplicador.
+  En todas, una línea propia que no casa cuenta como falla: «Líneas omitidas» debe dar lo esperado.
+
+Ejecutar desde la raíz del repositorio:  python -m unittest tests.test_diagnostico
+"""
+
+import ast
+import contextlib
+import glob
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(HERE)
+for _p in (RAIZ, os.path.join(RAIZ, 'tools')):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import armar_entrega as E  # noqa: E402
+import diagnostico as DG  # noqa: E402
+from motor import previa as P  # noqa: E402
+from motor import traza as T  # noqa: E402
+from motor import ubicacion as U  # noqa: E402
+from tests.netcap.test_netcap_parser import ALLOWED_MODULES  # noqa: E402
+
+MARCA = 'MARCAFUGA'
+DIARIO = {'parche': '1.6.0_a_1.6.1', 'base': '1.6.0', 'destino': '1.6.1', 'sentido': 'aplicar', 'paso': 6,
+          'huella_objetivo': 'ab' * 32}
+MODULOS = ("import sys, json; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import diagnostico; "
+           "c = diagnostico.main(sys.argv[1]); print('MOTOR=' + json.dumps(sorted(m for m in sys.modules "
+           "if m == 'motor' or m.startswith('motor.')))); sys.exit(c)")
+REGISTRO = [
+    '2026-12-08 10:00:00 · aplicar 1.6.0_a_1.6.1 · inicio · versión por huella 1.6.0',
+    '2026-12-08 10:00:01 · aplicar 1.6.0_a_1.6.1 · paso 6 · hecho',
+    '2026-12-08 10:00:01 · aplicar 1.6.0_a_1.6.1 · paso 6 · motor/previa.py · reemplazado',
+    '2026-12-08 10:00:02 · aplicar 1.6.0_a_1.6.1 · en base 0 · en destino 85 · ausentes 0 · otros 0',
+    '2026-12-08 10:00:02 · aplicar 1.6.0_a_1.6.1 · Python del kit python/ coincide',
+    '2026-12-08 10:00:02 · aplicar 1.6.0_a_1.6.1 · confirmación escrita REPARAR · aceptada',
+    '2026-12-08 10:00:03 · revertir 1.6.0_a_1.6.1 · paso 7 · falla PermissionError [PAR-03]',
+    '2026-12-08 10:00:04 · aplicar 1.6.0_a_1.6.1 · fin · aplicado · código 0',
+    '2026-12-08 10:00:04 · aplicar 1.6.0_a_1.6.1 · fin · sin cambios · código 1 [PAR-02]',
+]
+EDITADAS = [   # el registro editado a mano: ninguna casa
+    '2026-12-08 10:00:01 · aplicar 1.6.0_a_1.6.1 · paso 6 · C:/Users/%s/motor/previa.py · reemplazado' % MARCA,
+    '2026-12-08 10:00:03 · aplicar 1.6.0_a_1.6.1 · paso 7 · falla %s [PAR-03]' % MARCA,
+    '2026-12-08 10:00:00 · aplicar 1.6.0_a_10.1.2.3 · inicio · versión por huella 1.6.0',
+    'nota a mano: equipo %s 10.1.2.3' % MARCA,
+]
+
+
+def _leer(rel, raiz=RAIZ):
+    with open(os.path.join(raiz, *rel.split('/')), 'rb') as fh:
+        return fh.read()
+
+
+def _escribir(ruta, datos):
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with open(ruta, 'wb') as fh:
+        fh.write(datos if isinstance(datos, bytes) else datos.encode('utf-8'))
+
+
+def _correr(args, cwd, env=None, timeout=300):
+    e = dict(os.environ, PYTHONIOENCODING='utf-8')
+    e.update(env or {})
+    r = subprocess.run(args, cwd=cwd, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+    return r.returncode, r.stdout.decode('utf-8', 'replace')
+
+
+class TestEstatico(unittest.TestCase):
+
+    def test_tamano_y_modulos(self):
+        datos = _leer('diagnostico.py')
+        self.assertLessEqual(len(datos), 25600)
+        modulos = set()
+        for nodo in ast.walk(ast.parse(datos.decode('utf-8'))):
+            if isinstance(nodo, ast.Import):
+                modulos.update(a.name.split('.')[0] for a in nodo.names)
+            elif isinstance(nodo, ast.ImportFrom):
+                self.assertEqual(nodo.level, 0)
+                modulos.add(nodo.module.split('.')[0])
+        self.assertLessEqual(modulos, set(ALLOWED_MODULES))
+        self.assertNotIn('motor', modulos)
+
+    def test_listas_cerradas_como_traza(self):
+        self.assertEqual(DG.EXTENSIONES, T.EXTENSIONES)
+        self.assertEqual(DG.CODIFICACIONES, T.CODIFICACIONES)
+        self.assertEqual(DG.SERVICIOS, T.SERVICIOS)
+
+    def test_aviso_d85_igual_a_ubicacion(self):
+        self.assertEqual((DG.VARIABLES, DG.COMPONENTES, DG.RED), (U.VARIABLES, U.COMPONENTES, U.RED))
+        tmp = tempfile.mkdtemp(prefix='d85_')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        casos = [(os.path.join(tmp, *p), env) for p in (('local',), ('OneDrive - Empresa', 'k'), ('Mi unidad', 'k'),
+                                                         ('DROPBOX', 'k'), ('iCloud Drive', 'k'), ('od', 'k'))
+                 for env in ({}, {'OneDrive': os.path.join(tmp, 'od')}, {'OneDriveCommercial': '  '})]
+        casos += [('\\\\servidor\\recurso\\k', {}), ('\\\\?\\UNC\\srv\\k', {}), ('\\\\?\\C:\\k', {})]
+        for ruta, env in casos:
+            with self.subTest(ruta=ruta, env=env):
+                self.assertEqual(DG.servicio(ruta, env), U.servicio(ruta, env))
+        with mock.patch('os.path.realpath', return_value='\\\\srv\\recurso\\k'):
+            self.assertEqual(DG.servicio(tmp, {}), U.servicio(tmp, {}))
+            self.assertEqual(DG.servicio(tmp, {}), U.RED)
+
+    def test_lanzadores_derivados_de_procesar(self):
+        """Simulación del .cmd: es procesar.cmd (probado en Windows) con otra cabecera y otro guion."""
+        cmd, proc = _leer('diagnostico.cmd').decode('ascii'), _leer('procesar.cmd').decode('ascii')
+        self.assertEqual(cmd.count('\n'), cmd.count('\r\n'))
+        self.assertIsNone(re.search(r'[A-Za-z]:[\\/]|\\\\', cmd))
+        quitar = 'if /i "%~1"=="comprobar" set "CP_GUION=comprobar.py"\r\n'
+        cuerpo = lambda t: t[t.index('setlocal'):]   # noqa: E731
+        self.assertEqual(cuerpo(cmd), cuerpo(proc).replace(quitar, '').replace('CP_GUION=procesar.py',
+                                                                                 'CP_GUION=diagnostico.py'))
+        self.assertNotIn('procesar.py', cmd)
+        sh, psh = _leer('diagnostico.sh').decode('ascii'), _leer('procesar.sh').decode('ascii')
+        self.assertTrue(sh.startswith('#!/bin/sh\n'))
+        self.assertNotIn('\r', sh)
+        viejo = 'guion=procesar.py\nif [ "${1:-}" = comprobar ]; then\n    guion=comprobar.py\nfi\n'
+        self.assertEqual(sh[sh.index('aqui='):], psh[psh.index('aqui='):].replace(viejo, 'guion=diagnostico.py\n'))
+
+    def test_entrega(self):
+        tmp = tempfile.mkdtemp(prefix='diag_entrega_')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        zpath, _, rels = E.armar(tmp)
+        base = 'ConfigParser_v%s/' % E.version()
+        with zipfile.ZipFile(zpath) as zf:
+            sums = zf.read(base + 'SHA256SUMS.txt').decode('ascii')
+            for nombre, modo in (('diagnostico.py', 0o100644), ('diagnostico.cmd', 0o100644),
+                                 ('diagnostico.sh', 0o100755)):
+                self.assertIn(nombre, rels)
+                zi = zf.getinfo(base + nombre)
+                self.assertEqual(zi.external_attr >> 16, modo)
+                self.assertEqual(zf.read(zi), _leer(nombre))
+                self.assertIn('%s  %s\r\n' % (hashlib.sha256(_leer(nombre)).hexdigest(), nombre), sums)
+
+
+class TestValidador(unittest.TestCase):
+    """EG8: una prueba por hueco; swplantanorte01 no es excepción, 10.1.2.3 no es versión, una ruta ajena no casa."""
+
+    MUESTRAS = {
+        'fecha': (['2026-12-08 10:00:00'], ['2026-12-08 10:00', '10.1.2.3']),
+        'n': (['0', '123'], ['1.5', '-1', '10.1.2.3', 'swplantanorte01']),
+        'version': (['1.6', '3.8.20', 'desconocida'], ['10.1.2.3', '1', 'v1.6']),
+        'lista': (['1.6.1', 'SHA256SUMS.txt', 'ninguna'], ['1.6', '10.1.2.3', 'otra.txt']),
+        'parche': (['1.6.0_a_1.6.1'], ['1.6_a_1.6.1', '1.6.0_a_10.1.2.3']),
+        'sentido': (['aplicar', 'revertir'], ['otro']),
+        'paso': (['1', '9', '11'], ['0', '12', '1.5']),
+        'salida': (['0', '4'], ['10', '-1']),
+        'sha8': (['deadbeef', 'sin huella'], ['DEADBEEF', 'deadbee', 'deadbeef0', 'swplanta']),
+        'codigo': (['PRE-01', 'PAR-12'], ['XYZ-01', 'PRE-1']),
+        'extension': (['txt', 'otra', 'sin'], ['exe', 'swplantanorte01']),
+        'tamano': (['5 B', '1.5 MB'], ['1.55 MB', '10.1.2.3 MB', '5 TB']),
+        'ruta': (['motor/previa.py', 'python/python.exe'],
+                 ['motor/otro.py', '/home/u/motor/previa.py', 'C:/Users/u/motor/previa.py', 'motor\\previa.py',
+                  '../motor/previa.py', 'swplantanorte01']),
+        'excepcion': (['ValueError', 'OtraExcepcion', 'zipfile.BadZipFile', 'json.decoder.JSONDecodeError'],
+                      ['swplantanorte01', 'Swplanta.Error', 'os.Inventada']),
+        'extensiones': (['ninguna', 'txt 3', 'txt 3, pdf 1'], ['swplantanorte01 1', 'txt 3,pdf 1']),
+        'sobrantes': (['ninguno', 'py 1, otra 2'], ['swplantanorte01 1']),
+        'tipo': (['ole', 'texto'], ['docx']),
+        'python': (['python\\', 'python38\\', 'externo'], ['python', 'C:\\Python313\\']),
+        'carpeta_python': (['python/', 'python38/'], ['python39/']),
+        'estado_python': (['coincide', 'sin lista'], ['roto']),
+        'sistema': (['Windows 10.0.19045', 'Linux', 'otro'], ['Windows 10.0.19045.1', 'swplantanorte01']),
+        'codificacion': (['utf-8', 'cp850', 'otra', 'ninguna'], ['koi8-r']),
+        'servicio': (['no', 'OneDrive', 'red'], ['una carpeta de red', '\\\\srv\\x']),
+        'si_no': (['sí', 'no'], ['si']),
+        'modo': (['copia íntegra', 'diario de parche'], ['copia']),
+        'fuente': (['SHA256SUMS.txt', 'lista del aplicador'], ['lista.txt']),
+        'estado_ruta': (['en base', 'falta', 'no coincide'], ['otro']),
+        'seccion': (['Integridad', 'Entrada'], ['swplantanorte01']),
+        'archivo_registro': (['registro.txt', 'aplicacion_20261208_101010.txt'], ['aplicacion_swplantanorte01.txt']),
+        'carpeta': (['diagnostico_20261208_101010', 'diagnostico_20261208_101010_2'], ['diagnostico_x']),
+        'estado_paso': (['inicio', 'falla'], ['roto']),
+        'accion': (['reemplazado', 'guardado aparte'], ['borrado']),
+        'resultado': (['aplicado', 'estado terminal'], ['roto']),
+        'pregunta': (['REPARAR', 'corrida en curso'], ['SI']),
+        'respuesta': (['aceptada', 'rechazada'], ['si']),
+    }
+
+    def setUp(self):
+        DG.RUTAS.clear()
+        DG.RUTAS.update({'motor/previa.py', 'python/python.exe'})
+        self.addCleanup(DG.RUTAS.clear)
+
+    def test_cada_hueco(self):
+        self.assertEqual(set(self.MUESTRAS), set(DG.HUECOS))
+        for hueco, (buenos, malos) in self.MUESTRAS.items():
+            plantilla = '<{%s}>' % hueco
+            for v in buenos:
+                with self.subTest(hueco=hueco, valor=v):
+                    self.assertTrue(DG.casa('<%s>' % v, plantilla))
+            for v in malos:
+                with self.subTest(hueco=hueco, valor=v):
+                    self.assertFalse(DG.casa('<%s>' % v, plantilla))
+
+    def test_casos_del_diseno(self):
+        self.assertIsNone(DG.plantilla_de('Error interno del diagnóstico [COR-03]: swplantanorte01'))
+        self.assertEqual(DG.plantilla_de('Error interno del diagnóstico [COR-03]: OSError'), 'error')
+        self.assertIsNone(DG.plantilla_de('Ambiente: Python externo 10.1.2.3 · Linux · CPU 4'))
+        self.assertIsNone(DG.plantilla_de('Integridad: no coincide /home/u/ConfigParser/motor/previa.py'))
+        self.assertEqual(DG.plantilla_de('Integridad: no coincide motor/previa.py'), 'ruta')
+
+    def test_registro_del_aplicador(self):
+        nombres = {n for n, _ in DG.PLANTILLAS_REGISTRO}
+        vistos = {DG.plantilla_de(ln, DG.PLANTILLAS_REGISTRO) for ln in REGISTRO}
+        self.assertNotIn(None, vistos)
+        self.assertEqual(vistos | {'omitida'}, nombres)
+        for ln in EDITADAS:
+            with self.subTest(linea=ln):
+                self.assertIsNone(DG.plantilla_de(ln, DG.PLANTILLAS_REGISTRO))
+        self.assertEqual(DG.validar(REGISTRO + EDITADAS, DG.PLANTILLAS_REGISTRO),
+                         (REGISTRO + ['línea omitida'] * len(EDITADAS), len(EDITADAS)))
+
+    def test_nombre_excepcion(self):
+        self.assertEqual(DG.nombre_excepcion(PermissionError()), 'PermissionError')
+        self.assertEqual(DG.nombre_excepcion(zipfile.BadZipFile()), 'zipfile.BadZipFile')
+        self.assertEqual(DG.nombre_excepcion(type('swplantanorte01', (Exception,), {})()), 'OtraExcepcion')
+
+
+class _ConKit(unittest.TestCase):
+    """Entrega armada una vez por clase; cada prueba la copia a tmp/<carpeta>/ConfigParser_v<versión>/ (self.raiz)."""
+
+    CARPETA = 'kit (ñ)'
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = tempfile.mkdtemp(prefix='diag_kit_')
+        zpath = E.armar(os.path.join(cls.base, 'dist'))[0]
+        with zipfile.ZipFile(zpath) as zf:
+            zf.extractall(os.path.join(cls.base, 'limpio'))
+        cls.nombre = os.path.splitext(os.path.basename(zpath))[0]
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.base, True)
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='diag_')
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.raiz = os.path.join(self.tmp, self.CARPETA, self.nombre)
+        shutil.copytree(os.path.join(self.base, 'limpio', self.nombre), self.raiz)
+
+    def ruta(self, rel):
+        return os.path.join(self.raiz, *rel.split('/'))
+
+    def diag(self, env=None):
+        return _correr([sys.executable, '-I', '-B', self.ruta('diagnostico.py')], self.tmp, env)
+
+    def paquete(self):
+        """(texto de diagnostico.txt, {miembro: texto} del zip, correspondencia) del único paquete."""
+        carpetas = glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*'))
+        self.assertEqual(len(carpetas), 1)
+        self.assertEqual(sorted(os.listdir(carpetas[0])), ['diagnostico.txt', 'diagnostico.zip', 'local_only'])
+        txt = _leer('diagnostico.txt', carpetas[0]).decode('utf-8')
+        with zipfile.ZipFile(os.path.join(carpetas[0], 'diagnostico.zip')) as zf:   # en claro
+            miembros = {n: zf.read(n).decode('utf-8') for n in zf.namelist()}
+        self.assertEqual(miembros['diagnostico.txt'], txt)
+        return txt, miembros, _leer('local_only/correspondencia.txt', carpetas[0]).decode('utf-8')
+
+    def assert_valido(self, txt, omitidas=0):
+        """Cada línea casa con una plantilla; «Líneas omitidas» da lo esperado (las propias, siempre 0)."""
+        lineas = txt.split('\r\n')
+        self.assertEqual(lineas[-1], '')
+        self.assertIn('Paquete: en claro (sin cifrar); revíselo antes de enviarlo', lineas)
+        self.assertEqual(lineas[-2], 'Líneas omitidas: %d' % omitidas)
+        self.assertEqual(lineas.count('línea omitida'), 0)
+
+    def sin_motor(self):
+        """Corre main() con -I y devuelve diagnostico.txt; ningún módulo de motor queda en sys.modules (EG11)."""
+        codigo, salida = _correr([sys.executable, '-I', '-c', MODULOS, self.raiz], self.tmp)
+        self.assertEqual(codigo, 0, salida)
+        self.assertIn('MOTOR=[]', salida)
+        txt, miembros, _ = self.paquete()
+        self.assert_valido(txt)
+        self.assertFalse(glob.glob(os.path.join(glob.escape(self.raiz), '**', '*.age'), recursive=True))
+        self.assertFalse(glob.glob(os.path.join(glob.escape(self.raiz), '**', '__pycache__'), recursive=True))
+        return txt
+
+    def sumas(self, extra=()):
+        """Reescribe SHA256SUMS.txt con lo que hay más los archivos extra (rutas relativas)."""
+        with open(self.ruta('SHA256SUMS.txt'), encoding='ascii', newline='') as fh:
+            rels = [ln.split('  ', 1)[1] for ln in fh.read().split('\r\n') if ln] + list(extra)
+        _escribir(self.ruta('SHA256SUMS.txt'), E.sumas([(r, _leer(r, self.raiz)) for r in rels]))
+
+
+class TestEG4_Alterado(_ConKit):
+
+    def test_procesar_da_1_y_diagnostico_nombra_el_archivo(self):
+        with open(self.ruta('motor/netcap/util.py'), 'ab') as fh:
+            fh.write(b'# alterado\n')
+        _escribir(self.ruta('entrada/' + P.CAPTURA_NOMBRE), P.CAPTURA)   # la previa mira entrada/ antes
+        codigo, salida = _correr([sys.executable, '-I', '-B', self.ruta('procesar.py')], self.tmp)
+        self.assertEqual(codigo, 1, salida)
+        self.assertIn(P.COPIA_DANADA % 'motor/netcap/util.py', salida)
+        codigo, salida = self.diag()
+        self.assertEqual(codigo, 0, salida)
+        self.assertIn('Integridad: no coincide motor/netcap/util.py', salida)
+        txt, miembros, _ = self.paquete()
+        self.assertEqual(sorted(miembros), ['diagnostico.txt'])
+        self.assertIn('Modo: autónomo, sin importar el motor · copia no íntegra\r\n', txt)
+        self.assertRegex(txt, r'Integridad: versión por huella ninguna · base ninguna · destino SHA256SUMS\.txt · '
+                              r'en base 0 · en destino [0-9]+ · en ambas 0 · ausentes 0 · otros 1 \[PRE-01\]\r\n'
+                              r'Integridad: no coincide motor/netcap/util\.py\r\n')
+        self.assertNotIn('Parte completa', txt)
+        self.assert_valido(txt)
+
+
+class TestEG7_Lanzadores(_ConKit):
+
+    def comprobar(self, codigo, salida):
+        self.assertEqual(codigo, 0, salida)
+        self.assertIn('Ambiente: Python externo %d.%d.%d · ' % tuple(sys.version_info[:3]), salida)
+        self.assertNotIn('Traceback', salida)
+        txt = self.paquete()[0]
+        self.assertIn('Integridad: versión por huella %s (SHA256SUMS.txt) · ' % E.version(), txt)
+        self.assertIn('Parte completa (configuración, corridas, autoprueba y cifrado): llega en 161-D2\r\n', txt)
+        self.assert_valido(txt)
+        self.assertEqual(sorted(os.listdir(self.ruta('salida'))), [os.path.basename(
+            glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*'))[0])])
+
+    @unittest.skipUnless(os.name == 'posix', 'diagnostico.sh solo corre en POSIX')
+    def test_sh(self):
+        self.comprobar(*_correr([shutil.which('sh'), self.ruta('diagnostico.sh')], self.tmp,
+                                {'CONFIGPARSER_PYTHON': sys.executable}))
+
+    @unittest.skipUnless(os.name == 'nt', 'diagnostico.cmd solo corre en Windows')
+    def test_cmd(self):
+        self.comprobar(*_correr('cmd.exe /d /s /c ""%s""' % self.ruta('diagnostico.cmd'), self.tmp,
+                                {'CONFIGPARSER_PYTHON': sys.executable}))
+
+    def test_py_aislado_desde_otra_carpeta(self):
+        self.comprobar(*self.diag())
+
+
+class TestEG10_SinEscritura(_ConKit):
+
+    def setUp(self):
+        super().setUp()
+        _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
+
+    def comprobar(self, codigo, salida):
+        self.assertEqual(codigo, 1, salida)
+        lineas = salida.splitlines()
+        self.assertEqual(lineas[-1], 'Sin paquete [PRE-02]: no se pudo escribir en salida/; copie este resumen')
+        self.assertIn('Diario: parche 1.6.0_a_1.6.1 · sentido aplicar · paso 6 [PRE-07]', lineas)
+        self.assertNotIn('Traceback', salida)
+        for ln in lineas:
+            self.assertTrue(DG.plantilla_de(ln), ln)
+
+    def test_salida_es_un_archivo(self):
+        _escribir(self.ruta('salida'), b'no es carpeta')
+        self.comprobar(*self.diag())
+        self.assertEqual(_leer('salida', self.raiz), b'no es carpeta')
+
+    @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'permisos POSIX sin root')
+    def test_salida_sin_permiso(self):
+        os.makedirs(self.ruta('salida'))
+        _escribir(self.ruta('salida/EN_USO.txt'), b'marca')
+        os.chmod(self.ruta('salida'), 0o500)
+        self.addCleanup(os.chmod, self.ruta('salida'), 0o700)
+        codigo, salida = self.diag()
+        self.comprobar(codigo, salida)
+        self.assertIn('Marca: salida/EN_USO.txt de hace 0 min · solo lectura: no [PRE-08]', salida)
+        self.assertEqual(os.listdir(self.ruta('salida')), ['EN_USO.txt'])
+
+    @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'permisos POSIX sin root')
+    def test_seccion_que_falla_no_muestra_traza(self):
+        os.makedirs(self.ruta('salida'))
+        os.chmod(self.ruta('salida'), 0o200)   # sin permiso de lectura ni de paso: stat falla
+        self.addCleanup(os.chmod, self.ruta('salida'), 0o700)
+        codigo, salida = self.diag()
+        self.comprobar(codigo, salida)
+        self.assertIn('Marca: no se pudo leer (PermissionError)', salida)
+
+
+class TestEG11_SinMotor(_ConKit):
+
+    def test_con_diario(self):
+        _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
+        txt = self.sin_motor()
+        self.assertIn('Modo: autónomo, sin importar el motor · diario de parche\r\n', txt)
+        self.assertIn('Diario: parche 1.6.0_a_1.6.1 · sentido aplicar · paso 6 [PRE-07]\r\n', txt)
+        self.assertNotIn('Parte completa', txt)
+
+    def test_diario_ilegible(self):
+        for malo in (dict(DIARIO, paso=True), dict(DIARIO, paso=12), dict(DIARIO, parche='1.6.0_a_1.6.2'),
+                     dict(DIARIO, sentido='otro'), dict(DIARIO, huella_objetivo='ab'), dict(DIARIO, extra=1),
+                     dict(DIARIO, base='1.6')):
+            with self.subTest(diario=malo):
+                _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(malo))
+                self.assertIs(DG.leer_diario(self.raiz), False)
+        for crudo in (b'{', b'\xff\xfe', b'[]', b' ' * 70000 + b'{}'):
+            _escribir(self.ruta('historial_parches/EN_CURSO.json'), crudo)
+            self.assertIs(DG.leer_diario(self.raiz), False)
+        txt = self.sin_motor()
+        self.assertIn('Diario: ilegible [PRE-07]\r\n', txt)
+
+    def test_copia_no_integra(self):
+        os.remove(self.ruta('motor/previa.py'))
+        txt = self.sin_motor()
+        self.assertIn('Modo: autónomo, sin importar el motor · copia no íntegra\r\n', txt)
+        self.assertIn('Integridad: falta motor/previa.py\r\n', txt)
+        self.assertIn('Diario: no hay\r\n', txt)
+
+    def test_sin_lista(self):
+        os.remove(self.ruta('SHA256SUMS.txt'))
+        txt = self.sin_motor()
+        self.assertIn('Integridad: no verificada; no hay SHA256SUMS.txt ni listas [PRE-10]\r\n', txt)
+        self.assertIn('Modo: autónomo, sin importar el motor · copia no íntegra\r\n', txt)
+
+    def test_copia_integra(self):
+        txt = self.sin_motor()
+        self.assertIn('copia íntegra\r\nParte completa (configuración, corridas, autoprueba y cifrado): llega en '
+                      '161-D2\r\n', txt)
+
+    def test_error_interno_sin_traza(self):
+        _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
+        codigo_c = ("import json, runpy, sys; sys.dont_write_bytecode = True\n"
+                    "def roto(*a, **k):\n    raise TypeError('%s')\n"
+                    "json.loads = roto\nrunpy.run_path(sys.argv[1], run_name='__main__')" % MARCA)
+        codigo, salida = _correr([sys.executable, '-I', '-c', codigo_c, self.ruta('diagnostico.py')], self.tmp)
+        self.assertEqual((codigo, salida), (1, 'Error interno del diagnóstico [COR-03]: TypeError\n'))
+
+
+class TestEG12_Presupuesto(_ConKit):
+
+    def main(self, **parches):
+        out = io.StringIO()
+        with contextlib.ExitStack() as pila:
+            for nombre, valor in parches.items():
+                pila.enter_context(mock.patch.object(DG, nombre, valor))
+            pila.enter_context(contextlib.redirect_stdout(out))
+            inicio = time.monotonic()
+            codigo = DG.main(self.raiz)
+        return codigo, out.getvalue(), time.monotonic() - inicio
+
+    def test_entrada_grande_por_bytes(self):
+        with open(self.ruta('entrada/grande.bin'), 'wb') as fh:
+            fh.truncate(512 << 20)   # disperso: 512 MB sin ocupar disco
+        for i in range(5):
+            _escribir(self.ruta('entrada/z%d.txt' % i), b'hostname r%d\n' % i)
+        codigo, salida, segundos = self.main(PRESUPUESTO_B=16 << 20)
+        self.assertEqual(codigo, 0, salida)
+        self.assertLess(segundos, 60)
+        self.assertIn('Entrada: 6 archivos · otra 1, txt 5 · 512.0 MB', salida)
+        self.assertIn('Entrada: 6 archivos sin huella (presupuesto de 120 s o 16.0 MB)', salida)
+        txt, _, corr = self.paquete()
+        self.assertIn('Entrada: archivo 1 · otra · 512.0 MB · sin huella · otro\r\n', txt)
+        self.assertIn('Entrada: archivo 2 · txt · 12 B · sin huella · texto\r\n', txt)
+        self.assertIn('1  --------  grande.bin\n', corr)
+        self.assert_valido(txt)
+
+    def test_tiempo_agotado_y_detalle_acotado(self):
+        for i in range(4):
+            _escribir(self.ruta('entrada/sub/a%d.cfg' % i), b'interface x\n')
+        codigo, salida, segundos = self.main(PRESUPUESTO_S=0, MAX_DETALLE=3)
+        self.assertEqual(codigo, 0, salida)
+        txt = self.paquete()[0]
+        self.assertIn('Entrada: 3 archivos sin huella (presupuesto de 0 s o 2.0 GB)\r\n', txt)
+        self.assertIn('Entrada: 1 archivos sin detalle\r\n', txt)
+        self.assertEqual(txt.count('Entrada: archivo '), 3)
+        self.assert_valido(txt)
+
+
+class TestFuga(_ConKit):
+    """Parte de EG1: marcas en nombres de entrada/, un sobrante, la ruta del kit, el diario y el registro."""
+
+    CARPETA = '%s_ruta (ñ)' % MARCA
+
+    def test_ninguna_marca_sale(self):
+        r = self.ruta
+        _escribir(r('entrada/%s_swplantanorte01.txt' % MARCA), 'hostname %s\nip address 10.1.2.3\n' % MARCA)
+        _escribir(r('entrada/%s_dir/sub.%s' % (MARCA, MARCA)), b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' + b'x' * 50)
+        _escribir(r('entrada/b.docx'), b'PK\x03\x04' + MARCA.encode())
+        _escribir(r('motor/%s_sobrante.py' % MARCA), '# %s\n' % MARCA)
+        _escribir(r('%s.docx' % MARCA), MARCA)
+        _escribir(r('historial_parches/EN_CURSO.json'), json.dumps(dict(DIARIO, nota=MARCA)))
+        _escribir(r('historial_parches/registro.txt'), '\r\n'.join(REGISTRO[:2] + EDITADAS[:2]) + '\r\n')
+        _escribir(r('historial_parches/aplicacion_20261208_100000.txt'), '\n'.join(REGISTRO + EDITADAS[2:]) + '\n')
+        _escribir(r('historial_parches/aplicacion_%s.txt' % MARCA), MARCA)
+        _escribir(r('historial_parches/1.6.1/listas/%s.txt' % MARCA), MARCA)
+        _escribir(r('historial_parches/1.6.1/listas/1.6.0.txt'), '%s  motor/%s.py\n' % ('0' * 64, MARCA) + '@\n')
+        codigo, salida = self.diag({'USERNAME': MARCA, 'COMPUTERNAME': MARCA, 'USER': MARCA})
+        self.assertEqual(codigo, 0, salida)
+        txt, miembros, corr = self.paquete()
+        self.assertEqual(sorted(miembros), ['diagnostico.txt', 'historial_parches/aplicacion_20261208_100000.txt',
+                                            'historial_parches/registro.txt'])
+        for texto in [salida, txt] + list(miembros) + list(miembros.values()):
+            self.assertNotIn(MARCA.lower(), texto.lower())
+            self.assertNotIn('swplantanorte01', texto)
+            self.assertNotIn('10.1.2.3', texto)
+            self.assertNotIn(self.tmp, texto)
+        with open(glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*', 'diagnostico.zip'))[0],
+                  'rb') as fh:
+            self.assertNotIn(MARCA.encode(), fh.read())
+        self.assert_valido(txt, omitidas=len(EDITADAS))
+        self.assertEqual(miembros['historial_parches/registro.txt'].split('\r\n'),
+                         REGISTRO[:2] + ['línea omitida'] * 2 + [''])
+        self.assertIn('Registro: registro.txt · 4 líneas · 2 omitidas\r\n', txt)
+        self.assertIn('Registro: aplicacion_20261208_100000.txt · %d líneas · 2 omitidas\r\n' % (len(REGISTRO) + 2),
+                      txt)
+        self.assertIn('Diario: ilegible [PRE-07]\r\n', txt)
+        self.assertIn('Integridad: 1 listas ilegibles\r\n', txt)
+        self.assertIn('Integridad: sobrantes otra 1, py 1\r\n', txt)
+        self.assertIn('Entrada: archivo 2 · txt · ', txt)
+        self.assertIn('· ole\r\n', txt)
+        self.assertIn('· zip\r\n', txt)
+        self.assertIn('%s_dir/sub.%s' % (MARCA, MARCA), corr)   # los nombres, solo aquí
+        self.assertIn('%s_swplantanorte01.txt' % MARCA, corr)
+
+
+class TestListasDelAplicador(_ConKit):
+    """Diario y listas de historial_parches/1.6.1/listas/ (DISENO_PARCHES_161.md §3.4), con SHA256SUMS.txt retirada."""
+
+    def preparar(self):
+        with open(self.ruta('SHA256SUMS.txt'), 'rb') as fh:
+            base = fh.read()
+        os.remove(self.ruta('SHA256SUMS.txt'))
+        nuevo = {'motor/previa.py': b'# previa 1.6.1\n', 'motor/marca.py': b'# marca 1.6.1\n'}
+        _escribir(self.ruta('historial_parches/1.6.1/listas/1.6.0.txt'), base.replace(b'\r\n', b'\n'))
+        _escribir(self.ruta('historial_parches/1.6.1/listas/1.6.1.txt'), self.lista_destino(base, nuevo))
+        return nuevo
+
+    @staticmethod
+    def lista_destino(base, nuevo):
+        out = []
+        for ln in base.decode('ascii').split('\r\n'):
+            if ln:
+                h, rel = ln.split('  ', 1)
+                out.append('%s  %s' % (hashlib.sha256(nuevo[rel]).hexdigest() if rel in nuevo else h, rel))
+        return ('\r\n'.join(out) + '\r\n').encode('ascii')
+
+    def test_mezcla(self):
+        nuevo = self.preparar()
+        _escribir(self.ruta('motor/previa.py'), nuevo['motor/previa.py'])   # en destino; marca.py sigue en base
+        _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
+        txt = self.sin_motor()
+        self.assertRegex(txt, r'Integridad: versión por huella ninguna · base 1\.6\.0 · destino 1\.6\.1 · en base 1 · '
+                              r'en destino 1 · en ambas [0-9]+ · ausentes 0 · otros 0 \[PRE-01\]\r\n'
+                              r'Integridad: en base motor/marca\.py\r\n')
+
+    def test_version_por_huella_destino(self):
+        nuevo = self.preparar()
+        for rel, datos in nuevo.items():
+            _escribir(self.ruta(rel), datos)
+        txt = self.sin_motor()
+        self.assertRegex(txt, r'Integridad: versión por huella 1\.6\.1 \(lista del aplicador\) · [0-9]+ archivos\r\n'
+                              r'Integridad: sobrantes ninguno\r\n')
+
+    def test_python_del_kit(self):
+        _escribir(self.ruta('python/python.exe'), b'MZ no se ejecuta')
+        _escribir(self.ruta('python/python313._pth'), b'python313.zip\n.\n')
+        os.makedirs(self.ruta('python38'))
+        self.sumas(['python/python.exe', 'python/python313._pth'])
+        txt = self.sin_motor()
+        self.assertIn('Python del kit: python/ coincide\r\nPython del kit: python38/ sin lista\r\n', txt)
+        _escribir(self.ruta('python/python.exe'), b'MZ alterado')
+        shutil.rmtree(self.ruta('salida'))
+        txt = self.sin_motor()
+        self.assertIn('Integridad: no coincide python/python.exe\r\n', txt)
+        self.assertIn('Python del kit: python/ no coincide\r\n', txt)
+
+
+class TestMarca(_ConKit):
+
+    def test_marca_vieja_de_solo_lectura_no_se_toca(self):
+        ruta = self.ruta('salida/EN_USO.txt')
+        _escribir(ruta, b'1.6.1 2026-12-08 08:00:00')
+        hace = time.time() - 3600
+        os.utime(ruta, (hace, hace))
+        os.chmod(ruta, stat.S_IREAD)
+        self.addCleanup(os.chmod, ruta, stat.S_IREAD | stat.S_IWRITE)
+        antes = os.stat(ruta)
+        codigo, salida = self.diag()
+        self.assertEqual(codigo, 0, salida)
+        self.assertRegex(salida, r'Marca: salida/EN_USO\.txt de hace (60|61) min · solo lectura: sí \[PRE-08\]')
+        despues = os.stat(ruta)
+        self.assertEqual((despues.st_mtime, despues.st_mode), (antes.st_mtime, antes.st_mode))
+        self.assertEqual(_leer('salida/EN_USO.txt', self.raiz), b'1.6.1 2026-12-08 08:00:00')
+        self.assert_valido(self.paquete()[0])
+
+
+if __name__ == '__main__':
+    unittest.main()
