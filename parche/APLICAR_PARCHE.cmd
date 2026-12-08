@@ -1,20 +1,31 @@
 @echo off
-rem ConfigParser: aplicador de parches (1.6.1, 161-E1; DISENO_PARCHES_161.md D68).
+rem ConfigParser: aplicador de parches (1.6.1, 161-E1 y 161-E2; DISENO_PARCHES_161.md D68).
 rem El mismo archivo es APLICAR_PARCHE.cmd (en la carpeta del parche, dentro
 rem del kit) y, copiado en historial_parches\<destino>\, CONTINUAR.cmd y
-rem REVERTIR.cmd: la accion y la carpeta del kit salen de su nombre. Busca
-rem Python como procesar.cmd (CONFIGPARSER_PYTHON; el del kit: python\ en
+rem REVERTIR.cmd: la accion sale de su nombre. El kit (procesar.py y motor\)
+rem se busca subiendo hasta 3 niveles: "Extraer aqui" (kit\<parche>\),
+rem "Extraer todo" (kit\<parche>\<parche>\) e historial_parches\<destino>\.
+rem Sin kit arriba (el zip abierto en una carpeta temporal) no corre nada.
+rem Busca Python como procesar.cmd (CONFIGPARSER_PYTHON; el del kit: python\ en
 rem Windows 10 o posterior y python38\; py -3 y python del sistema), corre
 rem aplicador\aplicar.py y, si termina con 0, corre comprobar.py del kit
-rem (paso 11). Uso: APLICAR_PARCHE.cmd [--kit <carpeta del kit>]
+rem (paso 11). Todas las rutas van entre comillas (espacios, parentesis, &).
+rem Uso: APLICAR_PARCHE.cmd [--kit <carpeta del kit>]
 setlocal EnableExtensions DisableDelayedExpansion
 set "CP_AQUI=%~dp0"
 set "CP_ACCION=aplicar"
-set "CP_KIT=%~dp0.."
 if /i "%~n0"=="CONTINUAR" set "CP_ACCION=continuar"
 if /i "%~n0"=="REVERTIR" set "CP_ACCION=revertir"
-if not "%CP_ACCION%"=="aplicar" set "CP_KIT=%~dp0..\.."
+set "CP_KIT="
 if /i "%~1"=="--kit" set "CP_KIT=%~2"
+if defined CP_KIT goto con_kit
+for %%k in ("%~dp0.." "%~dp0..\.." "%~dp0..\..\..") do if not defined CP_KIT if exist "%%~fk\procesar.py" if exist "%%~fk\motor\" set "CP_KIT=%%~fk"
+if defined CP_KIT goto con_kit
+>&2 echo ERROR [PAR-01]: No se encontro la carpeta de ConfigParser: extraiga el zip del parche dentro de la carpeta del kit (o indiquela con --kit). No se cambio nada.
+pause
+exit /b 1
+
+:con_kit
 for %%k in ("%CP_KIT%") do set "CP_DIR=%%~fk\"
 set "CP_ARG="
 

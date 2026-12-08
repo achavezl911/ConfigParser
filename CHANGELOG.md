@@ -4,6 +4,23 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 
 ## No publicado (1.6.1)
 
+**Lo que ve el cliente (161-E2)**
+- **`REPARAR`.** Si la copia no coincide del todo con la base, o es la destino con diferencias (también solo la
+  lista), el parche lista los archivos y ofrece `REPARAR`; solo si el cliente lo escribe sigue igual que un parche
+  normal. Los archivos distintos quedan en `respaldo\` (o en `aparte\`, si ya había un parche aplicado, cuya reversión
+  se conserva). `REVERTIR` de una copia reparada la deja como estaba, con el aviso `PAR-24`. Así, el zip del último
+  parche repara sin reinstalar. Nunca con el Python del kit alterado (`PAR-03`).
+- **Guardas.** Una versión instalada más nueva que la del parche da `PAR-18` sin cambios; su `REVERTIR` señala el del
+  último parche. En el paso 1, un archivo de solo lectura o abierto por otro proceso da `PAR-19`, con su ruta.
+  Después, 5 intentos con 2 s de pausa; si sigue bloqueado, `PAR-20` y el diario dice cómo seguir. Una corrida viva
+  (sonda de `salida\EN_USO.txt`, sin tocarla) da `PAR-21`; en la 1.6.0, una corrida sin terminar pide escribir
+  `SEGUIR` (`PAR-22`). Una ruta de red da `PAR-23`.
+- **Ubicación.** Los lanzadores y el aplicador buscan el kit subiendo hasta 3 niveles: «Extraer aquí», «Extraer
+  todo» e `historial_parches\`. Desde el zip, `PAR-01` (extraerlo dentro del kit), sin escribir nada. En Linux, los
+  `.sh` del producto quedan ejecutables al aplicar y al revertir. Pruebas: `tests/test_parche_e2.py` (EP5, EP6, EP8,
+  EP9, EP10, EP13, EP14, EP16 a EP18) y la versión 1.6.2 sintética en `kit_parche.py`. `time` solo en
+  `ap_reintentos.py`.
+
 **Lo que ve el cliente (161-E1)**
 - **Aplicador de parches** (`parche/`; el zip del parche lo arma 161-F y la entrega del kit no cambia por él).
   `APLICAR_PARCHE.cmd` (o `sh aplicar_parche.sh`) usa el Python del kit, aplica la secuencia de 11 pasos con el

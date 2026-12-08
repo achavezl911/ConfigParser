@@ -11,11 +11,14 @@ huella del objetivo); un corte se reanuda desde el paso anotado, porque cada pas
   7  verifica el producto contra el objetivo, con la compuerta puesta (FallaVerificacion si no coincide)
   8  puntos de entrada reales del objetivo, verificados uno por uno; quita los que el objetivo no tiene
   9  instala la lista del objetivo, si la tenía: es la última escritura sobre el producto
-Cada archivo de la fuente se verifica por huella al leerlo (FuenteDanada si no coincide, EP4).
+Cada archivo de la fuente se verifica por huella al leerlo (FuenteDanada si no coincide, EP4). 161-E2: cada
+escritura sobre el producto se reintenta (ap_reintentos; Bloqueado si sigue fallando) y los .sh del objetivo quedan
+ejecutables (EP14).
 """
 
-from ap_comun import (PUNTOS, SUMAS, J, copiar_verificado, escribir, escribir_diario, gancho, huella, leer, quitar,
-                      quitar_vacias, sha256)
+from ap_comun import (PUNTOS, SUMAS, J, copiar_verificado, ejecutable, escribir, escribir_diario, gancho, huella, leer,
+                      quitar, quitar_vacias, sha256)
+from ap_reintentos import reintentar
 
 
 class FallaVerificacion(Exception):
@@ -52,17 +55,20 @@ def llevar_a(ctx, sentido, objetivo, origen, fuente, desde=4):
         reg.en_paso(n, 'inicio')
         gancho(sentido, 'paso%d' % n)
 
+    def con_reintentos(rel, accion, *args):
+        return reintentar(ctx, sentido, rel, lambda: accion(*args))
+
     if desde <= 4:
         empezar(4)
-        quitar(J(kit, SUMAS))
+        con_reintentos(SUMAS, quitar, J(kit, SUMAS))
         reg.en_paso(4, 'hecho')
     if desde <= 5:
         empezar(5)
         for p in puntos:
             actual = sha256(J(kit, p))
             if actual != ctx.h_compuerta:
-                _aparte(ctx, p, actual, origen, objetivo)
-                escribir(J(kit, p), ctx.compuerta)
+                con_reintentos(p, _aparte, ctx, p, actual, origen, objetivo)
+                con_reintentos(p, escribir, J(kit, p), ctx.compuerta)
                 gancho(sentido, 'paso5:' + p)
         reg.en_paso(5, 'hecho')
     if desde <= 6:
@@ -71,15 +77,18 @@ def llevar_a(ctx, sentido, objetivo, origen, fuente, desde=4):
             x, actual = objetivo[r], sha256(J(kit, r))
             if actual == x:
                 continue
-            _aparte(ctx, r, actual, origen, objetivo)
+            con_reintentos(r, _aparte, ctx, r, actual, origen, objetivo)
             if x is None:
-                quitar(J(kit, r))
+                con_reintentos(r, quitar, J(kit, r))
                 quitar_vacias(kit, r)
                 reg.archivo(r, 'quitado')
             else:
-                copiar_verificado(J(fuente, r), J(kit, r), x, r.endswith('.sh'))
+                con_reintentos(r, copiar_verificado, J(fuente, r), J(kit, r), x, r.endswith('.sh'))
                 reg.archivo(r, 'agregado' if actual is None else 'reemplazado')
             gancho(sentido, 'paso6:' + r)
+        for r in resto:   # EP14: también los .sh que no cambian (una copia extraída sin el bit)
+            if r.endswith('.sh') and objetivo[r]:
+                ejecutable(J(kit, r))
         reg.en_paso(6, 'hecho')
     if desde <= 7:
         empezar(7)
@@ -95,11 +104,11 @@ def llevar_a(ctx, sentido, objetivo, origen, fuente, desde=4):
         for p in puntos:
             x = objetivo[p]
             if x is None:
-                quitar(J(kit, p))
+                con_reintentos(p, quitar, J(kit, p))
                 reg.archivo(p, 'quitado')
             else:
                 if sha256(J(kit, p)) != x:
-                    copiar_verificado(J(fuente, p), J(kit, p), x)
+                    con_reintentos(p, copiar_verificado, J(fuente, p), J(kit, p), x)
                 if sha256(J(kit, p)) != x:
                     reg.en_paso(8, 'falla')
                     raise FallaVerificacion([p])
@@ -111,7 +120,7 @@ def llevar_a(ctx, sentido, objetivo, origen, fuente, desde=4):
         empezar(9)
         x = objetivo[SUMAS]
         if x is None:
-            quitar(J(kit, SUMAS))
+            con_reintentos(SUMAS, quitar, J(kit, SUMAS))
         elif sha256(J(kit, SUMAS)) != x:
-            copiar_verificado(J(fuente, SUMAS), J(kit, SUMAS), x)
+            con_reintentos(SUMAS, copiar_verificado, J(fuente, SUMAS), J(kit, SUMAS), x)
         reg.en_paso(9, 'hecho')

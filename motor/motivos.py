@@ -62,6 +62,14 @@ CATALOGO = (
     ('PAR-15', 'Parche: estado terminal; un archivo no deja avanzar ni regresar y queda la compuerta.'),
     ('PAR-16', 'Parche: interrupción o error interno del aplicador; el diario dice cómo seguir.'),
     ('PAR-17', 'Parche (aviso): CONTINUAR sin un parche a medias; no se hizo nada.'),
+    # 161-E2
+    ('PAR-18', 'Parche: la versión instalada es más nueva que la destino de este parche; sin cambios.'),
+    ('PAR-19', 'Parche: un archivo a cambiar es de solo lectura o está abierto por otro proceso; sin cambios.'),
+    ('PAR-20', 'Parche: un archivo siguió bloqueado después de los reintentos; el parche quedó a medias.'),
+    ('PAR-21', 'Parche: hay una corrida de ConfigParser en curso en esta copia; sin cambios.'),
+    ('PAR-22', 'Parche: puede haber una corrida en curso y no se confirmó por escrito que no la hay; sin cambios.'),
+    ('PAR-23', 'Parche: la carpeta del kit está en una ruta de red; sin cambios.'),
+    ('PAR-24', 'Parche (aviso): se revirtió una copia reparada; vuelven los archivos que no coincidían con la base.'),
 )
 
 DESCRIPCION = dict(CATALOGO)

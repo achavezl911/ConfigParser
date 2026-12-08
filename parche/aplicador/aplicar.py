@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Aplicador de parches de ConfigParser: punto de entrada (1.6.1, 161-E1; DISENO_PARCHES_161.md §3).
+"""Aplicador de parches de ConfigParser: punto de entrada (1.6.1, 161-E1 y 161-E2; DISENO_PARCHES_161.md §3, D68).
 
 Lo corren APLICAR_PARCHE.cmd, CONTINUAR.cmd y REVERTIR.cmd (o sus .sh) con el Python del kit:
     python aplicador/aplicar.py aplicar|continuar|revertir [--kit <carpeta del kit>]
-Sin --kit, el kit es la carpeta que contiene la del parche (desde historial_parches/<destino>/, dos niveles arriba).
+Sin --kit, busca el kit (procesar.py y motor/) subiendo hasta 3 niveles desde la carpeta del parche: «Extraer aquí»
+(kit/<parche>/), «Extraer todo» (kit/<parche>/<parche>/) y historial_parches/<destino>/. Sin kit arriba (el zip abierto
+en una carpeta temporal): PAR-01, extraer el zip dentro de la carpeta del kit, sin escribir nada.
 Salida 0: aplicado, revertido o ya aplicado; 1: sin cambios o compuerta activa. Nunca una traza (garantía 5).
 Importa solo sus módulos hermanos, por nombre: nunca motor/ ni nada de la raíz del kit, que reemplaza mientras corre.
 """
@@ -45,14 +47,26 @@ except Exception:   # aplicador incompleto o dañado: nunca una traza
     sys.exit(1)
 
 
+NIVELES = 3
+
+
+def es_kit(carpeta):
+    return os.path.isfile(os.path.join(carpeta, 'procesar.py')) and os.path.isdir(os.path.join(carpeta, 'motor'))
+
+
 def kit_por_omision(casa):
-    """La carpeta que contiene la del parche; desde historial_parches/<destino>/, la de dos niveles arriba."""
-    arriba = os.path.dirname(casa)
-    return os.path.dirname(arriba) if os.path.basename(arriba) == 'historial_parches' else arriba
+    """La primera carpeta con el kit subiendo hasta NIVELES desde casa; si no hay, la de arriba (da PAR-01)."""
+    carpeta = casa
+    for _ in range(NIVELES):
+        carpeta = os.path.dirname(carpeta)
+        if es_kit(carpeta):
+            return carpeta
+    return os.path.dirname(casa)
 
 
-def main(argv=None, casa=None, decir=None):
-    """casa: la carpeta del parche (o historial_parches/<destino>/), la que tiene aplicador/ y listas/."""
+def main(argv=None, casa=None, decir=None, preguntar=None):
+    """casa: la carpeta del parche (o historial_parches/<destino>/), la que tiene aplicador/ y listas/.
+    preguntar: la confirmación escrita (la consola si es None; las pruebas la inyectan)."""
     args = sys.argv[1:] if argv is None else list(argv)
     casa = os.path.abspath(casa or os.path.dirname(AQUI))
     kit = None
@@ -64,7 +78,7 @@ def main(argv=None, casa=None, decir=None):
         (decir or print)(USO)
         return 1
     try:
-        return ap_secuencia.correr(args[0], kit, casa, decir)
+        return ap_secuencia.correr(args[0], kit, casa, decir, preguntar)
     except Exception:   # la última red: correr() ya no deja pasar ninguna
         print('ERROR [PAR-16]: el aplicador se detuvo (error interno).')
         return 1

@@ -7,8 +7,9 @@ diario) y 10 (cierre); los pasos 4 a 9 son ap_llevar.llevar_a(objetivo, fuente).
   continuar  CONTINUAR: termina lo que dice el diario.
   revertir   REVERTIR: guarda de inicio de §3.3 (sin diario, solo si el producto es el destino); con el diario en
              sentido «aplicar», cambia el sentido y sigue.
-161-E2 agrega REPARAR, las guardas de versión más nueva, los bloqueos con reintentos, la corrida en curso, las rutas
-difíciles y la extracción.
+161-E2: REPARAR (ap_reparar), guardas de versión más nueva, archivos bloqueados y corrida en curso en el paso 1
+(ap_guardas), reintentos y estado terminal después del paso 1 (ap_reintentos), ruta de red y ruta larga; el kit lo
+busca aplicar.py (hasta 3 niveles arriba).
 
 Carpeta del parche (la arma 161-F; las pruebas, en un temporal):
   APLICAR_PARCHE.cmd, aplicar_parche.sh   lanzadores (eligen la acción y el kit por su nombre)
@@ -24,13 +25,17 @@ Nunca escribe en salida/, entrada/ ni en los archivos del cliente en config/ (D6
 import os
 
 import ap_codigos as C
+import ap_guardas as G
+import ap_reparar as REP
 from ap_comun import (CONFIG_NUESTRO, HISTORIAL, LEEME, PREVIO, PUNTOS, SUMAS, V3, ErrorParche, FuenteDanada, J,
                       barrer_temporales, borrar_carpeta, clave, copiar_verificado, escribir, escribir_diario,
-                      escribir_previo, gancho, huella, leer, leer_diario, leer_previo, parsear_lista, producto, quitar, quitar_diario, sha256, sha256_datos, verificar_fuente)
+                      escribir_previo, gancho, huella, leer, leer_diario, leer_previo, parsear_lista, producto, quitar,
+                      quitar_diario, sha256, sha256_datos, verificar_fuente)
 from ap_llevar import FallaVerificacion, corta, llevar_a
 from ap_plantillas import Registro, nombre_excepcion
-from ap_verificar import (comparar, estado_actual, objetivo_aplicar, rechazar, revisar_python,
-                          verificar_escritura, verificar_espacio)
+from ap_reintentos import INTENTOS, Bloqueado
+from ap_verificar import (comparar, estado_actual, objetivo_aplicar, revisar_python, verificar_escritura,
+                          verificar_espacio)
 
 LANZADORES = (('APLICAR_PARCHE.cmd', ('CONTINUAR.cmd', 'REVERTIR.cmd')),
               ('aplicar_parche.sh', ('continuar.sh', 'revertir.sh')))
@@ -55,15 +60,20 @@ def _decir(texto):
 
 
 class Ctx(object):
-    def __init__(self, kit, casa, accion, decir=None):
-        self.kit, self.casa, self.accion = os.path.abspath(kit), os.path.abspath(casa), accion
+    """preguntar(texto) -> la respuesta escrita o None (la consola; las pruebas la inyectan)."""
+
+    def __init__(self, kit, casa, accion, decir=None, preguntar=None):
+        self.kit_dado, self.accion = kit, accion
+        self.kit, self.casa = G.extendida(os.path.abspath(kit)), G.extendida(os.path.abspath(casa))
         self.decir = decir or _decir
+        self.preguntar = preguntar or G.preguntar_consola
         self.hist = os.path.join(self.kit, HISTORIAL)
         self.registro = Registro(self.hist)
         self.listas = {}
-        self.destino = self.base = self.carga = self.carpeta = None
+        self.destino = self.base = self.carga = self.carpeta = self.instalada = self.aviso = None
         self.bases = []
         self.paso = 1
+        self.fin_aplicar = 'aplicado'   # 'reparado' con REPARAR
 
 
 def _misma(a, b):
@@ -80,7 +90,9 @@ def _danado(que):
 
 
 def cargar(ctx):
-    """Kit, listas propias, plantilla de la compuerta y lanzadores; el registro empieza aquí."""
+    """Ruta de red, kit, listas propias, plantilla de la compuerta y lanzadores; el registro empieza aquí."""
+    if G.es_red(ctx.kit_dado) or G.es_red(ctx.kit):
+        raise ErrorParche('PAR-23', C.TEXTOS['PAR-23'])
     if not (os.path.isfile(os.path.join(ctx.kit, 'procesar.py')) and os.path.isdir(os.path.join(ctx.kit, 'motor'))):
         raise ErrorParche('PAR-01', C.TEXTOS['PAR-01'])
     carpeta = os.path.join(ctx.casa, 'listas')
@@ -149,19 +161,21 @@ def preparar_nuevo(ctx, nuevo_obj):
             copiar_verificado(J(ctx.carga, r), J(nuevo, r), x)
 
 
-def preparar(ctx, previo, nuevo_obj):
-    """Paso 2 al aplicar: respaldo/ (lo que el parche toca, tal como estaba), nuevo/ y estado_previo.json."""
+def preparar(ctx, previo, nuevo_obj, conservar=False):
+    """Paso 2 al aplicar: respaldo/ (lo que el parche toca, tal como estaba), nuevo/ y estado_previo.json.
+    conservar (REPARAR en el destino): estado_previo.json y respaldo/ de la aplicación anterior se quedan."""
     ctx.paso = 2
     ctx.registro.en_paso(2, 'inicio')
     ctx.decir('Paso 2 de 11: respaldo y archivos nuevos.')
     gancho('aplicar', 'paso2')
-    quitar(os.path.join(ctx.carpeta, PREVIO))
     respaldo, nuevo = J(ctx.carpeta, 'respaldo'), J(ctx.carpeta, 'nuevo')
-    borrar_carpeta(respaldo)
+    if not conservar:
+        quitar(os.path.join(ctx.carpeta, PREVIO))
+        borrar_carpeta(respaldo)
     borrar_carpeta(nuevo)
     try:
         for r, x in sorted(previo.items()):
-            if x:
+            if x and not conservar:
                 copiar_verificado(J(ctx.kit, r), J(respaldo, r), x)
                 ctx.registro.archivo(r, 'respaldado')
     except FuenteDanada:
@@ -176,7 +190,8 @@ def preparar(ctx, previo, nuevo_obj):
     malas = verificar_fuente(nuevo_obj, nuevo)
     if malas:
         raise ErrorParche('PAR-13', C.TEXTOS['PAR-13'] % (malas[0], ctx.destino))
-    escribir_previo(ctx.carpeta, ctx.base, ctx.destino, previo)
+    if not conservar:
+        escribir_previo(ctx.carpeta, ctx.base, ctx.destino, previo)
     ctx.registro.en_paso(2, 'hecho')
 
 
@@ -261,6 +276,10 @@ def seguir(ctx, sentido, desde, previo, nuevo_obj):
             if sentido == 'aplicar':
                 raise ErrorParche('PAR-13', C.TEXTOS['PAR-13'] % (_que(exc), ctx.destino), 'compuerta activa')
             raise ErrorParche('PAR-12', C.TEXTOS['PAR-12'] % _que(exc), 'compuerta activa')
+        except Bloqueado as exc:   # EP8: estado terminal de §3; el diario sigue en su paso
+            ctx.registro.falla(exc.causa, 'PAR-20')
+            raise ErrorParche('PAR-20', C.TEXTOS['PAR-20'] % (INTENTOS, exc.rel, ctx.destino, ctx.destino),
+                              'estado terminal')
         except FallaVerificacion as exc:
             ctx.registro.falla(exc, 'PAR-14' if sentido == 'aplicar' else 'PAR-15')
             if sentido == 'revertir':
@@ -268,52 +287,66 @@ def seguir(ctx, sentido, desde, previo, nuevo_obj):
             ctx.registro.sentido = 'revertir'
             try:
                 llevar_a(ctx, 'revertir', previo, nuevo_obj, fuente(ctx, 'revertir', previo), 4)
-            except (ErrorParche, FallaVerificacion, FuenteDanada) as otra:
+            except (ErrorParche, FallaVerificacion, FuenteDanada, Bloqueado) as otra:
                 raise ErrorParche('PAR-15', C.TEXTOS['PAR-15'] % _que(otra) + C.SEGUIR % ctx.destino, 'estado terminal')
             cierre(ctx, 'revertir', huella(previo), 'revertido', 1, 'PAR-14')
             raise ErrorParche('PAR-14', C.TEXTOS['PAR-14'] % (exc, ctx.base), 'revertido')
-    cierre(ctx, sentido, huella(objetivo), 'aplicado' if sentido == 'aplicar' else 'revertido', 0)
-    return 'aplicado' if sentido == 'aplicar' else 'revertido'
+    fin, codigo = (ctx.fin_aplicar if sentido == 'aplicar' else 'revertido'), None
+    if sentido == 'revertir' and REP.raros(ctx, previo):   # §3.1: se revirtió una copia reparada
+        ctx.aviso, codigo = C.TEXTOS['PAR-24'] % (REP.raros(ctx, previo), ctx.base), 'PAR-24'
+    cierre(ctx, sentido, huella(objetivo), fin, 0, codigo)
+    return fin
 
 
 # --- acciones
+
+def _lista_destino(ctx):
+    try:
+        return parsear_lista(leer(J(ctx.kit, SUMAS))) == ctx.listas[ctx.destino][1]
+    except (OSError, ValueError):
+        return False
+
 
 def ya_aplicado(ctx):
     """«Ya aplicado» solo con todo íntegro: producto, Python y la lista del disco iguales al destino."""
     ctx.registro.inicio(ctx.destino)
     revisar_python(ctx, ctx.destino)
-    try:
-        en_disco = parsear_lista(leer(J(ctx.kit, SUMAS)))
-    except (OSError, ValueError):
-        en_disco = None
-    if en_disco != ctx.listas[ctx.destino][1]:
+    if not _lista_destino(ctx):
         raise ErrorParche('PAR-08', C.TEXTOS['PAR-08'] % (ctx.destino, SUMAS))
     return 'ya aplicado', 'PAR-04', C.TEXTOS['PAR-04'] % ctx.destino
 
 
 def aplicar(ctx):
+    """Sobre una base íntegra, EP1. Si ninguna versión coincide del todo (o el destino tiene otra lista), REPARAR
+    (§3.1) con sus guardas."""
     vers, disco = comparar(ctx)
-    if not vers[ctx.destino]:
+    if not vers[ctx.destino] and _lista_destino(ctx):
         return ya_aplicado(ctx)
-    base = next((v for v in reversed(ctx.bases) if not vers[v]), None)
+    base = next((v for v in reversed(ctx.bases) if not vers[v]), None) if vers[ctx.destino] else None
+    previo, conservar = None, False
     if base is None:
-        ctx.registro.inicio('ninguna')
-        rechazar(ctx, vers, disco)
-    _base(ctx, base)
-    ctx.registro.inicio(base)
-    revisar_python(ctx, base)
-    ctx.decir('Paso 1 de 11: versión instalada por huella: ConfigParser %s; Python del kit íntegro.' % base)
+        base, previo, conservar = REP.ofrecer(ctx, vers, disco)
+        _base(ctx, base)
+        ctx.decir('Paso 1 de 11: REPARAR confirmado; la copia queda en ConfigParser %s.' % ctx.destino)
+    else:
+        _base(ctx, base)
+        ctx.instalada = base
+        ctx.registro.inicio(base)
+        revisar_python(ctx, base)
+        ctx.decir('Paso 1 de 11: versión instalada por huella: ConfigParser %s; Python del kit íntegro.' % base)
     if ctx.carga is None:
         raise _danado('carga')
-    previo = estado_actual(ctx, base)
+    previo = previo or estado_actual(ctx, base)
     nuevo_obj = objetivo_aplicar(ctx, previo)
     malas = sorted(r for r, x in nuevo_obj.items() if x and r != SUMAS and sha256(J(ctx.carga, r)) != x)
     if malas:
         raise _danado('carga: ' + corta(malas))
     verificar_escritura(ctx)
-    verificar_espacio(ctx, previo, nuevo_obj)
+    G.bloqueos(ctx, 'aplicar', nuevo_obj)
+    verificar_espacio(ctx, {} if conservar else previo, nuevo_obj)
+    G.corrida(ctx, ctx.instalada)
     ctx.registro.en_paso(1, 'hecho')
-    preparar(ctx, previo, nuevo_obj)
+    preparar(ctx, previo, nuevo_obj, conservar)
     herramientas(ctx, 'aplicar', huella(nuevo_obj))
     return seguir(ctx, 'aplicar', 4, previo, nuevo_obj)
 
@@ -326,7 +359,9 @@ def revertir(ctx):
         _base(ctx, leido[0])
     ctx.registro.inicio('ninguna' if vers[ctx.destino] else ctx.destino)
     if vers[ctx.destino]:
+        G.mas_nueva(ctx)   # EP17: señala el REVERTIR del último parche
         raise ErrorParche('PAR-11', C.TEXTOS['PAR-11'] % ctx.destino)
+    revisar_python(ctx, ctx.destino)
     if leido is None:
         raise ErrorParche('PAR-12', C.TEXTOS['PAR-12'] % PREVIO)
     previo = leido[1]
@@ -335,7 +370,9 @@ def revertir(ctx):
     ctx.decir('Paso 1 de 11: versión instalada por huella: ConfigParser %s; se regresa a %s.'
               % (ctx.destino, ctx.base))
     verificar_escritura(ctx)
+    G.bloqueos(ctx, 'revertir', previo)
     verificar_espacio(ctx, {}, {})
+    G.corrida(ctx, ctx.destino)
     ctx.registro.en_paso(1, 'hecho')
     herramientas(ctx, 'revertir', huella(previo))
     return seguir(ctx, 'revertir', 4, previo, nuevo_obj)
@@ -361,14 +398,18 @@ def reanudar(ctx, d):
     if base != d['base']:
         raise ErrorParche('PAR-10', C.TEXTOS['PAR-10'], 'compuerta activa')
     nuevo_obj = objetivo_aplicar(ctx, previo)
-    if ctx.accion == 'revertir' and d['sentido'] == 'aplicar':
+    cambia = ctx.accion == 'revertir' and d['sentido'] == 'aplicar'
+    sentido = 'revertir' if cambia else d['sentido']
+    objetivo = nuevo_obj if sentido == 'aplicar' else previo
+    if not cambia and huella(objetivo) != d['huella_objetivo'].lower():
+        raise ErrorParche('PAR-10', C.TEXTOS['PAR-10'], 'compuerta activa')
+    G.bloqueos(ctx, sentido, objetivo, 'compuerta activa', puntos=cambia or d['paso'] <= 5)
+    G.corrida(ctx, None, 'compuerta activa')
+    if cambia:
         fuente(ctx, 'revertir', previo)
         escribir_diario(ctx.kit, ctx.base, ctx.destino, 'revertir', 4, huella(previo))
         return seguir(ctx, 'revertir', 4, previo, nuevo_obj)
-    objetivo = nuevo_obj if d['sentido'] == 'aplicar' else previo
-    if huella(objetivo) != d['huella_objetivo'].lower():
-        raise ErrorParche('PAR-10', C.TEXTOS['PAR-10'], 'compuerta activa')
-    return seguir(ctx, d['sentido'], max(4, d['paso']), previo, nuevo_obj)
+    return seguir(ctx, sentido, max(4, d['paso']), previo, nuevo_obj)
 
 
 def ejecutar(ctx):
@@ -386,10 +427,10 @@ def ejecutar(ctx):
     return {'aplicar': aplicar, 'continuar': continuar, 'revertir': revertir}[ctx.accion](ctx)
 
 
-def correr(accion, kit, casa, decir=None):
+def correr(accion, kit, casa, decir=None, preguntar=None):
     """Corre una acción y devuelve el código de salida. Nunca una traza (garantía 5): todo termina en una línea
     «ERROR [PAR-nn]» o «Aviso [PAR-nn]» y su línea de fin en el registro."""
-    ctx = Ctx(kit, casa, accion, decir)
+    ctx = Ctx(kit, casa, accion, decir, preguntar)
     enviar = lambda: C.ENVIAR % ctx.registro.nombre if ctx.registro.activo else ''   # noqa: E731
     try:
         fin = ejecutar(ctx)
@@ -411,8 +452,11 @@ def correr(accion, kit, casa, decir=None):
         ctx.decir(C.linea('PAR-16', texto + enviar()))
         ctx.registro.fin('compuerta activa' if d is not None else 'sin cambios', 1, 'PAR-16')
         return 1
-    if fin in ('aplicado', 'revertido'):
-        ctx.decir('Parche %s: ConfigParser %s.' % (fin, ctx.destino if fin == 'aplicado' else ctx.base))
+    if fin in ('aplicado', 'revertido', 'reparado'):
+        ctx.decir(('Copia reparada: ConfigParser %s.' if fin == 'reparado' else 'Parche ' + fin + ': ConfigParser %s.')
+                  % (ctx.base if fin == 'revertido' else ctx.destino))
+        if ctx.aviso:
+            ctx.decir(C.linea('PAR-24', ctx.aviso))
         return 0
     resultado, codigo, texto = fin
     ctx.decir(C.linea(codigo, texto))

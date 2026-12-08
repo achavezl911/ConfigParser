@@ -40,7 +40,7 @@ class TestCatalogo(unittest.TestCase):
         self.assertEqual(par, ap_codigos.CATALOGO)
         self.assertEqual(motivos.CATALOGO[-len(par):], ap_codigos.CATALOGO)
         self.assertEqual(motivos.PARCHE, tuple(c for c, _ in ap_codigos.CATALOGO))
-        self.assertEqual(len(par), 17)
+        self.assertEqual(len(par), 24)
 
     def test_textos_y_formato(self):
         self.assertEqual(set(ap_codigos.TEXTOS), set(ap_codigos.DESCRIPCION))

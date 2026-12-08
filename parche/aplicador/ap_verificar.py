@@ -3,16 +3,15 @@
 
 Versión por huella: el producto (sin config/ ni Python) y python/ y python38/ contra las listas propias del aplicador,
 nunca contra la lista del disco (que falte o esté en LF no importa). Escritura en el kit y espacio. Lo que el parche
-toca (estado_actual) y el objetivo de aplicar (objetivo_aplicar). 161-E2 agrega REPARAR, la corrida en curso, los
-archivos bloqueados y las guardas de versión más nueva.
+toca (estado_actual) y el objetivo de aplicar (objetivo_aplicar). 161-E2: la escritura también en historial_parches/
+(y su carpeta del destino) si ya existen; REPARAR, guardas, bloqueos y corrida en curso están en ap_reparar y ap_guardas.
 """
 
 import os
 import shutil
 
 import ap_codigos as C
-from ap_comun import (CONFIG_NUESTRO, PYTHONS, SUMAS, TMP, ErrorParche, J, clave, producto, sha256, sha256_datos)
-from ap_llevar import corta
+from ap_comun import CONFIG_NUESTRO, HISTORIAL, PYTHONS, SUMAS, TMP, ErrorParche, J, producto, sha256, sha256_datos
 
 MB = 1024 * 1024
 MARGEN = 20 * MB
@@ -46,42 +45,22 @@ def revisar_python(ctx, version):
         raise ErrorParche('PAR-03', C.TEXTOS['PAR-03'] % ' y '.join(malas))
 
 
-def rechazar(ctx, vers, disco):
-    """Ninguna versión coincide: cuenta, lista las rutas y código 1 sin cambios (REPARAR llega en 161-E2)."""
-    cercana = min(vers, key=lambda v: (len(vers[v]), [-x for x in clave(v)]))
-    pd = producto(ctx.listas[ctx.destino][1])
-    base = min(ctx.bases, key=lambda v: len(vers[v])) if ctx.bases else None
-    pb = producto(ctx.listas[base][1]) if base else {}
-    pc = producto(ctx.listas[cercana][1])
-    cuenta = [0, 0, 0, 0]
-    for r, h in disco.items():
-        if h is None:
-            cuenta[2] += r in pc
-        else:
-            cuenta[0 if h != pd.get(r) and h == pb.get(r) else 1 if h == pd.get(r) else 3] += 1
-    ctx.registro.conteo(*cuenta)
-    distintas = vers[cercana]
-    for r in distintas:
-        ctx.registro.archivo(r, 'ausente' if disco[r] is None else 'no coincide')
-        if distintas.index(r) < 10:
-            ctx.decir('  %s: %s' % (r, 'falta' if disco[r] is None else 'no coincide'))
-    if cercana == ctx.destino:
-        raise ErrorParche('PAR-08', C.TEXTOS['PAR-08'] % (ctx.destino, corta(distintas)))
-    raise ErrorParche('PAR-02', C.TEXTOS['PAR-02'] % (cercana, corta(distintas)))
-
-
 def verificar_escritura(ctx):
-    prueba = os.path.join(ctx.kit, '.prueba_escritura' + TMP)
-    try:
-        with open(prueba, 'wb') as fh:
-            fh.write(b'ConfigParser: prueba de escritura del parche\r\n')
-        os.remove(prueba)
-    except OSError as exc:
+    """La carpeta del kit y, si ya existen, historial_parches/ y su carpeta del destino (EP13: sin permiso, PAR-05)."""
+    for carpeta in (ctx.kit, os.path.join(ctx.kit, HISTORIAL), ctx.carpeta):
+        if carpeta != ctx.kit and not os.path.isdir(carpeta):
+            continue
+        prueba = os.path.join(carpeta, '.prueba_escritura' + TMP)
         try:
+            with open(prueba, 'wb') as fh:
+                fh.write(b'ConfigParser: prueba de escritura del parche\r\n')
             os.remove(prueba)
-        except OSError:
-            pass
-        raise ErrorParche('PAR-05', C.TEXTOS['PAR-05'] % type(exc).__name__)
+        except OSError as exc:
+            try:
+                os.remove(prueba)
+            except OSError:
+                pass
+            raise ErrorParche('PAR-05', C.TEXTOS['PAR-05'] % type(exc).__name__)
 
 
 def _tamano(ruta):

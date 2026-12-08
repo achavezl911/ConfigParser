@@ -50,7 +50,8 @@ PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fec
 OMITIDA = 'línea omitida'
 _TEXTO = dict(PLANTILLAS_REGISTRO)
 _EXPRESIONES = {}
-PROPIOS = ('aplicar', 'ap_codigos', 'ap_comun', 'ap_llevar', 'ap_plantillas', 'ap_secuencia', 'ap_verificar')
+PROPIOS = ('aplicar', 'ap_codigos', 'ap_comun', 'ap_guardas', 'ap_llevar', 'ap_plantillas', 'ap_reintentos', 'ap_reparar',
+           'ap_secuencia', 'ap_verificar')
 
 
 def _expresion(plantilla):
@@ -131,6 +132,10 @@ class Registro(object):
 
     def python(self, carpeta, estado):
         self._escribir('python', (carpeta + '/', estado))
+
+    def confirmacion(self, pregunta, respuesta):
+        """161-E2: «confirmación escrita REPARAR|corrida en curso · aceptada|rechazada»."""
+        self._escribir('confirmacion', (pregunta, respuesta))
 
     def falla(self, exc, codigo):
         self._escribir('falla', (self.paso, nombre_excepcion(exc), codigo))

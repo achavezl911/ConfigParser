@@ -121,14 +121,32 @@ def fsync_carpeta(carpeta):
         os.close(fd)
 
 
+def _con_x(modo):
+    """El modo con permiso de ejecución donde hay de lectura (0o644 -> 0o755)."""
+    return modo | ((modo & 0o444) >> 2)
+
+
+def ejecutable(ruta):
+    """EP14: deja ejecutable un .sh del producto (Linux); una falla no detiene el parche."""
+    if os.name == 'nt':
+        return
+    try:
+        modo = stat.S_IMODE(os.stat(ruta).st_mode)
+        if _con_x(modo) != modo:
+            os.chmod(ruta, _con_x(modo))
+    except OSError:
+        pass
+
+
 def escribir(ruta, datos, ejecutable=False):
     """Escritura atómica: temporal en la misma carpeta, fsync y os.replace. Conserva el modo del archivo que
-    reemplaza (con escritura para el dueño); uno nuevo .sh queda ejecutable."""
+    reemplaza (con escritura para el dueño); un .sh (ejecutable=True) queda ejecutable, nuevo o reemplazado."""
     carpeta = os.path.dirname(ruta)
     os.makedirs(carpeta, exist_ok=True)
     tmp = ruta + TMP
     try:
         modo = stat.S_IMODE(os.stat(ruta).st_mode) | stat.S_IWUSR
+        modo = _con_x(modo) if ejecutable else modo
     except OSError:
         modo = 0o755 if ejecutable else None
     with open(tmp, 'wb') as fh:

@@ -44,6 +44,7 @@ EXCEPCIONES = {
         'tkinter': 'modo ventana de la herramienta suelta (gui_mode, main sin argumentos); el producto no lo usa '
                    '(hallado en 161-A)',
     },
+    'parche/aplicador/ap_reintentos.py': {'time': 'pausa entre reintentos (161-E2)'},
 }
 
 SIN_MOTOR = ('diagnostico_plantillas.py',)   # 161-D2: se importa con la copia dañada o mezclada

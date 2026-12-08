@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Kit sintético para las pruebas del aplicador de parches (1.6.1, 161-E1). No es una prueba.
+"""Kit sintético para las pruebas del aplicador de parches (1.6.1, 161-E1 y 161-E2). No es una prueba.
 
 - Base: el producto real de la 1.6.0 (git archive b714045, armado con su propio tools/armar_entrega.py).
 - Destino: el producto de esta rama (tools/armar_entrega.py).
@@ -7,6 +7,8 @@
 - config/, entrada/ y salida/ con contenido de cliente simulado (sintético, rangos de documentación).
 - SHA256SUMS.txt como lo arma la entrega (CRLF, en orden), con las líneas de Python como el kit completo.
 - La carpeta del parche se arma como la armará 161-F (ap_secuencia.py describe su forma).
+- 161-E2: una versión destino+1 sintética (SIGUIENTE: el destino con __version__ = '1.6.2') y su parche, para las
+  guardas de versión más nueva (EP16, EP17); kits instalados completos (sin historial_parches/) de cualquier versión.
 
 Sin la historia de git (clon superficial), las pruebas que necesitan la base se omiten con su motivo; con
 CONFIGPARSER_CI_LOCAL=1 (lo pone tools/ci_local.py) fallan en lugar de omitirse.
@@ -16,6 +18,7 @@ import glob
 import hashlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,15 +33,17 @@ if APLICADOR not in sys.path:
     sys.path.insert(0, APLICADOR)
 
 import ap_comun   # noqa: E402  (módulos hermanos del aplicador, por nombre)
+import diagnostico_plantillas as DP   # noqa: E402
 import aplicar as ap_aplicar   # noqa: E402
 
 COMMIT_BASE = 'b714045'
-BASE, DESTINO = '1.6.0', '1.6.1'
+BASE, DESTINO, SIGUIENTE = '1.6.0', '1.6.1', '1.6.2'
 PARCHE = 'ConfigParser_parche_%s_a_%s' % (BASE, DESTINO)
+PARCHE_SIGUIENTE = 'ConfigParser_parche_%s_a_%s' % (DESTINO, SIGUIENTE)
 SUMAS = 'SHA256SUMS.txt'
 LEEME = 'PARCHE_A_MEDIAS_LEAME.txt'
 CLIENTE = ('config', 'entrada', 'salida')
-FUERA = CLIENTE + ('historial_parches', PARCHE, LEEME)
+FUERA = CLIENTE + ('historial_parches', PARCHE, PARCHE_SIGUIENTE, LEEME)
 DANADA = 'incompleta o dañada'
 COMPUERTA = 'Hay un parche a medio aplicar o a medio revertir'
 PYTHON = {
@@ -169,6 +174,11 @@ class Plantilla(object):
         self.kit_destino = os.path.join(self.tmp, 'kit_destino')
         self.escribir_kit(self.kit_destino, self.destino, self.lista_destino, cliente=False)
         self.arbol_base, self.arbol_destino = arbol(self.kit), arbol(self.kit_destino)
+        init = self.destino['motor/__init__.py']
+        nuevo = re.sub(rb"(?m)^__version__ = '[^']+'", ("__version__ = '%s'" % SIGUIENTE).encode('ascii'), init)
+        assert nuevo != init
+        self.siguiente = dict(self.destino, **{'motor/__init__.py': nuevo})   # EP16, EP17
+        self.lista_siguiente = sumas(self.siguiente)
 
     @staticmethod
     def escribir_kit(kit, archivos, lista, cliente):
@@ -180,11 +190,25 @@ class Plantilla(object):
             escribir_arbol(kit, dict(SALIDA_PREVIA, **{'config/equipos_esperados.txt': b'lab-sw-02\r\n',
                                                        'entrada/lab-sw-02.txt': CAPTURA}))
 
-    def nuevo_kit(self):
+    def nuevo_kit(self, donde=None):
+        """Una copia del kit base con la carpeta del parche; donde: su ruta (por omisión, una nueva en el temporal)."""
         self.n += 1
-        kit = os.path.join(self.tmp, 'k%03d' % self.n)
+        kit = donde or os.path.join(self.tmp, 'k%03d' % self.n)
         shutil.copytree(self.kit, kit, symlinks=True)
         return kit
+
+    def kit_instalado(self, archivos, lista):
+        """Un kit instalado completo, sin historial_parches/, con lo del cliente y la carpeta del parche."""
+        self.n += 1
+        kit = os.path.join(self.tmp, 'k%03d' % self.n)
+        self.escribir_kit(kit, archivos, lista, cliente=True)
+        armar_parche(kit, {BASE: self.lista_base, DESTINO: self.lista_destino}, self.destino)
+        return kit
+
+    def parche_siguiente(self, kit):
+        """La carpeta del parche sintético 1.6.1 -> 1.6.2 dentro del kit."""
+        return armar_parche(kit, {DESTINO: self.lista_destino, SIGUIENTE: self.lista_siguiente}, self.siguiente,
+                            PARCHE_SIGUIENTE)
 
     def borrar(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -223,13 +247,21 @@ def historial(kit):
     return os.path.join(kit, 'historial_parches', DESTINO)
 
 
-def aplicar(accion, kit, casa=None, gancho=None):
-    """El aplicador dentro del proceso (casa: la carpeta del parche o historial_parches/<destino>). (código, texto)."""
+def aplicar(accion, kit, casa=None, gancho=None, respuestas=None, argv=None):
+    """El aplicador dentro del proceso (casa: la carpeta del parche o historial_parches/<destino>). (código, texto).
+    respuestas: {palabra pedida (REPARAR, SEGUIR): lo que «escribe» el cliente}; sin ella no hay respuesta, como sin
+    consola. Cada pregunta queda en el texto, seguida de la respuesta. argv: en lugar de [accion, '--kit', kit]."""
     lineas = []
+
+    def preguntar(texto):
+        palabra = next((p for p in respuestas or {} if p in texto), None)
+        respuesta = respuestas[palabra] if palabra else None
+        lineas.append(texto + (respuesta or ''))
+        return respuesta
     ap_comun.GANCHO = gancho
     try:
-        codigo = ap_aplicar.main([accion, '--kit', kit], casa=casa or os.path.join(kit, PARCHE),
-                                 decir=lineas.append)
+        codigo = ap_aplicar.main(argv or [accion, '--kit', kit], casa=casa or os.path.join(kit, PARCHE),
+                                 decir=lineas.append, preguntar=preguntar)
     finally:
         ap_comun.GANCHO = None
     return codigo, '\n'.join(lineas)
@@ -256,3 +288,37 @@ def correr(argv, cwd=None, env=None):
 def procesar_y_comprobar(kit):
     """[(guion, código, salida)] de procesar.py y comprobar.py del kit."""
     return [(g,) + correr([os.path.join(kit, g)]) for g in ('procesar.py', 'comprobar.py')]
+
+
+def bloquear(paso, rel):
+    """161-E2: gancho con el que rel no se deja escribir en el paso dado (PermissionError en cada intento)."""
+    estado = {}
+
+    def gancho(sentido, punto):
+        if re.match(r'paso[0-9]+\Z', punto):
+            estado['paso'] = punto
+        if estado.get('paso') == paso and punto == 'intento:' + rel:
+            raise PermissionError(13, 'bloqueado (simulado)')
+    return gancho
+
+
+def registro(kit, listas):
+    """161-E2: (todo el texto de historial_parches/*.txt, líneas que no validan con las plantillas del diagnóstico).
+    Las rutas válidas son las del producto de listas (se agregan a DP.RUTAS solo mientras se valida)."""
+    rutas = set()
+    for lista in listas:
+        rutas.update(r for r in ap_comun.parsear_lista(lista) if r.split('/')[0] != 'config')
+    nuevas = rutas - DP.RUTAS
+    DP.RUTAS.update(nuevas)
+    textos, malas = [], []
+    try:
+        hist = os.path.join(kit, 'historial_parches')
+        for n in sorted(os.listdir(hist)):
+            if n.endswith('.txt'):
+                with open(os.path.join(hist, n), 'rb') as fh:
+                    lineas = fh.read().decode('utf-8').split('\r\n')[:-1]
+                malas += [ln for ln in lineas if DP.validar([ln], DP.PLANTILLAS_REGISTRO)[1]]
+                textos.append('\n'.join(lineas))
+    finally:
+        DP.RUTAS.difference_update(nuevas)
+    return '\n'.join(textos), malas
