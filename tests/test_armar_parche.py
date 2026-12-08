@@ -1,0 +1,298 @@
+# -*- coding: utf-8 -*-
+"""Armador del parche (1.6.1, 161-F; DISENO_PARCHES_161.md D67, D68, D74 y D75): tools/armar_parche.py y parche/bases/.
+
+Sobre una copia de esta rama con una versión destino sintética (1.6.9) y listas base sintéticas (1.6.0 y 1.6.5),
+sin la historia de git:
+  - la lista base real parche/bases/1.6.0.txt tiene su huella (156 líneas CRLF); parche/bases/ guarda solo .txt;
+  - dos armados dan el mismo zip byte a byte;
+  - una sola carpeta raíz y nada del producto fuera de carga/; lanzadores en CRLF y LF, con 755 en los .sh;
+    aplicador/ con la compuerta; carga/ = la entrega del árbol; listas/ = las bases y el destino;
+  - la lista destino es el SHA256SUMS.txt del kit completo (tools/armar_kit.py) con el mismo Python, byte a byte, y
+    LICENCIAS/ va en carga/;
+  - D74: la huella del zip no va dentro del zip; PARCHE.txt dice cómo calcularla con certutil (dos formatos);
+  - rechazos (código 1, sin zip): destino no mayor que una base, bases con Python distinto, LICENCIAS/ sin zips,
+    zips de otro Python, datos del cliente o llaves en el árbol;
+  - D75: armar_parche.py y lo que importa, sin subprocess, ctypes ni red.
+EP12 y EP15 (con la base 1.6.0 de git) están en test_parche_invariante.py.
+"""
+
+import ast
+import contextlib
+import io
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+from tests import kit_parche as K
+from tests.netcap.test_netcap_parser import FORBIDDEN_CALLS, FORBIDDEN_MODULES
+
+if os.path.join(K.RAIZ, 'tools') not in sys.path:
+    sys.path.insert(0, os.path.join(K.RAIZ, 'tools'))
+
+import armar_entrega as E  # noqa: E402
+import armar_kit as AK  # noqa: E402
+import armar_parche as AP  # noqa: E402
+
+HUELLA_BASE = '02a2ff9377ad11257325422fdddbd7f7c00078263544322016ec951d87f32605'
+DESTINO = '1.6.9'
+RAIZ_ZIP = 'ConfigParser_parche_1.6.0_a_%s' % DESTINO
+PYTHON = {'python/python.exe': 'a' * 64, 'python/python315._pth': 'b' * 64, 'python38/python.exe': 'c' * 64}
+
+
+def lista(python, producto):
+    """Lista sintética (formato SHA256SUMS.txt, CRLF, en orden)."""
+    lineas = dict((r, K.sha(('producto sintetico %s' % r).encode('ascii'))) for r in producto)
+    lineas.update(python)
+    return ''.join('%s  %s\r\n' % (h, r) for r, h in sorted(lineas.items())).encode('ascii')
+
+
+def leer(ruta):
+    with open(ruta, 'rb') as fh:
+        return fh.read()
+
+
+def escribir_bases(carpeta, listas):
+    shutil.rmtree(carpeta, ignore_errors=True)
+    K.escribir_arbol(carpeta, dict(('%s.txt' % v, d) for v, d in listas.items()))
+    return carpeta
+
+
+def leer_zip(zpath):
+    with open(zpath, 'rb') as fh:
+        crudo = fh.read()
+    with zipfile.ZipFile(io.BytesIO(crudo)) as zf:
+        infos = zf.infolist()
+        datos = dict((i.filename, zf.read(i)) for i in infos)
+    return crudo, infos, datos
+
+
+class TestArmarParche(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix='armar_parche_')
+        cls.arbol = K.copiar_rama(os.path.join(cls.tmp, 'arbol'), DESTINO)
+        cls.raiz = mock.patch.object(E, 'RAIZ', cls.arbol)
+        cls.raiz.start()
+        cls.bases = {'1.6.0': lista(PYTHON, ('procesar.py', 'motor/__init__.py')),
+                     '1.6.5': lista(PYTHON, ('procesar.py', 'motor/__init__.py', 'motor/sintetico.py'))}
+        cls.carpeta_bases = escribir_bases(os.path.join(cls.tmp, 'bases'), cls.bases)
+        cls.zpath, cls.zsha, cls.rels = AP.armar(cls.carpeta_bases, os.path.join(cls.tmp, 'd1'))
+        cls.zpath2, cls.zsha2, _ = AP.armar(cls.carpeta_bases, os.path.join(cls.tmp, 'd2'))
+        cls.crudo, cls.infos, cls.datos = leer_zip(cls.zpath)
+        cls.entrega = dict(E.contenido())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.raiz.stop()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def leer(self, rel):
+        return self.datos['%s/%s' % (RAIZ_ZIP, rel)]
+
+    def sin_zip(self, argv, *textos):
+        """main(argv) da código 1, «ERROR: …» con los textos y ningún zip en el destino."""
+        destino = os.path.join(self.tmp, 'rechazo')
+        shutil.rmtree(destino, ignore_errors=True)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            codigo = AP.main(argv + ['--destino', destino])
+        self.assertEqual(codigo, 1)
+        self.assertTrue(err.getvalue().startswith('ERROR: '), err.getvalue())
+        for texto in textos:
+            self.assertIn(texto, err.getvalue())
+        self.assertFalse(os.path.exists(destino) and os.listdir(destino))
+        return err.getvalue()
+
+    def test_a_lista_base_real(self):
+        ruta = os.path.join(K.RAIZ, 'parche', 'bases', '1.6.0.txt')
+        with open(ruta, 'rb') as fh:
+            datos = fh.read()
+        self.assertEqual(K.sha(datos), HUELLA_BASE)
+        self.assertEqual(datos.count(b'\r\n'), 156)
+        self.assertEqual(datos.count(b'\n'), 156)
+        lineas = AP.lineas(datos, '1.6.0.txt')
+        cuenta = {}
+        for r, _ in lineas:
+            cuenta[r.split('/')[0]] = cuenta.get(r.split('/')[0], 0) + 1
+        self.assertEqual((cuenta['python'], cuenta['python38'], cuenta['config']), (39, 32, 7))
+        self.assertEqual([r for r, _ in lineas], sorted(r for r, _ in lineas))
+
+    def test_a_bases_solo_txt(self):
+        carpeta = os.path.join(K.RAIZ, 'parche', 'bases')
+        nombres = sorted(os.listdir(carpeta))
+        self.assertIn('1.6.0.txt', nombres)
+        for n in nombres:
+            with self.subTest(archivo=n):
+                self.assertTrue(os.path.isfile(os.path.join(carpeta, n)))
+                self.assertTrue(n.endswith('.txt') and AP.V3.match(n[:-4]))
+        self.assertEqual(sorted(AP.leer_bases(carpeta)), [n[:-4] for n in nombres])
+        otra = escribir_bases(os.path.join(self.tmp, 'bases_py'), dict(self.bases))
+        K.escribir_arbol(otra, {'convertir.py': b'# no va en parche/bases/\n'})
+        self.sin_zip(['--bases', otra], 'convertir.py')
+
+    def test_b_reproducible(self):
+        self.assertEqual(os.path.basename(self.zpath), RAIZ_ZIP + '.zip')
+        self.assertEqual(os.path.basename(self.zpath2), RAIZ_ZIP + '.zip')
+        with open(self.zpath2, 'rb') as fh:
+            self.assertEqual(fh.read(), self.crudo)
+        self.assertEqual(self.zsha, self.zsha2)
+        self.assertEqual(self.zsha, K.sha(self.crudo))
+        with open(self.zpath + '.sha256', 'rb') as fh:
+            self.assertEqual(fh.read(), ('%s  %s.zip\n' % (self.zsha, RAIZ_ZIP)).encode('ascii'))
+
+    def test_c_una_raiz_y_nada_del_producto_fuera_de_carga(self):
+        nombres = [i.filename for i in self.infos]
+        self.assertEqual(nombres, sorted(nombres))
+        self.assertTrue(all(n.startswith(RAIZ_ZIP + '/') for n in nombres))
+        rels = [n[len(RAIZ_ZIP) + 1:] for n in nombres]
+        self.assertEqual(rels, self.rels)
+        self.assertEqual(set(r.split('/')[0] for r in rels),
+                         {'APLICAR_PARCHE.cmd', 'aplicar_parche.sh', 'PARCHE.txt', 'aplicador', 'carga', 'listas'})
+        fuera = [r for r in rels if not r.startswith('carga/')]
+        self.assertEqual([r for r in fuera if r in self.entrega or r.split('/')[0] in
+                          ('motor', 'config', 'python', 'python38', 'entrada', 'salida', 'LICENCIAS')], [])
+        for info in self.infos:
+            with self.subTest(miembro=info.filename):
+                self.assertEqual(info.date_time, E.FECHA)
+                self.assertEqual(info.create_system, 3)
+                self.assertEqual(info.external_attr >> 16, 0o100755 if info.filename.endswith('.sh') else 0o100644)
+
+    def test_c_lanzadores_aplicador_carga_y_listas(self):
+        cmd, sh = self.leer('APLICAR_PARCHE.cmd'), self.leer('aplicar_parche.sh')
+        self.assertEqual(cmd.count(b'\n'), cmd.count(b'\r\n'))
+        self.assertNotIn(b'\r', sh)
+        self.assertEqual(sh, AP._texto(leer(os.path.join(K.RAIZ, 'parche', 'aplicar_parche.sh')), b'\n'))
+        aplicador = sorted(n for n in os.listdir(K.APLICADOR) if n.endswith('.py')) + ['compuerta.py']
+        self.assertEqual(sorted(r[10:] for r in self.rels if r.startswith('aplicador/')), sorted(aplicador))
+        self.assertEqual(self.leer('aplicador/compuerta.py'), leer(os.path.join(K.RAIZ, 'parche', 'compuerta.py')))
+        self.assertEqual(self.leer('aplicador/ap_secuencia.py'), leer(os.path.join(K.APLICADOR, 'ap_secuencia.py')))
+        carga = dict((r[6:], self.leer(r)) for r in self.rels if r.startswith('carga/'))
+        self.assertEqual(carga, self.entrega)   # sin python/, python38/, entrada/, salida/ ni SHA256SUMS.txt
+        for rel in ('config/opciones.ini', 'config/LEEME.txt', 'config/zones_map.ejemplo.csv', 'motor/__init__.py',
+                    'COMANDOS_CAPTURA.txt', 'procesar.cmd'):
+            self.assertIn(rel, carga)
+        self.assertIn(b"__version__ = '%s'" % DESTINO.encode('ascii'), carga['motor/__init__.py'])
+        listas = sorted(r for r in self.rels if r.startswith('listas/'))
+        self.assertEqual(listas, ['listas/1.6.0.txt', 'listas/1.6.5.txt', 'listas/1.6.9.txt'])
+        for v, datos in self.bases.items():
+            self.assertEqual(self.leer('listas/%s.txt' % v), datos)
+
+    def test_d_lista_destino(self):
+        datos = self.leer('listas/%s.txt' % DESTINO)
+        self.assertEqual(datos.count(b'\n'), datos.count(b'\r\n'))
+        lineas = AP.lineas(datos, DESTINO)
+        self.assertEqual([r for r, _ in lineas], sorted(r for r, _ in lineas))
+        esperado = dict((r, K.sha(d)) for r, d in self.entrega.items())
+        esperado.update(PYTHON)
+        self.assertEqual(dict(lineas), esperado)
+
+    def test_d_lista_destino_igual_al_kit_completo_con_licencias(self):
+        """Con los zips de Python: la lista destino = SHA256SUMS.txt de armar_kit, byte a byte; LICENCIAS/ en carga/."""
+        zdir = os.path.join(self.tmp, 'zips')
+        py, py38, terceros = K.zips_python(zdir)
+        _, _, rels = AK.armar(py, py38, os.path.join(self.tmp, 'kit'), terceros)
+        kit = leer_zip(os.path.join(self.tmp, 'kit', 'ConfigParser_kit_v%s.zip' % DESTINO))[2]
+        sumas = kit['ConfigParser_v%s/SHA256SUMS.txt' % DESTINO]
+        sin_producto = b''.join(ln for ln in sumas.splitlines(True)
+                                if re.search(rb'  (python|python38|LICENCIAS)/', ln))
+        bases = escribir_bases(os.path.join(self.tmp, 'bases_kit'), {'1.6.0': sin_producto + lista({}, ('a.py',))})
+        destino = os.path.join(self.tmp, 'd_kit')
+        zpath, _, prels = AP.armar(bases, destino, py, py38, terceros)
+        datos = leer_zip(zpath)[2]
+        self.assertEqual(datos['%s/listas/%s.txt' % (RAIZ_ZIP, DESTINO)], sumas)
+        licencias = [r for r in rels if r.startswith('LICENCIAS/')]
+        self.assertEqual(len(licencias), 2)
+        for r in licencias:
+            self.assertEqual(datos['%s/carga/%s' % (RAIZ_ZIP, r)], kit['ConfigParser_v%s/%s' % (DESTINO, r)])
+        self.assertFalse([r for r in prels if r.startswith(('carga/python', 'carga/SHA256SUMS'))])
+        otra = escribir_bases(os.path.join(self.tmp, 'bases_otra'), {'1.6.0': sumas.replace(b'Lib/', b'lib/')})
+        self.sin_zip(['--bases', otra, '--python', py, '--python38', py38, '--terceros', terceros],
+                     'no son los de la base', 'python38/Lib/sintetico.py')
+
+    def test_e_huella_fuera_del_zip_y_parche_txt(self):
+        for nombre, datos in self.datos.items():
+            self.assertNotIn(self.zsha.encode('ascii'), datos, nombre)
+        texto = self.leer('PARCHE.txt')
+        self.assertEqual(texto.count(b'\n'), texto.count(b'\r\n'))
+        texto = texto.decode('utf-8')
+        for parte in ('1.6.0 o 1.6.5 a 1.6.9', 'certutil -hashfile %s.zip SHA256' % RAIZ_ZIP,
+                      '%s.zip.sha256' % RAIZ_ZIP,
+                      '64 caracteres seguidos', '32 pares separados por espacios', 'por teléfono',
+                      '%s\\APLICAR_PARCHE.cmd' % RAIZ_ZIP):
+            self.assertIn(parte, texto)
+        for hueco in AP.HUECOS:
+            self.assertNotIn(hueco, texto)
+
+    def test_f_rechazo_por_version(self):
+        for bases, texto in (({'1.6.9': self.bases['1.6.0']}, 'base 1.6.9'),
+                             ({'1.6.0': self.bases['1.6.0'], '1.7.0': self.bases['1.6.0']}, 'base 1.7.0'),
+                             ({'1.6.10': self.bases['1.6.0']}, 'base 1.6.10')):
+            with self.subTest(bases=sorted(bases)):
+                carpeta = escribir_bases(os.path.join(self.tmp, 'bases_v'), bases)
+                self.sin_zip(['--bases', carpeta], 'El destino 1.6.9 no es mayor que la %s' % texto)
+
+    def test_f_rechazo_por_python_distinto(self):
+        otro = dict(PYTHON, **{'python38/python.exe': 'd' * 64})
+        carpeta = escribir_bases(os.path.join(self.tmp, 'bases_py'), {'1.6.0': self.bases['1.6.0'],
+                                                                       '1.6.5': lista(otro, ('procesar.py',))})
+        self.sin_zip(['--bases', carpeta], 'difieren en Python')
+
+    def test_f_base_real_sin_zips(self):
+        self.sin_zip(['--bases', os.path.join(K.RAIZ, 'parche', 'bases')], 'LICENCIAS/', '--python')
+
+    def test_g_rechazo_por_secretos(self):
+        llave = b'AGE-SECRET-KEY-1' + b'Q' * 58 + b'\n'
+        trampas = (('config/age_destinatarios.txt', b'# destinatario sintetico\nage1sintetico\n'),
+                   ('entrada/lab-sw-01.txt', b'hostname lab-sw-01\n'),
+                   ('entrada/sub/.gitkeep', b''),
+                   ('salida/20261201_090000/export.zip', b'PK sintetico'),
+                   ('mi_identidad.txt', b'sintetica\n'),
+                   ('config/notas.txt', b'# llave sintetica\n' + llave),
+                   ('motor/_sintetico.py', b'# ' + llave),
+                   ('docs/GUIA_CAMPO.md', leer(os.path.join(K.RAIZ, 'docs', 'GUIA_CAMPO.md')) + llave))
+        for rel, datos in trampas:
+            with self.subTest(trampa=rel):
+                ruta = os.path.join(self.arbol, *rel.split('/'))
+                previo = leer(ruta) if os.path.exists(ruta) else None
+                K.escribir_arbol(self.arbol, {rel: datos})
+                try:
+                    self.sin_zip(['--bases', self.carpeta_bases],
+                                 'GUIA_CAMPO.txt' if rel.startswith('docs/') else rel)
+                finally:
+                    if previo is None:
+                        os.remove(ruta)
+                    else:
+                        K.escribir_arbol(self.arbol, {rel: previo})
+        for carpeta in ('entrada/sub', 'salida'):
+            shutil.rmtree(os.path.join(self.arbol, carpeta), ignore_errors=True)
+        self.assertEqual(AP.armar(self.carpeta_bases, os.path.join(self.tmp, 'd3'))[1], self.zsha)
+
+    def test_h_d75_sin_subprocess_ctypes_ni_red(self):
+        for nombre in ('armar_parche.py', 'armar_entrega.py', 'armar_kit.py'):
+            with self.subTest(archivo=nombre):
+                arbol = ast.parse(leer(os.path.join(K.RAIZ, 'tools', nombre)).decode('utf-8'))
+                modulos, llamadas, de_os = set(), set(), set()
+                for nodo in ast.walk(arbol):
+                    if isinstance(nodo, ast.Import):
+                        modulos.update(a.name.split('.')[0] for a in nodo.names)
+                    elif isinstance(nodo, ast.ImportFrom) and nodo.module:
+                        modulos.add(nodo.module.split('.')[0])
+                    elif isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Name):
+                        llamadas.add(nodo.func.id)
+                    elif (isinstance(nodo, ast.Call) and isinstance(nodo.func, ast.Attribute)
+                          and isinstance(nodo.func.value, ast.Name) and nodo.func.value.id == 'os'):
+                        de_os.add(nodo.func.attr)
+                self.assertIn('os', modulos)
+                self.assertEqual(modulos & set(FORBIDDEN_MODULES), set())
+                self.assertEqual(llamadas & set(FORBIDDEN_CALLS), set())
+                self.assertEqual([f for f in de_os if f in ('system', 'popen', 'startfile', 'kill')
+                                  or f.startswith(('exec', 'spawn', 'posix_spawn'))], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

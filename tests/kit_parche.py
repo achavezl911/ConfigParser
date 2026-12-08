@@ -9,6 +9,8 @@
 - La carpeta del parche se arma como la armará 161-F (ap_secuencia.py describe su forma).
 - 161-E2: una versión destino+1 sintética (SIGUIENTE: el destino con __version__ = '1.6.2') y su parche, para las
   guardas de versión más nueva (EP16, EP17); kits instalados completos (sin historial_parches/) de cualquier versión.
+- 161-F: zips de Python sintéticos con su terceros.json (zips_python) y copias de la rama con una versión sintética
+  (copiar_rama), para tools/armar_kit.py y tools/armar_parche.py.
 
 Sin la historia de git (clon superficial), las pruebas que necesitan la base se omiten con su motivo; con
 CONFIGPARSER_CI_LOCAL=1 (lo pone tools/ci_local.py) fallan en lugar de omitirse.
@@ -17,6 +19,7 @@ CONFIGPARSER_CI_LOCAL=1 (lo pone tools/ci_local.py) fallan en lugar de omitirse.
 import glob
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -300,6 +303,62 @@ def bloquear(paso, rel):
         if estado.get('paso') == paso and punto == 'intento:' + rel:
             raise PermissionError(13, 'bloqueado (simulado)')
     return gancho
+
+
+ZIPS_PYTHON = (   # 161-F: zips de Python embebible sintéticos (con LICENSE.txt en la raíz, como los oficiales)
+    ('python', 'python-sintetico-3.15-embed.zip', (
+        ('python.exe', b'MZ python sintetico 3.15 (solo para las huellas)\r\n'),
+        ('python315._pth', b'python315.zip\r\n.\r\n'), ('python315.zip', b'PK python sintetico\r\n'),
+        ('LICENSE.txt', b'Licencia sintetica de Python 3.15\r\n'))),
+    ('python38', 'python-sintetico-3.8-embed.zip', (
+        ('python.exe', b'MZ python sintetico 3.8 (solo para las huellas)\r\n'),
+        ('python38._pth', b'python38.zip\r\n.\r\n'), ('Lib/sintetico.py', b'# modulo sintetico\r\n'),
+        ('LICENSE.txt', b'Licencia sintetica de Python 3.8\r\n'))))
+
+
+def zips_python(carpeta):
+    """161-F: escribe en carpeta los zips de ZIPS_PYTHON y un terceros.json con sus huellas. Devuelve
+    (zip de python/, zip de python38/, terceros.json)."""
+    os.makedirs(carpeta, exist_ok=True)
+    rutas, entradas = [], []
+    for destino, nombre, miembros in ZIPS_PYTHON:
+        ruta = os.path.join(carpeta, nombre)
+        with zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as zf:
+            for n, datos in miembros:
+                zf.writestr(zipfile.ZipInfo(n, date_time=(2026, 12, 1, 0, 0, 0)), datos)
+        with open(ruta, 'rb') as fh:
+            entradas.append({'nombre': nombre, 'version': '0.0', 'url': 'https://example.com/' + nombre,
+                             'sha256': sha(fh.read()), 'licencia': 'PSF-2.0', 'carpeta': destino})
+        rutas.append(ruta)
+    terceros = os.path.join(carpeta, 'terceros.json')
+    with open(terceros, 'w', encoding='utf-8') as fh:
+        json.dump({'zips': entradas}, fh)
+    return rutas[0], rutas[1], terceros
+
+
+def copiar_rama(destino, version, extra=None):
+    """161-F: lo que leen armar_entrega, armar_kit y armar_parche, copiado de esta rama (sin __pycache__, tests/,
+    dist/ ni salida/; de config/ solo lo que va en la entrega), con __version__ = version y los archivos extra
+    {ruta: bytes}. Devuelve destino."""
+    ignorar = shutil.ignore_patterns('__pycache__')
+    os.makedirs(os.path.join(destino, 'config'))
+    for n in os.listdir(RAIZ):
+        if os.path.isfile(os.path.join(RAIZ, n)):
+            shutil.copy2(os.path.join(RAIZ, n), destino)
+    for carpeta in ('motor', 'docs', 'parche', 'tools'):
+        shutil.copytree(os.path.join(RAIZ, carpeta), os.path.join(destino, carpeta), ignore=ignorar)
+    for n in os.listdir(os.path.join(RAIZ, 'config')):
+        if n in ('LEEME.txt', 'opciones.ini') or '.ejemplo.' in n:
+            shutil.copy2(os.path.join(RAIZ, 'config', n), os.path.join(destino, 'config'))
+    escribir_arbol(destino, dict(extra or {}, **{'entrada/.gitkeep': b''}))
+    init = os.path.join(destino, 'motor', '__init__.py')
+    with open(init, 'rb') as fh:
+        texto = fh.read()
+    nuevo = re.sub(rb"(?m)^__version__ = '[^']+'", ("__version__ = '%s'" % version).encode('ascii'), texto)
+    assert nuevo.count(version.encode('ascii')) >= 1
+    with open(init, 'wb') as fh:
+        fh.write(nuevo)
+    return destino
 
 
 def registro(kit, listas):

@@ -3,7 +3,8 @@
 
 (a) ci_local devuelve 0 en el árbol limpio. Los pasos 2 a 6 corren de verdad; el paso 1 (la suite) no se puede
     correr desde dentro de la suite sin recursión: se comprueba su comando aparte, y la corrida completa es la de
-    `python tools/ci_local.py` al cerrar cada micro cambio y la de cada celda de CI.
+    `python tools/ci_local.py` al cerrar cada micro cambio y la de cada celda de CI. El paso 7 (161-F) corre
+    tests/test_parche_invariante.py, que la suite ya corre: aquí se comprueba que detecta la falla y la omisión.
 (b) Devuelve distinto de 0 si un paso falla (cada paso simulado) y el resumen dice cuál.
 (c) Prueba estática del flujo, leído como texto (la biblioteca estándar no trae analizador de YAML).
 
@@ -27,7 +28,7 @@ if os.path.join(RAIZ, 'tools') not in sys.path:
 
 import ci_local as ci  # noqa: E402
 
-PASOS = ('suite', 'selftest', 'entrega', 'comprobar', 'procesar', 'cifrado')
+PASOS = ('suite', 'selftest', 'entrega', 'comprobar', 'procesar', 'cifrado', 'parche')
 FLUJO = os.path.join(RAIZ, '.github', 'workflows', 'ci.yml')
 
 
@@ -68,6 +69,7 @@ class TestA(unittest.TestCase):
             return p
 
         with mock.patch.object(ci, 'paso_suite', return_value=(True, 'la suite es la que está corriendo')), \
+                mock.patch.object(ci, 'paso_parche', return_value=(True, 'lo corre la suite')), \
                 mock.patch.object(ci.tempfile, 'mkdtemp', side_effect=registrar):
             codigo, texto = _main()
         self.assertEqual(codigo, 0, texto)
@@ -183,6 +185,17 @@ class TestB(unittest.TestCase):
                 bien, detalle = ci.paso_cifrado()
             self.assertFalse(bien)
             self.assertIn('código 4; 0 export.zip.age; sin la línea «Cifrado: export.zip.age»', detalle)
+        # 161-F: el paso parche exige EP12 y EP15 «ok», sin omisiones (CONFIGPARSER_CI_LOCAL=1) y código 0
+        ep12, ep15 = ('test_ep12_x (tests.test_parche_invariante.T) ... ok',
+                      'test_ep15_x (tests.test_parche_invariante.T) ... ok')
+        for codigo, salida, bien in ((0, ep12 + '\n' + ep15 + '\nOK', True),
+                                     (0, ep12 + '\nOK', False),
+                                     (0, "ep12 skipped 'sin la historia de git'\nOK (skipped=2)", False),
+                                     (1, ep12 + '\n' + ep15 + '\nFAILED (failures=1)', False)):
+            with self.subTest(salida=salida), mock.patch.object(ci, 'correr', return_value=(codigo, salida)) as c, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ci.paso_parche()[0], bien)
+            self.assertEqual(c.call_args[0][0], ['-m', 'unittest', '-v', 'tests.test_parche_invariante'])
 
 
 class TestGuionAislado(unittest.TestCase):
@@ -226,6 +239,8 @@ class TestC(unittest.TestCase):
         for uso in usos:
             self.assertRegex(uso, r'^actions/[a-z-]+@[0-9a-f]{40}$')
         self.assertEqual(self.yml.count('persist-credentials: false'), self.yml.count('actions/checkout@'))
+        prueba = self.yml.split('\n  kit:\n', 1)[0]   # 161-F: ci_local necesita la historia (base b714045)
+        self.assertIn('fetch-depth: 0', prueba.split('actions/checkout@', 1)[1].split('- uses:', 1)[0])
 
     def test_c_kit_cifra_y_prueba_python38(self):
         """AUD-13 (N4): el trabajo «kit» pone un destinatario de prueba, exige export.zip.age, lo descifra y repite

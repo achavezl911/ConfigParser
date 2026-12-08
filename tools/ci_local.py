@@ -16,6 +16,8 @@ Pasos, todos con el mismo intérprete (sys.executable):
      captura sintética de comprobar en entrada/, y corre procesar.py: código 0 o 2 y un export.zip.age que empieza
      con «age-encryption.org/v1», con su .sha256 (que debe coincidir) y sin .tmp; tools/descifrar.py lo abre con
      la identidad, comprueba export.zip.sha256 y lo descifrado es igual a export.zip.
+  7. parche (161-F, EP12 y EP15): tests/test_parche_invariante.py, sin omitir: kit base sintético de b714045, parche
+     de tools/armar_parche.py aplicado con aplicar_parche.sh, igual al kit completo destino; y la cadena.
 
 Cada paso es una función que devuelve (bien, detalle); un paso que falla no impide correr los demás. Las carpetas
 temporales se borran al terminar. Imprime un resumen «paso: OK/FALLA» y devuelve 0 solo si todos pasan.
@@ -253,11 +255,24 @@ def paso_cifrado():
                       'tools/descifrar.py = export.zip' % (codigo, RUTA_RARA))
 
 
+def paso_parche():
+    """161-F: el invariante del parche (EP12) y la cadena (EP15); con CONFIGPARSER_CI_LOCAL=1 no se omiten."""
+    codigo, salida = correr(['-m', 'unittest', '-v', 'tests.test_parche_invariante'])
+    hechos = [e for e in ('test_ep12', 'test_ep15')
+              if any(ln.startswith(e) and ln.rstrip().endswith('... ok') for ln in salida.splitlines())]
+    bien = codigo == 0 and len(hechos) == 2 and 'skipped' not in salida
+    if not bien:
+        _mostrar('invariante del parche', salida)
+        return False, 'EP12/EP15: código %d; pasan %s' % (codigo, ', '.join(hechos) or 'ninguno')
+    return True, 'EP12 (parchado = kit completo destino, lista byte a byte) y EP15 (cadena), sin omitir'
+
+
 def main():
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='replace')
     pasos = [('suite', paso_suite), ('selftest', paso_selftest), ('entrega', paso_entrega),
-             ('comprobar', paso_comprobar), ('procesar', paso_procesar), ('cifrado', paso_cifrado)]
+             ('comprobar', paso_comprobar), ('procesar', paso_procesar), ('cifrado', paso_cifrado),
+             ('parche', paso_parche)]
     resultados = []
     for nombre, paso in pasos:
         print('== %s ...' % nombre, flush=True)

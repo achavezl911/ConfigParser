@@ -4,6 +4,19 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 
 ## No publicado (1.6.1)
 
+**Armador del parche (161-F)**
+- **`tools/armar_parche.py`** arma `ConfigParser_parche_<base>_a_<destino>.zip` y su `.sha256`, reproducible. Una
+  sola carpeta raíz con `APLICAR_PARCHE.cmd` (CRLF), `aplicar_parche.sh` (LF, 755), `PARCHE.txt` (de
+  `parche/PARCHE.plantilla.txt`; texto provisional hasta 161-G), `aplicador\` con la compuerta, `carga\` (el producto
+  destino completo, como en el kit, sin Python) y `listas\`. La lista destino es la del kit completo con el mismo
+  Python: producto y `config\` del árbol; `python\`, `python38\` y `LICENCIAS\`, de la base. No arma si el destino no
+  es mayor que cada base, si las bases difieren en Python o si el árbol tiene destinatarios, `entrada\`, `salida\` o
+  llaves. La huella del zip no va dentro: `PARCHE.txt` explica `certutil -hashfile` en sus dos formatos.
+- **`parche/bases/1.6.0.txt`:** el `SHA256SUMS.txt` del kit 1.6.0 entregado, byte a byte (`02a2ff93…`, sin
+  conversión de fin de línea en `.gitattributes`).
+- **Invariante (EP12) y cadena (EP15)** en `tests/test_parche_invariante.py` y en el paso `parche` de `ci_local`
+  (sin omitir). El checkout de CI trae la historia (`fetch-depth: 0`). La versión no cambia.
+
 **Lo que ve el cliente (161-E2)**
 - **`REPARAR`.** Si la copia no coincide del todo con la base, o es la destino con diferencias (también solo la
   lista), el parche lista los archivos y ofrece `REPARAR`; solo si el cliente lo escribe sigue igual que un parche

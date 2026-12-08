@@ -1,3 +1,6 @@
 # Lanzadores (D43): CRLF en los .cmd y LF en los .sh, con cualquier core.autocrlf.
 *.cmd text eol=crlf
 *.sh text eol=lf
+
+# Listas base del parche (161-F): copia byte a byte del SHA256SUMS.txt (CRLF) de cada kit; sin conversión.
+parche/bases/*.txt -text

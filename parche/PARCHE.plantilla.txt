@@ -1,0 +1,27 @@
+ConfigParser: parche de <bases> a <destino>
+=================================================
+
+(Texto provisional de 161-F: la versión final de este archivo la escribe 161-G.)
+
+Qué hace
+  Lleva una copia de ConfigParser <bases> a la versión <destino>. Cambia solo el programa: no toca
+  config\opciones.ini, entrada\ ni salida\, ni la carpeta python\ ni python38\.
+
+1. Antes de nada: compruebe la huella del zip
+  La huella del zip no viene dentro del zip (un archivo no puede llevar su propia huella). Viaja en el archivo
+  <zip>.sha256 y se la dictan por teléfono.
+  En la carpeta donde está el zip, abra una ventana de comandos y ejecute:
+
+      certutil -hashfile <zip> SHA256
+
+  certutil la muestra de una de estas dos formas, según la versión de Windows:
+    - Windows 8, Server 2012 y posteriores: 64 caracteres seguidos, por ejemplo
+          9f86d081884c7d65...b0f00a08  (son 64; aquí se recortan)
+    - Windows 7 y Server 2008 R2: 32 pares separados por espacios, por ejemplo
+          9f 86 d0 81 88 4c 7d 65 ... b0 f0 0a 08
+  Las dos formas son la misma huella: quite los espacios y compárela con la que le dictan. El ejemplo de arriba no es
+  la huella de este zip. Si no coincide, no lo extraiga y avise.
+
+2. Aplicar
+  Extraiga el zip dentro de la carpeta de ConfigParser (la que tiene procesar.cmd) y ejecute
+  <carpeta>\APLICAR_PARCHE.cmd.
