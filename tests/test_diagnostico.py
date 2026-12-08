@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """diagnostico.py autónomo (1.6.1, 161-D1; DISENO_DIAGNOSTICO_161.md D79 a D81 y ensayos EG).
 
-- Estático: tamaño, solo ALLOWED_MODULES (nunca motor), listas cerradas iguales a motor/traza.py, aviso D85 igual al
-  de motor/ubicacion.py, lanzadores derivados de los de procesar (simulación del .cmd) y entrada con SHA256SUMS.txt.
+- Estático: tamaño, solo ALLOWED_MODULES más diagnostico_plantillas y, dentro de _motor, motor.diagnostico_completo
+  (161-D2), listas cerradas iguales a motor/traza.py, aviso D85 igual al de motor/ubicacion.py (también con la forma
+  8.3, simulada con un enlace), lanzadores derivados de los de procesar (simulación del .cmd) y entrada con
+  SHA256SUMS.txt.
 - EG8: una prueba por hueco del validador y las plantillas del registro del aplicador (161-E).
 - Sobre la entrega extraída: EG4 (archivo alterado), EG7 (.sh con el Python de la suite: 3.13 y 3.8 en ci_local),
-  EG10 (sin escritura), EG11 (sin motor en sys.modules), EG12 (presupuesto), fuga (EG1) y listas del aplicador.
+  EG10 (sin escritura), EG11 (sin motor en sys.modules salvo con la copia íntegra), EG12 (presupuesto), fuga (EG1,
+  parte de D1) y listas del aplicador. La parte completa de 161-D2 está en tests/test_diagnostico_completo.py.
   En todas, una línea propia que no casa cuenta como falla: «Líneas omitidas» debe dar lo esperado.
 
 Ejecutar desde la raíz del repositorio:  python -m unittest tests.test_diagnostico
@@ -37,6 +40,7 @@ for _p in (RAIZ, os.path.join(RAIZ, 'tools')):
 
 import armar_entrega as E  # noqa: E402
 import diagnostico as DG  # noqa: E402
+import diagnostico_plantillas as DP  # noqa: E402
 from motor import previa as P  # noqa: E402
 from motor import traza as T  # noqa: E402
 from motor import ubicacion as U  # noqa: E402
@@ -88,22 +92,34 @@ def _correr(args, cwd, env=None, timeout=300):
 class TestEstatico(unittest.TestCase):
 
     def test_tamano_y_modulos(self):
-        datos = _leer('diagnostico.py')
-        self.assertLessEqual(len(datos), 25600)
-        modulos = set()
-        for nodo in ast.walk(ast.parse(datos.decode('utf-8'))):
-            if isinstance(nodo, ast.Import):
-                modulos.update(a.name.split('.')[0] for a in nodo.names)
-            elif isinstance(nodo, ast.ImportFrom):
-                self.assertEqual(nodo.level, 0)
-                modulos.add(nodo.module.split('.')[0])
-        self.assertLessEqual(modulos, set(ALLOWED_MODULES))
-        self.assertNotIn('motor', modulos)
+        """Solo ALLOWED_MODULES y diagnostico_plantillas; motor, solo en _motor y solo motor.diagnostico_completo."""
+        for rel, extra in (('diagnostico.py', {'diagnostico_plantillas'}), ('diagnostico_plantillas.py', set())):
+            datos = _leer(rel)
+            self.assertLessEqual(len(datos), 25600)
+            arbol = ast.parse(datos.decode('utf-8'))
+            del_motor = [n for f in ast.walk(arbol) if isinstance(f, ast.FunctionDef) and f.name == '_motor'
+                         for n in ast.walk(f) if isinstance(n, (ast.Import, ast.ImportFrom))]
+            modulos = set()
+            for nodo in ast.walk(arbol):
+                if isinstance(nodo, ast.Import):
+                    modulos.update(a.name.split('.')[0] for a in nodo.names)
+                elif isinstance(nodo, ast.ImportFrom):
+                    self.assertEqual(nodo.level, 0)
+                    if nodo.module == 'motor':
+                        self.assertIn(nodo, del_motor)
+                        self.assertEqual([a.name for a in nodo.names], ['diagnostico_completo'])
+                    else:
+                        modulos.add(nodo.module.split('.')[0])
+            self.assertLessEqual(modulos, set(ALLOWED_MODULES) | extra, rel)
+            self.assertNotIn('motor', modulos)
+        self.assertEqual(len([n for f in ast.walk(ast.parse(_leer('diagnostico.py').decode('utf-8')))
+                              if isinstance(f, ast.FunctionDef) and f.name == '_motor' for n in ast.walk(f)
+                              if isinstance(n, ast.ImportFrom)]), 1)
 
     def test_listas_cerradas_como_traza(self):
-        self.assertEqual(DG.EXTENSIONES, T.EXTENSIONES)
-        self.assertEqual(DG.CODIFICACIONES, T.CODIFICACIONES)
-        self.assertEqual(DG.SERVICIOS, T.SERVICIOS)
+        self.assertEqual(DP.EXTENSIONES, T.EXTENSIONES)
+        self.assertEqual(DP.CODIFICACIONES, T.CODIFICACIONES)
+        self.assertEqual(DP.SERVICIOS, T.SERVICIOS)
 
     def test_aviso_d85_igual_a_ubicacion(self):
         self.assertEqual((DG.VARIABLES, DG.COMPONENTES, DG.RED), (U.VARIABLES, U.COMPONENTES, U.RED))
@@ -119,6 +135,25 @@ class TestEstatico(unittest.TestCase):
         with mock.patch('os.path.realpath', return_value='\\\\srv\\recurso\\k'):
             self.assertEqual(DG.servicio(tmp, {}), U.servicio(tmp, {}))
             self.assertEqual(DG.servicio(tmp, {}), U.RED)
+
+    @unittest.skipUnless(hasattr(os, 'symlink') and os.name == 'posix', 'enlaces simbólicos de POSIX')
+    def test_aviso_d85_con_la_forma_8_3(self):
+        """161-D2: la variable trae la forma corta (8.3) y la raíz la larga; en Linux, un enlace entre las dos."""
+        tmp = tempfile.mkdtemp(prefix='d85_83_')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        larga = os.path.join(tmp, 'Usuario.Ejemplo', 'Nube')
+        os.makedirs(os.path.join(larga, 'kit'))
+        os.symlink(os.path.join(tmp, 'Usuario.Ejemplo'), os.path.join(tmp, 'USUARI~1.EJE'))
+        corta = os.path.join(tmp, 'USUARI~1.EJE', 'Nube')
+        raiz = os.path.join(larga, 'kit')
+        for variable in DG.VARIABLES:
+            with self.subTest(variable=variable):
+                self.assertEqual(DG.servicio(raiz, {variable: corta}), 'OneDrive')
+                self.assertEqual(U.servicio(raiz, {variable: corta}), 'OneDrive')
+        with mock.patch.object(os.path, 'realpath', side_effect=lambda r: r):   # sin realpath del valor: no avisaba
+            self.assertIsNone(DG.servicio(raiz, {'OneDrive': corta}))
+            self.assertIsNone(U.servicio(raiz, {'OneDrive': corta}))
+        self.assertIsNone(DG.servicio(raiz, {'OneDrive': os.path.join(tmp, 'otra')}))
 
     def test_lanzadores_derivados_de_procesar(self):
         """Simulación del .cmd: es procesar.cmd (probado en Windows) con otra cabecera y otro guion."""
@@ -192,48 +227,53 @@ class TestValidador(unittest.TestCase):
         'estado_paso': (['inicio', 'falla'], ['roto']),
         'accion': (['reemplazado', 'guardado aparte'], ['borrado']),
         'resultado': (['aplicado', 'estado terminal'], ['roto']),
+        'archivo_config': (['zones_map.csv', 'salida/llave_seudonimos.txt'], ['swplantanorte01.csv', 'zones.csv']),
+        'estado_config': (['válido', 'presente', 'no hay'], ['roto']),
+        'llave8': (['qpzry9x8', 'acdefghj'], ['qpzry9x', 'qpzry9xb', 'QPZRY9X8', 'swbio1no']),
+        'corrida': (['20261208_101010', '20261208_101010_12'], ['comprobacion_20261208_101010', '2026120_101010']),
+        'final': (['0', '4', '-1', 'desconocido', 'sin línea final'], ['swplantanorte01', '1.5']),
         'pregunta': (['REPARAR', 'corrida en curso'], ['SI']),
         'respuesta': (['aceptada', 'rechazada'], ['si']),
     }
 
     def setUp(self):
-        DG.RUTAS.clear()
-        DG.RUTAS.update({'motor/previa.py', 'python/python.exe'})
-        self.addCleanup(DG.RUTAS.clear)
+        DP.RUTAS.clear()
+        DP.RUTAS.update({'motor/previa.py', 'python/python.exe'})
+        self.addCleanup(DP.RUTAS.clear)
 
     def test_cada_hueco(self):
-        self.assertEqual(set(self.MUESTRAS), set(DG.HUECOS))
+        self.assertEqual(set(self.MUESTRAS), set(DP.HUECOS))
         for hueco, (buenos, malos) in self.MUESTRAS.items():
             plantilla = '<{%s}>' % hueco
             for v in buenos:
                 with self.subTest(hueco=hueco, valor=v):
-                    self.assertTrue(DG.casa('<%s>' % v, plantilla))
+                    self.assertTrue(DP.casa('<%s>' % v, plantilla))
             for v in malos:
                 with self.subTest(hueco=hueco, valor=v):
-                    self.assertFalse(DG.casa('<%s>' % v, plantilla))
+                    self.assertFalse(DP.casa('<%s>' % v, plantilla))
 
     def test_casos_del_diseno(self):
-        self.assertIsNone(DG.plantilla_de('Error interno del diagnóstico [COR-03]: swplantanorte01'))
-        self.assertEqual(DG.plantilla_de('Error interno del diagnóstico [COR-03]: OSError'), 'error')
-        self.assertIsNone(DG.plantilla_de('Ambiente: Python externo 10.1.2.3 · Linux · CPU 4'))
-        self.assertIsNone(DG.plantilla_de('Integridad: no coincide /home/u/ConfigParser/motor/previa.py'))
-        self.assertEqual(DG.plantilla_de('Integridad: no coincide motor/previa.py'), 'ruta')
+        self.assertIsNone(DP.plantilla_de('Error interno del diagnóstico [COR-03]: swplantanorte01'))
+        self.assertEqual(DP.plantilla_de('Error interno del diagnóstico [COR-03]: OSError'), 'error')
+        self.assertIsNone(DP.plantilla_de('Ambiente: Python externo 10.1.2.3 · Linux · CPU 4'))
+        self.assertIsNone(DP.plantilla_de('Integridad: no coincide /home/u/ConfigParser/motor/previa.py'))
+        self.assertEqual(DP.plantilla_de('Integridad: no coincide motor/previa.py'), 'ruta')
 
     def test_registro_del_aplicador(self):
-        nombres = {n for n, _ in DG.PLANTILLAS_REGISTRO}
-        vistos = {DG.plantilla_de(ln, DG.PLANTILLAS_REGISTRO) for ln in REGISTRO}
+        nombres = {n for n, _ in DP.PLANTILLAS_REGISTRO}
+        vistos = {DP.plantilla_de(ln, DP.PLANTILLAS_REGISTRO) for ln in REGISTRO}
         self.assertNotIn(None, vistos)
         self.assertEqual(vistos | {'omitida'}, nombres)
         for ln in EDITADAS:
             with self.subTest(linea=ln):
-                self.assertIsNone(DG.plantilla_de(ln, DG.PLANTILLAS_REGISTRO))
-        self.assertEqual(DG.validar(REGISTRO + EDITADAS, DG.PLANTILLAS_REGISTRO),
+                self.assertIsNone(DP.plantilla_de(ln, DP.PLANTILLAS_REGISTRO))
+        self.assertEqual(DP.validar(REGISTRO + EDITADAS, DP.PLANTILLAS_REGISTRO),
                          (REGISTRO + ['línea omitida'] * len(EDITADAS), len(EDITADAS)))
 
     def test_nombre_excepcion(self):
-        self.assertEqual(DG.nombre_excepcion(PermissionError()), 'PermissionError')
-        self.assertEqual(DG.nombre_excepcion(zipfile.BadZipFile()), 'zipfile.BadZipFile')
-        self.assertEqual(DG.nombre_excepcion(type('swplantanorte01', (Exception,), {})()), 'OtraExcepcion')
+        self.assertEqual(DP.nombre_excepcion(PermissionError()), 'PermissionError')
+        self.assertEqual(DP.nombre_excepcion(zipfile.BadZipFile()), 'zipfile.BadZipFile')
+        self.assertEqual(DP.nombre_excepcion(type('swplantanorte01', (Exception,), {})()), 'OtraExcepcion')
 
 
 class _ConKit(unittest.TestCase):
@@ -284,11 +324,12 @@ class _ConKit(unittest.TestCase):
         self.assertEqual(lineas[-2], 'Líneas omitidas: %d' % omitidas)
         self.assertEqual(lineas.count('línea omitida'), 0)
 
-    def sin_motor(self):
-        """Corre main() con -I y devuelve diagnostico.txt; ningún módulo de motor queda en sys.modules (EG11)."""
+    def sin_motor(self, motor=False):
+        """Corre main() con -I y devuelve diagnostico.txt; ningún módulo de motor queda en sys.modules (EG11). Con
+        motor=True (copia íntegra y sin diario, 161-D2), sí: la parte completa lo importa."""
         codigo, salida = _correr([sys.executable, '-I', '-c', MODULOS, self.raiz], self.tmp)
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('MOTOR=[]', salida)
+        self.assertEqual('MOTOR=[]' in salida, not motor, salida)
         txt, miembros, _ = self.paquete()
         self.assert_valido(txt)
         self.assertFalse(glob.glob(os.path.join(glob.escape(self.raiz), '**', '*.age'), recursive=True))
@@ -323,6 +364,19 @@ class TestEG4_Alterado(_ConKit):
         self.assertNotIn('Parte completa', txt)
         self.assert_valido(txt)
 
+    def test_sin_plantillas_codigo_1_sin_traza(self):
+        """161-D2: sin diagnostico_plantillas.py (o dañado) no hay paquete: texto fijo con PRE-01 y código 1."""
+        for datos in (None, b'def roto(:\n'):
+            with self.subTest(datos=datos):
+                if datos is None:
+                    os.remove(self.ruta('diagnostico_plantillas.py'))
+                else:
+                    _escribir(self.ruta('diagnostico_plantillas.py'), datos)
+                codigo, salida = self.diag()
+                self.assertEqual((codigo, salida), (1, 'Diagnóstico [PRE-01]: falta o está dañado '
+                                                       'diagnostico_plantillas.py; reinstale sin perder datos (guía).\n'))
+                self.assertFalse(os.path.exists(self.ruta('salida')))
+
 
 class TestEG7_Lanzadores(_ConKit):
 
@@ -332,7 +386,8 @@ class TestEG7_Lanzadores(_ConKit):
         self.assertNotIn('Traceback', salida)
         txt = self.paquete()[0]
         self.assertIn('Integridad: versión por huella %s (SHA256SUMS.txt) · ' % E.version(), txt)
-        self.assertIn('Parte completa (configuración, corridas, autoprueba y cifrado): llega en 161-D2\r\n', txt)
+        self.assertIn('Modo: completo, con el motor · copia íntegra\r\n', txt)
+        self.assertIn('Autoprueba: comprobar · código 0\r\n', txt)
         self.assert_valido(txt)
         self.assertEqual(sorted(os.listdir(self.ruta('salida'))), [os.path.basename(
             glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*'))[0])])
@@ -364,7 +419,7 @@ class TestEG10_SinEscritura(_ConKit):
         self.assertIn('Diario: parche 1.6.0_a_1.6.1 · sentido aplicar · paso 6 [PRE-07]', lineas)
         self.assertNotIn('Traceback', salida)
         for ln in lineas:
-            self.assertTrue(DG.plantilla_de(ln), ln)
+            self.assertTrue(DP.plantilla_de(ln), ln)
 
     def test_salida_es_un_archivo(self):
         _escribir(self.ruta('salida'), b'no es carpeta')
@@ -428,9 +483,9 @@ class TestEG11_SinMotor(_ConKit):
         self.assertIn('Modo: autónomo, sin importar el motor · copia no íntegra\r\n', txt)
 
     def test_copia_integra(self):
-        txt = self.sin_motor()
-        self.assertIn('copia íntegra\r\nParte completa (configuración, corridas, autoprueba y cifrado): llega en '
-                      '161-D2\r\n', txt)
+        txt = self.sin_motor(motor=True)
+        self.assertIn('Modo: completo, con el motor · copia íntegra\r\n', txt)
+        self.assertNotIn('autónomo', txt)
 
     def test_error_interno_sin_traza(self):
         _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
@@ -562,7 +617,9 @@ class TestListasDelAplicador(_ConKit):
         nuevo = self.preparar()
         for rel, datos in nuevo.items():
             _escribir(self.ruta(rel), datos)
-        txt = self.sin_motor()
+        txt = self.sin_motor(motor=True)   # íntegra por la lista: intenta la parte completa; los módulos no son reales
+        self.assertIn('Modo: autónomo, sin importar el motor · copia íntegra\r\n', txt)
+        self.assertIn('Completa: no se pudo leer (ImportError)\r\n', txt)
         self.assertRegex(txt, r'Integridad: versión por huella 1\.6\.1 \(lista del aplicador\) · [0-9]+ archivos\r\n'
                               r'Integridad: sobrantes ninguno\r\n')
 
@@ -571,7 +628,7 @@ class TestListasDelAplicador(_ConKit):
         _escribir(self.ruta('python/python313._pth'), b'python313.zip\n.\n')
         os.makedirs(self.ruta('python38'))
         self.sumas(['python/python.exe', 'python/python313._pth'])
-        txt = self.sin_motor()
+        txt = self.sin_motor(motor=True)
         self.assertIn('Python del kit: python/ coincide\r\nPython del kit: python38/ sin lista\r\n', txt)
         _escribir(self.ruta('python/python.exe'), b'MZ alterado')
         shutil.rmtree(self.ruta('salida'))

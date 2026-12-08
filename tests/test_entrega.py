@@ -35,6 +35,7 @@ ARBOL = {
     'diagnostico.py': 'x',
     'diagnostico.cmd': 'x',
     'diagnostico.sh': 'x',
+    'diagnostico_plantillas.py': 'x',
     'LEEME.txt': 'x',
     'README.md': 'no va',
     'motor/__init__.py': "__version__ = '9.9.9'\n",
@@ -66,7 +67,7 @@ ARBOL = {
 
 ESPERADO = [
     'LEEME.txt', 'comprobar.cmd', 'comprobar.py', 'comprobar.sh', 'config/LEEME.txt', 'config/opciones.ini', 'config/zones_map.ejemplo.csv',
-    'diagnostico.cmd', 'diagnostico.py', 'diagnostico.sh', 'motor/__init__.py',
+    'diagnostico.cmd', 'diagnostico.py', 'diagnostico.sh', 'diagnostico_plantillas.py', 'motor/__init__.py',
     'motor/netcap/__init__.py', 'motor/netcap/parsers/__init__.py', 'motor/netcap/parsers/cisco.py',
     'motor/netcap/redaccion/reglas.py', 'motor/netcap/util.py', 'motor/netcap_parser.py', 'procesar.cmd',
     'procesar.py', 'procesar.sh',

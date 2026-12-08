@@ -18,7 +18,8 @@
 - Pila normalizada, referencia y huella (D78): se recorre exc.__traceback__. Rutas relativas al kit con «/», la
   biblioteca estándar como <python>/<módulo> y lo demás como <otro>. Referencia <módulo>:<línea>@<versión> del marco
   más profundo del producto, para dictar por teléfono; huella de 6 caracteres base32 del tipo y la pila sin números
-  de línea, para agrupar el mismo fallo entre versiones.
+  de línea, para agrupar el mismo fallo entre versiones. Van a la traza las excepciones por archivo («error_archivo»),
+  por comando (161-D2: «error_comando», la falla de un parser; la consola no cambia) y las del orquestador.
 
 Nada de esto lanza: una falla de escritura apaga la escritura en disco y la corrida sigue igual.
 """
@@ -84,6 +85,8 @@ FIN_2 = '{t} fin: código 2 (paquete generado; {omitidos} archivos omitidos o co
 FIN_3 = '{t} fin: código 3 (sin paquete: verificación de secretos)'
 FIN_4 = '{t} fin: código 4 (paquete en claro: cifrado no hecho)'
 FIN_OTRO = '{t} fin: código {salida}'
+# 161-D2: la falla de un parser (evento «error_comando»), seguida de su pila
+EXCEPCION_COMANDO = '{t} excepción en un comando del archivo {numero}: {excepcion} [ref {ref}, huella {huella}]'
 ULTIMO_ERROR = 'error {codigo} · {comando} · ConfigParser {version} · {fecha}'
 ULTIMO_ERROR_REF = 'error {codigo} · {comando} · ConfigParser {version} · {fecha} · ref {ref} · huella {huella}'
 ULTIMO_SIN_ERROR = 'sin error · {comando} · ConfigParser {version} · {fecha}'
@@ -93,7 +96,7 @@ PLANTILLAS = (('CABECERA', CABECERA), ('AMBIENTE', AMBIENTE), ('CABECERA_INCOMPL
               ('INICIO_SIN_DATOS', INICIO_SIN_DATOS), ('EXCEPCION', EXCEPCION), ('FIN_ARCHIVO', FIN_ARCHIVO),
               ('ERROR', ERROR), ('ERROR_EXCEPCION', ERROR_EXCEPCION), ('PILA', PILA), ('PILA_OMITIDOS', PILA_OMITIDOS),
               ('FIN_0', FIN_0), ('FIN_1', FIN_1), ('FIN_1_INTERRUMPIDA', FIN_1_INTERRUMPIDA), ('FIN_2', FIN_2),
-              ('FIN_3', FIN_3), ('FIN_4', FIN_4), ('FIN_OTRO', FIN_OTRO))
+              ('FIN_3', FIN_3), ('FIN_4', FIN_4), ('FIN_OTRO', FIN_OTRO), ('EXCEPCION_COMANDO', EXCEPCION_COMANDO))
 PLANTILLAS_ULTIMO = (('ULTIMO_ERROR', ULTIMO_ERROR), ('ULTIMO_ERROR_REF', ULTIMO_ERROR_REF),
                      ('ULTIMO_SIN_ERROR', ULTIMO_SIN_ERROR))
 
@@ -396,13 +399,17 @@ class Traza(object):
         if numero not in self.archivos:   # falló antes de leer el archivo (os.stat o SHA-256)
             self.archivos[numero] = _ahora()
             self._poner([self._linea(INICIO_SIN_DATOS, numero=numero)])
-        if evento == 'error_archivo':
+        if evento in ('error_archivo', 'error_comando'):
             exc = campos['excepcion']
             marcos = pila(exc)
             ref, tipo_ = referencia(marcos), tipo(exc)
-            self._poner([self._linea(EXCEPCION, excepcion=tipo_, ref=ref, huella=huella(tipo_, marcos))]
-                        + lineas_pila(marcos))
-            return ref
+            firma = huella(tipo_, marcos)
+            if evento == 'error_archivo':
+                self._poner([self._linea(EXCEPCION, excepcion=tipo_, ref=ref, huella=firma)] + lineas_pila(marcos))
+                return ref
+            self._poner([self._linea(EXCEPCION_COMANDO, numero=numero, excepcion=tipo_, ref=ref, huella=firma)]
+                        + lineas_pila(marcos))   # 161-D2: el bloque sigue sin datos; la consola no cambia
+            return None
         if evento == 'fin_archivo':
             estado = campos['estado'] if campos['estado'] in ESTADOS else 'otro'
             if estado != 'parsed':

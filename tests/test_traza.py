@@ -7,6 +7,8 @@
   pila trae módulo, función y línea, y ninguna ruta absoluta.
 - EG3: un proceso real cortado a media corrida deja la traza en la línea de inicio del archivo en curso.
 - EG6: export.zip es idéntico byte a byte con el observador encendido y apagado.
+- 161-D2: gancho por comando (falla de un parser): tipo, referencia, huella y pila; el mismo export.zip y la
+  misma consola.
 - EG9: con secretos registrados, la traza no provoca un código 3 (y sin sus dos defensas, sí).
 - EG13: ultimo_error.txt se reemplaza tras una corrida buena, comprobar(ultimo_error=False) no lo toca, lleva la
   referencia y un salida/ sin escritura no falla.
@@ -36,7 +38,7 @@ from motor import netcap_parser as netcap
 from motor import orquestador as O
 from motor import previa as P
 from motor import traza as TR
-from motor.netcap import cli, corrida, pipeline
+from motor.netcap import cli, corrida, pipeline, segmentacion
 from motor.netcap.redaccion import autochequeo
 
 HORA = datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc)
@@ -463,6 +465,85 @@ class TestFuga(Base):
             for marca in (MARCA_ARCHIVO, MARCA_EQUIPO, MARCA_IP, MARCA_EXC, '198.51.100', self.raiz, T.RAIZ,
                           os.path.expanduser('~'), tempfile.gettempdir()):
                 self.assertNotIn(marca.lower(), texto.lower())
+
+
+# --- 161-D2: gancho por comando (D78) -------------------------------------------------------------------------------
+
+ENCONTRAR = segmentacion.find_parser
+
+
+def _roto(bloque, equipo, contexto):
+    raise ValueError(MARCA_EXC)   # el mensaje nunca debe salir
+
+
+def falla_en_show_version():
+    """segmentacion.find_parser con un parser que lanza para «show version» (falla forzada de un parser)."""
+    def buscar(familia, comando):
+        func, validado = ENCONTRAR(familia, comando)
+        return (_roto, validado) if func is not None and func.__name__ == 'parse_cisco_show_version' else (
+            func, validado)
+    return mock.patch.object(segmentacion, 'find_parser', buscar)
+
+
+class TestGanchoPorComando(Base):
+    """La falla de un parser deja tipo, referencia, huella y pila en la traza; export.zip y la consola no cambian y
+    sin observador Netcap se comporta igual."""
+
+    def setUp(self):
+        super().setUp()
+        self.escribir('a.txt', captura('lab-sw-07'))
+        self.escribir('b.txt', captura('lab-sw-08', '192.0.2.11'))
+
+    def correr_netcap(self, salida, observador):
+        opts = O._opciones(self.raiz, ['--input', os.path.join(self.raiz, 'entrada'), '--output', salida])
+        opts.run_time = HORA
+        opts.observer = observador
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with falla_en_show_version():
+                run, codigo = netcap.run_guarded(opts)
+        with open(run.zip_path, 'rb') as fh:
+            return codigo, hashlib.sha256(fh.read()).hexdigest()
+
+    def test_tipo_referencia_huella_y_pila_con_el_mismo_zip(self):
+        traza = TR.Traza(self.raiz, 'procesar')
+        con = self.correr_netcap(os.path.join(self.raiz, 'con'), traza)
+        self.assertEqual(con, self.correr_netcap(os.path.join(self.raiz, 'sin'), None))
+        lineas = traza.lineas
+        nombres = [TR.plantilla_de(ln) for ln in lineas]
+        self.assertNotIn(None, nombres)
+        self.assertEqual(nombres.count('EXCEPCION_COMANDO'), 2)   # uno por archivo
+        i = nombres.index('EXCEPCION_COMANDO')
+        linea = sin_tiempo([lineas[i]])[0]
+        self.assertRegex(linea, r'excepción en un comando del archivo 1: ValueError \[ref segmentacion:([0-9]+)@%s, '
+                                r'huella [A-Z2-7]{6}\]\Z' % re.escape(O.__version__))
+        self.assertEqual(nombres[i - 1], 'INICIO')
+        self.assertTrue(lineas[i + 1].startswith('        motor/netcap/segmentacion.py:_close_block:'), lineas[i + 1])
+        self.assertTrue(lineas[i + 2].startswith('        tests/test_traza.py:_roto:'), lineas[i + 2])
+        self.assertNotIn(MARCA_EXC, '\n'.join(lineas))
+        numero = int(re.search(r'ref segmentacion:([0-9]+)@', linea).group(1))
+        with open(segmentacion.__file__, encoding='utf-8') as fh:
+            self.assertIn('res = b.parser(b, dev, ctx)', fh.read().split('\n')[numero - 1])
+
+    def correr_main(self):
+        with falla_en_show_version():
+            codigo, out, err = self.correr()
+        # lo que cambia entre dos corridas iguales: carpeta, huellas, duraciones y espacio libre
+        consola = re.sub(r'[0-9]{8}_[0-9]{6}(?:_[0-9]+)?|[0-9a-f]{64}|[0-9]+\.[0-9]+ s\b|[0-9]+ MB\b', 'X',
+                         out + err)
+        return codigo, consola, self.traza()
+
+    def test_consola_igual_y_traza_termina_como_hoy(self):
+        codigo, consola, texto = self.correr_main()
+        with mock.patch.object(segmentacion, 'observe', lambda *a, **k: None):   # como antes de 161-D2
+            codigo_antes, consola_antes, texto_antes = self.correr_main()
+        self.assertEqual((codigo, consola), (codigo_antes, consola_antes))
+        self.assertNotIn('excepción en un comando', consola)
+        self.assert_plantillas(texto)
+        ultima = texto.splitlines()[-1]
+        self.assertTrue(TR.plantilla_de(ultima).startswith('FIN_'), ultima)
+        self.assertEqual(TR.plantilla_de(ultima), TR.plantilla_de(texto_antes.splitlines()[-1]))
+        self.assertIn('excepción en un comando del archivo', texto)
+        self.assertNotIn('excepción en un comando del archivo', texto_antes)
 
 
 if __name__ == '__main__':

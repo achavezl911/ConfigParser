@@ -5,7 +5,8 @@ Uso, desde cualquier carpeta:  python tools/armar_entrega.py [carpeta_destino]  
 Un argumento que empieza con «-» no es una carpeta: imprime el uso en stderr, código 2 y no escribe nada.
 
 El zip contiene solo: procesar.py, procesar.cmd, procesar.sh (modo 755), comprobar.py, comprobar.cmd, comprobar.sh
-(modo 755; D44), diagnostico.py, diagnostico.cmd, diagnostico.sh (modo 755; 1.6.1, D79), motor/*.py,
+(modo 755; D44), diagnostico.py, diagnostico.cmd, diagnostico.sh (modo 755; 1.6.1, D79), diagnostico_plantillas.py
+(161-D2), motor/*.py,
 motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/ (vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), LEEME.txt, COMANDOS_CAPTURA.txt (generado de
 COMMAND_CATALOG), GUIA_CAMPO.txt (docs/GUIA_CAMPO.md), CONSTANCIA_CIFRADO.txt (copia exacta de
 docs/CONSTANCIA_CIFRADO.txt; D48) y SHA256SUMS.txt, dentro de la carpeta ConfigParser_v<versión>/. Es reproducible:
@@ -50,7 +51,7 @@ def version():
 def archivos():
     """Rutas relativas (con '/') de lo que se copia del árbol, en orden (sin los archivos de D48)."""
     rels = ['procesar.py', 'procesar.cmd', 'procesar.sh', 'comprobar.py', 'comprobar.cmd', 'comprobar.sh', 'LEEME.txt',
-            'diagnostico.py', 'diagnostico.cmd', 'diagnostico.sh']
+            'diagnostico.py', 'diagnostico.cmd', 'diagnostico.sh', 'diagnostico_plantillas.py']
     rels += ['motor/' + f for f in os.listdir(os.path.join(RAIZ, 'motor')) if f.endswith('.py')]
     rels += _paquete('motor/netcap')
     rels += ['config/' + f for f in os.listdir(os.path.join(RAIZ, 'config'))

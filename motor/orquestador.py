@@ -89,10 +89,11 @@ def main(raiz=None):
     return _envolver(_correr, raiz, 'procesar')
 
 
-def comprobar(raiz=None, ultimo_error=True):
+def comprobar(raiz=None, ultimo_error=True, autoprueba=None):
     """comprobar.py (D44): verificación previa y corrida sobre la captura sintética. Mismos códigos. 161-C: con
-    ultimo_error=False (autoprueba de diagnostico) no toca salida/ultimo_error.txt."""
-    return _envolver(_comprobar, raiz, 'comprobar', ultimo_error)
+    ultimo_error=False (autoprueba de diagnostico) no toca salida/ultimo_error.txt. 161-D2: autoprueba, el dict de
+    diagnostico con 'marca' (nombre, texto), recibe 'traza' (su código de motivo) y 'carpeta', con la marca dentro."""
+    return _envolver(lambda r, c, t: _comprobar(r, c, t, autoprueba), raiz, 'comprobar', ultimo_error)
 
 
 def _envolver(funcion, raiz, comando, ultimo_error=True):
@@ -146,11 +147,13 @@ def _correr(raiz, consola, traza):
                          cierre=True, esperados=esperados)
 
 
-def _comprobar(raiz, consola, traza):
+def _comprobar(raiz, consola, traza, autoprueba=None):
     """No lee ni exige entrada/: en salida/comprobacion_<fecha_hora>/ van la captura sintética (entrada_sintetica/)
     y la corrida con la config/ real (resultado/: Netcap no admite la entrada dentro de --output). La llave de
     seudónimos se usa si existe; no se crea. Con destinatarios, el paquete sintético también se cifra. D47: valida
     config/equipos_esperados.txt, pero no hay cierre de sitio (la captura es sintética)."""
+    if autoprueba is not None:
+        autoprueba['traza'] = traza
     _cabecera()
     print('Comprobación: verificación previa y una corrida con una captura sintética (no lee entrada/).')
     _inicio(raiz)
@@ -162,6 +165,10 @@ def _comprobar(raiz, consola, traza):
     entrada = os.path.join(carpeta, 'entrada_sintetica')
     opts = _opciones(raiz, ['--input', entrada, '--output', os.path.join(carpeta, 'resultado')] + args + extra)
     previa.escribir_captura(entrada)
+    if autoprueba is not None:   # 161-D2: la marca propia; diagnostico borra solo la carpeta que la tiene
+        autoprueba['carpeta'] = carpeta
+        with open(os.path.join(carpeta, autoprueba['marca'][0]), 'x', encoding='ascii') as fh:
+            fh.write(autoprueba['marca'][1])
     codigo = _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=False, destinatarios=destinatarios,
                        consola=consola)
     if codigo == 0:
@@ -372,48 +379,62 @@ def leer_config(carpeta):
         if os.path.isfile(p):
             args += [bandera, p]
             usados.append(nombre)
-    # Los mapas se validan aquí para que el error cite config/<archivo> y no la bandera de Netcap.
-    try:
-        for nombre, bandera in CONFIG_ARCHIVOS[:3]:
-            if nombre in usados:
-                p = os.path.join(carpeta, nombre)
-                {'--zones': netcap.DomainResolver.load_zones, '--networks': netcap.DomainResolver.load_networks,
-                 '--lifecycle': netcap.load_lifecycle}[bandera](p)
-    except netcap.FatalError as exc:
-        raise ErrorConfig('CFG-07', traducir(str(exc)))
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
-        raise ErrorConfig('CFG-06', 'No se pudo leer un archivo de config/ (%s).' % type(exc).__name__)
+    for nombre in usados:   # los mapas, aquí: el error cita config/<archivo> y no la bandera de Netcap
+        validar_mapa(carpeta, nombre)
     seudo = False   # D20 (1.2.0): por defecto el paquete lleva las IP reales (inventario de IP)
     ini = os.path.join(carpeta, 'opciones.ini')
     if os.path.isfile(ini):
-        cp = configparser.ConfigParser(interpolation=None)
-        try:
-            with open(ini, 'r', encoding='utf-8-sig') as fh:
-                cp.read_file(fh)
-        except (configparser.Error, UnicodeDecodeError, OSError) as exc:
-            raise ErrorConfig('CFG-01', 'config/opciones.ini no es válido (%s).' % type(exc).__name__)
-        otras = [s for s in cp.sections() if s != 'general']
-        if otras:
-            raise ErrorConfig('CFG-02', 'config/opciones.ini: sección desconocida [%s]; solo se admite [general].'
-                              % otras[0])
-        if cp.has_section('general'):
-            for clave, valor in cp.items('general'):
-                if clave not in OPCIONES:
-                    raise ErrorConfig('CFG-03', 'config/opciones.ini: clave desconocida "%s" (válidas: %s).'
-                                      % (clave, ', '.join(sorted(OPCIONES))))
-                valor = valor.strip()
-                if clave == 'seudonimizar':
-                    if valor.lower() not in SI_NO:
-                        raise ErrorConfig('CFG-04', 'config/opciones.ini: seudonimizar debe ser "si" o "no".')
-                    seudo = SI_NO[valor.lower()]
-                elif valor:
-                    args.append('%s=%s' % (OPCIONES[clave], valor))   # '=' por si el valor empieza con '-'
+        extra, seudo = leer_opciones(ini)
+        args += extra
         usados.append('opciones.ini')
     if os.path.exists(os.path.join(carpeta, previa.DESTINATARIOS)):   # D45: lo lee previa.destinatarios
         usados.append(previa.DESTINATARIOS)
     if os.path.exists(os.path.join(carpeta, ESPERADOS)):   # D47: lo lee leer_esperados; no va a Netcap
         usados.append(ESPERADOS)
     return args, usados, seudo
+
+
+def validar_mapa(carpeta, nombre):
+    """Un mapa de config/ (zones_map.csv, networks_map.csv o ciclo.csv; otro nombre no se valida). ErrorConfig
+    CFG-07 (Netcap lo rechaza) o CFG-06 (ilegible). 161-D2: fuera de leer_config para diagnostico."""
+    cargar = {'zones_map.csv': netcap.DomainResolver.load_zones, 'ciclo.csv': netcap.load_lifecycle,
+              'networks_map.csv': netcap.DomainResolver.load_networks}.get(nombre)
+    try:
+        if cargar is not None:
+            cargar(os.path.join(carpeta, nombre))
+    except netcap.FatalError as exc:
+        raise ErrorConfig('CFG-07', traducir(str(exc)))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise ErrorConfig('CFG-06', 'No se pudo leer un archivo de config/ (%s).' % type(exc).__name__)
+
+
+def leer_opciones(ini):
+    """config/opciones.ini: (argumentos para Netcap, seudonimizar). ErrorConfig CFG-01 a CFG-04. 161-D2: fuera de
+    leer_config para diagnostico."""
+    args, seudo = [], False
+    cp = configparser.ConfigParser(interpolation=None)
+    try:
+        with open(ini, 'r', encoding='utf-8-sig') as fh:
+            cp.read_file(fh)
+    except (configparser.Error, UnicodeDecodeError, OSError) as exc:
+        raise ErrorConfig('CFG-01', 'config/opciones.ini no es válido (%s).' % type(exc).__name__)
+    otras = [s for s in cp.sections() if s != 'general']
+    if otras:
+        raise ErrorConfig('CFG-02', 'config/opciones.ini: sección desconocida [%s]; solo se admite [general].'
+                          % otras[0])
+    if cp.has_section('general'):
+        for clave, valor in cp.items('general'):
+            if clave not in OPCIONES:
+                raise ErrorConfig('CFG-03', 'config/opciones.ini: clave desconocida "%s" (válidas: %s).'
+                                  % (clave, ', '.join(sorted(OPCIONES))))
+            valor = valor.strip()
+            if clave == 'seudonimizar':
+                if valor.lower() not in SI_NO:
+                    raise ErrorConfig('CFG-04', 'config/opciones.ini: seudonimizar debe ser "si" o "no".')
+                seudo = SI_NO[valor.lower()]
+            elif valor:
+                args.append('%s=%s' % (OPCIONES[clave], valor))   # '=' por si el valor empieza con '-'
+    return args, seudo
 
 
 def leer_esperados(carpeta):

@@ -4,6 +4,26 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 
 ## No publicado (1.6.1)
 
+**Lo que ve el cliente (161-D2)**
+- **Diagnóstico completo con la copia íntegra.** Si la copia está íntegra y no hay parche a medio aplicar,
+  `diagnostico.cmd` agrega:
+  - **Configuración:** cada archivo conocido de `config\` (y `salida\llave_seudonimos.txt`) con «válido», «no hay» o
+    su código de motivo, nunca su texto ni sus valores; los demás archivos se cuentan. De `age_destinatarios.txt`,
+    cuántas llaves hay y los últimos 8 caracteres de cada llave válida; de una línea no válida, solo el código.
+  - **Corridas:** las trazas de las 3 corridas más recientes, con su código final, y `salida\ultimo_error.txt`,
+    validadas línea por línea («línea omitida» lo que no casa).
+  - **Autoprueba:** `comprobar` en su carpeta, sin mostrar sus textos; solo su código de salida y de motivo. Al final
+    borra esa carpeta, solo si es la suya (marca propia, hija directa de `salida\`, sin enlaces). No toca
+    `ultimo_error.txt`.
+  - **Cifrado:** con destinatarios válidos, `diagnostico.zip.age` y ningún zip en claro; si no, o si el cifrado
+    falla (`COR-01`), el zip en claro con aviso. `diagnostico.txt` siempre queda en claro.
+
+  Todo entra en el mismo presupuesto de tiempo que la entrada.
+- **Traza: falla de un parser.** Cuando falla el análisis de un comando, la traza anota el tipo de excepción, la
+  referencia, la huella y la pila. La consola y `export.zip` no cambian.
+- **Aviso de carpeta sincronizada.** También avisa si la variable `OneDrive` trae la ruta en forma corta de Windows
+  (8.3) y la carpeta está en forma larga.
+
 **Lo que ve el cliente (161-D1)**
 - **Diagnóstico autónomo.** `diagnostico.cmd` (o `sh diagnostico.sh`) funciona aunque la copia esté dañada o a
   medio parchar: no importa nada de `motor\`, no toma `salida\EN_USO.txt` y nunca muestra una traza. Verifica la
@@ -54,6 +74,12 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   verificación previa sigue como antes (lo fija una prueba: el aplicador de parches depende de eso).
 
 **Pruebas**
+- 161-D2: `tests/test_diagnostico_completo.py` (EG1 completo, EG5, EG13, resguardo del borrado, gancho por comando con
+  el mismo `export.zip`, cifrado con y sin destinatarios y con falla, presupuesto, validador de trazas con huecos
+  tipados y códigos del diagnóstico en el catálogo). Las plantillas y el validador pasan a
+  `diagnostico_plantillas.py` (raíz, sin `motor`, solo lo importa `diagnostico.py`); la parte completa está en
+  `motor/diagnostico_completo.py`. `orquestador.leer_config` se parte en `validar_mapa` y `leer_opciones`, y
+  `comprobar` acepta `autoprueba`.
 - 161-D1: `tests/test_diagnostico.py` (EG4, EG7, EG8 con una prueba por hueco, EG10, EG11, EG12, fuga con marcas
   sembradas, listas del aplicador y marca intacta). `tools/armar_entrega.py` empaqueta `diagnostico.py`,
   `diagnostico.cmd` y `diagnostico.sh`.

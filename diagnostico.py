@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ConfigParser: diagnóstico autónomo (1.6.1, 161-D1; DISENO_DIAGNOSTICO_161.md D79 a D81). No importa motor/, no
-toma salida/EN_USO.txt y nunca muestra una traza. Código 0 con el paquete en salida/diagnostico_<fecha>/; 1 sin él, con
-el resumen en la consola. Toda línea que sale casa con PLANTILLAS (validador D81); el aplicador (161-E) escribe su
-registro solo con PLANTILLAS_REGISTRO. Los nombres de entrada/ van solo a local_only/correspondencia.txt.
+"""ConfigParser: diagnóstico (1.6.1; 161-D1 y 161-D2; DISENO_DIAGNOSTICO_161.md D79 a D81 y §2). Con diario o con la
+copia no íntegra no importa motor/ (D1). Con la copia íntegra y sin diario suma la parte completa de
+motor/diagnostico_completo.py: configuración, corridas, autoprueba y el cifrado del zip. No toma salida/EN_USO.txt y
+nunca muestra una traza. Código 0 con el paquete en salida/diagnostico_<fecha>/; 1 sin él, con el resumen en la
+consola. Toda línea que sale casa con PLANTILLAS (validador D81, diagnostico_plantillas.py); el aplicador (161-E)
+escribe su registro solo con PLANTILLAS_REGISTRO. Los nombres de entrada/ van solo a local_only/correspondencia.txt.
 """
 
 import codecs
@@ -22,6 +24,8 @@ sys.dont_write_bytecode = True
 
 J = os.path.join
 RAIZ = os.path.dirname(os.path.abspath(__file__))
+if RAIZ not in sys.path:
+    sys.path.insert(0, RAIZ)   # con -I no está: diagnostico_plantillas.py y, con la copia íntegra, motor/
 SUMAS = 'SHA256SUMS.txt'
 HISTORIAL = 'historial_parches'
 CLIENTE = ('config', 'entrada', 'salida', HISTORIAL)   # fuera de la integridad
@@ -32,138 +36,19 @@ CLAVES = set('parche base destino sentido paso huella_objetivo'.split())   # par
 V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
 BITACORA = re.compile(r'aplicacion_[0-9]{8}_[0-9]{6}\.txt\Z')
 
-# Listas cerradas (EXTENSIONES y CODIFICACIONES = motor/traza.py)
-EXTENSIONES = tuple('txt log cfg conf text out csv docx docm doc rtf pdf xml json htm html md xls xlsx zip png jpg'
-                    .split())
-CODIFICACIONES = tuple('utf-8 utf-16 ascii cp437 cp850 cp852 cp858 cp1250 cp1252 iso8859-1 iso8859-15 mbcs'.split())
-EXT_KIT = tuple('py pyc pyd cmd bat sh txt md ini csv json zip exe dll _pth cat'.split())
-TIPOS = tuple('ole zip pdf rtf texto vacio otro'.split())
-SERVICIOS = ('no', 'OneDrive', 'Google Drive', 'Dropbox', 'iCloud', 'red', 'otro')
-EXCEPCIONES = frozenset([n for n, v in vars(sys.modules['builtins']).items()
-                         if isinstance(v, type) and issubclass(v, BaseException)] + [
-    'zipfile.BadZipFile', 'json.decoder.JSONDecodeError', 'shutil.Error', 'zlib.error',
-    'ErrorConfig', 'FatalError', 'OtraExcepcion'])
-
-
-def _alt(valores):
-    return '|'.join(re.escape(v) for v in valores)
-
-
-_V, _V3 = r'[0-9]+\.[0-9]+(?:\.[0-9]+)?', r'[0-9]+\.[0-9]+\.[0-9]+'   # versión: dos o tres grupos, nunca cuatro
-_E, _K = _alt(EXTENSIONES + ('otra', 'sin')), _alt(EXT_KIT + ('otra', 'sin'))
-_C = r'%s|(?:%s) [0-9]+(?:, (?:%s) [0-9]+)*'
-HUECOS = {
-    'fecha': '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}', 'n': '[0-9]+', 'version': _V + '|desconocida',
-    'lista': _V3 + '|SHA256SUMS.txt|ninguna',
-    'parche': _V3 + '_a_' + _V3, 'sentido': 'aplicar|revertir', 'paso': '1[01]|[1-9]', 'salida': '[0-9]',
-    'sha8': '[0-9a-f]{8}|sin huella', 'codigo': '(?:PRE|CFG|COR|PAR)-[0-9]{2}', 'extension': _E,
-    'tamano': r'[0-9]+(?:\.[0-9])? (?:B|KB|MB|GB)', 'ruta': r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*',
-    'excepcion': r'[A-Za-z_][A-Za-z0-9_.]*',
-    'extensiones': _C % ('ninguna', _E, _E), 'sobrantes': _C % ('ninguno', _K, _K), 'tipo': _alt(TIPOS),
-    'python': r'python\\|python38\\|externo', 'carpeta_python': 'python/|python38/',
-    'estado_python': 'coincide|no coincide|ausente|sin lista|no hay',
-    'sistema': r'Windows [0-9]+\.[0-9]+\.[0-9]+|Linux|otro',
-    'codificacion': _alt(CODIFICACIONES + ('otra', 'ninguna')), 'servicio': _alt(SERVICIOS), 'si_no': 'sí|no',
-    'modo': 'diario de parche|copia no íntegra|copia íntegra', 'fuente': 'SHA256SUMS.txt|lista del aplicador',
-    'estado_ruta': 'en base|falta|no coincide', 'seccion': 'Integridad|Registro|Ambiente|Marca|Entrada',
-    'archivo_registro': r'registro\.txt|aplicacion_[0-9]{8}_[0-9]{6}\.txt',
-    'carpeta': 'diagnostico_[0-9]{8}_[0-9]{6}(?:_[2-9])?', 'estado_paso': 'inicio|hecho|reintento|falla',
-    'pregunta': 'REPARAR|corrida en curso', 'respuesta': 'aceptada|rechazada',
-    'accion': 'verificado|respaldado|reemplazado|agregado|quitado|guardado aparte|no coincide|ausente',
-    'resultado': 'aplicado|revertido|ya aplicado|reparado|sin cambios|compuerta activa|estado terminal',
-}
-_RUTA = re.compile('(?:%s)\\Z' % HUECOS['ruta'])
-PLANTILLAS = (
-    ('titulo', 'Diagnóstico de ConfigParser · {fecha}'),
-    ('modo', 'Modo: autónomo, sin importar el motor · {modo}'),
-    ('modo_d2', 'Parte completa (configuración, corridas, autoprueba y cifrado): llega en 161-D2'),
-    ('producto', 'Producto: ConfigParser {version} · Netcap {version} · ACP {version}'),
-    ('huella', 'Integridad: versión por huella {version} ({fuente}) · {n} archivos'),
-    ('sin_huella', 'Integridad: versión por huella ninguna · base {lista} · destino {lista} · en base {n} · '
-                   'en destino {n} · en ambas {n} · ausentes {n} · otros {n} [PRE-01]'),
-    ('sin_lista', 'Integridad: no verificada; no hay SHA256SUMS.txt ni listas [PRE-10]'),
-    ('ruta', 'Integridad: {estado_ruta} {ruta}'),
-    ('ilegibles', 'Integridad: {n} listas ilegibles'),
-    ('sobrantes', 'Integridad: sobrantes {sobrantes}'),
-    ('python', 'Python del kit: {carpeta_python} {estado_python}'),
-    ('diario_no', 'Diario: no hay'),
-    ('diario', 'Diario: parche {parche} · sentido {sentido} · paso {paso} [PRE-07]'),
-    ('diario_ilegible', 'Diario: ilegible [PRE-07]'),
-    ('registro', 'Registro: {archivo_registro} · {n} líneas · {n} omitidas'),
-    ('ambiente', 'Ambiente: Python {python} {version} · {sistema} · CPU {n}'),
-    ('ambiente2', 'Ambiente: codificación consola {codificacion}, archivos {codificacion} · libre en salida: {n} MB · '
-                  'ruta del kit: {n} caracteres · sincronizada: {servicio}'),
-    ('sincronizada', 'Ambiente: la carpeta parece sincronizada o de red [PRE-09]'),
-    ('marca_no', 'Marca: no hay salida/EN_USO.txt'),
-    ('marca', 'Marca: salida/EN_USO.txt de hace {n} min · solo lectura: {si_no} [PRE-08]'),
-    ('entrada_no', 'Entrada: no hay carpeta entrada/'),
-    ('entrada_vacia', 'Entrada: vacía [CFG-09]'),
-    ('entrada', 'Entrada: {n} archivos · {extensiones} · {tamano}'),
-    ('archivo', 'Entrada: archivo {n} · {extension} · {tamano} · {sha8} · {tipo}'),
-    ('presupuesto', 'Entrada: {n} archivos sin huella (presupuesto de {n} s o {tamano})'),
-    ('sin_detalle', 'Entrada: {n} archivos sin detalle'),
-    ('falla', '{seccion}: no se pudo leer ({excepcion})'),
-    ('claro', 'Paquete: en claro (sin cifrar); revíselo antes de enviarlo'),
-    ('omitidas', 'Líneas omitidas: {n}'),
-    ('omitida', 'línea omitida'),
-    ('paquete', 'Paquete: salida/{carpeta}/ (diagnostico.txt y diagnostico.zip)'),
-    ('sin_paquete', 'Sin paquete [PRE-02]: no se pudo escribir en salida/; copie este resumen'),
-    ('error', 'Error interno del diagnóstico [COR-03]: {excepcion}'),
-)
-_P = '{fecha} · {sentido} {parche} · '
-PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fecha>.txt (todo)
-    ('inicio', _P + 'inicio · versión por huella {lista}'),
-    ('paso', _P + 'paso {paso} · {estado_paso}'),
-    ('archivo', _P + 'paso {paso} · {ruta} · {accion}'),
-    ('conteo', _P + 'en base {n} · en destino {n} · ausentes {n} · otros {n}'),
-    ('python', _P + 'Python del kit {carpeta_python} {estado_python}'),
-    ('confirmacion', _P + 'confirmación escrita {pregunta} · {respuesta}'),
-    ('falla', _P + 'paso {paso} · falla {excepcion} [{codigo}]'),
-    ('fin', _P + 'fin · {resultado} · código {salida}'),
-    ('fin_motivo', _P + 'fin · {resultado} · código {salida} [{codigo}]'),
-    ('omitida', 'línea omitida'),
-)
-RUTAS = set()   # rutas del producto (SHA256SUMS.txt y listas del aplicador)
-_EXPRESIONES = {}
-
-
-def expresion(plantilla):
-    if plantilla not in _EXPRESIONES:
-        partes = re.split(r'\{([a-z_0-9]+)\}', plantilla)
-        _EXPRESIONES[plantilla] = (re.compile(''.join(
-            re.escape(p) if i % 2 == 0 else '(%s)' % HUECOS[p] for i, p in enumerate(partes)) + r'\Z'), partes[1::2])
-    return _EXPRESIONES[plantilla]
-
-
-def casa(linea, plantilla):
-    """Casa con la plantilla; la ruta, del producto; la excepción, del conjunto cerrado."""
-    rx, huecos = expresion(plantilla)
-    m = rx.match(linea)
-    return bool(m) and all((h != 'ruta' or v in RUTAS) and (h != 'excepcion' or v in EXCEPCIONES)
-                           for h, v in zip(huecos, m.groups()))
-
-
-def plantilla_de(linea, plantillas=PLANTILLAS):
-    return next((nombre for nombre, p in plantillas if casa(linea, p)), None)
-
-
-def validar(lineas, plantillas=PLANTILLAS):
-    """(líneas, omitidas): la que no casa se cambia por «línea omitida»."""
-    out = [ln if plantilla_de(ln, plantillas) else 'línea omitida' for ln in lineas]
-    return out, sum(1 for a, b in zip(lineas, out) if a != b)
-
-
-_TEXTO = dict(PLANTILLAS)
-
-
-def L(nombre, *valores):
-    return re.sub(r'\{[a-z_0-9]+\}', lambda m, it=iter(valores): str(next(it)), _TEXTO[nombre])
-
-
-def nombre_excepcion(exc):
-    t = type(exc)
-    n = t.__name__ if t.__module__ == 'builtins' else '%s.%s' % (t.__module__, t.__name__)
-    return n if n in EXCEPCIONES else 'OtraExcepcion'
+try:
+    from diagnostico_plantillas import (CODIFICACIONES, EXT_KIT, EXTENSIONES, PLANTILLAS_REGISTRO, RUTAS, _RUTA, _V,
+                                        L, casa, nombre_excepcion, validar)
+except Exception:   # copia dañada: sin plantillas no hay paquete; nunca una traza
+    if __name__ != '__main__':
+        raise
+    print('Diagnóstico [PRE-01]: falta o está dañado diagnostico_plantillas.py; reinstale sin perder datos (guía).')
+    try:
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            input('Presione Enter para cerrar...')
+    except Exception:
+        pass
+    sys.exit(1)
 
 
 # --- integridad (D79): solo hashlib y os
@@ -357,7 +242,7 @@ def servicio(raiz, entorno=None):
         pass
     for variable in VARIABLES:
         valor = (entorno.get(variable) or '').strip()
-        if valor and any(_dentro(ruta, valor) for ruta in rutas):
+        if valor and any(_dentro(ruta, base) for ruta in rutas for base in (valor, _real(valor))):
             return 'OneDrive'
     for ruta in rutas:
         for componente in ruta.replace('\\', '/').split('/'):
@@ -368,6 +253,13 @@ def servicio(raiz, entorno=None):
     if any(_red(ruta) for ruta in rutas):
         return RED
     return None
+
+
+def _real(ruta):   # 161-D2: la forma larga de una ruta 8.3 de Windows
+    try:
+        return os.path.realpath(ruta)
+    except (OSError, ValueError):
+        return ruta
 
 
 def _dentro(ruta, base):
@@ -450,7 +342,7 @@ def entrada(raiz, ctx):
     rels.sort()
     if not rels:
         return [L('entrada_vacia')]
-    inicio, leidos, total, exts, detalle, sin = datetime.now(), 0, 0, Counter(), [], 0
+    inicio, leidos, total, exts, detalle, sin = ctx['inicio'], 0, 0, Counter(), [], 0   # EG12: un presupuesto
     for i, rel in enumerate(rels, 1):
         ruta, ext = J(base, *rel.split('/')), _ext(rel, EXTENSIONES)
         exts[ext] += 1
@@ -508,8 +400,16 @@ def _crlf(lineas):
     return ('\r\n'.join(lineas) + '\r\n').encode('utf-8')
 
 
+def _zip(carpeta, txt, ctx):
+    with zipfile.ZipFile(J(carpeta, 'diagnostico.zip'), 'w', zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr('diagnostico.txt', txt)
+        for arc, contenido in ctx['zip']:
+            zf.writestr(arc, _crlf(contenido))
+
+
 def escribir_paquete(raiz, sello, lineas, ctx):
-    # si algo falla, borra solo la carpeta que creó
+    """(carpeta, líneas finales). D80: con ctx['llaves'] (161-D2), diagnostico.zip.age y sin zip en claro; si el
+    cifrado falla, en claro con aviso. Si algo falla, borra solo la carpeta que creó."""
     salida = J(raiz, 'salida')
     os.makedirs(salida, exist_ok=True)
     for nombre in ['diagnostico_' + sello] + ['diagnostico_%s_%d' % (sello, i) for i in range(2, 10)]:
@@ -521,13 +421,19 @@ def escribir_paquete(raiz, sello, lineas, ctx):
             if nombre.endswith('_9'):
                 raise
     try:
-        txt = _crlf(lineas)
+        fin, llaves, aviso = [L('omitidas', ctx['omitidas'])], ctx.get('llaves'), []
+        if llaves:
+            try:
+                final = lineas + [L('cifrado', len(llaves))] + fin
+                _zip(carpeta, _crlf(final), ctx)
+                ctx['C'].cifrar_zip(J(carpeta, 'diagnostico.zip'), llaves)
+            except Exception as exc:
+                llaves, aviso = None, [L('cifrado_falla', nombre_excepcion(exc))]
+        if not llaves:
+            final = lineas + aviso + [L('claro')] + fin
+            _zip(carpeta, _crlf(final), ctx)
         with open(J(carpeta, 'diagnostico.txt'), 'wb') as fh:
-            fh.write(txt)
-        with zipfile.ZipFile(J(carpeta, 'diagnostico.zip'), 'w', zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr('diagnostico.txt', txt)
-            for arc, contenido in ctx['zip']:
-                zf.writestr(arc, _crlf(contenido))
+            fh.write(_crlf(final))
         os.mkdir(J(carpeta, 'local_only'))
         with open(J(carpeta, 'local_only', 'correspondencia.txt'), 'w', encoding='utf-8') as fh:
             fh.write('# Solo para este equipo; no la envíe. Número, huella y archivo de entrada/\n')
@@ -535,37 +441,52 @@ def escribir_paquete(raiz, sello, lineas, ctx):
     except BaseException:
         shutil.rmtree(carpeta, ignore_errors=True)
         raise
-    return nombre
+    return nombre, final[len(lineas):]
+
+
+def _motor(raiz, ctx):
+    """161-D2, solo con la copia íntegra y sin diario: la parte completa importa motor/."""
+    from motor import diagnostico_completo
+    ctx['C'] = diagnostico_completo
+    return []
 
 
 def main(raiz=RAIZ):
     ahora = datetime.now()
     RUTAS.clear()
-    ctx = {'integra': False, 'omitidas': 0, 'zip': [], 'correspondencia': []}
+    ctx = {'integra': False, 'omitidas': 0, 'zip': [], 'correspondencia': [], 'inicio': ahora,
+           'presupuesto': PRESUPUESTO_S, 'L': L, 'rutas': RUTAS, 'excepcion': nombre_excepcion}
     ctx['diario'] = diario = leer_diario(raiz)
     cuerpo = _seccion('Integridad', integridad, raiz, ctx)
     modo = 'diario de parche' if diario is not None else 'copia íntegra' if ctx['integra'] else 'copia no íntegra'
-    lineas = [L('titulo', ahora.strftime('%Y-%m-%d %H:%M:%S')), L('modo', modo)]
     if modo == 'copia íntegra':
-        lineas.append(L('modo_d2'))
+        cuerpo += _seccion('Completa', _motor, raiz, ctx)
+    C = ctx.get('C')
+    lineas = [L('titulo', ahora.strftime('%Y-%m-%d %H:%M:%S')), L('modo_completo') if C else L('modo', modo)]
     lineas.append(L('producto', *[version_declarada(raiz, r) for r in (
         'motor/__init__.py', 'motor/netcap/constantes.py', 'motor/fmc_acp.py')]))
     lineas += cuerpo
     lineas.append(L('diario_no') if diario is None else L('diario_ilegible') if diario is False else
                   L('diario', diario['parche'], diario['sentido'], diario['paso']))
-    for nombre, funcion in (('Registro', registro), ('Ambiente', ambiente), ('Marca', marca), ('Entrada', entrada)):
+    secciones = [('Registro', registro), ('Ambiente', ambiente), ('Marca', marca)]
+    if C:   # 161-D2: antes de la entrada, que usa lo que quede del presupuesto (EG12)
+        secciones += [('Configuración', C.configuracion), ('Corridas', C.corridas), ('Autoprueba', C.autoprueba)]
+    for nombre, funcion in secciones + [('Entrada', entrada)]:
         lineas += _seccion(nombre, funcion, raiz, ctx)
     lineas, propias = validar(lineas)
-    lineas += [L('claro'), L('omitidas', ctx['omitidas'] + propias)]
+    ctx['omitidas'] += propias
     for ln in lineas:
         if not ln.startswith('Entrada: archivo '):
             _decir(ln)
     try:
-        nombre = escribir_paquete(raiz, ahora.strftime('%Y%m%d_%H%M%S'), lineas, ctx)
+        nombre, finales = escribir_paquete(raiz, ahora.strftime('%Y%m%d_%H%M%S'), lineas, ctx)
     except Exception:
+        _decir(L('omitidas', ctx['omitidas']))
         _decir(L('sin_paquete'))
         return 1
-    _decir(L('paquete', nombre))
+    for ln in finales:
+        _decir(ln)
+    _decir(L('paquete' if L('claro') in finales else 'paquete_age', nombre))
     return 0
 
 

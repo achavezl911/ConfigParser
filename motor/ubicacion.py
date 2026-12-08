@@ -2,8 +2,9 @@
 """Aviso de carpeta sincronizada o de red (1.6.1, 161-B; DISENO_DIAGNOSTICO_161.md D85).
 
 Heurística sobre la raíz del kit (la ruta tal cual y os.path.realpath):
-- OneDrive: la raíz está bajo el valor de OneDrive, OneDriveCommercial u OneDriveConsumer (os.path.normcase: sin
-  distinguir mayúsculas en Windows);
+- OneDrive: la raíz está bajo el valor de OneDrive, OneDriveCommercial u OneDriveConsumer, tal cual o con
+  os.path.realpath (161-D2: la forma larga de un valor 8.3), con os.path.normcase (sin distinguir mayúsculas en
+  Windows);
 - un componente de la ruta contiene OneDrive, Google Drive, GoogleDrive, My Drive, Mi unidad, Dropbox, iCloudDrive o
   iCloud Drive (sin distinguir mayúsculas);
 - red: la ruta empieza con \\\\ (también \\\\?\\UNC\\), o así la devuelve os.path.realpath (unidad de red asignada).
@@ -38,7 +39,7 @@ def servicio(raiz, entorno=None):
         pass
     for variable in VARIABLES:
         valor = (entorno.get(variable) or '').strip()
-        if valor and any(_dentro(ruta, valor) for ruta in rutas):
+        if valor and any(_dentro(ruta, base) for ruta in rutas for base in (valor, _real(valor))):
             return 'OneDrive'
     for ruta in rutas:
         for componente in ruta.replace('\\', '/').split('/'):
@@ -49,6 +50,15 @@ def servicio(raiz, entorno=None):
     if any(_red(ruta) for ruta in rutas):
         return RED
     return None
+
+
+def _real(ruta):
+    """os.path.realpath o la ruta tal cual. 161-D2: en Windows da la forma larga de una ruta 8.3
+    (USUARI~1), que es como puede venir la variable OneDrive."""
+    try:
+        return os.path.realpath(ruta)
+    except (OSError, ValueError):
+        return ruta
 
 
 def _dentro(ruta, base):

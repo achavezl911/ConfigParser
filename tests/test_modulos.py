@@ -6,7 +6,8 @@ parche/** si la carpeta existe. No entran tests/ ni tools/.
 
 Reglas, sobre el árbol sintáctico (ast, sin ast.unparse; compatible con Python 3.8):
   [importación] Nivel 0: solo ALLOWED_MODULES y __future__ (las listas de tests/netcap/test_netcap_parser.py),
-                nunca FORBIDDEN_MODULES. Los guiones de la raíz pueden importar motor. EXCEPCIONES, por archivo.
+                nunca FORBIDDEN_MODULES. Los guiones de la raíz pueden importar motor, salvo SIN_MOTOR (161-D2).
+                EXCEPCIONES, por archivo: diagnostico_plantillas solo desde diagnostico.py.
                 Las relativas solo en motor/ y sin salir de motor/.
   [capas]       ARQUITECTURA.md §16.4: fuera de motor/netcap/ nada importa netcap ni .netcap…, salvo la fachada.
   [llamada]     FORBIDDEN_CALLS y os.system, os.popen, os.exec*, os.spawn*, os.kill (también os.startfile,
@@ -34,6 +35,7 @@ FACHADA = 'motor/netcap_parser.py'
 EXCEPCIONES = {
     'motor/orquestador.py': {'configparser': 'lee config/opciones.ini'},
     'motor/cifrado_primitivas.py': {'struct': 'empaqueta y desempaqueta enteros de las primitivas de cifrado'},
+    'diagnostico.py': {'diagnostico_plantillas': 'sus plantillas y el validador, en la raíz y sin motor (161-D2)'},
     'motor/fmc_acp.py': {
         'time': 'sello de fecha UTC (time.gmtime) de la herramienta ACP',
         'bisect': 'subsecuencia creciente máxima en _lis (hallado en 161-A)',
@@ -41,6 +43,8 @@ EXCEPCIONES = {
                    '(hallado en 161-A)',
     },
 }
+
+SIN_MOTOR = ('diagnostico_plantillas.py',)   # 161-D2: se importa con la copia dañada o mezclada
 
 LLAMADAS_OS = ('system', 'popen', 'startfile')
 PREFIJOS_OS = ('exec', 'spawn', 'posix_spawn', 'kill')
@@ -109,7 +113,7 @@ def problemas(fuente, ruta):
     arbol = ast.parse(fuente)
     partes = ruta.split('/')
     permitidos = set(ALLOWED_MODULES) | {'__future__'} | set(EXCEPCIONES.get(ruta, ()))
-    if len(partes) == 1:
+    if len(partes) == 1 and ruta not in SIN_MOTOR:
         permitidos.add('motor')
     if ruta == FACHADA:
         permitidos.add('netcap')   # modo suelto; el bloque de fachada lo revisa tests/netcap (TestStatic)
@@ -296,6 +300,18 @@ class TestProblemasMuerde(unittest.TestCase):
                             ('motor/netcap/util.py', 'import netcap.modelo\n')):
             with self.subTest(archivo=rel, fuente=fuente):
                 self.assertMarca('importación', rel, fuente)
+
+    def test_plantillas_del_diagnostico(self):
+        """161-D2: diagnostico_plantillas.py no importa motor; solo diagnostico.py importa diagnostico_plantillas."""
+        for fuente in ('import motor\n', 'from motor import traza\n', 'import motor.previa\n'):
+            with self.subTest(fuente=fuente):
+                self.assertMarca('importación', 'diagnostico_plantillas.py', fuente)
+        self.assertEqual(problemas(self._real('diagnostico_plantillas.py'), 'diagnostico_plantillas.py'), [])
+        for rel in ('procesar.py', 'comprobar.py', 'motor/orquestador.py', 'motor/diagnostico_completo.py',
+                    'diagnostico_plantillas.py', 'parche/aplicar.py'):
+            with self.subTest(archivo=rel):
+                self.assertMarca('importación', rel, 'import diagnostico_plantillas\n')
+        self.assertEqual(problemas('from diagnostico_plantillas import L\n', 'diagnostico.py'), [])
 
     def test_una_excepcion_no_habilita_un_prohibido(self):
         with mock.patch.dict(EXCEPCIONES, {'motor/orquestador.py': {'subprocess': 'prueba'}}):

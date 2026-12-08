@@ -273,5 +273,28 @@ class TestCodigos161C(unittest.TestCase):
                     self.assertIn('[ref ', err)
 
 
+CODIGO_RE = re.compile(r'\b(?:PRE|CFG|COR|PAR)-[0-9]{2}\b')
+
+
+class TestCodigosDelDiagnostico(unittest.TestCase):
+
+    def test_todo_codigo_literal_esta_en_el_catalogo(self):
+        """161-D2: los códigos que escriben diagnostico.py, sus plantillas y la parte completa existen en CATALOGO."""
+        catalogo = {c for c, _ in motivos.CATALOGO}
+        vistos = set()
+        for rel in ('diagnostico.py', 'diagnostico_plantillas.py', 'motor/diagnostico_completo.py'):
+            with open(os.path.join(RAIZ, *rel.split('/')), encoding='utf-8') as fh:
+                codigos = set(CODIGO_RE.findall(fh.read()))
+            with self.subTest(archivo=rel):
+                self.assertEqual(codigos - catalogo, set())
+            vistos |= codigos
+        self.assertGreaterEqual(vistos, {'PRE-01', 'PRE-02', 'PRE-05', 'PRE-07', 'PRE-08', 'PRE-09', 'PRE-10',
+                                         'CFG-09', 'COR-01', 'COR-03'})
+
+    def test_la_prueba_muerde(self):
+        self.assertEqual(set(CODIGO_RE.findall("L('x', 'PRE-99') [CFG-01]")) - {c for c, _ in motivos.CATALOGO},
+                         {'PRE-99'})
+
+
 if __name__ == '__main__':
     unittest.main()

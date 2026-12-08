@@ -8,7 +8,7 @@ import re
 from .constantes import (CAPTURE_ANNOTATION_RE, CAPTURE_ANNOTATION_UTC_RE, COMMAND_ERROR_RE, CONTROL_COMMAND_RE,
                          ECHO_LOSS_PREFIXES, KNOWN_COMMAND_RE, MODIFYING_COMMAND_RE, SESSION_END_RE, SESSION_HOP_RE,
                          TECH_NO_PARSER_RE, TECH_PRELUDE_RE, TECH_SECTION_RE, is_show_tech)
-from .util import FAILOVER_PROMPT_SEGMENTS, filename_utc, host_key, iso_utc, ref
+from .util import FAILOVER_PROMPT_SEGMENTS, filename_utc, host_key, iso_utc, observe, ref
 from .entradas import clean_line, iter_file_lines
 from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADER_RE
 from .redaccion.redactor import Redactor
@@ -659,6 +659,9 @@ class FileProcessor(object):
                              % (b.parser_name, b.ref(), type(exc).__name__))
                 dev.notes.append(('parser_error', b.ref(), b.parser_name, type(exc).__name__))
                 records = 0
+                # 1.6.1 (161-D2, D78): tipo, referencia, huella y pila a la traza; sin observador, nada cambia
+                observe(getattr(self.run, 'opts', None), 'error_comando', numero=len(getattr(self.run, 'files', ())),
+                        excepcion=exc)
         else:
             status = 'truncated' if b.truncated else ('empty' if b.nonblank == 0 else 'unparsed')
         if status == 'empty' and EXPECTED_EMPTY_RE.search(b.cmd):
