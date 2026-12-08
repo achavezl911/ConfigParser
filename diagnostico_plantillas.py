@@ -20,7 +20,8 @@ SERVICIOS = ('no', 'OneDrive', 'Google Drive', 'Dropbox', 'iCloud', 'red', 'otro
 EXCEPCIONES = frozenset([n for n, v in vars(sys.modules['builtins']).items()
                          if isinstance(v, type) and issubclass(v, BaseException)] + [
     'zipfile.BadZipFile', 'json.decoder.JSONDecodeError', 'shutil.Error', 'zlib.error',
-    'ErrorConfig', 'FatalError', 'ErrorVerificacion', 'ErrorDestinatarios', 'ErrorAutoprueba', 'OtraExcepcion'])
+    'ErrorConfig', 'FatalError', 'ErrorVerificacion', 'ErrorDestinatarios', 'ErrorAutoprueba', 'OtraExcepcion',
+    'ErrorParche', 'FuenteDanada', 'FallaVerificacion'])   # 161-E1: las del aplicador de parches
 # 161-D2: archivos conocidos de config/ (y la llave de seudónimos de salida/), en el orden del paquete
 CONFIG = ('zones_map.csv', 'networks_map.csv', 'ciclo.csv', 'logo.png', 'opciones.ini', 'age_destinatarios.txt',
           'equipos_esperados.txt', 'salida/llave_seudonimos.txt')

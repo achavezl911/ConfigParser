@@ -20,7 +20,8 @@ Pasos, todos con el mismo intérprete (sys.executable):
 Cada paso es una función que devuelve (bien, detalle); un paso que falla no impide correr los demás. Las carpetas
 temporales se borran al terminar. Imprime un resumen «paso: OK/FALLA» y devuelve 0 solo si todos pasan.
 Los procesos hijos escriben su consola en UTF-8 (PYTHONIOENCODING) para que la salida capturada se lea igual en
-Linux y en Windows; no cambia la codificación de los archivos que leen o escriben.
+Linux y en Windows; no cambia la codificación de los archivos que leen o escriben. Llevan CONFIGPARSER_CI_LOCAL=1: las
+pruebas del aplicador de parches que necesitan la base 1.6.0 (historia de git) fallan en lugar de omitirse (161-E1).
 """
 
 import contextlib
@@ -54,7 +55,7 @@ def temporal():
 
 def correr(args, cwd=RAIZ):
     """Corre [sys.executable] + args; devuelve (código, salida combinada como texto)."""
-    env = dict(os.environ, PYTHONIOENCODING='utf-8')
+    env = dict(os.environ, PYTHONIOENCODING='utf-8', CONFIGPARSER_CI_LOCAL='1')   # 161-E1: sin omitir el parche
     r = subprocess.run([sys.executable] + list(args), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMITE_S)
     return r.returncode, r.stdout.decode('utf-8', 'replace')

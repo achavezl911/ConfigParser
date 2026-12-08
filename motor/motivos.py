@@ -11,6 +11,9 @@ PRE-nn: verificación previa (previa.py, marca.py). CFG-nn: configuración, entr
 1.6.1 (161-C): los avisos de la previa (AVISOS, «Aviso [PRE-09]: <texto>»; no cambian el código de salida) y el grupo
 COR-nn, fallas después de la previa (CORRIDA): COR-01 con «ERROR [COR-01]: <texto>»; COR-02 y COR-03 van a la traza
 y a salida/ultimo_error.txt (traza.py), y la consola de COR-03 lleva la referencia legible.
+
+161-E1: el grupo PAR-nn, del aplicador de parches (parche/aplicador/), que no importa motor/: su catálogo propio es
+el mismo que el de aquí (PARCHE); está aquí porque el validador del diagnóstico usa un catálogo cerrado.
 """
 
 CATALOGO = (
@@ -41,8 +44,27 @@ CATALOGO = (
     ('COR-01', 'No se pudo cifrar la salida: export.zip quedó en claro (código 4).'),
     ('COR-02', 'Netcap terminó con un FatalError durante la corrida (código 1).'),
     ('COR-03', 'Excepción inesperada (código 1); la consola lleva la referencia legible.'),
+    # 161-E1: aplicador de parches (parche/aplicador/ap_codigos.py, el mismo catálogo; una prueba fija que son iguales)
+    ('PAR-01', 'Parche: no se encontró la carpeta del kit de ConfigParser (el parche va dentro del kit, o --kit).'),
+    ('PAR-02', 'Parche: la copia no coincide con ninguna versión que acepta el parche; sin cambios.'),
+    ('PAR-03', 'Parche: el Python del kit (python/ o python38/) está alterado o incompleto; sin cambios.'),
+    ('PAR-04', 'Parche (aviso): la versión destino ya estaba aplicada e íntegra; sin cambios.'),
+    ('PAR-05', 'Parche: no se puede escribir en la carpeta del kit; sin cambios.'),
+    ('PAR-06', 'Parche: espacio libre insuficiente en la unidad del kit; sin cambios.'),
+    ('PAR-07', 'Parche: la carpeta del parche está incompleta o dañada (aplicador, listas o carga); sin cambios.'),
+    ('PAR-08', 'Parche: la versión destino está instalada con archivos que no coinciden; sin cambios.'),
+    ('PAR-09', 'Parche: hay un parche a medias de otra versión; se termina con el CONTINUAR de ese parche.'),
+    ('PAR-10', 'Parche: el diario historial_parches/EN_CURSO.json no se puede leer o no corresponde al parche.'),
+    ('PAR-11', 'Parche: REVERTIR sin parche a medias y la versión instalada no es la destino de ese parche.'),
+    ('PAR-12', 'Parche: respaldo/ o estado_previo.json falta o no coincide con su huella; no se puede revertir.'),
+    ('PAR-13', 'Parche: nuevo/ falta o no coincide con su huella; no se puede avanzar (REVERTIR sí).'),
+    ('PAR-14', 'Parche: la verificación del producto falló al aplicar; se regresó al estado previo.'),
+    ('PAR-15', 'Parche: estado terminal; un archivo no deja avanzar ni regresar y queda la compuerta.'),
+    ('PAR-16', 'Parche: interrupción o error interno del aplicador; el diario dice cómo seguir.'),
+    ('PAR-17', 'Parche (aviso): CONTINUAR sin un parche a medias; no se hizo nada.'),
 )
 
 DESCRIPCION = dict(CATALOGO)
 AVISOS = ('PRE-09', 'PRE-10', 'PRE-11')   # avisos de la previa: no son ErrorConfig
 CORRIDA = ('COR-01', 'COR-02', 'COR-03')
+PARCHE = tuple(c for c, _ in CATALOGO if c.startswith('PAR-'))   # 161-E1: los escribe el aplicador, no el motor

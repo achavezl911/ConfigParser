@@ -39,7 +39,7 @@ from motor import traza as TR  # noqa: E402
 from motor import ubicacion as U  # noqa: E402
 from tests.test_cifrado import generar  # noqa: E402
 
-CODIGO = re.compile(r'^(PRE|CFG|COR)-[0-9]{2}$')
+CODIGO = re.compile(r'^(PRE|CFG|COR|PAR)-[0-9]{2}$')
 TEXTO_COPIA = ('La copia de ConfigParser está incompleta o dañada (%s). No copie nada encima ni borre la carpeta: '
                'perdería su configuración. Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar sin perder '
                'datos"')
@@ -108,7 +108,7 @@ class TestCatalogo(unittest.TestCase):
                 self.assertRegex(codigo, CODIGO)
                 self.assertTrue(descripcion.strip())
                 self.assertNotIn('\n', descripcion)                      # una línea
-        for prefijo in ('PRE', 'CFG', 'COR'):   # numeración seguida desde 01, por grupo
+        for prefijo in ('PRE', 'CFG', 'COR', 'PAR'):   # numeración seguida desde 01, por grupo
             numeros = [int(c[4:]) for c in codigos if c.startswith(prefijo)]
             self.assertEqual(numeros, list(range(1, len(numeros) + 1)))
 
@@ -126,8 +126,9 @@ class TestCatalogo(unittest.TestCase):
                 self.assertIsInstance(primero, ast.Constant)              # literal: se ve junto al raise
                 self.assertIn(primero.value, motivos.DESCRIPCION)
                 usados.add(primero.value)
-        # ningún código del catálogo sin uso: los avisos y COR no son ErrorConfig (TestCodigos161C)
-        self.assertEqual(usados, set(motivos.DESCRIPCION) - set(motivos.AVISOS) - set(motivos.CORRIDA))
+        # ningún código del catálogo sin uso: los avisos, COR y PAR (aplicador de parches) no son ErrorConfig
+        self.assertEqual(usados, set(motivos.DESCRIPCION) - set(motivos.AVISOS) - set(motivos.CORRIDA)
+                         - set(motivos.PARCHE))
 
     def test_un_codigo_no_se_usa_para_motivos_distintos(self):
         plantillas = collections.defaultdict(set)

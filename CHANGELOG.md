@@ -4,6 +4,23 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 
 ## No publicado (1.6.1)
 
+**Lo que ve el cliente (161-E1)**
+- **Aplicador de parches** (`parche/`; el zip del parche lo arma 161-F y la entrega del kit no cambia por él).
+  `APLICAR_PARCHE.cmd` (o `sh aplicar_parche.sh`) usa el Python del kit, aplica la secuencia de 11 pasos con el
+  diario `historial_parches\EN_CURSO.json` y, si termina con 0, corre `comprobar`. Reconoce la versión por huella
+  (producto, `python\` y `python38\` contra sus propias listas; la lista del disco puede faltar o estar en LF). Con
+  todo íntegro en el destino y sin diario dice «ya aplicado»; ante cualquier otra diferencia, código 1 sin cambios.
+  Retira la lista antes de la compuerta, verifica con la compuerta puesta (si falla, regresa solo) y la instala al
+  final: ningún corte muestra «copia dañada» ni corre código mezclado. Nunca escribe en `salida\`, `entrada\` ni en
+  los archivos del cliente en `config\`; ejemplos y `config\LEEME.txt` solo si están intactos.
+- **`historial_parches\<destino>\`:** `CONTINUAR.cmd` termina lo que dice el diario y `REVERTIR.cmd` regresa al
+  estado previo (`estado_previo.json` y `respaldo\`, verificados por huella antes de usarlos); con un corte,
+  `PARCHE_A_MEDIAS_LEAME.txt` en la raíz lo explica. Mientras tanto `procesar` y `comprobar` muestran la compuerta
+  (ASCII, código 1, con pausa).
+- **Códigos `PAR-01` a `PAR-17`** (`ERROR [PAR-nn]` o `Aviso [PAR-nn]`), también en `motor/motivos.py`. Registro en
+  `historial_parches\registro.txt` y `aplicacion_<fecha>.txt`, solo con las plantillas del diagnóstico. Nunca una
+  traza. `REPARAR`, guardas de versión más nueva, bloqueos, corrida en curso, rutas difíciles y extracción: 161-E2.
+
 **Lo que ve el cliente (161-D2)**
 - **Diagnóstico completo con la copia íntegra.** Si la copia está íntegra y no hay parche a medio aplicar,
   `diagnostico.cmd` agrega:
@@ -74,6 +91,11 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   verificación previa sigue como antes (lo fija una prueba: el aplicador de parches depende de eso).
 
 **Pruebas**
+- 161-E1: `tests/test_parche.py` (catálogo PAR igual al de `motivos.py`, plantillas del registro iguales a las del
+  diagnóstico, compuerta, lanzadores) y `tests/test_parche_ensayos.py` (EP1, EP2, EP3 con 20 cortes simulados y uno
+  real con SIGKILL, EP4, EP6, EP7, EP11, D69 y el contrato §3.4) sobre un kit armado en un temporal con la 1.6.0 real
+  (`git archive b714045`; sin historia se omiten, en `ci_local` fallan). `tests/test_modulos.py`: `parche/` importa
+  solo sus módulos hermanos por nombre, nunca `motor` ni la raíz; 25 KB por módulo.
 - 161-D2: `tests/test_diagnostico_completo.py` (EG1 completo, EG5, EG13, resguardo del borrado, gancho por comando con
   el mismo `export.zip`, cifrado con y sin destinatarios y con falla, presupuesto, validador de trazas con huecos
   tipados y códigos del diagnóstico en el catálogo). Las plantillas y el validador pasan a

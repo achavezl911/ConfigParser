@@ -1,0 +1,258 @@
+# -*- coding: utf-8 -*-
+"""Kit sintético para las pruebas del aplicador de parches (1.6.1, 161-E1). No es una prueba.
+
+- Base: el producto real de la 1.6.0 (git archive b714045, armado con su propio tools/armar_entrega.py).
+- Destino: el producto de esta rama (tools/armar_entrega.py).
+- python/ y python38/ sintéticos, solo para las huellas: las corridas usan el Python de la suite.
+- config/, entrada/ y salida/ con contenido de cliente simulado (sintético, rangos de documentación).
+- SHA256SUMS.txt como lo arma la entrega (CRLF, en orden), con las líneas de Python como el kit completo.
+- La carpeta del parche se arma como la armará 161-F (ap_secuencia.py describe su forma).
+
+Sin la historia de git (clon superficial), las pruebas que necesitan la base se omiten con su motivo; con
+CONFIGPARSER_CI_LOCAL=1 (lo pone tools/ci_local.py) fallan en lugar de omitirse.
+"""
+
+import glob
+import hashlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+import zipfile
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APLICADOR = os.path.join(RAIZ, 'parche', 'aplicador')
+if APLICADOR not in sys.path:
+    sys.path.insert(0, APLICADOR)
+
+import ap_comun   # noqa: E402  (módulos hermanos del aplicador, por nombre)
+import aplicar as ap_aplicar   # noqa: E402
+
+COMMIT_BASE = 'b714045'
+BASE, DESTINO = '1.6.0', '1.6.1'
+PARCHE = 'ConfigParser_parche_%s_a_%s' % (BASE, DESTINO)
+SUMAS = 'SHA256SUMS.txt'
+LEEME = 'PARCHE_A_MEDIAS_LEAME.txt'
+CLIENTE = ('config', 'entrada', 'salida')
+FUERA = CLIENTE + ('historial_parches', PARCHE, LEEME)
+DANADA = 'incompleta o dañada'
+COMPUERTA = 'Hay un parche a medio aplicar o a medio revertir'
+PYTHON = {
+    'python/python.exe': b'MZ python sintetico 3.15 (solo para las huellas)\r\n',
+    'python/python315._pth': b'python315.zip\r\n.\r\n',
+    'python/python315.zip': b'PK python sintetico\r\n',
+    'python38/python.exe': b'MZ python sintetico 3.8 (solo para las huellas)\r\n',
+    'python38/python38._pth': b'python38.zip\r\n.\r\n',
+    'python38/Lib/sintetico.py': b'# modulo sintetico\r\n',
+}
+CAPTURA = (b'lab-sw-02#show running-config\r\nhostname lab-sw-02\r\n!\r\ninterface Vlan20\r\n'
+           b' ip address 192.0.2.20 255.255.255.0\r\n!\r\nend\r\n')
+SALIDA_PREVIA = {
+    'salida/20261201_090000/local_only/consola.txt': b'Corrida sintetica anterior\r\n',
+    'salida/20261201_090000/export.zip': b'PK zip sintetico de una corrida anterior',
+    'salida/notas_del_cliente.txt': b'notas sinteticas\r\n',
+}
+
+
+class Corte(BaseException):
+    """Corte simulado: no lo atrapa el aplicador (atrapa Exception y KeyboardInterrupt)."""
+
+
+def cortar(sentido, prefijo):
+    """Gancho que corta en el primer punto que empieza con prefijo, en ese sentido."""
+    def gancho(s, punto):
+        if s == sentido and punto.startswith(prefijo):
+            raise Corte(punto)
+    return gancho
+
+
+_MOTIVO = []
+
+
+def sin_historia():
+    if not _MOTIVO:
+        try:
+            r = subprocess.run(['git', '-C', RAIZ, 'cat-file', '-e', COMMIT_BASE + '^{commit}'],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            _MOTIVO.append(None if r.returncode == 0 else
+                           'sin la historia de git (clon superficial): falta %s, la base 1.6.0' % COMMIT_BASE)
+        except OSError:
+            _MOTIVO.append('no hay git para extraer la base 1.6.0 (%s)' % COMMIT_BASE)
+    return _MOTIVO[0]
+
+
+def exigir_base():
+    """SkipTest con su motivo si falta la historia; en ci_local, AssertionError (no se omite)."""
+    motivo = sin_historia()
+    if motivo:
+        if os.environ.get('CONFIGPARSER_CI_LOCAL'):
+            raise AssertionError(motivo + '; en ci_local no se omite')
+        raise unittest.SkipTest(motivo)
+
+
+def sha(datos):
+    return hashlib.sha256(datos).hexdigest()
+
+
+def sumas(archivos):
+    """Como tools/armar_entrega.sumas: «hash  ruta» CRLF, en orden."""
+    return ''.join('%s  %s\r\n' % (sha(d), rel) for rel, d in sorted(archivos.items())).encode('ascii')
+
+
+def _entrega(codigo, tmp):
+    """{ruta: bytes} de la entrega que arma codigo/tools/armar_entrega.py, sin SHA256SUMS.txt."""
+    out = tempfile.mkdtemp(dir=tmp)
+    r = subprocess.run([sys.executable, os.path.join(codigo, 'tools', 'armar_entrega.py'), out], cwd=tmp,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                       env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+    zips = glob.glob(os.path.join(out, 'ConfigParser_v*.zip'))
+    if r.returncode != 0 or len(zips) != 1:
+        raise AssertionError('armar_entrega falló: %s' % r.stdout.decode('utf-8', 'replace'))
+    archivos = {}
+    with zipfile.ZipFile(zips[0]) as zf:
+        for nombre in zf.namelist():
+            rel = nombre.split('/', 1)[1]
+            if rel and not nombre.endswith('/') and rel != SUMAS:
+                archivos[rel] = zf.read(nombre)
+    return archivos
+
+
+def escribir_arbol(raiz, archivos):
+    for rel, datos in archivos.items():
+        ruta = os.path.join(raiz, *rel.split('/'))
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        with open(ruta, 'wb') as fh:
+            fh.write(datos)
+        if rel.endswith('.sh'):
+            os.chmod(ruta, 0o755)
+
+
+def armar_parche(kit, listas, carga, nombre=PARCHE):
+    """La carpeta del parche dentro del kit: lanzadores y aplicador del repositorio, listas/ y carga/."""
+    casa = os.path.join(kit, nombre)
+    for n in ('APLICAR_PARCHE.cmd', 'aplicar_parche.sh'):
+        os.makedirs(casa, exist_ok=True)
+        shutil.copy2(os.path.join(RAIZ, 'parche', n), os.path.join(casa, n))
+    os.makedirs(os.path.join(casa, 'aplicador'))
+    for n in os.listdir(APLICADOR):
+        if n.endswith('.py'):
+            shutil.copy2(os.path.join(APLICADOR, n), os.path.join(casa, 'aplicador', n))
+    shutil.copy2(os.path.join(RAIZ, 'parche', 'compuerta.py'), os.path.join(casa, 'aplicador', 'compuerta.py'))
+    escribir_arbol(os.path.join(casa, 'listas'), {v + '.txt': d for v, d in listas.items()})
+    escribir_arbol(os.path.join(casa, 'carga'), {r: d for r, d in carga.items()
+                                                 if r.split('/')[0] not in ('python', 'python38') and r != SUMAS})
+    return casa
+
+
+class Plantilla(object):
+    """Se arma una vez por módulo de pruebas; cada prueba copia el kit base con nuevo_kit()."""
+
+    def __init__(self):
+        self.tmp = tempfile.mkdtemp(prefix='parche_kit_')
+        self.n = 0
+        fuente = os.path.join(self.tmp, 'fuente_base')
+        os.makedirs(fuente)
+        tar = subprocess.run(['git', '-C', RAIZ, 'archive', '--format=tar', COMMIT_BASE], stdout=subprocess.PIPE,
+                             check=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(tar)) as tf:
+            tf.extractall(fuente, **({'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}))
+        self.base = dict(_entrega(fuente, self.tmp), **PYTHON)
+        self.destino = dict(_entrega(RAIZ, self.tmp), **PYTHON)
+        self.lista_base, self.lista_destino = sumas(self.base), sumas(self.destino)
+        self.kit = os.path.join(self.tmp, 'kit_base')
+        self.escribir_kit(self.kit, self.base, self.lista_base, cliente=True)
+        armar_parche(self.kit, {BASE: self.lista_base, DESTINO: self.lista_destino}, self.destino)
+        self.kit_destino = os.path.join(self.tmp, 'kit_destino')
+        self.escribir_kit(self.kit_destino, self.destino, self.lista_destino, cliente=False)
+        self.arbol_base, self.arbol_destino = arbol(self.kit), arbol(self.kit_destino)
+
+    @staticmethod
+    def escribir_kit(kit, archivos, lista, cliente):
+        escribir_arbol(kit, dict(archivos, **{SUMAS: lista}))
+        os.makedirs(os.path.join(kit, 'entrada'), exist_ok=True)
+        if cliente:   # D69: lo del cliente, que el parche nunca toca
+            with open(os.path.join(kit, 'config', 'opciones.ini'), 'ab') as fh:
+                fh.write(b'\r\n; ajuste del cliente (sintetico)\r\n')
+            escribir_arbol(kit, dict(SALIDA_PREVIA, **{'config/equipos_esperados.txt': b'lab-sw-02\r\n',
+                                                       'entrada/lab-sw-02.txt': CAPTURA}))
+
+    def nuevo_kit(self):
+        self.n += 1
+        kit = os.path.join(self.tmp, 'k%03d' % self.n)
+        shutil.copytree(self.kit, kit, symlinks=True)
+        return kit
+
+    def borrar(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def arbol(kit):
+    """{ruta: huella} de lo nuestro: todo menos config/, entrada/, salida/, historial_parches/, la carpeta del parche
+    y PARCHE_A_MEDIAS_LEAME.txt (incluye python/ y SHA256SUMS.txt; un temporal olvidado se nota)."""
+    out = {}
+    for base, dirs, nombres in os.walk(kit):
+        rel = os.path.relpath(base, kit).replace(os.sep, '/')
+        if rel == '.':
+            dirs[:] = [d for d in dirs if d not in FUERA]
+        for n in nombres:
+            r = n if rel == '.' else rel + '/' + n
+            if r not in FUERA:
+                with open(os.path.join(base, n), 'rb') as fh:
+                    out[r] = sha(fh.read())
+    return out
+
+
+def cliente(kit):
+    """{ruta: bytes} de config/, entrada/ y salida/, y sus carpetas (comparación byte a byte, EP1)."""
+    out = {}
+    for c in CLIENTE:
+        for base, dirs, nombres in os.walk(os.path.join(kit, c)):
+            rel = os.path.relpath(base, kit).replace(os.sep, '/')
+            out[rel + '/'] = None
+            for n in nombres:
+                with open(os.path.join(base, n), 'rb') as fh:
+                    out[rel + '/' + n] = fh.read()
+    return out
+
+
+def historial(kit):
+    return os.path.join(kit, 'historial_parches', DESTINO)
+
+
+def aplicar(accion, kit, casa=None, gancho=None):
+    """El aplicador dentro del proceso (casa: la carpeta del parche o historial_parches/<destino>). (código, texto)."""
+    lineas = []
+    ap_comun.GANCHO = gancho
+    try:
+        codigo = ap_aplicar.main([accion, '--kit', kit], casa=casa or os.path.join(kit, PARCHE),
+                                 decir=lineas.append)
+    finally:
+        ap_comun.GANCHO = None
+    return codigo, '\n'.join(lineas)
+
+
+def continuar(kit, gancho=None):
+    return aplicar('continuar', kit, historial(kit), gancho)
+
+
+def revertir(kit, gancho=None):
+    return aplicar('revertir', kit, historial(kit), gancho)
+
+
+def correr(argv, cwd=None, env=None):
+    """[sys.executable] + argv (o argv tal cual si empieza con 'sh'); (código, salida combinada)."""
+    args = argv if argv[0] == 'sh' else [sys.executable] + list(argv)
+    r = subprocess.run(args, cwd=cwd or RAIZ, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, timeout=600,
+                       env=dict(os.environ, PYTHONIOENCODING='utf-8', CONFIGPARSER_PYTHON=sys.executable,
+                                **(env or {})))
+    return r.returncode, r.stdout.decode('utf-8', 'replace')
+
+
+def procesar_y_comprobar(kit):
+    """[(guion, código, salida)] de procesar.py y comprobar.py del kit."""
+    return [(g,) + correr([os.path.join(kit, g)]) for g in ('procesar.py', 'comprobar.py')]
