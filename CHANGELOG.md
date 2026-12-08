@@ -2,6 +2,14 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
+## No publicado (1.6.1)
+
+**Pruebas**
+- 161-A: `tests/test_modulos.py` extiende la prueba estática de módulos a todo el producto: `motor/` (con
+  `motor/netcap/`), los guiones de la raíz y `parche/` cuando exista. Revisa las importaciones (listas de
+  `tests/netcap/test_netcap_parser.py`, con excepciones declaradas por archivo), la regla de capas de Netcap, las
+  llamadas prohibidas y `sys.dont_write_bytecode` en cada punto de entrada. Solo pruebas: el producto no cambia.
+
 ## 1.6.0 (2026-12-05)
 
 Listo para sitio: el producto corre en el equipo del cliente sin instalar nada, comprueba antes de procesar lo que
