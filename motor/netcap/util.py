@@ -36,6 +36,35 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+# ConfigParser 1.6.1 (161-C): observador opcional de la corrida (Options.observer). Netcap no sabe quién lo usa: lo
+# llama con el nombre del evento y un dict con estos campos, siempre los mismos. Sin observador, nada cambia.
+# Devuelven algo solo 'carpeta' (el nombre del archivo del observador en local_only/, que el autochequeo de secretos
+# no lee y que no va al paquete), 'error_archivo' y 'excepcion' (una referencia corta para la consola, o None).
+OBSERVER_EVENTS = {
+    'carpeta': ('carpeta',),                                       # --output ya preparado
+    'inicio_archivo': ('numero', 'extension', 'tamano', 'sha256'),   # antes de leer el archivo número n
+    'error_archivo': ('numero', 'excepcion'),                        # excepción atrapada en process_file
+    'fin_archivo': ('numero', 'estado', 'equipos'),
+    'depuracion': ('depurar',),                                      # texto -> texto, la depuración de run.log
+    'fatal': ('excepcion',),                                         # FatalError dentro de run_guarded
+    'excepcion': ('excepcion',),                                     # excepción inesperada dentro de run_guarded
+}
+
+
+def observe(opts, event, **fields):
+    """Llama al observador de opts (si hay) con el evento y sus campos fijos. Lo que falle en el observador no
+    cambia la corrida (devuelve None)."""
+    observer = getattr(opts, 'observer', None)
+    if observer is None:
+        return None
+    if sorted(fields) != sorted(OBSERVER_EVENTS[event]):
+        raise ValueError('evento %s con campos distintos de OBSERVER_EVENTS' % event)
+    try:
+        return observer(event, fields)
+    except Exception:
+        return None
+
+
 def norm_space(text):
     """Colapsa espacios en blanco."""
     return ' '.join(text.split())

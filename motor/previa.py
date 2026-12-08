@@ -8,6 +8,7 @@ de la línea de consola. También escribe la captura sintética de comprobar.py 
 
 1.6.1 (161-B): cada ErrorConfig lleva su código de motivo (motivos.py). Antes, el diario de parches
 (diario_parches.py, D73). La previa sigue tolerando que falte SHA256SUMS.txt: el aplicador de parches depende de eso.
+161-C: sin SHA256SUMS.txt, el aviso PRE-10.
 """
 
 import hashlib
@@ -29,7 +30,7 @@ COPIA_DANADA = ('La copia de ConfigParser está incompleta o dañada (%s). No co
 SIN_ESCRITURA = ('No se puede escribir en %s (%s). Copie la carpeta de ConfigParser a un disco local con permiso de '
                  'escritura.')
 SIN_ESPACIO = 'Espacio libre insuficiente en %s: hay %d MB y se necesitan %d MB.'
-LINEA_SIN_SUMAS = 'Integridad de la copia: no verificada'
+LINEA_SIN_SUMAS = 'Aviso [PRE-10]: integridad de la copia no verificada (falta %s).' % SUMAS   # 161-C
 LINEA_CORRECTA = 'Verificación previa: correcta (copia íntegra: %s; espacio libre: %d MB)'
 LISTO = 'LISTO: este equipo puede procesar.'
 DESTINATARIOS = 'age_destinatarios.txt'

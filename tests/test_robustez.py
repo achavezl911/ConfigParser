@@ -205,7 +205,7 @@ class TestRobustez(unittest.TestCase):
         cls.codigo = p.returncode
         cls.consola = (p.stdout + p.stderr).decode('utf-8', 'replace')
         base = os.path.join(cls.raiz, 'salida')
-        corridas = sorted(os.listdir(base)) if os.path.isdir(base) else []
+        corridas = sorted(n for n in os.listdir(base) if n != 'ultimo_error.txt') if os.path.isdir(base) else []
         cls.salida = os.path.join(base, corridas[0]) if len(corridas) == 1 else None
         cls.files = cls.devices = None
         if cls.salida:

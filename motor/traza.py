@@ -1,0 +1,487 @@
+# -*- coding: utf-8 -*-
+"""Traza técnica, último error y referencia legible (1.6.1, 161-C; DISENO_DIAGNOSTICO_161.md D77, D77b y D78).
+
+- salida/<corrida>/local_only/diagnostico.txt (D77), siempre y sin bandera. Las líneas se juntan en memoria hasta que
+  Netcap prepara la carpeta de la corrida (evento «carpeta» del observador, netcap util.OBSERVER_EVENTS); desde ahí
+  cada línea se agrega al disco en cuanto se escribe. La de inicio de un archivo queda escrita antes de procesarlo:
+  una corrida cortada termina en el archivo en curso.
+- Cada línea sale de una plantilla fija de PLANTILLAS con huecos tipados (HUECOS, §1.1): versiones, conteos,
+  tamaños, extensiones y estados de listas cerradas, SHA-256 corto, tipo de excepción, rutas del producto y códigos
+  de motivo. Nunca nombres de archivo de la entrada, nombres de equipo, IP, contenido, str(exc), rutas absolutas,
+  usuario ni máquina. El validador de 161-D usa estas plantillas: solo se agregan entre versiones.
+- Pasa por la misma depuración que run.log (evento «depuracion») como defensa adicional. Netcap deja el archivo
+  fuera de su autochequeo de secretos (no hay código 3 por la traza) y fuera de export/: export.zip no cambia.
+- salida/ultimo_error.txt (D77b): código de motivo, comando, versión, fecha local y la referencia si hay; nunca el
+  texto del error. Lo escriben los errores (código 1 de la previa o de la configuración, cifrado no hecho,
+  FatalError de Netcap y excepciones). Una corrida que pasa la previa lo reemplaza con «sin error». Archivo temporal
+  en salida/ y os.replace; si salida/ no se puede escribir, no falla (la consola ya muestra el código).
+- Pila normalizada, referencia y huella (D78): se recorre exc.__traceback__. Rutas relativas al kit con «/», la
+  biblioteca estándar como <python>/<módulo> y lo demás como <otro>. Referencia <módulo>:<línea>@<versión> del marco
+  más profundo del producto, para dictar por teléfono; huella de 6 caracteres base32 del tipo y la pila sin números
+  de línea, para agrupar el mismo fallo entre versiones.
+
+Nada de esto lanza: una falla de escritura apaga la escritura en disco y la corrida sigue igual.
+"""
+
+import base64
+import codecs
+import datetime
+import hashlib
+import io
+import os
+import re
+import shutil
+import sys
+
+from . import __version__
+from . import fmc_acp
+from . import netcap_parser as netcap
+from . import ubicacion
+
+ARCHIVO = 'diagnostico.txt'
+ULTIMO = 'ultimo_error.txt'
+MB = 1024 * 1024
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STDLIB = os.path.dirname(os.path.abspath(shutil.__file__))
+PILA_MAX = 40        # marcos escritos: los PILA_PRIMEROS primeros y los últimos; los del medio se cuentan
+PILA_PRIMEROS = 10
+
+# --- listas cerradas (enumerados del validador); lo demás sale como «otra», «otro» u «OtraExcepcion» -----------------
+EXTENSIONES = ('txt', 'log', 'cfg', 'conf', 'text', 'out', 'csv', 'docx', 'docm', 'doc', 'rtf', 'pdf', 'xml', 'json',
+               'htm', 'html', 'md', 'xls', 'xlsx', 'zip', 'png', 'jpg')
+CODIFICACIONES = ('utf-8', 'utf-16', 'ascii', 'cp437', 'cp850', 'cp852', 'cp858', 'cp1250', 'cp1252', 'iso8859-1',
+                  'iso8859-15', 'mbcs')
+ESTADOS = ('parsed', 'error', 'skipped_unsupported', 'skipped_corrupted', 'skipped_protected', 'skipped_duplicate')
+PYTHONS = ('python', 'python38')
+SERVICIOS = ('no', 'OneDrive', 'Google Drive', 'Dropbox', 'iCloud', 'red', 'otro')
+COMANDOS = ('procesar', 'comprobar')
+MODULOS_EXCEPCION = ('_csv', 'argparse', 'binascii', 'codecs', 'configparser', 'csv', 'datetime', 'hashlib', 'html',
+                     'ipaddress', 'json', 'pyexpat', 're', 'shutil', 'struct', 'tempfile', 'xml', 'zipfile', 'zlib')
+OTRA_EXCEPCION = 'OtraExcepcion'
+OTRO = '<otro>'
+
+# --- plantillas (D81). {t}: tiempo desde el comienzo, mm:ss.d -------------------------------------------------------
+CABECERA = ('ConfigParser {version} (Netcap {version_netcap}, ACP {version_acp}) · Python {version_python} ({python}) '
+            '· {sistema} · CPU {cpu}')
+AMBIENTE = ('codificación consola {codificacion_consola}, archivos {codificacion_archivos} · libre en salida: '
+            '{libre_mb} MB · ruta del kit: {largo_ruta} caracteres · sincronizada: {servicio}')
+CABECERA_INCOMPLETA = 'ConfigParser {version} · cabecera incompleta ({excepcion})'
+PREVIA = '{t} previa: correcta (copia íntegra: {archivos} archivos)'
+PREVIA_SIN_LISTA = '{t} previa: correcta (copia íntegra: no verificada)'
+ENTRADA = '{t} entrada: {archivos} archivos ({extensiones}), {tamano}'
+INICIO = '{t} inicio archivo {numero} ({extension}, {tamano}, {sha8})'
+INICIO_SIN_DATOS = '{t} inicio archivo {numero} (sin datos)'
+EXCEPCION = '{t} excepción {excepcion} [ref {ref}, huella {huella}]'
+FIN_ARCHIVO = '{t} fin archivo {numero}: {estado}, {equipos} {palabra_equipos}, {segundos} s'
+ERROR = '{t} error {codigo}'
+ERROR_EXCEPCION = '{t} error {codigo}: {excepcion} [ref {ref}, huella {huella}]'
+PILA = '        {ruta}:{funcion}:{linea}'
+PILA_OMITIDOS = '        … {omitidos} marcos'
+FIN_0 = '{t} fin: código 0 (paquete generado)'
+FIN_1 = '{t} fin: código 1 (error {codigo})'
+FIN_1_INTERRUMPIDA = '{t} fin: código 1 (interrumpida)'
+FIN_2 = '{t} fin: código 2 (paquete generado; {omitidos} archivos omitidos o con error)'
+FIN_3 = '{t} fin: código 3 (sin paquete: verificación de secretos)'
+FIN_4 = '{t} fin: código 4 (paquete en claro: cifrado no hecho)'
+FIN_OTRO = '{t} fin: código {salida}'
+ULTIMO_ERROR = 'error {codigo} · {comando} · ConfigParser {version} · {fecha}'
+ULTIMO_ERROR_REF = 'error {codigo} · {comando} · ConfigParser {version} · {fecha} · ref {ref} · huella {huella}'
+ULTIMO_SIN_ERROR = 'sin error · {comando} · ConfigParser {version} · {fecha}'
+
+PLANTILLAS = (('CABECERA', CABECERA), ('AMBIENTE', AMBIENTE), ('CABECERA_INCOMPLETA', CABECERA_INCOMPLETA),
+              ('PREVIA', PREVIA), ('PREVIA_SIN_LISTA', PREVIA_SIN_LISTA), ('ENTRADA', ENTRADA), ('INICIO', INICIO),
+              ('INICIO_SIN_DATOS', INICIO_SIN_DATOS), ('EXCEPCION', EXCEPCION), ('FIN_ARCHIVO', FIN_ARCHIVO),
+              ('ERROR', ERROR), ('ERROR_EXCEPCION', ERROR_EXCEPCION), ('PILA', PILA), ('PILA_OMITIDOS', PILA_OMITIDOS),
+              ('FIN_0', FIN_0), ('FIN_1', FIN_1), ('FIN_1_INTERRUMPIDA', FIN_1_INTERRUMPIDA), ('FIN_2', FIN_2),
+              ('FIN_3', FIN_3), ('FIN_4', FIN_4), ('FIN_OTRO', FIN_OTRO))
+PLANTILLAS_ULTIMO = (('ULTIMO_ERROR', ULTIMO_ERROR), ('ULTIMO_ERROR_REF', ULTIMO_ERROR_REF),
+                     ('ULTIMO_SIN_ERROR', ULTIMO_SIN_ERROR))
+
+
+def _lista(valores):
+    return '|'.join(re.escape(v) for v in valores)
+
+
+_VERSION = r'[0-9]+\.[0-9]+(?:\.[0-9]+)?'   # dos o tres grupos, nunca cuatro
+_EXTENSION = _lista(EXTENSIONES + ('otra', 'sin'))
+_CODIFICACION = _lista(CODIFICACIONES + ('otra', 'ninguna'))
+_REF = r'[A-Za-z0-9_]+:[0-9]+@' + _VERSION
+HUECOS = {
+    't': r'[0-9]{2,}:[0-9]{2}\.[0-9]', 'segundos': r'-?[0-9]+\.[0-9]', 'tamano': r'[0-9]+(?:\.[0-9])? (?:B|KB|MB|GB)',
+    'version': _VERSION, 'version_netcap': _VERSION, 'version_acp': _VERSION, 'version_python': _VERSION,
+    'python': _lista([p + '\\' for p in PYTHONS] + ['externo']), 'sistema': r'Windows [0-9]+\.[0-9]+\.[0-9]+|Linux|otro',
+    'cpu': '[0-9]+', 'codificacion_consola': _CODIFICACION, 'codificacion_archivos': _CODIFICACION,
+    'libre_mb': '[0-9]+', 'largo_ruta': '[0-9]+', 'servicio': _lista(SERVICIOS), 'archivos': '[0-9]+',
+    'extensiones': r'ninguna|(?:%s) [0-9]+(?:, (?:%s) [0-9]+)*' % (_EXTENSION, _EXTENSION),
+    'numero': '[0-9]+', 'extension': _EXTENSION, 'sha8': '[0-9a-f]{8}', 'estado': _lista(ESTADOS + ('otro',)),
+    'equipos': '[0-9]+', 'palabra_equipos': 'equipos|equipo', 'excepcion': r'(?:[a-z_]+\.)?[A-Za-z_][A-Za-z0-9_]*',
+    'ref': _REF, 'huella': '[A-Z2-7]{6}', 'codigo': '(?:PRE|CFG|COR|PAR)-[0-9]{2}',
+    'ruta': r'[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*\.py|<python>(?:/[A-Za-z0-9_]+)+|<otro>',
+    'funcion': r'<?[A-Za-z_][A-Za-z0-9_]*>?', 'linea': '[0-9]+', 'omitidos': '[0-9]+', 'salida': '-?[0-9]+|desconocido',
+    'comando': _lista(COMANDOS), 'fecha': '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}',
+}
+_EXPRESIONES = {}
+
+
+def expresion(plantilla):
+    """La expresión regular de una plantilla: el texto fijo tal cual y cada hueco con la suya de HUECOS."""
+    if plantilla not in _EXPRESIONES:
+        partes = re.split(r'\{([a-z_0-9]+)\}', plantilla)
+        _EXPRESIONES[plantilla] = re.compile(''.join(
+            re.escape(p) if i % 2 == 0 else '(?:%s)' % HUECOS[p] for i, p in enumerate(partes)) + r'\Z')
+    return _EXPRESIONES[plantilla]
+
+
+def plantilla_de(linea, plantillas=PLANTILLAS):
+    """El nombre de la plantilla con la que casa la línea, o None."""
+    for nombre, plantilla in plantillas:
+        if expresion(plantilla).match(linea):
+            return nombre
+    return None
+
+
+# --- pila normalizada, referencia y huella (D78) --------------------------------------------------------------------
+
+def _ruta(archivo):
+    """Ruta de un marco: relativa al kit con «/», <python>/<módulo> o <otro>. Nunca absoluta."""
+    if archivo.startswith('<frozen ') and archivo.endswith('>'):
+        return _modulo_python(archivo[8:-1].replace('.', '/'))
+    try:
+        ruta = os.path.abspath(archivo)
+    except (TypeError, ValueError):
+        return OTRO
+    for base, es_python in ((STDLIB, True), (KIT, False)):
+        prefijo = os.path.join(os.path.normcase(base), '')
+        if os.path.normcase(ruta).startswith(prefijo):
+            rel = ruta[len(prefijo):].replace(os.sep, '/')
+            if es_python:
+                return _modulo_python(rel[:-3] if rel.endswith('.py') else rel)
+            partes = rel.split('/')
+            if (rel.endswith('.py') and partes[0].lower() not in PYTHONS
+                    and all(re.match(r'[A-Za-z0-9_]+\Z', p) for p in partes[:-1] + [partes[-1][:-3]])):
+                return rel
+            return OTRO
+    return OTRO
+
+
+def _modulo_python(rel):
+    partes = rel.split('/')
+    if partes[0] in ('site-packages', 'dist-packages') or not all(re.match(r'[A-Za-z0-9_]+\Z', p) for p in partes):
+        return OTRO
+    return '<python>/' + rel
+
+
+def _funcion(nombre):
+    return nombre if re.match(r'<?[A-Za-z_][A-Za-z0-9_]*>?\Z', nombre or '') else 'desconocida'
+
+
+def pila(exc):
+    """[(ruta, función, línea)] de exc.__traceback__, del marco que atrapó al más profundo."""
+    marcos = []
+    tb = getattr(exc, '__traceback__', None)
+    while tb is not None:
+        codigo = tb.tb_frame.f_code
+        marcos.append((_ruta(codigo.co_filename), _funcion(codigo.co_name), tb.tb_lineno))
+        tb = tb.tb_next
+    return marcos
+
+
+def producto(ruta):
+    """La ruta es del producto: motor/… o un guion de la raíz del kit."""
+    return ruta.startswith('motor/') or ('/' not in ruta and ruta.endswith('.py'))
+
+
+def referencia(marcos):
+    """<módulo>:<línea>@<versión> del marco más profundo del producto (p. ej. conmutacion:412@1.6.1)."""
+    for ruta, _funcion_, linea in reversed(marcos):
+        if producto(ruta):
+            return '%s:%d@%s' % (ruta.rsplit('/', 1)[-1][:-3], linea, __version__)
+    return 'desconocido:0@%s' % __version__
+
+
+def huella(tipo_, marcos):
+    """6 caracteres base32 del SHA-256 del tipo y la pila sin números de línea."""
+    texto = '\n'.join([tipo_] + ['%s:%s' % (ruta, funcion) for ruta, funcion, _linea in marcos])
+    return base64.b32encode(hashlib.sha256(texto.encode('utf-8')).digest()).decode('ascii')[:6]
+
+
+def tipo(exc):
+    """Nombre del tipo de excepción de un conjunto cerrado: builtins y las del producto por su nombre, las de la
+    biblioteca estándar que usa el producto como <módulo>.<nombre>; las demás, OtraExcepcion."""
+    clase = type(exc)
+    nombre, modulo = getattr(clase, '__name__', ''), getattr(clase, '__module__', '') or ''
+    if not re.match(r'[A-Za-z_][A-Za-z0-9_]*\Z', nombre):
+        return OTRA_EXCEPCION
+    raiz = modulo.split('.')[0]
+    if modulo == 'builtins' or raiz in ('motor', 'netcap'):
+        return nombre
+    if raiz in MODULOS_EXCEPCION:
+        return '%s.%s' % (raiz, nombre)
+    return OTRA_EXCEPCION
+
+
+def lineas_pila(marcos):
+    """Las líneas PILA (y PILA_OMITIDOS si hay más de PILA_MAX marcos)."""
+    if len(marcos) > PILA_MAX:
+        resto = PILA_MAX - PILA_PRIMEROS
+        omitidos = len(marcos) - PILA_MAX
+        lineas = [_marco(m) for m in marcos[:PILA_PRIMEROS]] + [PILA_OMITIDOS.format(omitidos=omitidos)]
+        return lineas + [_marco(m) for m in marcos[-resto:]]
+    return [_marco(m) for m in marcos]
+
+
+def _marco(marco):
+    return PILA.format(ruta=marco[0], funcion=marco[1], linea=marco[2])
+
+
+# --- ambiente -------------------------------------------------------------------------------------------------------
+
+def _ahora():
+    return datetime.datetime.now()
+
+
+def extension(texto):
+    """Extensión de la lista cerrada (sin punto); «sin» si no tiene y «otra» si no está en la lista."""
+    e = (texto or '').lower().lstrip('.')
+    return e if e in EXTENSIONES else ('otra' if e else 'sin')
+
+
+def tamano(n):
+    if n < 1024:
+        return '%d B' % n
+    for unidad, base in (('KB', 1024), ('MB', MB)):
+        if n < base * 1024:
+            return '%.1f %s' % (n / float(base), unidad)
+    return '%.1f GB' % (n / float(MB * 1024))
+
+
+def codificacion(nombre):
+    if not nombre:
+        return 'ninguna'
+    try:
+        nombre = codecs.lookup(nombre).name
+    except (LookupError, TypeError, ValueError):
+        return 'otra'
+    return nombre if nombre in CODIFICACIONES else 'otra'
+
+
+def _python_usado():
+    """python\\ o python38\\ si el Python que corre es el del kit; si no, externo."""
+    try:
+        carpeta = os.path.dirname(os.path.abspath(sys.executable or ''))
+        nombre = os.path.basename(carpeta).lower()
+        if os.path.normcase(os.path.dirname(carpeta)) == os.path.normcase(KIT) and nombre in PYTHONS:
+            return nombre + '\\'
+    except (TypeError, ValueError):
+        pass
+    return 'externo'
+
+
+def _sistema():
+    if hasattr(sys, 'getwindowsversion'):
+        v = sys.getwindowsversion()
+        return 'Windows %d.%d.%d' % (v[0], v[1], v[2])
+    return 'Linux' if sys.platform.startswith('linux') else 'otro'
+
+
+def _libre_mb(raiz):
+    salida = os.path.join(raiz, 'salida')
+    try:
+        return shutil.disk_usage(salida if os.path.isdir(salida) else raiz).free // MB
+    except (OSError, ValueError):
+        return 0
+
+
+def _servicio(raiz):
+    try:
+        nombre = ubicacion.servicio(raiz)
+    except Exception:
+        return 'no'
+    if nombre is None:
+        return 'no'
+    return 'red' if nombre == ubicacion.RED else (nombre if nombre in SERVICIOS else 'otro')
+
+
+def contar(rutas):
+    """(archivos, {extensión: cuántos}, bytes) de los archivos utilizables bajo rutas (sin ocultos), como Netcap."""
+    conteo, total, n = {}, 0, 0
+    for ruta in rutas:
+        if os.path.isfile(ruta):
+            lista = [(os.path.dirname(ruta), [], [os.path.basename(ruta)])]
+        else:
+            lista = os.walk(ruta)
+        for base, dirs, nombres in lista:
+            dirs[:] = [d for d in dirs if not netcap._is_hidden(os.path.join(base, d), d)]
+            for nombre in nombres:
+                p = os.path.join(base, nombre)
+                if netcap._is_hidden(p, nombre):
+                    continue
+                n += 1
+                e = extension(os.path.splitext(nombre)[1])
+                conteo[e] = conteo.get(e, 0) + 1
+                try:
+                    total += os.path.getsize(netcap.fs_path(p))
+                except OSError:
+                    pass
+    return n, conteo, total
+
+
+class Traza(object):
+    """La traza de una corrida y el observador de Netcap (se llama con el evento y sus campos)."""
+
+    def __init__(self, raiz, comando, ultimo_error=True):
+        self.raiz = raiz
+        self.comando = comando if comando in COMANDOS else COMANDOS[0]
+        self.ultimo_error = ultimo_error   # False: no toca salida/ultimo_error.txt (autoprueba de diagnostico)
+        self.comienzo = _ahora()
+        self.lineas = []
+        self.ruta = None      # local_only/diagnostico.txt, desde el evento «carpeta»
+        self.depurar = None   # la depuración de run.log, desde el evento «depuracion»
+        self.motivo = None    # el último código de motivo registrado
+        self.archivos = {}    # número -> hora de inicio
+        self.omitidos = 0
+        try:
+            self._poner([CABECERA.format(
+                version=__version__, version_netcap=netcap.__version__, version_acp=fmc_acp.__version__,
+                version_python='%d.%d.%d' % tuple(sys.version_info[:3]), python=_python_usado(), sistema=_sistema(),
+                cpu=os.cpu_count() or 0), AMBIENTE.format(
+                codificacion_consola=codificacion(getattr(sys.stdout, 'encoding', None)),
+                codificacion_archivos=codificacion(io.TextIOWrapper(io.BytesIO()).encoding),
+                libre_mb=_libre_mb(raiz), largo_ruta=len(raiz), servicio=_servicio(raiz))])
+        except Exception as exc:
+            self.lineas = [CABECERA_INCOMPLETA.format(version=__version__, excepcion=tipo(exc))]
+
+    # --- escritura ---
+    def _t(self):
+        decimas = max(0, int(round((_ahora() - self.comienzo).total_seconds() * 10)))
+        minutos, resto = divmod(decimas, 600)
+        return '%02d:%02d.%d' % (minutos, resto // 10, resto % 10)
+
+    def _linea(self, plantilla, **campos):
+        return plantilla.format(t=self._t(), **campos)
+
+    def _poner(self, lineas):
+        self.lineas.extend(lineas)
+        if self.ruta is not None:
+            self._escribir(lineas, 'a')
+
+    def _escribir(self, lineas, modo):
+        try:
+            texto = ''.join((self.depurar(ln) if self.depurar else ln) + '\n' for ln in lineas)
+            with open(netcap.fs_path(self.ruta), modo, encoding='utf-8', errors='replace', newline='\n') as fh:
+                fh.write(texto)
+        except Exception:
+            self.ruta = None   # sin disco: lo que sigue queda solo en memoria
+
+    # --- observador de Netcap (util.OBSERVER_EVENTS) ---
+    def __call__(self, evento, campos):
+        if evento == 'carpeta':
+            self.ruta = os.path.join(campos['carpeta'], 'local_only', ARCHIVO)
+            self._escribir(self.lineas, 'w')
+            return ARCHIVO
+        if evento == 'depuracion':
+            self.depurar = campos['depurar']
+            if self.ruta is not None:
+                self._escribir(self.lineas, 'w')
+            return None
+        if evento in ('fatal', 'excepcion'):
+            return self.error('COR-02' if evento == 'fatal' else 'COR-03', campos['excepcion'])
+        numero = campos['numero']
+        if evento == 'inicio_archivo':
+            self.archivos[numero] = _ahora()
+            sha = campos['sha256'] if re.match(r'[0-9a-f]{8}', campos['sha256'] or '') else '00000000'
+            self._poner([self._linea(INICIO, numero=numero, extension=extension(campos['extension']),
+                                     tamano=tamano(campos['tamano'] or 0), sha8=sha[:8])])
+            return None
+        if numero not in self.archivos:   # falló antes de leer el archivo (os.stat o SHA-256)
+            self.archivos[numero] = _ahora()
+            self._poner([self._linea(INICIO_SIN_DATOS, numero=numero)])
+        if evento == 'error_archivo':
+            exc = campos['excepcion']
+            marcos = pila(exc)
+            ref, tipo_ = referencia(marcos), tipo(exc)
+            self._poner([self._linea(EXCEPCION, excepcion=tipo_, ref=ref, huella=huella(tipo_, marcos))]
+                        + lineas_pila(marcos))
+            return ref
+        if evento == 'fin_archivo':
+            estado = campos['estado'] if campos['estado'] in ESTADOS else 'otro'
+            if estado != 'parsed':
+                self.omitidos += 1
+            equipos = int(campos['equipos'] or 0)
+            segundos = (_ahora() - self.archivos[numero]).total_seconds()
+            self._poner([self._linea(FIN_ARCHIVO, numero=numero, estado=estado, equipos=equipos,
+                                     palabra_equipos='equipo' if equipos == 1 else 'equipos',
+                                     segundos='%.1f' % segundos)])
+        return None
+
+    # --- etapas del orquestador ---
+    def previa(self, n):
+        """La previa pasó: su línea y «sin error» en salida/ultimo_error.txt."""
+        try:
+            self._poner([self._linea(PREVIA_SIN_LISTA) if n is None else self._linea(PREVIA, archivos=n)])
+            self._ultimo(ULTIMO_SIN_ERROR)
+        except Exception:
+            pass
+
+    def entrada(self, rutas):
+        """Conteo por extensión y tamaño total de la entrada de Netcap."""
+        try:
+            n, conteo, total = contar(rutas)
+            extensiones = ', '.join('%s %d' % (e, c) for e, c in sorted(conteo.items(), key=lambda x: (-x[1], x[0])))
+            self._poner([self._linea(ENTRADA, archivos=n, extensiones=extensiones or 'ninguna', tamano=tamano(total))])
+        except Exception:
+            pass
+
+    def error(self, codigo, exc=None):
+        """Un error con su código de motivo: línea (y pila si hay excepción) y salida/ultimo_error.txt. Devuelve la
+        referencia (None sin excepción)."""
+        try:
+            self.motivo = codigo
+            if exc is None:
+                self._poner([self._linea(ERROR, codigo=codigo)])
+                self._ultimo(ULTIMO_ERROR, codigo=codigo)
+                return None
+            marcos = pila(exc)
+            ref, tipo_ = referencia(marcos), tipo(exc)
+            firma = huella(tipo_, marcos)
+            self._poner([self._linea(ERROR_EXCEPCION, codigo=codigo, excepcion=tipo_, ref=ref, huella=firma)]
+                        + lineas_pila(marcos))
+            self._ultimo(ULTIMO_ERROR_REF, codigo=codigo, ref=ref, huella=firma)
+            return ref
+        except Exception:
+            return None
+
+    def terminar(self, codigo):
+        """La línea final: código de salida y resumen."""
+        try:
+            if codigo == 1:
+                linea = (self._linea(FIN_1, codigo=self.motivo) if self.motivo
+                         else self._linea(FIN_1_INTERRUMPIDA))
+            elif codigo == 2:
+                linea = self._linea(FIN_2, omitidos=self.omitidos)
+            elif codigo in (0, 3, 4):
+                linea = self._linea({0: FIN_0, 3: FIN_3, 4: FIN_4}[codigo])
+            else:
+                linea = self._linea(FIN_OTRO, salida=codigo if isinstance(codigo, int) else 'desconocido')
+            self._poner([linea])
+        except Exception:
+            pass
+
+    def _ultimo(self, plantilla, **campos):
+        """salida/ultimo_error.txt por archivo temporal y os.replace. Sin salida/ (un código 1 temprano no la crea)
+        o sin escritura en ella, nada: la consola ya muestra el código."""
+        salida = os.path.join(self.raiz, 'salida')
+        if not self.ultimo_error or not os.path.isdir(netcap.fs_path(salida)):
+            return
+        tmp = os.path.join(salida, '%s.%d.tmp' % (ULTIMO, os.getpid()))
+        texto = plantilla.format(comando=self.comando, version=__version__,
+                                 fecha=_ahora().strftime('%Y-%m-%d %H:%M:%S'), **campos)
+        try:
+            with open(netcap.fs_path(tmp), 'w', encoding='utf-8', newline='\n') as fh:
+                fh.write(texto + '\n')
+            os.replace(netcap.fs_path(tmp), netcap.fs_path(os.path.join(salida, ULTIMO)))
+        except OSError:
+            try:
+                os.remove(netcap.fs_path(tmp))
+            except OSError:
+                pass

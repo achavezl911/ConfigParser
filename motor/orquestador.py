@@ -20,6 +20,9 @@ no estaban en la lista. Solo conteos, id de equipo, nombres de archivo y textos 
 
 1.6.1 (161-B): «ERROR [<código>]: <texto>» (motivos.py); aviso de carpeta sincronizada o de red (ubicacion.py) y
 diario de parches antes de todo; procesar() toma salida/EN_USO.txt durante la corrida (marca.py).
+
+1.6.1 (161-C): traza local_only/diagnostico.txt y salida/ultimo_error.txt (traza.py, observador de Netcap); errores
+después de la previa con código COR-nn y avisos de la previa con PRE-09 en adelante (motivos.py).
 """
 
 import collections
@@ -38,8 +41,10 @@ from . import marca
 from . import netcap_parser as netcap
 from . import previa
 from . import ubicacion
+from .consola import CONSOLA, Consola   # 161-C: D47 sale a consola.py sin cambios
 from .manejador_acp import ManejadorACP
 from .previa import ErrorConfig   # D44: definida en previa.py para que previa no importe este módulo
+from .traza import Traza
 
 # config/<archivo> -> bandera de Netcap
 CONFIG_ARCHIVOS = (('zones_map.csv', '--zones'), ('networks_map.csv', '--networks'), ('ciclo.csv', '--lifecycle'),
@@ -57,13 +62,12 @@ LLEVAR = ('Lleve solo export.zip.age, export.zip.age.sha256 y export.zip.sha256.
           'en este equipo para que el cliente los revise.')
 NO_CIFRADO = ('No se pudo cifrar la salida (%s); export.zip quedó en claro en %s. No lo lleve sin el acuerdo del '
               'cliente.')
+AVISOS_DESTINATARIOS = {cifrado.AVISO_UNO: 'PRE-11'}   # 161-C: código de cada aviso de previa.destinatarios
 
 # D47: cierre de sitio
 ESPERADOS = 'equipos_esperados.txt'
 ESPERADOS_ERROR = ('config/%s no se pudo leer (%%s). Guárdelo como texto UTF-8, con un nombre de equipo por línea, '
                    'o bórrelo, y vuelva a ejecutar.' % ESPERADOS)
-CONSOLA = 'consola.txt'
-CONSOLA_ERROR = 'Aviso: no se pudo guardar local_only/%s (%%s).' % CONSOLA
 CIERRE_TITULO = 'CIERRE DE SITIO'
 CIERRE_EQUIPOS = 'Equipos procesados: %d'
 CIERRE_FALTAN = 'Comandos de solo lectura que faltan: %d en %d %s (export/comandos_faltantes.txt)'
@@ -82,85 +86,47 @@ CIERRE_MAX = 30   # equipos (o archivos, o nombres) por lista; el resto, «… y
 
 def main(raiz=None):
     """procesar.py. Devuelve el código de salida del producto: 0 a 4 (ver README.md)."""
-    return _envolver(_correr, raiz)
+    return _envolver(_correr, raiz, 'procesar')
 
 
-def comprobar(raiz=None):
-    """comprobar.py (D44): verificación previa y corrida sobre la captura sintética. Mismos códigos."""
-    return _envolver(_comprobar, raiz)
+def comprobar(raiz=None, ultimo_error=True):
+    """comprobar.py (D44): verificación previa y corrida sobre la captura sintética. Mismos códigos. 161-C: con
+    ultimo_error=False (autoprueba de diagnostico) no toca salida/ultimo_error.txt."""
+    return _envolver(_comprobar, raiz, 'comprobar', ultimo_error)
 
 
-def _envolver(funcion, raiz):
-    """Consola tolerante, nunca una traza, local_only/consola.txt (D47), pausa final y el código de salida."""
+def _envolver(funcion, raiz, comando, ultimo_error=True):
+    """Consola tolerante, nunca una traza, local_only/consola.txt (D47), pausa final y el código de salida. 161-C:
+    la traza (traza.py) registra el código de motivo y la línea final."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(errors='replace')
         except (AttributeError, ValueError):
             pass
-    consola = _Consola()
+    consola = Consola()
+    raiz = os.path.abspath(raiz or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    traza, codigo = Traza(raiz, comando, ultimo_error), None
     try:
         try:
-            codigo = funcion(os.path.abspath(raiz or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                             consola)
+            codigo = funcion(raiz, consola, traza)
         except ErrorConfig as exc:
             print('ERROR [%s]: %s' % (exc.codigo, exc), file=sys.stderr)
+            traza.error(exc.codigo)
             codigo = 1
         except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
             # fuera de netcap.run_guarded no hay nada sin verificar en export/ (antes no existe; después ya se verificó)
-            codigo = netcap._internal_error(exc, None)
+            codigo = netcap._internal_error(exc, None, traza.error('COR-03', exc))
         except KeyboardInterrupt:
             print('Interrumpido.', file=sys.stderr)
             codigo = 1
     finally:
+        traza.terminar(codigo)
         consola.terminar()
     pausa()
     return codigo
 
 
-class _Duplicado(object):
-    """D47: flujo de consola que además guarda lo escrito. Lo demás (encoding, isatty, flush...) es del original."""
-
-    def __init__(self, flujo, texto):
-        self._flujo = flujo
-        self._texto = texto
-
-    def write(self, s):
-        self._texto.append(s)
-        return self._flujo.write(s)
-
-    def __getattr__(self, nombre):
-        return getattr(self._flujo, nombre)
-
-
-class _Consola(object):
-    """D47: duplica sys.stdout y sys.stderr desde que se crea; terminar() los restaura y, si la carpeta de la corrida
-    existe (la fija _ejecutar), escribe todo lo impreso en local_only/consola.txt. La consola no cambia."""
-
-    def __init__(self):
-        self.texto = []
-        self.carpeta = None
-        self._originales = (sys.stdout, sys.stderr)
-        if sys.stdout is not None:
-            sys.stdout = _Duplicado(sys.stdout, self.texto)
-        if sys.stderr is not None:
-            sys.stderr = _Duplicado(sys.stderr, self.texto)
-
-    def terminar(self):
-        sys.stdout, sys.stderr = self._originales
-        if not self.carpeta or not os.path.isdir(netcap.fs_path(self.carpeta)):
-            return   # código 1 antes de crear la carpeta de la corrida: no hay dónde
-        try:
-            local = os.path.join(self.carpeta, 'local_only')
-            if not os.path.isdir(netcap.fs_path(local)):
-                os.makedirs(netcap.fs_path(local))
-            with open(netcap.fs_path(os.path.join(local, CONSOLA)), 'w', encoding='utf-8', errors='replace',
-                      newline='') as fh:
-                fh.write(''.join(self.texto))
-        except Exception as exc:   # lo que falla a medias no tumba el resto: aviso de texto fijo
-            print(CONSOLA_ERROR % type(exc).__name__, file=sys.stderr)
-
-
-def _correr(raiz, consola=None):
+def _correr(raiz, consola, traza):
     _cabecera()
     _inicio(raiz)
     entrada = os.path.join(raiz, 'entrada')
@@ -171,16 +137,16 @@ def _correr(raiz, consola=None):
                           'rtf, csv del FMC) y el PDF de la Access Control Policy, y vuelva a ejecutar procesar.py.'
                           % entrada)
     args, seudo, esperados = _config(raiz)
-    destinatarios, en_uso = _previa(raiz, entrada, True)
+    destinatarios, en_uso = _previa(raiz, entrada, traza, True)
     with en_uso:   # 161-B: se cierra y se borra al salir (cualquier código, excepción o Ctrl+C), antes de la pausa
         base = os.path.join(raiz, 'salida')
         extra, llave_previa = _seudonimos(base, seudo)
         opts = _opciones(raiz, ['--input', entrada, '--output', carpeta_salida(base)] + args + extra)
-        return _ejecutar(opts, base, seudo, llave_previa, destinatarios=destinatarios, consola=consola,
+        return _ejecutar(opts, base, seudo, llave_previa, traza, destinatarios=destinatarios, consola=consola,
                          cierre=True, esperados=esperados)
 
 
-def _comprobar(raiz, consola=None):
+def _comprobar(raiz, consola, traza):
     """No lee ni exige entrada/: en salida/comprobacion_<fecha_hora>/ van la captura sintética (entrada_sintetica/)
     y la corrida con la config/ real (resultado/: Netcap no admite la entrada dentro de --output). La llave de
     seudónimos se usa si existe; no se crea. Con destinatarios, el paquete sintético también se cifra. D47: valida
@@ -189,14 +155,14 @@ def _comprobar(raiz, consola=None):
     print('Comprobación: verificación previa y una corrida con una captura sintética (no lee entrada/).')
     _inicio(raiz)
     args, seudo, _esperados = _config(raiz)
-    destinatarios = _previa(raiz, None)[0]
+    destinatarios = _previa(raiz, None, traza)[0]
     base = os.path.join(raiz, 'salida')
     extra, llave_previa = _seudonimos(base, seudo)
     carpeta = carpeta_salida(base, 'comprobacion_')
     entrada = os.path.join(carpeta, 'entrada_sintetica')
     opts = _opciones(raiz, ['--input', entrada, '--output', os.path.join(carpeta, 'resultado')] + args + extra)
     previa.escribir_captura(entrada)
-    codigo = _ejecutar(opts, base, seudo, llave_previa, persistir_llave=False, destinatarios=destinatarios,
+    codigo = _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=False, destinatarios=destinatarios,
                        consola=consola)
     if codigo == 0:
         print(previa.LISTO)
@@ -227,13 +193,14 @@ def _config(raiz):
     return args, seudo, esperados
 
 
-def _previa(raiz, entrada, marcar=False):
+def _previa(raiz, entrada, traza, marcar=False):
     """D44: verificación previa (ErrorConfig si falla) y su línea de consola. Devuelve (lo de previa.destinatarios
     (D45: None sin config/age_destinatarios.txt; si no, (llaves, avisos)), la marca de 161-B o None). Con marcar
-    (procesar), la marca se toma antes de la línea."""
+    (procesar), la marca se toma antes de la línea. 161-C: la previa pasó (traza y ultimo_error.txt «sin error»)."""
     n, libre = previa.verificar(raiz, entrada)
     destinatarios = previa.destinatarios(raiz)
     en_uso = marca.tomar(os.path.join(raiz, 'salida')) if marcar else None
+    traza.previa(n)
     if n is None:
         print(previa.LINEA_SIN_SUMAS)
     print(previa.LINEA_CORRECTA % ('no verificada' if n is None else '%d archivos' % n, libre))
@@ -261,14 +228,16 @@ def _opciones(raiz, args):
         raise ErrorConfig('CFG-07', traducir(str(exc)))
 
 
-def _ejecutar(opts, base, seudo, llave_previa, persistir_llave=True, destinatarios=None, consola=None, cierre=False,
-              esperados=None):
+def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, destinatarios=None, consola=None,
+              cierre=False, esperados=None):
     """Corre Netcap. Sin llave previa, la generada se copia a salida/ (base) solo si persistir_llave. Con código 0
     o 2, el paso de cifrado (D45), que puede cambiarlo a 4. D47: la carpeta de la corrida es la de consola.txt;
     con cierre y paquete (verificación de secretos OK), el bloque «CIERRE DE SITIO» al final."""
     llave = os.path.join(base, LLAVE)
     if consola is not None:
         consola.carpeta = opts.output
+    traza.entrada(opts.inputs)
+    opts.observer = traza   # 161-C: observador de Netcap (Options.observer)
     run, codigo = netcap.run_guarded(opts)
     if seudo and not llave_previa and persistir_llave:
         generada = os.path.join(opts.output, 'local_only', 'pseudonym_key.txt')
@@ -281,7 +250,7 @@ def _ejecutar(opts, base, seudo, llave_previa, persistir_llave=True, destinatari
         print('Llave de seudónimos: %s (%s). No la envíe: con ella se revierten los seudónimos.'
               % (llave, 'reutilizada' if llave_previa else 'nueva'))
     if codigo in (0, 2):
-        codigo = _cifrar(run, destinatarios, codigo)
+        codigo = _cifrar(run, destinatarios, codigo, traza)
     if cierre and run.secret_scan.get('result') == 'ok':
         try:
             _cierre(run, esperados)
@@ -335,12 +304,12 @@ def _acotar(lineas, sangria):
     return lineas[:CIERRE_MAX] + [sangria + CIERRE_MAS % (len(lineas) - CIERRE_MAX)]
 
 
-def _cifrar(run, destinatarios, codigo):
+def _cifrar(run, destinatarios, codigo, traza):
     """D45: export.zip -> export.zip.age.tmp, verificación de ida y vuelta, os.replace a export.zip.age y su .sha256.
 
     La llave de archivo pasa de cifrar_archivo a verificar_archivo sin guardarse en ningún nombre. Si algo falla se
     borran el .tmp, el .age y su .sha256, export.zip queda en claro y el código es 4; una interrupción borra lo
-    mismo y sigue su curso (código 1). local_only/ y la llave de seudónimos no se tocan."""
+    mismo y sigue su curso (código 1). local_only/ y la llave de seudónimos no se tocan. 161-C: COR-01."""
     if destinatarios is None:
         print(CIFRADO_NO)
         return codigo
@@ -357,7 +326,8 @@ def _cifrar(run, destinatarios, codigo):
             fh.write('%s  export.zip.age\n' % sha)
     except Exception as exc:   # nunca una traza ni el mensaje: tipo y texto fijo
         _borrar((tmp, age, age + '.sha256'))
-        print('ERROR: ' + NO_CIFRADO % (type(exc).__name__, os.path.dirname(zip_)), file=sys.stderr)
+        traza.error('COR-01', exc)
+        print('ERROR [COR-01]: ' + NO_CIFRADO % (type(exc).__name__, os.path.dirname(zip_)), file=sys.stderr)
         return CODIGO_CIFRADO
     except BaseException:
         _borrar((tmp, age, age + '.sha256'))
@@ -366,7 +336,7 @@ def _cifrar(run, destinatarios, codigo):
     print(CIFRADO_SHA % sha)
     print(LLEVAR)
     for aviso in avisos:
-        print('Aviso: %s.' % aviso)
+        print('Aviso [%s]: %s.' % (AVISOS_DESTINATARIOS[aviso], aviso))
     return codigo
 
 

@@ -149,12 +149,12 @@ class TestAvisoConsola(unittest.TestCase):
                         with _entorno(variables):
                             codigo, out, err = _orq(funcion, raiz)
                         self.assertEqual(codigo, esperado, out + err)
-                        avisos = [ln for ln in (out + err).splitlines() if ln.startswith('Aviso: la carpeta')]
+                        avisos = [ln for ln in (out + err).splitlines() if ln.startswith('Aviso [PRE-09]: la carpeta')]
                         self.assertEqual(avisos, [] if servicio is None else [U.AVISO % servicio])
                         for linea in avisos:
                             for parte in (raiz, base, os.path.basename(base), 'kit'):
                                 self.assertNotIn(parte, linea)
-                        self.assertNotIn('Aviso: la carpeta', err)
+                        self.assertNotIn('Aviso [PRE-09]: la carpeta', err)
 
 
 class TestDiario(unittest.TestCase):

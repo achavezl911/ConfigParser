@@ -6,6 +6,8 @@
 - La consola los muestra como «ERROR [PRE-02]: <texto>»; los FatalError de Netcap que muestra el orquestador llevan
   el código genérico CFG-07.
 - Los textos nuevos de COPIA_DANADA y AUTOPRUEBA_FALLA son exactos y «Vuelva a copiar la carpeta» ya no está en motor/.
+- 161-C: todo aviso de la previa lleva su código («Aviso [PRE-09]: …» en adelante) y toda salida con código 1 o 4
+  tiene el suyo (PRE, CFG o COR) en salida/ultimo_error.txt; el cifrado no hecho dice «ERROR [COR-01]: …».
 
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
 """
@@ -32,8 +34,12 @@ from motor import marca as M  # noqa: E402
 from motor import motivos  # noqa: E402
 from motor import orquestador as O  # noqa: E402
 from motor import previa as P  # noqa: E402
+from motor import cifrado as C  # noqa: E402
+from motor import traza as TR  # noqa: E402
+from motor import ubicacion as U  # noqa: E402
+from tests.test_cifrado import generar  # noqa: E402
 
-CODIGO = re.compile(r'^(PRE|CFG)-[0-9]{2}$')
+CODIGO = re.compile(r'^(PRE|CFG|COR)-[0-9]{2}$')
 TEXTO_COPIA = ('La copia de ConfigParser está incompleta o dañada (%s). No copie nada encima ni borre la carpeta: '
                'perdería su configuración. Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar sin perder '
                'datos"')
@@ -102,7 +108,7 @@ class TestCatalogo(unittest.TestCase):
                 self.assertRegex(codigo, CODIGO)
                 self.assertTrue(descripcion.strip())
                 self.assertNotIn('\n', descripcion)                      # una línea
-        for prefijo in ('PRE', 'CFG'):   # numeración seguida desde 01, por grupo
+        for prefijo in ('PRE', 'CFG', 'COR'):   # numeración seguida desde 01, por grupo
             numeros = [int(c[4:]) for c in codigos if c.startswith(prefijo)]
             self.assertEqual(numeros, list(range(1, len(numeros) + 1)))
 
@@ -120,7 +126,8 @@ class TestCatalogo(unittest.TestCase):
                 self.assertIsInstance(primero, ast.Constant)              # literal: se ve junto al raise
                 self.assertIn(primero.value, motivos.DESCRIPCION)
                 usados.add(primero.value)
-        self.assertEqual(usados, set(motivos.DESCRIPCION))                # ningún código del catálogo sin uso
+        # ningún código del catálogo sin uso: los avisos y COR no son ErrorConfig (TestCodigos161C)
+        self.assertEqual(usados, set(motivos.DESCRIPCION) - set(motivos.AVISOS) - set(motivos.CORRIDA))
 
     def test_un_codigo_no_se_usa_para_motivos_distintos(self):
         plantillas = collections.defaultdict(set)
@@ -195,6 +202,75 @@ class TestTextos(unittest.TestCase):
                 with self.subTest(archivo=nombre):
                     self.assertNotIn('vuelva a copiar la carpeta', texto.lower())
         self.assertGreater(vistos, 40)
+
+
+class TestCodigos161C(unittest.TestCase):
+    """161-C: todo aviso de la previa tiene su código y toda salida con código 1 o 4, el suyo (ultimo_error.txt)."""
+
+    def setUp(self):
+        self.raiz = tempfile.mkdtemp(prefix='motivos161c_')
+        self.addCleanup(shutil.rmtree, self.raiz, True)
+        for carpeta in ('entrada', 'config', 'salida'):
+            os.makedirs(os.path.join(self.raiz, carpeta))
+        with open(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
+            fh.write(P.CAPTURA)
+
+    def ultimo(self):
+        with open(os.path.join(self.raiz, 'salida', TR.ULTIMO), encoding='utf-8') as fh:
+            return fh.read().strip()
+
+    def test_avisos_de_la_previa(self):
+        self.assertEqual(motivos.AVISOS, ('PRE-09', 'PRE-10', 'PRE-11'))
+        self.assertEqual(motivos.CORRIDA, ('COR-01', 'COR-02', 'COR-03'))
+        aviso = re.compile(r'^Aviso \[(PRE-[0-9]{2})\]: \S')
+        textos = [U.AVISO % 'OneDrive', P.LINEA_SIN_SUMAS] + ['Aviso [%s]: %s.' % (c, a) for a, c in
+                                                               sorted(O.AVISOS_DESTINATARIOS.items())]
+        self.assertEqual(sorted(aviso.match(t).group(1) for t in textos), list(motivos.AVISOS))
+        # cada aviso que puede devolver previa.destinatarios (cifrado.AVISO_*) tiene su código
+        self.assertEqual(set(O.AVISOS_DESTINATARIOS), {getattr(C, n) for n in dir(C) if n.startswith('AVISO')})
+        # los tres en una corrida real: carpeta en OneDrive, sin SHA256SUMS.txt y un solo destinatario
+        with open(os.path.join(self.raiz, 'config', P.DESTINATARIOS), 'w', encoding='ascii') as fh:
+            fh.write(generar()[1] + '\n')
+        with mock.patch.dict(os.environ, {'OneDrive': self.raiz}):
+            codigo, out, err = _orq(O.main, self.raiz)
+        self.assertEqual(codigo, 0, out + err)
+        vistos = [ln for ln in (out + err).splitlines() if ln.startswith('Aviso')]
+        self.assertEqual([aviso.match(ln).group(1) for ln in vistos], ['PRE-09', 'PRE-10', 'PRE-11'], vistos)
+
+    def assert_codigo(self, esperado, codigo, motivo, out, err):
+        self.assertEqual(codigo, esperado, out + err)
+        ultimo = self.ultimo()
+        self.assertIsNotNone(TR.plantilla_de(ultimo, TR.PLANTILLAS_ULTIMO), ultimo)
+        self.assertTrue(ultimo.startswith('error %s · procesar · ' % motivo), ultimo)
+        self.assertIn(motivo, motivos.DESCRIPCION)
+        self.assertNotIn('Zq7', ultimo)
+
+    def test_salidas_con_codigo_1_o_4(self):
+        cli = sys.modules['motor.netcap.cli']
+        casos = (
+            ('CFG-09 (sin entradas)', mock.patch.object(O, 'contar_entradas', return_value=0), 1, 'CFG-09', ''),
+            ('PRE-03 (previa)', mock.patch.object(P, 'MINIMO_MB', 10 ** 12), 1, 'PRE-03', 'ERROR [PRE-03]: '),
+            ('COR-01 (cifrado)', mock.patch.object(C, 'cifrar_archivo', side_effect=OSError('Zq7')), 4, 'COR-01',
+             'ERROR [COR-01]: No se pudo cifrar la salida (OSError)'),
+            ('COR-02 (FatalError)', mock.patch.object(cli, 'run_pipeline', side_effect=O.netcap.FatalError('Zq7')),
+             1, 'COR-02', 'ERROR: Zq7'),
+            ('COR-03 (en Netcap)', mock.patch.object(cli, 'run_pipeline', side_effect=KeyError('Zq7')), 1, 'COR-03',
+             'ERROR interno: KeyError'),
+            ('COR-03 (en el orquestador)', mock.patch.object(O, '_seudonimos', side_effect=OSError('Zq7')), 1,
+             'COR-03', 'ERROR interno: OSError'),
+        )
+        with open(os.path.join(self.raiz, 'config', P.DESTINATARIOS), 'w', encoding='ascii') as fh:
+            fh.write(generar()[1] + '\n' + generar()[1] + '\n')
+        for nombre, parche, esperado, motivo, consola in casos:
+            with self.subTest(caso=nombre):
+                with parche:
+                    codigo, out, err = _orq(O.main, self.raiz)
+                self.assert_codigo(esperado, codigo, motivo, out, err)
+                self.assertTrue(err.startswith(consola), err)
+                if motivo.startswith('COR-0') and motivo != 'COR-01':
+                    self.assertIn(' · ref ', self.ultimo())
+                if motivo == 'COR-03':
+                    self.assertIn('[ref ', err)
 
 
 if __name__ == '__main__':

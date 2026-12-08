@@ -4,6 +4,22 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 
 ## No publicado (1.6.1)
 
+**Lo que ve el cliente (161-C)**
+- **Traza técnica.** Cada corrida deja `salida\<corrida>\local_only\diagnostico.txt`: versiones, Python, Windows,
+  CPU, codificaciones, espacio libre, largo de la ruta del kit y si la carpeta está sincronizada; la verificación
+  previa; la entrada contada por extensión y tamaño; por archivo, número, extensión, tamaño, SHA-256 corto, estado,
+  equipos y duración, y la línea final con el código. Si un archivo falla, el tipo de excepción y su pila con rutas
+  del producto. Nunca nombres de archivo, nombres de equipo, IP, contenido ni rutas del equipo. Se escribe mientras
+  la corrida avanza: si se corta, termina en el archivo en curso. No va en `export.zip`, que no cambia.
+- **Último error.** `salida\ultimo_error.txt` guarda el código de motivo, el comando, la versión, la fecha y la
+  referencia del último error (nunca su texto); una corrida que pasa la verificación previa lo deja en «sin error».
+- **Referencia legible.** El error interno y los archivos con error muestran `[ref corrida:244@1.6.1]` (módulo,
+  línea y versión) para dictarla por teléfono.
+- **Códigos nuevos.** Los avisos de la previa llevan código: `Aviso [PRE-09]` (carpeta sincronizada o de red),
+  `Aviso [PRE-10]` (falta `SHA256SUMS.txt`) y `Aviso [PRE-11]` (un solo destinatario). El cifrado que no se pudo
+  hacer (código 4) dice `ERROR [COR-01]: …`; `COR-02` (error fatal de Netcap) y `COR-03` (excepción inesperada) van a
+  la traza y a `ultimo_error.txt`.
+
 **Lo que ve el cliente (161-B)**
 - **Marca de corrida en curso.** Mientras `procesar` corre existe `salida\EN_USO.txt` (versión y hora de inicio,
   sin rutas); se borra al terminar, también tras un error, una falla o Ctrl+C. Una segunda corrida en la misma
@@ -25,6 +41,9 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   verificación previa sigue como antes (lo fija una prueba: el aplicador de parches depende de eso).
 
 **Pruebas**
+- 161-C: `tests/test_traza.py` (EG2, EG3 con un proceso real cortado, EG6, EG9, EG13 y fuga con marcas sembradas) y
+  `tests/test_motivos.py` (avisos y salidas 1 y 4 con código). Netcap gana un observador opcional
+  (`Options.observer`, `util.OBSERVER_EVENTS`); sin él se comporta igual. `_Consola` pasa a `motor/consola.py`.
 - 161-B: `tests/test_marca.py` (procesos reales: dos a la vez y uno muerto a media corrida), `tests/test_motivos.py`
   y `tests/test_previa_161.py`; las pruebas que leían «ERROR: » ahora exigen el código.
 - 161-A: `tests/test_modulos.py` extiende la prueba estática de módulos a todo el producto: `motor/` (con

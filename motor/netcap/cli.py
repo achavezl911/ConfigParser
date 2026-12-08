@@ -9,7 +9,7 @@ import sys
 
 from .constantes import (FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, NOT_WRITTEN_ACTION, FatalError, SEVERITIES,
                          __version__)
-from .util import fs_path
+from .util import fs_path, observe
 from .redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET
 from .inventario_ip import inventario_linea
 from .pipeline import Options, run_pipeline
@@ -104,10 +104,11 @@ def run_guarded(opts):
     except FatalError as exc:
         # 1.6.0 (D40): un FatalError con la salida ya preparada (falla de escritura) también limpia export/
         _emergency_cleanup(opts)
+        observe(opts, 'fatal', excepcion=exc)   # 1.6.1 (161-C); la consola no cambia
         print('ERROR: %s' % exc, file=sys.stderr)
         return None, 1
     except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
-        return None, _internal_error(exc, opts)
+        return None, _internal_error(exc, opts, observe(opts, 'excepcion', excepcion=exc))
     except BaseException as exc:
         if isinstance(exc, SystemExit):
             _emergency_cleanup(opts)
@@ -119,8 +120,9 @@ def run_guarded(opts):
     return run, run.exit_code
 
 
-def _internal_error(exc, opts):
-    """Error inesperado: tipo y lugar (nunca el mensaje, que puede citar la entrada), limpieza y código 1."""
+def _internal_error(exc, opts, referencia=None):
+    """Error inesperado: tipo y lugar (nunca el mensaje, que puede citar la entrada), limpieza y código 1.
+    1.6.1 (161-C): con referencia (la del observador o la del orquestador), «[ref <referencia>]» tras el lugar."""
     where = ''
     tb = exc.__traceback__
     while tb is not None and tb.tb_next is not None:
@@ -128,6 +130,8 @@ def _internal_error(exc, opts):
     if tb is not None:
         where = ' en %s (línea %d del script)' % (tb.tb_frame.f_code.co_name, tb.tb_lineno)
     cleaned = _emergency_cleanup(opts)
+    if referencia:
+        where += ' [ref %s]' % referencia
     print('ERROR interno: %s%s. %s' % (type(exc).__name__, where,
                                        'Se borró export/ y no se generó el paquete.' if cleaned else
                                        'No se generó el paquete.'), file=sys.stderr)
@@ -185,8 +189,11 @@ def print_console_summary(run):
           % (len(run.files), sum(1 for f in run.files if f.status == 'parsed'),
              sum(1 for f in run.files if f.status != 'parsed')))
     skipped = [f for f in run.files if f.status != 'parsed']
-    for f in skipped:
-        print('  - %s: %s' % (f.name, f.status))
+    for i, f in enumerate(run.files, 1):
+        if f.status == 'parsed':
+            continue
+        referencia = getattr(run, 'file_refs', {}).get(i)   # 1.6.1 (161-C): la del observador, solo en consola
+        print('  - %s: %s%s' % (f.name, f.status, ' [ref %s]' % referencia if referencia else ''))
         for line in wrap_words(console_file_reason(f), 104):   # 1.6.0 (D25): el motivo, en texto fijo
             print('      ' + line)
     if skipped and run.secret_scan.get('result') == 'ok':

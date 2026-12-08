@@ -7,6 +7,10 @@ motivo: los nuevos se agregan al final de su grupo y uno retirado no se reutiliz
 
 PRE-nn: verificación previa (previa.py, marca.py). CFG-nn: configuración, entrada/ y llave de seudónimos
 (orquestador.py). CFG-07 es el genérico de los FatalError de Netcap que muestra el orquestador.
+
+1.6.1 (161-C): los avisos de la previa (AVISOS, «Aviso [PRE-09]: <texto>»; no cambian el código de salida) y el grupo
+COR-nn, fallas después de la previa (CORRIDA): COR-01 con «ERROR [COR-01]: <texto>»; COR-02 y COR-03 van a la traza
+y a salida/ultimo_error.txt (traza.py), y la consola de COR-03 lleva la referencia legible.
 """
 
 CATALOGO = (
@@ -30,6 +34,15 @@ CATALOGO = (
     ('CFG-08', 'salida/llave_seudonimos.txt no es una llave válida.'),
     ('CFG-09', 'No hay archivos en entrada/.'),
     ('CFG-10', 'No se pudo crear la carpeta entrada/.'),
+    ('PRE-09', 'Aviso: la carpeta de ConfigParser parece sincronizada (OneDrive, Google Drive, Dropbox, iCloud) o de '
+               'red.'),
+    ('PRE-10', 'Aviso: no hay SHA256SUMS.txt; la integridad de la copia no se verificó.'),
+    ('PRE-11', 'Aviso: config/age_destinatarios.txt tiene un solo destinatario.'),
+    ('COR-01', 'No se pudo cifrar la salida: export.zip quedó en claro (código 4).'),
+    ('COR-02', 'Netcap terminó con un FatalError durante la corrida (código 1).'),
+    ('COR-03', 'Excepción inesperada (código 1); la consola lleva la referencia legible.'),
 )
 
 DESCRIPCION = dict(CATALOGO)
+AVISOS = ('PRE-09', 'PRE-10', 'PRE-11')   # avisos de la previa: no son ErrorConfig
+CORRIDA = ('COR-01', 'COR-02', 'COR-03')

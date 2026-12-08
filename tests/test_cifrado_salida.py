@@ -33,6 +33,7 @@ from motor import cifrado as C  # noqa: E402
 from motor import cifrado_primitivas as P  # noqa: E402
 from motor import orquestador as O  # noqa: E402
 from motor import previa as PR  # noqa: E402
+from motor import traza as TR  # noqa: E402
 from motor.netcap import pipeline  # noqa: E402
 from tests.test_cifrado import (A_DESTINATARIO, B_DESTINATARIO, ORDEN_BAJO, _escribir, _leer,  # noqa: E402
                                 descifrar, generar, publica_de, secreto_de)
@@ -98,7 +99,7 @@ class _Arbol(unittest.TestCase):
         n = len(llaves)
         bloque = [O.CIFRADO_SI % (n, 'destinatario' if n == 1 else 'destinatarios'), O.CIFRADO_SHA % sha, O.LLEVAR]
         if n == 1:
-            bloque.append('Aviso: %s.' % C.AVISO_UNO)
+            bloque.append('Aviso [PRE-11]: %s.' % C.AVISO_UNO)   # 161-C
         lineas = out.splitlines()
         i = lineas.index(bloque[0])
         self.assertEqual(lineas[i:i + len(bloque)], bloque)
@@ -118,7 +119,10 @@ class _Arbol(unittest.TestCase):
                 consola += out + err
                 self.assertEqual(codigo, 1, out + err)
                 self.assertEqual(err, 'ERROR [%s]: %s\n' % (motivo, mensaje))
-                self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [])   # previa la crea vacía
+                # previa la crea; 161-C: con salida/ultimo_error.txt y el código, nada más
+                self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [TR.ULTIMO])
+                with open(os.path.join(self.raiz, 'salida', TR.ULTIMO), encoding='utf-8') as fh:
+                    self.assertTrue(fh.read().startswith('error %s · ' % motivo))
                 self.assertNotIn('Verificación previa: correcta', out)
         return consola
 
@@ -236,7 +240,7 @@ class TestF_ReglasDelArchivo(_Arbol):
                 self.assertNotIn(privada[8:16], consola)
                 self.assertNotIn(identidad[16:].lower(), consola.lower())
                 for base, _, nombres in os.walk(os.path.join(self.raiz, 'salida')):
-                    self.assertEqual(nombres, [], base)
+                    self.assertEqual([n for n in nombres if n != TR.ULTIMO], [], base)   # 161-C
         self.assertEqual(C.MOTIVO_PRIVADA, 'es una llave PRIVADA: no debe estar en este equipo. Bórrela de este '
                          'archivo y de este equipo y ponga solo las llaves públicas (age1…).')
 
@@ -259,7 +263,7 @@ class TestF_ReglasDelArchivo(_Arbol):
             codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 1, out + err)
         self.assertEqual(err, 'ERROR [PRE-04]: %s\n' % (PR.AUTOPRUEBA_FALLA % 'kat1'))
-        self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [])
+        self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [TR.ULTIMO])   # 161-C
 
     def test_lectura_valida(self):
         """BOM, CRLF, espacios, comentarios y duplicadas: 20 distintas son el máximo y se usan en orden."""
@@ -334,7 +338,7 @@ class TestG_FallaDelCifrado(_Arbol):
         carpeta, nombres = self.corrida()
         self.assertEqual(nombres, ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
         self.assert_zip_intacto(carpeta, out)
-        self.assertEqual(err, 'ERROR: %s\n' % (O.NO_CIFRADO % (tipo, carpeta)))
+        self.assertEqual(err, 'ERROR [COR-01]: %s\n' % (O.NO_CIFRADO % (tipo, carpeta)))   # 161-C
         self.assertNotIn('Cifrado:', out)
         self.assertNotIn('ERROR interno', err)
         return carpeta

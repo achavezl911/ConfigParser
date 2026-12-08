@@ -12,7 +12,7 @@ import sys
 from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT,
                          FatalError, CSV_UNRECOGNIZED_MESSAGE, OLE_SIGNATURE, PROTECTED_MESSAGE,
                          TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS)
-from .util import fs_path, host_key, ref, sha256_file, to_int
+from .util import fs_path, host_key, observe, ref, sha256_file, to_int
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
 from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, parse_fmc_port, parse_fmc_protocol
@@ -72,6 +72,8 @@ class Run(object):
         self.external = []           # 1.3.0: [{'info', 'handler', 'carga', 'outputs'}] de manejadores externos
         self.acp_status = []         # 1.4.0: [(archivo, política, estado de evaluación)] de los PDF ACP
         self.progress_at = None      # 1.6.0 (D47): hora de la última línea de avance (o del comienzo de la lectura)
+        self.observer_file = None    # 1.6.1 (161-C): archivo del observador en local_only/ (fuera del autochequeo)
+        self.file_refs = {}          # 1.6.1 (161-C): número de archivo -> referencia del observador (solo consola)
         now = getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         self.started = now
         self.started_iso = now.strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -138,13 +140,15 @@ class Run(object):
             self.progress_at = now
 
     def process_file(self, info):
+        numero = len(self.files)   # 1.6.1 (161-C): run_pipeline agrega info a files antes de llamar aquí
         try:
             st = os.stat(fs_path(info.path))
             info.size = st.st_size
             info.sha256 = sha256_file(info.path)
+            ext = os.path.splitext(info.name)[1].lower()
+            observe(self.opts, 'inicio_archivo', numero=numero, extension=ext, tamano=info.size, sha256=info.sha256)
             with open(fs_path(info.path), 'rb') as fh:
                 head = fh.read(8)
-            ext = os.path.splitext(info.name)[1].lower()
             first = self.seen_sha256.get(info.sha256)
             if first is None:
                 self.seen_sha256[info.sha256] = info.name
@@ -244,10 +248,14 @@ class Run(object):
         except Exception as exc:  # se registra el tipo, nunca el contenido
             info.status = 'error'
             info.message = 'Error al procesar el archivo (tipo de excepción: %s).' % type(exc).__name__
+            referencia = observe(self.opts, 'error_archivo', numero=numero, excepcion=exc)   # 161-C: solo consola
+            if referencia:
+                self.file_refs[numero] = referencia
         if info.status != 'parsed':
             if not info.message:   # 1.6.0 (D25): todo archivo no procesado lleva su motivo (texto fijo)
                 info.message = FILE_STATUS_REASONS.get(info.status, FILE_STATUS_REASON_DEFAULT)
             self.warn('Archivo %s: %s' % (info.name, info.status))
+        observe(self.opts, 'fin_archivo', numero=numero, estado=info.status, equipos=len(info.devices))
         info.docx_lines = None
         info.docx_tables = []
 

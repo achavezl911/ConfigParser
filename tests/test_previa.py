@@ -108,7 +108,9 @@ class _ConEntrega(unittest.TestCase):
         carpeta = os.path.dirname(os.path.dirname(zips[0]))
         self.assertEqual(os.listdir(os.path.join(carpeta, 'entrada_sintetica')), [P.CAPTURA_NOMBRE])
         self.assertEqual(os.listdir(os.path.join(self.raiz, 'entrada')), [])        # intacta y vacía
-        self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [os.path.basename(carpeta)])
+        # 161-C: con salida/ultimo_error.txt «sin error» (la previa pasó)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.raiz, 'salida'))), [os.path.basename(carpeta),
+                                                                               'ultimo_error.txt'])
 
 
 class TestA_Comprobar(_ConEntrega):

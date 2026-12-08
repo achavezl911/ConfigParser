@@ -50,12 +50,13 @@ class SecretValueCheck(object):
         self._elsewhere = {}
         self.line_maps = getattr(run, 'line_maps', {})
 
-    def scan(self, root, only=None):
-        """Devuelve [(archivo, línea, tipo, longitud, valor_interno)] de valores encontrados en root."""
+    def scan(self, root, only=None, skip=None):
+        """Devuelve [(archivo, línea, tipo, longitud, valor_interno)] de valores encontrados en root. skip (1.6.1,
+        161-C): un archivo de root que no se revisa ni se cuenta (el del observador de la corrida)."""
         hits = []
         seen = set()
         for rel, text, lb in _iter_output_chunks(root):
-            if only is not None and rel.split('!')[0] not in only:
+            if (only is not None and rel.split('!')[0] not in only) or (skip is not None and rel == skip):
                 continue
             if rel not in seen:
                 seen.add(rel)

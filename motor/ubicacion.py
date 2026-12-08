@@ -13,8 +13,8 @@ la marca de corrida en curso puede no proteger (algunos recursos compartidos no 
 
 import os
 
-AVISO = ('Aviso: la carpeta de ConfigParser está en %s. Se recomienda moverla a un disco local que no se '
-         'sincronice; esta corrida sigue igual.')
+AVISO = ('Aviso [PRE-09]: la carpeta de ConfigParser está en %s. Se recomienda moverla a un disco local que no se '
+         'sincronice; esta corrida sigue igual.')   # 161-C: código de motivo
 VARIABLES = ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer')
 COMPONENTES = (('onedrive', 'OneDrive'), ('google drive', 'Google Drive'), ('googledrive', 'Google Drive'),
                ('my drive', 'Google Drive'), ('mi unidad', 'Google Drive'), ('dropbox', 'Dropbox'),

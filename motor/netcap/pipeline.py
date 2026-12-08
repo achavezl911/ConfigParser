@@ -12,7 +12,7 @@ import xml.parsers.expat
 from .constantes import (NOT_WRITTEN_MESSAGE, SECRET_FILES_HEAD, SECRET_NOTIFY, SECRET_UNATTRIBUTED,
                          SECRET_WHAT_TO_DO, FatalError, __version__)
 from .esquema import TABLE_COLUMNS
-from .util import fs_path, program_sha256, safe_name, sha256_file
+from .util import fs_path, observe, program_sha256, safe_name, sha256_file
 from .entradas import FileInfo, discover_inputs
 from .seudonimizacion import Pseudonymizer
 from .redaccion.crudo import raw_block_secret_reason
@@ -46,8 +46,10 @@ class Options(object):
     def __init__(self, inputs, output, zones=None, networks=None, pseudonymize=False, pseudo_key_file=None,
                  include_raw=False, overwrite=False, max_file_mb=500, quiet=False, logo=None, org_label='',
                  project_label='', diff=None, lifecycle=None, stale_days=7, bgp_drops=10, clock_skew=300,
-                 inject_secret_for_test=False, run_time=None, external_handlers=None, manifest_extra=None):
+                 inject_secret_for_test=False, run_time=None, external_handlers=None, manifest_extra=None,
+                 observer=None):
         # 1.3.0: {extensión: manejador} (p. ej. {'.pdf': ManejadorACP}); sin manejadores, igual que la 1.2.5
+        self.observer = observer   # ConfigParser 1.6.1 (161-C): util.OBSERVER_EVENTS; sin observador, igual
         self.external_handlers = dict(external_handlers or {})
         self.manifest_extra = dict(manifest_extra or {})   # 1.3.0: claves que agrega el producto al manifiesto
         self.run_time = run_time  # solo pruebas: hora de corrida fija (determinismo)
@@ -110,6 +112,7 @@ def run_pipeline(opts):
     inputs = discover_inputs(opts.inputs, opts.output)
     prepare_output(opts.output, opts.overwrite)
     opts.output_prepared = True
+    run.observer_file = observe(opts, 'carpeta', carpeta=opts.output)   # 161-C
     for i, (name, path) in enumerate(inputs, 1):
         run.progress(i, len(inputs))   # 1.6.0 (D47)
         info = FileInfo(name, path)
@@ -231,6 +234,7 @@ def _secret_guidance(run, leaks, checker, overflow):
 def write_outputs(run, opts, key, devices, tables):
     pseudo = Pseudonymizer(key) if key is not None else None
     build_scrubber(run)
+    observe(opts, 'depuracion', depurar=_observer_scrub(run))   # 161-C
     ex = Exporter(opts.output, pseudo, scrub=lambda t, xml: scrub_text(run, t, xml))
     write_external(run, ex, pseudo)   # 1.3.0: primero, para que los reportes citen sus archivos de salida
     ex.text('reports/resumen.md', report_resumen(run, tables, devices))
@@ -318,7 +322,7 @@ def write_outputs(run, opts, key, devices, tables):
         _secret_failure(run, ex, [], checker, overflow=True)
         return
     hits = checker.scan(ex.export_dir)
-    hits += [('local_only/' + h[0],) + tuple(h[1:]) for h in checker.scan(ex.local_dir)
+    hits += [('local_only/' + h[0],) + tuple(h[1:]) for h in checker.scan(ex.local_dir, skip=run.observer_file)
              if not h[0].endswith('pseudonym_key.txt')]
     leaks = checker.leaks(hits)
     if leaks:
@@ -355,6 +359,18 @@ def write_outputs(run, opts, key, devices, tables):
             fh.write('%s  export.zip\n' % run.zip_sha256)
     except OSError as exc:
         raise write_fatal(exc) from None
+
+
+def _observer_scrub(run):
+    """161-C: la depuración de run.log (scrub_text) para el archivo del observador, sin sumar a run.scrubbed: el
+    paquete no cambia con el observador."""
+    def depurar(text):
+        n = run.scrubbed
+        try:
+            return scrub_text(run, text, False)
+        finally:
+            run.scrubbed = n
+    return depurar
 
 
 def _note_not_written(run, ex, tables):
