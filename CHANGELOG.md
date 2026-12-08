@@ -4,7 +4,29 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
 
 ## No publicado (1.6.1)
 
+**Lo que ve el cliente (161-B)**
+- **Marca de corrida en curso.** Mientras `procesar` corre existe `salida\EN_USO.txt` (versión y hora de inicio,
+  sin rutas); se borra al terminar, también tras un error, una falla o Ctrl+C. Una segunda corrida en la misma
+  carpeta termina con código 1: «Hay otra corrida de ConfigParser en curso en esta carpeta. Espere a que termine o
+  cierre su ventana y vuelva a ejecutar». La marca de una corrida que murió no bloquea la siguiente. `comprobar` no
+  la toma.
+- **Aviso de carpeta sincronizada o de red.** `procesar` y `comprobar` avisan en una línea si la carpeta está en
+  OneDrive, Google Drive, Dropbox, iCloud o una carpeta de red, y recomiendan moverla a un disco local que no se
+  sincronice. El aviso no muestra la ruta ni cambia el código de salida.
+- **Códigos de motivo.** Cada error de la verificación previa y de la configuración lleva un código que se puede
+  dictar por teléfono: `ERROR [PRE-02]: <texto>`. `PRE-01` a `PRE-08` para la previa y `CFG-01` a `CFG-10` para la
+  configuración (`CFG-07`: un archivo de `config\` u opción que rechaza Netcap). Catálogo en `motor/motivos.py`.
+- **Copia dañada.** El texto ya no manda copiar la carpeta encima (se perdería la configuración): «La copia de
+  ConfigParser está incompleta o dañada (…). No copie nada encima ni borre la carpeta: perdería su configuración.
+  Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar sin perder datos"». Vale también cuando falla la
+  autoprueba del cifrado. (`diagnostico.cmd` llega en 161-D.)
+- **Parche a medio aplicar.** Si existe `historial_parches\EN_CURSO.json`, `procesar` y `comprobar` terminan con
+  código 1 (`PRE-07`) antes de todo lo demás y dicen qué `CONTINUAR.cmd` ejecutar. Sin `SHA256SUMS.txt` la
+  verificación previa sigue como antes (lo fija una prueba: el aplicador de parches depende de eso).
+
 **Pruebas**
+- 161-B: `tests/test_marca.py` (procesos reales: dos a la vez y uno muerto a media corrida), `tests/test_motivos.py`
+  y `tests/test_previa_161.py`; las pruebas que leían «ERROR: » ahora exigen el código.
 - 161-A: `tests/test_modulos.py` extiende la prueba estática de módulos a todo el producto: `motor/` (con
   `motor/netcap/`), los guiones de la raíz y `parche/` cuando exista. Revisa las importaciones (listas de
   `tests/netcap/test_netcap_parser.py`, con excepciones declaradas por archivo), la regla de capas de Netcap, las

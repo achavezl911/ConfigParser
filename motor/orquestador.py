@@ -17,6 +17,9 @@ antes de quedar como export.zip.age. Si el cifrado falla: código 4 (export.zip 
 local_only/consola.txt de la corrida, si su carpeta existe. procesar() termina con el bloque «CIERRE DE SITIO» si
 hay paquete; config/equipos_esperados.txt (opcional) agrega los equipos esperados sin captura y los capturados que
 no estaban en la lista. Solo conteos, id de equipo, nombres de archivo y textos fijos.
+
+1.6.1 (161-B): «ERROR [<código>]: <texto>» (motivos.py); aviso de carpeta sincronizada o de red (ubicacion.py) y
+diario de parches antes de todo; procesar() toma salida/EN_USO.txt durante la corrida (marca.py).
 """
 
 import collections
@@ -29,9 +32,12 @@ import sys
 
 from . import __version__
 from . import cifrado
+from . import diario_parches
 from . import fmc_acp
+from . import marca
 from . import netcap_parser as netcap
 from . import previa
+from . import ubicacion
 from .manejador_acp import ManejadorACP
 from .previa import ErrorConfig   # D44: definida en previa.py para que previa no importe este módulo
 
@@ -97,7 +103,7 @@ def _envolver(funcion, raiz):
             codigo = funcion(os.path.abspath(raiz or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                              consola)
         except ErrorConfig as exc:
-            print('ERROR: %s' % exc, file=sys.stderr)
+            print('ERROR [%s]: %s' % (exc.codigo, exc), file=sys.stderr)
             codigo = 1
         except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
             # fuera de netcap.run_guarded no hay nada sin verificar en export/ (antes no existe; después ya se verificó)
@@ -156,19 +162,22 @@ class _Consola(object):
 
 def _correr(raiz, consola=None):
     _cabecera()
+    _inicio(raiz)
     entrada = os.path.join(raiz, 'entrada')
     n = contar_entradas(entrada)
     print('Entradas: %s (%d archivos)' % (entrada, n))
     if n == 0:
-        raise ErrorConfig('No hay archivos en %s. Copie ahí las salidas de los comandos (txt, log, docx, rtf, csv '
-                          'del FMC) y el PDF de la Access Control Policy, y vuelva a ejecutar procesar.py.' % entrada)
+        raise ErrorConfig('CFG-09', 'No hay archivos en %s. Copie ahí las salidas de los comandos (txt, log, docx, '
+                          'rtf, csv del FMC) y el PDF de la Access Control Policy, y vuelva a ejecutar procesar.py.'
+                          % entrada)
     args, seudo, esperados = _config(raiz)
-    destinatarios = _previa(raiz, entrada)
-    base = os.path.join(raiz, 'salida')
-    extra, llave_previa = _seudonimos(base, seudo)
-    opts = _opciones(raiz, ['--input', entrada, '--output', carpeta_salida(base)] + args + extra)
-    return _ejecutar(opts, base, seudo, llave_previa, destinatarios=destinatarios, consola=consola,
-                     cierre=True, esperados=esperados)
+    destinatarios, en_uso = _previa(raiz, entrada, True)
+    with en_uso:   # 161-B: se cierra y se borra al salir (cualquier código, excepción o Ctrl+C), antes de la pausa
+        base = os.path.join(raiz, 'salida')
+        extra, llave_previa = _seudonimos(base, seudo)
+        opts = _opciones(raiz, ['--input', entrada, '--output', carpeta_salida(base)] + args + extra)
+        return _ejecutar(opts, base, seudo, llave_previa, destinatarios=destinatarios, consola=consola,
+                         cierre=True, esperados=esperados)
 
 
 def _comprobar(raiz, consola=None):
@@ -178,8 +187,9 @@ def _comprobar(raiz, consola=None):
     config/equipos_esperados.txt, pero no hay cierre de sitio (la captura es sintética)."""
     _cabecera()
     print('Comprobación: verificación previa y una corrida con una captura sintética (no lee entrada/).')
+    _inicio(raiz)
     args, seudo, _esperados = _config(raiz)
-    destinatarios = _previa(raiz, None)
+    destinatarios = _previa(raiz, None)[0]
     base = os.path.join(raiz, 'salida')
     extra, llave_previa = _seudonimos(base, seudo)
     carpeta = carpeta_salida(base, 'comprobacion_')
@@ -198,6 +208,14 @@ def _cabecera():
     print('Python %s (%s)' % (sys.version.split()[0], sys.executable or '?'))   # D43: con qué Python corre
 
 
+def _inicio(raiz):
+    """161-B, antes de config/ y entrada/: el aviso D85 (no cambia el código) y el diario de parches (D73)."""
+    aviso = ubicacion.aviso(raiz)
+    if aviso:
+        print(aviso)
+    diario_parches.revisar(raiz)
+
+
 def _config(raiz):
     """leer_config, leer_esperados (D47) y la línea de consola. Devuelve (argumentos para Netcap, seudonimizar,
     equipos esperados o None)."""
@@ -209,15 +227,17 @@ def _config(raiz):
     return args, seudo, esperados
 
 
-def _previa(raiz, entrada):
-    """D44: verificación previa (ErrorConfig si falla) y su línea de consola. D45: devuelve lo de
-    previa.destinatarios (None sin config/age_destinatarios.txt; si no, (llaves, avisos))."""
+def _previa(raiz, entrada, marcar=False):
+    """D44: verificación previa (ErrorConfig si falla) y su línea de consola. Devuelve (lo de previa.destinatarios
+    (D45: None sin config/age_destinatarios.txt; si no, (llaves, avisos)), la marca de 161-B o None). Con marcar
+    (procesar), la marca se toma antes de la línea."""
     n, libre = previa.verificar(raiz, entrada)
     destinatarios = previa.destinatarios(raiz)
+    en_uso = marca.tomar(os.path.join(raiz, 'salida')) if marcar else None
     if n is None:
         print(previa.LINEA_SIN_SUMAS)
     print(previa.LINEA_CORRECTA % ('no verificada' if n is None else '%d archivos' % n, libre))
-    return destinatarios
+    return destinatarios, en_uso
 
 
 def _seudonimos(base, seudo):
@@ -238,7 +258,7 @@ def _opciones(raiz, args):
         return netcap.options_from_args(parsed, external_handlers={'.pdf': ManejadorACP()},
                                         manifest_extra=datos_manifiesto(raiz))
     except netcap.FatalError as exc:
-        raise ErrorConfig(traducir(str(exc)))
+        raise ErrorConfig('CFG-07', traducir(str(exc)))
 
 
 def _ejecutar(opts, base, seudo, llave_previa, persistir_llave=True, destinatarios=None, consola=None, cierre=False,
@@ -365,7 +385,7 @@ def contar_entradas(entrada):
         try:
             os.makedirs(entrada)
         except OSError:
-            raise ErrorConfig('No se pudo crear la carpeta %s.' % entrada)
+            raise ErrorConfig('CFG-10', 'No se pudo crear la carpeta %s.' % entrada)
         return 0
     n = 0
     for root, dirs, files in os.walk(entrada):
@@ -390,9 +410,9 @@ def leer_config(carpeta):
                 {'--zones': netcap.DomainResolver.load_zones, '--networks': netcap.DomainResolver.load_networks,
                  '--lifecycle': netcap.load_lifecycle}[bandera](p)
     except netcap.FatalError as exc:
-        raise ErrorConfig(traducir(str(exc)))
+        raise ErrorConfig('CFG-07', traducir(str(exc)))
     except (OSError, UnicodeDecodeError, ValueError) as exc:
-        raise ErrorConfig('No se pudo leer un archivo de config/ (%s).' % type(exc).__name__)
+        raise ErrorConfig('CFG-06', 'No se pudo leer un archivo de config/ (%s).' % type(exc).__name__)
     seudo = False   # D20 (1.2.0): por defecto el paquete lleva las IP reales (inventario de IP)
     ini = os.path.join(carpeta, 'opciones.ini')
     if os.path.isfile(ini):
@@ -401,19 +421,20 @@ def leer_config(carpeta):
             with open(ini, 'r', encoding='utf-8-sig') as fh:
                 cp.read_file(fh)
         except (configparser.Error, UnicodeDecodeError, OSError) as exc:
-            raise ErrorConfig('config/opciones.ini no es válido (%s).' % type(exc).__name__)
+            raise ErrorConfig('CFG-01', 'config/opciones.ini no es válido (%s).' % type(exc).__name__)
         otras = [s for s in cp.sections() if s != 'general']
         if otras:
-            raise ErrorConfig('config/opciones.ini: sección desconocida [%s]; solo se admite [general].' % otras[0])
+            raise ErrorConfig('CFG-02', 'config/opciones.ini: sección desconocida [%s]; solo se admite [general].'
+                              % otras[0])
         if cp.has_section('general'):
             for clave, valor in cp.items('general'):
                 if clave not in OPCIONES:
-                    raise ErrorConfig('config/opciones.ini: clave desconocida "%s" (válidas: %s).'
+                    raise ErrorConfig('CFG-03', 'config/opciones.ini: clave desconocida "%s" (válidas: %s).'
                                       % (clave, ', '.join(sorted(OPCIONES))))
                 valor = valor.strip()
                 if clave == 'seudonimizar':
                     if valor.lower() not in SI_NO:
-                        raise ErrorConfig('config/opciones.ini: seudonimizar debe ser "si" o "no".')
+                        raise ErrorConfig('CFG-04', 'config/opciones.ini: seudonimizar debe ser "si" o "no".')
                     seudo = SI_NO[valor.lower()]
                 elif valor:
                     args.append('%s=%s' % (OPCIONES[clave], valor))   # '=' por si el valor empieza con '-'
@@ -437,10 +458,10 @@ def leer_esperados(carpeta):
         with open(netcap.fs_path(ruta), 'rb') as fh:
             datos = fh.read()
         if b'\x00' in datos:
-            raise ErrorConfig(ESPERADOS_ERROR % 'bytes NUL: no es texto UTF-8')
+            raise ErrorConfig('CFG-05', ESPERADOS_ERROR % 'bytes NUL: no es texto UTF-8')
         texto = datos.decode('utf-8-sig')
     except (OSError, UnicodeDecodeError) as exc:
-        raise ErrorConfig(ESPERADOS_ERROR % type(exc).__name__)
+        raise ErrorConfig('CFG-05', ESPERADOS_ERROR % type(exc).__name__)
     out, vistas = [], set()
     for linea in texto.splitlines():
         nombre = linea.split('#', 1)[0].strip()
@@ -468,8 +489,8 @@ def validar_llave(path):
     except (OSError, UnicodeDecodeError):
         ok = None
     if not ok:
-        raise ErrorConfig('%s no es una llave válida. Restáurela desde un respaldo o bórrela (se generará una nueva '
-                          'y las IP tendrán seudónimos distintos a los de corridas anteriores).' % path)
+        raise ErrorConfig('CFG-08', '%s no es una llave válida. Restáurela desde un respaldo o bórrela (se generará '
+                          'una nueva y las IP tendrán seudónimos distintos a los de corridas anteriores).' % path)
 
 
 def traducir(msg):

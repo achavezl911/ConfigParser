@@ -146,7 +146,7 @@ class TestB_CopiaDanada(_ConEntrega):
             with self.subTest(guion=guion):
                 codigo, salida = _correr(AISLADO + [os.path.join(self.raiz, guion)], self.tmp)
                 self.assertEqual(codigo, 1, salida)
-                self.assertIn('ERROR: ' + esperado, salida)
+                self.assertIn('ERROR [PRE-01]: ' + esperado, salida)
                 self.assertNotIn('Verificación previa: correcta', salida)
                 self.assertEqual(_corridas(self.raiz), [])
                 self.assertEqual(os.listdir(os.path.join(self.raiz, 'entrada')), [P.CAPTURA_NOMBRE])
@@ -231,8 +231,8 @@ class _Arbol(unittest.TestCase):
         self.salida = os.path.join(self.raiz, 'salida')
         self.prueba = os.path.join(self.salida, P.PRUEBA)
 
-    def assert_error(self, mensaje, parches):
-        """procesar y comprobar: código 1 con el mensaje y ninguna carpeta de corrida."""
+    def assert_error(self, mensaje, parches, motivo='PRE-02'):
+        """procesar y comprobar: código 1 con el mensaje y su código de motivo, y ninguna carpeta de corrida."""
         for funcion in (O.main, O.comprobar):
             with self.subTest(funcion=funcion.__name__):
                 with contextlib.ExitStack() as pila:
@@ -240,7 +240,7 @@ class _Arbol(unittest.TestCase):
                         pila.enter_context(p())
                     codigo, out, err = _orq(funcion, self.raiz)
                 self.assertEqual(codigo, 1, out + err)
-                self.assertEqual(err, 'ERROR: %s\n' % mensaje)
+                self.assertEqual(err, 'ERROR [%s]: %s\n' % (motivo, mensaje))
                 self.assertEqual(_corridas(self.raiz), [])
                 self.assertFalse(os.path.exists(self.prueba))
 
@@ -282,7 +282,7 @@ class TestF_Espacio(_Arbol):
 
     def test_f_minimo_200(self):
         parche = lambda: mock.patch('motor.previa.shutil.disk_usage', return_value=Uso(10 ** 12, 0, 150 * MB))  # noqa
-        self.assert_error(P.SIN_ESPACIO % (P.unidad(self.salida), 150, 200), [parche])
+        self.assert_error(P.SIN_ESPACIO % (P.unidad(self.salida), 150, 200), [parche], 'PRE-03')
 
     def test_f_cuatro_veces_la_entrada(self):
         for libre, falla in ((220, True), (240, False)):
@@ -391,7 +391,9 @@ class TestI_ConfigInvalida(unittest.TestCase):
     """(i) Con una config/ inválida, comprobar da el mismo error que procesar (y no crea nada en salida/)."""
 
     def test_i_mismo_error(self):
-        for ini in ('[general]\nclave_rara = 1\n', '[general]\nseudonimizar = tal vez\n', '[otra]\n', 'sin sección'):
+        for ini, motivo in (('[general]\nclave_rara = 1\n', 'CFG-03'),
+                            ('[general]\nseudonimizar = tal vez\n', 'CFG-04'),
+                            ('[otra]\n', 'CFG-02'), ('sin sección', 'CFG-01')):
             with self.subTest(ini=ini):
                 raiz = tempfile.mkdtemp(prefix='previa_config_')
                 self.addCleanup(shutil.rmtree, raiz, True)
@@ -401,7 +403,7 @@ class TestI_ConfigInvalida(unittest.TestCase):
                 for funcion in (O.main, O.comprobar):
                     codigo, out, err = _orq(funcion, raiz)
                     self.assertEqual(codigo, 1, out + err)
-                    self.assertTrue(err.startswith('ERROR: config/opciones.ini'), err)
+                    self.assertTrue(err.startswith('ERROR [%s]: config/opciones.ini' % motivo), err)
                     errores.append(err)
                 self.assertEqual(errores[0], errores[1])
                 self.assertFalse(os.path.exists(os.path.join(raiz, 'salida')))

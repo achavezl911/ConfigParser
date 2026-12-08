@@ -108,15 +108,16 @@ class _Arbol(unittest.TestCase):
         self.assertNotIn('ERROR', err)
         return out, err, carpeta
 
-    def assert_codigo_1(self, mensaje):
-        """Procesar y comprobar: código 1 con el mensaje, antes de procesar (salida/ vacía). Devuelve la consola."""
+    def assert_codigo_1(self, mensaje, motivo='PRE-05'):
+        """Procesar y comprobar: código 1 con el mensaje y su código de motivo (161-B), antes de procesar (salida/
+        vacía). Devuelve la consola."""
         consola = ''
         for funcion in (O.main, O.comprobar):
             with self.subTest(funcion=funcion.__name__):
                 codigo, out, err = _orq(funcion, self.raiz)
                 consola += out + err
                 self.assertEqual(codigo, 1, out + err)
-                self.assertEqual(err, 'ERROR: %s\n' % mensaje)
+                self.assertEqual(err, 'ERROR [%s]: %s\n' % (motivo, mensaje))
                 self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [])   # previa la crea vacía
                 self.assertNotIn('Verificación previa: correcta', out)
         return consola
@@ -250,14 +251,14 @@ class TestF_ReglasDelArchivo(_Arbol):
         for funcion in (O.main, O.comprobar):
             codigo, out, err = _orq(funcion, self.raiz)
             self.assertEqual(codigo, 1, out + err)
-            self.assertTrue(err.startswith('ERROR: No se pudo leer config/age_destinatarios.txt ('), err)
+            self.assertTrue(err.startswith('ERROR [PRE-05]: No se pudo leer config/age_destinatarios.txt ('), err)
 
     def test_f_autoprueba_falla(self):
         _escribir(self.archivo, generar()[1] + '\n')
         with mock.patch.object(C, 'KAT1_SHA256', '0' * 64):
             codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 1, out + err)
-        self.assertEqual(err, 'ERROR: %s\n' % (PR.AUTOPRUEBA_FALLA % 'kat1'))
+        self.assertEqual(err, 'ERROR [PRE-04]: %s\n' % (PR.AUTOPRUEBA_FALLA % 'kat1'))
         self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [])
 
     def test_lectura_valida(self):
@@ -294,7 +295,7 @@ class TestF_NombreCasiIgual(_Arbol):
             with self.subTest(nombre=nombre):
                 self.otro(nombre)
                 if not os.path.exists(self.archivo):   # en Windows, Age_Destinatarios.TXT es el nombre exacto
-                    self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre)
+                    self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre, 'PRE-06')
                 os.remove(os.path.join(self.raiz, 'config', nombre))
 
     def test_f_nombre_parecido_n2(self):
@@ -305,7 +306,7 @@ class TestF_NombreCasiIgual(_Arbol):
             with self.subTest(nombre=nombre):
                 self.otro(nombre)
                 self.assertFalse(os.path.exists(self.archivo))
-                self.assertIn('(%s)' % nombre, self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre))
+                self.assertIn('(%s)' % nombre, self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre, 'PRE-06'))
                 os.remove(os.path.join(self.raiz, 'config', nombre))
 
     def test_f_solo_el_ejemplo(self):

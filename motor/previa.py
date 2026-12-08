@@ -5,6 +5,9 @@ Comprobaciones, en orden (verificar): copia íntegra contra SHA256SUMS.txt, escr
 Después, si hay config/age_destinatarios.txt (D45, destinatarios): autoprueba del cifrado y lectura de las llaves.
 Cada falla lanza ErrorConfig con un texto fijo (código 1 y nada procesado). No imprime nada: devuelve los datos
 de la línea de consola. También escribe la captura sintética de comprobar.py (escribir_captura).
+
+1.6.1 (161-B): cada ErrorConfig lleva su código de motivo (motivos.py). Antes, el diario de parches
+(diario_parches.py, D73). La previa sigue tolerando que falte SHA256SUMS.txt: el aplicador de parches depende de eso.
 """
 
 import hashlib
@@ -19,8 +22,10 @@ MB = 1024 * 1024
 MINIMO_MB = 200
 FACTOR_ENTRADA = 4
 
-COPIA_DANADA = ('La copia de ConfigParser está incompleta o dañada (%s). Vuelva a copiar la carpeta completa desde '
-                'el medio original.')
+# 161-B: el texto anterior mandaba copiar la carpeta encima, y eso hace perder la configuración
+COPIA_DANADA = ('La copia de ConfigParser está incompleta o dañada (%s). No copie nada encima ni borre la carpeta: '
+                'perdería su configuración. Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar sin perder '
+                'datos"')
 SIN_ESCRITURA = ('No se puede escribir en %s (%s). Copie la carpeta de ConfigParser a un disco local con permiso de '
                  'escritura.')
 SIN_ESPACIO = 'Espacio libre insuficiente en %s: hay %d MB y se necesitan %d MB.'
@@ -31,8 +36,7 @@ DESTINATARIOS = 'age_destinatarios.txt'
 EJEMPLO = 'age_destinatarios.ejemplo.txt'
 NOMBRE_PARECIDO = ('Hay un archivo de destinatarios con otro nombre (%s). Renómbrelo a age_destinatarios.txt (Windows '
                    'puede ocultar la extensión .txt) y vuelva a ejecutar.')
-AUTOPRUEBA_FALLA = ('La autoprueba del cifrado falló (%s). Vuelva a copiar la carpeta completa desde el medio '
-                    'original.')
+AUTOPRUEBA_FALLA = COPIA_DANADA
 
 # Captura sintética de comprobar.py: un equipo de laboratorio, rangos de documentación (RFC 5737), sin secretos.
 CAPTURA_NOMBRE = 'lab-sw-01.txt'
@@ -79,7 +83,12 @@ lab-sw-01#exit
 class ErrorConfig(Exception):
     """Error de configuración, de entrada o de la verificación previa: mensaje claro para el cliente y código 1.
 
-    Vive aquí y no en orquestador.py para que este módulo no lo importe (orquestador lo reexporta)."""
+    Vive aquí y no en orquestador.py para que este módulo no lo importe (orquestador lo reexporta).
+    161-B: codigo es el código de motivo (motivos.py); str() sigue siendo el texto."""
+
+    def __init__(self, codigo, texto):
+        Exception.__init__(self, texto)
+        self.codigo = codigo
 
 
 def verificar(raiz, entrada):
@@ -102,7 +111,7 @@ def copia_integra(raiz):
         with open(sumas, 'rb') as fh:
             lineas = fh.read().decode('ascii').splitlines()   # CRLF o LF
     except (OSError, UnicodeDecodeError):
-        raise ErrorConfig(COPIA_DANADA % SUMAS)
+        raise ErrorConfig('PRE-01', COPIA_DANADA % SUMAS)
     n = 0
     for linea in lineas:
         if not linea.strip():
@@ -111,11 +120,11 @@ def copia_integra(raiz):
         rel = rel.lstrip(' *')   # «hash  ruta» o «hash *ruta» (sha256sum)
         partes = rel.split('/')
         if len(esperado) != 64 or not rel or rel.startswith('/') or '..' in partes or ':' in rel or '\\' in rel:
-            raise ErrorConfig(COPIA_DANADA % SUMAS)
+            raise ErrorConfig('PRE-01', COPIA_DANADA % SUMAS)
         if partes[0] == 'config':
             continue
         if sha256(os.path.join(raiz, *partes)) != esperado.lower():
-            raise ErrorConfig(COPIA_DANADA % rel)
+            raise ErrorConfig('PRE-01', COPIA_DANADA % rel)
         n += 1
     return n
 
@@ -149,7 +158,7 @@ def escritura(salida):
         finally:
             _borrar(prueba, estricto=bien)
     except OSError as exc:
-        raise ErrorConfig(SIN_ESCRITURA % (salida, type(exc).__name__))
+        raise ErrorConfig('PRE-02', SIN_ESCRITURA % (salida, type(exc).__name__))
 
 
 def _borrar(ruta, estricto):
@@ -169,10 +178,10 @@ def espacio(salida, tamano_entrada):
     try:
         libre = shutil.disk_usage(salida).free
     except OSError as exc:
-        raise ErrorConfig(SIN_ESCRITURA % (salida, type(exc).__name__))
+        raise ErrorConfig('PRE-02', SIN_ESCRITURA % (salida, type(exc).__name__))
     necesario = max(MINIMO_MB * MB, FACTOR_ENTRADA * tamano_entrada)
     if libre < necesario:
-        raise ErrorConfig(SIN_ESPACIO % (unidad(salida), libre // MB, -(-necesario // MB)))
+        raise ErrorConfig('PRE-03', SIN_ESPACIO % (unidad(salida), libre // MB, -(-necesario // MB)))
     return libre // MB
 
 
@@ -219,18 +228,18 @@ def destinatarios(raiz):
     if not os.path.exists(ruta):
         parecido = _parecido(os.path.dirname(ruta))
         if parecido is not None:
-            raise ErrorConfig(NOMBRE_PARECIDO % parecido)
+            raise ErrorConfig('PRE-06', NOMBRE_PARECIDO % parecido)
         return None
     try:
         cifrado.autoprueba()
     except cifrado.ErrorAutoprueba as exc:
-        raise ErrorConfig(AUTOPRUEBA_FALLA % exc.args[0])
+        raise ErrorConfig('PRE-04', AUTOPRUEBA_FALLA % exc.args[0])
     except Exception as exc:
-        raise ErrorConfig(AUTOPRUEBA_FALLA % type(exc).__name__)
+        raise ErrorConfig('PRE-04', AUTOPRUEBA_FALLA % type(exc).__name__)
     try:
         return cifrado.leer_destinatarios(ruta)
     except cifrado.ErrorDestinatarios as exc:
-        raise ErrorConfig(exc.args[0])
+        raise ErrorConfig('PRE-05', exc.args[0])
 
 
 def escribir_captura(carpeta):
@@ -240,4 +249,4 @@ def escribir_captura(carpeta):
         with open(os.path.join(carpeta, CAPTURA_NOMBRE), 'w', encoding='ascii', newline='\n') as fh:
             fh.write(CAPTURA)
     except OSError as exc:
-        raise ErrorConfig(SIN_ESCRITURA % (carpeta, type(exc).__name__))
+        raise ErrorConfig('PRE-02', SIN_ESCRITURA % (carpeta, type(exc).__name__))

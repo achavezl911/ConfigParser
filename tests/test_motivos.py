@@ -1,0 +1,201 @@
+# -*- coding: utf-8 -*-
+"""Códigos de motivo y textos nuevos (1.6.1, 161-B; DISENO_DIAGNOSTICO_161.md §1.2, DISENO_PARCHES_161.md §5.6).
+
+- Todo ErrorConfig del producto (guiones de la raíz y motor/) lleva un código del catálogo (motor/motivos.py), y un
+  código no se usa para motivos distintos (todas sus llamadas usan la misma plantilla de texto).
+- La consola los muestra como «ERROR [PRE-02]: <texto>»; los FatalError de Netcap que muestra el orquestador llevan
+  el código genérico CFG-07.
+- Los textos nuevos de COPIA_DANADA y AUTOPRUEBA_FALLA son exactos y «Vuelva a copiar la carpeta» ya no está en motor/.
+
+Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
+"""
+
+import ast
+import collections
+import contextlib
+import io
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(HERE)
+if RAIZ not in sys.path:
+    sys.path.insert(0, RAIZ)
+
+from motor import diario_parches as D  # noqa: E402
+from motor import marca as M  # noqa: E402
+from motor import motivos  # noqa: E402
+from motor import orquestador as O  # noqa: E402
+from motor import previa as P  # noqa: E402
+
+CODIGO = re.compile(r'^(PRE|CFG)-[0-9]{2}$')
+TEXTO_COPIA = ('La copia de ConfigParser está incompleta o dañada (%s). No copie nada encima ni borre la carpeta: '
+               'perdería su configuración. Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar sin perder '
+               'datos"')
+
+
+def _producto():
+    """{ruta relativa: fuente} de los .py del producto: los de la raíz y todo motor/ (sin __pycache__)."""
+    rutas = [n for n in os.listdir(RAIZ) if n.endswith('.py')]
+    for base, dirs, nombres in os.walk(os.path.join(RAIZ, 'motor')):
+        dirs[:] = sorted(d for d in dirs if d != '__pycache__')
+        rutas += [os.path.relpath(os.path.join(base, n), RAIZ).replace(os.sep, '/') for n in nombres
+                  if n.endswith('.py')]
+    out = {}
+    for rel in sorted(rutas):
+        with open(os.path.join(RAIZ, *rel.split('/')), encoding='utf-8') as fh:
+            out[rel] = fh.read()
+    return out
+
+
+def _nombre(nodo):
+    if isinstance(nodo, ast.Name):
+        return nodo.id
+    if isinstance(nodo, ast.Attribute):
+        return nodo.attr
+    return None
+
+
+def _plantilla(nodo):
+    """La plantilla del texto: el operando izquierdo de «%», el nombre de la constante, el literal o la expresión."""
+    if isinstance(nodo, ast.BinOp) and isinstance(nodo.op, ast.Mod):
+        return _plantilla(nodo.left)
+    if isinstance(nodo, (ast.Name, ast.Attribute)):
+        return _nombre(nodo)
+    if isinstance(nodo, ast.Constant):
+        return nodo.value
+    return ast.dump(nodo)
+
+
+def _llamadas():
+    """[(ruta:línea, nodo Call)] de cada ErrorConfig(...) del producto."""
+    out = []
+    for rel, fuente in _producto().items():
+        for nodo in ast.walk(ast.parse(fuente)):
+            if isinstance(nodo, ast.Call) and _nombre(nodo.func) == 'ErrorConfig':
+                out.append(('%s:%d' % (rel, nodo.lineno), nodo))
+    return out
+
+
+def _orq(funcion, raiz):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        codigo = funcion(raiz)
+    return codigo, out.getvalue(), err.getvalue()
+
+
+class TestCatalogo(unittest.TestCase):
+
+    def test_catalogo(self):
+        codigos = [c for c, _ in motivos.CATALOGO]
+        descripciones = [d for _, d in motivos.CATALOGO]
+        self.assertEqual(len(set(codigos)), len(codigos))                 # sin códigos repetidos
+        self.assertEqual(len(set(descripciones)), len(descripciones))     # ni dos códigos para un mismo motivo
+        self.assertEqual(motivos.DESCRIPCION, dict(motivos.CATALOGO))
+        for codigo, descripcion in motivos.CATALOGO:
+            with self.subTest(codigo=codigo):
+                self.assertRegex(codigo, CODIGO)
+                self.assertTrue(descripcion.strip())
+                self.assertNotIn('\n', descripcion)                      # una línea
+        for prefijo in ('PRE', 'CFG'):   # numeración seguida desde 01, por grupo
+            numeros = [int(c[4:]) for c in codigos if c.startswith(prefijo)]
+            self.assertEqual(numeros, list(range(1, len(numeros) + 1)))
+
+    def test_cada_error_config_lleva_un_codigo_del_catalogo(self):
+        llamadas = _llamadas()
+        self.assertGreaterEqual(len(llamadas), 25)
+        archivos = {donde.split(':')[0] for donde, _ in llamadas}
+        self.assertLessEqual({'motor/previa.py', 'motor/orquestador.py', 'motor/marca.py',
+                              'motor/diario_parches.py'}, archivos)
+        usados = set()
+        for donde, nodo in llamadas:
+            with self.subTest(donde=donde):
+                self.assertEqual((len(nodo.args), nodo.keywords), (2, []))
+                primero = nodo.args[0]
+                self.assertIsInstance(primero, ast.Constant)              # literal: se ve junto al raise
+                self.assertIn(primero.value, motivos.DESCRIPCION)
+                usados.add(primero.value)
+        self.assertEqual(usados, set(motivos.DESCRIPCION))                # ningún código del catálogo sin uso
+
+    def test_un_codigo_no_se_usa_para_motivos_distintos(self):
+        plantillas = collections.defaultdict(set)
+        for donde, nodo in _llamadas():
+            plantillas[nodo.args[0].value].add(_plantilla(nodo.args[1]))
+        for codigo, usadas in sorted(plantillas.items()):
+            with self.subTest(codigo=codigo):
+                self.assertEqual(len(usadas), 1, usadas)
+
+    def test_error_config(self):
+        exc = P.ErrorConfig('PRE-02', 'texto')
+        self.assertEqual((exc.codigo, str(exc)), ('PRE-02', 'texto'))
+        self.assertIs(O.ErrorConfig, P.ErrorConfig)
+        with self.assertRaises(TypeError):
+            P.ErrorConfig('sin código')
+
+
+class TestConsola(unittest.TestCase):
+
+    def setUp(self):
+        self.raiz = tempfile.mkdtemp(prefix='motivos_')
+        self.addCleanup(shutil.rmtree, self.raiz, True)
+        os.makedirs(os.path.join(self.raiz, 'entrada'))
+        os.makedirs(os.path.join(self.raiz, 'config'))
+        with open(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
+            fh.write(P.CAPTURA)
+
+    def test_formato(self):
+        for funcion, interna in ((O.main, '_correr'), (O.comprobar, '_comprobar')):
+            with self.subTest(funcion=funcion.__name__), \
+                    mock.patch.object(O, interna, side_effect=P.ErrorConfig('CFG-09', 'texto de hoy')):
+                codigo, out, err = _orq(funcion, self.raiz)
+            self.assertEqual((codigo, err), (1, 'ERROR [CFG-09]: texto de hoy\n'))
+
+    def test_fatal_error_de_netcap_codigo_generico(self):
+        """Un mapa que Netcap rechaza (FatalError traducido por el orquestador): CFG-07, en procesar y comprobar."""
+        with open(os.path.join(self.raiz, 'config', 'zones_map.csv'), 'w', encoding='ascii') as fh:
+            fh.write('a,b,c\n1,2,3\n')
+        for funcion in (O.main, O.comprobar):
+            with self.subTest(funcion=funcion.__name__):
+                codigo, out, err = _orq(funcion, self.raiz)
+                self.assertEqual(codigo, 1, out + err)
+                self.assertTrue(err.startswith('ERROR [CFG-07]: config/zones_map.csv debe tener las columnas '), err)
+
+    def test_sin_entradas(self):
+        os.remove(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE))
+        codigo, out, err = _orq(O.main, self.raiz)
+        self.assertEqual(codigo, 1, out + err)
+        self.assertTrue(err.startswith('ERROR [CFG-09]: No hay archivos en '), err)
+
+
+class TestTextos(unittest.TestCase):
+
+    def test_textos_nuevos_exactos(self):
+        self.assertEqual(P.COPIA_DANADA, TEXTO_COPIA)
+        self.assertEqual(P.AUTOPRUEBA_FALLA, TEXTO_COPIA)
+        self.assertEqual(M.EN_CURSO, 'Hay otra corrida de ConfigParser en curso en esta carpeta. Espere a que termine '
+                                     'o cierre su ventana y vuelva a ejecutar')
+        self.assertEqual(D.PARCHE_A_MEDIAS % (D.CONTINUAR % '1.6.1'),
+                         'Hay un parche a medio aplicar o a medio revertir. Ejecute '
+                         'historial_parches\\1.6.1\\CONTINUAR.cmd. No copie nada encima ni borre la carpeta')
+
+    def test_frase_vieja_fuera_de_motor(self):
+        """«Vuelva a copiar la carpeta» mandaba copiar encima y perder la configuración: ya no está en motor/."""
+        vistos = 0
+        for base, dirs, nombres in os.walk(os.path.join(RAIZ, 'motor')):
+            dirs[:] = [d for d in dirs if d != '__pycache__']
+            for nombre in nombres:
+                with open(os.path.join(base, nombre), 'rb') as fh:
+                    texto = fh.read().decode('utf-8', 'replace')
+                vistos += 1
+                with self.subTest(archivo=nombre):
+                    self.assertNotIn('vuelva a copiar la carpeta', texto.lower())
+        self.assertGreater(vistos, 40)
+
+
+if __name__ == '__main__':
+    unittest.main()

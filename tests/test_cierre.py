@@ -355,7 +355,7 @@ class TestG_ListaInvalida(Base):
             with self.subTest(funcion=funcion.__name__):
                 code, out, err = self.correr() if funcion is O.main else self.correr_comprobar()
                 self.assertEqual(code, 1, out + err)
-                self.assertEqual(err, 'ERROR: %s\n' % (O.ESPERADOS_ERROR % motivo))
+                self.assertEqual(err, 'ERROR [CFG-05]: %s\n' % (O.ESPERADOS_ERROR % motivo))
                 self.assertNotIn('Verificación previa', out)
                 self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
                 self.assertEqual(self.consolas(), [])
@@ -386,7 +386,7 @@ class TestG_ListaInvalida(Base):
         os.makedirs(os.path.join(self.raiz, 'config', O.ESPERADOS))
         code, out, err = self.correr()
         self.assertEqual(code, 1, out + err)
-        self.assertTrue(err.startswith('ERROR: config/%s no se pudo leer (' % O.ESPERADOS), err)
+        self.assertTrue(err.startswith('ERROR [CFG-05]: config/%s no se pudo leer (' % O.ESPERADOS), err)
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
 
 
