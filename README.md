@@ -25,7 +25,7 @@ La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en
 
 | Motor | Archivo | Versión | Qué hace |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` (fachada) y `motor/netcap/` | 1.9.0 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones; desde la 1.8.0, configuración filtrada, referencia de hora de la captura y LSDB de OSPF sin duplicados; desde la 1.9.0, nombres acotados, fallas de escritura y documentos dañados sin tumbar el paquete |
+| Netcap | `motor/netcap_parser.py` (fachada) y `motor/netcap/` | 1.9.1 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones; desde la 1.8.0, configuración filtrada, referencia de hora de la captura y LSDB de OSPF sin duplicados; desde la 1.9.0, nombres acotados, fallas de escritura y documentos dañados sin tumbar el paquete |
 | ACP | `motor/fmc_acp.py` | 1.2.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
 
 `motor/orquestador.py` arma la corrida sin banderas y `motor/manejador_acp.py` conecta los PDF con el punto de

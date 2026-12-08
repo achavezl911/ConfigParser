@@ -228,6 +228,42 @@ class TestArmarParche(unittest.TestCase):
         for hueco in AP.HUECOS:
             self.assertNotIn(hueco, texto)
 
+    def test_e_parche_txt_final(self):
+        """161-G: PARCHE.txt final (DISENO_PARCHES_161.md §2, §4 y D74; D85), en UTF-8 sin BOM como LEEME.txt y
+        GUIA_CAMPO.txt. Habla de la versión del árbol y lo que dice de los lanzadores es cierto para cada base."""
+        plantilla = leer(os.path.join(K.RAIZ, *AP.PLANTILLA.split('/')))
+        for datos in (plantilla, leer(os.path.join(K.RAIZ, 'LEEME.txt')), self.entrega['GUIA_CAMPO.txt']):
+            self.assertFalse(datos.startswith(b'\xef\xbb\xbf'))
+            datos.decode('utf-8')
+        texto = plantilla.decode('utf-8').replace('\r\n', '\n')   # checkout con CRLF en Windows
+        with open(os.path.join(K.RAIZ, 'motor', '__init__.py'), encoding='utf-8') as fh:
+            version = re.search(r"__version__ = '([^']+)'", fh.read()).group(1)
+        self.assertIn('Qué trae la %s\n' % version, texto)
+        self.assertNotIn('provisional', texto)
+        self.assertEqual([ln for ln in texto.splitlines() if len(ln) > 100], [])
+        pasos = ('1. Compruebe la huella', 'certutil -hashfile <zip> SHA256', '64 caracteres seguidos',
+                 '32 pares separados por espacios', 'le dicta por\n  teléfono el equipo del proyecto',
+                 '2. Cierre ConfigParser', '3. Extraiga el zip DENTRO de la carpeta de ConfigParser',
+                 '4. Aplique el parche', '<carpeta>\\APLICAR_PARCHE.cmd, con el mismo usuario de Windows',
+                 '5. Si algo falla: no borre ni copie nada', 'PARCHE_A_MEDIAS_LEAME.txt',
+                 'historial_parches\\<destino>\\CONTINUAR.cmd', 'historial_parches\\aplicacion_<fecha>.txt',
+                 'el código PAR-', '6. Con "LISTO", borre la carpeta extraída', 'No borre historial_parches\\',
+                 'historial_parches\\<destino>\\REVERTIR.cmd', 'Úselo solo si',
+                 'Último recurso', 'en una carpeta NUEVA', 'Mueva (cortar y pegar) config\\, entrada\\ y salida\\',
+                 'No borre la carpeta vieja hasta que comprobar diga "LISTO"',
+                 'OneDrive, Google Drive, Dropbox, iCloud ni en una\n  carpeta de red',
+                 'muévala completa (cortar y pegar) a un disco local', 'Nunca copie nada encima')
+        for parte in pasos:
+            self.assertIn(parte, texto)
+        posiciones = [texto.index(p) for p in pasos[:1] + pasos[5:8] + pasos[9:10] + pasos[14:15]]
+        self.assertEqual(posiciones, sorted(posiciones))
+        self.assertIn('Este parche no cambia procesar.cmd ni comprobar.cmd.', texto)
+        for v, datos in AP.leer_bases(os.path.join(K.RAIZ, 'parche', 'bases')).items():
+            base = dict(AP.lineas(datos, v))
+            for rel in ('procesar.cmd', 'comprobar.cmd'):
+                with self.subTest(base=v, lanzador=rel):
+                    self.assertEqual(base[rel], K.sha(self.entrega[rel]))
+
     def test_f_rechazo_por_version(self):
         for bases, texto in (({'1.6.9': self.bases['1.6.0']}, 'base 1.6.9'),
                              ({'1.6.0': self.bases['1.6.0'], '1.7.0': self.bases['1.6.0']}, 'base 1.7.0'),
@@ -243,7 +279,8 @@ class TestArmarParche(unittest.TestCase):
         self.sin_zip(['--bases', carpeta], 'difieren en Python')
 
     def test_f_base_real_sin_zips(self):
-        self.sin_zip(['--bases', os.path.join(K.RAIZ, 'parche', 'bases')], 'LICENCIAS/', '--python')
+        self.sin_zip(['--bases', os.path.join(K.RAIZ, 'parche', 'bases')], 'LICENCIAS/',
+                     'indique --python y --python38 con los zips del kit base')
 
     def test_g_rechazo_por_secretos(self):
         llave = b'AGE-SECRET-KEY-1' + b'Q' * 58 + b'\n'

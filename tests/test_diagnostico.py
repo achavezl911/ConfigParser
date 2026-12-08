@@ -364,6 +364,29 @@ class TestEG4_Alterado(_ConKit):
         self.assertNotIn('Parte completa', txt)
         self.assert_valido(txt)
 
+    def test_carpeta_de_parche_extraida_no_es_sobrante(self):
+        """161-G (ensayo en Windows real): la carpeta del zip del parche extraída dentro del kit («Extraer aquí» o
+        «Extraer todo») va en su propia línea y no en los sobrantes; un archivo suelto sí es sobrante."""
+        with open(self.ruta('motor/netcap/util.py'), 'ab') as fh:
+            fh.write(b'# alterado\n')   # copia no íntegra: sin la parte completa
+        codigo, salida = self.diag()
+        self.assertEqual(codigo, 0, salida)
+        txt = self.paquete()[0]
+        self.assertIn('Integridad: sobrantes ninguno\r\n', txt)
+        self.assertNotIn('carpeta de parche', txt)
+        shutil.rmtree(self.ruta('salida'))
+        aqui, todo = 'ConfigParser_parche_1.6.0_a_1.6.1', 'ConfigParser_parche_1.6.1_a_1.6.2'
+        _escribir(self.ruta(aqui + '/PARCHE.txt'), b'parche sintetico\r\n')
+        _escribir(self.ruta(aqui + '/aplicador/aplicar.py'), b'# sintetico\n')
+        _escribir(self.ruta(aqui + '/carga/motor/previa.py'), b'# sintetico\n')
+        _escribir(self.ruta('%s/%s/APLICAR_PARCHE.cmd' % (todo, todo)), b'@echo off\r\n')
+        _escribir(self.ruta('suelto.py'), b'# sobrante\n')
+        codigo, salida = self.diag()
+        self.assertEqual(codigo, 0, salida)
+        txt = self.paquete()[0]
+        self.assertIn('Integridad: sobrantes py 1\r\nIntegridad: carpeta de parche extraída: 2\r\n', txt)
+        self.assert_valido(txt)
+
     def test_sin_plantillas_codigo_1_sin_traza(self):
         """161-D2: sin diagnostico_plantillas.py (o dañado) no hay paquete: texto fijo con PRE-01 y código 1."""
         for datos in (None, b'def roto(:\n'):

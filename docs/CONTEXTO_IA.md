@@ -514,13 +514,18 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 ## 7. Garantías e invariantes (no romper nunca)
 
 1. Sin red ni DNS. Sin `subprocess`, `os.system`, `eval`, `exec`, `pickle`, `ctypes`, `__import__` ni imports
-   dinámicos en `procesar.py` y `motor/`.
+   dinámicos en el producto (`procesar.py`, `comprobar.py`, `diagnostico.py`, `diagnostico_plantillas.py` y `motor/`)
+   ni en `parche/` (aplicador y compuerta). `tools/` y `tests/` pueden usar `subprocess`.
 2. Solo biblioteca estándar; sintaxis compatible con Python 3.8.
 3. No modifica, mueve ni borra nada de `entrada/`; escribe solo en `salida/` (y crea `entrada/` si no existe).
    No escribe `__pycache__` junto al producto.
-4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo cubre todo lo que se escribe,
-   incluidos los Excel. Ante la duda, falla cerrado (código 3).
-5. Nunca un traceback en consola. Ante un error o interrupción, nada sin verificar en `export/` ni `export.zip`.
+4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo por valor corre sobre todo `export/`,
+   incluidos `export/acp/` y los Excel; si encuentra una fuga, borra `export/`, no genera paquete y sale con código 3.
+   Ante la duda, falla cerrado. El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de
+   plantillas (cada línea casa con una plantilla de huecos tipados; lo que no casa sale como «línea omitida»).
+5. Nunca una traza (traceback) en consola: puede citar contenido de la entrada. Vale también para la compuerta, el
+   aplicador de parches y `diagnostico.py`. Ante un error inesperado o una interrupción (Ctrl+C), no queda nada sin
+   verificar en `export/` ni en `export.zip`.
 6. Determinismo: dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas.
 7. Las salidas citan nombres de archivo, nunca rutas absolutas del equipo del cliente.
 8. Lo no resuelto nunca se interpreta como "any".
@@ -528,10 +533,16 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 10. Las tablas existentes no cambian entre versiones salvo decisión explícita: una versión nueva solo agrega
     tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
 11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
+12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPARAR`). Nunca
+    escribe en `salida/` ni en `entrada/` ni en la configuración del cliente. Deja el estado previo para revertir.
+    Ningún estado intermedio ejecuta código mezclado ni muestra el mensaje de copia dañada.
 
-La 1.6.0 no cambia esta lista. Agrega que la salida puede salir cifrada (D45) y que lo que puede fallar se comprueba
-antes de procesar (D44); `comprobar.py`, `previa.py` y `cifrado*.py` cumplen el punto 1 (`tools/` y `tests/` pueden
-usar `subprocess`). Una falla de escritura nunca deja nada sin verificar (D40).
+La lista es la misma que la de `docs/ARQUITECTURA.md` §3, con la misma numeración (una prueba compara las dos). La
+1.6.0 no la cambió: agregó que la salida puede salir cifrada (D45) y que lo que puede fallar se comprueba antes de
+procesar (D44); una falla de escritura nunca deja nada sin verificar (D40). La 1.6.1 agrega la 12 y precisa la 1
+(`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnostico.py`). La 3 habla de la
+corrida: el aplicador de parches escribe en la carpeta del kit (el programa e `historial_parches/`) y se rige por la
+12.
 
 ---
 
@@ -727,7 +738,8 @@ bajan. Conviene preparar los mapas con el cliente.
 | 1.3.0 | Netcap 1.6.0 + ACP 1.2.0: **`show tech-support` por secciones** (D22–D24, estado `tech_section`) y motivo de cada archivo omitido en la consola (D25) | Reemplazada por la 1.4.0 |
 | 1.4.0 | Netcap 1.7.0 + ACP 1.2.0: Netcap en el **paquete `motor/netcap/`** (51 módulos por capas; `netcap_parser.py` queda como fachada), sin cambios de comportamiento; huella del programa sobre fachada y paquete | Reemplazada por la 1.5.0 |
 | 1.5.0 | Netcap 1.8.0 + ACP 1.2.0: **configuración filtrada** (D26), **referencia de hora de la captura** (D27), CSV no reconocido omitido (D28), **LSDB de OSPF sin duplicados** (D29), comandos abreviados (D30) | Reemplazada por la 1.6.0 |
-| 1.6.0 | Netcap 1.9.0 + ACP 1.2.0, **listo para sitio**: nombres acotados (D39), fallas de escritura (D40), entradas dañadas (D41), CI (D42), **lanzadores y Python del kit** (D43), **verificación previa y `comprobar`** (D44), **salida cifrada en formato age** y código 4 (D45), código 3 con qué hacer (D46), **cierre de sitio** (D47), **kit de campo** (D48) | Actual; entrega reproducible con `tools/armar_entrega.py`; kit con `tools/armar_kit.py` |
+| 1.6.0 | Netcap 1.9.0 + ACP 1.2.0, **listo para sitio**: nombres acotados (D39), fallas de escritura (D40), entradas dañadas (D41), CI (D42), **lanzadores y Python del kit** (D43), **verificación previa y `comprobar`** (D44), **salida cifrada en formato age** y código 4 (D45), código 3 con qué hacer (D46), **cierre de sitio** (D47), **kit de campo** (D48) | Reemplazada por la 1.6.1 (entregada al cliente; base del primer parche) |
+| 1.6.1 | Netcap 1.9.1 + ACP 1.2.0, **primer parche**: mecanismo de parches (`parche/`, `tools/armar_parche.py`, garantía 12), **`diagnostico.cmd`**, códigos de motivo `PRE`, `CFG`, `COR` y `PAR`, traza técnica y `ultimo_error.txt`, marca de corrida en curso, aviso de carpeta sincronizada o de red, mensajes nuevos de copia dañada | Actual; llega como `ConfigParser_parche_1.6.0_a_1.6.1.zip`; entrega con `tools/armar_entrega.py` y kit con `tools/armar_kit.py` |
 
 ## 16. Glosario
 

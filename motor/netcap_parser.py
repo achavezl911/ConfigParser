@@ -27,7 +27,10 @@ Uso:
   python netcap_parser.py --selftest --samples DIR_SAMPLES
   python netcap_parser.py --version
 
-Versión 1.9.0 (ConfigParser 1.6.0, «listo para sitio»): nombres derivados de más de 120 caracteres acotados (D39);
+Versión 1.9.1 (ConfigParser 1.6.1, primer parche): observador opcional de la corrida (Options.observer,
+util.OBSERVER_EVENTS) para la traza técnica, con el evento error_comando cuando falla un parser; «ERROR interno» lleva
+la referencia legible [ref …]. Sin observador, las tablas, los reportes y el paquete no cambian.
+1.9.0 (ConfigParser 1.6.0, «listo para sitio»): nombres derivados de más de 120 caracteres acotados (D39);
 una falla de escritura de una salida derivada no tumba el paquete (D40); docx y rtf dañados quedan skipped_corrupted
 con instrucción (D41); la fachada encuentra su paquete con el Python portátil (D42); el código 3 lista los archivos
 de entrada implicados y qué hacer (D46); avance «Procesando archivo i de N» cada 5 s (D47).

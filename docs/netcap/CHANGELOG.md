@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 1.9.1 (2026-12-08) — motor de ConfigParser 1.6.1
+
+Primer parche. Sin verificaciones, tablas ni columnas nuevas: sin observador, las tablas, los reportes y el paquete
+son los de la 1.9.0 (salvo la versión). Selftest 608/608 (cambia la versión esperada).
+
+- **Observador opcional de la corrida** (`Options.observer`; eventos fijos en `util.OBSERVER_EVENTS`): inicio, fin y
+  error de cada archivo, falla de un parser (`error_comando`), `FatalError` y excepción inesperada. Lo usa la traza
+  técnica de ConfigParser (`local_only\diagnostico.txt`); un error del observador no cambia la corrida y el
+  autochequeo de secretos no lee su archivo.
+- **«ERROR interno»** lleva la referencia legible que le pasa el orquestador (`[ref corrida:244@1.6.1]`).
+
 ## 1.9.0 (2026-12-05) — motor de ConfigParser 1.6.0
 
 Ronda «listo para sitio» (diseño: `docs/ARQUITECTURA.md` §18). Sin verificaciones, tablas ni columnas nuevas: con

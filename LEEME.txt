@@ -1,4 +1,4 @@
-ConfigParser 1.6.0 - guía de uso
+ConfigParser 1.6.1 - guía de uso
 ================================
 
 ConfigParser procesa, en SU equipo, las salidas de comandos que le pedimos y el
@@ -51,33 +51,43 @@ Si en cambio dice "Cifrado: no (no hay config/age_destinatarios.txt)": falta
 config\age_destinatarios.txt o tiene otro nombre. Deténgase: no procese y no
 se lleve nada; avise al consultor responsable.
 
-Los tres mensajes y qué hacer:
-- "La copia de ConfigParser está incompleta o dañada (<archivo>)."
-  Falta o cambió un archivo del programa (copia cortada, antivirus). Vuelva a
-  copiar la carpeta completa desde el medio original. Los archivos de config\
-  no se comprueban: puede cambiarlos.
-- "No se puede escribir en <carpeta> (<tipo>)."
+Cada error lleva un código para dictar por teléfono, por ejemplo
+"ERROR [PRE-02]: ..."; los avisos, "Aviso [PRE-09]: ...". La guía de campo
+(GUIA_CAMPO.txt, sección "Códigos de motivo") dice qué hacer con cada uno.
+Los tres mensajes más comunes y qué hacer:
+- "ERROR [PRE-01]: La copia de ConfigParser está incompleta o dañada
+  (<archivo>)."
+  Falta o cambió un archivo del programa (copia cortada, antivirus). No copie
+  nada encima ni borre la carpeta: perdería su configuración. Ejecute
+  diagnostico.cmd y siga la guía, sección "Reinstalar sin perder datos". Los
+  archivos de config\ no se comprueban: puede cambiarlos.
+- "ERROR [PRE-02]: No se puede escribir en <carpeta> (<tipo>)."
   La carpeta es de solo lectura (CD, recurso de red, carpeta protegida). Copie
   la carpeta de ConfigParser a un disco local donde pueda escribir.
-- "Espacio libre insuficiente en <unidad>: hay X MB y se necesitan Y MB."
+- "ERROR [PRE-03]: Espacio libre insuficiente en <unidad>: hay X MB y se
+  necesitan Y MB."
   Se necesitan 200 MB, o 4 veces lo que ocupa entrada\ si es más. Libere
-  espacio o copie la carpeta de ConfigParser a otra unidad.
-Sin SHA256SUMS.txt (una copia armada a mano) la consola dice "Integridad de la
-copia: no verificada" y sigue. Cualquier otro error de comprobar es el mismo
-que daría procesar (por ejemplo, config\opciones.ini no válido): corríjalo y
-vuelva a comprobar.
+  espacio o mueva la carpeta completa de ConfigParser (cortar y pegar) a otra
+  unidad local.
+Sin SHA256SUMS.txt (una copia armada a mano) la consola dice "Aviso [PRE-10]:
+integridad de la copia no verificada" y sigue. Cualquier otro error de
+comprobar es el mismo que daría procesar (por ejemplo, config\opciones.ini no
+válido): corríjalo y vuelva a comprobar.
 Con config\age_destinatarios.txt, comprobar también cifra su paquete de
 ejemplo (ver "Salida cifrada").
 
 
 CÓMO SE USA
 -----------
-1. Descomprima ConfigParser_v1.6.0.zip (o el kit de campo) en una carpeta
+1. Descomprima ConfigParser_v1.6.1.zip (o el kit de campo) en una carpeta
    de un disco local que no se sincronice con la nube, por ejemplo C:\cp\
    (si no puede crearla, %LOCALAPPDATA%\cp\). No en Escritorio, Documentos
    ni otra carpeta de OneDrive, Google Drive, Dropbox o similar: mientras se
    procesa, la sincronización subiría a la nube las capturas y el export.zip
-   en claro. Después ejecute comprobar (ver arriba).
+   en claro. Tampoco en una carpeta de red: ahí no hay protección contra dos
+   corridas a la vez. Si ya está en una de esas carpetas, muévala completa
+   (cortar y pegar) a un disco local; nunca copie nada encima. Después
+   ejecute comprobar (ver arriba).
 2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
    - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
    - la salida completa de "show tech-support" de un switch o router Cisco,
@@ -215,15 +225,16 @@ del cifrado y lee config\age_destinatarios.txt; si algo no está bien, no
 procesa nada (código 1) y dice qué línea corregir.
 
 Con una sola llave, después de "Cifrado: export.zip.age (1 destinatario)",
-su SHA-256 y "Lleve solo...", la consola avisa: "Aviso: un solo destinatario:
-si se pierde su llave privada nadie podrá abrir la salida.". Es lo esperado si
-el cliente declinó dar su llave (queda en CONSTANCIA_CIFRADO.txt).
+su SHA-256 y "Lleve solo...", la consola avisa: "Aviso [PRE-11]: un solo
+destinatario: si se pierde su llave privada nadie podrá abrir la salida.". Es
+lo esperado si el cliente declinó dar su llave (queda en
+CONSTANCIA_CIFRADO.txt).
 
-Si no se pudo cifrar, la consola dice "No se pudo cifrar la salida (<tipo>);
-export.zip quedó en claro en <carpeta>. No lo lleve sin el acuerdo del
-cliente." y el código es 4: no queda ningún export.zip.age a medias. Vuelva a
-ejecutar procesar (crea una carpeta nueva) o, si se repite, consulte con la
-oficina.
+Si no se pudo cifrar, la consola dice "ERROR [COR-01]: No se pudo cifrar la
+salida (<tipo>); export.zip quedó en claro en <carpeta>. No lo lleve sin el
+acuerdo del cliente." y el código es 4: no queda ningún export.zip.age a
+medias. Vuelva a ejecutar procesar (crea una carpeta nueva) o, si se repite,
+consulte con la oficina.
 
 Con config\age_destinatarios.txt, antes del bloque "CIERRE DE SITIO" la
 consola debe decir "Cifrado: export.zip.age (1 destinatario)" o
@@ -346,14 +357,47 @@ CÓDIGO DE SALIDA (para automatización)
      reporte ACP con errores de validación, etc.): revise el resumen
   1  error: Python antiguo, entrada\ vacía, configuración inválida,
      verificación previa fallida (copia dañada, sin escritura, sin
-     espacio, destinatarios del cifrado), error interno o interrupción
-     (Ctrl+C). Con código 1 no se lleva nada, aunque haya archivos en
+     espacio, destinatarios del cifrado, otra corrida en curso, un parche
+     a medias), error interno o interrupción (Ctrl+C). Con código 1 no se lleva nada, aunque haya archivos en
      salida\.
      "No se pudo escribir": libere espacio o revise permisos de salida\
   3  la verificación encontró un secreto: no se generó el paquete
      (ver "Si la verificación encuentra un secreto")
   4  no se pudo cifrar la salida: export.zip quedó en claro y no hay
      export.zip.age (ver "Salida cifrada")
+
+
+SI ALGO FALLA: DIAGNOSTICO.CMD
+------------------------------
+Anote el código entre corchetes (por ejemplo PRE-02 o PAR-07) y, si dice
+"ERROR interno", la referencia [ref ...]: se dictan por teléfono. El último
+error queda en salida\ultimo_error.txt (código, comando, versión, fecha y
+referencia; nunca el texto).
+
+Después ejecute diagnostico.cmd (doble clic; en Linux: sh diagnostico.sh).
+Funciona aunque la copia esté dañada o haya un parche a medias, no se conecta
+a la red y solo escribe en salida\. Deja salida\diagnostico_<fecha_hora>\ con
+diagnostico.txt (el resumen; léalo antes de enviarlo) y diagnostico.zip.age
+(o diagnostico.zip en claro, si no hay config\age_destinatarios.txt). No
+lleva capturas, contraseñas, nombres de equipo ni direcciones IP. Los nombres
+de sus archivos de entrada\ quedan solo en local_only\correspondencia.txt,
+que no se envía. Envíe diagnostico.txt y el zip al equipo del proyecto.
+
+
+PARCHES
+-------
+Los cambios de ConfigParser llegan como un parche:
+ConfigParser_parche_<versión>_a_<versión>.zip, con su PARCHE.txt, que explica
+paso a paso cómo comprobar su huella y aplicarlo. Un parche cambia solo el
+programa: nunca config\, entrada\, salida\ ni la carpeta python\.
+
+Cada parche deja en la carpeta historial_parches\ su registro y lo necesario
+para regresar (REVERTIR.cmd) o para terminarlo si se corta (CONTINUAR.cmd).
+No borre historial_parches\.
+
+Si un parche quedó a medias, procesar y comprobar no corren (ERROR [PRE-07])
+y dicen qué ejecutar; en la carpeta aparece PARCHE_A_MEDIAS_LEAME.txt. No
+copie nada encima ni borre la carpeta: siga ese archivo.
 
 
 AJUSTES OPCIONALES

@@ -30,6 +30,7 @@ SUMAS = 'SHA256SUMS.txt'
 HISTORIAL = 'historial_parches'
 CLIENTE = ('config', 'entrada', 'salida', HISTORIAL)   # fuera de la integridad
 PYTHONS = ('python', 'python38')
+PARCHE_EXTRAIDO = 'ConfigParser_parche_'   # 161-G: prefijo de la carpeta raíz del zip de un parche
 PRESUPUESTO_S, PRESUPUESTO_B = 120, 2 << 30   # EG12: hash de entrada/ hasta 120 s o 2 GB
 MAX_DETALLE, BLOQUE = 2000, 1 << 20
 CLAVES = set('parche base destino sentido paso huella_objetivo'.split())   # parches §3.4
@@ -174,13 +175,17 @@ def integridad(raiz, ctx):
         lineas.append(L('ilegibles', malas))
     conocidas, sobran = (set(ref) if ctx['integra'] else set().union(*[l for _, l, _ in candidatas])) | {SUMAS}, \
         Counter()
+    extraidas = 0   # 161-G: carpetas del zip de un parche extraídas dentro del kit; no son sobrantes
     for base, dirs, nombres in os.walk(raiz):   # sobrantes: solo se cuentan, por extensión
         rel = os.path.relpath(base, raiz).replace(os.sep, '/')
         if rel == '.':
-            dirs[:] = [x for x in dirs if x not in CLIENTE and (x not in PYTHONS or any(
-                r.startswith(x + '/') for r in conocidas))]
+            extraidas = sum(x.startswith(PARCHE_EXTRAIDO) for x in dirs)
+            dirs[:] = [x for x in dirs if x not in CLIENTE and not x.startswith(PARCHE_EXTRAIDO) and (
+                x not in PYTHONS or any(r.startswith(x + '/') for r in conocidas))]
         sobran.update(_ext(n, EXT_KIT) for n in nombres if (n if rel == '.' else rel + '/' + n) not in conocidas)
     lineas.append(L('sobrantes', _conteo(sobran) or 'ninguno'))
+    if extraidas:
+        lineas.append(L('parche_extraido', extraidas))
     for c in PYTHONS:
         suyas = [r for r in ref if r.startswith(c + '/')]
         e = ('coincide' if all(h(r) == ref[r] for r in suyas) else 'no coincide') if suyas else \

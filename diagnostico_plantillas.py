@@ -72,6 +72,7 @@ PLANTILLAS = (
     ('ruta', 'Integridad: {estado_ruta} {ruta}'),
     ('ilegibles', 'Integridad: {n} listas ilegibles'),
     ('sobrantes', 'Integridad: sobrantes {sobrantes}'),
+    ('parche_extraido', 'Integridad: carpeta de parche extraída: {n}'),   # 161-G
     ('python', 'Python del kit: {carpeta_python} {estado_python}'),
     ('diario_no', 'Diario: no hay'),
     ('diario', 'Diario: parche {parche} · sentido {sentido} · paso {paso} [PRE-07]'),

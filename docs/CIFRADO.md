@@ -16,8 +16,8 @@ Cada salida se cifra para **una o dos llaves públicas**:
 
 Con dos llaves, cualquiera de los dos puede abrir la salida con su propia llave privada; si uno pierde la suya, el
 otro todavía puede. Con una sola, la consola de `procesar` (y de `comprobar`), después de «Cifrado: export.zip.age (1
-destinatario)», su SHA-256 y «Lleve solo…», avisa «Aviso: un solo destinatario: si se pierde su llave privada nadie
-podrá abrir la salida.»: es lo esperado si el cliente declinó; la llave privada del consultor necesita respaldo.
+destinatario)», su SHA-256 y «Lleve solo…», avisa «Aviso [PRE-11]: un solo destinatario: si se pierde su llave privada
+nadie podrá abrir la salida.»: es lo esperado si el cliente declinó; la llave privada del consultor necesita respaldo.
 
 ## 2. Generar las llaves (cada dueño, en su propio equipo)
 

@@ -42,22 +42,38 @@ Motores de origen:
 
 Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y el motor ACP:
 
-1. Sin red ni DNS. Sin `subprocess`, `os.system`, `eval`, `exec`, `pickle`, `ctypes`, `__import__` ni imports dinámicos.
-2. No modifica, mueve ni borra nada en `entrada/`.
-3. Escribe solo en `salida/` (y crea `entrada/` si no existe).
-4. Ningún secreto aparece en consola, bitácora, mensajes ni salidas. El autochequeo por valor corre sobre **todo**
-   `export/`, incluido `export/acp/`; si encuentra una fuga, borra `export/`, no genera paquete y sale con código 3.
-5. Nunca una traza (traceback) en consola: puede citar contenido de la entrada.
-6. Ante un error inesperado **o una interrupción (Ctrl+C)**, no queda nada sin verificar en `export/` ni en `export.zip`.
-7. Dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas.
-8. Las rutas que se escriben en las salidas son nombres de archivo, nunca rutas absolutas del equipo del cliente.
+1. Sin red ni DNS. Sin `subprocess`, `os.system`, `eval`, `exec`, `pickle`, `ctypes`, `__import__` ni imports
+   dinámicos en el producto (`procesar.py`, `comprobar.py`, `diagnostico.py`, `diagnostico_plantillas.py` y `motor/`)
+   ni en `parche/` (aplicador y compuerta). `tools/` y `tests/` pueden usar `subprocess`.
+2. Solo biblioteca estándar; sintaxis compatible con Python 3.8.
+3. No modifica, mueve ni borra nada de `entrada/`; escribe solo en `salida/` (y crea `entrada/` si no existe).
+   No escribe `__pycache__` junto al producto.
+4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo por valor corre sobre todo `export/`,
+   incluidos `export/acp/` y los Excel; si encuentra una fuga, borra `export/`, no genera paquete y sale con código 3.
+   Ante la duda, falla cerrado. El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de
+   plantillas (cada línea casa con una plantilla de huecos tipados; lo que no casa sale como «línea omitida»).
+5. Nunca una traza (traceback) en consola: puede citar contenido de la entrada. Vale también para la compuerta, el
+   aplicador de parches y `diagnostico.py`. Ante un error inesperado o una interrupción (Ctrl+C), no queda nada sin
+   verificar en `export/` ni en `export.zip`.
+6. Determinismo: dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas.
+7. Las salidas citan nombres de archivo, nunca rutas absolutas del equipo del cliente.
+8. Lo no resuelto nunca se interpreta como "any".
+9. Un PDF que no es una ACP no aporta ningún contenido al paquete.
+10. Las tablas existentes no cambian entre versiones salvo decisión explícita: una versión nueva solo agrega
+    tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
+11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
+12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPARAR`). Nunca
+    escribe en `salida/` ni en `entrada/` ni en la configuración del cliente. Deja el estado previo para revertir.
+    Ningún estado intermedio ejecuta código mezclado ni muestra el mensaje de copia dañada.
 
-Desde la 1.6.0 (§18) la lista **no cambia**: las ocho siguen y se comprueban igual. La garantía 1 cubre también
-`comprobar.py` y los módulos nuevos de `motor/` (`previa.py`, `cifrado.py`, `cifrado_primitivas.py`); `tools/` y
-`tests/` pueden usar `subprocess`. La verificación previa y `comprobar` escriben solo dentro de `salida/` (garantía
-3). Se agrega: **la salida puede salir cifrada** (D45). Con `config/age_destinatarios.txt`, `export.zip` se cifra en
-formato age para una o dos llaves públicas, sin programa externo; `export/`, `export.zip`, `local_only/` y la llave
-de seudónimos quedan en el equipo sin cifrar, y el determinismo (garantía 7) se mide sobre `export.zip`.
+La lista es la misma que la de `docs/CONTEXTO_IA.md` §7, con la misma numeración (una prueba compara las dos).
+La 1.6.0 (§18) no la cambió: agregó que **la salida puede salir cifrada** (D45). Con `config/age_destinatarios.txt`,
+`export.zip` se cifra en formato age para una o dos llaves públicas, sin programa externo; `export/`, `export.zip`,
+`local_only/` y la llave de seudónimos quedan en el equipo sin cifrar, y el determinismo (garantía 6) se mide sobre
+`export.zip`. La verificación previa y `comprobar` escriben solo dentro de `salida/` (garantía 3). La 1.6.1 agrega la
+12 y precisa la 1 (`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnostico.py`). La
+3 habla de la corrida: el aplicador de parches escribe en la carpeta del kit (el programa e `historial_parches/`) y
+se rige por la 12.
 
 ## 4. Estructura del repositorio
 
@@ -131,7 +147,7 @@ Desde la 1.6.0 quien corre el producto suele ser el consultor, en un equipo del 
 (§18.1; guía: `docs/GUIA_CAMPO.md`, que va en la entrega como `GUIA_CAMPO.txt`):
 
 1. Copia a un disco local que no se sincronice con la nube (no Escritorio ni Documentos de OneDrive o similar) la
-   entrega extraída (`ConfigParser_v1.6.0.zip`) o el kit de campo, con `config\` ya preparado (destinatarios del
+   entrega extraída (`ConfigParser_v1.6.1.zip`) o el kit de campo, con `config\` ya preparado (destinatarios del
    cifrado, equipos esperados, mapas).
 2. Ejecuta `comprobar.cmd` (Windows) o `sh comprobar.sh` (Linux): verificación previa y una corrida con una captura
    sintética. Debe terminar en «LISTO: este equipo puede procesar.» (código 0), con «Cifrado: export.zip.age (N
@@ -147,7 +163,7 @@ Consola (solo conteos, nombres de archivo, id de equipo y textos fijos, en espa�
 `tests/netcap/samples` con un destinatario:
 
 ```
-ConfigParser 1.6.0 (Netcap 1.9.0, ACP 1.2.0)
+ConfigParser 1.6.1 (Netcap 1.9.1, ACP 1.2.0)
 Python 3.15.2 (C:\...\python\python.exe)
 Entradas: C:\...\entrada (30 archivos)
 Configuración: opciones.ini, age_destinatarios.txt; seudonimización: no (el paquete lleva las direcciones IP reales)
@@ -160,7 +176,7 @@ Revise export/00_LEEME_REVISION.md antes de enviar
 Cifrado: export.zip.age (1 destinatario)
 SHA-256 (export.zip.age): ...
 Lleve solo export.zip.age, export.zip.age.sha256 y export.zip.sha256. export/ y export.zip quedan en claro …
-Aviso: un solo destinatario: si se pierde su llave privada nadie podrá abrir la salida.
+Aviso [PRE-11]: un solo destinatario: si se pierde su llave privada nadie podrá abrir la salida.
 
 CIERRE DE SITIO
 ---------------
@@ -1091,8 +1107,9 @@ de la corrida:
 1. **Python** 3.8 o posterior (los lanzadores; `procesar.py` y `comprobar.py` remiten al kit).
 2. **Entrada** (solo `procesar`): `entrada/` existe y tiene archivos utilizables.
 3. **`config/`**: mapas, `opciones.ini` y `equipos_esperados.txt` legibles y válidos.
-4. **Copia íntegra**: cada archivo de `SHA256SUMS.txt` fuera de `config/` existe y su SHA-256 coincide («La copia de
-   ConfigParser está incompleta o dañada (<ruta>)…»). Sin la lista: «Integridad de la copia: no verificada» y sigue.
+4. **Copia íntegra**: cada archivo de `SHA256SUMS.txt` fuera de `config/` existe y su SHA-256 coincide («ERROR
+   [PRE-01]: La copia de ConfigParser está incompleta o dañada (<ruta>). No copie nada encima ni borre la carpeta…»).
+   Sin la lista: «Aviso [PRE-10]: integridad de la copia no verificada (falta SHA256SUMS.txt).» y sigue.
 5. **Escritura**: en `salida/` se crea, se escribe, se relee y se borra `prueba_escritura.tmp` («No se puede
    escribir en <ruta> (<Tipo>)…»).
 6. **Espacio**: al menos máx(200 MB, 4 × tamaño de `entrada/`) libres («Espacio libre insuficiente en <unidad>: hay

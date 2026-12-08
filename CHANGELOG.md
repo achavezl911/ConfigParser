@@ -2,7 +2,38 @@
 
 Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
 
-## No publicado (1.6.1)
+## 1.6.1 (2026-12-08)
+
+Primer parche sobre la 1.6.0 (Netcap 1.9.1; ACP 1.2.0 sin cambio). Llega al cliente como
+`ConfigParser_parche_1.6.0_a_1.6.1.zip`; el paquete (`export.zip`) no cambia, salvo la versión. Lo que ve el cliente:
+
+- **Parches:** `PARCHE.txt` explica cómo comprobar la huella y aplicar `APLICAR_PARCHE.cmd`, que cambia solo el
+  programa (nunca `config\`, `entrada\`, `salida\` ni el Python del kit) y deja en `historial_parches\` cómo
+  continuar (`CONTINUAR.cmd`) o regresar (`REVERTIR.cmd`). Una copia que no coincide del todo se repara con `REPARAR`.
+- **`diagnostico.cmd`:** junta lo necesario para entender una falla, sin capturas, contraseñas, nombres de equipo ni
+  IP, aunque la copia esté dañada o un parche a medias.
+- **Códigos de motivo** para dictar por teléfono (`ERROR [PRE-02]: …`, `Aviso [PRE-09]: …`; `PRE`, `CFG`, `COR` y
+  `PAR`), la referencia `[ref …]` de un error interno y `salida\ultimo_error.txt`.
+- **Copia dañada:** el mensaje ya no manda copiar nada encima; remite a `diagnostico.cmd` y a la guía.
+- **Corrida en curso y carpeta sincronizada:** dos `procesar` a la vez en la misma carpeta ya no corren; un aviso si
+  la carpeta está en OneDrive, Google Drive, Dropbox, iCloud o en red.
+
+**Cierre (161-G)**
+- **Versiones:** ConfigParser 1.6.1, Netcap 1.9.1 y ACP 1.2.0; fecha fija de la entrega 2026-12-08
+  (`ConfigParser_v1.6.1.zip`).
+- **`PARCHE.txt` final** (`parche/PARCHE.plantilla.txt`, UTF-8 como los demás `.txt` del kit): qué trae la 1.6.1, los
+  seis pasos (huella con `certutil` en sus dos formatos, cerrar, extraer dentro del kit, `APLICAR_PARCHE.cmd` con el
+  mismo usuario, qué hacer si falla y borrar la carpeta extraída con «LISTO»), `REVERTIR`, el último recurso y la
+  carpeta fuera de OneDrive, Google Drive, Dropbox, iCloud o red (moverla completa; nunca copiar encima).
+- **Guía de campo:** «Aplicar un parche», «Parche a medias: no copie nada encima», «Si algo falla», «Reinstalar sin
+  perder datos» y la tabla de todos los códigos de `motor/motivos.py`; sin «vuelva a copiar la carpeta» ni «ERROR: …»
+  sin código en `LEEME.txt`, la guía, `docs/CIFRADO.md` ni `docs/ARQUITECTURA.md`. `LEEME.txt`: `diagnostico.cmd`,
+  parches e `historial_parches\`.
+- **Garantías:** `docs/ARQUITECTURA.md` §3 y `docs/CONTEXTO_IA.md` §7 tienen la misma lista de 12 (la 12, nueva: el
+  parche); se precisan la 1 (`parche/`), la 4 (el paquete de diagnóstico lo cubre el validador de plantillas) y la 5
+  (compuerta, aplicador y `diagnostico.py`).
+- **Diagnóstico:** la carpeta extraída de un parche (`ConfigParser_parche_*`) ya no cuenta como sobrantes; va en su
+  línea «Integridad: carpeta de parche extraída: N».
 
 **Armador del parche (161-F)**
 - **`tools/armar_parche.py`** arma `ConfigParser_parche_<base>_a_<destino>.zip` y su `.sha256`, reproducible. Una
@@ -121,6 +152,11 @@ Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGEL
   verificación previa sigue como antes (lo fija una prueba: el aplicador de parches depende de eso).
 
 **Pruebas**
+- 161-G: `tests/test_documentos_161.py` (cada código del catálogo en la tabla de la guía, textos viejos fuera de los
+  documentos del kit y de `docs/`, garantías iguales en los dos documentos); `PARCHE.txt` final en
+  `tests/test_armar_parche.py`; la carpeta de parche extraída en `tests/test_diagnostico.py`; y el armado real
+  `1.6.0_a_1.6.1` con la versión del árbol (zips de Python sintéticos), aplicado y comparado con el kit completo, en
+  `tests/test_parche_invariante.py`.
 - 161-E1: `tests/test_parche.py` (catálogo PAR igual al de `motivos.py`, plantillas del registro iguales a las del
   diagnóstico, compuerta, lanzadores) y `tests/test_parche_ensayos.py` (EP1, EP2, EP3 con 20 cortes simulados y uno
   real con SIGKILL, EP4, EP6, EP7, EP11, D69 y el contrato §3.4) sobre un kit armado en un temporal con la 1.6.0 real

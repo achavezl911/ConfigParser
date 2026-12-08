@@ -11,6 +11,8 @@
      lista (SHA256SUMS.txt) byte a byte, que es también listas/<destino>.txt del parche.
      EP15: 1.6.0 → 1.6.5 → 1.6.9 (dos parches) da el mismo árbol que 1.6.0 → 1.6.9 con el parche que acepta las
      dos bases (y que el kit completo 1.6.9).
+  5. 161-G, armado real: con la versión del árbol (1.6.1), armar_parche.py arma 1.6.0_a_1.6.1 de una copia de la rama
+     (lista base del kit 1.6.0 de git, con los zips sintéticos); aplicado, el kit queda igual al kit completo 1.6.1.
 Sin la historia de git se omite con su motivo; con CONFIGPARSER_CI_LOCAL=1 (tools/ci_local.py) falla en lugar de
 omitirse. Corre con el Python de la suite (3.13 y 3.8, EP14); en Linux comprueba el bit de ejecución de los .sh.
 """
@@ -18,6 +20,7 @@ omitirse. Corre con el Python de la suite (3.13 y 3.8, EP14); en Linux comprueba
 import glob
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -105,6 +108,7 @@ class TestInvariante(unittest.TestCase):
         lista_base = leer(os.path.join(extraer(cls.kit_base, os.path.join(t, 'kit_base_x')), K.SUMAS))
         bases = os.path.join(t, 'bases_160')
         K.escribir_arbol(bases, {K.BASE + '.txt': lista_base})
+        cls.bases = bases
         cls.parche = herramienta(final, 'armar_parche.py', ['--bases', bases] + cls.python, os.path.join(t, 'p1'))
         cls.parche_a = herramienta(intermedia, 'armar_parche.py', ['--bases', bases] + cls.python,
                                    os.path.join(t, 'pa'))
@@ -166,6 +170,27 @@ class TestInvariante(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(cadena, *SOBRA.split('/'))))
         self.assertIgualAlFinal(cadena)
         self.assertIgualAlFinal(directo)
+
+    def test_armado_real_160_a_161(self):
+        with open(os.path.join(K.RAIZ, 'motor', '__init__.py'), encoding='utf-8') as fh:
+            version = re.search(r"__version__ = '([^']+)'", fh.read()).group(1)
+        self.assertEqual(version, K.DESTINO)
+        rama = K.copiar_rama(os.path.join(self.tmp, 'rama_real'), version)   # la versión del árbol, sin cambiarla
+        zpath = herramienta(rama, 'armar_parche.py', ['--bases', self.bases] + self.python,
+                            os.path.join(self.tmp, 'p_real'))
+        self.assertEqual(os.path.basename(zpath), K.PARCHE + '.zip')
+        completo = extraer(herramienta(rama, 'armar_kit.py', self.python, os.path.join(self.tmp, 'kit_real')),
+                           os.path.join(self.tmp, 'kit_real_x'))
+        lista = leer(os.path.join(completo, K.SUMAS))
+        with zipfile.ZipFile(zpath) as zf:
+            self.assertEqual(zf.read('%s/listas/%s.txt' % (K.PARCHE, version)), lista)
+            texto = zf.read(K.PARCHE + '/PARCHE.txt').decode('utf-8')
+        self.assertIn('ConfigParser: parche de %s a %s\r\n' % (K.BASE, version), texto)
+        self.assertIn('Qué trae la %s\r\n' % version, texto)
+        kit = self.kit('real')
+        self.aplicar(kit, zpath, version)
+        self.assertEqual(arbol(kit), arbol(completo))
+        self.assertEqual(leer(os.path.join(kit, K.SUMAS)), lista)
 
 
 if __name__ == '__main__':

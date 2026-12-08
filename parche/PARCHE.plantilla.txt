@@ -1,15 +1,30 @@
 ConfigParser: parche de <bases> a <destino>
 =================================================
 
-(Texto provisional de 161-F: la versión final de este archivo la escribe 161-G.)
+Este parche lleva una copia de ConfigParser <bases> a la versión <destino>. Cambia solo el programa:
+no toca su configuración (config\), entrada\ ni salida\, ni el Python del kit (python\ y python38\).
+Este parche no cambia procesar.cmd ni comprobar.cmd.
 
-Qué hace
-  Lleva una copia de ConfigParser <bases> a la versión <destino>. Cambia solo el programa: no toca
-  config\opciones.ini, entrada\ ni salida\, ni la carpeta python\ ni python38\.
+Qué trae la 1.6.1
+  - diagnostico.cmd: si algo falla, junta en salida\ lo que el equipo del proyecto necesita para
+    entender la falla, sin capturas, contraseñas, nombres de equipo ni direcciones IP. Funciona
+    aunque la copia esté dañada.
+  - Cada error y cada aviso lleva un código para dictar por teléfono, por ejemplo ERROR [PRE-02].
+    El último error queda en salida\ultimo_error.txt.
+  - Si la copia está dañada, ConfigParser ya no pide copiarla encima (perdería su configuración):
+    remite a diagnostico.cmd y a la guía.
+  - Avisa si la carpeta está en OneDrive, Google Drive, Dropbox, iCloud o en una carpeta de red,
+    y no deja correr dos procesar a la vez en la misma carpeta.
+  - Los cambios siguientes llegarán como parches como este.
 
-1. Antes de nada: compruebe la huella del zip
-  La huella del zip no viene dentro del zip (un archivo no puede llevar su propia huella). Viaja en el archivo
-  <zip>.sha256 y se la dictan por teléfono.
+Antes de empezar: dónde está la carpeta
+  La carpeta de ConfigParser no debe estar en OneDrive, Google Drive, Dropbox, iCloud ni en una
+  carpeta de red. Si lo está, muévala completa (cortar y pegar) a un disco local, por ejemplo
+  C:\cp\, y aplique el parche allí. Nunca copie nada encima de la carpeta de ConfigParser.
+
+1. Compruebe la huella del zip
+  La huella del zip no viene dentro del zip (un archivo no puede llevar su propia huella). Viaja en
+  el archivo <zip>.sha256 y el equipo del proyecto se la dicta por teléfono.
   En la carpeta donde está el zip, abra una ventana de comandos y ejecute:
 
       certutil -hashfile <zip> SHA256
@@ -19,9 +34,46 @@ Qué hace
           9f86d081884c7d65...b0f00a08  (son 64; aquí se recortan)
     - Windows 7 y Server 2008 R2: 32 pares separados por espacios, por ejemplo
           9f 86 d0 81 88 4c 7d 65 ... b0 f0 0a 08
-  Las dos formas son la misma huella: quite los espacios y compárela con la que le dictan. El ejemplo de arriba no es
-  la huella de este zip. Si no coincide, no lo extraiga y avise.
+  Las dos formas son la misma huella: quite los espacios y compárela con la que le dicta por
+  teléfono el equipo del proyecto. El ejemplo de arriba no es la huella de este zip. Si no
+  coincide, no lo extraiga y avise.
 
-2. Aplicar
-  Extraiga el zip dentro de la carpeta de ConfigParser (la que tiene procesar.cmd) y ejecute
-  <carpeta>\APLICAR_PARCHE.cmd.
+2. Cierre ConfigParser
+  Cierre todas las ventanas de procesar, comprobar y diagnostico.
+
+3. Extraiga el zip DENTRO de la carpeta de ConfigParser
+  Es la carpeta que tiene procesar.cmd. Sirve "Extraer aquí" o "Extraer todo". Dentro de ella queda
+  la carpeta <carpeta>\.
+
+4. Aplique el parche
+  Doble clic en <carpeta>\APLICAR_PARCHE.cmd, con el mismo usuario de Windows que usa ConfigParser.
+  (Linux: sh <carpeta>/aplicar_parche.sh.)
+  El parche comprueba la copia, cambia el programa y al final ejecuta comprobar. Debe terminar en
+  "LISTO: este equipo puede procesar."
+  Si la copia no coincide del todo con la versión esperada, lista los archivos distintos y ofrece
+  REPARAR: si lo escribe, el parche deja la copia en la <destino> y guarda los archivos distintos
+  para poder regresar. Cualquier otra respuesta cancela sin cambios.
+
+5. Si algo falla: no borre ni copie nada
+  Siga lo que dice la pantalla. Si el parche quedó a medias, en la carpeta de ConfigParser aparece
+  PARCHE_A_MEDIAS_LEAME.txt, que dice qué ejecutar (historial_parches\<destino>\CONTINUAR.cmd).
+  Si no se resuelve, envíe al equipo del proyecto el archivo más reciente
+  historial_parches\aplicacion_<fecha>.txt o dicte por teléfono el código PAR-.. que muestra la
+  pantalla.
+
+6. Con "LISTO", borre la carpeta extraída
+  Borre <carpeta>\ (y el zip, si quiere). No borre historial_parches\: ahí queda cómo regresar.
+
+Regresar a la versión anterior (REVERTIR)
+  historial_parches\<destino>\REVERTIR.cmd deja el programa como estaba antes del parche; su
+  configuración, entrada\ y salida\ no se tocan. Úselo solo si después del parche procesar o
+  comprobar fallan donde antes funcionaban, o si el equipo del proyecto se lo pide. Si aplicó varios
+  parches, revierta primero el último.
+
+Último recurso: reinstalar sin perder datos
+  Solo si la copia está dañada y ni este parche ni REVERTIR la arreglan, o si el equipo del proyecto
+  se lo pide:
+  1. Extraiga el zip del kit que le entregamos (consérvelo) en una carpeta NUEVA.
+  2. Mueva (cortar y pegar) config\, entrada\ y salida\ de la carpeta vieja a la carpeta nueva.
+  3. Aplique este parche en la carpeta nueva (o repare con él: escriba REPARAR si lo ofrece).
+  4. No borre la carpeta vieja hasta que comprobar diga "LISTO" en la nueva.
