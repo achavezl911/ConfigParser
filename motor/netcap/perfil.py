@@ -12,7 +12,7 @@ archivo (S-07): el motivo de la consola, files.csv, run.log y la traza salen de 
   el filtro «| …», en minúsculas y con un espacio entre palabras) y, desde EN-B2, los que despacha el registro de
   parsers para la familia de prompt genérica (find_parser de 'clish', que prueba también 'cisco'). La línea completa
   debe ser el comando: «run show version first» no lo es.
-- cmd_bare: la línea (sin espacios a los lados) es un comando conocido, con un filtro «| …» opcional.
+- cmd_bare: la línea empieza en columna 0 (EN-B3) y es un comando conocido, con un filtro «| …» opcional.
 - cmd_decorated: lo es tras quitar rachas de «= - * # > _ :» y espacios a los lados, o una etiqueta de DECORATION_LABELS
   al inicio (sin distinguir mayúsculas), o las dos.
 - prefixed_prompt: la línea no es un prompt, pero sí lo es al quitar un prefijo de PREFIX_TYPES (marca de tiempo,
@@ -26,6 +26,8 @@ read_script, que relee el archivo con ScriptProcessor (un FileProcessor en el qu
 decorada, abre un comando como si tuviera el prompt «<equipo># <comando>»; las referencias usan los números de línea
 reales). El nombre del equipo sale de script_device_name; con dos nombres distintos o sin nombre, el archivo sigue
 omitido con el veredicto. Textos fijos en inglés: SCRIPT_MESSAGE (files.csv) y SCRIPT_WARNING (consola y run.log).
+EN-B3: con el nombre del archivo hace falta un comando parsed con registros; un comando sin decoración solo cuenta en
+columna 0; con contenido de FTD, la familia de CLISH; la traza lleva el estado final (evento «script_archivo»).
 """
 
 import re
@@ -156,12 +158,15 @@ def undecorated(text):
     return core if core != text.strip() else None
 
 
-def command_line(stripped):
-    """('cmd_bare', comando) si la línea (sin espacios a los lados) es un comando conocido; ('cmd_decorated', comando)
-    si lo es sin su decoración; None si no. La usan el perfil (conteos) y el modo script (inicio de cada comando)."""
+def command_line(text):
+    """('cmd_bare', comando) si la línea empieza en columna 0 y (sin espacios a los lados) es un comando conocido;
+    ('cmd_decorated', comando) si lo es sin su decoración (con o sin sangría); None si no. EN-B3: un comando sin
+    decoración con sangría (show history, un banner) es salida. La usan el perfil (conteos) y el modo script (inicio
+    de cada comando), con la misma línea limpia."""
+    stripped = text.strip()
     if not stripped:
         return None
-    if is_known_command(stripped):
+    if text[0] not in ' \t' and is_known_command(stripped):
         return 'cmd_bare', stripped
     core = undecorated(stripped)
     if core and is_known_command(core):
@@ -228,7 +233,7 @@ def perfilar(info):
         if not stripped:
             continue
         p['nonblank'] += 1
-        found = command_line(stripped)
+        found = command_line(text)
         if found is not None:
             p[found[0]] += 1
         kind = prefix_type(text)
@@ -291,7 +296,7 @@ def profile_file(run, info, numero):
     run.log('File %s: structure profile %s (%s)' % (info.name, p['verdict'], detalle))
     observe(run.opts, 'perfil_archivo', numero=numero, veredicto=p['verdict'], conteos=detalle)
     if p['verdict'] == 'script_without_prompts':
-        read_script(run, info)
+        read_script(run, info, numero)
 
 
 # =============================================================================
@@ -306,19 +311,23 @@ SCRIPT_SOURCE_TEXT = dict(SCRIPT_SOURCES)
 SCRIPT_MESSAGE = 'Read as a script capture without device prompts: %d commands; device name from %s.'
 SCRIPT_WARNING = 'File %s: read as a script capture without device prompts (device name from %s).'
 SCRIPT_NOT_READ = 'File %s: not read as a script capture (%s)'
-SCRIPT_NOT_READ_REASONS = {'conflict': 'two different device names', 'none': 'no device name'}
+SCRIPT_NOT_READ_REASONS = {'conflict': 'two different device names', 'none': 'no device name',
+                           'no_records': 'device name only from the file name and no command with records'}
 # Vías 1 y 2 del nombre: «hostname <n>» o «switchname <n>» en columna 0; «Device name: <n>» (NX-OS show version)
 SCRIPT_NAME_RES = (('config', re.compile(r'^(?:hostname|switchname)[ \t]+(\S+)[ \t]*$')),
                    ('version', re.compile(r'^[ \t]*Device name:[ \t]*(\S+)[ \t]*$')))
 _BIND_SOURCE = {'config': 'config', 'version': 'show version'}   # las fuentes que usan los parsers al fijarlo
-FTD_MODEL_RE = re.compile(r'^Model\s*:.*\bThreat Defense\b')   # encabezado del show version de FTD (CLISH)
+# EN-B3: contenido de FTD (show running-config, encabezado de show version de CLISH, show inventory…). Con él, la
+# sesión usa la familia de CLISH (como un prompt '>'): los comandos solo de CLISH (show network, show managers) tienen
+# parser, y los de lina pasan a 'cisco' (find_parser). NX-OS e IOS siguen con SCRIPT_FAMILY.
+FTD_CONTENT_RE = re.compile(r'^NGFW Version\b|\bThreat Defense\b')
+SCRIPT_FTD_FAMILY = 'clish'
 
 
-def script_device_name(info):
-    """Nombre del equipo de una captura de script: (nombre, clave de SCRIPT_SOURCES) por la primera vía que lo trae
-    (configuración, show version, nombre del archivo), o (None, 'conflict') si las vías 1 y 2 traen dos nombres
-    distintos (comparados con host_key), o (None, 'none') si no hay ninguno."""
+def _script_scan(info):
+    """Una pasada por el archivo: (nombre, clave de SCRIPT_SOURCES o motivo, contenido de FTD)."""
     found = dict((key, []) for key, _rx in SCRIPT_NAME_RES)
+    ftd = False
     stats = _Conteos()
     for _lineno, raw, _ended in iter_file_lines(info):
         text, _ts = clean_line(raw, stats)
@@ -326,29 +335,42 @@ def script_device_name(info):
             m = rx.match(text)
             if m and host_key(m.group(1)):
                 found[key].append(m.group(1))
+        if not ftd and FTD_CONTENT_RE.search(text):
+            ftd = True
     names = found['config'] + found['version']
     if len(set(host_key(n) for n in names)) > 1:
-        return None, 'conflict'
+        return None, 'conflict', ftd
     for key, _rx in SCRIPT_NAME_RES:
         if found[key]:
-            return found[key][0], key
+            return found[key][0], key, ftd
     name = hostname_from_filename(info.name)
-    return (name, 'filename') if name else (None, 'none')
+    return (name, 'filename', ftd) if name else (None, 'none', ftd)
+
+
+def script_device_name(info):
+    """Nombre del equipo de una captura de script: (nombre, clave de SCRIPT_SOURCES) por la primera vía que lo trae
+    (configuración, show version, nombre del archivo), o (None, 'conflict') si las vías 1 y 2 traen dos nombres
+    distintos (comparados con host_key), o (None, 'none') si no hay ninguno."""
+    return _script_scan(info)[:2]
 
 
 class ScriptProcessor(FileProcessor):
-    """FileProcessor de una captura de script: cada línea de comando (command_line: sola o decorada) es un prompt
-    «<equipo># <comando>» de la familia genérica, con el equipo ya fijado al abrir la sesión. Lo demás (salida,
-    lo anterior al primer comando, redacción, parsers y referencias con la línea real) es el FileProcessor de siempre."""
+    """FileProcessor de una captura de script: cada línea de comando (command_line: sola en columna 0 o decorada) es
+    un prompt «<equipo># <comando>» de la familia genérica (o «<equipo>> <comando>» de CLISH si el contenido es de
+    FTD), con el equipo ya fijado al abrir la sesión. Lo demás (salida, lo anterior al primer comando, redacción,
+    parsers y referencias con la línea real) es el FileProcessor de siempre. Con el nombre del archivo (vía 3), la
+    sesión se descarta si ningún comando quedó parsed con registros (script_rejected)."""
 
-    def __init__(self, info, run, name, source):
+    def __init__(self, info, run, name, source, family=SCRIPT_FAMILY):
         FileProcessor.__init__(self, info, run)
         self.script_name = name
         self.script_source = source
+        self.script_family = family
         self.script_commands = 0
+        self.script_rejected = False
 
     def process(self):
-        s = self.session = Session(SCRIPT_FAMILY)
+        s = self.session = Session(self.script_family)
         if self.script_source == 'filename':
             # Como FileProcessor._close_session sin nombre del equipo: fuente INFERIDO y sin nombre para mostrar
             s.host = host_key(self.script_name)
@@ -357,34 +379,38 @@ class ScriptProcessor(FileProcessor):
             self.bind_host(self.script_name, _BIND_SOURCE[self.script_source])
         FileProcessor.process(self)
 
-    def _on_output(self, text, lineno):
-        # Firma de FTD: con el prompt '>' de CLISH, show version va al parser de CLISH; con la familia genérica va al
-        # de ASA (lina), que solo marca cisco_asa. La línea «Model : … Threat Defense» de su encabezado es de FTD.
-        b = self.block
-        if b is not None and b.parser_name == 'parse_cisco_show_version' and FTD_MODEL_RE.match(text):
-            self.session.dev.platform_hits.add('cisco_ftd')
-        FileProcessor._on_output(self, text, lineno)
-
     def _match_prompt(self, text):
-        found = command_line(text.strip())
+        found = command_line(text)
         if found is None:
             return None
         self.config_mode, self.prompt_mode = False, None
         self.script_commands += 1
-        return SCRIPT_FAMILY, None, found[1]
+        return self.script_family, None, found[1]
+
+    def _close_session(self):
+        # EN-B3 (a): con el nombre del archivo, un documento con comandos sueltos no es un equipo
+        s = self.session
+        if s is not None and self.script_source == 'filename' and not any(
+                c['status'] == 'parsed' and c['records'] for c in s.dev.commands):
+            self.session = None
+            self.script_rejected = True
+            return
+        FileProcessor._close_session(self)
 
 
 _INFO_FIELDS = ('devices', 'message', 'message_cites_input', 'ansi_removed', 'pager_removed', 'timestamps_removed',
                 'annotations_removed', 'commands_rejoined', 'commands_rebuilt', 'modifying_commands')
 
 
-def read_script(run, info):
+def read_script(run, info, numero):
     """Modo script de un texto con el veredicto script_without_prompts: lo procesa otra vez con ScriptProcessor. Con
-    el nombre del equipo, queda parsed con SCRIPT_MESSAGE y una advertencia (SCRIPT_WARNING: código 2). Sin nombre,
-    con dos nombres o si falla, sigue omitido con el veredicto del perfil y run.log dice por qué (texto fijo o el tipo
-    de excepción). Los contadores de info vuelven a cero antes de la relectura (si falla, vuelven los de antes)."""
+    el nombre del equipo, queda parsed con SCRIPT_MESSAGE, una advertencia (SCRIPT_WARNING: código 2) y el evento
+    «script_archivo» de la traza con el estado final. Sin nombre, con dos nombres, con el nombre del archivo y ningún
+    comando con registros, o si falla, sigue omitido con el veredicto del perfil y run.log dice por qué (texto fijo o
+    el tipo de excepción). Los contadores de info vuelven a cero antes de la relectura; si no se lee, vuelven los de
+    antes, y las líneas y advertencias de la relectura salen de run.log."""
     try:
-        name, source = script_device_name(info)
+        name, source, ftd = _script_scan(info)
     except Exception as exc:
         run.log('File %s: script capture not read (exception type: %s)' % (info.name, type(exc).__name__))
         return
@@ -392,25 +418,34 @@ def read_script(run, info):
         run.log(SCRIPT_NOT_READ % (info.name, SCRIPT_NOT_READ_REASONS[source]))
         return
     before = dict((k, getattr(info, k)) for k in _INFO_FIELDS)
+    logs, warnings = len(run.logs), run.warnings
+
+    def rollback(line):
+        for k, v in before.items():
+            setattr(info, k, v)
+        del run.logs[logs:]
+        run.warnings = warnings
+        run.log(line)
+
     info.devices, info.message, info.message_cites_input = set(), '', False
     info.ansi_removed = info.pager_removed = info.timestamps_removed = 0
     info.annotations_removed = info.commands_rejoined = 0
     info.commands_rebuilt, info.modifying_commands = [], []
     try:
-        sp = ScriptProcessor(info, run, name, source)
+        sp = ScriptProcessor(info, run, name, source, SCRIPT_FTD_FAMILY if ftd else SCRIPT_FAMILY)
         sp.process()
     except Exception as exc:
-        for k, v in before.items():
-            setattr(info, k, v)
-        run.log('File %s: script capture not read (exception type: %s)' % (info.name, type(exc).__name__))
+        rollback('File %s: script capture not read (exception type: %s)' % (info.name, type(exc).__name__))
+        return
+    if sp.script_rejected:
+        rollback(SCRIPT_NOT_READ % (info.name, SCRIPT_NOT_READ_REASONS['no_records']))
         return
     if not info.devices:   # no debería pasar con 2 comandos o más: sigue omitido
-        for k, v in before.items():
-            setattr(info, k, v)
-        run.log(SCRIPT_NOT_READ % (info.name, 'no commands'))
+        rollback(SCRIPT_NOT_READ % (info.name, 'no commands'))
         return
     notes = info.message
     info.status = 'parsed'
     info.script_source = source
     info.message = SCRIPT_MESSAGE % (sp.script_commands, SCRIPT_SOURCE_TEXT[source]) + ('; ' + notes if notes else '')
     run.warn(SCRIPT_WARNING % (info.name, SCRIPT_SOURCE_TEXT[source]))
+    observe(run.opts, 'script_archivo', numero=numero, estado=info.status, equipos=len(info.devices))

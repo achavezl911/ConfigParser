@@ -94,6 +94,8 @@ FIN_OTRO = '{t} fin: código {salida}'
 EXCEPCION_COMANDO = '{t} excepción en un comando del archivo {numero}: {excepcion} [ref {ref}, huella {huella}]'
 # 161-H (EN-B1): perfil de estructura de un texto sin prompts (evento «perfil_archivo»), tras su fin de archivo
 PERFIL = '{t} perfil archivo {numero}: {veredicto} ({conteos})'
+# EN-B3: estado final de un texto leído en modo script (evento «script_archivo»), tras su perfil
+SCRIPT = '{t} archivo {numero} leído como captura de script: {estado}, {equipos} {palabra_equipos}'
 ULTIMO_ERROR = 'error {codigo} · {comando} · ConfigParser {version} · {fecha}'
 ULTIMO_ERROR_REF = 'error {codigo} · {comando} · ConfigParser {version} · {fecha} · ref {ref} · huella {huella}'
 ULTIMO_SIN_ERROR = 'sin error · {comando} · ConfigParser {version} · {fecha}'
@@ -104,7 +106,7 @@ PLANTILLAS = (('CABECERA', CABECERA), ('AMBIENTE', AMBIENTE), ('CABECERA_INCOMPL
               ('ERROR', ERROR), ('ERROR_EXCEPCION', ERROR_EXCEPCION), ('PILA', PILA), ('PILA_OMITIDOS', PILA_OMITIDOS),
               ('FIN_0', FIN_0), ('FIN_1', FIN_1), ('FIN_1_INTERRUMPIDA', FIN_1_INTERRUMPIDA), ('FIN_2', FIN_2),
               ('FIN_3', FIN_3), ('FIN_4', FIN_4), ('FIN_OTRO', FIN_OTRO), ('EXCEPCION_COMANDO', EXCEPCION_COMANDO),
-              ('PERFIL', PERFIL))
+              ('PERFIL', PERFIL), ('SCRIPT', SCRIPT))
 PLANTILLAS_ULTIMO = (('ULTIMO_ERROR', ULTIMO_ERROR), ('ULTIMO_ERROR_REF', ULTIMO_ERROR_REF),
                      ('ULTIMO_SIN_ERROR', ULTIMO_SIN_ERROR))
 
@@ -355,6 +357,7 @@ class Traza(object):
         self.motivo = None    # el último código de motivo registrado
         self.archivos = {}    # número -> hora de inicio
         self.omitidos = 0
+        self.no_parsed = set()   # EN-B3: números con fin de archivo omitido (el modo script puede dejarlos parsed)
         try:
             self._poner([CABECERA.format(
                 version=__version__, version_netcap=netcap.__version__, version_acp=fmc_acp.__version__,
@@ -428,10 +431,20 @@ class Traza(object):
             self._poner([self._linea(EXCEPCION_COMANDO, numero=numero, excepcion=tipo_, ref=ref, huella=firma)]
                         + lineas_pila(marcos))   # 161-D2: el bloque sigue sin datos; la consola no cambia
             return None
+        if evento == 'script_archivo':   # EN-B3: estado final del modo script; deja de contar como omitido
+            estado = campos['estado'] if campos['estado'] in ESTADOS else 'otro'
+            equipos = int(campos['equipos'] or 0)
+            if estado == 'parsed' and numero in self.no_parsed:
+                self.no_parsed.discard(numero)
+                self.omitidos -= 1
+            self._poner([self._linea(SCRIPT, numero=numero, estado=estado, equipos=equipos,
+                                     palabra_equipos='equipo' if equipos == 1 else 'equipos')])
+            return None
         if evento == 'fin_archivo':
             estado = campos['estado'] if campos['estado'] in ESTADOS else 'otro'
             if estado != 'parsed':
                 self.omitidos += 1
+                self.no_parsed.add(numero)
             equipos = int(campos['equipos'] or 0)
             segundos = (_ahora() - self.archivos[numero]).total_seconds()
             self._poner([self._linea(FIN_ARCHIVO, numero=numero, estado=estado, equipos=equipos,

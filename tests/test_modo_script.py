@@ -7,6 +7,8 @@ motor/netcap/perfil.py: read_script y ScriptProcessor).
 - Una corrida de Netcap: NX-OS y FTD estilo Netmiko (CRLF), decoraciones, nombre desde el archivo (INFERIDO) y los
   casos que siguen omitidos (un solo comando, dos nombres, sin nombre, prosa).
 - La corrida completa del orquestador: código 2, la advertencia en la consola y el equipo en el Excel.
+- EN-B3: con el nombre del archivo hace falta un comando con registros; un comando sin decoración abre un comando solo
+  en columna 0; run.log y la traza (plantilla SCRIPT) llevan el estado final; un FTD usa la familia de CLISH.
 
 Las capturas son sintéticas (RFC 5737) y se generan aquí, en un directorio temporal: no van a tests/netcap/samples
 (el selftest no cambia). Ejecutar desde la raíz:  python -m unittest tests.test_modo_script
@@ -21,7 +23,9 @@ import tempfile
 import unittest
 import zipfile
 
+from motor import diagnostico_completo as DC
 from motor import orquestador as O
+from motor import traza as TR
 from motor.netcap import cli, perfil, pipeline, selftest
 from motor.netcap.comandos_faltantes import missing_command_rows
 from motor.netcap.entradas import FileInfo, sniff_text_file
@@ -76,6 +80,28 @@ FTD_RUN = (': Saved\n\nNGFW Version 7.2.5\n!\nhostname lab-ftd-06\n!\ninterface 
            ' security-level 0\n ip address 192.0.2.1 255.255.255.0\n!\n: end\n')
 CLOCK = '10:00:04.123 UTC Fri Dec 11 2026\n'
 
+# EN-B3 (b): comandos con sangría dentro de la salida (banner de la configuración): no abren un comando
+NXOS_BANNER = (_bloque('show version', nxos_version('lab-nx-18')) + _bloque('show interface status', NXOS_STATUS)
+               + _bloque('show running-config', nxos_run('lab-nx-18') + 'banner motd #\nBefore a change, run:\n'
+                         '  show version\n  show interface status\n  show clock\n#\n'))
+# EN-B3 (d): FTD estilo Netmiko con comandos solo de CLISH (show network, show managers)
+FTD_NETWORK = ('===============[ System Information ]===============\nHostname                  : lab-ftd-08\n'
+               'DNS Servers               : 192.0.2.53\nManagement port           : 8305\nIPv4 Default route\n'
+               '  Gateway                 : 192.0.2.254\n\n======================[ management0 ]=======================\n'
+               'Admin State               : enabled\nState                     : Enabled\n'
+               'Link                      : Up\nMTU                       : 1500\n'
+               '----------------------[ IPv4 ]----------------------\nConfiguration             : Manual\n'
+               'Address                   : 192.0.2.8\nNetmask                   : 255.255.255.0\n'
+               'Gateway                   : 192.0.2.254\n')
+FTD_MANAGERS = ('Type                      : Manager\nHost                      : 192.0.2.40\n'
+                'Version                   : 7.2.5 (Build 208)\nRegistration              : Completed\n')
+FTD_CLISH = (_bloque('show version', ftd_version('lab-ftd-08')) + _bloque('show interface ip brief', FTD_BRIEF)
+             + _bloque('show network', FTD_NETWORK) + _bloque('show managers', FTD_MANAGERS)
+             + _bloque('show running-config', FTD_RUN.replace('lab-ftd-06', 'lab-ftd-08')))
+# EN-B3 (a): documento de procedimientos con comandos sueltos y un nombre de archivo con guion y dígito
+PROCEDIMIENTO = ('Procedure for the lab switches\n\nshow version\nCheck that the version is on the approved list.\n'
+                 'show clock\nCompare the time with the NTP server before the change.\n')
+
 NXOS = (_bloque('show version', nxos_version('lab-nx-11')) + _bloque('show interface status', NXOS_STATUS)
         + _bloque('show vlan brief', NXOS_VLAN) + _bloque('show running-config', nxos_run('lab-nx-11')))
 FTD = (_bloque('show version', ftd_version('lab-ftd-06')) + _bloque('show interface ip brief', FTD_BRIEF)
@@ -93,6 +119,8 @@ LEIDAS = {
                              + CLOCK, '\n', 'lab-nx-13', 'cisco_nxos', 2, 'version'),
     'decoracion_etiqueta.txt': ('Command: show version\n' + nxos_version('lab-nx-14') + 'COMMAND: show clock\n' + CLOCK,
                                 '\n', 'lab-nx-14', 'cisco_nxos', 2, 'version'),
+    'netmiko_nxos_banner.txt': (NXOS_BANNER, '\r\n', 'lab-nx-18', 'cisco_nxos', 3, 'config'),
+    'netmiko_ftd_clish.txt': (FTD_CLISH, '\r\n', 'lab-ftd-08', 'cisco_ftd', 5, 'config'),
 }
 # nombre: (contenido, veredicto, motivo en run.log o None)
 OMITIDAS = {
@@ -104,6 +132,7 @@ OMITIDAS = {
     'prosa.txt': ('Capture notes for lab-nx-17\n\nPlease run show version first, then the rest of the list.\n'
                   'Running show clock on each switch also helps.\nshow interfaces and then check the counters\n'
                   'Show running-config is restricted.\n', 'other', None),
+    'procedimiento-v2.txt': (PROCEDIMIENTO, 'script_without_prompts', perfil.SCRIPT_NOT_READ_REASONS['no_records']),
 }
 
 
@@ -135,6 +164,16 @@ class TestFunciones(unittest.TestCase):
                             ('hostname lab-nx-11', False), ('interface Ethernet1/1', False), ('', False)):
             self.assertEqual(perfil.is_known_command(linea), vale, linea)
         self.assertIn('show:2', perfil._first_words())
+
+    def test_columna_cero(self):
+        # EN-B3 (b): sin decoración, solo en columna 0; las decoradas no cambian
+        for linea, esperado in (('show version', ('cmd_bare', 'show version')), ('  show version', None),
+                                ('\tshow clock', None), ('show version  ', ('cmd_bare', 'show version')),
+                                ('  ===== show version =====', ('cmd_decorated', 'show version')),
+                                ('  Command: show clock', ('cmd_decorated', 'show clock'))):
+            self.assertEqual(perfil.command_line(linea), esperado, linea)
+        p = perfil.perfilar(info_de(self.tmp, 'banner.txt', NXOS_BANNER))
+        self.assertEqual((p['cmd_bare'], p['cmd_decorated'], p['verdict']), (3, 0, 'script_without_prompts'))
 
     def test_json_con_sangria(self):
         texto = ('{\n  "header_str": "Cisco Nexus Operating System (NX-OS) Software",\n  "host_name": "lab-nx-04",\n'
@@ -227,6 +266,36 @@ class TestCorrida(unittest.TestCase):
         # el nombre del encabezado de show version (lab-ftd-06, el equipo de netmiko_ftd.txt) no lo reemplaza
         self.assertEqual((self.equipos['lab-ftd-07']['source_files'], self.equipos['lab-ftd-06']['source_files']),
                          ('lab-ftd-07.txt', 'netmiko_ftd.txt'))
+        cmds = [c for c in self.corrida.tables['commands'] if c['device_id'] == 'lab-ftd-07']
+        self.assertTrue([c for c in cmds if c['status'] == 'parsed' and c['records']])   # EN-B3 (a)
+
+    def test_sangria_no_parte_el_bloque(self):
+        # EN-B3 (b): los comandos del banner siguen dentro de show running-config
+        cmds = [c['command'] for c in self.corrida.tables['commands'] if c['device_id'] == 'lab-nx-18']
+        self.assertEqual(cmds, ['show version', 'show interface status', 'show running-config'])
+        self.assertIn('cmd_bare=3;cmd_decorated=0;', self.filas['netmiko_nxos_banner.txt']['profile_counts'])
+
+    def test_ftd_con_clish(self):
+        # EN-B3 (d): con contenido de FTD, la familia de CLISH: show network y show managers con parser
+        cmds = dict((c['command'], c) for c in self.corrida.tables['commands'] if c['device_id'] == 'lab-ftd-08')
+        for cmd in ('show network', 'show managers', 'show version', 'show interface ip brief', 'show running-config'):
+            self.assertEqual(cmds[cmd]['status'], 'parsed', cmd)
+        familias = set(c['family'] for c in self.corrida.registry['lab-ftd-08'].commands)
+        self.assertEqual((familias, cmds['show version']['parser']), (set(['clish']), 'parse_ftd_clish_version'))
+        self.assertEqual(self.equipos['lab-ftd-08']['management_ip'], '192.0.2.8/24')
+        # NX-OS sigue con la familia genérica
+        self.assertEqual(set(c['family'] for c in self.corrida.registry['lab-nx-11'].commands), set(['cisco']))
+
+    def test_run_log_con_el_estado_final(self):
+        # EN-B3 (c): la línea de cada archivo va después del perfil, con el estado final
+        lineas = self.log.splitlines()
+        for nombre, (_t, _f, equipo, _p, _n, _s) in LEIDAS.items():
+            mias = [ln for ln in lineas if ln.startswith('Archivo %s: ' % nombre) and ' equipo(s)' in ln]
+            self.assertEqual(mias, ['Archivo %s: parsed, 1 equipo(s)' % nombre], nombre)
+            perfil_ = [ln for ln in lineas if ln.startswith('File %s: structure profile ' % nombre)][0]
+            self.assertLess(lineas.index(perfil_), lineas.index(mias[0]))
+        for nombre in OMITIDAS:
+            self.assertIn('Archivo %s: skipped_unsupported, 0 equipo(s)' % nombre, lineas)
 
     def test_siguen_omitidas(self):
         for nombre, (_t, veredicto, motivo) in OMITIDAS.items():
@@ -238,9 +307,11 @@ class TestCorrida(unittest.TestCase):
                                  ('skipped_unsupported', '', veredicto, esperado))
                 self.assertIn('  - %s: skipped_unsupported\n' % nombre, self.consola)
                 self.assertNotIn('File %s: read as a script' % nombre, self.consola)
+                self.assertNotIn('ADVERTENCIA: ' + perfil.SCRIPT_WARNING % (nombre, perfil.SCRIPT_SOURCE_TEXT['filename']),
+                                 self.log)
                 if motivo:
                     self.assertIn(perfil.SCRIPT_NOT_READ % (nombre, motivo), self.log)
-        for nombre in ('lab-nx-15', 'lab-nx-16', 'lab-nx-17'):
+        for nombre in ('lab-nx-15', 'lab-nx-16', 'lab-nx-17', 'procedimiento-v2'):
             self.assertNotIn(nombre, self.equipos)
 
 
@@ -268,6 +339,49 @@ class TestOrquestador(unittest.TestCase):
                 hojas = ''.join(x.read(n).decode('utf-8') for n in x.namelist() if n.startswith('xl/'))
         for texto in ('lab-nx-11', 'cisco_nxos', perfil.SCRIPT_MESSAGE % (4, perfil.SCRIPT_SOURCE_TEXT['config'])):
             self.assertIn(texto, hojas)
+        # EN-B3 (c): la traza y run.log con el estado final; el fin de la corrida ya no lo cuenta como omitido
+        local = os.path.join(raiz, 'salida', corrida, 'local_only')
+        with open(os.path.join(local, TR.ARCHIVO), encoding='utf-8') as fh:
+            traza = fh.read().splitlines()
+        with open(os.path.join(local, 'run.log'), encoding='utf-8') as fh:
+            log = fh.read().splitlines()
+        cuerpo = [ln.split(' ', 1)[1] for ln in traza if ' archivo 1' in ln]
+        self.assertEqual([c.split(':', 1)[0] for c in cuerpo[1:]], ['fin archivo 1', 'perfil archivo 1',
+                                                                    'archivo 1 leído como captura de script'])
+        self.assertTrue(cuerpo[0].startswith('inicio archivo 1 ('), cuerpo)
+        self.assertTrue(cuerpo[1].startswith('fin archivo 1: skipped_unsupported, 0 equipos, '), cuerpo)
+        self.assertEqual(cuerpo[3], 'archivo 1 leído como captura de script: parsed, 1 equipo')
+        self.assertTrue([ln for ln in traza if ln.endswith('fin: código 2 (paquete generado; 0 archivos omitidos o '
+                                                           'con error)')], traza)
+        for ln in traza:
+            self.assertIsNotNone(TR.plantilla_de(ln), ln)
+        mias = [ln for ln in log if ln.startswith('Archivo netmiko_nxos.txt: ') and ' equipo(s)' in ln]
+        self.assertEqual(mias, ['Archivo netmiko_nxos.txt: parsed, 1 equipo(s)'])
+
+
+class TestPlantillaScript(unittest.TestCase):
+    """EN-B3 (c): la plantilla SCRIPT y sus huecos tipados, con el validador de diagnostico_completo."""
+
+    BUENA = '00:01.2 archivo 3 leído como captura de script: parsed, 1 equipo'
+
+    def test_huecos(self):
+        malas = [self.BUENA.replace('parsed', 'leido'), self.BUENA.replace('1 equipo', 'x equipo'),
+                 self.BUENA.replace('equipo', 'device'), self.BUENA.replace('archivo 3', 'archivo lab-nx-11'),
+                 self.BUENA + ' lab-nx-11']
+        buenas, omitidas, nombres = DC.validar_traza([self.BUENA] + malas, TR.PLANTILLAS, {'motor/traza.py'}, '.')
+        self.assertEqual((buenas[0], nombres[0], omitidas), (self.BUENA, 'SCRIPT', len(malas)))
+
+    def test_evento_del_observador(self):
+        t = TR.Traza(tempfile.gettempdir(), 'procesar', ultimo_error=False)
+        t('inicio_archivo', {'numero': 3, 'extension': '.txt', 'tamano': 10, 'sha256': 'ab' * 32})
+        t('fin_archivo', {'numero': 3, 'estado': 'skipped_unsupported', 'equipos': 0})
+        self.assertEqual(t.omitidos, 1)
+        t('script_archivo', {'numero': 3, 'estado': 'parsed', 'equipos': 2})
+        t('script_archivo', {'numero': 3, 'estado': 'lab-nx-11', 'equipos': 1})   # -> otro
+        self.assertEqual(t.omitidos, 0)
+        self.assertEqual([ln.split(' ', 1)[1] for ln in t.lineas if 'captura de script' in ln],
+                         ['archivo 3 leído como captura de script: parsed, 2 equipos',
+                          'archivo 3 leído como captura de script: otro, 1 equipo'])
 
 
 if __name__ == '__main__':

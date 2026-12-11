@@ -47,6 +47,7 @@ OBSERVER_EVENTS = {
     'error_comando': ('numero', 'excepcion'),                        # 1.6.1 (161-D2): falla de un parser
     'perfil_archivo': ('numero', 'veredicto', 'conteos'),            # 1.6.1 (161-H): perfil de un texto sin prompts
     'fin_archivo': ('numero', 'estado', 'equipos'),
+    'script_archivo': ('numero', 'estado', 'equipos'),             # 1.6.1 (EN-B3): estado final del modo script
     'depuracion': ('depurar',),                                      # texto -> texto, la depuración de run.log
     'fatal': ('excepcion',),                                         # FatalError dentro de run_guarded
     'excepcion': ('excepcion',),                                     # excepción inesperada dentro de run_guarded
