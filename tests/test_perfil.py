@@ -3,7 +3,8 @@
 
 - Un veredicto por captura: estilo Netmiko (comandos solos de NX-OS y de FTD), decoración «===== show version =====»
   y «Command: show version», prompts con marca de tiempo antes, JSON, archivo vacío, prosa que menciona comandos
-  (no cuentan) y una configuración completa sin prompts (sigue parsed, sin perfil).
+  (no cuentan) y una configuración completa sin prompts (sigue parsed, sin perfil). Desde EN-B2 (161-I), las cuatro
+  capturas de script traen el nombre del equipo y se leen en modo script (LEIDOS; detalle en test_modo_script.py).
 - Dónde sale: motivo de la consola (texto fijo del veredicto), files.csv (profile y profile_counts), run.log y la
   traza (plantilla PERFIL con huecos tipados, que el validador de diagnostico_completo no omite).
 - Garantía: una marca sembrada en una captura sin prompts no aparece en la consola, files.csv, el Excel, run.log,
@@ -123,25 +124,25 @@ CAPTURAS = {
         _bloque('show version', NXOS_VERSION) + _bloque('show interface status', NXOS_STATUS)
         + _bloque('show vlan brief', NXOS_VLAN) + _bloque('show running-config', NXOS_RUN), '\r\n',
         'script_without_prompts',
-        'lines=76;nonblank=68;max_len=<=80;cmd_bare=3;cmd_decorated=0;prefixed_prompt=0;config_sig=8;json_xml=0',
-        perfil.MESSAGES['script_without_prompts'] % 3),
+        'lines=76;nonblank=68;max_len=<=80;cmd_bare=4;cmd_decorated=0;prefixed_prompt=0;config_sig=8;json_xml=0',
+        perfil.SCRIPT_MESSAGE % (4, perfil.SCRIPT_SOURCE_TEXT['config'])),
     'netmiko_ftd.txt': (
         _bloque('show version', FTD_VERSION) + _bloque('show interface ip brief', FTD_BRIEF)
         + _bloque('show route', FTD_ROUTE) + _bloque('show failover', FTD_FAILOVER)
         + _bloque('show running-config', FTD_RUN), '\r\n',
         'script_without_prompts',
         'lines=64;nonblank=59;max_len=<=200;cmd_bare=5;cmd_decorated=0;prefixed_prompt=0;config_sig=4;json_xml=0',
-        perfil.MESSAGES['script_without_prompts'] % 5),
+        perfil.SCRIPT_MESSAGE % (5, perfil.SCRIPT_SOURCE_TEXT['config'])),
     'decoracion_igual.txt': (
         '===== show version =====\n' + NXOS_VERSION + '===== show clock =====\n10:00:04.123 UTC Fri Dec 11 2026\n',
         '\r\n', 'script_without_prompts',
         'lines=18;nonblank=15;max_len=<=80;cmd_bare=0;cmd_decorated=2;prefixed_prompt=0;config_sig=0;json_xml=0',
-        perfil.MESSAGES['script_without_prompts'] % 2),
+        perfil.SCRIPT_MESSAGE % (2, perfil.SCRIPT_SOURCE_TEXT['version'])),
     'decoracion_etiqueta.txt': (
         'Command: show version\n' + NXOS_VERSION + 'COMMAND: show failover\n' + FTD_FAILOVER, '\n',
         'script_without_prompts',
         'lines=19;nonblank=16;max_len=<=80;cmd_bare=0;cmd_decorated=2;prefixed_prompt=0;config_sig=0;json_xml=0',
-        perfil.MESSAGES['script_without_prompts'] % 2),
+        perfil.SCRIPT_MESSAGE % (2, perfil.SCRIPT_SOURCE_TEXT['version'])),
     'marca_de_tiempo.txt': (
         '2026-12-11 10:00:01 lab-nx-03# show version\n' + NXOS_VERSION
         + '2026-12-11 10:00:04 lab-nx-03# show clock\n10:00:04.123 UTC Fri Dec 11 2026\n'
@@ -169,6 +170,9 @@ CAPTURAS = {
         perfil.MESSAGES['other']),
 }
 CONFIG = ('config_completa.txt', NXOS_RUN.replace('lab-nx-01', 'lab-nx-05'))
+# EN-B2: capturas de script con nombre del equipo, leídas en modo script -> fuente del nombre
+LEIDOS = {'netmiko_nxos.txt': 'config', 'netmiko_ftd.txt': 'config', 'decoracion_igual.txt': 'version',
+          'decoracion_etiqueta.txt': 'version'}
 
 
 def escribir(carpeta, nombre, texto, fin='\n'):
@@ -298,10 +302,16 @@ class TestCorrida(unittest.TestCase):
         for nombre, (_t, _f, veredicto, conteos, motivo) in CAPTURAS.items():
             with self.subTest(archivo=nombre):
                 f = self.filas[nombre]
+                estado = 'parsed' if nombre in LEIDOS else 'skipped_unsupported'
                 self.assertEqual((f['status'], f['profile'], f['profile_counts'], f['message']),
-                                 ('skipped_unsupported', veredicto, conteos, motivo))
-                self.assertIn('  - %s: skipped_unsupported\n' % nombre, self.consola)
-                self.assertIn(' '.join(cli.wrap_words(motivo, 104)[0].split()), self.consola)
+                                 (estado, veredicto, conteos, motivo))
+                if nombre in LEIDOS:   # EN-B2: la advertencia del modo script, no el motivo
+                    self.assertIn(perfil.SCRIPT_WARNING % (nombre, perfil.SCRIPT_SOURCE_TEXT[LEIDOS[nombre]]) + '\n',
+                                  self.consola)
+                    self.assertNotIn('  - %s:' % nombre, self.consola)
+                else:
+                    self.assertIn('  - %s: skipped_unsupported\n' % nombre, self.consola)
+                    self.assertIn(' '.join(cli.wrap_words(motivo, 104)[0].split()), self.consola)
                 self.assertEqual(len(re.findall(r'File %s: structure profile %s \(%s;prefix_timestamp=[0-9]+;'
                                                 r'prefix_bracket=[0-9]+;prefix_label=[0-9]+;prefix_spaces=[0-9]+\)'
                                                 % (re.escape(nombre), veredicto, re.escape(conteos)), self.log)), 1)
@@ -345,8 +355,9 @@ class TestMarcaSembrada(Base):
     def test_la_marca_no_sale(self):
         entrada = os.path.join(self.raiz, 'entrada')
         escribir(entrada, 'a_captura.txt', P.CAPTURA)
+        # EN-B2: «switchname lab-sw-08» y el Device name de la marca son dos nombres: no se lee en modo script
         escribir(entrada, 'b_script.txt', (
-            'show version\n  Device name: %s-sw\n===== show clock =====\n10:00:01 UTC %s\n'
+            'show version\n  Device name: %s-sw\nswitchname lab-sw-08\n===== show clock =====\n10:00:01 UTC %s\n'
             '[%s] lab-sw-09# show clock\n%s: lab-sw-09# show version\n{"host_name": "%s"}\n'
             'interface %s\n  description %s\n' % ((MARCA,) * 7)), '\r\n')
         codigo, consola = self.correr()
@@ -357,7 +368,7 @@ class TestMarcaSembrada(Base):
         corrida = [os.path.join(self.raiz, 'salida', d) for d in os.listdir(os.path.join(self.raiz, 'salida'))
                    if d[:1].isdigit()][0]
         todo = textos(os.path.join(self.raiz, 'salida'))
-        conteos = ('lines=9;nonblank=9;max_len=<=80;cmd_bare=1;cmd_decorated=1;prefixed_prompt=2;config_sig=1;'
+        conteos = ('lines=10;nonblank=10;max_len=<=80;cmd_bare=1;cmd_decorated=1;prefixed_prompt=2;config_sig=1;'
                    'json_xml=2')
         # que cada vía sí lleva el perfil (si no, la prueba de la marca no diría nada)
         filas = {f['file']: f for f in csv.DictReader(io.StringIO(todo[os.path.join(
@@ -365,6 +376,8 @@ class TestMarcaSembrada(Base):
         self.assertEqual((filas['b_script.txt']['profile'], filas['b_script.txt']['profile_counts']),
                          ('script_without_prompts', conteos))
         self.assertIn('File b_script.txt: structure profile script_without_prompts (%s;' % conteos,
+                      todo[os.path.join(corrida, 'local_only', 'run.log')])
+        self.assertIn(perfil.SCRIPT_NOT_READ % ('b_script.txt', 'two different device names'),
                       todo[os.path.join(corrida, 'local_only', 'run.log')])
         traza = todo[os.path.join(corrida, 'local_only', TR.ARCHIVO)]
         linea = [ln for ln in traza.splitlines() if ' perfil archivo ' in ln]

@@ -12,6 +12,7 @@ from .constantes import (FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, NOT_WR
 from .util import fs_path, observe
 from .redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET
 from .inventario_ip import inventario_linea
+from .perfil import SCRIPT_SOURCE_TEXT, SCRIPT_WARNING
 from .pipeline import Options, run_pipeline
 from .selftest import run_selftest
 
@@ -196,6 +197,9 @@ def print_console_summary(run):
         print('  - %s: %s%s' % (f.name, f.status, ' [ref %s]' % referencia if referencia else ''))
         for line in wrap_words(console_file_reason(f), 104):   # 1.6.0 (D25): el motivo, en texto fijo
             print('      ' + line)
+    for f in run.files:   # 1.6.1 (161-I): advertencia de cada archivo leído en modo script (nombre y texto fijo)
+        if f.status == 'parsed' and getattr(f, 'script_source', ''):
+            print(SCRIPT_WARNING % (f.name, SCRIPT_SOURCE_TEXT[f.script_source]))
     if skipped and run.secret_scan.get('result') == 'ok':
         print('Detalle por archivo: export/tables/files.csv')
     print('Equipos: %d' % len(t['devices']))

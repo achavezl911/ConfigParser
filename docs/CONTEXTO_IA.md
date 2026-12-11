@@ -497,7 +497,7 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 | Columnas de las tablas | `esquema.py` (`TABLE_COLUMNS`); descripciones en `salidas/reportes.py`, etiquetas en `salidas/xlsx.py` |
 | Leer y decodificar entradas (texto, DOCX, RTF) | `entradas.py` |
 | Reconocer equipos, prompts, comandos y `show tech-support` | `segmentacion.py` |
-| Perfil de estructura de un texto sin prompts (161-H): conteos y veredicto | `perfil.py` |
+| Perfil de estructura de un texto sin prompts (161-H): conteos y veredicto; modo script de una captura sin prompts (161-I) | `perfil.py` |
 | Comparar palabras abreviadas del comando (D30) y leer el filtro de una configuración (D26) | `comandos.py` (`casa_palabra`, `resto_tras`, `exclusiones`) |
 | Redacción de secretos y autochequeo | `redaccion/` (`reglas`, `redactor`, `candidatos`, `crudo`, `depuracion`, `autochequeo`) |
 | Un parser | `parsers/` (registro en `registro.py`; un módulo por familia: `cisco`, `clish`, `edgeos`, `routeros`, `pfsense`, `hios`; prioridad 2 por tema; `fmc_csv` para el CSV del FMC) |

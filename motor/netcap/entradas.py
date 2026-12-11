@@ -48,6 +48,7 @@ class FileInfo(object):
         self.docx_tables = []
         self.profile = ''          # 1.6.1 (161-H): veredicto del perfil de estructura (perfil.py) o ''
         self.profile_counts = ''   # 1.6.1 (161-H): sus conteos, 'clave=valor;…' (solo enteros y el rango de max_len)
+        self.script_source = ''    # 1.6.1 (161-I): leído en modo script; clave de perfil.SCRIPT_SOURCES o ''
 
 
 def _is_hidden(path, name):

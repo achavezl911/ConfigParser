@@ -768,7 +768,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings` |
 | `analisis` | Topología, matriz de segmentación, desfase de reloj, ciclo de vida y grafo OSPF |
 | `comandos_faltantes` | Catálogo de comandos y lista de comandos de solo lectura que faltan |
-| `perfil` | 161-H: perfil de estructura de un texto sin prompts (conteos y veredicto, nunca texto del archivo); lo aplica `pipeline` |
+| `perfil` | 161-H: perfil de estructura de un texto sin prompts (conteos y veredicto, nunca texto del archivo); lo aplica `pipeline`. 161-I: con el veredicto `script_without_prompts` y un nombre de equipo, relee el archivo en modo script (`ScriptProcessor`) |
 | `comparacion` | Comparación con una exportación anterior (diff) |
 | `inventario_ip` | Tabla `inventario_ip` (solo lee las tablas ya construidas) |
 | `tablas` | Construcción de las tablas normalizadas (`build_tables`) |

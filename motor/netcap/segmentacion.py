@@ -64,6 +64,9 @@ def command_shape(kind, cmd):
                  and not CONTROL_COMMAND_RE.match(cmd.lower())))
 
 
+INFERRED_FILENAME_SOURCE = 'INFERIDO (nombre de archivo)'   # facts['device_id_source'] del nombre tomado del archivo
+
+
 def hostname_from_filename(name):
     """Hostname probable a partir del nombre del archivo ('Captura fw-pf01.txt' -> 'fw-pf01').
 
@@ -724,7 +727,7 @@ class FileProcessor(object):
         else:
             device_id = hostname_from_filename(self.info.name)
             if device_id and device_id not in self.info.devices:
-                dev.facts['device_id_source'] = 'INFERIDO (nombre de archivo)'
+                dev.facts['device_id_source'] = INFERRED_FILENAME_SOURCE
             else:
                 self.unknown_counter += 1
                 stem = re.sub(r'[^A-Za-z0-9_-]+', '_', os.path.splitext(os.path.basename(self.info.name))[0])
