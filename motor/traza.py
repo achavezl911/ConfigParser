@@ -56,6 +56,11 @@ ESTADOS = ('parsed', 'error', 'skipped_unsupported', 'skipped_corrupted', 'skipp
 PYTHONS = ('python', 'python38')
 SERVICIOS = ('no', 'OneDrive', 'Google Drive', 'Dropbox', 'iCloud', 'red', 'otro')
 COMANDOS = ('procesar', 'comprobar')
+# 161-H (EN-B1): veredictos y claves del perfil de estructura (= netcap perfil.VERDICTS, COUNT_KEYS y PREFIX_KEYS)
+VEREDICTOS = ('empty', 'script_without_prompts', 'prefixed_prompts', 'json_or_xml', 'other')
+CLAVES_PERFIL = ('lines', 'nonblank', 'max_len', 'cmd_bare', 'cmd_decorated', 'prefixed_prompt', 'config_sig',
+                 'json_xml', 'prefix_timestamp', 'prefix_bracket', 'prefix_label', 'prefix_spaces')
+RANGOS_LINEA = ('<=80', '<=200', '<=1000', '>1000')   # max_len: el único valor que no es un entero
 MODULOS_EXCEPCION = ('_csv', 'argparse', 'binascii', 'codecs', 'configparser', 'csv', 'datetime', 'hashlib', 'html',
                      'ipaddress', 'json', 'pyexpat', 're', 'shutil', 'struct', 'tempfile', 'xml', 'zipfile', 'zlib')
 OTRA_EXCEPCION = 'OtraExcepcion'
@@ -87,6 +92,8 @@ FIN_4 = '{t} fin: código 4 (paquete en claro: cifrado no hecho)'
 FIN_OTRO = '{t} fin: código {salida}'
 # 161-D2: la falla de un parser (evento «error_comando»), seguida de su pila
 EXCEPCION_COMANDO = '{t} excepción en un comando del archivo {numero}: {excepcion} [ref {ref}, huella {huella}]'
+# 161-H (EN-B1): perfil de estructura de un texto sin prompts (evento «perfil_archivo»), tras su fin de archivo
+PERFIL = '{t} perfil archivo {numero}: {veredicto} ({conteos})'
 ULTIMO_ERROR = 'error {codigo} · {comando} · ConfigParser {version} · {fecha}'
 ULTIMO_ERROR_REF = 'error {codigo} · {comando} · ConfigParser {version} · {fecha} · ref {ref} · huella {huella}'
 ULTIMO_SIN_ERROR = 'sin error · {comando} · ConfigParser {version} · {fecha}'
@@ -96,7 +103,8 @@ PLANTILLAS = (('CABECERA', CABECERA), ('AMBIENTE', AMBIENTE), ('CABECERA_INCOMPL
               ('INICIO_SIN_DATOS', INICIO_SIN_DATOS), ('EXCEPCION', EXCEPCION), ('FIN_ARCHIVO', FIN_ARCHIVO),
               ('ERROR', ERROR), ('ERROR_EXCEPCION', ERROR_EXCEPCION), ('PILA', PILA), ('PILA_OMITIDOS', PILA_OMITIDOS),
               ('FIN_0', FIN_0), ('FIN_1', FIN_1), ('FIN_1_INTERRUMPIDA', FIN_1_INTERRUMPIDA), ('FIN_2', FIN_2),
-              ('FIN_3', FIN_3), ('FIN_4', FIN_4), ('FIN_OTRO', FIN_OTRO), ('EXCEPCION_COMANDO', EXCEPCION_COMANDO))
+              ('FIN_3', FIN_3), ('FIN_4', FIN_4), ('FIN_OTRO', FIN_OTRO), ('EXCEPCION_COMANDO', EXCEPCION_COMANDO),
+              ('PERFIL', PERFIL))
 PLANTILLAS_ULTIMO = (('ULTIMO_ERROR', ULTIMO_ERROR), ('ULTIMO_ERROR_REF', ULTIMO_ERROR_REF),
                      ('ULTIMO_SIN_ERROR', ULTIMO_SIN_ERROR))
 
@@ -122,6 +130,10 @@ HUECOS = {
     'ruta': r'[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*\.py|<python>(?:/[A-Za-z0-9_]+)+|<otro>',
     'funcion': r'<?[A-Za-z_][A-Za-z0-9_]*>?', 'linea': '[0-9]+', 'omitidos': '[0-9]+', 'salida': '-?[0-9]+|desconocido',
     'comando': _lista(COMANDOS), 'fecha': '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}',
+    # 161-H: «clave=entero» separados por «;», con las claves de CLAVES_PERFIL en su orden (max_len, un rango)
+    'veredicto': _lista(VEREDICTOS),
+    'conteos': ';'.join('%s=%s' % (re.escape(k), '(?:%s)' % _lista(RANGOS_LINEA) if k == 'max_len' else '[0-9]+')
+                        for k in CLAVES_PERFIL),
 }
 _EXPRESIONES = {}
 
@@ -399,6 +411,12 @@ class Traza(object):
         if numero not in self.archivos:   # falló antes de leer el archivo (os.stat o SHA-256)
             self.archivos[numero] = _ahora()
             self._poner([self._linea(INICIO_SIN_DATOS, numero=numero)])
+        if evento == 'perfil_archivo':   # 161-H: solo veredicto de la lista y conteos que casan con su hueco
+            veredicto = campos['veredicto'] if campos['veredicto'] in VEREDICTOS else 'other'
+            conteos = campos['conteos'] if isinstance(campos['conteos'], str) else ''
+            if re.match('(?:%s)\\Z' % HUECOS['conteos'], conteos):
+                self._poner([self._linea(PERFIL, numero=numero, veredicto=veredicto, conteos=conteos)])
+            return None
         if evento in ('error_archivo', 'error_comando'):
             exc = campos['excepcion']
             marcos = pila(exc)

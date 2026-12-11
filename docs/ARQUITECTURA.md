@@ -91,7 +91,7 @@ ConfigParser/
 │   ├── manejador_acp.py        # adaptador entre Netcap y el motor ACP (§7, §13)
 │   ├── acp_politica.py         # 1.1.0: reporte ACP -> política normalizada para las verificaciones (§13)
 │   ├── netcap_parser.py        # Netcap: fachada que carga y reexporta el paquete netcap/ (§16)
-│   ├── netcap/                 # paquete de Netcap (1.9.0): 51 módulos ordenados por capas (§16)
+│   ├── netcap/                 # paquete de Netcap (1.9.0): 52 módulos ordenados por capas (§16)
 │   │   ├── __init__.py         # solo docstring (igual en cada subpaquete)
 │   │   ├── constantes.py, esquema.py, util.py, …, pipeline.py, selftest.py, cli.py
 │   │   ├── redaccion/          # reglas, redactor y autochequeo de secretos
@@ -713,7 +713,7 @@ que los parsers existentes bastan: faltaba reconocer el contenedor.
 
 ### 16.1. Objetivo
 
-Desde Netcap 1.7.0 el código de Netcap vive en el paquete `motor/netcap/`, en 51 módulos ordenados por capas, y
+Desde Netcap 1.7.0 el código de Netcap vive en el paquete `motor/netcap/`, en 52 módulos ordenados por capas, y
 `motor/netcap_parser.py` es la fachada que los carga y reexporta. El comportamiento no cambia: con las mismas
 entradas, las tablas, los reportes, los hallazgos y el código de salida son los de la 1.3.0. Quien usa Netcap
 (orquestador, manejador ACP, pruebas, línea de comandos) no cambia: `netcap_parser.<nombre>` sigue existiendo para
@@ -768,6 +768,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings` |
 | `analisis` | Topología, matriz de segmentación, desfase de reloj, ciclo de vida y grafo OSPF |
 | `comandos_faltantes` | Catálogo de comandos y lista de comandos de solo lectura que faltan |
+| `perfil` | 161-H: perfil de estructura de un texto sin prompts (conteos y veredicto, nunca texto del archivo); lo aplica `pipeline` |
 | `comparacion` | Comparación con una exportación anterior (diff) |
 | `inventario_ip` | Tabla `inventario_ip` (solo lee las tablas ya construidas) |
 | `tablas` | Construcción de las tablas normalizadas (`build_tables`) |
@@ -781,7 +782,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 
 ### 16.3. La fachada (`motor/netcap_parser.py`)
 
-La fachada no tiene lógica propia: conserva el docstring de Netcap (uso e historial de versiones), carga los 51
+La fachada no tiene lógica propia: conserva el docstring de Netcap (uso e historial de versiones), carga los 52
 módulos, reexporta sus nombres y conserva la entrada de línea de comandos (`sys.exit(main())`). Entre
 `# --- fachada: inicio ---` y `# --- fachada: fin ---` hay tres piezas:
 

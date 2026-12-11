@@ -35,7 +35,8 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
         t['files'].append({'file': info.name, 'sha256': info.sha256, 'size_bytes': info.size,
                            'encoding': info.encoding, 'line_endings': info.line_endings, 'status': info.status,
                            'devices': ';'.join(sorted(info.devices)), 'images_ignored': info.images_ignored,
-                           'message': info.message})
+                           'message': info.message, 'profile': info.profile,
+                           'profile_counts': info.profile_counts})
     for dev in devices:
         did = dev.device_id
         f = dev.facts

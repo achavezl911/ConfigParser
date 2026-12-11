@@ -240,7 +240,7 @@ class Run(object):
                             info.message = ('XML sin prompts ni configuración de pfSense (por ejemplo, un perfil de '
                                             'AnyConnect): no es una captura de equipo.')
                         else:
-                            info.message = TEXT_WITHOUT_PROMPTS_MESSAGE
+                            info.message = TEXT_WITHOUT_PROMPTS_MESSAGE   # 161-H: pipeline agrega el perfil
         except FatalError:
             raise
         except DamagedDocument:   # 1.6.0 (D41): docx o rtf ilegible, motivo fijo con instrucción

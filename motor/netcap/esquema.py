@@ -7,7 +7,7 @@ import collections
 # Columnas de las tablas (sección 10). Toda fila con origen en una captura lleva source_ref (archivo:línea).
 TABLE_COLUMNS = collections.OrderedDict([
     ('files', ['file', 'sha256', 'size_bytes', 'encoding', 'line_endings', 'status', 'devices',
-               'images_ignored', 'message']),
+               'images_ignored', 'message', 'profile', 'profile_counts']),
     ('devices', ['device_id', 'hostname', 'platform', 'model', 'sw_version', 'lina_version', 'serials',
                  'uptime', 'last_config_change', 'last_reload_reason', 'ha_mode', 'management_ip',
                  'manager', 'config_complete', 'source_files', 'fuente_hostname', 'fuente_plataforma',

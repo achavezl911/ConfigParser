@@ -115,6 +115,7 @@ if __package__:
     from .netcap.verificaciones import motor as _m_verificaciones_motor
     from .netcap import analisis as _m_analisis
     from .netcap import comandos_faltantes as _m_comandos_faltantes
+    from .netcap import perfil as _m_perfil
     from .netcap import comparacion as _m_comparacion
     from .netcap import inventario_ip as _m_inventario_ip
     from .netcap import tablas as _m_tablas
@@ -167,6 +168,7 @@ else:
     from netcap.verificaciones import motor as _m_verificaciones_motor
     from netcap import analisis as _m_analisis
     from netcap import comandos_faltantes as _m_comandos_faltantes
+    from netcap import perfil as _m_perfil
     from netcap import comparacion as _m_comparacion
     from netcap import inventario_ip as _m_inventario_ip
     from netcap import tablas as _m_tablas
@@ -185,9 +187,9 @@ _reexportar(_m_constantes, _m_esquema, _m_util, _m_ipv4, _m_comandos, _m_entrada
             _m_parsers_enrutamiento, _m_parsers_vpn, _m_parsers_sistema, _m_parsers_variantes,
             _m_parsers_complementarios, _m_parsers_fmc_csv, _m_segmentacion, _m_corrida, _m_politicas_vistas,
             _m_politicas_acp, _m_consolidacion, _m_verificaciones_ayudas, _m_verificaciones_motor_v12,
-            _m_verificaciones_motor, _m_analisis, _m_comandos_faltantes, _m_comparacion, _m_inventario_ip, _m_tablas,
-            _m_salidas_exportador, _m_salidas_reportes, _m_salidas_xlsx, _m_salidas_html, _m_pipeline, _m_selftest,
-            _m_cli)
+            _m_verificaciones_motor, _m_analisis, _m_comandos_faltantes, _m_perfil, _m_comparacion, _m_inventario_ip,
+            _m_tablas, _m_salidas_exportador, _m_salidas_reportes, _m_salidas_xlsx, _m_salidas_html, _m_pipeline,
+            _m_selftest, _m_cli)
 # --- fachada: fin ---
 
 

@@ -45,6 +45,7 @@ OBSERVER_EVENTS = {
     'inicio_archivo': ('numero', 'extension', 'tamano', 'sha256'),   # antes de leer el archivo número n
     'error_archivo': ('numero', 'excepcion'),                        # excepción atrapada en process_file
     'error_comando': ('numero', 'excepcion'),                        # 1.6.1 (161-D2): falla de un parser
+    'perfil_archivo': ('numero', 'veredicto', 'conteos'),            # 1.6.1 (161-H): perfil de un texto sin prompts
     'fin_archivo': ('numero', 'estado', 'equipos'),
     'depuracion': ('depurar',),                                      # texto -> texto, la depuración de run.log
     'fatal': ('excepcion',),                                         # FatalError dentro de run_guarded

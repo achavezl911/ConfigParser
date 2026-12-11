@@ -55,6 +55,15 @@ BARE_COMMAND_RE = re.compile(
 ROUTER_DB_RE = re.compile(r'^(?:[\w.:-]+;[\w-]+;[A-Za-z][\w-]*\s*(?:;|$)|[\w.-]+:[\w-]+:[A-Za-z][\w-]*\s*(?::|$))')
 
 
+def command_shape(kind, cmd):
+    """El «comando» (no vacío) de un texto con forma de prompt tiene forma de comando. Si no, no es un prompt: rutas
+    de FRR ('K>* 0.0.0.0/0 via ...'), encabezados de tabla con el hostname de fábrica ('Switch#   Role  Mac Address').
+    La usan FileProcessor._accept y el perfil de estructura (perfil.py, 161-H)."""
+    return ((cmd[0].isalpha() or cmd[0] in '/?!') and
+            not (cmd[0].isupper() and not KNOWN_COMMAND_RE.match(cmd) and find_parser(kind, cmd.lower())[0] is None
+                 and not CONTROL_COMMAND_RE.match(cmd.lower())))
+
+
 def hostname_from_filename(name):
     """Hostname probable a partir del nombre del archivo ('Captura fw-pf01.txt' -> 'fw-pf01').
 
@@ -377,11 +386,7 @@ class FileProcessor(object):
         if host and host.strip().lower() in GENERIC_PROMPT_HOSTS:
             return True
         hk = host_key(host)
-        # Un texto con forma de prompt cuyo «comando» no tiene forma de comando no es un prompt: rutas de FRR
-        # ('K>* 0.0.0.0/0 via ...'), encabezados de tabla con el hostname de fábrica ('Switch#   Role  Mac Address').
-        if cmd and (not (cmd[0].isalpha() or cmd[0] in '/?!') or
-                    (cmd[0].isupper() and not KNOWN_COMMAND_RE.match(cmd) and find_parser(kind, cmd.lower())[0] is None
-                     and not CONTROL_COMMAND_RE.match(cmd.lower()))):
+        if cmd and not command_shape(kind, cmd):
             return False
         if s is None or s.host is None:
             return True

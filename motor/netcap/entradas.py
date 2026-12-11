@@ -46,6 +46,8 @@ class FileInfo(object):
         self.modifying_commands = []   # (comando, línea): la captura incluyó comandos que modifican el equipo
         self.docx_lines = None
         self.docx_tables = []
+        self.profile = ''          # 1.6.1 (161-H): veredicto del perfil de estructura (perfil.py) o ''
+        self.profile_counts = ''   # 1.6.1 (161-H): sus conteos, 'clave=valor;…' (solo enteros y el rango de max_len)
 
 
 def _is_hidden(path, name):

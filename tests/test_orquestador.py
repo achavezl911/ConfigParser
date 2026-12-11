@@ -704,14 +704,16 @@ class TestShowTech(Base):
         code, out, err = self.correr()
         self.assertEqual(code, 2, out + err)
         self.assertIn('Equipos: 3', out)
-        self.assertIn('  - Calidad/captura: skipped_unsupported\n'
-                      '      Sin prompts de equipo ni configuración reconocible. Cada comando debe ir con el prompt del '
-                      'equipo\n', out)
+        # 1.6.1 (161-H): el motivo es el texto fijo del veredicto del perfil de estructura
+        self.assertIn('  - Calidad/captura: skipped_unsupported\n      %s\n'
+                      % N.wrap_words(N.MESSAGES['other'], 104)[0], out)
         self.assertIn('Detalle por archivo: export/tables/files.csv', out)
         self.assertNotIn('Notas de la ventana', out + err)   # nunca el contenido del archivo
         s = self.corridas()[0]
         fila = [f for f in self._tabla(s, 'files.csv') if f['file'] == 'Calidad/captura'][0]
-        self.assertEqual(fila['message'], N.TEXT_WITHOUT_PROMPTS_MESSAGE)
+        self.assertEqual((fila['message'], fila['profile']), (N.MESSAGES['other'], 'other'))
+        self.assertEqual(fila['profile_counts'], 'lines=8;nonblank=6;max_len=<=200;cmd_bare=0;cmd_decorated=1;'
+                                                 'prefixed_prompt=0;config_sig=0;json_xml=0')
 
 
 class TestPdfAjeno(Base):

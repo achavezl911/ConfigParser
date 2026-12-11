@@ -379,13 +379,15 @@ class TestNegativos(unittest.TestCase):
         self.assertEqual(run.exit_code, 2)
         self.assertEqual(run.tables['devices'], [])
         f = run.tables['files'][0]
-        self.assertEqual((f['status'], f['message']), ('skipped_unsupported', N.TEXT_WITHOUT_PROMPTS_MESSAGE))
+        # 1.6.1 (161-H): el motivo es el texto fijo del veredicto del perfil («show clock» decorado: 1 comando)
+        self.assertEqual((f['status'], f['message'], f['profile']), ('skipped_unsupported', N.MESSAGES['other'],
+                                                                      'other'))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             N.print_console_summary(run)
         txt = out.getvalue()
-        self.assertIn('  - d_texto_sin_prompt.txt: skipped_unsupported\n      Sin prompts de equipo ni '
-                      'configuración reconocible. Cada comando debe ir con el prompt del equipo', txt)
+        self.assertIn('  - d_texto_sin_prompt.txt: skipped_unsupported\n      No device prompts or known '
+                      'configuration found. Each command must follow the device prompt', txt)
         self.assertIn('Detalle por archivo: export/tables/files.csv', txt)
         self.assertNotIn('Notas de la ventana', txt)   # nunca el contenido del archivo
 

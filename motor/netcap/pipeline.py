@@ -26,6 +26,7 @@ from .verificaciones.motor import evaluate_checks, flow_rows
 from .analisis import (annotate_lifecycle, build_segmentation, build_topology, clock_offsets, diagram_ospf,
                        diagram_ospf_areas, load_lifecycle)
 from .comandos_faltantes import missing_commands_text
+from .perfil import profile_file
 from .comparacion import _read_previous_tables
 from .tablas import build_tables
 from .salidas.exportador import Exporter, prepare_output, write_fatal, write_zip
@@ -119,6 +120,7 @@ def run_pipeline(opts):
         run.files.append(info)
         run.process_file(info)
         run.log('Archivo %s: %s, %d equipo(s)' % (info.name, info.status, len(info.devices)))
+        profile_file(run, info, i)   # 1.6.1 (161-H): perfil de un texto sin prompts
     register_acp_policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
     devices = [run.registry[k] for k in sorted(run.registry)]
     for dev in devices:

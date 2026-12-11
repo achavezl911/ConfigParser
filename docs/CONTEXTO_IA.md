@@ -151,7 +151,7 @@ ConfigParser/
 │   ├── acp_politica.py      conversión ACP → política normalizada, funciones puras (≈510 líneas)
 │   ├── fmc_acp.py           motor ACP: lector PDF propio + Excel (≈3,500 líneas)
 │   ├── netcap_parser.py     Netcap: fachada que carga y reexporta el paquete netcap/ (≈180 líneas, sin lógica)
-│   └── netcap/              motor Netcap: parseo, redacción, verificaciones, inventario, salidas (51 módulos por
+│   └── netcap/              motor Netcap: parseo, redacción, verificaciones, inventario, salidas (52 módulos por
 │                            capas, ≈18,100 líneas; subpaquetes redaccion/, parsers/, politicas/,
 │                            verificaciones/, salidas/; ver §6.13)
 ├── config/                  opciones.ini y ejemplos (*.ejemplo.*: mapas, ciclo, age_destinatarios,
@@ -471,10 +471,10 @@ seudonimizadas.
 
 ### 6.13 Paquete `motor/netcap/` (Netcap 1.7.0): convenciones y dónde buscar
 
-Netcap vive en el paquete `motor/netcap/` (51 módulos) y `motor/netcap_parser.py` es la **fachada**: carga cada
+Netcap vive en el paquete `motor/netcap/` (52 módulos) y `motor/netcap_parser.py` es la **fachada**: carga cada
 módulo y reexporta todos sus nombres (también los privados), así que `netcap_parser.<nombre>` sigue existiendo para
 el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la misma. Diseño completo y tabla de los
-51 módulos: `ARQUITECTURA.md` §16.
+52 módulos: `ARQUITECTURA.md` §16.
 
 - **Capas.** El orden del bloque de fachada es el orden de capas: un módulo importa (de forma relativa y con nombres
   explícitos, `from .util import fs_path`) solo módulos anteriores. Ese orden es también el orden en que se
@@ -497,6 +497,7 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 | Columnas de las tablas | `esquema.py` (`TABLE_COLUMNS`); descripciones en `salidas/reportes.py`, etiquetas en `salidas/xlsx.py` |
 | Leer y decodificar entradas (texto, DOCX, RTF) | `entradas.py` |
 | Reconocer equipos, prompts, comandos y `show tech-support` | `segmentacion.py` |
+| Perfil de estructura de un texto sin prompts (161-H): conteos y veredicto | `perfil.py` |
 | Comparar palabras abreviadas del comando (D30) y leer el filtro de una configuración (D26) | `comandos.py` (`casa_palabra`, `resto_tras`, `exclusiones`) |
 | Redacción de secretos y autochequeo | `redaccion/` (`reglas`, `redactor`, `candidatos`, `crudo`, `depuracion`, `autochequeo`) |
 | Un parser | `parsers/` (registro en `registro.py`; un módulo por familia: `cisco`, `clish`, `edgeos`, `routeros`, `pfsense`, `hios`; prioridad 2 por tema; `fmc_csv` para el CSV del FMC) |
