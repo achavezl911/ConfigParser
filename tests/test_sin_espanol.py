@@ -1,0 +1,339 @@
+# -*- coding: utf-8 -*-
+"""Español visible (1.6.1, EN-C; DISENO_161_INGLES.md §3, riesgo 2), en modo informe.
+
+Arma la entrega (tools/armar_entrega.py) en un directorio temporal y corre sus copias en ESCENARIOS: procesar,
+comprobar y diagnostico en una corrida correcta y un caso de cada código de salida 1 a 4 (PRE-01 con un archivo
+del producto alterado, CFG-01 con opciones.ini inválido, todos los fixtures de muestra, la fuga simulada de
+tests/test_codigo3.py y la falla del cifrado simulada como en tests/test_cifrado_salida.py; los dos últimos, en
+proceso, porque hace falta un parche). Con tools/buscar_espanol.py revisa las áreas de AREAS, escribe el detalle en
+DETALLE e imprime la tabla de conteos por área.
+
+Hoy no falla: pasa siempre que la herramienta corra y cada caso dé su código. MAXIMO = None; EN-I lo pone en 0 (y
+entonces tampoco puede quedar una salida sin clasificar).
+
+Qué no se revisa, por ruta o por columna y nunca por contenido: EXCLUIDAS (rutas de salida/) y COLUMNAS_ENTRADA
+(columnas del Excel y de las tablas de los .md con valores de la entrada). Un fixture cuyo nombre trae una marca
+entra con otro nombre (RENOMBRAR): su nombre es un valor de la entrada que sale en la bitácora y en el reporte.
+
+Ejecutar desde la raíz del repositorio:  python -m unittest tests.test_sin_espanol
+"""
+
+import collections
+import contextlib
+import glob
+import io
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(HERE)
+for _p in (RAIZ, os.path.join(RAIZ, 'tools'), os.path.join(RAIZ, 'parche', 'aplicador')):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import ap_codigos  # noqa: E402
+import armar_entrega as E  # noqa: E402
+import buscar_espanol as B  # noqa: E402
+import diagnostico_plantillas as DP  # noqa: E402
+from motor import cifrado as C  # noqa: E402
+from motor import motivos  # noqa: E402
+from motor import orquestador as O  # noqa: E402
+from motor import traza as TR  # noqa: E402
+from motor.netcap import segmentacion  # noqa: E402
+from motor.netcap.esquema import TABLE_COLUMNS  # noqa: E402
+from motor.netcap.salidas import xlsx as X  # noqa: E402
+from tests.test_cifrado import generar  # noqa: E402
+from tests.test_codigo3 import VALOR, captura, deja_pasar  # noqa: E402
+
+MAXIMO = None   # EN-I: 0
+DETALLE = os.path.join(tempfile.gettempdir(), 'espanol_visible.txt')
+AREAS = ('consola', 'motivos', 'lanzadores', 'netcap', 'reporte', 'diagnóstico', 'configuración', 'documentos')
+MUESTRAS = os.path.join(HERE, 'netcap', 'samples', 'inputs')
+LIMPIAS = ('01_ftd_lab-ftd-01.txt', '08_fmc_connection_events_lab-ftd-01.csv')
+RENOMBRAR = {'25_v123_lab-sw-42_copia.txt': '25_v123_lab-sw-42_dup.txt'}
+
+LANZADORES = ('procesar.cmd', 'procesar.sh', 'comprobar.cmd', 'comprobar.sh', 'diagnostico.cmd', 'diagnostico.sh',
+              'parche/APLICAR_PARCHE.cmd', 'parche/aplicar_parche.sh')
+DOCUMENTOS = ('LEEME.txt', 'docs/GUIA_CAMPO.md', 'docs/CIFRADO.md', 'docs/CONSTANCIA_CIFRADO.txt',
+              'parche/PARCHE.plantilla.txt', 'README.md')
+DOCUMENTOS_KIT = ('COMANDOS_CAPTURA.txt',)   # generado al armar la entrega (de COMMAND_CATALOG)
+
+# Salidas de salida/ que se revisan: (patrón de la ruta relativa al kit, área, lector)
+REVISADAS = (
+    (r'(^|/)export/tables/files\.csv$', 'netcap', 'files'),
+    (r'(^|/)local_only/run\.log$', 'netcap', 'texto'),
+    (r'(^|/)export/comandos_faltantes\.txt$', 'netcap', 'texto'),
+    (r'(^|/)export/reporte\.html$', 'reporte', 'html'),
+    (r'(^|/)export/(.+/)?[^/]+\.md$', 'reporte', 'md'),
+    (r'(^|/)export/[^/]+\.xlsx$', 'reporte', 'xlsx'),
+    (r'(^|/)local_only/diagnostico\.txt$', 'diagnóstico', 'texto'),
+    (r'^salida/ultimo_error\.txt$', 'diagnóstico', 'texto'),
+    (r'^salida/diagnostico_[^/]+/diagnostico\.txt$', 'diagnóstico', 'texto'),
+)
+EXCLUIDAS = (   # (patrón, motivo): lo que no se revisa de salida/
+    (r'(^|/)export/(configs_sanitized|raw_sanitized)/', 'copia saneada de la entrada'),
+    (r'(^|/)export/tables/[^/]+\.csv$', 'tablas CSV salvo files.csv (los mismos datos que las hojas del Excel)'),
+    (r'(^|/)export/diagrams/', 'diagramas DOT (fuera del encargo)'),
+    (r'(^|/)export/manifest\.json$', 'manifiesto (para máquinas)'),
+    (r'(^|/)export\.zip(\.age)?(\.sha256)?$', 'zip de export/ (mismo contenido) y su huella'),
+    (r'(^|/)local_only/consola\.txt$', 'copia de la consola (ya contada en consola)'),
+    (r'(^|/)local_only/(pseudonym_map\.csv|correspondencia\.txt)$', 'correspondencia con valores de la entrada'),
+    (r'^salida/llave_seudonimos\.txt$', 'llave de seudónimos'),
+    (r'^salida/diagnostico_[^/]+/diagnostico\.zip(\.age)?$', 'zip del diagnóstico (mismo diagnostico.txt)'),
+    (r'^salida/comprobacion_[^/]+/entrada_sintetica/', 'captura sintética de comprobar (es su entrada)'),
+)
+# Columnas (clave CSV) con valores de la entrada: no se revisan sus celdas (el encabezado sí). '*' = en toda tabla.
+COLUMNAS_ENTRADA = {
+    '*': ('device_id', 'hostname', 'file', 'devices', 'evidence', 'evidence_ref', 'value_sanitized', 'line'),
+    'devices': ('last_reload_reason',),
+    'interfaces': ('nameif_or_zone', 'description'),
+    'inventory_components': ('name', 'descr'),
+    'neighbors': ('remote_name',),
+    'acl_entries': ('rule_name',),
+    'policy_rules': ('rule_name',),
+    'objects': ('name',),
+    'vlans': ('name',),
+    'pf_state_stats': ('name',),
+    'failover_events': ('reason',),
+    'rancid_inventory': ('host', 'comment'),
+}
+# En los .md no se sabe la tabla: las mismas claves por su nombre, salvo reason (en los .md es texto nuestro)
+COLUMNAS_MD = frozenset(k for v in COLUMNAS_ENTRADA.values() for k in v) - {'reason'}
+_HOJAS = {}
+for _hoja, _tabla in X.XLSX_SHEETS:
+    _HOJAS[_hoja] = _HOJAS[_hoja[:26]] = _tabla
+for _tabla in TABLE_COLUMNS:
+    _HOJAS.setdefault(_tabla[:31], _tabla)
+_ETIQUETAS = collections.defaultdict(set)
+for _cols in TABLE_COLUMNS.values():
+    for _c in _cols:
+        _ETIQUETAS[X.column_label(_c)].add(_c)
+
+
+def columnas_excluidas(hoja, encabezados):
+    """Índices de las columnas de una hoja del Excel cuyas celdas no se revisan (COLUMNAS_ENTRADA)."""
+    tabla = _HOJAS.get(hoja) or _HOJAS.get(re.sub(r' \d+$', '', hoja))
+    excl = set(COLUMNAS_ENTRADA['*']) | set(COLUMNAS_ENTRADA.get(tabla, ()))
+    if tabla in TABLE_COLUMNS:
+        return [j for j, k in enumerate(TABLE_COLUMNS[tabla]) if k in excl]
+    return [j for j, h in enumerate(encabezados) if _ETIQUETAS.get(h, set()) & set(COLUMNAS_ENTRADA['*'])]
+
+
+def _sin_huecos(texto):
+    return re.sub(r'\{[a-z_]+\}|%[sd]', ' ', texto)
+
+
+def _leer(ruta):
+    return B.leer(ruta)
+
+
+class Medicion(object):
+    """Arma la entrega, corre los escenarios y junta las coincidencias."""
+
+    def __init__(self, base):
+        self.base = base
+        zpath = E.armar(os.path.join(base, 'dist'))[0]
+        with zipfile.ZipFile(zpath) as zf:
+            zf.extractall(os.path.join(base, 'limpio'))
+        self.nombre = os.path.splitext(os.path.basename(zpath))[0]
+        self.limpio = os.path.join(base, 'limpio', self.nombre)
+        self.todas = []
+        self.codigos = []
+        self.kits = []
+        self.sin_clasificar = set()
+        self.excluidas = collections.Counter()
+
+    def agregar(self, pares, area, origen):
+        self.todas.extend(B.buscar(pares, area, origen))
+
+    # --- escenarios -------------------------------------------------------------------------------------------
+
+    def kit(self, escenario, entrada=()):
+        raiz = os.path.join(self.base, escenario, self.nombre)
+        shutil.copytree(self.limpio, raiz)
+        os.makedirs(os.path.join(raiz, 'entrada'), exist_ok=True)
+        for n in entrada:
+            shutil.copy(os.path.join(MUESTRAS, n), os.path.join(raiz, 'entrada', RENOMBRAR.get(n, n)))
+        self.kits.append((escenario, raiz))
+        return raiz
+
+    def correr(self, escenario, raiz, comando):
+        env = dict(os.environ, PYTHONIOENCODING='utf-8')
+        r = subprocess.run([sys.executable, '-I', '-B', os.path.join(raiz, comando + '.py')], cwd=self.base,
+                           env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           timeout=600)
+        return self.consola(escenario, comando, r.returncode, r.stdout.decode('utf-8', 'replace'),
+                            r.stderr.decode('utf-8', 'replace'))
+
+    def en_proceso(self, escenario, raiz, *parches):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.ExitStack() as pila:
+            for p in parches:
+                pila.enter_context(p)
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                codigo = O.main(raiz)
+        return self.consola(escenario, 'procesar', codigo, out.getvalue(), err.getvalue())
+
+    def consola(self, escenario, comando, codigo, out, err):
+        self.codigos.append((escenario, comando, codigo))
+        for flujo, texto in (('stdout', out), ('stderr', err)):
+            self.agregar(B.textos_lineas(texto), 'consola', '%s/%s:%s' % (escenario, comando, flujo))
+        return codigo
+
+    def escenarios(self):
+        raiz = self.kit('correcta', LIMPIAS)
+        yield 'correcta', [self.correr('correcta', raiz, c) for c in ('procesar', 'comprobar', 'diagnostico')], \
+            [0, 0, 0]
+        raiz = self.kit('pre')
+        with open(os.path.join(raiz, 'motor', 'marca.py'), 'a', encoding='utf-8') as fh:
+            fh.write('# alterado\n')
+        yield 'pre', [self.correr('pre', raiz, c) for c in ('procesar', 'comprobar', 'diagnostico')], [1, 1, 0]
+        raiz = self.kit('cfg', LIMPIAS)
+        with open(os.path.join(raiz, 'config', 'opciones.ini'), 'w', encoding='utf-8') as fh:
+            fh.write('[general\nx = 1\n')
+        yield 'cfg', [self.correr('cfg', raiz, c) for c in ('procesar', 'comprobar')], [1, 1]
+        raiz = self.kit('codigo2', sorted(os.listdir(MUESTRAS)))
+        yield 'codigo2', [self.correr('codigo2', raiz, c) for c in ('procesar', 'diagnostico')], [2, 0]
+        raiz = self.kit('codigo3', LIMPIAS[:1])
+        with open(os.path.join(raiz, 'entrada', 'c3_lab-c3-a.txt'), 'w', encoding='utf-8') as fh:
+            fh.write(captura('lab-c3-a', VALOR))
+        yield 'codigo3', [self.en_proceso('codigo3', raiz, mock.patch.object(
+            segmentacion, 'raw_candidate_redact', deja_pasar))], [3]
+        raiz = self.kit('codigo4', LIMPIAS)
+        with open(os.path.join(raiz, 'config', 'age_destinatarios.txt'), 'w', encoding='utf-8') as fh:
+            fh.write('# destinatarios sintéticos\n\n' + ''.join(generar()[1] + '\n' for _ in range(2)))
+        real = C.verificar_archivo
+
+        def alterar_y_verificar(ruta, llave, sha):   # el disco devuelve un byte distinto (código 4)
+            with open(ruta, 'r+b') as fh:
+                fh.seek(-20, os.SEEK_END)
+                b = fh.read(1)
+                fh.seek(-20, os.SEEK_END)
+                fh.write(bytes((b[0] ^ 1,)))
+            return real(ruta, llave, sha)
+        yield 'codigo4', [self.en_proceso('codigo4', raiz, mock.patch(
+            'motor.cifrado.verificar_archivo', side_effect=alterar_y_verificar))], [4]
+
+    # --- salidas ----------------------------------------------------------------------------------------------
+
+    def salidas(self, escenario, raiz):
+        base = os.path.join(raiz, 'salida')
+        for d, _subdirs, archivos in os.walk(base):
+            for a in archivos:
+                ruta = os.path.join(d, a)
+                rel = os.path.relpath(ruta, raiz).replace(os.sep, '/')
+                origen = '%s/%s' % (escenario, re.sub(r'\d{8}[_-]\d{6}', '<fecha>', rel))
+                regla = next((r for r in REVISADAS if re.search(r[0], rel)), None)
+                if regla is None:
+                    motivo = next((m for p, m in EXCLUIDAS if re.search(p, rel)), None)
+                    if motivo:
+                        self.excluidas[motivo] += 1
+                    else:
+                        self.sin_clasificar.add(re.sub(r'\d{8}[_-]\d{6}', '<fecha>', rel))
+                    continue
+                _patron, area, lector = regla
+                if lector == 'xlsx':
+                    with open(ruta, 'rb') as fh:
+                        for hoja, pares in B.textos_xlsx(fh.read(), columnas_excluidas).items():
+                            self.agregar(pares, area, '%s!%s' % (origen, hoja))
+                    continue
+                texto = _leer(ruta)
+                pares = {'files': lambda t: B.textos_csv(t, ('message',)), 'html': B.textos_html,
+                         'md': lambda t: B.textos_markdown(t, COLUMNAS_MD), 'texto': B.textos_lineas}[lector](texto)
+                self.agregar(pares, area, origen)
+
+    def fijos(self):
+        for codigo, texto in motivos.CATALOGO:
+            self.agregar([(1, _sin_huecos(texto))], 'motivos', 'motivos.CATALOGO/%s' % codigo)
+        for codigo, texto in sorted(ap_codigos.TEXTOS.items()):
+            self.agregar([(1, _sin_huecos(texto))], 'motivos', 'ap_codigos.TEXTOS/%s' % codigo)
+        for rel in LANZADORES:
+            self.agregar(B.textos_lanzador(_leer(os.path.join(RAIZ, rel))), 'lanzadores', rel)
+        for nombre, plantillas in (('diagnostico_plantillas.PLANTILLAS', DP.PLANTILLAS),
+                                   ('diagnostico_plantillas.PLANTILLAS_REGISTRO', DP.PLANTILLAS_REGISTRO),
+                                   ('traza.PLANTILLAS', TR.PLANTILLAS)):
+            for clave, texto in plantillas:
+                self.agregar(B.textos_lineas(_sin_huecos(texto)), 'diagnóstico', '%s/%s' % (nombre, clave))
+        cfg = os.path.join(self.limpio, 'config')
+        for a in sorted(os.listdir(cfg)):
+            self.agregar(B.textos_lineas(_leer(os.path.join(cfg, a))), 'configuración', 'config/' + a)
+        for rel in DOCUMENTOS:
+            self.agregar(B.textos_lineas(_leer(os.path.join(RAIZ, rel))), 'documentos', rel)
+        for rel in DOCUMENTOS_KIT:
+            self.agregar(B.textos_lineas(_leer(os.path.join(self.limpio, rel))), 'documentos', rel)
+
+    def informe(self):
+        lineas = ['Español visible (1.6.1, EN-C) · tests/test_sin_espanol.py', '', B.tabla(self.todas, AREAS), '',
+                  'Códigos: ' + ', '.join('%s/%s %d' % c for c in self.codigos), '',
+                  'Orígenes con más coincidencias:']
+        top = collections.Counter('%s · %s' % (c.area, c.origen) for c in self.todas).most_common(10)
+        lineas += ['  %6d  %s' % (n, o) for o, n in top]
+        lineas += ['', 'Excluido de salida/ (archivos):'] + ['  %5d  %s' % (n, m) for m, n in
+                                                            sorted(self.excluidas.items())]
+        lineas += ['Excluido por columna: ' + '; '.join('%s: %s' % (t, ', '.join(c))
+                                                        for t, c in sorted(COLUMNAS_ENTRADA.items()))]
+        lineas += ['Sin clasificar: ' + (', '.join(sorted(self.sin_clasificar)) or 'ninguna'), '']
+        lineas += [B.formato(c) for c in self.todas]
+        with open(DETALLE, 'w', encoding='utf-8') as fh:
+            fh.write('\n'.join(lineas) + '\n')
+
+
+class TestHerramienta(unittest.TestCase):
+
+    def test_texto_en_espanol(self):
+        c = B.buscar('Revise la carpeta de salida: no se generó el archivo.\n¡Verificación!', 'x', 'prueba')
+        self.assertEqual([m.marca for m in c],
+                         ['revise', 'la', 'carpeta', 'de', 'no se', 'ó', 'el', 'archivo', '¡', 'verificación'])
+        self.assertEqual(B.formato(c[0]), 'x · prueba:1 · revise')
+        self.assertEqual(c[-1].linea, 2)
+
+    def test_ingles_con_rutas_da_cero(self):
+        texto = ('Copy the captures to entrada\\ and run procesar.cmd.\n'
+                 'Open salida\\20261211_101500\\export\\reporte.html; the package is export.zip.age.\n'
+                 'Check config/equipos_esperados.txt, config\\opciones.ini and LEEME.txt.\n'
+                 'If a patch stops halfway, run historial_parches\\1.6.0_a_1.6.1\\CONTINUAR.cmd.\n'
+                 'SHA-256 73106ac5571ebecca40202af966de7b7f2a10bc6 · ERROR [PRE-01] · Warning [PRE-09]\n')
+        self.assertEqual(B.buscar(texto, 'x', 'prueba'), [])
+
+    def test_permitido_solo_en_rutas(self):
+        self.assertEqual(B.marcas('see config/equipos_esperados.txt'), [])
+        self.assertEqual(B.marcas('equipos_esperados is optional'), ['equipos'])
+        self.assertEqual(B.marcas('salida\\<corrida>\\export'), ['corrida'])
+
+    def test_lectores(self):
+        self.assertEqual(B.textos_lanzador('@echo off\r\nset X=1\r\n>&2 echo No se pudo.\r\n'), [(3, ' No se pudo.')])
+        self.assertEqual(B.textos_csv('file,status,message\nx_de.txt,parsed,ok\n', ('message',)),
+                         [(1, 'file status message'), (2, 'ok')])
+        self.assertEqual(B.textos_markdown('| a | description |\n|---|---|\n| uno | de la |\n', ('description',)),
+                         [(1, '| a | description |'), (2, '|---|---|'), (3, 'uno')])
+        html = '<html><style>.de{}</style><p title="Aviso">Hola</p><script>var de;</script></html>'
+        self.assertEqual(B.textos_html(html), [(1, 'Aviso'), (1, 'Hola')])
+
+
+class TestEspanolVisible(unittest.TestCase):
+
+    def test_informe(self):
+        base = tempfile.mkdtemp(prefix='en_c_')
+        self.addCleanup(shutil.rmtree, base, True)
+        m = Medicion(base)
+        for escenario, codigos, esperados in m.escenarios():
+            self.assertEqual(codigos, esperados, escenario)
+        for escenario, raiz in m.kits:
+            m.salidas(escenario, raiz)
+        m.fijos()
+        m.informe()
+        print('\n' + B.tabla(m.todas, AREAS) + '\n(detalle en %s)' % DETALLE)
+        if MAXIMO is not None:
+            self.assertLessEqual(len(m.todas), MAXIMO, DETALLE)
+            self.assertEqual(m.sin_clasificar, set(), DETALLE)
+
+
+if __name__ == '__main__':
+    unittest.main()
