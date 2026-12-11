@@ -43,6 +43,7 @@ PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fec
     ('python', _P + 'Python del kit {carpeta_python} {estado_python}'),
     ('confirmacion', _P + 'confirmación escrita {pregunta} · {respuesta}'),
     ('falla', _P + 'paso {paso} · falla {excepcion} [{codigo}]'),
+    ('sin_borrar', _P + 'paso {paso} · nuevo/ queda sin borrar ({excepcion})'),   # AUD-02: el cierre sigue
     ('fin', _P + 'fin · {resultado} · código {salida}'),
     ('fin_motivo', _P + 'fin · {resultado} · código {salida} [{codigo}]'),
     ('omitida', 'línea omitida'),
@@ -139,6 +140,10 @@ class Registro(object):
 
     def falla(self, exc, codigo):
         self._escribir('falla', (self.paso, nombre_excepcion(exc), codigo))
+
+    def sin_borrar(self, exc):
+        """AUD-02: historial_parches/<destino>/nuevo/ no se dejó borrar en el cierre; se queda y el cierre sigue."""
+        self._escribir('sin_borrar', (self.paso, nombre_excepcion(exc)))
 
     def fin(self, resultado, salida, codigo=None):
         if self.cerrado:

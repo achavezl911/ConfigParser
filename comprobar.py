@@ -14,6 +14,11 @@ import sys
 # Escribe solo en salida/: sin cachés de Python (__pycache__) junto al producto.
 sys.dont_write_bytecode = True
 
+# El texto de PRE-01 (motor/previa.py, COPIA_DANADA % 'motor'): aquí motor/ puede no importarse.
+COPIA_DANADA = ('La copia de ConfigParser está incompleta o dañada (motor). No copie nada encima ni borre la '
+                'carpeta: perdería su configuración. Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar '
+                'sin perder datos"')
+
 
 def _pausa():
     try:
@@ -31,5 +36,10 @@ if __name__ == '__main__':
         _pausa()
         sys.exit(1)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from motor import orquestador
+    try:
+        from motor import orquestador
+    except Exception:   # AUD-08: un módulo de motor/ falta o está dañado; nunca una traza ni una ruta
+        print('ERROR [PRE-01]: ' + COPIA_DANADA, file=sys.stderr)
+        _pausa()
+        sys.exit(1)
     sys.exit(orquestador.comprobar(os.path.dirname(os.path.abspath(__file__))))

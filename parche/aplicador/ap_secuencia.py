@@ -28,12 +28,12 @@ import ap_codigos as C
 import ap_guardas as G
 import ap_reparar as REP
 from ap_comun import (CONFIG_NUESTRO, HISTORIAL, LEEME, PREVIO, PUNTOS, SUMAS, V3, ErrorParche, FuenteDanada, J,
-                      barrer_temporales, borrar_carpeta, clave, copiar_verificado, escribir, escribir_diario,
-                      escribir_previo, gancho, huella, leer, leer_diario, leer_previo, parsear_lista, producto, quitar,
-                      quitar_diario, sha256, sha256_datos, verificar_fuente)
+                      barrer_temporales, borrar_carpeta, clave, copiar_verificado, escribir, escribir_previo, gancho,
+                      huella, leer, leer_diario, leer_previo, parsear_lista, producto, quitar, quitar_diario, sha256,
+                      sha256_datos, verificar_fuente)
 from ap_llevar import FallaVerificacion, corta, llevar_a
 from ap_plantillas import Registro, nombre_excepcion
-from ap_reintentos import INTENTOS, Bloqueado
+from ap_reintentos import INTENTOS, RUTA_DIARIO, Bloqueado, diario, reintentar
 from ap_verificar import (comparar, estado_actual, objetivo_aplicar, revisar_python, verificar_escritura,
                           verificar_espacio)
 
@@ -76,8 +76,18 @@ class Ctx(object):
         self.fin_aplicar = 'aplicado'   # 'reparado' con REPARAR
 
 
-def _misma(a, b):
-    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+def _sin_prefijo(ruta):
+    """Sin el prefijo de ruta extendida: \\\\?\\UNC\\servidor -> \\\\servidor y \\\\?\\C:\\... -> C:\\...."""
+    if ruta.startswith('\\\\?\\UNC\\'):
+        return '\\\\' + ruta[8:]
+    return ruta[4:] if ruta.startswith('\\\\?\\') else ruta
+
+
+def _misma(a, b, rutas=os.path):
+    """AUD-01: sin el prefijo \\\\?\\ (G.extendida lo pone según el largo de cada ruta, y realpath de Windows lo
+    conserva si la ruta ya lo traía). rutas: ntpath en las pruebas de Windows."""
+    a, b = _sin_prefijo(a), _sin_prefijo(b)
+    return rutas.normcase(rutas.realpath(a)) == rutas.normcase(rutas.realpath(b))
 
 
 def _que(exc):
@@ -205,8 +215,15 @@ def _copiar_carpeta(origen, destino, extension):
                 raise OSError('copia distinta')
 
 
+def _bloqueado(ctx, exc):
+    """PAR-20 (estado terminal de §3): el diario sigue en su paso y dice cómo seguir."""
+    ctx.registro.falla(exc.causa, 'PAR-20')
+    return ErrorParche('PAR-20', C.TEXTOS['PAR-20'] % (INTENTOS, exc.rel, ctx.destino, ctx.destino), 'estado terminal')
+
+
 def herramientas(ctx, sentido, h_obj):
-    """Paso 3: aplicador, compuerta, lanzadores, listas, PARCHE_A_MEDIAS_LEAME.txt y, al final, el diario."""
+    """Paso 3: aplicador, compuerta, lanzadores, listas, el diario y, al final, PARCHE_A_MEDIAS_LEAME.txt (AUD-03:
+    sin diario no hay LEEME). Si el diario no se deja escribir, PAR-19 sin cambios en el producto."""
     ctx.paso = 3
     ctx.registro.en_paso(3, 'inicio')
     ctx.decir('Paso 3 de 11: herramientas para continuar o revertir (historial_parches\\%s).' % ctx.destino)
@@ -218,24 +235,36 @@ def herramientas(ctx, sentido, h_obj):
             datos = leer(os.path.join(ctx.casa, origen))
             for c in copias:
                 escribir(os.path.join(ctx.carpeta, c), datos, c.endswith('.sh'))
+    try:
+        diario(ctx, sentido, 3, h_obj)
+    except Bloqueado as exc:   # no hay diario: el producto no se tocó
+        ctx.registro.falla(exc.causa, 'PAR-19')
+        raise ErrorParche('PAR-19', C.TEXTOS['PAR-19'] % (exc.rel, type(exc.causa).__name__) + C.SIN_CAMBIOS)
     escribir(os.path.join(ctx.kit, LEEME), (LEEME_TEXTO % {'d': ctx.destino}).encode('ascii'))
-    escribir_diario(ctx.kit, ctx.base, ctx.destino, sentido, 3, h_obj)
     ctx.registro.en_paso(3, 'hecho')
 
 
 def cierre(ctx, sentido, h_obj, resultado, salida, codigo=None):
-    """Paso 10: borra PARCHE_A_MEDIAS_LEAME.txt y nuevo/, anota en registro.txt y borra el diario al final."""
-    escribir_diario(ctx.kit, ctx.base, ctx.destino, sentido, 10, h_obj)
-    ctx.paso = 10
-    ctx.registro.en_paso(10, 'inicio')
-    ctx.decir('Paso 10 de 11: cierre.')
-    gancho(sentido, 'paso10')
-    quitar(os.path.join(ctx.kit, LEEME))
-    borrar_carpeta(J(ctx.carpeta, 'nuevo'))
-    barrer_temporales(ctx.kit, ctx.permitidas | set(PUNTOS) | {LEEME})
-    ctx.registro.en_paso(10, 'hecho')
+    """Paso 10: borra PARCHE_A_MEDIAS_LEAME.txt y nuevo/, borra el diario y anota el fin en registro.txt. AUD-02: con
+    reintentos; un nuevo/ que no se deja borrar se queda (lo limpia el paso 2 de la próxima aplicación y el cierre
+    de la próxima reversión) y el cierre sigue."""
+    try:
+        diario(ctx, sentido, 10, h_obj)
+        ctx.registro.en_paso(10, 'inicio')
+        ctx.decir('Paso 10 de 11: cierre.')
+        gancho(sentido, 'paso10')
+        reintentar(ctx, sentido, LEEME, lambda: quitar(os.path.join(ctx.kit, LEEME)))
+        nuevo = J(ctx.carpeta, 'nuevo')
+        try:
+            reintentar(ctx, sentido, '%s/%s/nuevo' % (HISTORIAL, ctx.destino), lambda: borrar_carpeta(nuevo))
+        except Bloqueado as exc:
+            ctx.registro.sin_borrar(exc.causa)
+        barrer_temporales(ctx.kit, ctx.permitidas | set(PUNTOS) | {LEEME})
+        ctx.registro.en_paso(10, 'hecho')
+        reintentar(ctx, sentido, RUTA_DIARIO, lambda: quitar_diario(ctx.kit))
+    except Bloqueado as exc:
+        raise _bloqueado(ctx, exc)
     ctx.registro.fin(resultado, salida, codigo)
-    quitar_diario(ctx.kit)
 
 
 # --- pasos 4 a 9 y su fuente
@@ -277,9 +306,7 @@ def seguir(ctx, sentido, desde, previo, nuevo_obj):
                 raise ErrorParche('PAR-13', C.TEXTOS['PAR-13'] % (_que(exc), ctx.destino), 'compuerta activa')
             raise ErrorParche('PAR-12', C.TEXTOS['PAR-12'] % _que(exc), 'compuerta activa')
         except Bloqueado as exc:   # EP8: estado terminal de §3; el diario sigue en su paso
-            ctx.registro.falla(exc.causa, 'PAR-20')
-            raise ErrorParche('PAR-20', C.TEXTOS['PAR-20'] % (INTENTOS, exc.rel, ctx.destino, ctx.destino),
-                              'estado terminal')
+            raise _bloqueado(ctx, exc)
         except FallaVerificacion as exc:
             ctx.registro.falla(exc, 'PAR-14' if sentido == 'aplicar' else 'PAR-15')
             if sentido == 'revertir':
@@ -360,7 +387,8 @@ def revertir(ctx):
     ctx.registro.inicio('ninguna' if vers[ctx.destino] else ctx.destino)
     if vers[ctx.destino]:
         G.mas_nueva(ctx)   # EP17: señala el REVERTIR del último parche
-        raise ErrorParche('PAR-11', C.TEXTOS['PAR-11'] % ctx.destino)
+        base = next((v for v in reversed(ctx.bases) if not vers[v]), None)   # AUD-09: los dos casos de PAR-11
+        raise ErrorParche('PAR-11', C.TEXTOS['PAR-11'] % base if base else C.NO_COINCIDE_11 % ctx.destino)
     revisar_python(ctx, ctx.destino)
     if leido is None:
         raise ErrorParche('PAR-12', C.TEXTOS['PAR-12'] % PREVIO)
@@ -379,11 +407,16 @@ def revertir(ctx):
 
 
 def continuar(ctx):
-    """CONTINUAR sin diario: «ya aplicado» si el destino está íntegro; si no, aviso y nada más."""
+    """CONTINUAR sin diario: «ya aplicado» si el destino está íntegro; si no, aviso y nada más. AUD-03: sin diario,
+    un PARCHE_A_MEDIAS_LEAME.txt es huérfano y se borra."""
     vers, _ = comparar(ctx)
     if not vers[ctx.destino]:
         return ya_aplicado(ctx)
     ctx.registro.inicio('ninguna')
+    try:
+        quitar(os.path.join(ctx.kit, LEEME))
+    except OSError:
+        pass
     return 'sin cambios', 'PAR-17', C.TEXTOS['PAR-17']
 
 
@@ -407,7 +440,10 @@ def reanudar(ctx, d):
     G.corrida(ctx, None, 'compuerta activa')
     if cambia:
         fuente(ctx, 'revertir', previo)
-        escribir_diario(ctx.kit, ctx.base, ctx.destino, 'revertir', 4, huella(previo))
+        try:
+            diario(ctx, 'revertir', 4, huella(previo))
+        except Bloqueado as exc:   # el diario sigue en sentido «aplicar», en su paso
+            raise _bloqueado(ctx, exc)
         return seguir(ctx, 'revertir', 4, previo, nuevo_obj)
     return seguir(ctx, sentido, max(4, d['paso']), previo, nuevo_obj)
 

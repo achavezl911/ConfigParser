@@ -248,7 +248,7 @@ La consola los muestra como `ERROR [PRE-02]: …` o `Aviso [PRE-09]: …`; un av
 | PAR-08 | La versión destino está con archivos que no coinciden; sin cambios | Volver a aplicar y escribir `REPARAR` si lo ofrece |
 | PAR-09 | Hay un parche a medias de otra versión | El `CONTINUAR.cmd` que dice la consola |
 | PAR-10 | El diario del parche no se puede leer | No copiar nada encima; `diagnostico.cmd` y §9 |
-| PAR-11 | `REVERTIR` de un parche que no es el último | El `REVERTIR.cmd` del último parche |
+| PAR-11 | `REVERTIR` sin nada que revertir: la copia ya está en la versión anterior, o no coincide con la del parche | Si ya está en la anterior, nada. Si no coincide: `APLICAR_PARCHE.cmd` del zip, escribir `REPARAR` y después revertir |
 | PAR-12 | El respaldo para regresar falta o está dañado | No copiar nada encima; §9 |
 | PAR-13 | Los archivos nuevos del parche faltan o están dañados | `REVERTIR.cmd`, o `APLICAR_PARCHE.cmd` del zip del parche |
 | PAR-14 | La verificación falló y la copia regresó a como estaba | Mandar `aplicacion_<fecha>.txt` (§9) |

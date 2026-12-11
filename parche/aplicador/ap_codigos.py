@@ -58,7 +58,7 @@ TEXTOS = {
     'PAR-09': 'Hay un parche a medias de otra versión (%s). Ejecute ' + CONTINUAR + '. No se cambió nada.',
     'PAR-10': 'El diario del parche (historial_parches\\EN_CURSO.json) no se puede leer o no corresponde a este '
               'parche. No copie nada encima ni borre la carpeta.',
-    'PAR-11': 'La versión instalada no es %s: use el REVERTIR del último parche. No se cambió nada.',
+    'PAR-11': 'La copia ya está en la %s: no hay nada que revertir. No se cambió nada.',
     'PAR-12': 'No se puede revertir: el respaldo del parche falta o está dañado (%s). No se cambió nada en esta '
               'ejecución.',
     'PAR-13': 'No se puede terminar de aplicar: los archivos nuevos del parche faltan o están dañados (%s). Ejecute '
@@ -83,6 +83,8 @@ TEXTOS = {
               'aplique el parche allí. No se cambió nada.',
     'PAR-24': 'La copia queda como estaba antes del parche, incluidos %d archivos que ya no coincidían con la %s.',
 }
+NO_COINCIDE_11 = ('La copia no coincide con la %s: ejecute APLICAR_PARCHE.cmd del zip y escriba REPARAR; después puede '
+                  'revertir. No se cambió nada.')   # AUD-09: PAR-11 sin ninguna versión que coincida
 SEGUIR = ' Ejecute ' + CONTINUAR + '. No copie nada encima ni borre la carpeta.'
 SIN_CAMBIOS = ' No se cambió nada.'
 OTRA_VEZ = ' Para repararla, vuelva a ejecutar el parche y escriba REPARAR.'

@@ -60,6 +60,7 @@ REGISTRO = [
     '2026-12-08 10:00:02 · aplicar 1.6.0_a_1.6.1 · Python del kit python/ coincide',
     '2026-12-08 10:00:02 · aplicar 1.6.0_a_1.6.1 · confirmación escrita REPARAR · aceptada',
     '2026-12-08 10:00:03 · revertir 1.6.0_a_1.6.1 · paso 7 · falla PermissionError [PAR-03]',
+    '2026-12-08 10:00:03 · aplicar 1.6.0_a_1.6.1 · paso 10 · nuevo/ queda sin borrar (OSError)',
     '2026-12-08 10:00:04 · aplicar 1.6.0_a_1.6.1 · fin · aplicado · código 0',
     '2026-12-08 10:00:04 · aplicar 1.6.0_a_1.6.1 · fin · sin cambios · código 1 [PAR-02]',
 ]

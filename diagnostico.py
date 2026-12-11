@@ -120,7 +120,9 @@ def version_declarada(raiz, rel):
 
 
 def _propias(lista):
-    return {r: x for r, x in lista.items() if r.split('/')[0] != 'config'}
+    """Sin config/, entrada/, salida/ ni historial_parches/ (AUD-04: una lista editada a mano no saca rutas del
+    cliente al paquete)."""
+    return {r: x for r, x in lista.items() if r.split('/')[0] not in CLIENTE}
 
 
 def _conteo(cuenta):

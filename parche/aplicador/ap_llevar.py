@@ -16,9 +16,9 @@ escritura sobre el producto se reintenta (ap_reintentos; Bloqueado si sigue fall
 ejecutables (EP14).
 """
 
-from ap_comun import (PUNTOS, SUMAS, J, copiar_verificado, ejecutable, escribir, escribir_diario, gancho, huella, leer,
-                      quitar, quitar_vacias, sha256)
-from ap_reintentos import reintentar
+from ap_comun import (PUNTOS, SUMAS, J, copiar_verificado, ejecutable, escribir, gancho, huella, leer, quitar,
+                      quitar_vacias, sha256)
+from ap_reintentos import diario, reintentar
 
 
 class FallaVerificacion(Exception):
@@ -50,8 +50,7 @@ def llevar_a(ctx, sentido, objetivo, origen, fuente, desde=4):
     resto = sorted(r for r in objetivo if r not in PUNTOS and r != SUMAS)
 
     def empezar(n):
-        escribir_diario(kit, ctx.base, ctx.destino, sentido, n, h_obj)
-        ctx.paso = n
+        diario(ctx, sentido, n, h_obj)   # AUD-02: con reintentos; Bloqueado deja el diario en el paso anterior
         reg.en_paso(n, 'inicio')
         gancho(sentido, 'paso%d' % n)
 
