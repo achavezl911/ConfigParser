@@ -47,14 +47,14 @@ STDLIB = os.path.dirname(os.path.abspath(shutil.__file__))
 PILA_MAX = 40        # marcos escritos: los PILA_PRIMEROS primeros y los últimos; los del medio se cuentan
 PILA_PRIMEROS = 10
 
-# --- listas cerradas (enumerados del validador); lo demás sale como «otra», «otro» u «OtraExcepcion» -----------------
+# --- listas cerradas (enumerados del validador); lo demás sale como «other» u «OtherException» (EN-G) --------------
 EXTENSIONES = ('txt', 'log', 'cfg', 'conf', 'text', 'out', 'csv', 'docx', 'docm', 'doc', 'rtf', 'pdf', 'xml', 'json',
                'htm', 'html', 'md', 'xls', 'xlsx', 'zip', 'png', 'jpg')
 CODIFICACIONES = ('utf-8', 'utf-16', 'ascii', 'cp437', 'cp850', 'cp852', 'cp858', 'cp1250', 'cp1252', 'iso8859-1',
                   'iso8859-15', 'mbcs')
 ESTADOS = ('parsed', 'error', 'skipped_unsupported', 'skipped_corrupted', 'skipped_protected', 'skipped_duplicate')
 PYTHONS = ('python', 'python38')
-SERVICIOS = ('no', 'OneDrive', 'Google Drive', 'Dropbox', 'iCloud', 'red', 'otro')
+SERVICIOS = ('no', 'OneDrive', 'Google Drive', 'Dropbox', 'iCloud', 'network', 'other')
 COMANDOS = ('procesar', 'comprobar')
 # 161-H (EN-B1): veredictos y claves del perfil de estructura (= netcap perfil.VERDICTS, COUNT_KEYS y PREFIX_KEYS)
 VEREDICTOS = ('empty', 'script_without_prompts', 'prefixed_prompts', 'json_or_xml', 'other')
@@ -63,42 +63,42 @@ CLAVES_PERFIL = ('lines', 'nonblank', 'max_len', 'cmd_bare', 'cmd_decorated', 'p
 RANGOS_LINEA = ('<=80', '<=200', '<=1000', '>1000')   # max_len: el único valor que no es un entero
 MODULOS_EXCEPCION = ('_csv', 'argparse', 'binascii', 'codecs', 'configparser', 'csv', 'datetime', 'hashlib', 'html',
                      'ipaddress', 'json', 'pyexpat', 're', 'shutil', 'struct', 'tempfile', 'xml', 'zipfile', 'zlib')
-OTRA_EXCEPCION = 'OtraExcepcion'
-OTRO = '<otro>'
+OTRA_EXCEPCION = 'OtherException'
+OTRO = '<other>'
 
 # --- plantillas (D81). {t}: tiempo desde el comienzo, mm:ss.d -------------------------------------------------------
 CABECERA = ('ConfigParser {version} (Netcap {version_netcap}, ACP {version_acp}) · Python {version_python} ({python}) '
             '· {sistema} · CPU {cpu}')
-AMBIENTE = ('codificación consola {codificacion_consola}, archivos {codificacion_archivos} · libre en salida: '
-            '{libre_mb} MB · ruta del kit: {largo_ruta} caracteres · sincronizada: {servicio}')
-CABECERA_INCOMPLETA = 'ConfigParser {version} · cabecera incompleta ({excepcion})'
-PREVIA = '{t} previa: correcta (copia íntegra: {archivos} archivos)'
-PREVIA_SIN_LISTA = '{t} previa: correcta (copia íntegra: no verificada)'
-ENTRADA = '{t} entrada: {archivos} archivos ({extensiones}), {tamano}'
-INICIO = '{t} inicio archivo {numero} ({extension}, {tamano}, {sha8})'
-INICIO_SIN_DATOS = '{t} inicio archivo {numero} (sin datos)'
-EXCEPCION = '{t} excepción {excepcion} [ref {ref}, huella {huella}]'
-FIN_ARCHIVO = '{t} fin archivo {numero}: {estado}, {equipos} {palabra_equipos}, {segundos} s'
+AMBIENTE = ('console encoding {codificacion_consola}, file encoding {codificacion_archivos} · free space in salida/: '
+            '{libre_mb} MB · kit path: {largo_ruta} characters · synced: {servicio}')
+CABECERA_INCOMPLETA = 'ConfigParser {version} · incomplete header ({excepcion})'
+PREVIA = '{t} pre-check: passed (intact copy: {archivos} files)'
+PREVIA_SIN_LISTA = '{t} pre-check: passed (intact copy: not checked)'
+ENTRADA = '{t} input: {archivos} files ({extensiones}), {tamano}'
+INICIO = '{t} start file {numero} ({extension}, {tamano}, {sha8})'
+INICIO_SIN_DATOS = '{t} start file {numero} (no data)'
+EXCEPCION = '{t} exception {excepcion} [ref {ref}, fingerprint {huella}]'
+FIN_ARCHIVO = '{t} end file {numero}: {estado}, {equipos} {palabra_equipos}, {segundos} s'
 ERROR = '{t} error {codigo}'
-ERROR_EXCEPCION = '{t} error {codigo}: {excepcion} [ref {ref}, huella {huella}]'
+ERROR_EXCEPCION = '{t} error {codigo}: {excepcion} [ref {ref}, fingerprint {huella}]'
 PILA = '        {ruta}:{funcion}:{linea}'
-PILA_OMITIDOS = '        … {omitidos} marcos'
-FIN_0 = '{t} fin: código 0 (paquete generado)'
-FIN_1 = '{t} fin: código 1 (error {codigo})'
-FIN_1_INTERRUMPIDA = '{t} fin: código 1 (interrumpida)'
-FIN_2 = '{t} fin: código 2 (paquete generado; {omitidos} archivos omitidos o con error)'
-FIN_3 = '{t} fin: código 3 (sin paquete: verificación de secretos)'
-FIN_4 = '{t} fin: código 4 (paquete en claro: cifrado no hecho)'
-FIN_OTRO = '{t} fin: código {salida}'
+PILA_OMITIDOS = '        … {omitidos} frames'
+FIN_0 = '{t} end: code 0 (package generated)'
+FIN_1 = '{t} end: code 1 (error {codigo})'
+FIN_1_INTERRUMPIDA = '{t} end: code 1 (interrupted)'
+FIN_2 = '{t} end: code 2 (package generated; {omitidos} files skipped or with errors)'
+FIN_3 = '{t} end: code 3 (no package: secret check)'
+FIN_4 = '{t} end: code 4 (unencrypted package: encryption not done)'
+FIN_OTRO = '{t} end: code {salida}'
 # 161-D2: la falla de un parser (evento «error_comando»), seguida de su pila
-EXCEPCION_COMANDO = '{t} excepción en un comando del archivo {numero}: {excepcion} [ref {ref}, huella {huella}]'
+EXCEPCION_COMANDO = '{t} exception in a command of file {numero}: {excepcion} [ref {ref}, fingerprint {huella}]'
 # 161-H (EN-B1): perfil de estructura de un texto sin prompts (evento «perfil_archivo»), tras su fin de archivo
-PERFIL = '{t} perfil archivo {numero}: {veredicto} ({conteos})'
+PERFIL = '{t} profile file {numero}: {veredicto} ({conteos})'
 # EN-B3: estado final de un texto leído en modo script (evento «script_archivo»), tras su perfil
-SCRIPT = '{t} archivo {numero} leído como captura de script: {estado}, {equipos} {palabra_equipos}'
+SCRIPT = '{t} file {numero} read as a script capture: {estado}, {equipos} {palabra_equipos}'
 ULTIMO_ERROR = 'error {codigo} · {comando} · ConfigParser {version} · {fecha}'
-ULTIMO_ERROR_REF = 'error {codigo} · {comando} · ConfigParser {version} · {fecha} · ref {ref} · huella {huella}'
-ULTIMO_SIN_ERROR = 'sin error · {comando} · ConfigParser {version} · {fecha}'
+ULTIMO_ERROR_REF = 'error {codigo} · {comando} · ConfigParser {version} · {fecha} · ref {ref} · fingerprint {huella}'
+ULTIMO_SIN_ERROR = 'no error · {comando} · ConfigParser {version} · {fecha}'
 
 PLANTILLAS = (('CABECERA', CABECERA), ('AMBIENTE', AMBIENTE), ('CABECERA_INCOMPLETA', CABECERA_INCOMPLETA),
               ('PREVIA', PREVIA), ('PREVIA_SIN_LISTA', PREVIA_SIN_LISTA), ('ENTRADA', ENTRADA), ('INICIO', INICIO),
@@ -116,21 +116,21 @@ def _lista(valores):
 
 
 _VERSION = r'[0-9]+\.[0-9]+(?:\.[0-9]+)?'   # dos o tres grupos, nunca cuatro
-_EXTENSION = _lista(EXTENSIONES + ('otra', 'sin'))
-_CODIFICACION = _lista(CODIFICACIONES + ('otra', 'ninguna'))
+_EXTENSION = _lista(EXTENSIONES + ('other', 'none'))
+_CODIFICACION = _lista(CODIFICACIONES + ('other', 'none'))
 _REF = r'[A-Za-z0-9_]+:[0-9]+@' + _VERSION
 HUECOS = {
     't': r'[0-9]{2,}:[0-9]{2}\.[0-9]', 'segundos': r'-?[0-9]+\.[0-9]', 'tamano': r'[0-9]+(?:\.[0-9])? (?:B|KB|MB|GB)',
     'version': _VERSION, 'version_netcap': _VERSION, 'version_acp': _VERSION, 'version_python': _VERSION,
-    'python': _lista([p + '\\' for p in PYTHONS] + ['externo']), 'sistema': r'Windows [0-9]+\.[0-9]+\.[0-9]+|Linux|otro',
+    'python': _lista([p + '\\' for p in PYTHONS] + ['external']), 'sistema': r'Windows [0-9]+\.[0-9]+\.[0-9]+|Linux|other',
     'cpu': '[0-9]+', 'codificacion_consola': _CODIFICACION, 'codificacion_archivos': _CODIFICACION,
     'libre_mb': '[0-9]+', 'largo_ruta': '[0-9]+', 'servicio': _lista(SERVICIOS), 'archivos': '[0-9]+',
-    'extensiones': r'ninguna|(?:%s) [0-9]+(?:, (?:%s) [0-9]+)*' % (_EXTENSION, _EXTENSION),
-    'numero': '[0-9]+', 'extension': _EXTENSION, 'sha8': '[0-9a-f]{8}', 'estado': _lista(ESTADOS + ('otro',)),
-    'equipos': '[0-9]+', 'palabra_equipos': 'equipos|equipo', 'excepcion': r'(?:[a-z_]+\.)?[A-Za-z_][A-Za-z0-9_]*',
+    'extensiones': r'none|(?:%s) [0-9]+(?:, (?:%s) [0-9]+)*' % (_EXTENSION, _EXTENSION),
+    'numero': '[0-9]+', 'extension': _EXTENSION, 'sha8': '[0-9a-f]{8}', 'estado': _lista(ESTADOS + ('other',)),
+    'equipos': '[0-9]+', 'palabra_equipos': 'devices|device', 'excepcion': r'(?:[a-z_]+\.)?[A-Za-z_][A-Za-z0-9_]*',
     'ref': _REF, 'huella': '[A-Z2-7]{6}', 'codigo': '(?:PRE|CFG|COR|PAR)-[0-9]{2}',
-    'ruta': r'[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*\.py|<python>(?:/[A-Za-z0-9_]+)+|<otro>',
-    'funcion': r'<?[A-Za-z_][A-Za-z0-9_]*>?', 'linea': '[0-9]+', 'omitidos': '[0-9]+', 'salida': '-?[0-9]+|desconocido',
+    'ruta': r'[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+)*\.py|<python>(?:/[A-Za-z0-9_]+)+|<other>',
+    'funcion': r'<?[A-Za-z_][A-Za-z0-9_]*>?', 'linea': '[0-9]+', 'omitidos': '[0-9]+', 'salida': '-?[0-9]+|unknown',
     'comando': _lista(COMANDOS), 'fecha': '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}',
     # 161-H: «clave=entero» separados por «;», con las claves de CLAVES_PERFIL en su orden (max_len, un rango)
     'veredicto': _lista(VEREDICTOS),
@@ -189,7 +189,7 @@ def _modulo_python(rel):
 
 
 def _funcion(nombre):
-    return nombre if re.match(r'<?[A-Za-z_][A-Za-z0-9_]*>?\Z', nombre or '') else 'desconocida'
+    return nombre if re.match(r'<?[A-Za-z_][A-Za-z0-9_]*>?\Z', nombre or '') else 'unknown'
 
 
 def pila(exc):
@@ -213,7 +213,7 @@ def referencia(marcos):
     for ruta, _funcion_, linea in reversed(marcos):
         if producto(ruta):
             return '%s:%d@%s' % (ruta.rsplit('/', 1)[-1][:-3], linea, __version__)
-    return 'desconocido:0@%s' % __version__
+    return 'unknown:0@%s' % __version__
 
 
 def huella(tipo_, marcos):
@@ -258,9 +258,9 @@ def _ahora():
 
 
 def extension(texto):
-    """Extensión de la lista cerrada (sin punto); «sin» si no tiene y «otra» si no está en la lista."""
+    """Extensión de la lista cerrada (sin punto); «none» si no tiene y «other» si no está en la lista."""
     e = (texto or '').lower().lstrip('.')
-    return e if e in EXTENSIONES else ('otra' if e else 'sin')
+    return e if e in EXTENSIONES else ('other' if e else 'none')
 
 
 def tamano(n):
@@ -274,16 +274,16 @@ def tamano(n):
 
 def codificacion(nombre):
     if not nombre:
-        return 'ninguna'
+        return 'none'
     try:
         nombre = codecs.lookup(nombre).name
     except (LookupError, TypeError, ValueError):
-        return 'otra'
-    return nombre if nombre in CODIFICACIONES else 'otra'
+        return 'other'
+    return nombre if nombre in CODIFICACIONES else 'other'
 
 
 def _python_usado():
-    """python\\ o python38\\ si el Python que corre es el del kit; si no, externo."""
+    """python\\ o python38\\ si el Python que corre es el del kit; si no, external."""
     try:
         carpeta = os.path.dirname(os.path.abspath(sys.executable or ''))
         nombre = os.path.basename(carpeta).lower()
@@ -291,14 +291,14 @@ def _python_usado():
             return nombre + '\\'
     except (TypeError, ValueError):
         pass
-    return 'externo'
+    return 'external'
 
 
 def _sistema():
     if hasattr(sys, 'getwindowsversion'):
         v = sys.getwindowsversion()
         return 'Windows %d.%d.%d' % (v[0], v[1], v[2])
-    return 'Linux' if sys.platform.startswith('linux') else 'otro'
+    return 'Linux' if sys.platform.startswith('linux') else 'other'
 
 
 def _libre_mb(raiz):
@@ -316,7 +316,7 @@ def _servicio(raiz):
         return 'no'
     if nombre is None:
         return 'no'
-    return 'red' if nombre == ubicacion.RED else (nombre if nombre in SERVICIOS else 'otro')
+    return 'network' if nombre == ubicacion.RED else (nombre if nombre in SERVICIOS else 'other')
 
 
 def contar(rutas):
@@ -432,23 +432,23 @@ class Traza(object):
                         + lineas_pila(marcos))   # 161-D2: el bloque sigue sin datos; la consola no cambia
             return None
         if evento == 'script_archivo':   # EN-B3: estado final del modo script; deja de contar como omitido
-            estado = campos['estado'] if campos['estado'] in ESTADOS else 'otro'
+            estado = campos['estado'] if campos['estado'] in ESTADOS else 'other'
             equipos = int(campos['equipos'] or 0)
             if estado == 'parsed' and numero in self.no_parsed:
                 self.no_parsed.discard(numero)
                 self.omitidos -= 1
             self._poner([self._linea(SCRIPT, numero=numero, estado=estado, equipos=equipos,
-                                     palabra_equipos='equipo' if equipos == 1 else 'equipos')])
+                                     palabra_equipos='device' if equipos == 1 else 'devices')])
             return None
         if evento == 'fin_archivo':
-            estado = campos['estado'] if campos['estado'] in ESTADOS else 'otro'
+            estado = campos['estado'] if campos['estado'] in ESTADOS else 'other'
             if estado != 'parsed':
                 self.omitidos += 1
                 self.no_parsed.add(numero)
             equipos = int(campos['equipos'] or 0)
             segundos = (_ahora() - self.archivos[numero]).total_seconds()
             self._poner([self._linea(FIN_ARCHIVO, numero=numero, estado=estado, equipos=equipos,
-                                     palabra_equipos='equipo' if equipos == 1 else 'equipos',
+                                     palabra_equipos='device' if equipos == 1 else 'devices',
                                      segundos='%.1f' % segundos)])
         return None
 
@@ -466,7 +466,7 @@ class Traza(object):
         try:
             n, conteo, total = contar(rutas)
             extensiones = ', '.join('%s %d' % (e, c) for e, c in sorted(conteo.items(), key=lambda x: (-x[1], x[0])))
-            self._poner([self._linea(ENTRADA, archivos=n, extensiones=extensiones or 'ninguna', tamano=tamano(total))])
+            self._poner([self._linea(ENTRADA, archivos=n, extensiones=extensiones or 'none', tamano=tamano(total))])
         except Exception:
             pass
 
@@ -500,7 +500,7 @@ class Traza(object):
             elif codigo in (0, 3, 4):
                 linea = self._linea({0: FIN_0, 3: FIN_3, 4: FIN_4}[codigo])
             else:
-                linea = self._linea(FIN_OTRO, salida=codigo if isinstance(codigo, int) else 'desconocido')
+                linea = self._linea(FIN_OTRO, salida=codigo if isinstance(codigo, int) else 'unknown')
             self._poner([linea])
         except Exception:
             pass

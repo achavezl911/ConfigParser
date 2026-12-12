@@ -38,12 +38,13 @@ V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
 BITACORA = re.compile(r'aplicacion_[0-9]{8}_[0-9]{6}\.txt\Z')
 
 try:
-    from diagnostico_plantillas import (CODIFICACIONES, EXT_KIT, EXTENSIONES, PLANTILLAS_REGISTRO, RUTAS, _RUTA, _V,
-                                        L, casa, nombre_excepcion, validar)
+    from diagnostico_plantillas import (CODIFICACIONES, EXT_KIT, EXTENSIONES, PLANTILLAS_REGISTRO, RUTAS, SENTIDOS,
+                                        _RUTA, _V, L, casa, nombre_excepcion, validar)
 except Exception:   # copia dañada: sin plantillas no hay paquete; nunca una traza
     if __name__ != '__main__':
         raise
-    print('Diagnóstico [PRE-01]: falta o está dañado diagnostico_plantillas.py; reinstale sin perder datos (guía).')
+    print('Diagnostics [PRE-01]: diagnostico_plantillas.py is missing or damaged; follow the field guide, section '
+          '"Reinstall without losing data".')
     try:
         if sys.stdin.isatty() and sys.stdout.isatty():
             input('Press Enter to close...')
@@ -116,7 +117,7 @@ def version_declarada(raiz, rel):
             m = re.search(rb"^__version__ = '(" + _V.encode() + rb")'\s*$", fh.read(1 << 18), re.M)
     except OSError:
         m = None
-    return m.group(1).decode() if m else 'desconocida'
+    return m.group(1).decode() if m else 'unknown'
 
 
 def _propias(lista):
@@ -131,14 +132,14 @@ def _conteo(cuenta):
 
 def _ext(nombre, lista):
     e = os.path.splitext(nombre)[1][1:].lower()
-    return e if e in lista else ('sin' if not e else 'otra')
+    return e if e in lista else ('none' if not e else 'other')
 
 
 def integridad(raiz, ctx):
     listas, malas = listas_aplicador(raiz)
     sumas = leer_lista(J(raiz, SUMAS))
     malas += sumas is False
-    candidatas = [(v, _propias(l), 'lista del aplicador') for v, l in listas]
+    candidatas = [(v, _propias(l), 'patch tool list') for v, l in listas]
     if sumas:
         candidatas.append((version_declarada(raiz, 'motor/__init__.py'), _propias(sumas), SUMAS))
     for _, l, _ in candidatas:
@@ -162,15 +163,15 @@ def integridad(raiz, ctx):
         nd = d.get('destino') if d.get('destino') in vers else (listas[0][0] if listas else SUMAS)
         ld = ref = _propias(vers[nd]) if nd in vers else _propias(sumas)
         nb = d.get('base') if d.get('base') in vers else next(
-            (v for v, _ in listas if nd in vers and _clave(v) < _clave(nd)), 'ninguna')
+            (v for v, _ in listas if nd in vers and _clave(v) < _clave(nd)), 'none')
         lb = _propias(vers[nb]) if nb in vers else {}
-        cuenta, fallas = dict.fromkeys(('en base', 'en destino', 'en ambas', 'falta', 'no coincide'), 0), []
+        cuenta, fallas = dict.fromkeys(('in base', 'in target', 'in both', 'missing', 'mismatch'), 0), []
         for r in sorted(set(ld) | set(lb)):
             md, mb = h(r) == ld.get(r), bool(lb) and h(r) == lb.get(r)
-            e = 'en ambas' if md and mb else 'en destino' if md else 'en base' if mb else \
-                'falta' if h(r) is None else 'no coincide'
+            e = 'in both' if md and mb else 'in target' if md else 'in base' if mb else \
+                'missing' if h(r) is None else 'mismatch'
             cuenta[e] += 1
-            if e in ('en base', 'falta', 'no coincide'):
+            if e in ('in base', 'missing', 'mismatch'):
                 fallas.append(L('ruta', e, r))
         lineas += [L('sin_huella', nb, nd, *cuenta.values())] + fallas
     if malas:
@@ -185,13 +186,13 @@ def integridad(raiz, ctx):
             dirs[:] = [x for x in dirs if x not in CLIENTE and not x.startswith(PARCHE_EXTRAIDO) and (
                 x not in PYTHONS or any(r.startswith(x + '/') for r in conocidas))]
         sobran.update(_ext(n, EXT_KIT) for n in nombres if (n if rel == '.' else rel + '/' + n) not in conocidas)
-    lineas.append(L('sobrantes', _conteo(sobran) or 'ninguno'))
+    lineas.append(L('sobrantes', _conteo(sobran) or 'none'))
     if extraidas:
         lineas.append(L('parche_extraido', extraidas))
     for c in PYTHONS:
         suyas = [r for r in ref if r.startswith(c + '/')]
-        e = ('coincide' if all(h(r) == ref[r] for r in suyas) else 'no coincide') if suyas else \
-            'sin lista' if os.path.isdir(J(raiz, c)) else 'no hay'
+        e = ('matches' if all(h(r) == ref[r] for r in suyas) else 'mismatch') if suyas else \
+            'no list' if os.path.isdir(J(raiz, c)) else 'not present'
         lineas.append(L('python', c + '/', e))
     return lineas
 
@@ -285,20 +286,20 @@ def _red(ruta):
 
 def _codificacion(nombre):
     try:
-        n = codecs.lookup(nombre).name if nombre else 'ninguna'
+        n = codecs.lookup(nombre).name if nombre else 'none'
     except LookupError:
-        return 'otra'
-    return n if n in CODIFICACIONES + ('ninguna',) else 'otra'
+        return 'other'
+    return n if n in CODIFICACIONES + ('none',) else 'other'
 
 
 def ambiente(raiz, ctx):
     exe = os.path.normcase(os.path.dirname(os.path.abspath(sys.executable or '-')))
-    py = next((c + '\\' for c in PYTHONS if exe == os.path.normcase(J(raiz, c))), 'externo')
+    py = next((c + '\\' for c in PYTHONS if exe == os.path.normcase(J(raiz, c))), 'external')
     if hasattr(sys, 'getwindowsversion'):
         w = sys.getwindowsversion()
         sistema = 'Windows %d.%d.%d' % (w.major, w.minor, w.build)
     else:
-        sistema = 'Linux' if sys.platform.startswith('linux') else 'otro'
+        sistema = 'Linux' if sys.platform.startswith('linux') else 'other'
     with open(os.devnull) as fh:
         archivos = _codificacion(fh.encoding)
     salida = J(raiz, 'salida')
@@ -306,7 +307,7 @@ def ambiente(raiz, ctx):
     s = servicio(raiz)
     lineas = [L('ambiente', py, '%d.%d.%d' % tuple(sys.version_info[:3]), sistema, os.cpu_count() or 0),
               L('ambiente2', _codificacion(getattr(sys.stdout, 'encoding', None)), archivos, libre, len(raiz),
-                {None: 'no', RED: 'red'}.get(s, s))]
+                {None: 'no', RED: 'network'}.get(s, s))]
     return lineas + ([L('sincronizada')] if s else [])
 
 
@@ -317,7 +318,7 @@ def marca(raiz, ctx):
     except FileNotFoundError:
         return [L('marca_no')]
     minutos = max(0, int((datetime.now().timestamp() - st.st_mtime) // 60))
-    return [L('marca', minutos, 'no' if st.st_mode & stat.S_IWUSR else 'sí')]
+    return [L('marca', minutos, 'no' if st.st_mode & stat.S_IWUSR else 'yes')]
 
 
 # --- entrada/: tipo por los primeros bytes y hash con presupuesto (EG12)
@@ -331,12 +332,12 @@ def tamano(n):
 
 def tipo(cabeza):
     if not cabeza:
-        return 'vacio'
+        return 'empty'
     for firma, t in ((b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 'ole'), (b'PK\x03\x04', 'zip'), (b'%PDF-', 'pdf'),
-                     (b'{\\rtf', 'rtf'), (b'\xff\xfe', 'texto'), (b'\xfe\xff', 'texto')):
+                     (b'{\\rtf', 'rtf'), (b'\xff\xfe', 'text'), (b'\xfe\xff', 'text')):
         if cabeza.startswith(firma):
             return t
-    return 'otro' if b'\x00' in cabeza else 'texto'
+    return 'other' if b'\x00' in cabeza else 'text'
 
 
 def entrada(raiz, ctx):
@@ -360,7 +361,7 @@ def entrada(raiz, ctx):
         total += tam
         if i > MAX_DETALLE:
             continue
-        h, t = hashlib.sha256(), 'otro'
+        h, t = hashlib.sha256(), 'other'
         try:
             with open(ruta, 'rb') as fh:
                 bloque = fh.read(8192)
@@ -376,7 +377,7 @@ def entrada(raiz, ctx):
             h = None
         corta = h.hexdigest()[:8] if h else None
         sin += corta is None
-        detalle.append(L('archivo', i, ext, tamano(tam), corta or 'sin huella', t))
+        detalle.append(L('archivo', i, ext, tamano(tam), corta or 'no hash', t))
         ctx['correspondencia'].append('%d  %s  %s' % (i, corta or '--------', rel))
     lineas = [L('entrada', len(rels), _conteo(exts), tamano(total))] + detalle
     if sin:
@@ -443,7 +444,7 @@ def escribir_paquete(raiz, sello, lineas, ctx):
             fh.write(_crlf(final))
         os.mkdir(J(carpeta, 'local_only'))
         with open(J(carpeta, 'local_only', 'correspondencia.txt'), 'w', encoding='utf-8') as fh:
-            fh.write('# Solo para este equipo; no la envíe. Número, huella y archivo de entrada/\n')
+            fh.write('# Only for this computer; do not send it. Number, SHA-256 (first 8) and file of entrada/\n')
             fh.writelines(ln + '\n' for ln in ctx['correspondencia'])
     except BaseException:
         shutil.rmtree(carpeta, ignore_errors=True)
@@ -464,26 +465,26 @@ def main(raiz=RAIZ):
     ctx = {'integra': False, 'omitidas': 0, 'zip': [], 'correspondencia': [], 'inicio': ahora,
            'presupuesto': PRESUPUESTO_S, 'L': L, 'rutas': RUTAS, 'excepcion': nombre_excepcion}
     ctx['diario'] = diario = leer_diario(raiz)
-    cuerpo = _seccion('Integridad', integridad, raiz, ctx)
-    modo = 'diario de parche' if diario is not None else 'copia íntegra' if ctx['integra'] else 'copia no íntegra'
-    if modo == 'copia íntegra':
-        cuerpo += _seccion('Completa', _motor, raiz, ctx)
+    cuerpo = _seccion('Integrity', integridad, raiz, ctx)
+    modo = 'patch journal' if diario is not None else 'intact copy' if ctx['integra'] else 'damaged copy'
+    if modo == 'intact copy':
+        cuerpo += _seccion('Full', _motor, raiz, ctx)
     C = ctx.get('C')
     lineas = [L('titulo', ahora.strftime('%Y-%m-%d %H:%M:%S')), L('modo_completo') if C else L('modo', modo)]
     lineas.append(L('producto', *[version_declarada(raiz, r) for r in (
         'motor/__init__.py', 'motor/netcap/constantes.py', 'motor/fmc_acp.py')]))
     lineas += cuerpo
     lineas.append(L('diario_no') if diario is None else L('diario_ilegible') if diario is False else
-                  L('diario', diario['parche'], diario['sentido'], diario['paso']))
-    secciones = [('Registro', registro), ('Ambiente', ambiente), ('Marca', marca)]
+                  L('diario', diario['parche'], SENTIDOS[diario['sentido']], diario['paso']))
+    secciones = [('Patch log', registro), ('Environment', ambiente), ('In-use marker', marca)]
     if C:   # 161-D2: antes de la entrada, que usa lo que quede del presupuesto (EG12)
-        secciones += [('Configuración', C.configuracion), ('Corridas', C.corridas), ('Autoprueba', C.autoprueba)]
-    for nombre, funcion in secciones + [('Entrada', entrada)]:
+        secciones += [('Configuration', C.configuracion), ('Runs', C.corridas), ('Self-test', C.autoprueba)]
+    for nombre, funcion in secciones + [('Input', entrada)]:
         lineas += _seccion(nombre, funcion, raiz, ctx)
     lineas, propias = validar(lineas)
     ctx['omitidas'] += propias
     for ln in lineas:
-        if not ln.startswith('Entrada: archivo '):
+        if not ln.startswith('Input: file '):
             _decir(ln)
     try:
         nombre, finales = escribir_paquete(raiz, ahora.strftime('%Y%m%d_%H%M%S'), lineas, ctx)

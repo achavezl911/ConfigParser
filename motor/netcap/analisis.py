@@ -328,7 +328,8 @@ def clock_offsets(run, devices):
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------
 
 def load_lifecycle(path):
-    """CSV del usuario: tipo (modelo|version), valor, fin_venta, fin_soporte[, nota]. Sin fechas en el código."""
+    """CSV del usuario: type (model|version), value, end_of_sale, end_of_support[, note] (EN-G; también los encabezados
+    y valores de la 1.6.0: tipo, modelo, valor, fin_venta, fin_soporte, nota). Sin fechas en el código."""
     if not path:
         return []
     if not os.path.isfile(fs_path(path)):

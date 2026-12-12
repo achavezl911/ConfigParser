@@ -380,14 +380,14 @@ class TestMarcaSembrada(Base):
         self.assertIn(perfil.SCRIPT_NOT_READ % ('b_script.txt', 'two different device names'),
                       todo[os.path.join(corrida, 'local_only', 'run.log')])
         traza = todo[os.path.join(corrida, 'local_only', TR.ARCHIVO)]
-        linea = [ln for ln in traza.splitlines() if ' perfil archivo ' in ln]
+        linea = [ln for ln in traza.splitlines() if ' profile file ' in ln]
         self.assertEqual(len(linea), 1, traza)
-        self.assertRegex(linea[0], r'^[0-9]{2}:[0-9]{2}\.[0-9] perfil archivo 2: script_without_prompts \(%s;'
+        self.assertRegex(linea[0], r'^[0-9]{2}:[0-9]{2}\.[0-9] profile file 2: script_without_prompts \(%s;'
                                    r'prefix_timestamp=0;prefix_bracket=1;prefix_label=1;prefix_spaces=0\)\Z'
                          % re.escape(conteos))
         lineas = traza.splitlines()
         anterior = lineas[lineas.index(linea[0]) - 1]   # tras el fin de su archivo (lo aplica run_pipeline)
-        self.assertIn(' fin archivo 2: skipped_unsupported, 0 equipos, ', anterior)
+        self.assertIn(' end file 2: skipped_unsupported, 0 devices, ', anterior)
         for ln in lineas:
             self.assertIsNotNone(TR.plantilla_de(ln), ln)
         self.assertTrue([r for r in todo if r.endswith('.xlsx!xl/workbook.xml')])
@@ -400,7 +400,7 @@ class TestMarcaSembrada(Base):
 class TestPlantillaPerfil(unittest.TestCase):
     """La plantilla PERFIL y sus huecos tipados, con el validador de diagnostico_completo."""
 
-    BUENA = ('00:01.2 perfil archivo 3: prefixed_prompts (lines=23;nonblank=20;max_len=<=80;cmd_bare=0;'
+    BUENA = ('00:01.2 profile file 3: prefixed_prompts (lines=23;nonblank=20;max_len=<=80;cmd_bare=0;'
              'cmd_decorated=0;prefixed_prompt=3;config_sig=0;json_xml=1;prefix_timestamp=3;prefix_bracket=0;'
              'prefix_label=0;prefix_spaces=0)')
 
@@ -423,7 +423,7 @@ class TestPlantillaPerfil(unittest.TestCase):
         t('perfil_archivo', {'numero': 3, 'veredicto': 'prefixed_prompts', 'conteos': conteos})
         t('perfil_archivo', {'numero': 3, 'veredicto': MARCA, 'conteos': conteos})               # -> other
         t('perfil_archivo', {'numero': 3, 'veredicto': 'other', 'conteos': conteos + MARCA})    # no se escribe
-        lineas = [ln for ln in t.lineas if ' perfil archivo ' in ln]
+        lineas = [ln for ln in t.lineas if ' profile file ' in ln]
         self.assertEqual([re.sub(r'^\S+ ', '', ln) for ln in lineas],
                          [self.BUENA.split(' ', 1)[1], self.BUENA.split(' ', 1)[1].replace('prefixed_prompts',
                                                                                              'other')])

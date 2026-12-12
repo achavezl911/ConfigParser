@@ -22,6 +22,7 @@ import shutil
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 from motor import diagnostico_completo as DC
 from motor import orquestador as O
@@ -345,28 +346,61 @@ class TestOrquestador(unittest.TestCase):
             traza = fh.read().splitlines()
         with open(os.path.join(local, 'run.log'), encoding='utf-8') as fh:
             log = fh.read().splitlines()
-        cuerpo = [ln.split(' ', 1)[1] for ln in traza if ' archivo 1' in ln]
-        self.assertEqual([c.split(':', 1)[0] for c in cuerpo[1:]], ['fin archivo 1', 'perfil archivo 1',
-                                                                    'archivo 1 leído como captura de script'])
-        self.assertTrue(cuerpo[0].startswith('inicio archivo 1 ('), cuerpo)
-        self.assertTrue(cuerpo[1].startswith('fin archivo 1: skipped_unsupported, 0 equipos, '), cuerpo)
-        self.assertEqual(cuerpo[3], 'archivo 1 leído como captura de script: parsed, 1 equipo')
-        self.assertTrue([ln for ln in traza if ln.endswith('fin: código 2 (paquete generado; 0 archivos omitidos o '
-                                                           'con error)')], traza)
+        cuerpo = [ln.split(' ', 1)[1] for ln in traza if ' file 1' in ln]
+        self.assertEqual([c.split(':', 1)[0] for c in cuerpo[1:]], ['end file 1', 'profile file 1',
+                                                                    'file 1 read as a script capture'])
+        self.assertTrue(cuerpo[0].startswith('start file 1 ('), cuerpo)
+        self.assertTrue(cuerpo[1].startswith('end file 1: skipped_unsupported, 0 devices, '), cuerpo)
+        self.assertEqual(cuerpo[3], 'file 1 read as a script capture: parsed, 1 device')
+        self.assertTrue([ln for ln in traza if ln.endswith('end: code 2 (package generated; 0 files skipped or '
+                                                           'with errors)')], traza)
         for ln in traza:
             self.assertIsNotNone(TR.plantilla_de(ln), ln)
         mias = [ln for ln in log if ln.startswith('File netmiko_nxos.txt: ') and ' device(s)' in ln]
         self.assertEqual(mias, ['File netmiko_nxos.txt: parsed, 1 device(s)'])
 
+    def test_excepcion_en_la_relectura(self):
+        # EN-G (pendiente de EN-B3): una excepción en la relectura deja error_archivo en la traza (excepción con su
+        # referencia, huella y pila), sigue omitido y run.log da solo el tipo; en las dos etapas de read_script
+        for etapa, parche in (('scan', mock.patch.object(perfil, '_script_scan', side_effect=KeyError('lab-nx-11'))),
+                              ('process', mock.patch.object(perfil.ScriptProcessor, 'process',
+                                                            side_effect=KeyError('lab-nx-11')))):
+            with self.subTest(etapa=etapa):
+                raiz = tempfile.mkdtemp(prefix='script_')
+                self.addCleanup(shutil.rmtree, raiz, True)
+                for d in ('entrada', 'config'):
+                    os.makedirs(os.path.join(raiz, d))
+                escribir(os.path.join(raiz, 'entrada'), 'netmiko_nxos.txt', NXOS, '\r\n')
+                out = io.StringIO()
+                with parche, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                    codigo = O.main(raiz)
+                self.assertEqual(codigo, 2, out.getvalue())
+                corrida = [d for d in os.listdir(os.path.join(raiz, 'salida')) if d[:1].isdigit()][0]
+                local = os.path.join(raiz, 'salida', corrida, 'local_only')
+                with open(os.path.join(local, TR.ARCHIVO), encoding='utf-8') as fh:
+                    traza = fh.read().splitlines()
+                with open(os.path.join(local, 'run.log'), encoding='utf-8') as fh:
+                    log = fh.read()
+                nombres = [TR.plantilla_de(ln) for ln in traza]
+                self.assertNotIn(None, nombres, traza)
+                i = nombres.index('PERFIL')
+                self.assertEqual(nombres[i + 1:i + 3], ['EXCEPCION', 'PILA'], traza)
+                self.assertNotIn('SCRIPT', nombres)
+                self.assertIn(' exception KeyError [ref perfil:', traza[i + 1])
+                self.assertTrue(traza[-1].endswith('end: code 2 (package generated; 1 files skipped or with errors)'),
+                                traza)
+                self.assertIn('File netmiko_nxos.txt: script capture not read (exception type: KeyError)', log)
+                self.assertNotIn('lab-nx-11', '\n'.join(traza))
+
 
 class TestPlantillaScript(unittest.TestCase):
     """EN-B3 (c): la plantilla SCRIPT y sus huecos tipados, con el validador de diagnostico_completo."""
 
-    BUENA = '00:01.2 archivo 3 leído como captura de script: parsed, 1 equipo'
+    BUENA = '00:01.2 file 3 read as a script capture: parsed, 1 device'
 
     def test_huecos(self):
-        malas = [self.BUENA.replace('parsed', 'leido'), self.BUENA.replace('1 equipo', 'x equipo'),
-                 self.BUENA.replace('equipo', 'device'), self.BUENA.replace('archivo 3', 'archivo lab-nx-11'),
+        malas = [self.BUENA.replace('parsed', 'leido'), self.BUENA.replace('1 device', 'x device'),
+                 self.BUENA.replace('device', 'equipo'), self.BUENA.replace('file 3', 'file lab-nx-11'),
                  self.BUENA + ' lab-nx-11']
         buenas, omitidas, nombres = DC.validar_traza([self.BUENA] + malas, TR.PLANTILLAS, {'motor/traza.py'}, '.')
         self.assertEqual((buenas[0], nombres[0], omitidas), (self.BUENA, 'SCRIPT', len(malas)))
@@ -377,11 +411,11 @@ class TestPlantillaScript(unittest.TestCase):
         t('fin_archivo', {'numero': 3, 'estado': 'skipped_unsupported', 'equipos': 0})
         self.assertEqual(t.omitidos, 1)
         t('script_archivo', {'numero': 3, 'estado': 'parsed', 'equipos': 2})
-        t('script_archivo', {'numero': 3, 'estado': 'lab-nx-11', 'equipos': 1})   # -> otro
+        t('script_archivo', {'numero': 3, 'estado': 'lab-nx-11', 'equipos': 1})   # -> other
         self.assertEqual(t.omitidos, 0)
-        self.assertEqual([ln.split(' ', 1)[1] for ln in t.lineas if 'captura de script' in ln],
-                         ['archivo 3 leído como captura de script: parsed, 2 equipos',
-                          'archivo 3 leído como captura de script: otro, 1 equipo'])
+        self.assertEqual([ln.split(' ', 1)[1] for ln in t.lineas if 'script capture' in ln],
+                         ['file 3 read as a script capture: parsed, 2 devices',
+                          'file 3 read as a script capture: other, 1 device'])
 
 
 if __name__ == '__main__':

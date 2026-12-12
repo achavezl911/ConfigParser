@@ -49,8 +49,10 @@ from .traza import Traza
 # config/<archivo> -> bandera de Netcap
 CONFIG_ARCHIVOS = (('zones_map.csv', '--zones'), ('networks_map.csv', '--networks'), ('ciclo.csv', '--lifecycle'),
                    ('logo.png', '--logo'))
-OPCIONES = {'organizacion': '--org-label', 'proyecto': '--project-label', 'seudonimizar': None}
-SI_NO = {'si': True, 'sí': True, 'no': False}
+OPCIONES = {'organization': '--org-label', 'project': '--project-label', 'pseudonymize': None}
+SI_NO = {'yes': True, 'no': False}
+# EN-G: claves de la 1.6.0; ya no se aceptan, CFG-03 dice cuál es la nueva
+CLAVES_VIEJAS = {'organizacion': 'organization', 'proyecto': 'project', 'seudonimizar': 'pseudonymize'}
 LLAVE = 'llave_seudonimos.txt'
 
 # D45: salida cifrada
@@ -429,13 +431,14 @@ def leer_opciones(ini):
                           % otras[0])
     if cp.has_section('general'):
         for clave, valor in cp.items('general'):
-            if clave not in OPCIONES:
-                raise ErrorConfig('CFG-03', 'config/opciones.ini: unknown key "%s" (valid keys: %s).'
-                                  % (clave, ', '.join(sorted(OPCIONES))))
+            if clave not in OPCIONES:   # EN-G: una clave de la 1.6.0 dice cuál es la nueva
+                ayuda = ('it is now ' + CLAVES_VIEJAS[clave]) if clave in CLAVES_VIEJAS else \
+                    'valid keys: ' + ', '.join(sorted(OPCIONES))
+                raise ErrorConfig('CFG-03', 'config/opciones.ini: unknown key %s: %s.' % (clave, ayuda))
             valor = valor.strip()
-            if clave == 'seudonimizar':
+            if clave == 'pseudonymize':
                 if valor.lower() not in SI_NO:
-                    raise ErrorConfig('CFG-04', 'config/opciones.ini: seudonimizar must be "si" or "no".')
+                    raise ErrorConfig('CFG-04', 'config/opciones.ini: pseudonymize must be "yes" or "no".')
                 seudo = SI_NO[valor.lower()]
             elif valor:
                 args.append('%s=%s' % (OPCIONES[clave], valor))   # '=' por si el valor empieza con '-'

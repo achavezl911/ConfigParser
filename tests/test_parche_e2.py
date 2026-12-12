@@ -102,7 +102,7 @@ class TestEP5Reparar(Base):
             for esperado in (CAMBIA + ': does not match', 'motor/orquestador.py: missing', 'Type REPAIR', C.OTRA_VEZ):
                 self.assertIn(esperado, res[1])
         self.assertFalse(os.path.exists(K.historial(kit)))
-        self.assertEqual(self.registro(kit).count('confirmación escrita REPARAR · rechazada'), 4)
+        self.assertEqual(self.registro(kit).count('typed confirmation REPAIR · rejected'), 4)
 
     def test_con_reparar_como_ep1_y_revertir_con_aviso(self):
         kit = P.nuevo_kit()
@@ -126,8 +126,8 @@ class TestEP5Reparar(Base):
                       'longer matched the base: 2 (version %s).' % BASE, texto)
         self.assertEqual((K.arbol(kit), K.cliente(kit)), (antes, cliente))
         registro = self.registro(kit)
-        for linea in ('confirmación escrita REPARAR · aceptada', 'fin · reparado · código 0',
-                      'fin · revertido · código 0 [PAR-24]'):
+        for linea in ('typed confirmation REPAIR · accepted', 'end · repaired · code 0',
+                      'end · reverted · code 0 [PAR-24]'):
             self.assertIn(linea, registro)
 
 
@@ -289,7 +289,7 @@ class TestEP8Bloqueos(Base):
         self.assertEqual(codigo, 0, texto)
         self.assertEqual(self.pausas, [R.PAUSA] * 2)
         self.assertEqual(R.PAUSA, 2.0)
-        self.assertEqual(self.registro(kit).count('paso 6 · reintento'), 2)
+        self.assertEqual(self.registro(kit).count('step 6 · retry'), 2)
 
     def test_bloqueo_persistente_estado_terminal(self):
         casos = (('paso5', 'comprobar.py', ['compuerta', 'correcta']), ('paso6', CAMBIA, ['compuerta'] * 2),
@@ -304,7 +304,7 @@ class TestEP8Bloqueos(Base):
                 self.assertIn('historial_parches\\%s\\CONTINUAR.cmd' % DESTINO, texto)
                 self.assertEqual(self.pausas, [2.0] * 4)
                 self.assertEqual(ap_comun.leer_diario(kit)['paso'], int(paso[4:]))
-                self.assertIn('fin · estado terminal · código 1 [PAR-20]', self.registro(kit))
+                self.assertIn('end · terminal state · code 1 [PAR-20]', self.registro(kit))
                 vistas = self.corridas(kit)   # 8 y 9: el destino verificado, sin lista; su previa ve el diario
                 self.assertEqual(vistas, corridas or vistas)
                 self.assertLessEqual(set(vistas), {'compuerta', 'correcta'})
@@ -397,8 +397,8 @@ class TestEP9Corrida(Base):
         self.assertEqual(codigo, 0, texto)
         self.assertEqual(K.cliente(kit), cliente)
         registro = self.registro(kit)
-        self.assertIn('confirmación escrita corrida en curso · rechazada', registro)
-        self.assertIn('confirmación escrita corrida en curso · aceptada', registro)
+        self.assertIn('typed confirmation run in progress · rejected', registro)
+        self.assertIn('typed confirmation run in progress · accepted', registro)
         os.makedirs(os.path.join(kit, 'salida', '20261209_100000'))   # el destino toma la marca: sin heurística
         self.assertEqual(K.revertir(kit)[0], 0)
 

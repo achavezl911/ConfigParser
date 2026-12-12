@@ -408,11 +408,11 @@ class TestArchivos(unittest.TestCase):
         with self.assertRaises(C.ErrorDestinatarios) as cm:
             C.leer_destinatarios(ruta)
         self.assertEqual(cm.exception.args[0], C.ERROR_VACIO)
-        for palabra in ('age1', 'una o dos', 'consultor responsable', 'tools/llaves.py generar',
-                        'age-keygen -pq=false'):
+        for palabra in ('age1', 'one or two', 'responsible consultant', 'tools/llaves.py generar',
+                        'age-keygen -pq=false'):   # EN-G: comentarios en inglés
             self.assertIn(palabra, texto)
-        self.assertNotIn('ponga dos', texto.lower())
-        self.assertNotIn('oficina', texto.lower())
+        self.assertNotIn('put two', texto.lower())
+        self.assertNotIn('office', texto.lower())
 
     def test_textos_de_campo_n1(self):
         """N1 (auditoría 1.6.0): la guía y LEEME.txt advierten de las carpetas sincronizadas y de «Cifrado: no»; los

@@ -129,7 +129,7 @@ class TestC2Reintentos(Base):
             res = K.aplicar('aplicar', kit)
         self.ok(res, P.arbol_destino, kit)
         self.assertEqual(self.pausas, [R.PAUSA])
-        self.assertIn('paso 6 · reintento', self.registro_valido(kit))
+        self.assertIn('step 6 · retry', self.registro_valido(kit))
 
     def test_falla_persistente_del_diario_par20(self):
         kit = P.nuevo_kit()
@@ -141,7 +141,7 @@ class TestC2Reintentos(Base):
         self.assertEqual(len(self.pausas), R.INTENTOS - 1)
         d = ap_comun.leer_diario(kit)
         self.assertEqual((d['sentido'], d['paso']), ('aplicar', 5))
-        self.assertIn('fin · estado terminal · código 1 [PAR-20]', self.registro_valido(kit))
+        self.assertIn('end · terminal state · code 1 [PAR-20]', self.registro_valido(kit))
         self.ok(K.continuar(kit), P.arbol_destino, kit)
 
     def test_cambio_de_sentido_y_cierre_con_una_falla(self):
@@ -164,8 +164,8 @@ class TestC2Reintentos(Base):
         self.assertTrue(os.path.isdir(nuevo))
         self.assertEqual(len(self.pausas), R.INTENTOS - 1)
         texto = self.registro_valido(kit)
-        self.assertIn('paso 10 · nuevo/ queda sin borrar (OSError)', texto)
-        self.assertIn('fin · aplicado · código 0', texto)
+        self.assertIn('step 10 · nuevo/ left undeleted (OSError)', texto)
+        self.assertIn('end · applied · code 0', texto)
         self.assertEqual([g for g, c, _ in K.procesar_y_comprobar(kit) if c != 0], [])
         # REVERTIR con nuevo/ sobrante: lo borra en su cierre
         self.ok(K.revertir(kit), P.arbol_base, kit)
@@ -193,7 +193,7 @@ class TestC3SinLeemeHuerfano(Base):
         self.assertEqual(K.arbol(kit), P.arbol_base)
         self.assertIsNone(ap_comun.leer_diario(kit))
         self.assertFalse(os.path.exists(os.path.join(kit, LEEME)))
-        self.assertIn('fin · sin cambios · código 1 [PAR-19]', self.registro_valido(kit))
+        self.assertIn('end · no changes · code 1 [PAR-19]', self.registro_valido(kit))
         codigo, texto = K.aplicar('continuar', kit)
         self.assertEqual(codigo, 1)
         self.assertIn('Warning [PAR-17]', texto)

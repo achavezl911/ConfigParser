@@ -53,21 +53,21 @@ MODULOS = ("import sys, json; sys.dont_write_bytecode = True; sys.path.insert(0,
            "c = diagnostico.main(sys.argv[1]); print('MOTOR=' + json.dumps(sorted(m for m in sys.modules "
            "if m == 'motor' or m.startswith('motor.')))); sys.exit(c)")
 REGISTRO = [
-    '2026-12-08 10:00:00 · aplicar 1.6.0_a_1.6.1 · inicio · versión por huella 1.6.0',
-    '2026-12-08 10:00:01 · aplicar 1.6.0_a_1.6.1 · paso 6 · hecho',
-    '2026-12-08 10:00:01 · aplicar 1.6.0_a_1.6.1 · paso 6 · motor/previa.py · reemplazado',
-    '2026-12-08 10:00:02 · aplicar 1.6.0_a_1.6.1 · en base 0 · en destino 85 · ausentes 0 · otros 0',
-    '2026-12-08 10:00:02 · aplicar 1.6.0_a_1.6.1 · Python del kit python/ coincide',
-    '2026-12-08 10:00:02 · aplicar 1.6.0_a_1.6.1 · confirmación escrita REPARAR · aceptada',
-    '2026-12-08 10:00:03 · revertir 1.6.0_a_1.6.1 · paso 7 · falla PermissionError [PAR-03]',
-    '2026-12-08 10:00:03 · aplicar 1.6.0_a_1.6.1 · paso 10 · nuevo/ queda sin borrar (OSError)',
-    '2026-12-08 10:00:04 · aplicar 1.6.0_a_1.6.1 · fin · aplicado · código 0',
-    '2026-12-08 10:00:04 · aplicar 1.6.0_a_1.6.1 · fin · sin cambios · código 1 [PAR-02]',
+    '2026-12-08 10:00:00 · apply 1.6.0_a_1.6.1 · start · version by fingerprint 1.6.0',
+    '2026-12-08 10:00:01 · apply 1.6.0_a_1.6.1 · step 6 · done',
+    '2026-12-08 10:00:01 · apply 1.6.0_a_1.6.1 · step 6 · motor/previa.py · replaced',
+    '2026-12-08 10:00:02 · apply 1.6.0_a_1.6.1 · in base 0 · in target 85 · missing 0 · other 0',
+    '2026-12-08 10:00:02 · apply 1.6.0_a_1.6.1 · Kit Python python/ matches',
+    '2026-12-08 10:00:02 · apply 1.6.0_a_1.6.1 · typed confirmation REPAIR · accepted',
+    '2026-12-08 10:00:03 · revert 1.6.0_a_1.6.1 · step 7 · failure PermissionError [PAR-03]',
+    '2026-12-08 10:00:03 · apply 1.6.0_a_1.6.1 · step 10 · nuevo/ left undeleted (OSError)',
+    '2026-12-08 10:00:04 · apply 1.6.0_a_1.6.1 · end · applied · code 0',
+    '2026-12-08 10:00:04 · apply 1.6.0_a_1.6.1 · end · no changes · code 1 [PAR-02]',
 ]
 EDITADAS = [   # el registro editado a mano: ninguna casa
-    '2026-12-08 10:00:01 · aplicar 1.6.0_a_1.6.1 · paso 6 · C:/Users/%s/motor/previa.py · reemplazado' % MARCA,
-    '2026-12-08 10:00:03 · aplicar 1.6.0_a_1.6.1 · paso 7 · falla %s [PAR-03]' % MARCA,
-    '2026-12-08 10:00:00 · aplicar 1.6.0_a_10.1.2.3 · inicio · versión por huella 1.6.0',
+    '2026-12-08 10:00:01 · apply 1.6.0_a_1.6.1 · step 6 · C:/Users/%s/motor/previa.py · replaced' % MARCA,
+    '2026-12-08 10:00:03 · apply 1.6.0_a_1.6.1 · step 7 · failure %s [PAR-03]' % MARCA,
+    '2026-12-08 10:00:00 · apply 1.6.0_a_10.1.2.3 · start · version by fingerprint 1.6.0',
     'nota a mano: equipo %s 10.1.2.3' % MARCA,
 ]
 
@@ -194,47 +194,47 @@ class TestValidador(unittest.TestCase):
     MUESTRAS = {
         'fecha': (['2026-12-08 10:00:00'], ['2026-12-08 10:00', '10.1.2.3']),
         'n': (['0', '123'], ['1.5', '-1', '10.1.2.3', 'swplantanorte01']),
-        'version': (['1.6', '3.8.20', 'desconocida'], ['10.1.2.3', '1', 'v1.6']),
-        'lista': (['1.6.1', 'SHA256SUMS.txt', 'ninguna'], ['1.6', '10.1.2.3', 'otra.txt']),
+        'version': (['1.6', '3.8.20', 'unknown'], ['10.1.2.3', '1', 'v1.6', 'desconocida']),
+        'lista': (['1.6.1', 'SHA256SUMS.txt', 'none'], ['1.6', '10.1.2.3', 'otra.txt', 'ninguna']),
         'parche': (['1.6.0_a_1.6.1'], ['1.6_a_1.6.1', '1.6.0_a_10.1.2.3']),
-        'sentido': (['aplicar', 'revertir'], ['otro']),
+        'sentido': (['apply', 'revert'], ['otro', 'aplicar']),
         'paso': (['1', '9', '11'], ['0', '12', '1.5']),
         'salida': (['0', '4'], ['10', '-1']),
-        'sha8': (['deadbeef', 'sin huella'], ['DEADBEEF', 'deadbee', 'deadbeef0', 'swplanta']),
+        'sha8': (['deadbeef', 'no hash'], ['DEADBEEF', 'deadbee', 'deadbeef0', 'swplanta']),
         'codigo': (['PRE-01', 'PAR-12'], ['XYZ-01', 'PRE-1']),
-        'extension': (['txt', 'otra', 'sin'], ['exe', 'swplantanorte01']),
+        'extension': (['txt', 'other', 'none'], ['exe', 'swplantanorte01', 'otra']),
         'tamano': (['5 B', '1.5 MB'], ['1.55 MB', '10.1.2.3 MB', '5 TB']),
         'ruta': (['motor/previa.py', 'python/python.exe'],
                  ['motor/otro.py', '/home/u/motor/previa.py', 'C:/Users/u/motor/previa.py', 'motor\\previa.py',
                   '../motor/previa.py', 'swplantanorte01']),
-        'excepcion': (['ValueError', 'OtraExcepcion', 'zipfile.BadZipFile', 'json.decoder.JSONDecodeError'],
+        'excepcion': (['ValueError', 'OtherException', 'zipfile.BadZipFile', 'json.decoder.JSONDecodeError'],
                       ['swplantanorte01', 'Swplanta.Error', 'os.Inventada']),
-        'extensiones': (['ninguna', 'txt 3', 'txt 3, pdf 1'], ['swplantanorte01 1', 'txt 3,pdf 1']),
-        'sobrantes': (['ninguno', 'py 1, otra 2'], ['swplantanorte01 1']),
-        'tipo': (['ole', 'texto'], ['docx']),
-        'python': (['python\\', 'python38\\', 'externo'], ['python', 'C:\\Python313\\']),
+        'extensiones': (['none', 'txt 3', 'txt 3, pdf 1'], ['swplantanorte01 1', 'txt 3,pdf 1']),
+        'sobrantes': (['none', 'py 1, other 2'], ['swplantanorte01 1', 'ninguno']),
+        'tipo': (['ole', 'text'], ['docx', 'texto']),
+        'python': (['python\\', 'python38\\', 'external'], ['python', 'C:\\Python313\\', 'externo']),
         'carpeta_python': (['python/', 'python38/'], ['python39/']),
-        'estado_python': (['coincide', 'sin lista'], ['roto']),
-        'sistema': (['Windows 10.0.19045', 'Linux', 'otro'], ['Windows 10.0.19045.1', 'swplantanorte01']),
-        'codificacion': (['utf-8', 'cp850', 'otra', 'ninguna'], ['koi8-r']),
-        'servicio': (['no', 'OneDrive', 'red'], ['una carpeta de red', '\\\\srv\\x']),
-        'si_no': (['sí', 'no'], ['si']),
-        'modo': (['copia íntegra', 'diario de parche'], ['copia']),
-        'fuente': (['SHA256SUMS.txt', 'lista del aplicador'], ['lista.txt']),
-        'estado_ruta': (['en base', 'falta', 'no coincide'], ['otro']),
-        'seccion': (['Integridad', 'Entrada'], ['swplantanorte01']),
+        'estado_python': (['matches', 'no list'], ['roto', 'coincide']),
+        'sistema': (['Windows 10.0.19045', 'Linux', 'other'], ['Windows 10.0.19045.1', 'swplantanorte01']),
+        'codificacion': (['utf-8', 'cp850', 'other', 'none'], ['koi8-r', 'otra']),
+        'servicio': (['no', 'OneDrive', 'network'], ['a network folder', '\\\\srv\\x', 'red']),
+        'si_no': (['yes', 'no'], ['si', 'sí']),
+        'modo': (['intact copy', 'patch journal', 'damaged copy'], ['copy', 'copia íntegra']),
+        'fuente': (['SHA256SUMS.txt', 'patch tool list'], ['lista.txt', 'lista del aplicador']),
+        'estado_ruta': (['in base', 'missing', 'mismatch'], ['otro', 'falta']),
+        'seccion': (['Integrity', 'Input', 'Patch log'], ['swplantanorte01', 'Integridad']),
         'archivo_registro': (['registro.txt', 'aplicacion_20261208_101010.txt'], ['aplicacion_swplantanorte01.txt']),
         'carpeta': (['diagnostico_20261208_101010', 'diagnostico_20261208_101010_2'], ['diagnostico_x']),
-        'estado_paso': (['inicio', 'falla'], ['roto']),
-        'accion': (['reemplazado', 'guardado aparte'], ['borrado']),
-        'resultado': (['aplicado', 'estado terminal'], ['roto']),
+        'estado_paso': (['start', 'failure'], ['roto', 'inicio']),
+        'accion': (['replaced', 'kept aside'], ['borrado', 'reemplazado']),
+        'resultado': (['applied', 'terminal state'], ['roto', 'estado terminal']),
         'archivo_config': (['zones_map.csv', 'salida/llave_seudonimos.txt'], ['swplantanorte01.csv', 'zones.csv']),
-        'estado_config': (['válido', 'presente', 'no hay'], ['roto']),
+        'estado_config': (['valid', 'present', 'not present'], ['roto', 'válido']),
         'llave8': (['qpzry9x8', 'acdefghj'], ['qpzry9x', 'qpzry9xb', 'QPZRY9X8', 'swbio1no']),
         'corrida': (['20261208_101010', '20261208_101010_12'], ['comprobacion_20261208_101010', '2026120_101010']),
-        'final': (['0', '4', '-1', 'desconocido', 'sin línea final'], ['swplantanorte01', '1.5']),
-        'pregunta': (['REPARAR', 'corrida en curso'], ['SI']),
-        'respuesta': (['aceptada', 'rechazada'], ['si']),
+        'final': (['0', '4', '-1', 'unknown', 'no final line'], ['swplantanorte01', '1.5', 'desconocido']),
+        'pregunta': (['REPAIR', 'run in progress'], ['SI', 'REPARAR']),
+        'respuesta': (['accepted', 'rejected'], ['si', 'aceptada']),
     }
 
     def setUp(self):
@@ -254,11 +254,11 @@ class TestValidador(unittest.TestCase):
                     self.assertFalse(DP.casa('<%s>' % v, plantilla))
 
     def test_casos_del_diseno(self):
-        self.assertIsNone(DP.plantilla_de('Error interno del diagnóstico [COR-03]: swplantanorte01'))
-        self.assertEqual(DP.plantilla_de('Error interno del diagnóstico [COR-03]: OSError'), 'error')
-        self.assertIsNone(DP.plantilla_de('Ambiente: Python externo 10.1.2.3 · Linux · CPU 4'))
-        self.assertIsNone(DP.plantilla_de('Integridad: no coincide /home/u/ConfigParser/motor/previa.py'))
-        self.assertEqual(DP.plantilla_de('Integridad: no coincide motor/previa.py'), 'ruta')
+        self.assertIsNone(DP.plantilla_de('Internal diagnostics error [COR-03]: swplantanorte01'))
+        self.assertEqual(DP.plantilla_de('Internal diagnostics error [COR-03]: OSError'), 'error')
+        self.assertIsNone(DP.plantilla_de('Environment: Python external 10.1.2.3 · Linux · CPU 4'))
+        self.assertIsNone(DP.plantilla_de('Integrity: mismatch /home/u/ConfigParser/motor/previa.py'))
+        self.assertEqual(DP.plantilla_de('Integrity: mismatch motor/previa.py'), 'ruta')
 
     def test_registro_del_aplicador(self):
         nombres = {n for n, _ in DP.PLANTILLAS_REGISTRO}
@@ -269,12 +269,12 @@ class TestValidador(unittest.TestCase):
             with self.subTest(linea=ln):
                 self.assertIsNone(DP.plantilla_de(ln, DP.PLANTILLAS_REGISTRO))
         self.assertEqual(DP.validar(REGISTRO + EDITADAS, DP.PLANTILLAS_REGISTRO),
-                         (REGISTRO + ['línea omitida'] * len(EDITADAS), len(EDITADAS)))
+                         (REGISTRO + ['line omitted'] * len(EDITADAS), len(EDITADAS)))
 
     def test_nombre_excepcion(self):
         self.assertEqual(DP.nombre_excepcion(PermissionError()), 'PermissionError')
         self.assertEqual(DP.nombre_excepcion(zipfile.BadZipFile()), 'zipfile.BadZipFile')
-        self.assertEqual(DP.nombre_excepcion(type('swplantanorte01', (Exception,), {})()), 'OtraExcepcion')
+        self.assertEqual(DP.nombre_excepcion(type('swplantanorte01', (Exception,), {})()), 'OtherException')
 
 
 class _ConKit(unittest.TestCase):
@@ -321,9 +321,9 @@ class _ConKit(unittest.TestCase):
         """Cada línea casa con una plantilla; «Líneas omitidas» da lo esperado (las propias, siempre 0)."""
         lineas = txt.split('\r\n')
         self.assertEqual(lineas[-1], '')
-        self.assertIn('Paquete: en claro (sin cifrar); revíselo antes de enviarlo', lineas)
-        self.assertEqual(lineas[-2], 'Líneas omitidas: %d' % omitidas)
-        self.assertEqual(lineas.count('línea omitida'), 0)
+        self.assertIn('Package: unencrypted; review it before sending it', lineas)
+        self.assertEqual(lineas[-2], 'Omitted lines: %d' % omitidas)
+        self.assertEqual(lineas.count('line omitted'), 0)
 
     def sin_motor(self, motor=False):
         """Corre main() con -I y devuelve diagnostico.txt; ningún módulo de motor queda en sys.modules (EG11). Con
@@ -355,13 +355,13 @@ class TestEG4_Alterado(_ConKit):
         self.assertIn(P.COPIA_DANADA % 'motor/netcap/util.py', salida)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('Integridad: no coincide motor/netcap/util.py', salida)
+        self.assertIn('Integrity: mismatch motor/netcap/util.py', salida)
         txt, miembros, _ = self.paquete()
         self.assertEqual(sorted(miembros), ['diagnostico.txt'])
-        self.assertIn('Modo: autónomo, sin importar el motor · copia no íntegra\r\n', txt)
-        self.assertRegex(txt, r'Integridad: versión por huella ninguna · base ninguna · destino SHA256SUMS\.txt · '
-                              r'en base 0 · en destino [0-9]+ · en ambas 0 · ausentes 0 · otros 1 \[PRE-01\]\r\n'
-                              r'Integridad: no coincide motor/netcap/util\.py\r\n')
+        self.assertIn('Mode: standalone, without importing the engine · damaged copy\r\n', txt)
+        self.assertRegex(txt, r'Integrity: version by fingerprint none · base none · target SHA256SUMS\.txt · '
+                              r'in base 0 · in target [0-9]+ · in both 0 · missing 0 · other 1 \[PRE-01\]\r\n'
+                              r'Integrity: mismatch motor/netcap/util\.py\r\n')
         self.assertNotIn('Parte completa', txt)
         self.assert_valido(txt)
 
@@ -373,7 +373,7 @@ class TestEG4_Alterado(_ConKit):
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         txt = self.paquete()[0]
-        self.assertIn('Integridad: sobrantes ninguno\r\n', txt)
+        self.assertIn('Integrity: extra files none\r\n', txt)
         self.assertNotIn('carpeta de parche', txt)
         shutil.rmtree(self.ruta('salida'))
         aqui, todo = 'ConfigParser_parche_1.6.0_a_1.6.1', 'ConfigParser_parche_1.6.1_a_1.6.2'
@@ -385,7 +385,7 @@ class TestEG4_Alterado(_ConKit):
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         txt = self.paquete()[0]
-        self.assertIn('Integridad: sobrantes py 1\r\nIntegridad: carpeta de parche extraída: 2\r\n', txt)
+        self.assertIn('Integrity: extra files py 1\r\nIntegrity: extracted patch folders: 2\r\n', txt)
         self.assert_valido(txt)
 
     def test_sin_plantillas_codigo_1_sin_traza(self):
@@ -397,8 +397,8 @@ class TestEG4_Alterado(_ConKit):
                 else:
                     _escribir(self.ruta('diagnostico_plantillas.py'), datos)
                 codigo, salida = self.diag()
-                self.assertEqual((codigo, salida), (1, 'Diagnóstico [PRE-01]: falta o está dañado '
-                                                       'diagnostico_plantillas.py; reinstale sin perder datos (guía).\n'))
+                self.assertEqual((codigo, salida), (1, 'Diagnostics [PRE-01]: diagnostico_plantillas.py is missing or '
+                                                       'damaged; follow the field guide, section "Reinstall without losing data".\n'))
                 self.assertFalse(os.path.exists(self.ruta('salida')))
 
 
@@ -406,12 +406,12 @@ class TestEG7_Lanzadores(_ConKit):
 
     def comprobar(self, codigo, salida):
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('Ambiente: Python externo %d.%d.%d · ' % tuple(sys.version_info[:3]), salida)
+        self.assertIn('Environment: Python external %d.%d.%d · ' % tuple(sys.version_info[:3]), salida)
         self.assertNotIn('Traceback', salida)
         txt = self.paquete()[0]
-        self.assertIn('Integridad: versión por huella %s (SHA256SUMS.txt) · ' % E.version(), txt)
-        self.assertIn('Modo: completo, con el motor · copia íntegra\r\n', txt)
-        self.assertIn('Autoprueba: comprobar · código 0\r\n', txt)
+        self.assertIn('Integrity: version by fingerprint %s (SHA256SUMS.txt) · ' % E.version(), txt)
+        self.assertIn('Mode: full, with the engine · intact copy\r\n', txt)
+        self.assertIn('Self-test: comprobar · code 0\r\n', txt)
         self.assert_valido(txt)
         self.assertEqual(sorted(os.listdir(self.ruta('salida'))), [os.path.basename(
             glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*'))[0])])
@@ -439,8 +439,8 @@ class TestEG10_SinEscritura(_ConKit):
     def comprobar(self, codigo, salida):
         self.assertEqual(codigo, 1, salida)
         lineas = salida.splitlines()
-        self.assertEqual(lineas[-1], 'Sin paquete [PRE-02]: no se pudo escribir en salida/; copie este resumen')
-        self.assertIn('Diario: parche 1.6.0_a_1.6.1 · sentido aplicar · paso 6 [PRE-07]', lineas)
+        self.assertEqual(lineas[-1], 'No package [PRE-02]: could not write to salida/; copy this summary')
+        self.assertIn('Patch journal: patch 1.6.0_a_1.6.1 · direction apply · step 6 [PRE-07]', lineas)
         self.assertNotIn('Traceback', salida)
         for ln in lineas:
             self.assertTrue(DP.plantilla_de(ln), ln)
@@ -458,7 +458,7 @@ class TestEG10_SinEscritura(_ConKit):
         self.addCleanup(os.chmod, self.ruta('salida'), 0o700)
         codigo, salida = self.diag()
         self.comprobar(codigo, salida)
-        self.assertIn('Marca: salida/EN_USO.txt de hace 0 min · solo lectura: no [PRE-08]', salida)
+        self.assertIn('In-use marker: salida/EN_USO.txt from 0 min ago · read-only: no [PRE-08]', salida)
         self.assertEqual(os.listdir(self.ruta('salida')), ['EN_USO.txt'])
 
     @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'permisos POSIX sin root')
@@ -468,7 +468,7 @@ class TestEG10_SinEscritura(_ConKit):
         self.addCleanup(os.chmod, self.ruta('salida'), 0o700)
         codigo, salida = self.diag()
         self.comprobar(codigo, salida)
-        self.assertIn('Marca: no se pudo leer (PermissionError)', salida)
+        self.assertIn('In-use marker: could not be read (PermissionError)', salida)
 
 
 class TestEG11_SinMotor(_ConKit):
@@ -476,8 +476,8 @@ class TestEG11_SinMotor(_ConKit):
     def test_con_diario(self):
         _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
         txt = self.sin_motor()
-        self.assertIn('Modo: autónomo, sin importar el motor · diario de parche\r\n', txt)
-        self.assertIn('Diario: parche 1.6.0_a_1.6.1 · sentido aplicar · paso 6 [PRE-07]\r\n', txt)
+        self.assertIn('Mode: standalone, without importing the engine · patch journal\r\n', txt)
+        self.assertIn('Patch journal: patch 1.6.0_a_1.6.1 · direction apply · step 6 [PRE-07]\r\n', txt)
         self.assertNotIn('Parte completa', txt)
 
     def test_diario_ilegible(self):
@@ -491,24 +491,24 @@ class TestEG11_SinMotor(_ConKit):
             _escribir(self.ruta('historial_parches/EN_CURSO.json'), crudo)
             self.assertIs(DG.leer_diario(self.raiz), False)
         txt = self.sin_motor()
-        self.assertIn('Diario: ilegible [PRE-07]\r\n', txt)
+        self.assertIn('Patch journal: unreadable [PRE-07]\r\n', txt)
 
     def test_copia_no_integra(self):
         os.remove(self.ruta('motor/previa.py'))
         txt = self.sin_motor()
-        self.assertIn('Modo: autónomo, sin importar el motor · copia no íntegra\r\n', txt)
-        self.assertIn('Integridad: falta motor/previa.py\r\n', txt)
-        self.assertIn('Diario: no hay\r\n', txt)
+        self.assertIn('Mode: standalone, without importing the engine · damaged copy\r\n', txt)
+        self.assertIn('Integrity: missing motor/previa.py\r\n', txt)
+        self.assertIn('Patch journal: none\r\n', txt)
 
     def test_sin_lista(self):
         os.remove(self.ruta('SHA256SUMS.txt'))
         txt = self.sin_motor()
-        self.assertIn('Integridad: no verificada; no hay SHA256SUMS.txt ni listas [PRE-10]\r\n', txt)
-        self.assertIn('Modo: autónomo, sin importar el motor · copia no íntegra\r\n', txt)
+        self.assertIn('Integrity: not checked; there is no SHA256SUMS.txt and no lists [PRE-10]\r\n', txt)
+        self.assertIn('Mode: standalone, without importing the engine · damaged copy\r\n', txt)
 
     def test_copia_integra(self):
         txt = self.sin_motor(motor=True)
-        self.assertIn('Modo: completo, con el motor · copia íntegra\r\n', txt)
+        self.assertIn('Mode: full, with the engine · intact copy\r\n', txt)
         self.assertNotIn('autónomo', txt)
 
     def test_error_interno_sin_traza(self):
@@ -517,7 +517,7 @@ class TestEG11_SinMotor(_ConKit):
                     "def roto(*a, **k):\n    raise TypeError('%s')\n"
                     "json.loads = roto\nrunpy.run_path(sys.argv[1], run_name='__main__')" % MARCA)
         codigo, salida = _correr([sys.executable, '-I', '-c', codigo_c, self.ruta('diagnostico.py')], self.tmp)
-        self.assertEqual((codigo, salida), (1, 'Error interno del diagnóstico [COR-03]: TypeError\n'))
+        self.assertEqual((codigo, salida), (1, 'Internal diagnostics error [COR-03]: TypeError\n'))
 
 
 class TestEG12_Presupuesto(_ConKit):
@@ -540,11 +540,11 @@ class TestEG12_Presupuesto(_ConKit):
         codigo, salida, segundos = self.main(PRESUPUESTO_B=16 << 20)
         self.assertEqual(codigo, 0, salida)
         self.assertLess(segundos, 60)
-        self.assertIn('Entrada: 6 archivos · otra 1, txt 5 · 512.0 MB', salida)
-        self.assertIn('Entrada: 6 archivos sin huella (presupuesto de 120 s o 16.0 MB)', salida)
+        self.assertIn('Input: 6 files · other 1, txt 5 · 512.0 MB', salida)
+        self.assertIn('Input: 6 files with no hash (time budget of 120 s or 16.0 MB)', salida)
         txt, _, corr = self.paquete()
-        self.assertIn('Entrada: archivo 1 · otra · 512.0 MB · sin huella · otro\r\n', txt)
-        self.assertIn('Entrada: archivo 2 · txt · 12 B · sin huella · texto\r\n', txt)
+        self.assertIn('Input: file 1 · other · 512.0 MB · no hash · other\r\n', txt)
+        self.assertIn('Input: file 2 · txt · 12 B · no hash · text\r\n', txt)
         self.assertIn('1  --------  grande.bin\n', corr)
         self.assert_valido(txt)
 
@@ -554,9 +554,9 @@ class TestEG12_Presupuesto(_ConKit):
         codigo, salida, segundos = self.main(PRESUPUESTO_S=0, MAX_DETALLE=3)
         self.assertEqual(codigo, 0, salida)
         txt = self.paquete()[0]
-        self.assertIn('Entrada: 3 archivos sin huella (presupuesto de 0 s o 2.0 GB)\r\n', txt)
-        self.assertIn('Entrada: 1 archivos sin detalle\r\n', txt)
-        self.assertEqual(txt.count('Entrada: archivo '), 3)
+        self.assertIn('Input: 3 files with no hash (time budget of 0 s or 2.0 GB)\r\n', txt)
+        self.assertIn('Input: 1 files with no details\r\n', txt)
+        self.assertEqual(txt.count('Input: file '), 3)
         self.assert_valido(txt)
 
 
@@ -593,14 +593,14 @@ class TestFuga(_ConKit):
             self.assertNotIn(MARCA.encode(), fh.read())
         self.assert_valido(txt, omitidas=len(EDITADAS))
         self.assertEqual(miembros['historial_parches/registro.txt'].split('\r\n'),
-                         REGISTRO[:2] + ['línea omitida'] * 2 + [''])
-        self.assertIn('Registro: registro.txt · 4 líneas · 2 omitidas\r\n', txt)
-        self.assertIn('Registro: aplicacion_20261208_100000.txt · %d líneas · 2 omitidas\r\n' % (len(REGISTRO) + 2),
+                         REGISTRO[:2] + ['line omitted'] * 2 + [''])
+        self.assertIn('Patch log: registro.txt · 4 lines · 2 omitted\r\n', txt)
+        self.assertIn('Patch log: aplicacion_20261208_100000.txt · %d lines · 2 omitted\r\n' % (len(REGISTRO) + 2),
                       txt)
-        self.assertIn('Diario: ilegible [PRE-07]\r\n', txt)
-        self.assertIn('Integridad: 1 listas ilegibles\r\n', txt)
-        self.assertIn('Integridad: sobrantes otra 1, py 1\r\n', txt)
-        self.assertIn('Entrada: archivo 2 · txt · ', txt)
+        self.assertIn('Patch journal: unreadable [PRE-07]\r\n', txt)
+        self.assertIn('Integrity: 1 unreadable lists\r\n', txt)
+        self.assertIn('Integrity: extra files other 1, py 1\r\n', txt)
+        self.assertIn('Input: file 2 · txt · ', txt)
         self.assertIn('· ole\r\n', txt)
         self.assertIn('· zip\r\n', txt)
         self.assertIn('%s_dir/sub.%s' % (MARCA, MARCA), corr)   # los nombres, solo aquí
@@ -633,19 +633,19 @@ class TestListasDelAplicador(_ConKit):
         _escribir(self.ruta('motor/previa.py'), nuevo['motor/previa.py'])   # en destino; marca.py sigue en base
         _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
         txt = self.sin_motor()
-        self.assertRegex(txt, r'Integridad: versión por huella ninguna · base 1\.6\.0 · destino 1\.6\.1 · en base 1 · '
-                              r'en destino 1 · en ambas [0-9]+ · ausentes 0 · otros 0 \[PRE-01\]\r\n'
-                              r'Integridad: en base motor/marca\.py\r\n')
+        self.assertRegex(txt, r'Integrity: version by fingerprint none · base 1\.6\.0 · target 1\.6\.1 · in base 1 · '
+                              r'in target 1 · in both [0-9]+ · missing 0 · other 0 \[PRE-01\]\r\n'
+                              r'Integrity: in base motor/marca\.py\r\n')
 
     def test_version_por_huella_destino(self):
         nuevo = self.preparar()
         for rel, datos in nuevo.items():
             _escribir(self.ruta(rel), datos)
         txt = self.sin_motor(motor=True)   # íntegra por la lista: intenta la parte completa; los módulos no son reales
-        self.assertIn('Modo: autónomo, sin importar el motor · copia íntegra\r\n', txt)
-        self.assertIn('Completa: no se pudo leer (ImportError)\r\n', txt)
-        self.assertRegex(txt, r'Integridad: versión por huella 1\.6\.1 \(lista del aplicador\) · [0-9]+ archivos\r\n'
-                              r'Integridad: sobrantes ninguno\r\n')
+        self.assertIn('Mode: standalone, without importing the engine · intact copy\r\n', txt)
+        self.assertIn('Full: could not be read (ImportError)\r\n', txt)
+        self.assertRegex(txt, r'Integrity: version by fingerprint 1\.6\.1 \(patch tool list\) · [0-9]+ files\r\n'
+                              r'Integrity: extra files none\r\n')
 
     def test_python_del_kit(self):
         _escribir(self.ruta('python/python.exe'), b'MZ no se ejecuta')
@@ -653,12 +653,12 @@ class TestListasDelAplicador(_ConKit):
         os.makedirs(self.ruta('python38'))
         self.sumas(['python/python.exe', 'python/python313._pth'])
         txt = self.sin_motor(motor=True)
-        self.assertIn('Python del kit: python/ coincide\r\nPython del kit: python38/ sin lista\r\n', txt)
+        self.assertIn('Kit Python: python/ matches\r\nKit Python: python38/ no list\r\n', txt)
         _escribir(self.ruta('python/python.exe'), b'MZ alterado')
         shutil.rmtree(self.ruta('salida'))
         txt = self.sin_motor()
-        self.assertIn('Integridad: no coincide python/python.exe\r\n', txt)
-        self.assertIn('Python del kit: python/ no coincide\r\n', txt)
+        self.assertIn('Integrity: mismatch python/python.exe\r\n', txt)
+        self.assertIn('Kit Python: python/ mismatch\r\n', txt)
 
 
 class TestMarca(_ConKit):
@@ -673,7 +673,7 @@ class TestMarca(_ConKit):
         antes = os.stat(ruta)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
-        self.assertRegex(salida, r'Marca: salida/EN_USO\.txt de hace (60|61) min · solo lectura: sí \[PRE-08\]')
+        self.assertRegex(salida, r'In-use marker: salida/EN_USO\.txt from (60|61) min ago · read-only: yes \[PRE-08\]')
         despues = os.stat(ruta)
         self.assertEqual((despues.st_mtime, despues.st_mode), (antes.st_mtime, antes.st_mode))
         self.assertEqual(_leer('salida/EN_USO.txt', self.raiz), b'1.6.1 2026-12-08 08:00:00')

@@ -30,7 +30,7 @@ CATALOGO = (
     ('CFG-01', 'config/opciones.ini cannot be read or is not a valid INI file.'),
     ('CFG-02', 'config/opciones.ini has an unknown section.'),
     ('CFG-03', 'config/opciones.ini has an unknown key.'),
-    ('CFG-04', 'config/opciones.ini: seudonimizar is not "si" or "no".'),
+    ('CFG-04', 'config/opciones.ini: pseudonymize is not "yes" or "no".'),
     ('CFG-05', 'config/equipos_esperados.txt could not be read (unreadable, NUL bytes or not UTF-8).'),
     ('CFG-06', 'A map in config/ (zones_map.csv, networks_map.csv or ciclo.csv) could not be read.'),
     ('CFG-07', 'Netcap rejected a file in config/ or an option (FatalError; generic code).'),

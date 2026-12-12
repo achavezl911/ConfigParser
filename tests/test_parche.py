@@ -76,7 +76,7 @@ class TestPlantillas(unittest.TestCase):
         self.assertEqual(ap_plantillas.nombre_excepcion(ap_comun.ErrorParche('PAR-02', 'x')), 'ErrorParche')
         self.assertEqual(ap_plantillas.nombre_excepcion(ap_comun.FuenteDanada('x')), 'FuenteDanada')
         self.assertEqual(ap_plantillas.nombre_excepcion(ValueError()), 'ValueError')
-        self.assertEqual(ap_plantillas.nombre_excepcion(Rara()), 'OtraExcepcion')
+        self.assertEqual(ap_plantillas.nombre_excepcion(Rara()), 'OtherException')
 
     def test_registro_solo_con_plantillas(self):
         hist = tempfile.mkdtemp(prefix='registro_')
@@ -92,17 +92,19 @@ class TestPlantillas(unittest.TestCase):
         reg.archivo('config/opciones.ini', 'reemplazado')   # no es del producto: no va
         reg.python('python38', 'no coincide')
         reg.falla(OSError(), 'PAR-16')
-        reg._escribir('inicio', ('C:/Users/alguien',))   # no casa: «línea omitida»
+        reg._escribir('inicio', ('C:/Users/alguien',))   # no casa: «line omitted»
+        self.assertEqual(ap_plantillas.mostrar('resultado', 'estado terminal'), 'terminal state')   # EN-G
+        self.assertEqual(ap_plantillas.mostrar('ruta', 'motor/aplicado.py'), 'motor/aplicado.py')   # solo su hueco
         reg.fin('compuerta activa', 1, 'PAR-16')
         reg.fin('aplicado', 0)   # una sola línea de fin
         self.assertEqual(sorted(os.listdir(hist)), ['aplicacion_20261208_093000.txt', 'registro.txt'])
         with open(os.path.join(hist, 'aplicacion_20261208_093000.txt'), 'rb') as fh:
             lineas = fh.read().decode('utf-8').split('\r\n')[:-1]
-        p = '2026-12-08 09:30:00 · aplicar 1.6.0_a_1.6.1 · '
-        self.assertEqual(lineas, [p + 'inicio · versión por huella 1.6.0', p + 'paso 6 · inicio',
-                                  p + 'paso 6 · motor/previa.py · reemplazado', p + 'Python del kit python38/ no coincide',
-                                  p + 'paso 6 · falla OSError [PAR-16]', 'línea omitida',
-                                  p + 'fin · compuerta activa · código 1 [PAR-16]'])
+        p = '2026-12-08 09:30:00 · apply 1.6.0_a_1.6.1 · '
+        self.assertEqual(lineas, [p + 'start · version by fingerprint 1.6.0', p + 'step 6 · start',
+                                  p + 'step 6 · motor/previa.py · replaced', p + 'Kit Python python38/ mismatch',
+                                  p + 'step 6 · failure OSError [PAR-16]', 'line omitted',
+                                  p + 'end · gate active · code 1 [PAR-16]'])
         DP.RUTAS.add('motor/previa.py')
         self.addCleanup(DP.RUTAS.discard, 'motor/previa.py')
         self.assertEqual(DP.validar(lineas, DP.PLANTILLAS_REGISTRO), (lineas, 0))

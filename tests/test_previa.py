@@ -204,7 +204,7 @@ class TestC_Config(_ConEntrega):
         with open(os.path.join(self.raiz, 'SHA256SUMS.txt'), encoding='ascii') as fh:
             self.assertIn('  config/opciones.ini\n', fh.read())
         _escribir(os.path.join(self.raiz, 'config', 'opciones.ini'),
-                  '[general]\norganizacion = Laboratorio de ejemplo\n')
+                  '[general]\norganization = Laboratorio de ejemplo\n')
         codigo, out, err = _orq(O.comprobar, self.raiz)
         self.assertEqual(err, '')
         self.assert_listo(codigo, out)
@@ -394,7 +394,7 @@ class TestI_ConfigInvalida(unittest.TestCase):
 
     def test_i_mismo_error(self):
         for ini, motivo in (('[general]\nclave_rara = 1\n', 'CFG-03'),
-                            ('[general]\nseudonimizar = tal vez\n', 'CFG-04'),
+                            ('[general]\npseudonymize = maybe\n', 'CFG-04'),
                             ('[otra]\n', 'CFG-02'), ('sin sección', 'CFG-01')):
             with self.subTest(ini=ini):
                 raiz = tempfile.mkdtemp(prefix='previa_config_')

@@ -1,34 +1,34 @@
-# Destinatarios de la salida cifrada (formato age). Este ejemplo nunca se usa.
+# Recipients of the encrypted output (age format). This example is never used.
 #
-# Para cifrar la salida, copie este archivo con el nombre exacto
-# age_destinatarios.txt, en esta misma carpeta, y escriba debajo las llaves
-# públicas del proyecto, una por línea. Si age_destinatarios.txt existe, cada
-# corrida deja salida\<fecha_hora>\export.zip.age; si no existe, la salida no
-# se cifra.
+# To encrypt the output, copy this file with the exact name
+# age_destinatarios.txt, in this same folder, and write the project's public
+# keys below, one per line. If age_destinatarios.txt exists, each run leaves
+# salida\<date_time>\export.zip.age; if it does not exist, the output is not
+# encrypted.
 #
-# Formato de cada línea: la llave pública X25519 de age completa, "age1"
-# seguido de 58 caracteres en minúsculas, sin espacios intermedios. Las líneas
-# vacías y las que empiezan con # se ignoran. Máximo 20 llaves.
+# Format of each line: the full age X25519 public key, "age1" followed by 58
+# lowercase characters, with no spaces in between. Empty lines and lines that
+# start with # are ignored. At most 20 keys.
 #
-# Comentarios: cada uno en su propia línea, empezando por #. Un comentario al
-# final de la línea de una llave (age1... # consultor) hace que se rechace.
+# Comments: each one on its own line, starting with #. A comment at the end of
+# a key line (age1... # consultant) makes it be rejected.
 #
-# Ponga una o dos llaves: la del consultor responsable, siempre, y la del
-# cliente si entregó la suya. Con una sola, si se pierde su llave privada nadie
-# podrá abrir la salida.
+# Put one or two keys: the one of the responsible consultant, always, and the
+# client's if they delivered one. With only one, if its private key is lost
+# nobody will be able to open the output.
 #
-# Dónde se genera la llave: cada dueño la genera en un equipo suyo, nunca en el
-# equipo donde se procesa, con
-#     python tools/llaves.py generar <archivo>
-# o con
-#     age-keygen -pq=false -o <archivo>
-# (las llaves post-cuánticas, age1pq1..., no se admiten). <archivo> es la llave
-# privada: créela fuera de la carpeta de ConfigParser y de cualquier carpeta
-# sincronizada; al terminar el proyecto, guárdela en el gestor de secretos.
-# Por ejemplo, creando antes la carpeta, en Windows
-#     %USERPROFILE%\llaves_configparser\<nombre>_configparser.txt
-# y en Linux o macOS
-#     ~/llaves_configparser/<nombre>_configparser.txt
-# De lo que genera,
-# aquí va solo la línea age1... La llave privada (AGE-SECRET-KEY-1...) se
-# queda con su dueño: nunca se copia aquí ni viaja con el kit.
+# Where the key is generated: each owner generates it on a computer of their
+# own, never on the computer where the captures are processed, with
+#     python tools/llaves.py generar <file>
+# or with
+#     age-keygen -pq=false -o <file>
+# (post-quantum keys, age1pq1..., are not accepted). <file> is the private
+# key: create it outside the ConfigParser folder and outside any synced
+# folder; when the project ends, store it in the secrets manager.
+# For example, creating the folder first, on Windows
+#     %USERPROFILE%\llaves_configparser\<name>_configparser.txt
+# and on Linux or macOS
+#     ~/llaves_configparser/<name>_configparser.txt
+# Of what it generates,
+# only the age1... line goes here. The private key (AGE-SECRET-KEY-1...) stays
+# with its owner: it is never copied here and never travels with the kit.

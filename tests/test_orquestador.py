@@ -100,7 +100,7 @@ class Base(unittest.TestCase):
 
     def seudonimizar(self):
         """1.2.0 (D20): la seudonimización ya no es el valor por defecto; se activa en config/opciones.ini."""
-        self.config('opciones.ini', '[general]\nseudonimizar = si\n')
+        self.config('opciones.ini', '[general]\npseudonymize = yes\n')
 
     def mapa(self, salida):
         with open(os.path.join(salida, 'local_only', 'pseudonym_map.csv'), encoding='utf-8-sig') as fh:
@@ -131,8 +131,8 @@ class TestEntradaYConfig(Base):
                     os.path.join(cfg, 'ciclo.csv'))
         with open(os.path.join(cfg, 'logo.png'), 'wb') as fh:
             fh.write(b'\x89PNG\r\n\x1a\n' + b'\0' * 16)
-        self.config('opciones.ini', '[general]\norganizacion = Org de prueba\nproyecto = -Proyecto\n'
-                                    'seudonimizar = no\n')
+        self.config('opciones.ini', '[general]\norganization = Org de prueba\nproject = -Proyecto\n'
+                                    'pseudonymize = no\n')
         for n in ('zones_map.ejemplo.csv', 'networks_map.ejemplo.csv'):
             self.config(n, 'basura que no se lee\n')
         args, usados, seudo = O.leer_config(cfg)
@@ -159,7 +159,7 @@ class TestEntradaYConfig(Base):
         self.assertEqual((args, usados, seudo), ([], [], False))
 
     def test_opciones_invalidas(self):
-        casos = ['[general]\nseudonimizar = tal vez\n', '[general]\ncolor = azul\n', '[otra]\nx = 1\n',
+        casos = ['[general]\npseudonymize = maybe\n', '[general]\ncolor = azul\n', '[otra]\nx = 1\n',
                  'sin seccion = 1\n']
         self.poner(*LIMPIAS)
         for texto in casos:
@@ -169,6 +169,60 @@ class TestEntradaYConfig(Base):
             self.assertIn('opciones.ini', err)
             self.assertNotIn('Traceback', err)
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+
+    def test_claves_viejas_dicen_la_nueva(self):
+        # EN-G: las claves de la 1.6.0 ya no se aceptan; CFG-03 dice cuál es la nueva. «si» ya no vale (CFG-04)
+        ini = os.path.join(self.raiz, 'config', 'opciones.ini')
+        for vieja, nueva in sorted(O.CLAVES_VIEJAS.items()):
+            self.config('opciones.ini', '[general]\n%s = no\n' % vieja)
+            with self.assertRaises(O.ErrorConfig) as cm:
+                O.leer_opciones(ini)
+            self.assertEqual((cm.exception.codigo, str(cm.exception)),
+                             ('CFG-03', 'config/opciones.ini: unknown key %s: it is now %s.' % (vieja, nueva)))
+        self.config('opciones.ini', '[general]\ncolor = azul\n')
+        with self.assertRaises(O.ErrorConfig) as cm:
+            O.leer_opciones(ini)
+        self.assertEqual(str(cm.exception), 'config/opciones.ini: unknown key color: valid keys: organization, '
+                                            'project, pseudonymize.')
+        for valor, codigo in (('si', 'CFG-04'), ('sí', 'CFG-04'), ('YES', None), ('no', None)):
+            self.config('opciones.ini', '[general]\npseudonymize = %s\n' % valor)
+            if codigo:
+                with self.assertRaises(O.ErrorConfig) as cm:
+                    O.leer_opciones(ini)
+                self.assertEqual((cm.exception.codigo, str(cm.exception)),
+                                 (codigo, 'config/opciones.ini: pseudonymize must be "yes" or "no".'))
+            else:
+                self.assertEqual(O.leer_opciones(ini), ([], valor == 'YES'))
+
+    def test_opciones_ini_del_kit(self):
+        # EN-G: el opciones.ini del paquete, con una opción activada, da las claves nuevas a Netcap
+        with open(os.path.join(RAIZ, 'config', 'opciones.ini'), encoding='utf-8') as fh:
+            texto = fh.read()
+        self.assertEqual(O.leer_opciones(self._ini(texto)), ([], False))
+        activado = texto.replace('; organization = ', 'organization = ').replace('; pseudonymize = no',
+                                                                                 'pseudonymize = yes')
+        self.assertEqual(O.leer_opciones(self._ini(activado)), (['--org-label=Example organization'], True))
+
+    def _ini(self, texto):
+        self.config('opciones.ini', texto)
+        return os.path.join(self.raiz, 'config', 'opciones.ini')
+
+    def test_ciclo_viejo_y_nuevo(self):
+        # EN-G: ciclo.csv con encabezados y valores en inglés; el de la carpeta vieja (español) se lee igual, sin aviso
+        nuevo = ('type,value,end_of_sale,end_of_support,note\nmodel,C9300-48P,2030-01-31,2035-01-31,lab\n'
+                 'version,17.9,2027-06-30,2028-06-30,\n')
+        viejo = ('tipo,valor,fin_venta,fin_soporte,nota\nmodelo,C9300-48P,2030-01-31,2035-01-31,lab\n'
+                 'version,17.9,2027-06-30,2028-06-30,\n')
+        leidos = []
+        for texto in (nuevo, viejo):
+            self.config('ciclo.csv', texto)
+            O.validar_mapa(os.path.join(self.raiz, 'config'), 'ciclo.csv')
+            leidos.append(N.load_lifecycle(os.path.join(self.raiz, 'config', 'ciclo.csv')))
+        self.assertEqual(leidos[0], leidos[1])
+        self.assertEqual([(r['tipo'], r['valor'], r['fin_soporte']) for r in leidos[0]],
+                         [('model', 'C9300-48P', '2035-01-31'), ('version', '17.9', '2028-06-30')])
+        with open(os.path.join(RAIZ, 'config', 'ciclo.ejemplo.csv'), encoding='utf-8') as fh:
+            self.assertEqual(fh.readline().strip(), 'type,value,end_of_sale,end_of_support,note')
 
     def test_mapa_invalido_cita_el_archivo_de_config(self):
         self.poner(*LIMPIAS)
@@ -274,7 +328,7 @@ class TestCorrida(Base):
 
     def test_sin_seudonimizar_no_crea_llave(self):
         self.poner(*LIMPIAS)
-        self.config('opciones.ini', '[general]\nseudonimizar = no\n')
+        self.config('opciones.ini', '[general]\npseudonymize = no\n')
         code, _, _ = self.correr()
         self.assertEqual(code, 0)
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', O.LLAVE)))
@@ -390,7 +444,7 @@ class TestIpRealesPorDefecto(Base):
         self.assertIn('tables/inventario_ip.csv', [o['path'] for o in man['outputs']])
         leeme = _texto(os.path.join(s, 'export', '00_LEEME_REVISION.md'))
         self.assertIn('**Warning: this package contains the real IP addresses.**', leeme)
-        self.assertIn('seudonimizar = si in config/opciones.ini', leeme)
+        self.assertIn('pseudonymize = yes in config/opciones.ini', leeme)
         html = _texto(os.path.join(s, 'export', 'reporte.html'))
         self.assertIn('<div class="aviso ip-real" id="aviso-ip"><b>Warning: this package contains the real IP '
                       'addresses.</b>', html)

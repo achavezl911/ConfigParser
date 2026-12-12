@@ -781,7 +781,7 @@ def selftest_assertions(samples_dir, workdir, expected=None):
             for ip in find_ipv4(v):
                 if ip in in_ips:
                     leaked.add(ip)
-    check('pseudonymize.no_input_ipv4_in_export', not leaked, 'IP sin seudonimizar=%d' % len(leaked))
+    check('pseudonymize.no_input_ipv4_in_export', not leaked, 'IP not pseudonymized=%d' % len(leaked))
     same_counts = all(len(run3.tables[n]) == len(t[n]) for n in TABLE_COLUMNS)
     check('pseudonymize.counts_unchanged', same_counts, '')
     f1 = collections.Counter((f['device_id'], f['check'], f['severity']) for f in t['finding_items'])

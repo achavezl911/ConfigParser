@@ -392,7 +392,7 @@ def ip_aviso(opts):
     return ('Warning: this package contains the real IP addresses',
             'The IPv4 addresses of interfaces, routes, neighbors, objects, NAT, flows and the IP inventory (tables/'
             'inventario_ip.csv) are the real ones. Check that they can be sent; if not, %s.'
-            % ('run again with seudonimizar = si in config/opciones.ini' if producto
+            % ('run again with pseudonymize = yes in config/opciones.ini' if producto
                else 'run again with --pseudonymize'))
 
 
@@ -433,7 +433,7 @@ def leeme_revision(run, tables, outputs_info):
              ('- IPv4 addresses are **pseudonyms** (`N<6 hex>.<last octet>`); the map and the key stayed only in '
               '`local_only/`, which is never sent.' if pseudo else
               '- IPv4 addresses are **real**. To send pseudonyms, run again with %s.'
-              % ('`seudonimizar = si` in `config/opciones.ini`'
+              % ('`pseudonymize = yes` in `config/opciones.ini`'
                  if (run.opts.manifest_extra or {}).get('product') == 'ConfigParser' else '`--pseudonymize`')),
              '- Known limit: a /16 network is not related to its /24s when pseudonymizing.', '',
              '## How to check it', '',

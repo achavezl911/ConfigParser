@@ -407,12 +407,14 @@ def read_script(run, info, numero):
     el nombre del equipo, queda parsed con SCRIPT_MESSAGE, una advertencia (SCRIPT_WARNING: código 2) y el evento
     «script_archivo» de la traza con el estado final. Sin nombre, con dos nombres, con el nombre del archivo y ningún
     comando con registros, o si falla, sigue omitido con el veredicto del perfil y run.log dice por qué (texto fijo o
-    el tipo de excepción). Los contadores de info vuelven a cero antes de la relectura; si no se lee, vuelven los de
-    antes, y las líneas y advertencias de la relectura salen de run.log."""
+    el tipo de excepción; EN-G: una excepción deja además el evento «error_archivo» en la traza). Los contadores de
+    info vuelven a cero antes de la relectura; si no se lee, vuelven los de antes, y las líneas y advertencias de la
+    relectura salen de run.log."""
     try:
         name, source, ftd = _script_scan(info)
     except Exception as exc:
         run.log('File %s: script capture not read (exception type: %s)' % (info.name, type(exc).__name__))
+        observe(run.opts, 'error_archivo', numero=numero, excepcion=exc)   # EN-G: la traza lleva su evento
         return
     if name is None:
         run.log(SCRIPT_NOT_READ % (info.name, SCRIPT_NOT_READ_REASONS[source]))
@@ -436,6 +438,7 @@ def read_script(run, info, numero):
         sp.process()
     except Exception as exc:
         rollback('File %s: script capture not read (exception type: %s)' % (info.name, type(exc).__name__))
+        observe(run.opts, 'error_archivo', numero=numero, excepcion=exc)   # EN-G: como cualquier otro archivo
         return
     if sp.script_rejected:
         rollback(SCRIPT_NOT_READ % (info.name, SCRIPT_NOT_READ_REASONS['no_records']))

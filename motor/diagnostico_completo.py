@@ -5,7 +5,7 @@ diagnostico.py importa este módulo solo con la copia íntegra y sin diario de p
 y devuelve líneas armadas con ctx['L'] (las plantillas de diagnostico_plantillas.py, que diagnostico.py vuelve a
 validar); lo que copia del disco va a ctx['zip'], ya validado. Nunca textos de ErrorConfig ni de comprobar, valores de
 configuración, nombres de archivo del cliente ni rutas absolutas. Ninguna sección lanza por un archivo del cliente:
-lo que no se puede leer sale como código de motivo, tipo de excepción o «línea omitida».
+lo que no se puede leer sale como código de motivo, tipo de excepción o «line omitted».
 
 - configuracion: cada archivo conocido de config/ (y salida/llave_seudonimos.txt) con su código de motivo, de las
   funciones del producto (orquestador.validar_mapa, leer_opciones, leer_esperados y validar_llave;
@@ -48,7 +48,7 @@ CORRIDA = re.compile(r'([0-9]{8}_[0-9]{6})(?:_([0-9]+))?\Z')
 TRAZA_MAX = 4 << 20   # de una traza más grande se leen los últimos TRAZA_MAX bytes
 MARCA = 'diagnostico_autoprueba.txt'
 COMPROBACION = re.compile(r'comprobacion_[0-9]{8}_[0-9]{6}(?:_[0-9]+)?\Z')
-ESPECIALES = frozenset(['<module>', '<lambda>', '<listcomp>', '<dictcomp>', '<setcomp>', '<genexpr>', 'desconocida'])
+ESPECIALES = frozenset(['<module>', '<lambda>', '<listcomp>', '<dictcomp>', '<setcomp>', '<genexpr>', 'unknown'])
 PRODUCTO = ('motor', 'netcap')
 _DEFINICION = re.compile(r'^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)', re.M)
 
@@ -81,19 +81,19 @@ def configuracion(raiz, ctx):
 
 
 def _estado(ctx, nombre, presente, validar):
-    """La línea de un archivo: no hay, presente (no se valida), válido o su código de motivo (nunca el texto)."""
+    """La línea de un archivo: not present, present (no se valida), valid o su código de motivo (nunca el texto)."""
     L = ctx['L']
     if not presente:
-        return L('cfg', nombre, 'no hay')
+        return L('cfg', nombre, 'not present')
     if validar is None:
-        return L('cfg', nombre, 'presente')
+        return L('cfg', nombre, 'present')
     try:
         validar()
     except ErrorConfig as exc:
         return L('cfg_motivo', nombre, exc.codigo)
     except Exception as exc:
         return L('cfg_falla', nombre, ctx['excepcion'](exc))
-    return L('cfg', nombre, 'válido')
+    return L('cfg', nombre, 'valid')
 
 
 def _destinatarios(raiz, ctx):
@@ -102,7 +102,7 @@ def _destinatarios(raiz, ctx):
     resultado = []
     linea = _estado(ctx, nombre, True, lambda: resultado.append(previa.destinatarios(raiz)))
     if resultado and resultado[0] is None:
-        return [ctx['L']('cfg', nombre, 'no hay')]
+        return [ctx['L']('cfg', nombre, 'not present')]
     if resultado:
         ctx['llaves'] = resultado[0][0]
     return [linea] + _llaves(J(raiz, 'config', nombre), ctx['L'])
@@ -149,8 +149,8 @@ def corridas(raiz, ctx):
             buenas, omitidas, nombres, recortada = _copiar(ruta, 'corridas/%s/%s' % (nombre, traza.ARCHIVO),
                                                            traza.PLANTILLAS, raiz, ctx)
             finales = [b for b, n in zip(buenas, nombres) if n and n.startswith('FIN_') and n != 'FIN_ARCHIVO']
-            final = re.search(r' fin: código (-?[0-9]+|desconocido)', finales[-1]).group(1) if finales \
-                else 'sin línea final'
+            final = re.search(r' end: code (-?[0-9]+|unknown)', finales[-1]).group(1) if finales \
+                else 'no final line'
             lineas.append(L('corrida', nombre, len(buenas), omitidas, final))
             if recortada:
                 lineas.append(L('corrida_recortada', nombre, traza.tamano(TRAZA_MAX)))
@@ -254,10 +254,10 @@ def _tipado(valores, rutas, raiz, tipos, modulos):
 
 def validar_traza(lineas, plantillas, rutas, raiz):
     """(líneas, omitidas, plantilla de cada una o None). La que no casa con una plantilla y sus huecos tipados es
-    «línea omitida»: excepción del conjunto cerrado, código del catálogo, referencia de un módulo del producto, ruta
+    «line omitted»: excepción del conjunto cerrado, código del catálogo, referencia de un módulo del producto, ruta
     del producto o de la biblioteca estándar y función definida en ese archivo (con <otro>, solo <module> y afines)."""
     tipos = excepciones()
-    modulos = {r.rsplit('/', 1)[-1][:-3] for r in rutas if r.endswith('.py')} | {'desconocido'}
+    modulos = {r.rsplit('/', 1)[-1][:-3] for r in rutas if r.endswith('.py')} | {'unknown'}
     buenas, nombres = [], []
     for linea in lineas:
         nombre = None
@@ -267,7 +267,7 @@ def validar_traza(lineas, plantillas, rutas, raiz):
             if m and _tipado(list(zip(huecos, m.groups())), rutas, raiz, tipos, modulos):
                 nombre = candidata
                 break
-        buenas.append(linea if nombre else 'línea omitida')
+        buenas.append(linea if nombre else 'line omitted')
         nombres.append(nombre)
     return buenas, sum(1 for n in nombres if n is None), nombres
 

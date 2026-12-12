@@ -7,12 +7,12 @@
   pila trae módulo, función y línea, y ninguna ruta absoluta.
 - EG3: un proceso real cortado a media corrida deja la traza en la línea de inicio del archivo en curso.
 - EG6: export.zip es idéntico byte a byte con el observador encendido y apagado.
-- 161-D2: gancho por comando (falla de un parser): tipo, referencia, huella y pila; el mismo export.zip y la
+- 161-D2: gancho por comando (falla de un parser): tipo, referencia, fingerprint y pila; el mismo export.zip y la
   misma consola.
 - EG9: con secretos registrados, la traza no provoca un código 3 (y sin sus dos defensas, sí).
 - EG13: ultimo_error.txt se reemplaza tras una corrida buena, comprobar(ultimo_error=False) no lo toca, lleva la
   referencia y un salida/ sin escritura no falla.
-- Fuga: marcas en el nombre de archivo, el nombre de equipo, una IP del contenido y el mensaje de una excepción no
+- Fuga: marcas en el nombre de archivo, el nombre de equipo, una IP del contenido y el mensaje de una exception no
   aparecen en diagnostico.txt ni en ultimo_error.txt (tampoco la ruta del kit ni el usuario).
 
 Solo muestras sintéticas (rangos de documentación RFC 5737). Ejecutar desde la raíz:  python -m unittest tests.test_traza
@@ -48,7 +48,7 @@ MARCA_EQUIPO = 'zq7equipo-sw'
 MARCA_IP = '198.51.100.77'
 MARCA_EXC = 'Zq7Mensaje'
 DANADO = 'PK\x03\x04 no es un zip'
-SECRETO_PILA = 'Zq7secreto_fn'   # EG9: nombre de función que solo aparece en la pila de la traza
+SECRETO_PILA = 'Zq7secreto_fn'   # EG9: nombre de función que solo aparece en la pila of the trace
 
 
 def Zq7secreto_fn():
@@ -138,19 +138,19 @@ class TestFormato(Base):
             'FIN_2'])
         self.assertTrue(lineas[0].startswith('ConfigParser %s (Netcap %s, ACP %s) · Python %d.%d.%d (' % (
             (O.__version__, netcap.__version__, O.fmc_acp.__version__) + tuple(sys.version_info[:3]))), lineas[0])
-        self.assertIn(' · ruta del kit: %d caracteres · sincronizada: no' % len(self.raiz), lineas[1])
+        self.assertIn(' · kit path: %d characters · synced: no' % len(self.raiz), lineas[1])
         a, b = captura().encode('utf-8'), DANADO.encode('utf-8')
         cuerpo = sin_tiempo(lineas[3:])
-        self.assertEqual(cuerpo[0], 'entrada: 2 archivos (docx 1, txt 1), %s' % TR.tamano(len(a) + len(b)))
-        self.assertEqual(cuerpo[1], 'inicio archivo 1 (txt, %s, %s)' % (TR.tamano(len(a)),
+        self.assertEqual(cuerpo[0], 'input: 2 files (docx 1, txt 1), %s' % TR.tamano(len(a) + len(b)))
+        self.assertEqual(cuerpo[1], 'start file 1 (txt, %s, %s)' % (TR.tamano(len(a)),
                                                                        hashlib.sha256(a).hexdigest()[:8]))
-        self.assertTrue(re.match(r'fin archivo 1: parsed, 1 equipo, [0-9]+\.[0-9] s\Z', cuerpo[2]), cuerpo[2])
-        self.assertEqual(cuerpo[3], 'inicio archivo 2 (docx, %d B, %s)' % (len(b), hashlib.sha256(b).hexdigest()[:8]))
-        self.assertTrue(cuerpo[4].startswith('fin archivo 2: skipped_corrupted, 0 equipos, '), cuerpo[4])
-        self.assertEqual(cuerpo[5], 'fin: código 2 (paquete generado; 1 archivos omitidos o con error)')
+        self.assertTrue(re.match(r'end file 1: parsed, 1 device, [0-9]+\.[0-9] s\Z', cuerpo[2]), cuerpo[2])
+        self.assertEqual(cuerpo[3], 'start file 2 (docx, %d B, %s)' % (len(b), hashlib.sha256(b).hexdigest()[:8]))
+        self.assertTrue(cuerpo[4].startswith('end file 2: skipped_corrupted, 0 devices, '), cuerpo[4])
+        self.assertEqual(cuerpo[5], 'end: code 2 (package generated; 1 files skipped or with errors)')
         with zipfile.ZipFile(os.path.join(self.corridas()[-1], 'export.zip')) as z:
             self.assertFalse([n for n in z.namelist() if TR.ARCHIVO in n])
-        self.assertEqual(self.ultimo().split(' · ')[:3], ['sin error', 'procesar', 'ConfigParser ' + O.__version__])
+        self.assertEqual(self.ultimo().split(' · ')[:3], ['no error', 'procesar', 'ConfigParser ' + O.__version__])
 
     def test_error_por_archivo_ref_en_consola_y_pila_en_traza(self):
         self.escribir('a.txt', captura())
@@ -162,14 +162,14 @@ class TestFormato(Base):
         self.assert_plantillas(texto)
         exc = [ln for ln in texto.splitlines() if TR.plantilla_de(ln) == 'EXCEPCION']
         self.assertEqual(len(exc), 1)
-        ref = re.search(r'\[ref (\S+), huella ([A-Z2-7]{6})\]', exc[0]).group(1)
+        ref = re.search(r'\[ref (\S+), fingerprint ([A-Z2-7]{6})\]', exc[0]).group(1)
         self.assertTrue(re.match(r'corrida:[0-9]+@%s\Z' % re.escape(O.__version__), ref), ref)
-        self.assertIn('excepción ValueError [ref %s, ' % ref, exc[0])
+        self.assertIn('exception ValueError [ref %s, ' % ref, exc[0])
         self.assertIn('  - b.txt: error [ref %s]\n' % ref, out)
         pila = [ln.strip() for ln in texto.splitlines() if TR.plantilla_de(ln) == 'PILA']
         self.assertTrue(pila[0].startswith('motor/netcap/corrida.py:process_file:'), pila)
         self.assertTrue(pila[-1].startswith('tests/test_traza.py:process:'), pila)
-        self.assertIn('fin archivo 2: error, 0 equipos, ', texto)
+        self.assertIn('end file 2: error, 0 devices, ', texto)
         for nombre in ('files.csv', 'commands.csv'):
             with zipfile.ZipFile(os.path.join(self.corridas()[-1], 'export.zip')) as z:
                 self.assertNotIn(ref, z.read('export/tables/' + nombre).decode('utf-8-sig'))
@@ -243,7 +243,7 @@ except Exception as exc:
         self.assertTrue(re.match(r'exportador:[0-9]+@%s\Z' % re.escape(O.__version__), ref), ref)
         self.assertTrue(re.match(r'[A-Z2-7]{6}\Z', firma), firma)
         llamada = [i for i, ln in enumerate(self.GUION.splitlines(), 1) if 'exportador.write_zip(' in ln][0]
-        self.assertEqual(pila[0], '        <otro>:<module>:%d' % llamada)
+        self.assertEqual(pila[0], '        <other>:<module>:%d' % llamada)
         self.assertTrue(pila[1].startswith('        motor/netcap/salidas/exportador.py:write_zip:'), pila)
         self.assertTrue(pila[-1].startswith('        <python>/zipfile'), pila)
         for linea in pila:
@@ -266,17 +266,17 @@ except Exception as exc:
         self.assertEqual(TR._ruta(os.path.join(TR.KIT, 'procesar.py')), 'procesar.py')
         self.assertEqual(TR._ruta(os.path.join(TR.STDLIB, 'json', 'decoder.py')), '<python>/json/decoder')
         self.assertEqual(TR._ruta('<frozen importlib._bootstrap>'), '<python>/importlib/_bootstrap')
-        self.assertEqual(TR._ruta(os.path.join(TR.STDLIB, 'site-packages', 'x.py')), '<otro>')
-        self.assertEqual(TR._ruta(os.path.join(TR.KIT, 'python', 'Lib', 'x.py')), '<otro>')
-        self.assertEqual(TR._ruta(os.path.join(os.sep, 'otra', 'cosa.py')), '<otro>')
-        self.assertEqual(TR._ruta('<string>'), '<otro>')
+        self.assertEqual(TR._ruta(os.path.join(TR.STDLIB, 'site-packages', 'x.py')), '<other>')
+        self.assertEqual(TR._ruta(os.path.join(TR.KIT, 'python', 'Lib', 'x.py')), '<other>')
+        self.assertEqual(TR._ruta(os.path.join(os.sep, 'otra', 'cosa.py')), '<other>')
+        self.assertEqual(TR._ruta('<string>'), '<other>')
         self.assertEqual(TR.tipo(ValueError()), 'ValueError')
         self.assertEqual(TR.tipo(zipfile.BadZipFile()), 'zipfile.BadZipFile')
         self.assertEqual(TR.tipo(netcap.FatalError('x')), 'FatalError')
         self.assertEqual(TR.tipo(P.ErrorConfig('CFG-01', 'x')), 'ErrorConfig')
         self.assertEqual(TR.tipo(type('Zq7Clase', (Exception,), {})()), TR.OTRA_EXCEPCION)
-        self.assertIsNone(TR.plantilla_de('00:00.0 previa: correcta (copia íntegra: 1.2.3.4 archivos)'))
-        self.assertIsNone(TR.plantilla_de('ConfigParser 1.6.1.2 · cabecera incompleta (ValueError)'))
+        self.assertIsNone(TR.plantilla_de('00:00.0 pre-check: passed (intact copy: 1.2.3.4 archivos)'))
+        self.assertIsNone(TR.plantilla_de('ConfigParser 1.6.1.2 · incomplete header (ValueError)'))
         self.assertIsNone(TR.plantilla_de('        /home/x/motor/a.py:f:1'))
 
 
@@ -329,7 +329,7 @@ sys.exit(orquestador.main(kit))
         self.assert_plantillas(texto)
         lineas = texto.splitlines()
         self.assertEqual(TR.plantilla_de(lineas[-1]), 'INICIO', lineas[-1])
-        self.assertTrue(sin_tiempo(lineas[-1:])[0].startswith('inicio archivo 3 (txt, '), lineas[-1])
+        self.assertTrue(sin_tiempo(lineas[-1:])[0].startswith('start file 3 (txt, '), lineas[-1])
         self.assertEqual(sum(1 for ln in lineas if TR.plantilla_de(ln) == 'FIN_ARCHIVO'), 2)
         self.assertFalse(os.path.exists(os.path.join(kit, 'salida', corridas[0], 'local_only', O.CONSOLA)))
 
@@ -409,11 +409,11 @@ class TestEG13_UltimoError(Base):
         self.assert_plantillas(ultimo, TR.PLANTILLAS_ULTIMO)
         self.assertEqual(TR.plantilla_de(ultimo.strip(), TR.PLANTILLAS_ULTIMO), 'ULTIMO_ERROR_REF')
         self.assertTrue(ultimo.startswith('error COR-03 · procesar · ConfigParser %s · ' % O.__version__), ultimo)
-        self.assertIn(' · ref %s · huella ' % ref, ultimo)
+        self.assertIn(' · ref %s · fingerprint ' % ref, ultimo)
         self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [TR.ULTIMO])   # sin temporales
         codigo, out, err = self.correr()
         self.assertEqual(codigo, 0, out + err)
-        self.assertTrue(self.ultimo().startswith('sin error · procesar · '))
+        self.assertTrue(self.ultimo().startswith('no error · procesar · '))
         self.assertEqual(TR.plantilla_de(self.ultimo().strip(), TR.PLANTILLAS_ULTIMO), 'ULTIMO_SIN_ERROR')
 
     def test_comprobar_con_el_parametro_no_lo_toca(self):
@@ -486,7 +486,7 @@ def falla_en_show_version():
 
 
 class TestGanchoPorComando(Base):
-    """La falla de un parser deja tipo, referencia, huella y pila en la traza; export.zip y la consola no cambian y
+    """La falla de un parser deja tipo, referencia, fingerprint y pila en la traza; export.zip y la consola no cambian y
     sin observador Netcap se comporta igual."""
 
     def setUp(self):
@@ -514,8 +514,8 @@ class TestGanchoPorComando(Base):
         self.assertEqual(nombres.count('EXCEPCION_COMANDO'), 2)   # uno por archivo
         i = nombres.index('EXCEPCION_COMANDO')
         linea = sin_tiempo([lineas[i]])[0]
-        self.assertRegex(linea, r'excepción en un comando del archivo 1: ValueError \[ref segmentacion:([0-9]+)@%s, '
-                                r'huella [A-Z2-7]{6}\]\Z' % re.escape(O.__version__))
+        self.assertRegex(linea, r'exception in a command of file 1: ValueError \[ref segmentacion:([0-9]+)@%s, '
+                                r'fingerprint [A-Z2-7]{6}\]\Z' % re.escape(O.__version__))
         self.assertEqual(nombres[i - 1], 'INICIO')
         self.assertTrue(lineas[i + 1].startswith('        motor/netcap/segmentacion.py:_close_block:'), lineas[i + 1])
         self.assertTrue(lineas[i + 2].startswith('        tests/test_traza.py:_roto:'), lineas[i + 2])
@@ -537,13 +537,13 @@ class TestGanchoPorComando(Base):
         with mock.patch.object(segmentacion, 'observe', lambda *a, **k: None):   # como antes de 161-D2
             codigo_antes, consola_antes, texto_antes = self.correr_main()
         self.assertEqual((codigo, consola), (codigo_antes, consola_antes))
-        self.assertNotIn('excepción en un comando', consola)
+        self.assertNotIn('exception in a command', consola)
         self.assert_plantillas(texto)
         ultima = texto.splitlines()[-1]
         self.assertTrue(TR.plantilla_de(ultima).startswith('FIN_'), ultima)
         self.assertEqual(TR.plantilla_de(ultima), TR.plantilla_de(texto_antes.splitlines()[-1]))
-        self.assertIn('excepción en un comando del archivo', texto)
-        self.assertNotIn('excepción en un comando del archivo', texto_antes)
+        self.assertIn('exception in a command of file', texto)
+        self.assertNotIn('exception in a command of file', texto_antes)
 
 
 if __name__ == '__main__':

@@ -1,21 +1,21 @@
-# Equipos que se esperan en la captura de este sitio. Este ejemplo nunca se usa.
+# Devices expected in the capture of this site. This example is never used.
 #
-# Para usarlo, copie este archivo con el nombre exacto equipos_esperados.txt,
-# en esta misma carpeta, y escriba debajo un nombre de equipo por línea (el
-# hostname, como aparece en el prompt). Si equipos_esperados.txt existe, al
-# final de cada corrida el bloque "CIERRE DE SITIO" dice qué equipos de la
-# lista no tienen captura y qué equipos capturados no estaban en la lista.
-# El archivo no se envía: no entra a export\ ni al paquete.
+# To use it, copy this file with the exact name equipos_esperados.txt, in
+# this same folder, and write below one device name per line (the hostname,
+# as it appears in the prompt). If equipos_esperados.txt exists, at the end of
+# each run the "SITE WRAP-UP" block says which devices on the list have no
+# capture and which captured devices were not on the list.
+# The file is not sent: it does not go into export\ or into the package.
 #
-# Reglas:
-# - Texto UTF-8 (el Bloc de notas de Windows 10 y 11 lo guarda así).
-# - Las líneas vacías y lo que sigue a # se ignoran.
-# - No distingue mayúsculas y no toma en cuenta el dominio:
-#   lab-sw-01.example.com, LAB-SW-01 y lab-sw-01 son el mismo equipo.
-# - Si el archivo no se puede leer (por ejemplo, guardado como "Unicode"),
-#   la corrida se detiene antes de procesar con un mensaje (código 1).
+# Rules:
+# - UTF-8 text (Windows 10 and 11 Notepad saves it that way).
+# - Empty lines and whatever follows # are ignored.
+# - Case-insensitive, and the domain is not taken into account:
+#   lab-sw-01.example.com, LAB-SW-01 and lab-sw-01 are the same device.
+# - If the file cannot be read (for example, saved as "Unicode"),
+#   the run stops before processing with a message (code 1).
 #
-# Ejemplo (quite el # del principio de cada línea):
+# Example (remove the # at the start of each line):
 # lab-fw-01
 # lab-core-01.example.com
 # LAB-SW-01

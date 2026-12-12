@@ -235,17 +235,28 @@ def arbol(kit):
     return out
 
 
-def cliente(kit):
-    """{ruta: bytes} de config/, entrada/ y salida/, y sus carpetas (comparación byte a byte, EP1)."""
+def cliente(kit, nuestros=False):
+    """{ruta: bytes} de config/, entrada/ y salida/, y sus carpetas (comparación byte a byte, EP1). EN-G: sin lo
+    nuestro de config/ (LEEME.txt y *.ejemplo.*, ap_comun.CONFIG_NUESTRO), que el parche cambia si está intacto (D69)
+    y se mide con config_nuestro(); con nuestros=True, todo."""
     out = {}
     for c in CLIENTE:
         for base, dirs, nombres in os.walk(os.path.join(kit, c)):
             rel = os.path.relpath(base, kit).replace(os.sep, '/')
             out[rel + '/'] = None
             for n in nombres:
-                with open(os.path.join(base, n), 'rb') as fh:
-                    out[rel + '/' + n] = fh.read()
+                if nuestros or not ap_comun.CONFIG_NUESTRO.match(rel + '/' + n):
+                    with open(os.path.join(base, n), 'rb') as fh:
+                        out[rel + '/' + n] = fh.read()
     return out
+
+
+def config_nuestro(arbol_o_kit):
+    """EN-G: {ruta: bytes} de lo nuestro de config/ (D69) de un kit (ruta) o de un árbol {ruta: bytes}."""
+    if isinstance(arbol_o_kit, dict):
+        return {r: d for r, d in arbol_o_kit.items() if ap_comun.CONFIG_NUESTRO.match(r)}
+    return {r: d for r, d in cliente(arbol_o_kit, nuestros=True).items() if d is not None
+            and ap_comun.CONFIG_NUESTRO.match(r)}
 
 
 def historial(kit):

@@ -1,3 +1,3 @@
-tipo,valor,fin_venta,fin_soporte,nota
-modelo,C9300-48P,2030-01-31,2035-01-31,ejemplo (verifique las fechas con el fabricante)
-version,17.9,2027-06-30,2028-06-30,ejemplo (verifique las fechas con el fabricante)
+type,value,end_of_sale,end_of_support,note
+model,C9300-48P,2030-01-31,2035-01-31,example (check the dates with the vendor)
+version,17.9,2027-06-30,2028-06-30,example (check the dates with the vendor)

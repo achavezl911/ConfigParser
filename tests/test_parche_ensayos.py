@@ -79,6 +79,7 @@ class TestEP1Aplicar(Base):
         antes = K.cliente(kit)
         texto = self.aplicado(kit)
         self.assertEqual(K.cliente(kit), antes)   # antes del paso 11, byte a byte
+        self.assertEqual(K.config_nuestro(kit), K.config_nuestro(P.destino))   # EN-G: lo nuestro de config/ (D69)
         self.assertIn('Patch applied: ConfigParser %s.' % DESTINO, texto)
         self.assertIsNone(_diario(kit))
         self.assertFalse(os.path.exists(os.path.join(kit, LEEME)))
@@ -124,6 +125,7 @@ class TestEP2Revertir(Base):
                 self.assertEqual(ap_comun.sha256(ap_comun.J(kit, rel)), None if h == 'ausente' else h)
         self.assertEqual(K.arbol(kit), P.arbol_base)
         self.assertEqual(K.cliente(kit), antes)
+        self.assertEqual(K.config_nuestro(kit), K.config_nuestro(P.base))   # EN-G: vuelve lo de la base (D69)
         self.assertTrue(os.path.isdir(os.path.join(kit, 'historial_parches')))
         procesar, comprobar = K.procesar_y_comprobar(kit)
         self.assertIn(procesar[1], (0, 2), procesar[2])
@@ -374,16 +376,19 @@ class TestFallas(Base):
         K.armar_parche(kit, {BASE: P.lista_base, DESTINO: K.sumas(destino)}, destino)
         with open(os.path.join(kit, 'config', 'zones_map.ejemplo.csv'), 'ab') as fh:
             fh.write(b'zona_del_cliente,198.51.100.0/24\r\n')
-        antes = K.cliente(kit)
+        antes = K.cliente(kit, nuestros=True)
         codigo, texto = K.aplicar('aplicar', kit)
         self.assertEqual(codigo, 0, texto)
-        despues = K.cliente(kit)
+        despues = K.cliente(kit, nuestros=True)
         self.assertEqual(despues['config/LEEME.txt'], destino['config/LEEME.txt'])
         self.assertEqual(despues['config/nuevo.ejemplo.txt'], destino['config/nuevo.ejemplo.txt'])
         cambiados = {r for r in set(antes) | set(despues) if antes.get(r) != despues.get(r)}
-        self.assertEqual(cambiados, {'config/LEEME.txt', 'config/nuevo.ejemplo.txt'})
+        # EN-G: los ejemplos intactos que cambian entre la base y el destino también se actualizan
+        intactos = {r for r, d in K.config_nuestro(P.base).items()
+                    if destino.get(r) != d and r != 'config/zones_map.ejemplo.csv'}
+        self.assertEqual(cambiados, {'config/LEEME.txt', 'config/nuevo.ejemplo.txt'} | intactos)
         self.assertEqual(K.revertir(kit)[0], 0)
-        self.assertEqual(K.cliente(kit), antes)
+        self.assertEqual(K.cliente(kit, nuestros=True), antes)
 
 
 class TestContratoDiagnostico(Base):
@@ -422,9 +427,9 @@ class TestContratoDiagnostico(Base):
                                   'salida/', 'entrada/'):
                     self.assertNotIn(prohibido, texto)
         with open(os.path.join(hist, 'registro.txt'), encoding='utf-8') as fh:
-            fines = [ln.split(' · fin · ')[1] for ln in fh.read().splitlines() if ' · fin · ' in ln]
-        self.assertEqual(fines[-3:], ['aplicado · código 0', 'revertido · código 0',
-                                      'sin cambios · código 1 [PAR-11]'])
+            fines = [ln.split(' · end · ')[1] for ln in fh.read().splitlines() if ' · end · ' in ln]
+        self.assertEqual(fines[-3:], ['applied · code 0', 'reverted · code 0',
+                                      'no changes · code 1 [PAR-11]'])
 
 
 if __name__ == '__main__':
