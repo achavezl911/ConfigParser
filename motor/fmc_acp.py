@@ -398,7 +398,7 @@ class PdfDocument(object):
             self.stale_xref = sum(1 for m in re.finditer(rb'startxref\s+(\d+)', d)
                                   if int(m.group(1)) not in seen and int(m.group(1)) != 0)
         except Exception as e:
-            self._warn('Tabla de referencias (xref) ilegible (%s); se reconstruyó escaneando el archivo.' % e)
+            self._warn('Unreadable cross-reference table (xref) (%s); it was rebuilt by scanning the file.' % e)
         if not ok:
             self._rebuild()
 
@@ -780,11 +780,11 @@ def extract_page(doc, page, number, font_cache):
             chunk, ok = doc.stream_data(s)
             if not ok:
                 pc.ok = False
-                pc.problem = 'flujo de contenido dañado o incompleto'
+                pc.problem = 'damaged or incomplete content stream'
             data += chunk + b'\n'
         else:
             pc.ok = False
-            pc.problem = 'flujo de contenido ausente o ilegible'
+            pc.problem = 'missing or unreadable content stream'
     if data:
         _interpret(data, fonts, pc)
     return pc
@@ -1487,43 +1487,43 @@ def parse_report(path):
         except Exception as e:
             pc = PageContent(i, 612.0, 792.0)
             pc.ok = False
-            pc.problem = 'error al leer la página (%s)' % e
+            pc.problem = 'error reading the page (%s)' % e
         pcs.append(pc)
         if not pc.ok:
             rep.bad_pages.append(i)
-            rep.issue('ERROR', 'Integridad del PDF',
-                      'Página %d: %s. El contenido de esta página puede faltar o ser incorrecto.' % (i, pc.problem), i)
+            rep.issue('ERROR', CHECK_INTEGRITY,
+                      'Page %d: %s. The content of this page may be missing or wrong.' % (i, pc.problem), i)
     for w in doc.warnings:
-        rep.issue('ADVERTENCIA', 'Integridad del PDF', w)
+        rep.issue('ADVERTENCIA', CHECK_INTEGRITY, w)
     if doc.no_catalog:
-        rep.issue('ERROR', 'Integridad del PDF',
-                  'El PDF está incompleto o dañado (no tiene su índice de páginas; p. ej. una descarga cortada). '
-                  'Se recuperaron %d páginas escaneando el archivo, pero puede faltar información. '
-                  'Vuelva a exportar o descargar el reporte desde el FMC.' % len(pages_d))
+        rep.issue('ERROR', CHECK_INTEGRITY,
+                  'The PDF is incomplete or damaged (it has no page index; e.g. an interrupted download). '
+                  'Pages recovered by scanning the file: %d, but information may be missing. '
+                  'Export or download the report from the FMC again.' % len(pages_d))
     if doc.recovered:
-        rep.issue('ERROR' if rep.bad_pages else 'ADVERTENCIA', 'Integridad del PDF',
-                  '%d objetos internos no estaban donde el índice del PDF indica (archivo dañado o '
-                  'sobrescrito). Se recuperaron por escaneo.' % doc.recovered)
+        rep.issue('ERROR' if rep.bad_pages else 'ADVERTENCIA', CHECK_INTEGRITY,
+                  'Internal objects not where the PDF index says (damaged or overwritten file): %d. They were '
+                  'recovered by scanning.' % doc.recovered)
     if len(re.findall(rb'%%EOF', raw)) > 1 and (doc.recovered or doc.stale_xref):
-        rep.issue('ERROR', 'Integridad del PDF',
-                  'El archivo contiene dos finales de documento (%%EOF) y restos de otro documento: parece '
-                  'que dos exportaciones del FMC se escribieron sobre el mismo archivo. Vuelva a '
-                  'generar el reporte en el FMC; los datos de este archivo NO son confiables.')
+        rep.issue('ERROR', CHECK_INTEGRITY,
+                  'The file contains two document ends (%%EOF) and remains of another document: two FMC exports '
+                  'seem to have been written over the same file. Generate the report in the FMC again; the data '
+                  'in this file is NOT reliable.')
     elif doc.stale_xref:
-        rep.issue('ERROR', 'Integridad del PDF',
-                  'El archivo contiene %d tabla(s) de referencias que el documento final no usa (restos de otro '
-                  'documento). Vuelva a generar el reporte en el FMC; los datos de este archivo NO son confiables.'
+        rep.issue('ERROR', CHECK_INTEGRITY,
+                  'Cross-reference tables the final document does not use (remains of another document): %d. '
+                  'Generate the report in the FMC again; the data in this file is NOT reliable.'
                   % doc.stale_xref)
     if doc.lost_pages or (doc.declared_pages and doc.declared_pages > len(pages_d)):
-        rep.issue('ERROR', 'Integridad del PDF',
-                  'El PDF declara %s páginas pero solo se pudieron leer %d (%d entradas del árbol de páginas '
-                  'dañadas). Falta contenido: vuelva a exportar o descargar el reporte desde el FMC.'
+        rep.issue('ERROR', CHECK_INTEGRITY,
+                  'The PDF declares %s pages but only %d could be read (damaged page tree entries: %d). Content '
+                  'is missing: export or download the report from the FMC again.'
                   % (doc.declared_pages if doc.declared_pages else '?', len(pages_d), doc.lost_pages))
     if rep.producer is not None and 'htmldoc' not in rep.producer.lower():
-        rep.issue('ADVERTENCIA', 'Integridad del PDF',
-                  'El PDF no fue generado por htmldoc (el generador de reportes del FMC) sino por "%s": '
-                  'probablemente se volvió a guardar o imprimir con otro programa. Este programa está hecho '
-                  'para el PDF que exporta el FMC; verifique los datos contra el original.' % rep.producer)
+        rep.issue('ADVERTENCIA', CHECK_INTEGRITY,
+                  'The PDF was not generated by htmldoc (the FMC report generator) but by "%s": it was probably '
+                  'saved again or printed with another program. This program is made for the PDF the FMC '
+                  'exports; check the data against the original.' % rep.producer)
 
     lay = ReportLayout(pcs)
     rep.cover = lay.cover_lines
@@ -1569,8 +1569,8 @@ def _interpret_tables(rep, seq):
             _rule_table(rep, t, h2 or '(sección no identificada)')
             if not getattr(rep, '_warned_rules_outside', False):
                 rep._warned_rules_outside = True
-                rep.issue('ADVERTENCIA', 'Secciones', 'Se encontraron reglas fuera de la sección "Rules" (desde la '
-                          'regla "%s"); se procesaron como reglas.' % t.header.text, t.page)
+                rep.issue('ADVERTENCIA', 'Sections', 'Rules were found outside the "Rules" section (from rule '
+                          '"%s"); they were processed as rules.' % t.header.text, t.page)
         elif k1 == 'referenced objects':
             _object_table(rep, t)
         else:
@@ -1621,7 +1621,7 @@ def _rule_table(rep, t, category):
         number, name = int(m.group(1)), m.group(2).strip()
     else:
         number, name = None, htxt
-        rep.issue('ADVERTENCIA', 'Reglas', 'Título de regla sin número: "%s"' % htxt, page)
+        rep.issue('ADVERTENCIA', 'Rules', 'Rule title without a number: "%s"' % htxt, page)
     rule = Rule(number, name, category, htxt, page)
     last_field = None
     for r in t.rows:
@@ -1636,7 +1636,7 @@ def _rule_table(rep, t, category):
             for ci, c in cols[1:]:
                 values.extend(cell_items(c, t, ci))
             if label in rule.fields:
-                rep.issue('ADVERTENCIA', 'Reglas', 'Regla %s: el campo "%s" aparece dos veces; se unieron los valores.'
+                rep.issue('ADVERTENCIA', 'Rules', 'Rule %s: the field "%s" appears twice; the values were joined.'
                           % (number, label), r.page)
                 rule.fields[label].extend(values)
             else:
@@ -1647,10 +1647,10 @@ def _rule_table(rep, t, category):
             for ci, c in cols:
                 values.extend(cell_items(c, t, ci))
             if last_field is None:
-                last_field = '(sin etiqueta)'
+                last_field = '(no label)'
                 rule.fields.setdefault(last_field, [])
             rule.fields[last_field].extend(values)
-            rep.issue('ADVERTENCIA', 'Reglas', 'Regla %s: valores sin etiqueta agregados al campo "%s": %s'
+            rep.issue('ADVERTENCIA', 'Rules', 'Rule %s: values without a label added to the field "%s": %s'
                       % (number, last_field, ', '.join(values)[:200]), r.page)
     rep.rules.append(rule)
 
@@ -1685,10 +1685,10 @@ def _object_table(rep, t):
             if not cols:
                 continue
             if cur is None:
-                cur = ObjectRec(otype, '(sin nombre)', [], r.page)
+                cur = ObjectRec(otype, '(no name)', [], r.page)
                 rep.objects.append(cur)
                 created.append(cur)
-                rep.issue('ADVERTENCIA', 'Objetos', 'Fila de "%s" sin nombre de objeto.' % otype, r.page)
+                rep.issue('ADVERTENCIA', 'Objects', 'Row of "%s" without an object name.' % otype, r.page)
             ci0, fcell = cols[0]
             if ci0 == ncols - 1:
                 # solo valor (continuación del atributo anterior)
@@ -1717,10 +1717,10 @@ def _object_table(rep, t):
                 vals.extend(cell_items(c, t, ci))
             if rep.objects and rep.objects[-1].otype == otype:
                 rep.objects[-1].values.extend(vals)
-                rep.issue('ADVERTENCIA', 'Objetos', 'Valores sin nombre agregados a "%s" (%s): %s'
+                rep.issue('ADVERTENCIA', 'Objects', 'Values without a name added to "%s" (%s): %s'
                           % (rep.objects[-1].name, otype, ', '.join(vals)[:200]), r.page)
             else:
-                rep.issue('ERROR', 'Objetos', 'Valores sin nombre de objeto en "%s": %s'
+                rep.issue('ERROR', 'Objects', 'Values without an object name in "%s": %s'
                           % (otype, ', '.join(vals)[:200]), r.page)
             continue
         namecell = cols[0][1]
@@ -1751,10 +1751,10 @@ def _variable_table(rep, t):
                 for p in vals:
                     val_ = (val_ + p) if (not val_ or val_.endswith(',')) else (val_ + ' ' + p)
                 rep.variables[-1] = (s_, v_, t_, val_, p_)
-                rep.issue('ADVERTENCIA', 'Variable Sets', 'Valores sin nombre de variable agregados a "%s": %s. '
-                          'Verifique en el PDF.' % (v_, ', '.join(vals)[:200]), r.page)
+                rep.issue('ADVERTENCIA', 'Variable Sets', 'Values without a variable name added to "%s": %s. '
+                          'Check in the PDF.' % (v_, ', '.join(vals)[:200]), r.page)
             else:
-                rep.issue('ERROR', 'Variable Sets', 'Valores sin nombre de variable: %s' % ', '.join(vals)[:200],
+                rep.issue('ERROR', 'Variable Sets', 'Values without a variable name: %s' % ', '.join(vals)[:200],
                           r.page)
             continue
         if len(t.columns) < 3 and rest[0][0] == 0 and len(rest) >= 2:
@@ -1797,8 +1797,8 @@ def _config_table(rep, t):
                 rep.config.append((h1, sub, g, ' '.join(vals), '', r.page))
             else:
                 rep.config.append((h1, sub, g, '', '\n'.join(vals), r.page))
-                rep.issue('ADVERTENCIA', 'Configuración', 'Valor sin nombre de campo en "%s": %s. Puede ser la '
-                          'continuación de la fila anterior; verifique en el PDF.'
+                rep.issue('ADVERTENCIA', 'Configuration', 'Value without a field name in "%s": %s. It may be the '
+                          'continuation of the previous row; check in the PDF.'
                           % (' / '.join(x for x in (h1, sub, g) if x), ', '.join(vals)[:200]), r.page)
             continue
         field = rest[0][1].label()
@@ -1824,19 +1824,19 @@ def _validate(rep, lay):
     unused = [L for L in lay.all_lines if not L.used and L.text.strip()]
     rep.unused_lines = unused
     for L in unused[:200]:
-        rep.issue('ERROR', 'Texto no asignado',
-                  'Texto del PDF que no se pudo ubicar en ninguna tabla: "%s"' % L.text.strip()[:200], L.page)
+        rep.issue('ERROR', CHECK_UNASSIGNED,
+                  'PDF text that could not be placed in any table: "%s"' % L.text.strip()[:200], L.page)
     if len(unused) > 200:
-        rep.issue('ERROR', 'Texto no asignado', '... y %d líneas más.' % (len(unused) - 200))
+        rep.issue('ERROR', CHECK_UNASSIGNED, '... and %d more lines.' % (len(unused) - 200))
 
     # Las filas partidas entre páginas se reconocen porque las filas alternan sombreado;
     # si el PDF no sigue ese patrón, la unión de filas no es confiable.
     # (En los 26 reportes reales probados no hay ningún par con el mismo sombreado.)
     if lay.same_shade_pairs >= 3:
-        rep.issue('ADVERTENCIA', 'Diseño del reporte',
-                  '%d de %d filas seguidas tienen el mismo sombreado: el PDF no alterna el fondo de las filas como '
-                  'se esperaba, así que las filas partidas entre páginas pueden haberse unido mal. Revise las '
-                  'filas del inicio de cada página contra el PDF.' % (lay.same_shade_pairs, lay.row_pairs))
+        rep.issue('ADVERTENCIA', 'Report layout',
+                  'Consecutive rows with the same shading: %d of %d. The PDF does not alternate the row background '
+                  'as expected, so rows split across pages may have been joined wrongly. Check the rows at the '
+                  'start of each page against the PDF.' % (lay.same_shade_pairs, lay.row_pairs))
 
     # Índice vs. secciones encontradas
     # Cada entrada del índice debe aparecer en el cuerpo, en el mismo orden y con el
@@ -1858,18 +1858,18 @@ def _validate(rep, lay):
             missing.append(title)
     if rep.toc:
         if missing:
-            rep.issue('ERROR', 'Secciones', 'Secciones del índice que no se encontraron en el cuerpo (o con otro '
-                      'nivel): %s. Los datos de esas secciones pueden faltar o haber quedado en otra sección.'
+            rep.issue('ERROR', 'Sections', 'Sections of the table of contents not found in the body (or at another '
+                      'level): %s. The data of those sections may be missing or may have ended up in another section.'
                       % ', '.join(missing))
         else:
-            rep.issue('OK', 'Secciones', 'Las %d secciones del índice se encontraron en el cuerpo del reporte.'
+            rep.issue('OK', 'Sections', 'All sections of the table of contents were found in the report body: %d.'
                       % len(rep.toc))
         extra = [rep.headings[j] for j in range(len(body)) if j not in matched]
         if extra:
-            rep.issue('ADVERTENCIA', 'Secciones', 'Títulos del cuerpo que no figuran en el índice: %s.'
-                      % ', '.join('"%s" (pág. %s)' % (t, p) for lvl, t, p in extra[:10]))
+            rep.issue('ADVERTENCIA', 'Sections', 'Body titles not in the table of contents: %s.'
+                      % ', '.join('"%s" (p. %s)' % (t, p) for lvl, t, p in extra[:10]))
     else:
-        rep.issue('ADVERTENCIA', 'Secciones', 'No se encontró índice (tabla de contenido) para contrastar.')
+        rep.issue('ADVERTENCIA', 'Sections', 'No table of contents was found to compare against.')
 
     # Reglas: numeración continua
     nums = [r.number for r in rep.rules if r.number is not None]
@@ -1878,16 +1878,16 @@ def _validate(rep, lay):
         dups = sorted(n for n, k in cnt.items() if k > 1)
         expected = list(range(1, len(nums) + 1))
         if dups:
-            rep.issue('ERROR', 'Reglas', 'Números de regla duplicados: %s' % ', '.join(map(str, dups)))
+            rep.issue('ERROR', 'Rules', 'Duplicate rule numbers: %s' % ', '.join(map(str, dups)))
         if sorted(nums) != expected:
             top = max(nums) if nums else 0
             missing_n = sorted(set(range(1, top + 1)) - set(nums))
-            rep.issue('ERROR', 'Reglas', 'La numeración de reglas no es continua (se esperaban 1 a %d). Faltan: %s'
+            rep.issue('ERROR', 'Rules', 'The rule numbering is not continuous (expected 1 to %d). Missing: %s'
                       % (top, _ranges(missing_n) or '-'))
         elif nums != expected:
-            rep.issue('ADVERTENCIA', 'Reglas', 'Las reglas no aparecen en orden numérico.')
+            rep.issue('ADVERTENCIA', 'Rules', 'The rules are not in numerical order.')
         else:
-            rep.issue('OK', 'Reglas', '%d reglas con numeración continua de 1 a %d.' % (len(nums), len(nums)))
+            rep.issue('OK', 'Rules', 'Rules with continuous numbering: %d, from 1 to %d.' % (len(nums), len(nums)))
         # campos por regla.  FMC omite TODAS las filas de logging cuando la regla no
         # registra conexiones, así que se validan por separado: bloque principal
         # idéntico en todas las reglas y bloque de logging completo o ausente.
@@ -1912,34 +1912,35 @@ def _validate(rep, lay):
                 extra += sorted(klog - logset)
             if miss or extra:
                 bad += 1
-                rep.issue('ADVERTENCIA', 'Reglas', 'Regla %s (%s): campos faltantes [%s] / adicionales [%s] '
-                          'respecto de las demás reglas.' % (r.number, r.name, ', '.join(miss), ', '.join(extra)),
+                rep.issue('ADVERTENCIA', 'Rules', 'Rule %s (%s): missing fields [%s] / extra fields [%s] '
+                          'compared with the other rules.' % (r.number, r.name, ', '.join(miss), ', '.join(extra)),
                           r.page)
             if unknown:
-                rep.issue('ADVERTENCIA', 'Reglas', 'Regla %s (%s): campos no reconocidos [%s]. Revise en el PDF '
-                          'que no sean fragmentos de otra celda.' % (r.number, r.name, ', '.join(unknown)), r.page)
+                rep.issue('ADVERTENCIA', 'Rules', 'Rule %s (%s): unrecognized fields [%s]. Check in the PDF '
+                          'that they are not fragments of another cell.' % (r.number, r.name, ', '.join(unknown)), r.page)
             if not r.fields.get('Action'):
-                rep.issue('ERROR', 'Reglas', 'Regla %s (%s) sin acción.' % (r.number, r.name), r.page)
+                rep.issue('ERROR', 'Rules', 'Rule %s (%s) without an action.' % (r.number, r.name), r.page)
         if not bad:
-            rep.issue('OK', 'Reglas', 'Todas las reglas tienen el mismo conjunto de %d campos principales.' % len(core))
+            rep.issue('OK', 'Rules', 'All rules have the same set of main fields: %d.' % len(core))
         if nolog:
-            rep.issue('INFO', 'Reglas', '%d reglas no muestran campos de logging en el PDF (FMC los omite cuando la '
-                      'regla no registra conexiones). En la hoja "Reglas ACP" aparecen como "(no figura)".' % nolog)
+            rep.issue('INFO', 'Rules', 'Rules that show no logging fields in the PDF (FMC omits them when the rule '
+                      'does not log connections): %d. In the "%s" sheet they appear as "%s".'
+                      % (nolog, SHEET_RULES, NOT_SHOWN))
     else:
-        rep.issue('ADVERTENCIA', 'Reglas', 'No se encontraron reglas en el reporte.')
+        rep.issue('ADVERTENCIA', 'Rules', 'No rules were found in the report.')
 
     # Objetos duplicados
     seen = {}
     for o in rep.objects:
         key = (o.otype, o.name)
         if key in seen:
-            rep.issue('ADVERTENCIA', 'Objetos', 'Objeto duplicado en "%s": %s' % (o.otype, o.name), o.page)
+            rep.issue('ADVERTENCIA', 'Objects', 'Duplicate object in "%s": %s' % (o.otype, o.name), o.page)
         seen[key] = o
     if rep.merges:
-        rep.issue('INFO', 'Saltos de página', '%d celdas partidas entre dos páginas se unieron automáticamente '
-                  '(por ejemplo, página %d: %s).' % (len(rep.merges), rep.merges[0][0], rep.merges[0][1]))
+        rep.issue('INFO', 'Page breaks', 'Cells split across two pages that were joined automatically: %d '
+                  '(for example, page %d: %s).' % (len(rep.merges), rep.merges[0][0], rep.merges[0][1]))
     if not unused and not rep.bad_pages:
-        rep.issue('OK', 'Texto no asignado', 'Todo el texto del cuerpo del PDF quedó asignado a alguna hoja.')
+        rep.issue('OK', CHECK_UNASSIGNED, 'All the text of the PDF body was assigned to a sheet.')
 
 
 def analyze(rep):
@@ -1981,18 +1982,18 @@ def analyze(rep):
     for o in rep.objects:
         by_name.setdefault(o.name, []).append(o)
     if joins:
-        rep.issue('INFO', 'Líneas partidas', '%d valores que el PDF partió en dos líneas por falta de ancho se '
-                  'volvieron a unir porque coinciden con un objeto del reporte: %s'
+        rep.issue('INFO', 'Split lines', 'Values the PDF split into two lines for lack of width that were joined '
+                  'again because they match an object of the report: %d. %s'
                   % (len(joins), '; '.join(joins[:20])))
     # Un literal (IP/URL/puerto) o una entrada con prefijo FMC ("User:", "Group:",
     # "Realm:"...) nunca contiene espacios: esas parejas son valores distintos.
     amb = [a for a in amb if not literal_type(a[2]) and not literal_type(a[3])
            and not re.match(r'^[A-Za-z]+:\S', a[3])]
     for who, f, x, y, p in amb[:50]:
-        rep.issue('ADVERTENCIA', 'Líneas partidas',
-                  '%s%s: las líneas "%s" y "%s" podrían ser un solo valor partido por el ancho de la '
-                  'columna; se dejaron como dos valores. Verifique en el PDF.'
-                  % (('regla %s' % who) if isinstance(who, int) else who, (', ' + f) if f else '', x, y), p)
+        rep.issue('ADVERTENCIA', 'Split lines',
+                  '%s%s: the lines "%s" and "%s" could be a single value split by the column width; they were '
+                  'left as two values. Check in the PDF.'
+                  % (('rule %s' % who) if isinstance(who, int) else who, (', ' + f) if f else '', x, y), p)
 
     groups = [o for o in rep.objects if _section_key(o.otype) == 'object groups']
     gnames = set(g.name for g in groups)
@@ -2106,8 +2107,8 @@ def analyze(rep):
     if missing:
         sample = ', '.join('%s (reglas %s)' % (k, ', '.join(str(x) for x in sorted(v)[:5]))
                            for k, v in sorted(missing.items())[:15])
-        rep.issue('INFO', 'Referencias', '%d nombres usados en reglas no aparecen en "Referenced Objects" '
-                  '(pueden ser objetos de sistema o literales): %s' % (len(missing), sample))
+        rep.issue('INFO', 'References', 'Names used in rules that are not in "Referenced Objects" (they may be '
+                  'system objects or literals): %d. %s' % (len(missing), sample))
 
 
 # =============================================================================
@@ -2157,7 +2158,7 @@ class XlsxBook(object):
         if self.transformar is not None:
             s = self.transformar(s)
         if len(s) > MAX_CELL:
-            s = s[:MAX_CELL - 60] + '\n[... TEXTO TRUNCADO: excede el límite de Excel ...]'
+            s = s[:MAX_CELL - 60] + '\n[... TEXT TRUNCATED: exceeds the Excel limit ...]'
             self.truncated += 1
         if s not in self.sst:
             self.sst[s] = len(self.sst)
@@ -2365,6 +2366,16 @@ _STYLES = (
 # 6. ARMADO DEL LIBRO DE EXCEL
 # =============================================================================
 
+# 1.6.1 (EN-F2): textos del libro de la extracción (los lee Netcap y el operador). El nivel ADVERTENCIA se guarda así
+# (lo leen manejador_acp y la comparación) y se muestra como WARNING.
+SHEET_RULES, SHEET_RULES_DETAIL, SHEET_CONFIG, SHEET_VALIDATION = 'ACP rules', 'Rules (detail)', 'Configuration', \
+    'Validation'
+PDF_PAGE = 'PDF page'
+NOT_SHOWN = '(not shown)'
+LEVEL_TEXT = {'ADVERTENCIA': 'WARNING'}
+CHECK_INTEGRITY, CHECK_UNASSIGNED = 'PDF integrity', 'Unassigned text'
+
+
 def _hdr(cols):
     return [(c, ST_HEADER) for c in cols]
 
@@ -2387,7 +2398,7 @@ def _ranges(nums):
         out.append(str(nums[i]) if i == j else '%d-%d' % (nums[i], nums[j]))
         i = j + 1
     if unnumbered:
-        out.append('(regla sin número)')
+        out.append('(rule without a number)')
     return ', '.join(out)
 
 
@@ -2414,13 +2425,13 @@ def expand_value(field, v):
 def status_of(rep):
     levels = set(i.level for i in rep.issues)
     if 'ERROR' in levels:
-        return 'ERROR', ST_ERR, 'CON ERRORES – revise la hoja "Validación" antes de usar los datos'
+        return 'ERROR', ST_ERR, 'WITH ERRORS – review the "%s" sheet before using the data' % SHEET_VALIDATION
     if 'ADVERTENCIA' in levels:
-        return 'ADVERTENCIA', ST_WARN, 'CON ADVERTENCIAS – revise la hoja "Validación"'
-    return 'OK', ST_OK, 'CORRECTO – extracción completa y verificada'
+        return 'ADVERTENCIA', ST_WARN, 'WITH WARNINGS – review the "%s" sheet' % SHEET_VALIDATION
+    return 'OK', ST_OK, 'CORRECT – extraction complete and verified'
 
 
-_TRUNC_CHECK = 'Límite de Excel'
+_TRUNC_CHECK = 'Excel limit'
 
 
 def _long_cells(rows):
@@ -2447,9 +2458,9 @@ def _note_truncation(owner, sheets):
     if total:
         owner.issues.append(Issue(
             'ADVERTENCIA', _TRUNC_CHECK,
-            '%d celdas superan el límite de Excel de 32.767 caracteres y se truncaron (terminan en '
-            '"[... TEXTO TRUNCADO: excede el límite de Excel ...]"); el texto completo está en el PDF. '
-            'Hojas: %s.' % (total, ', '.join('%s (%d)' % (name, n) for name, n in per_sheet if n))))
+            'Cells over the Excel limit of 32,767 characters that were truncated (they end with '
+            '"[... TEXT TRUNCATED: exceeds the Excel limit ...]"): %d; the full text is in the PDF. '
+            'Sheets: %s.' % (total, ', '.join('%s (%d)' % (name, n) for name, n in per_sheet if n))))
     return total
 
 
@@ -2469,7 +2480,7 @@ def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
 
     # ---- Reglas ACP ----------------------------------------------------------------
     widths = [6, 14, 34]
-    head = ['#', 'Categoría', 'Nombre de la regla']
+    head = ['#', 'Category', 'Rule name']
     for f in fields:
         head.append(f)
         if f in ('Users', 'Comments'):
@@ -2481,19 +2492,19 @@ def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
             widths.append(12)
         else:
             widths.append(18)
-    head += ['Página PDF']
+    head += [PDF_PAGE]
     widths += [10]
     rows = [_hdr(head)]
     for r in rep.rules:
         row = [r.number if r.number is not None else '', r.category, r.name]
         for f in fields:
-            row.append('\n'.join(r.fields.get(f, [])) if f in r.fields else '(no figura)')
+            row.append('\n'.join(r.fields.get(f, [])) if f in r.fields else NOT_SHOWN)
         row.append(_ranges(r.pages))
         rows.append(row)
-    data.append(('Reglas ACP', rows, widths, dict(freeze_rows=1, freeze_cols=3)))
+    data.append((SHEET_RULES, rows, widths, dict(freeze_rows=1, freeze_cols=3)))
 
     # ---- Reglas (detalle) -------------------------------------------------------------
-    rows = [_hdr(['#', 'Categoría', 'Nombre de la regla', 'Acción', 'Campo', 'Valor', 'Página PDF'])]
+    rows = [_hdr(['#', 'Category', 'Rule name', 'Action', 'Field', 'Value', PDF_PAGE])]
     for r in rep.rules:
         action = ', '.join(r.fields.get('Action', []))
         for f in fields:
@@ -2505,12 +2516,12 @@ def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
             for v in vals:
                 for e in expand_value(f, v):
                     rows.append([r.number, r.category, r.name, action, f, e, r.page])
-    data.append(('Reglas (detalle)', rows, [6, 14, 34, 12, 26, 60, 10], {}))
+    data.append((SHEET_RULES_DETAIL, rows, [6, 14, 34, 12, 26, 60, 10], {}))
 
     # ---- Objetos ------------------------------------------------------------------------
-    rows = [_hdr(['Tipo', 'Subtipo', 'Nombre', 'Valor(es) / Miembros', 'Cantidad de valores',
-                  'Reglas que lo usan (directo)', 'Reglas que lo usan (vía grupo)', 'Contenido en grupos',
-                  'Referenciado en Variable Sets', 'Página PDF'])]
+    rows = [_hdr(['Type', 'Subtype', 'Name', 'Value(s) / Members', 'Number of values',
+                  'Rules that use it (direct)', 'Rules that use it (via group)', 'Contained in groups',
+                  'Referenced in Variable Sets', PDF_PAGE])]
     for o in rep.objects:
         rows.append([o.otype, o.subtype, o.name, '\n'.join(o.values), len(o.values),
                      _ranges(o.rule_direct), _ranges(o.rule_via_group), '\n'.join(o.groups),
@@ -2524,10 +2535,10 @@ def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
         rows.append(['Variable Sets', 'Variable Set', vset,
                      '\n'.join('%s (%s) = %s' % (v, t, val) if t else '%s = %s' % (v, val) for v, t, val, p in items),
                      len(items), _ranges(refs), '', '', '', items[0][3]])
-    data.append(('Objetos', rows, [22, 24, 34, 50, 10, 22, 22, 26, 22, 10], dict(freeze_cols=3)))
+    data.append(('Objects', rows, [22, 24, 34, 50, 10, 22, 22, 26, 22, 10], dict(freeze_cols=3)))
 
     # ---- Miembros de grupos ------------------------------------------------------------
-    rows = [_hdr(['Grupo', 'Tipo de grupo', 'Miembro', 'Tipo del miembro', 'Valor del miembro', 'Página PDF'])]
+    rows = [_hdr(['Group', 'Group type', 'Member', 'Member type', 'Member value', PDF_PAGE])]
     for g in getattr(rep, 'groups', []):
         for m in g.values:
             objs = [o for o in rep.by_name.get(m, []) if o is not g]
@@ -2536,30 +2547,30 @@ def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
             objs.sort(key=lambda o: 0 if (gf is None or getattr(o, 'family', None) in (None, gf)) else 1)
             if gf is None and len(set(getattr(o, 'family', None) for o in objs)) > 1:
                 # nombre compartido por objetos de distinto tipo y grupo de tipo desconocido
-                mt = 'Ambiguo: ' + ' / '.join(o.subtype or o.otype for o in objs)
+                mt = 'Ambiguous: ' + ' / '.join(o.subtype or o.otype for o in objs)
                 mv = '\n'.join('%s: %s' % (o.subtype or o.otype, ', '.join(o.values)) for o in objs)
             elif objs:
                 o = objs[0]
                 mt = o.subtype or o.otype
                 mv = '\n'.join(o.values)
             else:
-                mt = '(valor literal)'
+                mt = '(literal value)'
                 mv = m
             rows.append([g.name, g.subtype, m, mt, mv, g.page])
-    data.append(('Miembros de grupos', rows, [32, 26, 36, 26, 40, 10], {}))
+    data.append(('Group members', rows, [32, 26, 36, 26, 40, 10], {}))
 
     # ---- Variable Sets ---------------------------------------------------------------------
-    rows = [_hdr(['Variable Set', 'Variable', 'Tipo', 'Valor', 'Cantidad de elementos', 'Página PDF'])]
+    rows = [_hdr(['Variable Set', 'Variable', 'Type', 'Value', 'Number of elements', PDF_PAGE])]
     for vset, var, vtype, value, page in rep.variables:
         n = len([x for x in value.split(',') if x.strip()]) if value else 0
         rows.append([vset, var, vtype, value, n, page])
     data.append(('Variable Sets', rows, [18, 22, 12, 90, 12, 10], {}))
 
     # ---- Configuración ---------------------------------------------------------------------
-    rows = [_hdr(['Sección', 'Subsección', 'Grupo', 'Campo', 'Valor', 'Página PDF'])]
+    rows = [_hdr(['Section', 'Subsection', 'Group', 'Field', 'Value', PDF_PAGE])]
     for c in rep.config:
         rows.append(list(c))
-    data.append(('Configuración', rows, [26, 34, 28, 44, 60, 10], {}))
+    data.append((SHEET_CONFIG, rows, [26, 34, 28, 44, 60, 10], {}))
 
     # El truncamiento se registra antes de calcular el estado que muestran
     # Resumen y Validación.
@@ -2567,7 +2578,7 @@ def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
     status, sstyle, stext = status_of(rep)
 
     # ---- Resumen ----------------------------------------------------------------
-    rows = [[('Extracción de Access Control Policy – Cisco FMC', ST_TITLE)], []]
+    rows = [[('Access Control Policy extraction – Cisco FMC', ST_TITLE)], []]
 
     def kv(k, v, style=None):
         rows.append([(k, ST_BOLD), (v, style) if style is not None else v])
@@ -2577,43 +2588,43 @@ def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
         # acortan de forma explícita en lugar de dejar que Excel los trunque.
         if isinstance(v, str) and len(v) > _RESUMEN_MAX:
             cut = v.rfind('\n', 0, _RESUMEN_MAX)
-            v = v[:cut if cut > 0 else _RESUMEN_MAX] + '\n… (lista completa en la hoja "Configuración")'
+            v = v[:cut if cut > 0 else _RESUMEN_MAX] + '\n… (full list in the "%s" sheet)' % SHEET_CONFIG
         kv(k, v)
-    kv('Resultado de la validación', stext, sstyle)
-    kv('Archivo PDF', os.path.basename(rep.source))
-    kv('Ruta del PDF', rep.source)
-    kv('SHA-256 del PDF', rep.sha256)
-    kv('Tamaño (bytes)', rep.size)
-    kv('Páginas del PDF', rep.npages)
-    kv('Fecha de generación del PDF', rep.created or '(no disponible)')
-    kv('Fecha de extracción', datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
-    kv('Herramienta', herramienta or 'fmc_acp_pdf_a_excel.py v%s' % __version__)
+    kv('Validation result', stext, sstyle)
+    kv('PDF file', os.path.basename(rep.source))
+    kv('PDF path', rep.source)
+    kv('PDF SHA-256', rep.sha256)
+    kv('Size (bytes)', rep.size)
+    kv('PDF pages', rep.npages)
+    kv('PDF generation date', rep.created or '(not available)')
+    kv('Extraction date', datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+    kv('Tool', herramienta or 'fmc_acp_pdf_a_excel.py v%s' % __version__)
     rows.append([])
-    rows.append([('Política', ST_HEADER), ('', ST_HEADER)])
+    rows.append([('Policy', ST_HEADER), ('', ST_HEADER)])
     if rep.cover:
-        kv('Título del reporte', rep.cover[0])
+        kv('Report title', rep.cover[0])
     for k, v in rep.policy.items():
         kv_conf(k, v)
-    kv_conf('Dispositivos asignados', '\n'.join(rep.devices) if rep.devices else '(ninguno)')
+    kv_conf('Assigned devices', '\n'.join(rep.devices) if rep.devices else '(none)')
     da = [c for c in rep.config if _section_key(c[0]) == 'default action' and c[3] == 'Default Action']
     if da:
-        kv('Acción por defecto', da[0][4])
+        kv('Default action', da[0][4])
     rows.append([])
-    rows.append([('Reglas', ST_HEADER), ('', ST_HEADER)])
-    kv('Total de reglas', len(rep.rules))
+    rows.append([('Rules', ST_HEADER), ('', ST_HEADER)])
+    kv('Total rules', len(rep.rules))
     cats = OrderedDict()
     acts = OrderedDict()
     for r in rep.rules:
         cats[r.category] = cats.get(r.category, 0) + 1
-        a = ', '.join(r.fields.get('Action', [])) or '(sin acción)'
+        a = ', '.join(r.fields.get('Action', [])) or '(no action)'
         acts[a] = acts.get(a, 0) + 1
     for c, n in cats.items():
-        kv('  Categoría: %s' % c, n)
+        kv('  Category: %s' % c, n)
     for a, n in acts.items():
-        kv('  Acción: %s' % a, n)
+        kv('  Action: %s' % a, n)
     rows.append([])
-    rows.append([('Objetos referenciados', ST_HEADER), ('', ST_HEADER)])
-    kv('Total de objetos', len(rep.objects))
+    rows.append([('Referenced objects', ST_HEADER), ('', ST_HEADER)])
+    kv('Total objects', len(rep.objects))
     types = OrderedDict()
     for o in rep.objects:
         types[o.otype] = types.get(o.otype, 0) + 1
@@ -2621,29 +2632,31 @@ def build_workbook(rep, out_path=None, transformar=None, herramienta=None):
         kv('  %s' % t, n)
     kv('Variables (Variable Sets)', len(rep.variables))
     rows.append([])
-    rows.append([('Validación', ST_HEADER), ('', ST_HEADER)])
+    rows.append([(SHEET_VALIDATION, ST_HEADER), ('', ST_HEADER)])
     for lvl in ('ERROR', 'ADVERTENCIA', 'INFO', 'OK'):
         n = sum(1 for i in rep.issues if i.level == lvl)
-        kv('Controles %s' % lvl, n, _level_style(lvl) if n else None)
+        kv('%s checks' % LEVEL_TEXT.get(lvl, lvl), n, _level_style(lvl) if n else None)
     rows.append([])
-    rows.append([('Notas de lectura', ST_HEADER), ('', ST_HEADER)])
-    kv('Valores múltiples', 'Cada valor del PDF va en su propia línea dentro de la celda. La hoja "Reglas (detalle)" '
-       'tiene una fila por valor para filtrar fácilmente (p. ej. todas las reglas que usan un objeto).')
-    kv('(no figura)', 'El campo no aparece en el PDF para esa regla. FMC omite todos los campos de logging cuando '
-       'la regla no registra conexiones.')
-    kv('Celda vacía', 'El campo aparece en el PDF pero sin valor (p. ej. "Time Range" o "File Policy" sin asignar).')
-    kv('Página PDF', 'Número de página del archivo PDF (el que muestra el visor), no el impreso al pie.')
-    kv('Integridad', 'El SHA-256 identifica el PDF exacto del que se extrajo la información (evidencia de auditoría).')
-    book.add_sheet('Resumen', rows, [34, 100], freeze_rows=0, autofilter=False)
+    rows.append([('Reading notes', ST_HEADER), ('', ST_HEADER)])
+    kv('Multiple values', 'Each PDF value goes on its own line inside the cell. The "%s" sheet has one row per '
+       'value for easy filtering (e.g. all the rules that use an object).' % SHEET_RULES_DETAIL)
+    kv(NOT_SHOWN, 'The field does not appear in the PDF for that rule. FMC omits all the logging fields when the '
+       'rule does not log connections.')
+    kv('Empty cell', 'The field appears in the PDF but without a value (e.g. "Time Range" or "File Policy" not '
+       'assigned).')
+    kv(PDF_PAGE, 'Page number of the PDF file (the one the viewer shows), not the one printed at the bottom.')
+    kv('Integrity', 'The SHA-256 identifies the exact PDF the information was extracted from (audit evidence).')
+    book.add_sheet('Summary', rows, [34, 100], freeze_rows=0, autofilter=False)
     for name, rows, widths, opts in data:
         book.add_sheet(name, rows, widths, **opts)
 
     # ---- Validación ------------------------------------------------------------------------
-    rows = [_hdr(['Nivel', 'Control', 'Detalle', 'Página PDF'])]
+    rows = [_hdr(['Level', 'Check', 'Detail', PDF_PAGE])]
     order = {'ERROR': 0, 'ADVERTENCIA': 1, 'INFO': 2, 'OK': 3}
     for i in sorted(rep.issues, key=lambda x: order.get(x.level, 9)):
-        rows.append([(i.level, _level_style(i.level)), i.check, i.detail, i.page if i.page else ''])
-    book.add_sheet('Validación', rows, [14, 22, 110, 10])
+        rows.append([(LEVEL_TEXT.get(i.level, i.level), _level_style(i.level)), i.check, i.detail,
+                     i.page if i.page else ''])
+    book.add_sheet(SHEET_VALIDATION, rows, [14, 22, 110, 10])
     if out_path is not None:
         book.save(out_path)
     return book
@@ -3374,10 +3387,10 @@ def run(files, out_dir=None, overwrite=False, log=print):
                 % (len(rep.rules), len(rep.objects), len(rep.variables), rep.npages))
             log('  Validación: %s (%d errores, %d advertencias)' % (status, n_err, n_warn))
             errs = [i for i in rep.issues if i.level == 'ERROR']
-            pages_bad = [i.page for i in errs if i.check == 'Integridad del PDF' and i.page]
+            pages_bad = [i.page for i in errs if i.check == CHECK_INTEGRITY and i.page]
             if pages_bad:
                 log('    [ERROR] Páginas dañadas en el PDF: %s' % _ranges(pages_bad))
-            shown = [i for i in errs if not (i.check == 'Integridad del PDF' and i.page)]
+            shown = [i for i in errs if not (i.check == CHECK_INTEGRITY and i.page)]
             for i in shown[:6]:
                 log('    [ERROR] %s%s' % (i.detail[:200], (' (pág. %s)' % i.page) if i.page else ''))
             if len(shown) > 6:

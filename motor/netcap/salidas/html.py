@@ -7,7 +7,8 @@ import html
 import html.parser
 import re
 
-from ..constantes import CHECKS, SEVERITIES, SEVERITY_LABEL, __version__
+from ..constantes import (CHECKS, CONFIDENTIAL, IP_PSEUDONYMIZED, IP_REAL, REPORT_SUBTITLE, REPORT_TITLE, SEVERITIES,
+                          SEVERITY_LABEL, SHEET_COVERAGE, SHEET_MISSING, __version__)
 from ..politicas.acp import ACP_EVALUATED_PREFIX
 from ..esquema import TABLE_COLUMNS
 from ..util import _cell, fs_path, safe_name
@@ -48,7 +49,7 @@ padding-left:24pt;break-after:page;page-break-after:always}
 .cover .meta{margin-top:28pt;color:var(--muted)}
 .cover img{max-height:70px;max-width:240px;margin-bottom:24pt}
 .aviso{margin-top:18pt;padding:8pt 10pt;border:2px solid var(--accent-dark);background:#FDF0E9}
-.aviso.ip-seudo{border-color:var(--muted);background:var(--card)}
+.aviso.ip-pseudo{border-color:var(--muted);background:var(--card)}
 .toc ol{padding-left:18pt}.toc li{margin:2pt 0}
 .kpis{display:flex;flex-wrap:wrap;gap:8pt;margin:8pt 0}
 .kpi{flex:1 1 110px;background:var(--card);border:1px solid var(--line2);border-top:4px solid var(--accent);padding:8pt}
@@ -93,23 +94,23 @@ table.compact{font-size:8pt}
 """
 
 GLOSSARY = [
-    ('ACL', 'Lista de control de acceso.'), ('ABR / ASBR', 'Router de borde de área / de sistema autónomo (OSPF).'),
-    ('CARP / pfsync', 'Alta disponibilidad de pfSense: direcciones virtuales y sincronización de estados.'),
-    ('Dominio', 'IT, OT, OT-DMZ, MGMT o EXTERNAL; UNKNOWN si no se pudo resolver.'),
-    ('INFERRED', 'Dato deducido por heurística (nombre de interfaz, de archivo o de etiqueta), no por un mapa.'),
-    ('LSDB', 'Base de datos de estado de enlace de OSPF.'), ('NAT', 'Traducción de direcciones.'),
-    ('Ocurrencia', 'Cada objeto que dispara una verificación; un hallazgo agrupa las de un equipo.'),
-    ('REDACTED', 'Valor secreto quitado del paquete; nunca se escribe.'),
-    ('SA', 'Asociación de seguridad IPsec.'), ('validado=no', 'Parser sin muestra real en samples/.'),
+    ('ACL', 'Access control list.'), ('ABR / ASBR', 'Area border router / autonomous system boundary router (OSPF).'),
+    ('CARP / pfsync', 'pfSense high availability: virtual addresses and state synchronization.'),
+    ('Domain', 'IT, OT, OT-DMZ, MGMT or EXTERNAL; UNKNOWN if it could not be resolved.'),
+    ('INFERRED', 'Data deduced by heuristics (interface, file or label name), not by a map.'),
+    ('LSDB', 'OSPF link-state database.'), ('NAT', 'Address translation.'),
+    ('Occurrence', 'Each object that triggers a check; a finding groups those of one device.'),
+    ('REDACTED', 'Secret value removed from the package; it is never written.'),
+    ('SA', 'IPsec security association.'), ('validated=no', 'Parser without a real sample in samples/.'),
 ]
 # 1.4.0: solo se agregan si la corrida evaluó alguna política del PDF de la ACP
 ACP_GLOSSARY = [
-    ('acp-<política>', 'Equipo virtual (plataforma cisco_fmc_acp) con las reglas de una política del PDF "Access '
-                       'Control Policy Report" del FMC; sus destinos son los Device Targets del PDF.'),
-    ('archivo.pdf:p.N', 'Referencia a una regla u objeto del PDF de la ACP: N es la página del PDF (en las '
-                        'capturas la referencia es archivo:línea).'),
-    ('(disable)', 'Marca que los administradores ponen en el nombre de una regla deshabilitada. El PDF no indica '
-                  'si la regla está habilitada: sus hallazgos se informan con severidad informativa.'),
+    ('acp-<policy>', 'Virtual device (platform cisco_fmc_acp) with the rules of one policy of the FMC "Access '
+                     'Control Policy Report" PDF; its targets are the Device Targets of the PDF.'),
+    ('file.pdf:p.N', 'Reference to a rule or object of the ACP PDF: N is the PDF page (in captures the reference '
+                     'is file:line).'),
+    ('(disable)', 'Mark that administrators put in the name of a disabled rule. The PDF does not say whether the '
+                  'rule is enabled: its findings are reported with informational severity.'),
 ]
 
 
@@ -126,7 +127,7 @@ def _html_table(columns, rows, headers=None, limit=None, cls=''):
         out.append('<tr>%s</tr>' % ''.join('<td>%s</td>' % _h(r.get(c, '')) for c in columns))
     out.append('</tbody></table>')
     if limit is not None and len(rows) > limit:
-        out.append('<p class="muted">Se muestran %d de %d filas; el detalle completo está en el libro Excel y en '
+        out.append('<p class="muted">Showing %d of %d rows; the full detail is in the Excel workbook and in '
                    'tables/.</p>' % (limit, len(rows)))
     return ''.join(out)
 
@@ -198,7 +199,7 @@ def _md_to_html(md):
 def build_html_report(run, tables, devices, leeme):
     """reporte.html: portada, control del documento, índice, resumen, hallazgos, equipos, cobertura y anexos."""
     opts = run.opts
-    title = 'Análisis de configuración y estado de red'
+    title = REPORT_TITLE
     short = 'netcap_parser %s' % __version__
     sev = collections.Counter(f['severity'] for f in tables['findings'])
     logo = ''
@@ -224,32 +225,32 @@ def build_html_report(run, tables, devices, leeme):
 
     body = []
     # Control del documento
-    inputs = ', '.join(f['file'] for f in tables['files'][:12]) + (' y %d más' % (len(tables['files']) - 12)
+    inputs = ', '.join(f['file'] for f in tables['files'][:12]) + (' and %d more' % (len(tables['files']) - 12)
                                                                    if len(tables['files']) > 12 else '')
     ctrl = _html_table(['k', 'v'], [
-        {'k': 'Título', 'v': title}, {'k': 'Versión de la herramienta', 'v': __version__},
-        {'k': 'Fecha de la corrida (UTC)', 'v': run.started_iso}, {'k': 'Generado por', 'v': 'netcap_parser'},
-        {'k': 'Organización', 'v': opts.org_label or '(sin indicar)'},
-        {'k': 'Proyecto', 'v': opts.project_label or '(sin indicar)'},
-        {'k': 'Alcance', 'v': '%d equipo(s), %d archivo(s) de entrada' % (len(tables['devices']), len(tables['files']))},
-        {'k': 'Insumos', 'v': inputs},
-        {'k': 'Direcciones IP', 'v': 'seudonimizadas' if opts.pseudonymize else 'reales'},
-        {'k': 'Verificación de secretos', 'v': '%s (%s valores verificados)' % (run.secret_scan.get('result', ''),
-                                                                               run.secret_scan.get('values_checked', 0))},
-    ], ['Campo', 'Valor'], cls='kv')
-    body.append(sec('control', 'Control del documento', ctrl))
+        {'k': 'Title', 'v': title}, {'k': 'Tool version', 'v': __version__},
+        {'k': 'Run date (UTC)', 'v': run.started_iso}, {'k': 'Generated by', 'v': 'netcap_parser'},
+        {'k': 'Organization', 'v': opts.org_label or '(not set)'},
+        {'k': 'Project', 'v': opts.project_label or '(not set)'},
+        {'k': 'Scope', 'v': 'devices: %d, input files: %d' % (len(tables['devices']), len(tables['files']))},
+        {'k': 'Inputs', 'v': inputs},
+        {'k': 'IP addresses', 'v': IP_PSEUDONYMIZED if opts.pseudonymize else IP_REAL},
+        {'k': 'Secret check', 'v': '%s (%s values checked)' % (run.secret_scan.get('result', ''),
+                                                               run.secret_scan.get('values_checked', 0))},
+    ], ['Field', 'Value'], cls='kv')
+    body.append(sec('control', 'Document control', ctrl))
     # Resumen ejecutivo
     kpis = '<div class="kpis">' + ''.join('<div class="kpi"><b>%d</b>%s</div>' % (v, html.escape(k)) for k, v in (
-        ('Equipos', len(tables['devices'])), ('Hallazgos', len(tables['findings'])),
-        ('Ocurrencias', len(tables['finding_items'])),
-        ('Alta o crítica', sev.get('high', 0) + sev.get('critical', 0)),
-        ('Comandos procesados', sum(1 for c in tables['commands'] if c['status'] == 'parsed')))) + '</div>'
+        ('Devices', len(tables['devices'])), ('Findings', len(tables['findings'])),
+        ('Occurrences', len(tables['finding_items'])),
+        ('High or critical', sev.get('high', 0) + sev.get('critical', 0)),
+        ('Commands parsed', sum(1 for c in tables['commands'] if c['status'] == 'parsed')))) + '</div>'
     by_dev = collections.Counter(f['device_id'] for f in tables['findings'])
     chart_sev = _svg_bars([(SEVERITY_LABEL[s], sev.get(s, 0)) for s in SEVERITIES], lambda l: SEV_COLOR.get(l, '#E8672A'))
     chart_dev = _svg_bars(sorted(by_dev.items(), key=lambda x: (-x[1], x[0]))[:15])
     kpis += '<p>%s.</p>' % _h(inventario_linea(tables))
-    body.append(sec('resumen', 'Resumen ejecutivo', kpis + '<h3>Hallazgos por severidad</h3>' + chart_sev +
-                    '<h3>Hallazgos por equipo</h3>' + chart_dev))
+    body.append(sec('summary', 'Executive summary', kpis + '<h3>Findings by severity</h3>' + chart_sev +
+                    '<h3>Findings by device</h3>' + chart_dev))
     # Hallazgos en tarjetas
     cards = []
     for s in SEVERITIES:
@@ -259,42 +260,42 @@ def build_html_report(run, tables, devices, leeme):
         cards.append('<h3>%s (%d)</h3>' % (SEVERITY_LABEL[s], len(rows)))
         for f in rows:
             refs = [x for x in (f['evidence_ref'] or '').split(';') if x and x != '...']
-            ev = '; '.join(refs[:3]) + (' y %d más (ver Ocurrencias)' % (len(refs) - 3) if len(refs) > 3 else '')
+            ev = '; '.join(refs[:3]) + (' and %d more (see the occurrences table)' % (len(refs) - 3) if len(refs) > 3 else '')
             cards.append('<div class="card %s" id="%s"><h4><span class="sev sev-%s">%s</span> <span class="fid">%s'
-                         '</span> %s · %s</h4><p class="meta">Equipo <a href="#dev-%s">%s</a> · %s ocurrencia(s) · '
-                         'confianza: %s · recomendación: %s</p><p>%s</p><p class="ev mono">Evidencia: %s</p></div>'
+                         '</span> %s · %s</h4><p class="meta">Device <a href="#dev-%s">%s</a> · occurrences: %s · '
+                         'confidence: %s · recommendation: %s</p><p>%s</p><p class="ev mono">Evidence: %s</p></div>'
                          % (s, _h(f['finding_id']), s, SEVERITY_LABEL[s], _h(f['finding_id']), _h(f['check']),
                             _h(CHECKS[f['check']][0]), _h(safe_name(f['device_id'])), _h(f['device_id']),
                             _h(f['ocurrencias']), _h(f['confianza']), _h(f['recommendation_category']),
                             _h(f['description']), _h(ev)))
-    body.append(sec('hallazgos', 'Hallazgos', ''.join(cards) or '<p>Sin hallazgos.</p>'))
+    body.append(sec('findings', 'Findings', ''.join(cards) or '<p>No findings.</p>'))
     # Por equipo
     dev_html = []
     for d in tables['devices']:
         did = d['device_id']
         pairs = [(k, d.get(c, '')) for k, c in (
-            ('Plataforma', 'platform'), ('Fuente de la plataforma', 'fuente_plataforma'), ('Modelo', 'model'),
-            ('Versión', 'sw_version'), ('Series', 'serials'), ('Alta disponibilidad', 'ha_mode'),
-            ('IP de gestión', 'management_ip'), ('Configuración completa', 'config_complete'),
-            ('Archivos', 'source_files'), ('Ciclo de vida', 'lifecycle'), ('Reloj (desfase s)', 'clock_offset_s'))
+            ('Platform', 'platform'), ('Platform source', 'fuente_plataforma'), ('Model', 'model'),
+            ('Version', 'sw_version'), ('Serials', 'serials'), ('High availability', 'ha_mode'),
+            ('Management IP', 'management_ip'), ('Complete configuration', 'config_complete'),
+            ('Files', 'source_files'), ('Lifecycle', 'lifecycle'), ('Clock (offset s)', 'clock_offset_s'))
             if d.get(c, '') not in ('', None)]
         half = (len(pairs) + 1) // 2
         info_rows = [{'k1': pairs[i][0], 'v1': pairs[i][1], 'k2': pairs[i + half][0] if i + half < len(pairs) else '',
                       'v2': pairs[i + half][1] if i + half < len(pairs) else ''} for i in range(half)]
-        info = _html_table(['k1', 'v1', 'k2', 'v2'], info_rows, ['Dato', 'Valor', 'Dato', 'Valor'], cls='kv2 short')
+        info = _html_table(['k1', 'v1', 'k2', 'v2'], info_rows, ['Item', 'Value', 'Item', 'Value'], cls='kv2 short')
         fnd = [f for f in tables['findings'] if f['device_id'] == did]
         cmd = collections.Counter(c['status'] for c in tables['commands'] if c['device_id'] == did)
-        dev_html.append('<section class="device" id="dev-%s"><h3>%s</h3>%s<h4>Hallazgos (%d)</h4>%s<p class="muted">'
-                        'Comandos: %s</p></section>' % (_h(safe_name(did)), _h(did), info, len(fnd),
+        dev_html.append('<section class="device" id="dev-%s"><h3>%s</h3>%s<h4>Findings (%d)</h4>%s<p class="muted">'
+                        'Commands: %s</p></section>' % (_h(safe_name(did)), _h(did), info, len(fnd),
                                                         _html_table(['finding_id', 'check', 'severity', 'description'],
-                                                                    fnd, ['ID', 'Verificación', 'Severidad',
-                                                                          'Descripción'], cls='findings')
-                                                        if fnd else '<p>Sin hallazgos.</p>',
+                                                                    fnd, ['ID', 'Check', 'Severity',
+                                                                          'Description'], cls='findings')
+                                                        if fnd else '<p>No findings.</p>',
                                                         _h(', '.join('%s=%d' % (k, cmd[k]) for k in sorted(cmd)))))
-    body.append(sec('equipos', 'Equipos', ''.join(dev_html)))
+    body.append(sec('devices', 'Devices', ''.join(dev_html)))
     # Cobertura
     st = collections.Counter(c['status'] for c in tables['commands'])
-    cov = '<p>Comandos por estado: %s.</p>' % _h(', '.join('%s=%d' % (k, st[k]) for k in sorted(st)))
+    cov = '<p>Commands by status: %s.</p>' % _h(', '.join('%s=%d' % (k, st[k]) for k in sorted(st)))
     # C-22: resumen por verificación; el detalle por equipo está en la hoja Cobertura del libro Excel
     summ = collections.OrderedDict()
     for c in tables['checks_coverage']:
@@ -304,50 +305,52 @@ def build_html_report(run, tables, devices, leeme):
     srows = [{'check': k, 'titulo': CHECKS[k][0] if k in CHECKS else '', 'estado': 'evaluated' if v['yes'] else
               'not evaluated', 'ev': v['yes'], 'noev': v['no'], 'occ': fcount.get(k, 0)} for k, v in summ.items()]
     cov += _html_table(['check', 'titulo', 'estado', 'ev', 'noev', 'occ'], srows,
-                       ['Verificación', 'Condición', 'Estado', 'Equipos evaluados', 'Equipos no evaluados',
-                        'Ocurrencias'], cls='compact')
-    cov += ('<p class="muted">El detalle por equipo y el motivo de cada verificación no evaluada (%d filas) están en '
-            'la hoja Cobertura del libro Excel (checks_coverage.csv).</p>' % len(tables['checks_coverage']))
-    body.append(sec('cobertura', 'Cobertura', cov))
+                       ['Check', 'Condition', 'Status', 'Devices evaluated', 'Devices not evaluated',
+                        'Occurrences'], cls='compact')
+    cov += ('<p class="muted">The detail per device and the reason for each check not evaluated (%d rows) are in '
+            'the %s sheet of the Excel workbook (checks_coverage.csv).</p>'
+            % (len(tables['checks_coverage']), SHEET_COVERAGE))
+    body.append(sec('coverage', 'Coverage', cov))
     if tables.get('cambios'):
-        body.append(sec('cambios', 'Cambios desde la corrida anterior', _html_table(
+        body.append(sec('changes', 'Changes since the previous run', _html_table(
             TABLE_COLUMNS['cambios'], tables['cambios'], limit=500)))
     # Anexos
-    ann = '<h3>Insumos</h3>' + _html_table(['file', 'sha256', 'size_bytes', 'status'], tables['files'],
-                                           ['Archivo', 'SHA-256', 'Bytes', 'Estado'])
+    ann = '<h3>Inputs</h3>' + _html_table(['file', 'sha256', 'size_bytes', 'status'], tables['files'],
+                                          ['File', 'SHA-256', 'Bytes', 'Status'])
     for kind, items in external_rows(run).items():
-        ann += '<h3>Reportes %s</h3>' % _h(kind.upper()) + _html_table(
+        ann += '<h3>%s reports</h3>' % _h(kind.upper()) + _html_table(
             ['c%d' % i for i in range(len(items[0]))],
             [dict(('c%d' % i, v) for i, (_k, v) in enumerate(p)) for p in items], [k for k, _v in items[0]])
     red = collections.Counter((r['type'], r['clasificacion']) for r in tables['redactions'])
-    ann += '<h3>Redacciones (sin valores)</h3>' + _html_table(
+    ann += '<h3>Redactions (without values)</h3>' + _html_table(
         ['type', 'clasificacion', 'n'], [{'type': k[0], 'clasificacion': k[1], 'n': v} for k, v in sorted(red.items())],
-        ['Tipo', 'Clasificación', 'Cantidad'])
+        ['Type', 'Classification', 'Count'])
     miss = missing_command_rows(run, devices, tables)
     by_dev = collections.OrderedDict()
     for r in miss:
         by_dev.setdefault(r['device_id'], []).append(r['command'] + (' (%s)' % r['condition'] if r['condition']
                                                                      else ''))
     mrows = [{'d': k, 'n': len(v), 'c': ' · '.join(v)} for k, v in by_dev.items()]
-    ann += '<h3>Comandos faltantes (solo lectura)</h3>' + (_html_table(
-        ['d', 'n', 'c'], mrows, ['Equipo', 'Cant.', 'Comandos (el motivo de cada uno está en comandos_faltantes.txt '
-                                 'y en la hoja Comandos faltantes)'], cls='compact') if miss else '<p>Ninguno.</p>')
-    ann += '<h3>Glosario</h3>' + _html_table(['k', 'v'], [{'k': a, 'v': b} for a, b in GLOSSARY + (
-        ACP_GLOSSARY if any(x[2].startswith(ACP_EVALUATED_PREFIX) for x in run.acp_status) else [])], ['Término', 'Significado'])
-    ann += '<h3>Guía de revisión (00_LEEME_REVISION.md)</h3><div class="compact">' + _md_to_html(leeme) + '</div>'
-    body.append(sec('anexos', 'Anexos', ann))
-    toc = '<nav class="toc"><h2>Índice</h2><ol>%s</ol></nav>' % ''.join(
+    ann += '<h3>Missing commands (read-only)</h3>' + (_html_table(
+        ['d', 'n', 'c'], mrows, ['Device', 'Count', 'Commands (the reason for each one is in comandos_faltantes.txt '
+                                 'and in the %s sheet)' % SHEET_MISSING], cls='compact') if miss else '<p>None.</p>')
+    ann += '<h3>Glossary</h3>' + _html_table(['k', 'v'], [{'k': a, 'v': b} for a, b in GLOSSARY + (
+        ACP_GLOSSARY if any(x[2].startswith(ACP_EVALUATED_PREFIX) for x in run.acp_status) else [])], ['Term', 'Meaning'])
+    ann += '<h3>Review guide (00_LEEME_REVISION.md)</h3><div class="compact">' + _md_to_html(leeme) + '</div>'
+    body.append(sec('annexes', 'Annexes', ann))
+    toc = '<nav class="toc"><h2>Contents</h2><ol>%s</ol></nav>' % ''.join(
         '<li><a href="#%s">%s</a></li>' % (a, html.escape(t.split('. ', 1)[1])) for a, t in sections)
     aviso_t, aviso_x = ip_aviso(opts)
     aviso = '<div class="aviso %s" id="aviso-ip"><b>%s.</b> %s</div>' % (
-        'ip-seudo' if opts.pseudonymize else 'ip-reales', html.escape(aviso_t), html.escape(aviso_x))
-    cover = ('<div class="cover">%s<h1>%s</h1><div class="sub">%s</div>%s<div class="meta">%s<br/>Fecha (UTC): %s<br/>'
-             'Generado por %s<br/>Documento confidencial – Uso restringido</div></div>'
-             % (logo, html.escape(title), html.escape(opts.project_label or 'Inventario, verificaciones y hallazgos'),
-                aviso, html.escape(opts.org_label or ''), html.escape(run.started_iso), html.escape(short)))
-    foot = 'Documento confidencial – Uso restringido' + (' · ' + opts.org_label if opts.org_label else '')
+        'ip-pseudo' if opts.pseudonymize else 'ip-real', html.escape(aviso_t), html.escape(aviso_x))
+    cover = ('<div class="cover">%s<h1>%s</h1><div class="sub">%s</div>%s<div class="meta">%s<br/>Date (UTC): %s<br/>'
+             'Generated by %s<br/>%s</div></div>'
+             % (logo, html.escape(title), html.escape(opts.project_label or REPORT_SUBTITLE),
+                aviso, html.escape(opts.org_label or ''), html.escape(run.started_iso), html.escape(short),
+                html.escape(CONFIDENTIAL)))
+    foot = CONFIDENTIAL + (' · ' + opts.org_label if opts.org_label else '')
     # C-19: encabezado y pie en thead/tfoot de una tabla marco: Chrome los repite en cada página sin solaparlos
-    return ('<!DOCTYPE html>\n<html lang="es"><head><meta charset="utf-8"/><meta name="viewport" '
+    return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" '
             'content="width=device-width, initial-scale=1"/><title>%s</title><style>%s</style></head><body>'
             '<table class="frame"><thead><tr><td><div class="runhead">%s · %s</div></td></tr></thead>'
             '<tfoot><tr><td><div class="runfoot">%s</div></td></tr></tfoot>'
@@ -369,20 +372,20 @@ class _HtmlCheck(html.parser.HTMLParser):
     def handle_starttag(self, tag, attrs):
         for k, v in attrs:
             if k in ('src', 'href', 'xlink:href', 'action') and v and re.match(r'^(?:https?:)?//', v):
-                self.errors.append('URL externa en %s/%s' % (tag, k))
+                self.errors.append('external URL in %s/%s' % (tag, k))
         if tag not in self.VOID:
             self.stack.append(tag)
 
     def handle_startendtag(self, tag, attrs):
         for k, v in attrs:
             if k in ('src', 'href') and v and re.match(r'^(?:https?:)?//', v):
-                self.errors.append('URL externa en %s/%s' % (tag, k))
+                self.errors.append('external URL in %s/%s' % (tag, k))
 
     def handle_endtag(self, tag):
         if tag in self.VOID:
             return
         if not self.stack or self.stack[-1] != tag:
-            self.errors.append('cierre </%s> fuera de orden (abierto: %s)' % (tag, self.stack[-1] if self.stack
+            self.errors.append('closing </%s> out of order (open: %s)' % (tag, self.stack[-1] if self.stack
                                                                                else '-'))
             if tag in self.stack:
                 while self.stack and self.stack.pop() != tag:
@@ -392,7 +395,7 @@ class _HtmlCheck(html.parser.HTMLParser):
 
     def handle_data(self, data):
         if re.search(r'url\(\s*["\']?(?:https?:)?//', data):
-            self.errors.append('url() externa en CSS')
+            self.errors.append('external url() in CSS')
 
 
 def validate_html(text):

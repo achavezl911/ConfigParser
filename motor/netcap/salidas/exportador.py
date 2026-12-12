@@ -190,9 +190,9 @@ def external_rows(run):
     """Filas para los reportes: [(encabezados, [valores])] por tipo de manejador, con el archivo de salida."""
     out = collections.OrderedDict()
     for e in run.external:
-        pairs = [('Archivo', e['info'].name)] + list(e['handler'].describir(e['carga'])) + \
-            [('Salida', ', '.join(e['outputs']))]
+        pairs = [('File', e['info'].name)] + list(e['handler'].describir(e['carga'])) + \
+            [('Output', ', '.join(e['outputs']))]
         if 'evaluacion' in e:   # 1.4.0: política evaluada, reemplazada (D12), CLI (D13) o ERROR
-            pairs.append(('Evaluación', e['evaluacion']))
+            pairs.append(('Evaluation', e['evaluacion']))
         out.setdefault(e['info'].kind, []).append(pairs)
     return out

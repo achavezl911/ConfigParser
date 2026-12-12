@@ -54,13 +54,13 @@ class ManejadorACP(object):
             return {'status': 'error', 'kind': 'acp',
                     'message': 'ACP engine error while reading the PDF (exception type: %s).' % type(exc).__name__}
         carga = {'nombre': nombre, 'rep': rep, 'estado': _estado(rep)}
-        msg = ('Access Control Policy Report: %d rules, %d objects, %d variables; validation %s (see the validation '
+        msg = ('Access Control Policy Report: %d rules, %d objects, %d variables; validation %s (see the %s '
                'sheet of the Excel file in acp/).' % (len(rep.rules), len(rep.objects), len(rep.variables),
-                                                carga['estado']))
+                                                carga['estado'], fmc_acp.SHEET_VALIDATION))
         adv = []
         if carga['estado'] == 'ERROR':
-            adv.append('ACP report with ERROR validation; check the validation sheet of its Excel file before '
-                       'using the data.')
+            adv.append('ACP report with ERROR validation; check the %s sheet of its Excel file before '
+                       'using the data.' % fmc_acp.SHEET_VALIDATION)
         return {'status': 'parsed', 'message': msg, 'advertencias': adv, 'carga': carga, 'kind': 'acp'}
 
     def escribir(self, carga, transformar):
@@ -85,8 +85,8 @@ class ManejadorACP(object):
     def describir(self, carga):
         """Pares (encabezado, valor) para resumen.md, reporte.html y 00_LEEME_REVISION.md (pasan por Netcap)."""
         rep = carga['rep']
-        return [('Política', rep.policy.get('Name', '') or '(no name)'), ('Reglas', len(rep.rules)),
-                ('Objetos', len(rep.objects)), ('Variables', len(rep.variables)), ('Validación', carga['estado'])]
+        return [('Policy', rep.policy.get('Name', '') or '(no name)'), ('Rules', len(rep.rules)),
+                ('Objects', len(rep.objects)), ('Variables', len(rep.variables)), ('Validation', carga['estado'])]
 
     def linea_consola(self, cargas):
         """Solo conteos (la consola nunca muestra contenido)."""

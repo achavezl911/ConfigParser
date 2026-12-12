@@ -292,6 +292,15 @@ NOT_WRITTEN_ACTION = ('The rest of the package is complete. To write them, check
                       'of salida\\ and run again.')
 NOT_WRITTEN_MESSAGE = 'output not written: %s (%s)'   # message de files.csv y del Excel: ruta y tipo
 
+# 1.6.1 (EN-F2): textos de presentación que comparten el HTML, el Excel, los .md y el manifiesto
+REPORT_TITLE = 'Network configuration and state analysis'
+REPORT_SUBTITLE = 'Inventory, checks and findings'
+CONFIDENTIAL = 'Confidential document – Restricted use'
+IP_PSEUDONYMIZED, IP_REAL = 'pseudonymized', 'real'   # también ip_addresses de manifest.json
+# Hojas del libro Excel que citan otros textos (los vínculos internos 'Hoja'!A1 se arman con XLSX_SHEETS)
+SHEET_COVER, SHEET_SUMMARY, SHEET_MISSING, SHEET_DICTIONARY = 'Cover', 'Summary', 'Missing commands', 'Data dictionary'
+SHEET_FINDINGS, SHEET_OCCURRENCES, SHEET_COVERAGE = 'Findings', 'Occurrences', 'Coverage'
+
 # 1.6.0 (D46): código 3 en sitio. Archivos de entrada implicados (sobre todas las coincidencias) y qué hacer; con una
 # coincidencia sin archivo atribuible (o con el desbordamiento de candidatos) solo el aviso, nunca «Qué hacer».
 SECRET_FILES_HEAD = 'Input files involved (%d):'

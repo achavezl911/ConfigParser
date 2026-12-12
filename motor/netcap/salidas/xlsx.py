@@ -10,7 +10,9 @@ import zipfile
 import xml.etree.ElementTree as ET
 import xml.parsers.expat
 
-from ..constantes import SEVERITIES, SEVERITY_LABEL, __version__
+from ..constantes import (CONFIDENTIAL, IP_PSEUDONYMIZED, IP_REAL, REPORT_TITLE, SEVERITIES, SEVERITY_LABEL,
+                          SHEET_COVER, SHEET_COVERAGE, SHEET_DICTIONARY, SHEET_FINDINGS, SHEET_MISSING,
+                          SHEET_OCCURRENCES, SHEET_SUMMARY, __version__)
 from ..esquema import TABLE_COLUMNS
 from ..util import _cell, program_sha256
 from ..redaccion.depuracion import scrub_text
@@ -25,150 +27,150 @@ from ..inventario_ip import inventario_linea
 
 # Diccionario de columnas (C-23): clave técnica (CSV) -> (etiqueta del libro Excel, descripción).
 COLUMN_LABELS = {
-    'file': ('Archivo', 'Archivo de entrada'), 'sha256': ('SHA-256', 'Huella SHA-256 del archivo'),
-    'size_bytes': ('Tamaño (bytes)', 'Tamaño del archivo en bytes'), 'encoding': ('Codificación', 'Codificación detectada'),
-    'line_endings': ('Fin de línea', 'Tipo de fin de línea (LF, CRLF, CR)'), 'status': ('Estado', 'Estado del archivo, del comando o de la entidad'),
-    'devices': ('Equipos', 'Equipos encontrados en el archivo'), 'images_ignored': ('Imágenes ignoradas', 'Imágenes de Word que no se procesan'),
-    'message': ('Mensaje', 'Mensaje o motivo'),
+    'file': ('File', 'Input file'), 'sha256': ('SHA-256', 'SHA-256 of the file'),
+    'size_bytes': ('Size (bytes)', 'File size in bytes'), 'encoding': ('Encoding', 'Detected encoding'),
+    'line_endings': ('Line endings', 'Line ending type (LF, CRLF, CR)'), 'status': ('Status', 'Status of the file, the command or the entity'),
+    'devices': ('Devices', 'Devices found in the file'), 'images_ignored': ('Images ignored', 'Word images that are not processed'),
+    'message': ('Message', 'Message or reason'),
     'profile': ('Profile', 'Structure profile of a text file without device prompts (closed list)'),
     'profile_counts': ('Profile counts', 'Structure profile counts: integers and the longest line range'),
-    'device_id': ('Equipo', 'Identificador del equipo'),
-    'hostname': ('Nombre', 'Hostname del equipo'), 'platform': ('Plataforma', 'Plataforma detectada'),
-    'model': ('Modelo', 'Modelo de hardware'), 'sw_version': ('Versión', 'Versión de software'),
-    'lina_version': ('Versión LINA', 'Versión del motor LINA (FTD)'), 'serials': ('Series', 'Números de serie'),
-    'uptime': ('Tiempo activo', 'Tiempo desde el último arranque'), 'last_config_change': ('Último cambio de configuración', 'Fecha del último cambio de configuración'),
-    'last_reload_reason': ('Motivo del último reinicio', 'Motivo del último reinicio'), 'ha_mode': ('Modo HA', 'Modo de alta disponibilidad'),
-    'management_ip': ('IP de gestión', 'Dirección de gestión'), 'manager': ('Administrador', 'Administrador central (FMC)'),
-    'config_complete': ('Configuración completa', 'Si la configuración capturada está completa'), 'source_files': ('Archivos de origen', 'Archivos de donde salen los datos'),
-    'fuente_hostname': ('Fuente del nombre', 'De dónde sale el hostname (prompt, config, etiqueta)'),
-    'fuente_plataforma': ('Fuente de la plataforma', 'contenido, prompt o firma'), 'plataforma_validada': ('Plataforma validada', 'Si la plataforma se determinó con evidencia validada'),
-    'clock': ('Reloj', 'Hora mostrada por el equipo'), 'clock_offset_s': ('Desfase de reloj (s)', 'Hora del equipo en UTC menos la referencia de hora de la captura (clock_ref), en segundos; vacío sin referencia con zona explícita (nunca se mide contra la hora de la corrida)'),
-    'lifecycle': ('Ciclo de vida', 'Fechas de fin de venta y de soporte provistas por el usuario'),
-    'unit': ('Unidad', 'Unidad física o lógica'), 'serial': ('Serie', 'Número de serie'), 'ha_role': ('Rol HA', 'Rol de alta disponibilidad'),
-    'ha_state': ('Estado HA', 'Estado de alta disponibilidad'), 'fuente_ha': ('Fuente HA', 'De dónde sale el rol y el estado HA'),
-    'source_ref': ('Referencia', 'Archivo y línea de origen'), 'name': ('Nombre', 'Nombre'), 'descr': ('Descripción', 'Descripción del componente'),
-    'pid': ('PID', 'Identificador de producto'), 'vid': ('VID', 'Versión de hardware'), 'sn': ('Serie', 'Número de serie del componente'),
-    'line_start': ('Línea inicial', 'Primera línea del bloque'), 'line_end': ('Línea final', 'Última línea del bloque'),
-    'command': ('Comando', 'Comando capturado o sugerido'), 'parser': ('Parser', 'Función que interpretó el comando'),
-    'records': ('Registros', 'Registros extraídos'), 'validated': ('Validado', 'Parser validado con una muestra real (si/no)'),
-    'interface': ('Interfaz', 'Interfaz'), 'nameif_or_zone': ('Nameif o zona', 'Nombre lógico de la interfaz o zona'),
-    'domain': ('Dominio', 'Dominio de seguridad (IT, OT, OT-DMZ, MGMT, EXTERNAL)'), 'domain_source': ('Fuente del dominio', 'Mapa, heurística (INFERRED) o desconocido'),
-    'vrf': ('VRF', 'Tabla de ruteo virtual'), 'ipv4': ('IPv4', 'Dirección IPv4'), 'prefix_len': ('Longitud de prefijo', 'Bits de la máscara'),
-    'standby_ip': ('IP de standby', 'Dirección de la unidad en espera'), 'secondary_ips': ('IP secundarias', 'Direcciones secundarias'),
-    'vip': ('VIP', 'Direcciones virtuales (CARP, HSRP, VRRP)'), 'admin_status': ('Estado administrativo', 'Estado configurado'),
-    'oper_status': ('Estado operativo', 'Estado del enlace'), 'vlan': ('VLAN', 'Identificador de VLAN'),
-    'security_level': ('Nivel de seguridad', 'Nivel de seguridad del ASA'), 'management_only': ('Solo gestión', 'Interfaz management-only'),
-    'description': ('Descripción', 'Descripción'), 'rd': ('RD', 'Route distinguisher'), 'interfaces': ('Interfaces', 'Interfaces'),
-    'table': ('Tabla', 'Tabla de ruteo (global, VRF o static_config)'), 'code': ('Código', 'Código de la ruta'),
-    'protocol': ('Protocolo', 'Protocolo'), 'prefix': ('Prefijo', 'Red de destino'), 'next_hop': ('Siguiente salto', 'Next-hop'),
-    'ad': ('Distancia', 'Distancia administrativa'), 'metric': ('Métrica', 'Métrica'), 'age': ('Antigüedad', 'Antigüedad de la ruta o del LSA (LS age, segundos)'),
-    'selected': ('Seleccionada', 'Ruta seleccionada'), 'ecmp_index': ('Índice ECMP', 'Posición entre rutas de igual costo'),
-    'fuente': ('Fuente', 'De dónde sale el dato (runtime, config, encabezado RANCID, show)'), 'artefacto': ('Artefacto', 'Ruta 0.0.0.0/len de interfaz sin dirección (si/no)'),
-    'neighbor_id': ('ID del vecino', 'Router-id o nombre del vecino'), 'neighbor_ip': ('IP del vecino', 'Dirección del vecino'),
-    'local_interface': ('Interfaz local', 'Interfaz local'), 'remote_interface': ('Interfaz remota', 'Interfaz del vecino'),
-    'remote_name': ('Nombre remoto', 'Nombre del vecino'), 'remote_platform': ('Plataforma remota', 'Plataforma del vecino'),
-    'remote_version': ('Software remoto', 'Versión o descripción del sistema que anuncia el vecino (CDP/LLDP)'),
-    'capabilities': ('Capacidades', 'Capacidades que anuncia el vecino (CDP/LLDP)'),
-    'native_vlan': ('VLAN nativa', 'VLAN nativa que anuncia el vecino (CDP) o VLAN de LLDP'),
-    'duplex': ('Dúplex', 'Dúplex del puerto (show interfaces status) o que anuncia el vecino (CDP)'),
-    'port_status': ('Estado del puerto', 'Estado tal como lo muestra show interfaces status (connected, notconnect, '
+    'device_id': ('Device', 'Device identifier'),
+    'hostname': ('Name', 'Device hostname'), 'platform': ('Platform', 'Detected platform'),
+    'model': ('Model', 'Hardware model'), 'sw_version': ('Version', 'Software version'),
+    'lina_version': ('LINA version', 'LINA engine version (FTD)'), 'serials': ('Serials', 'Serial numbers'),
+    'uptime': ('Uptime', 'Time since the last boot'), 'last_config_change': ('Last configuration change', 'Date of the last configuration change'),
+    'last_reload_reason': ('Last reload reason', 'Reason for the last reload'), 'ha_mode': ('HA mode', 'High availability mode'),
+    'management_ip': ('Management IP', 'Management address'), 'manager': ('Manager', 'Central manager (FMC)'),
+    'config_complete': ('Complete configuration', 'Whether the captured configuration is complete'), 'source_files': ('Source files', 'Files the data comes from'),
+    'fuente_hostname': ('Hostname source', 'Where the hostname comes from (prompt, config, label)'),
+    'fuente_plataforma': ('Platform source', 'content, prompt or signature'), 'plataforma_validada': ('Platform validated', 'Whether the platform was determined with validated evidence'),
+    'clock': ('Clock', 'Time shown by the device'), 'clock_offset_s': ('Clock offset (s)', 'Device time in UTC minus the capture time reference (clock_ref), in seconds; empty without a reference with an explicit time zone (never measured against the run time)'),
+    'lifecycle': ('Lifecycle', 'End of sale and end of support dates provided by the user'),
+    'unit': ('Unit', 'Physical or logical unit'), 'serial': ('Serial', 'Serial number'), 'ha_role': ('HA role', 'High availability role'),
+    'ha_state': ('HA state', 'High availability state'), 'fuente_ha': ('HA source', 'Where the HA role and state come from'),
+    'source_ref': ('Reference', 'Source file and line'), 'name': ('Name', 'Name'), 'descr': ('Description', 'Component description'),
+    'pid': ('PID', 'Product identifier'), 'vid': ('VID', 'Hardware version'), 'sn': ('Serial', 'Component serial number'),
+    'line_start': ('First line', 'First line of the block'), 'line_end': ('Last line', 'Last line of the block'),
+    'command': ('Command', 'Captured or suggested command'), 'parser': ('Parser', 'Function that parsed the command'),
+    'records': ('Records', 'Records extracted'), 'validated': ('Validated', 'Parser validated with a real sample (yes/no)'),
+    'interface': ('Interface', 'Interface'), 'nameif_or_zone': ('Nameif or zone', 'Logical name of the interface or zone'),
+    'domain': ('Domain', 'Security domain (IT, OT, OT-DMZ, MGMT, EXTERNAL)'), 'domain_source': ('Domain source', 'zones_map, networks_map, heuristic (INFERRED) or empty'),
+    'vrf': ('VRF', 'Virtual routing table'), 'ipv4': ('IPv4', 'IPv4 address'), 'prefix_len': ('Prefix length', 'Mask bits'),
+    'standby_ip': ('Standby IP', 'Address of the standby unit'), 'secondary_ips': ('Secondary IPs', 'Secondary addresses'),
+    'vip': ('VIP', 'Virtual addresses (CARP, HSRP, VRRP)'), 'admin_status': ('Admin status', 'Configured status'),
+    'oper_status': ('Oper status', 'Link status'), 'vlan': ('VLAN', 'VLAN identifier'),
+    'security_level': ('Security level', 'ASA security level'), 'management_only': ('Management only', 'management-only interface'),
+    'description': ('Description', 'Description'), 'rd': ('RD', 'Route distinguisher'), 'interfaces': ('Interfaces', 'Interfaces'),
+    'table': ('Table', 'Routing table (global, VRF or static_config)'), 'code': ('Code', 'Route code'),
+    'protocol': ('Protocol', 'Protocol'), 'prefix': ('Prefix', 'Destination network'), 'next_hop': ('Next hop', 'Next-hop'),
+    'ad': ('Distance', 'Administrative distance'), 'metric': ('Metric', 'Metric'), 'age': ('Age', 'Age of the route or of the LSA (LS age, seconds)'),
+    'selected': ('Selected', 'Selected route'), 'ecmp_index': ('ECMP index', 'Position among equal-cost routes'),
+    'fuente': ('Source', 'Where the data comes from (runtime, config, RANCID header, show)'), 'artefacto': ('Artifact', 'Route 0.0.0.0/len of an interface without an address (yes/no)'),
+    'neighbor_id': ('Neighbor ID', 'Router-id or name of the neighbor'), 'neighbor_ip': ('Neighbor IP', 'Neighbor address'),
+    'local_interface': ('Local interface', 'Local interface'), 'remote_interface': ('Remote interface', 'Neighbor interface'),
+    'remote_name': ('Remote name', 'Neighbor name'), 'remote_platform': ('Remote platform', 'Neighbor platform'),
+    'remote_version': ('Remote software', 'Version or system description advertised by the neighbor (CDP/LLDP)'),
+    'capabilities': ('Capabilities', 'Capabilities advertised by the neighbor (CDP/LLDP)'),
+    'native_vlan': ('Native VLAN', 'Native VLAN advertised by the neighbor (CDP) or LLDP VLAN'),
+    'duplex': ('Duplex', 'Port duplex (show interfaces status) or advertised by the neighbor (CDP)'),
+    'port_status': ('Port status', 'Status as shown by show interfaces status (connected, notconnect, '
                     'disabled, err-disabled...)'),
-    'speed': ('Velocidad', 'Velocidad del puerto (show interfaces status)'),
-    'media_type': ('Tipo de medio', 'Tipo de puerto o transceptor (show interfaces status)'),
-    'ip_method': ('Método IP', 'Origen de la IP (show ip interface brief: NVRAM, manual, DHCP, unset...)'),
-    'rom_version': ('ROM / bootloader', 'Versión de ROMMON o del cargador de arranque (show version)'),
-    'image_file': ('Imagen', 'Archivo de imagen de arranque (show version)'),
-    'config_register': ('Registro de configuración', 'Configuration register (show version)'),
-    'license': ('Licencia', 'Paquete de licencia y estado de Smart Licensing (show version)'),
-    'config_filter': ('Filtro de la configuración', 'Patrones de exclusión del filtro con que se capturó la '
-                      'configuración (| exclude, | except, | grep -v), separados por ";"; vacío si no tiene filtro'),
-    'clock_ref': ('Referencia de hora', 'Origen de la hora UTC contra la que se mide el desfase: archivo:línea de la '
-                  'anotación tras show clock, del sello con zona de su línea o del encabezado, o el nombre del '
-                  'archivo con sello; vacío si la captura no tiene referencia'),
-    'state': ('Estado', 'Estado'), 'remote_as': ('AS remoto', 'Sistema autónomo del vecino'), 'prefixes_received': ('Prefijos recibidos', 'Prefijos recibidos del vecino'),
-    'established': ('Establecido', 'Adyacencia establecida'), 'drops': ('Conexiones caídas', 'Conexiones BGP caídas'),
-    'last_reset': ('Último reinicio', 'Último reinicio de la sesión BGP'), 'notification': ('Notificación', 'Notification Error Message del último reinicio'),
-    'acl': ('ACL', 'Lista de control de acceso'), 'line': ('Línea', 'Número de línea'), 'row_type': ('Tipo de fila', 'ace, remark u object_group_parent'),
-    'rule_id': ('ID de regla', 'Identificador de la regla'), 'rule_name': ('Nombre de regla', 'Nombre de la regla'), 'action': ('Acción', 'Acción'),
-    'src_if': ('Interfaz de origen', 'Interfaz de origen'), 'src': ('Origen', 'Origen'), 'src_port': ('Puerto de origen', 'Puerto de origen'),
-    'dst_if': ('Interfaz de destino', 'Interfaz de destino'), 'dst': ('Destino', 'Destino'), 'dst_port': ('Puerto de destino', 'Puerto de destino'),
-    'hitcnt': ('Aciertos', 'Contador de aciertos'), 'inactive': ('Inactiva', 'Entrada inactiva'), 'applied_as': ('Aplicada como', 'Dónde se aplica la ACL'),
-    'policy': ('Política', 'Política'), 'section': ('Sección', 'Sección'), 'order': ('Orden', 'Orden de evaluación'), 'category': ('Categoría', 'Categoría'),
-    'src_zones': ('Zonas de origen', 'Zonas de origen'), 'dst_zones': ('Zonas de destino', 'Zonas de destino'),
-    'src_domains': ('Dominios de origen', 'Dominios de origen'), 'dst_domains': ('Dominios de destino', 'Dominios de destino'),
-    'src_networks': ('Redes de origen', 'Redes de origen'), 'dst_networks': ('Redes de destino', 'Redes de destino'),
-    'dst_ports': ('Puertos de destino', 'Puertos de destino'), 'log_dc': ('Registro DC', 'Registro al Defense Center'),
-    'log_begin': ('Registro al inicio', 'Registro al inicio de la conexión'), 'log_end': ('Registro al final', 'Registro al final de la conexión'),
-    'ips_policy': ('Política IPS', 'Política de intrusión'), 'hits_acl': ('Aciertos ACL', 'Aciertos en la ACL'), 'hits_policy': ('Aciertos de la política', 'Aciertos en la política'),
-    'shadowed_by': ('Sombreada por', 'Reglas anteriores que la cubren'), 'type': ('Tipo', 'Tipo'), 'real_if': ('Interfaz real', 'Interfaz real (NAT)'),
-    'mapped_if': ('Interfaz traducida', 'Interfaz traducida (NAT)'), 'original': ('Original', 'Dirección original'), 'translated': ('Traducida', 'Dirección traducida'),
-    'translate_hits': ('Traducciones', 'Aciertos de traducción'), 'untranslate_hits': ('Destraducciones', 'Aciertos de destraducción'),
-    'real_domain': ('Dominio real', 'Dominio de la dirección real'), 'kind': ('Clase', 'Clase o tipo de objeto'), 'members': ('Miembros', 'Miembros'),
-    'item': ('Elemento', 'Elemento del plano de gestión'), 'value_sanitized': ('Valor (redactado)', 'Valor sin secretos'),
-    'evaluated': ('Evaluada', 'Si se evaluó'), 'evidence': ('Evidencia', 'Archivo y línea de la evidencia'), 'ports': ('Puertos', 'Puertos'),
-    'port_channel': ('Port-channel', 'Agregado de enlaces'), 'ip': ('IP', 'Dirección IP'), 'mac': ('MAC', 'Dirección MAC'), 'port': ('Puerto', 'Puerto'),
-    'session': ('Sesión', 'Sesión SPAN'), 'source': ('Origen', 'Origen'), 'direction': ('Dirección', 'Dirección del tráfico'), 'destination': ('Destino', 'Destino'),
-    'peer': ('Par', 'Par VPN'), 'local_address': ('Dirección local', 'Dirección local'), 'remote_networks': ('Redes remotas', 'Redes remotas'),
-    'server': ('Servidor', 'Servidor NTP'), 'reference': ('Referencia de tiempo', 'Referencia del servidor NTP'), 'stratum': ('Estrato', 'Estrato NTP'),
-    'reach': ('Alcance', 'Registro de alcance NTP'), 'synced': ('Sincronizado', 'Si el equipo está sincronizado'), 'area': ('Área', 'Área OSPF'),
-    'lsa_id': ('ID de LSA', 'Link State ID'), 'adv_router': ('Router anunciante', 'Advertising Router'), 'link_type': ('Tipo de enlace', 'Tipo de enlace OSPF'),
-    'link_id': ('ID de enlace', 'Link ID'), 'link_data': ('Datos del enlace', 'Link Data'), 'metric_type': ('Tipo de métrica', 'E1 o E2'),
-    'forward_address': ('Forward address', 'Dirección de reenvío'), 'tag': ('Etiqueta', 'Etiqueta de ruta'),
-    'tag_decoded': ('Etiqueta decodificada', 'Etiqueta de ruta decodificada («BGP AS n» si es la etiqueta automática de BGP)'),
-    'process': ('Proceso', 'Proceso OSPF de la LSDB'), 'seq': ('Secuencia', 'Número de secuencia del LSA (hexadecimal)'),
-    'time': ('Hora', 'Hora del evento'),
-    'from_state': ('Estado anterior', 'Estado anterior'), 'to_state': ('Estado nuevo', 'Estado nuevo'), 'reason': ('Motivo', 'Motivo'),
-    'networks': ('Redes', 'Redes'), 'subnets': ('Subredes', 'Subredes'), 'replicates': ('Réplicas', 'Réplicas'), 'overhead': ('Sobrecarga', 'Sobrecarga (bytes)'),
-    'memory_bytes': ('Memoria (bytes)', 'Memoria usada'), 'routes_csv': ('Rutas en la tabla', 'Rutas del mismo origen en Rutas'),
-    'coincide': ('Coincide', 'Si el resumen coincide con la tabla de rutas'), 'in_use': ('En uso', 'Traducciones en uso'), 'most_used': ('Máximo', 'Máximo de traducciones'),
-    'query': ('Consulta', 'Dirección o prefijo consultado'), 'result': ('Resultado', 'Resultado de la consulta'),
-    'temperature_c': ('Temperatura (°C)', 'Temperatura del transceptor'), 'voltage_v': ('Voltaje (V)', 'Voltaje'), 'current_ma': ('Corriente (mA)', 'Corriente'),
-    'tx_dbm': ('Tx (dBm)', 'Potencia transmitida'), 'rx_dbm': ('Rx (dBm)', 'Potencia recibida'), 'alarms': ('Alarmas', 'Alarmas del transceptor'),
-    'align_err': ('Errores de alineación', 'Align-Err'), 'fcs_err': ('Errores FCS', 'FCS-Err'), 'xmit_err': ('Errores de transmisión', 'Xmit-Err'),
-    'rcv_err': ('Errores de recepción', 'Rcv-Err'), 'undersize': ('Tramas cortas', 'UnderSize'), 'out_discards': ('Descartes de salida', 'OutDiscards'),
-    'single_col': ('Colisiones simples', 'Single-Col'), 'multi_col': ('Colisiones múltiples', 'Multi-Col'), 'late_col': ('Colisiones tardías', 'Late-Col'),
-    'excess_col': ('Colisiones excesivas', 'Excess-Col'), 'carri_sen': ('Pérdida de portadora', 'Carri-Sen'), 'runts': ('Runts', 'Tramas runt'),
-    'giants': ('Giants', 'Tramas gigantes'), 'root_priority': ('Prioridad de la raíz', 'Prioridad del puente raíz'), 'root_address': ('MAC de la raíz', 'Dirección del puente raíz'),
-    'root_cost': ('Costo a la raíz', 'Costo hacia la raíz'), 'root_port': ('Puerto raíz', 'Puerto hacia la raíz'), 'bridge_priority': ('Prioridad del puente', 'Prioridad local'),
-    'bridge_address': ('MAC del puente', 'Dirección del puente local'), 'is_root': ('Es raíz', 'Si el equipo es la raíz'), 'role': ('Rol', 'Rol del puerto'),
-    'cost': ('Costo', 'Costo'), 'prio_nbr': ('Prioridad.Número', 'Prioridad y número de puerto'), 'enabled': ('Habilitado', 'Si está habilitado'),
-    'address': ('Dirección', 'Dirección'), 'area_type': ('Tipo de área', 'Stub, NSSA o normal'), 'network_type': ('Tipo de red', 'Tipo de red OSPF'),
-    'ospf_state': ('Estado OSPF', 'Estado de la interfaz OSPF'), 'passive': ('Pasiva', 'Interfaz pasiva'), 'neighbors': ('Vecinos', 'Vecinos'),
-    'adjacent': ('Adyacentes', 'Vecinos adyacentes'), 'router_id': ('Router-id', 'Identificador del router'), 'auth': ('Autenticación', 'Autenticación'),
-    'route_type': ('Tipo de ruta', 'Intra o inter área'), 'via': ('Vía', 'Siguiente salto'), 'mask_len': ('Longitud de máscara', 'Bits de la máscara'),
-    'attached_routers': ('Routers conectados', 'Routers en la red de tránsito'), 'locprf': ('Local pref.', 'Local preference'), 'weight': ('Peso', 'Peso BGP'),
-    'as_path': ('Ruta AS', 'AS path'), 'origin': ('Origen BGP', 'i, e o ?'), 'best': ('Mejor', 'Mejor ruta'), 'neighbor': ('Vecino', 'Vecino'),
-    'total': ('Total', 'Valor total'), 'rate': ('Tasa (/s)', 'Tasa por segundo'), 'ipv6': ('IPv6', 'Valor para IPv6'), 'areas': ('Áreas', 'Áreas OSPF'),
-    'abr': ('ABR', 'Router de borde de área'), 'asbr': ('ASBR', 'Router de borde de sistema autónomo'), 'links': ('Enlaces', 'Enlaces en la LSDB'),
-    'externals': ('Externas', 'LSA externas anunciadas'), 'external_tags': ('Etiquetas externas', 'Etiquetas de las externas (BGP AS n)'),
-    'seen_by': ('Visto por', 'Equipos cuya LSDB lo muestra'), 'stub_areas': ('Áreas stub', 'Áreas stub del router'), 'categoria': ('Categoría', 'Categoría del cambio'),
-    'objeto': ('Objeto', 'Objeto que cambió'), 'cambio': ('Cambio', 'added, removed o modified'), 'antes': ('Antes', 'Valor anterior'), 'despues': ('Después', 'Valor nuevo'),
-    'device': ('Dispositivo', 'Dispositivo (FMC)'), 'src_zone': ('Zona de origen', 'Zona de origen'), 'dst_zone': ('Zona de destino', 'Zona de destino'),
-    'src_domain': ('Dominio de origen', 'Dominio de origen'), 'dst_domain': ('Dominio de destino', 'Dominio de destino'), 'src_ip': ('IP de origen', 'IP de origen'),
-    'dst_ip': ('IP de destino', 'IP de destino'), 'app': ('Aplicación', 'Aplicación'), 'rule': ('Regla', 'Regla'), 'connections': ('Conexiones', 'Conexiones'),
-    'initiator_bytes': ('Bytes del iniciador', 'Bytes enviados por el iniciador'), 'responder_bytes': ('Bytes del respondedor', 'Bytes enviados por el respondedor'),
-    'first_seen': ('Primera vez', 'Primera conexión'), 'last_seen': ('Última vez', 'Última conexión'), 'level': ('Nivel', 'zona o dominio'),
-    'basis': ('Base', 'policy u observed'), 'rules': ('Reglas', 'Reglas'), 'services': ('Servicios', 'Servicios'), 'hits_or_connections': ('Aciertos o conexiones', 'Aciertos o conexiones'),
-    'a_device': ('Equipo A', 'Extremo A'), 'a_interface': ('Interfaz A', 'Interfaz del extremo A'), 'b_device': ('Equipo B', 'Extremo B'),
-    'b_interface': ('Interfaz B', 'Interfaz del extremo B'), 'resolved': ('Resuelta', 'Si el extremo B es un equipo capturado'),
-    'finding_id': ('ID', 'Identificador del hallazgo'), 'check': ('Verificación', 'Código de la verificación'), 'severity': ('Severidad', 'critical, high, medium, low o informational'),
-    'object': ('Objeto', 'Objeto afectado'), 'evidence_ref': ('Evidencia', 'Archivo y línea de la evidencia'), 'recommendation_category': ('Recomendación', 'Categoría de recomendación'),
-    'domain_note': ('Nota de dominio', 'Nota sobre dominios o supuestos'), 'condicion': ('Condición', 'Condición evaluada'), 'confianza': ('Confianza', 'confirmed by output, confirmed by config, inferred o inconclusive'),
-    'ocurrencias': ('Ocurrencias', 'Ocurrencias agrupadas'), 'item_id': ('ID de ocurrencia', 'Identificador de la ocurrencia'),
-    'clasificacion': ('Clasificación', 'secret, file_reference, fixed_value o public_block'), 'host': ('Host', 'Equipo del inventario'),
-    'comment': ('Comentario', 'Comentario del inventario'), 'format': ('Formato', 'rancid2 o rancid3'), 'captured': ('Capturado', 'Si hay captura del equipo'),
-    'cruce': ('Cruce', 'captured, not_captured o outside_inventory'), 'condition': ('Condición', 'Condición para pedir el comando'),
+    'speed': ('Speed', 'Port speed (show interfaces status)'),
+    'media_type': ('Media type', 'Port or transceiver type (show interfaces status)'),
+    'ip_method': ('IP method', 'Source of the IP (show ip interface brief: NVRAM, manual, DHCP, unset...)'),
+    'rom_version': ('ROM / bootloader', 'ROMMON or bootloader version (show version)'),
+    'image_file': ('Image', 'Boot image file (show version)'),
+    'config_register': ('Configuration register', 'Configuration register (show version)'),
+    'license': ('License', 'License package and Smart Licensing status (show version)'),
+    'config_filter': ('Configuration filter', 'Exclusion patterns of the filter the configuration was captured with '
+                      '(| exclude, | except, | grep -v), separated by ";"; empty if it has no filter'),
+    'clock_ref': ('Time reference', 'Source of the UTC time the offset is measured against: file:line of the '
+                  'annotation after show clock, of the stamp with a time zone on its line or of the header, or the name '
+                  'of the file with a stamp; empty if the capture has no reference'),
+    'state': ('State', 'State'), 'remote_as': ('Remote AS', 'Autonomous system of the neighbor'), 'prefixes_received': ('Prefixes received', 'Prefixes received from the neighbor'),
+    'established': ('Established', 'Adjacency established'), 'drops': ('Connections dropped', 'BGP connections dropped'),
+    'last_reset': ('Last reset', 'Last reset of the BGP session'), 'notification': ('Notification', 'Notification Error Message of the last reset'),
+    'acl': ('ACL', 'Access control list'), 'line': ('Line', 'Line number'), 'row_type': ('Row type', 'ace, remark or object_group_parent'),
+    'rule_id': ('Rule ID', 'Rule identifier'), 'rule_name': ('Rule name', 'Rule name'), 'action': ('Action', 'Action'),
+    'src_if': ('Source interface', 'Source interface'), 'src': ('Source', 'Source'), 'src_port': ('Source port', 'Source port'),
+    'dst_if': ('Destination interface', 'Destination interface'), 'dst': ('Destination', 'Destination'), 'dst_port': ('Destination port', 'Destination port'),
+    'hitcnt': ('Hits', 'Hit counter'), 'inactive': ('Inactive', 'Inactive entry'), 'applied_as': ('Applied as', 'Where the ACL is applied'),
+    'policy': ('Policy', 'Policy'), 'section': ('Section', 'Section'), 'order': ('Order', 'Evaluation order'), 'category': ('Category', 'Category'),
+    'src_zones': ('Source zones', 'Source zones'), 'dst_zones': ('Destination zones', 'Destination zones'),
+    'src_domains': ('Source domains', 'Source domains'), 'dst_domains': ('Destination domains', 'Destination domains'),
+    'src_networks': ('Source networks', 'Source networks'), 'dst_networks': ('Destination networks', 'Destination networks'),
+    'dst_ports': ('Destination ports', 'Destination ports'), 'log_dc': ('DC logging', 'Logging to the Defense Center'),
+    'log_begin': ('Log at beginning', 'Logging at the beginning of the connection'), 'log_end': ('Log at end', 'Logging at the end of the connection'),
+    'ips_policy': ('IPS policy', 'Intrusion policy'), 'hits_acl': ('ACL hits', 'Hits in the ACL'), 'hits_policy': ('Policy hits', 'Hits in the policy'),
+    'shadowed_by': ('Shadowed by', 'Earlier rules that cover it'), 'type': ('Type', 'Type'), 'real_if': ('Real interface', 'Real interface (NAT)'),
+    'mapped_if': ('Mapped interface', 'Mapped interface (NAT)'), 'original': ('Original', 'Original address'), 'translated': ('Translated', 'Translated address'),
+    'translate_hits': ('Translate hits', 'Translation hits'), 'untranslate_hits': ('Untranslate hits', 'Untranslation hits'),
+    'real_domain': ('Real domain', 'Domain of the real address'), 'kind': ('Kind', 'Object class or type'), 'members': ('Members', 'Members'),
+    'item': ('Item', 'Management plane item'), 'value_sanitized': ('Value (redacted)', 'Value without secrets'),
+    'evaluated': ('Evaluated', 'Whether it was evaluated'), 'evidence': ('Evidence', 'File and line of the evidence'), 'ports': ('Ports', 'Ports'),
+    'port_channel': ('Port-channel', 'Link aggregate'), 'ip': ('IP', 'IP address'), 'mac': ('MAC', 'MAC address'), 'port': ('Port', 'Port'),
+    'session': ('Session', 'SPAN session'), 'source': ('Source', 'Source'), 'direction': ('Direction', 'Traffic direction'), 'destination': ('Destination', 'Destination'),
+    'peer': ('Peer', 'VPN peer'), 'local_address': ('Local address', 'Local address'), 'remote_networks': ('Remote networks', 'Remote networks'),
+    'server': ('Server', 'NTP server'), 'reference': ('Time reference', 'Reference of the NTP server'), 'stratum': ('Stratum', 'NTP stratum'),
+    'reach': ('Reach', 'NTP reach register'), 'synced': ('Synchronized', 'Whether the device is synchronized'), 'area': ('Area', 'OSPF area'),
+    'lsa_id': ('LSA ID', 'Link State ID'), 'adv_router': ('Advertising router', 'Advertising Router'), 'link_type': ('Link type', 'OSPF link type'),
+    'link_id': ('Link ID', 'Link ID'), 'link_data': ('Link data', 'Link Data'), 'metric_type': ('Metric type', 'E1 or E2'),
+    'forward_address': ('Forward address', 'Forwarding address'), 'tag': ('Tag', 'Route tag'),
+    'tag_decoded': ('Decoded tag', 'Decoded route tag ("BGP AS n" if it is the automatic BGP tag)'),
+    'process': ('Process', 'OSPF process of the LSDB'), 'seq': ('Sequence', 'LSA sequence number (hexadecimal)'),
+    'time': ('Time', 'Event time'),
+    'from_state': ('Previous state', 'Previous state'), 'to_state': ('New state', 'New state'), 'reason': ('Reason', 'Reason'),
+    'networks': ('Networks', 'Networks'), 'subnets': ('Subnets', 'Subnets'), 'replicates': ('Replicates', 'Replicates'), 'overhead': ('Overhead', 'Overhead (bytes)'),
+    'memory_bytes': ('Memory (bytes)', 'Memory used'), 'routes_csv': ('Routes in the table', 'Routes of the same source in Routes'),
+    'coincide': ('Matches', 'Whether the summary matches the routing table'), 'in_use': ('In use', 'Translations in use'), 'most_used': ('Most used', 'Most translations used'),
+    'query': ('Query', 'Queried address or prefix'), 'result': ('Result', 'Result of the query'),
+    'temperature_c': ('Temperature (°C)', 'Transceiver temperature'), 'voltage_v': ('Voltage (V)', 'Voltage'), 'current_ma': ('Current (mA)', 'Current'),
+    'tx_dbm': ('Tx (dBm)', 'Transmitted power'), 'rx_dbm': ('Rx (dBm)', 'Received power'), 'alarms': ('Alarms', 'Transceiver alarms'),
+    'align_err': ('Alignment errors', 'Align-Err'), 'fcs_err': ('FCS errors', 'FCS-Err'), 'xmit_err': ('Transmit errors', 'Xmit-Err'),
+    'rcv_err': ('Receive errors', 'Rcv-Err'), 'undersize': ('Undersize frames', 'UnderSize'), 'out_discards': ('Output discards', 'OutDiscards'),
+    'single_col': ('Single collisions', 'Single-Col'), 'multi_col': ('Multiple collisions', 'Multi-Col'), 'late_col': ('Late collisions', 'Late-Col'),
+    'excess_col': ('Excessive collisions', 'Excess-Col'), 'carri_sen': ('Carrier sense lost', 'Carri-Sen'), 'runts': ('Runts', 'Runt frames'),
+    'giants': ('Giants', 'Giant frames'), 'root_priority': ('Root priority', 'Root bridge priority'), 'root_address': ('Root MAC', 'Root bridge address'),
+    'root_cost': ('Root cost', 'Cost to the root'), 'root_port': ('Root port', 'Port towards the root'), 'bridge_priority': ('Bridge priority', 'Local priority'),
+    'bridge_address': ('Bridge MAC', 'Local bridge address'), 'is_root': ('Is root', 'Whether the device is the root'), 'role': ('Role', 'Port role'),
+    'cost': ('Cost', 'Cost'), 'prio_nbr': ('Priority.Number', 'Port priority and number'), 'enabled': ('Enabled', 'Whether it is enabled'),
+    'address': ('Address', 'Address'), 'area_type': ('Area type', 'Stub, NSSA or normal'), 'network_type': ('Network type', 'OSPF network type'),
+    'ospf_state': ('OSPF state', 'State of the OSPF interface'), 'passive': ('Passive', 'Passive interface'), 'neighbors': ('Neighbors', 'Neighbors'),
+    'adjacent': ('Adjacent', 'Adjacent neighbors'), 'router_id': ('Router-id', 'Router identifier'), 'auth': ('Authentication', 'Authentication'),
+    'route_type': ('Route type', 'Intra or inter area'), 'via': ('Via', 'Next hop'), 'mask_len': ('Mask length', 'Mask bits'),
+    'attached_routers': ('Attached routers', 'Routers on the transit network'), 'locprf': ('Local pref.', 'Local preference'), 'weight': ('Weight', 'BGP weight'),
+    'as_path': ('AS path', 'AS path'), 'origin': ('BGP origin', 'i, e or ?'), 'best': ('Best', 'Best route'), 'neighbor': ('Neighbor', 'Neighbor'),
+    'total': ('Total', 'Total value'), 'rate': ('Rate (/s)', 'Rate per second'), 'ipv6': ('IPv6', 'Value for IPv6'), 'areas': ('Areas', 'OSPF areas'),
+    'abr': ('ABR', 'Area border router'), 'asbr': ('ASBR', 'Autonomous system boundary router'), 'links': ('Links', 'Links in the LSDB'),
+    'externals': ('Externals', 'External LSAs advertised'), 'external_tags': ('External tags', 'Tags of the externals (BGP AS n)'),
+    'seen_by': ('Seen by', 'Devices whose LSDB shows it'), 'stub_areas': ('Stub areas', 'Stub areas of the router'), 'categoria': ('Category', 'Category of the change (devices, routes, neighbors, findings)'),
+    'objeto': ('Object', 'Object that changed'), 'cambio': ('Change', 'added, removed or modified'), 'antes': ('Before', 'Previous value'), 'despues': ('After', 'New value'),
+    'device': ('Device', 'Device (FMC)'), 'src_zone': ('Source zone', 'Source zone'), 'dst_zone': ('Destination zone', 'Destination zone'),
+    'src_domain': ('Source domain', 'Source domain'), 'dst_domain': ('Destination domain', 'Destination domain'), 'src_ip': ('Source IP', 'Source IP'),
+    'dst_ip': ('Destination IP', 'Destination IP'), 'app': ('Application', 'Application'), 'rule': ('Rule', 'Rule'), 'connections': ('Connections', 'Connections'),
+    'initiator_bytes': ('Initiator bytes', 'Bytes sent by the initiator'), 'responder_bytes': ('Responder bytes', 'Bytes sent by the responder'),
+    'first_seen': ('First seen', 'First connection'), 'last_seen': ('Last seen', 'Last connection'), 'level': ('Level', 'zone or domain'),
+    'basis': ('Basis', 'policy or observed'), 'rules': ('Rules', 'Rules'), 'services': ('Services', 'Services'), 'hits_or_connections': ('Hits or connections', 'Hits or connections'),
+    'a_device': ('Device A', 'End A'), 'a_interface': ('Interface A', 'Interface of end A'), 'b_device': ('Device B', 'End B'),
+    'b_interface': ('Interface B', 'Interface of end B'), 'resolved': ('Resolved', 'Whether end B is a captured device'),
+    'finding_id': ('ID', 'Finding identifier'), 'check': ('Check', 'Check code'), 'severity': ('Severity', 'critical, high, medium, low or informational'),
+    'object': ('Object', 'Affected object'), 'evidence_ref': ('Evidence', 'File and line of the evidence'), 'recommendation_category': ('Recommendation', 'Recommendation category'),
+    'domain_note': ('Domain note', 'Note about domains or assumptions'), 'condicion': ('Condition', 'Evaluated condition'), 'confianza': ('Confidence', 'confirmed by output, confirmed by config, inferred or inconclusive'),
+    'ocurrencias': ('Occurrences', 'Grouped occurrences'), 'item_id': ('Occurrence ID', 'Occurrence identifier'),
+    'clasificacion': ('Classification', 'secret, file_reference, fixed_value or public_block'), 'host': ('Host', 'Inventory device'),
+    'comment': ('Comment', 'Inventory comment'), 'format': ('Format', 'rancid2 or rancid3'), 'captured': ('Captured', 'Whether there is a capture of the device'),
+    'cruce': ('Cross-check', 'captured, not_captured or outside_inventory'), 'condition': ('Condition', 'Condition for requesting the command'),
     # 1.5.0: inventario_ip
-    'tipo': ('Tipo', 'host (una dirección) o network (dirección de red y longitud)'),
-    'rol': ('Rol', 'Papel de la dirección: interface, secondary, standby, vip, connected_network, management, arp, '
+    'tipo': ('Type', 'host (one address) or network (network address and length)'),
+    'rol': ('Role', 'Role of the address: interface, secondary, standby, vip, connected_network, management, arp, '
             'neighbor, next_hop, routed_network, vpn_peer, vpn_local, vpn_remote_network, ntp, management_service, '
-            'nat_original, nat_translated, object, acp_object, flow_source o flow_destination'),
-    'interfaz': ('Interfaz', 'Interfaz del equipo asociada a la dirección'),
-    'red': ('Red', 'Host: red conectada del mismo equipo que lo contiene; network: el mismo CIDR'),
-    'dominio': ('Dominio', 'Dominio de la interfaz o, si no, por IP con networks_map; UNKNOWN si no se puede'),
-    'detalle': ('Detalle', 'Contexto: protocolo y vecino, objeto, sección y línea de NAT, elemento de gestión o '
-                'conexiones agregadas'),
-    'tabla_origen': ('Tabla de origen', 'Tabla de la que se tomó la dirección'),
+            'nat_original, nat_translated, object, acp_object, flow_source or flow_destination'),
+    'interfaz': ('Interface', 'Device interface associated with the address'),
+    'red': ('Network', 'Host: connected network of the same device that contains it; network: the same CIDR'),
+    'dominio': ('Domain', 'Domain of the interface or, if not, by IP with networks_map; UNKNOWN if it cannot be resolved'),
+    'detalle': ('Detail', 'Context: protocol and neighbor, object, NAT section and line, management item or '
+                'aggregated connections ("N connections in M flows")'),
+    'tabla_origen': ('Source table', 'Table the address was taken from'),
 }
 
 
@@ -191,22 +193,25 @@ XLSX_FLOAT_COLS = ('temperature_c', 'voltage_v', 'current_ma', 'tx_dbm', 'rx_dbm
 
 # (nombre de hoja, tabla) en orden de lectura; las tablas sin hoja propia van al final.
 XLSX_SHEETS = [
-    ('Hallazgos', 'findings'), ('Ocurrencias', 'finding_items'), ('Equipos', 'devices'),
-    ('Cobertura', 'checks_coverage'), ('Comandos', 'commands'), ('Redacciones', 'redactions'),
-    ('Unidades', 'units'), ('Inventario', 'inventory_components'), ('Interfaces', 'interfaces'),
-    ('Inventario IP', 'inventario_ip'), ('VRF', 'vrfs'), ('Rutas', 'routes'), ('Consultas de ruta', 'route_lookups'), ('Resumen de rutas', 'route_summary'),
-    ('Vecinos', 'neighbors'), ('ACL', 'acl_entries'), ('Políticas', 'policy_rules'), ('NAT', 'nat_rules'),
-    ('Estadísticas NAT', 'nat_stats'), ('Objetos', 'objects'), ('VPN', 'vpn_peers'), ('VLAN', 'vlans'),
-    ('Port-channels', 'port_channels'), ('STP', 'stp'), ('Transceptores', 'transceivers'),
-    ('Errores de interfaz', 'interface_errors'), ('ARP', 'arp'), ('MAC', 'mac_table'), ('SPAN', 'span_sessions'),
-    ('NTP', 'ntp_associations'), ('Plano de gestión', 'mgmt_plane'), ('OSPF interfaces', 'ospf_interfaces'),
+    (SHEET_FINDINGS, 'findings'), (SHEET_OCCURRENCES, 'finding_items'), ('Devices', 'devices'),
+    (SHEET_COVERAGE, 'checks_coverage'), ('Commands', 'commands'), ('Redactions', 'redactions'),
+    ('Units', 'units'), ('Inventory', 'inventory_components'), ('Interfaces', 'interfaces'),
+    ('IP inventory', 'inventario_ip'), ('VRF', 'vrfs'), ('Routes', 'routes'), ('Route lookups', 'route_lookups'), ('Route summary', 'route_summary'),
+    ('Neighbors', 'neighbors'), ('ACL', 'acl_entries'), ('Policies', 'policy_rules'), ('NAT', 'nat_rules'),
+    ('NAT statistics', 'nat_stats'), ('Objects', 'objects'), ('VPN', 'vpn_peers'), ('VLAN', 'vlans'),
+    ('Port-channels', 'port_channels'), ('STP', 'stp'), ('Transceivers', 'transceivers'),
+    ('Interface errors', 'interface_errors'), ('ARP', 'arp'), ('MAC', 'mac_table'), ('SPAN', 'span_sessions'),
+    ('NTP', 'ntp_associations'), ('Management plane', 'mgmt_plane'), ('OSPF interfaces', 'ospf_interfaces'),
     ('OSPF ABR-ASBR', 'ospf_border_routers'), ('LSDB router', 'ospf_lsdb_router'), ('LSDB network', 'ospf_lsdb_network'),
     ('LSDB summary', 'ospf_lsdb_summary'), ('LSDB external', 'ospf_lsdb_external'), ('BGP RIB', 'bgp_rib'),
-    ('BGP anunciadas', 'bgp_advertised'), ('Failover', 'failover_events'), ('pf estados', 'pf_state_stats'),
-    ('Routers OSPF', 'ospf_routers'),
-    ('Flujos', 'flows'), ('Segmentación', 'segmentation_matrix'), ('Topología', 'topology_edges'),
-    ('Inventario RANCID', 'rancid_inventory'), ('Archivos', 'files'), ('Cambios', 'cambios'),
+    ('BGP advertised', 'bgp_advertised'), ('Failover', 'failover_events'), ('pf states', 'pf_state_stats'),
+    ('OSPF routers', 'ospf_routers'),
+    ('Flows', 'flows'), ('Segmentation', 'segmentation_matrix'), ('Topology', 'topology_edges'),
+    ('RANCID inventory', 'rancid_inventory'), ('Files', 'files'), ('Changes', 'cambios'),
 ]
+# 1.6.1 (EN-F2): hoja de cada tabla; los vínculos internos ('Hoja'!A1) usan estos nombres
+SHEET_OF = dict((t, n) for n, t in XLSX_SHEETS)
+DICTIONARY_HEADERS = ['Technical key (CSV)', 'Label', 'Description', 'Tables (CSV)']
 
 
 _XML_NEEDS = re.compile('[&<>"\'\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]')
@@ -517,7 +522,7 @@ class XlsxWriter(object):
         self._member('docProps/app.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="'
                      'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://'
                      'schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>netcap_parser'
-                     '</Application><HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Hojas'
+                     '</Application><HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Worksheets'
                      '</vt:lpstr></vt:variant><vt:variant><vt:i4>%d</vt:i4></vt:variant></vt:vector></HeadingPairs>'
                      '<TitlesOfParts><vt:vector size="%d" baseType="lpstr">%s</vt:vector></TitlesOfParts></Properties>'
                      % (n, n, titles))
@@ -536,32 +541,34 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
     """Libro netcap_<fecha>.xlsx: portada, resumen y una hoja por tabla (las grandes se dividen)."""
     opts = run.opts
     xw = XlsxWriter(pseudo, scrub=scrub, scrub_cell=lambda t: scrub_text(run, t, False))
-    title = 'Análisis de configuración y estado de red'
+    title = REPORT_TITLE
     sev = collections.Counter(f['severity'] for f in tables['findings'])
     cmds = collections.Counter(c['status'] for c in tables['commands'])
     portada = [(title, '', XlsxStyles.TITLE), ('', '', None),
-               ('Cliente / organización', opts.org_label or '(sin indicar)', None),
-               ('Proyecto', opts.project_label or '(sin indicar)', None),
-               ('Fecha de la corrida (UTC)', run.started_iso, None),
-               ('Generado por', 'netcap_parser %s' % __version__, None),
-               ('SHA-256 del script', _script_sha256(), None),
-               ('Clasificación', 'Documento confidencial – Uso restringido', None),
-               ('Direcciones IP', 'seudonimizadas' if pseudo is not None else 'reales', None),
+               ('Client / organization', opts.org_label or '(not set)', None),
+               ('Project', opts.project_label or '(not set)', None),
+               ('Run date (UTC)', run.started_iso, None),
+               ('Generated by', 'netcap_parser %s' % __version__, None),
+               ('Script SHA-256', _script_sha256(), None),
+               ('Classification', CONFIDENTIAL, None),
+               ('IP addresses', IP_PSEUDONYMIZED if pseudo is not None else IP_REAL, None),
                ('', '', None),
-               ('Contenido', 'Resumen, hallazgos (agrupados y ocurrencias), equipos, cobertura, comandos faltantes, '
-                'redacciones (sin valores) y una hoja por tabla.', None)]
-    xw.sheet('Portada', [], [], title_rows=portada)
-    resumen = [('Resumen', '', XlsxStyles.TITLE), ('', '', None),
-               ('Equipos', len(tables['devices']), None),
-               ('Archivos de entrada', len(tables['files']), None)]
+               ('Contents', 'Summary, findings (grouped and occurrences), devices, coverage, missing commands, '
+                'redactions (without values) and one sheet per table.', None)]
+    xw.sheet(SHEET_COVER, [], [], title_rows=portada)
+    resumen = [(SHEET_SUMMARY, '', XlsxStyles.TITLE), ('', '', None),
+               ('Devices', len(tables['devices']), None),
+               ('Input files', len(tables['files']), None)]
     for s in SEVERITIES:
-        resumen.append(('Hallazgos %s' % SEVERITY_LABEL[s].lower(), sev.get(s, 0), None))
-    resumen.append(('Ocurrencias (hoja Ocurrencias = finding_items.csv)', len(tables['finding_items']), None))
-    resumen.append(('Inventario de IP (hoja Inventario IP)', inventario_linea(tables).split(': ', 1)[1], None))
+        resumen.append(('Findings %s' % SEVERITY_LABEL[s].lower(), sev.get(s, 0), None))
+    resumen.append(('Occurrences (sheet %s = finding_items.csv)' % SHEET_OF['finding_items'],
+                    len(tables['finding_items']), None))
+    resumen.append(('IP inventory (sheet %s)' % SHEET_OF['inventario_ip'],
+                    inventario_linea(tables).split(': ', 1)[1], None))
     resumen.append(('', '', None))
     for k in sorted(cmds):
-        resumen.append(('Comandos %s' % k, cmds[k], None))
-    xw.sheet('Resumen', [], [], title_rows=resumen)
+        resumen.append(('Commands %s' % k, cmds[k], None))
+    xw.sheet(SHEET_SUMMARY, [], [], title_rows=resumen)
     # Vínculos: hallazgo -> equipo; equipo -> su primera fila de comandos (evidencia)
     dev_row = dict((r['device_id'], i) for i, r in enumerate(tables['devices']))
     cmd_row = {}
@@ -579,11 +586,11 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
         if table in ('findings', 'finding_items'):
             for i, r in enumerate(rows[:XLSX_MAX_ROWS]):
                 if r['device_id'] in dev_row:
-                    links[(i, 'device_id')] = "'Equipos'!A%d" % (dev_row[r['device_id']] + 2)
+                    links[(i, 'device_id')] = "'%s'!A%d" % (SHEET_OF['devices'], dev_row[r['device_id']] + 2)
         elif table == 'devices':
             for i, r in enumerate(rows):
                 if r['device_id'] in cmd_row:
-                    links[(i, 'device_id')] = "'Comandos'!A%d" % (cmd_row[r['device_id']] + 2)
+                    links[(i, 'device_id')] = "'%s'!A%d" % (SHEET_OF['commands'], cmd_row[r['device_id']] + 2)
         if len(rows) <= XLSX_MAX_ROWS:
             xw.sheet(sheet_name, cols, rows, links)
         else:
@@ -592,7 +599,7 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
                          links if k == 0 else None)
         if table == 'checks_coverage':
             miss = missing_command_rows(run, devices, tables)
-            xw.sheet('Comandos faltantes', ['device_id', 'platform', 'condition', 'reason', 'command'], miss)
+            xw.sheet(SHEET_MISSING, ['device_id', 'platform', 'condition', 'reason', 'command'], miss)
     for table in TABLE_COLUMNS:
         if table not in names.values() and tables.get(table):
             xw.sheet(table[:31], TABLE_COLUMNS[table], tables[table])
@@ -605,8 +612,7 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
         where.setdefault(c, []).append('comandos_faltantes')
     dic = [{'k': c, 'l': COLUMN_LABELS.get(c, (c, ''))[0], 'd': COLUMN_LABELS.get(c, ('', ''))[1],
             't': ', '.join(ts)} for c, ts in where.items()]
-    xw.sheet('Diccionario', ['k', 'l', 'd', 't'], dic,
-             headers=['Clave técnica (CSV)', 'Etiqueta', 'Descripción', 'Tablas (CSV)'])
+    xw.sheet(SHEET_DICTIONARY, ['k', 'l', 'd', 't'], dic, headers=DICTIONARY_HEADERS)
     return xw.close(title, run.started_iso)
 
 

@@ -14,7 +14,7 @@ import tempfile
 import zipfile
 import xml.parsers.expat
 
-from .constantes import FatalError, V1_CHECKS
+from .constantes import SHEET_COVER, SHEET_DICTIONARY, FatalError, V1_CHECKS
 from .esquema import TABLE_COLUMNS
 from .util import _cell, fs_path, safe_name, to_int
 from .ipv4 import find_ipv4
@@ -363,7 +363,7 @@ def _assert_v122(check, run, t, outputs, v):
     if 'version' in v:
         for name in ('export/manifest.json', 'export/00_LEEME_REVISION.md', 'export/reporte.html'):
             check('v122.version.%s' % name.split('/')[-1], v['version'] in outputs.get(name, ''), '')
-        check('v122.version.xlsx', v['version'] in sheets.get('Portada', ''), '')
+        check('v122.version.xlsx', v['version'] in sheets.get(SHEET_COVER, ''), '')
     items = t['finding_items']
     for fp in v.get('findings_present', ()):
         rows = [f for f in items if f['device_id'] == fp['device'] and f['check'] == fp['check'] and
@@ -471,7 +471,7 @@ def _assert_v121(check, run, t, outputs, v):
     if 'version' in v:
         for name in ('export/manifest.json', 'export/00_LEEME_REVISION.md', 'export/reporte.html'):
             check('v121.version.%s' % name.split('/')[-1], v['version'] in outputs.get(name, ''), '')
-        check('v121.version.xlsx', v['version'] in sheets.get('Portada', ''), '')
+        check('v121.version.xlsx', v['version'] in sheets.get(SHEET_COVER, ''), '')
     items = t['finding_items']
     for fp in v['findings_present']:
         rows = [f for f in items if f['device_id'] == fp['device'] and f['check'] == fp['check'] and
@@ -565,12 +565,12 @@ def _assert_v121(check, run, t, outputs, v):
         check('v121.xlsx.encabezados.%s' % n, all(c in row1 for c in cols), '')
     if xv.get('no_technical_headers'):
         tech = set(k for k in COLUMN_LABELS if column_label(k) != k)
-        bad = [n for n, xml in sheets.items() if n != 'Diccionario' and any(c in tech for c in _xlsx_row1(xml))]
+        bad = [n for n, xml in sheets.items() if n != SHEET_DICTIONARY and any(c in tech for c in _xlsx_row1(xml))]
         check('v121.xlsx.encabezados_en_espanol', not bad, 'hojas=%r' % bad[:5])
     if xv.get('no_integers_as_text'):
         bad = 0
         for n, xml in sheets.items():
-            if n == 'Diccionario':
+            if n == SHEET_DICTIONARY:
                 continue
             for m in re.finditer(r'<c r="[A-Z]+(\d+)"[^>]*t="inlineStr"><is><t[^>]*>([^<]*)</t>', xml):
                 if m.group(1) != '1' and _INT_RE.match(m.group(2)):

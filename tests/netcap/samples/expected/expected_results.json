@@ -1607,33 +1607,33 @@
       ]
     },
     "leeme_must_contain": [
-      "Detalle en Ocurrencias",
+      "Details in the occurrences table.",
       "`tables/finding_items.csv`",
-      "Diccionario",
-      "«Exports»"
+      "Data dictionary",
+      "\"Exports\""
     ],
     "xlsx": {
       "_nota": "C-23..C-25",
       "sheets_must_include": [
-        "Portada",
-        "Resumen",
-        "Hallazgos",
-        "Ocurrencias",
-        "Diccionario"
+        "Cover",
+        "Summary",
+        "Findings",
+        "Occurrences",
+        "Data dictionary"
       ],
-      "last_sheet": "Diccionario",
+      "last_sheet": "Data dictionary",
       "header_must_include": {
-        "Ocurrencias": [
-          "Equipo",
-          "Verificación",
-          "Severidad",
-          "Objeto"
+        "Occurrences": [
+          "Device",
+          "Check",
+          "Severity",
+          "Object"
         ],
-        "Diccionario": [
-          "Clave técnica (CSV)",
-          "Etiqueta",
-          "Descripción",
-          "Tablas (CSV)"
+        "Data dictionary": [
+          "Technical key (CSV)",
+          "Label",
+          "Description",
+          "Tables (CSV)"
         ]
       },
       "no_technical_headers": true,

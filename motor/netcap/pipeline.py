@@ -9,7 +9,7 @@ import re
 import shutil
 import xml.parsers.expat
 
-from .constantes import (NOT_WRITTEN_MESSAGE, SECRET_FILES_HEAD, SECRET_NOTIFY, SECRET_UNATTRIBUTED,
+from .constantes import (IP_PSEUDONYMIZED, IP_REAL, NOT_WRITTEN_MESSAGE, SECRET_FILES_HEAD, SECRET_NOTIFY, SECRET_UNATTRIBUTED,
                          SECRET_WHAT_TO_DO, WARNING_PREFIX, FatalError, __version__)
 from .esquema import TABLE_COLUMNS
 from .util import fs_path, observe, program_sha256, safe_name, sha256_file
@@ -154,27 +154,27 @@ def run_pipeline(opts):
 def _output_desc(rel, tables, external=None):
     for e in external or []:
         if rel in e['outputs']:
-            return '', 'Excel de %s: %s' % (e['info'].name, '; '.join('%s: %s' % kv for kv in
+            return '', 'Excel workbook of %s: %s' % (e['info'].name, '; '.join('%s: %s' % kv for kv in
                                                                       e['handler'].describir(e['carga'])))
     name = rel.split('/')[-1].rsplit('.', 1)[0]
     if rel.startswith('tables/'):
         return len(tables.get(name, [])), TABLE_DESCRIPTIONS.get(name, '')
     if rel.startswith('reports/'):
-        return '', 'reporte'
+        return '', 'report'
     if rel.startswith('devices/'):
-        return '', 'documentación por equipo'
+        return '', 'documentation per device'
     if rel.startswith('configs_sanitized/'):
-        return '', ('metadatos de la configuración redactada' if rel.endswith('.meta.json')
-                    else 'configuración redactada (línea N = línea N de la fuente)')
+        return '', ('metadata of the redacted configuration' if rel.endswith('.meta.json')
+                    else 'redacted configuration (line N = line N of the source)')
     if rel.startswith('diagrams/'):
-        return '', 'diagrama Graphviz'
+        return '', 'Graphviz diagram'
     if rel.endswith('.xlsx'):
-        return '', 'libro Excel con todas las tablas'
+        return '', 'Excel workbook with all the tables'
     if rel.endswith('.html'):
-        return '', 'informe imprimible'
+        return '', 'printable report'
     if rel.endswith('.txt'):
-        return '', 'lista de comandos de solo lectura que faltan'
-    return '', 'salida cruda redactada'
+        return '', 'list of the missing read-only commands'
+    return '', 'redacted raw output'
 
 
 def _secret_failure(run, ex, leaks, checker, overflow=False):
@@ -303,8 +303,8 @@ def write_outputs(run, opts, key, devices, tables):
         outputs_info.append({'path': rel, 'records': recs, 'desc': desc})
     for rel in ('reporte.html', '00_LEEME_REVISION.md', 'manifest.json'):
         outputs_info.append({'path': rel, 'records': '', 'desc': {
-            'reporte.html': 'informe imprimible (carta)', '00_LEEME_REVISION.md': 'guía de revisión',
-            'manifest.json': 'versión, SHA-256 y resultado del autochequeo'}[rel]})
+            'reporte.html': 'printable report (letter)', '00_LEEME_REVISION.md': 'review guide',
+            'manifest.json': 'version, SHA-256 and result of the self-check'}[rel]})
     outputs_info.sort(key=lambda x: x['path'])
     run.secret_scan = {'result': 'pendiente'}
     # Bitácora local (solo conteos y nombres de archivo)
@@ -447,7 +447,7 @@ def build_manifest(run, opts, ex):
         'findings_by_severity': dict(collections.Counter(f['severity'] for f in run.findings)),
         'secret_scan': run.secret_scan,
         'configs_sanitized': getattr(run, 'config_metas', []),
-        'ip_addresses': 'seudonimizadas' if opts.pseudonymize else 'reales',
+        'ip_addresses': IP_PSEUDONYMIZED if opts.pseudonymize else IP_REAL,
     }
     if ex.not_written:   # 1.6.0 (D40): solo si hay alguna
         manifest['outputs_not_written'] = [{'path': f['path'], 'type': f['type'], 'errno': f['errno']}

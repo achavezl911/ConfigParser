@@ -256,12 +256,12 @@ class TestMuestras(unittest.TestCase):
             with open(os.path.join(self.export, rel), encoding='utf-8') as fh:
                 self.assertIn(linea, fh.read(), rel)
         with open(os.path.join(self.export, '00_LEEME_REVISION.md'), encoding='utf-8') as fh:
-            self.assertIn('**Aviso: este paquete contiene las direcciones IP reales.**', fh.read())
+            self.assertIn('**Warning: this package contains the real IP addresses.**', fh.read())
         nombres, sheets = N._xlsx_sheets(N._read_all_outputs(os.path.join(self.tmp, 'o')))
-        self.assertEqual(nombres[nombres.index('Interfaces') + 1], 'Inventario IP')
-        self.assertIn('inventario_ip', sheets['Diccionario'])
-        fila1 = N._xlsx_row1(sheets['Inventario IP'])
-        self.assertEqual(fila1[:4], ['IP', 'Longitud de prefijo', 'Tipo', 'Rol'])
+        self.assertEqual(nombres[nombres.index('Interfaces') + 1], 'IP inventory')
+        self.assertIn('inventario_ip', sheets['Data dictionary'])
+        fila1 = N._xlsx_row1(sheets['IP inventory'])
+        self.assertEqual(fila1[:4], ['IP', 'Prefix length', 'Type', 'Role'])
 
     def test_las_demas_tablas_no_cambian(self):
         """Sin la tabla nueva, las demás tablas son idénticas (la función solo lee).

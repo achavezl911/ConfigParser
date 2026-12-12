@@ -47,6 +47,16 @@ def _sin_fecha_ni_version(b):
         .replace(b'excel 1.2.0', b'excel X')
 
 
+def _sin_textos(b):
+    """XML sin el contenido de los nodos de texto ni los nombres de hoja (1.6.1, EN-F2)."""
+    b = re.sub(rb'(<(?:t|vt:lpstr)(?: [^>]*)?>)[^<]*(</(?:t|vt:lpstr)>)', rb'\1\2', b)
+    if b.find(b'<sst ') >= 0:   # tabla de cadenas: solo textos (dos textos pueden coincidir al traducirse)
+        return b''
+    b = re.sub(rb'(<c [^>]*t="s"[^>]*><v>)\d+(</v>)', rb'\1\2', b)   # índice en la tabla de cadenas
+    b = re.sub(rb"(>)'[^']*'(!)", rb'\1\2', b)   # 'Hoja'!$A$1 de los nombres definidos
+    return re.sub(rb'(<sheet name=")[^"]*(")', rb'\1\2', b)
+
+
 def _cadenas(data):
     sst = _miembros(data)['xl/sharedStrings.xml'].decode('utf-8')
     return re.findall(r'<t xml:space="preserve">(.*?)</t>', sst, re.S)
@@ -85,14 +95,17 @@ class TestMotor120(unittest.TestCase):
         self.assertEqual(fmc_acp.__version__, '1.2.0')
 
     def test_to_bytes_igual_a_save_de_v110(self):
-        """Sin transformar, el libro de la 1.2.0 tiene el mismo contenido que el de la 1.1.0 (salvo fecha/versión)."""
+        """Sin transformar, el libro de la 1.2.0 tiene la misma estructura que el de la 1.1.0: mismos miembros, filas,
+        celdas, estilos y anchos. 1.6.1 (EN-F2): los textos (nombres de hoja, encabezados, validación) pasaron a
+        inglés, así que se comparan sin los nodos de texto ni los nombres de hoja."""
         with open(ESPERADO_V110, 'rb') as fh:
             viejo = _miembros(fh.read())
         data, book = fmc_acp.build_workbook_bytes(_leer())
         nuevo = _miembros(data)
         self.assertEqual(sorted(viejo), sorted(nuevo))
         for n in viejo:
-            self.assertEqual(_sin_fecha_ni_version(viejo[n]), _sin_fecha_ni_version(nuevo[n]), n)
+            self.assertEqual(_sin_textos(_sin_fecha_ni_version(viejo[n])), _sin_textos(_sin_fecha_ni_version(nuevo[n])),
+                             n)
 
     def test_save_usa_to_bytes_y_escribe_atomico(self):
         tmp = tempfile.mkdtemp()
@@ -157,7 +170,7 @@ class TestManejador(unittest.TestCase):
         self.assertEqual([n for n, _ in salidas], ['acp_sintetico.xlsx'])
         cadenas = _cadenas(salidas[0][1])
         self.assertFalse([c for c in cadenas if os.sep in c and RAIZ in c])   # sin rutas absolutas
-        self.assertIn(('Validación', 'OK'), h.describir(res['carga']))
+        self.assertIn(('Validation', 'OK'), h.describir(res['carga']))
         self.assertEqual(h.linea_consola([res['carga']]), 'ACP reports: 1 (OK 1, WARNING 0, ERROR 0)')
 
     def test_nombres_repetidos_sufijo_determinista(self):

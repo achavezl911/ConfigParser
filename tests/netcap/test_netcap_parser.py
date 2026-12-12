@@ -1626,14 +1626,14 @@ class TestV12Products(unittest.TestCase):
             core = zf.read('docProps/core.xml').decode('utf-8')
             self.assertIn('<dc:creator>netcap_parser</dc:creator>', core)
             wb = zf.read('xl/workbook.xml').decode('utf-8')
-            for sheet in ('Portada', 'Resumen', 'Hallazgos', 'Equipos', 'Cobertura', 'Comandos faltantes',
-                          'Redacciones', 'Interfaces', 'Rutas', 'ACL', 'Objetos', 'Vecinos', 'VPN', 'NAT', 'VLAN',
-                          'STP', 'Transceptores'):
+            for sheet in ('Cover', 'Summary', 'Findings', 'Devices', 'Coverage', 'Missing commands',
+                          'Redactions', 'Interfaces', 'Routes', 'ACL', 'Objects', 'Neighbors', 'VPN', 'NAT', 'VLAN',
+                          'STP', 'Transceivers', 'Data dictionary'):
                 self.assertIn('name="%s"' % sheet, wb)
             styles = zf.read('xl/styles.xml').decode('utf-8')
             for color in ('FF4D5359', 'FFC8501A', 'FFF6D2BF', 'FFF3F4F5', 'FFD9DCDF'):
                 self.assertIn(color, styles)
-            s3 = zf.read('xl/worksheets/sheet3.xml').decode('utf-8')  # Hallazgos
+            s3 = zf.read('xl/worksheets/sheet3.xml').decode('utf-8')  # Findings
             self.assertIn('state="frozen"', s3)
             self.assertIn('<autoFilter ref=', s3)
             self.assertIn('<hyperlink ', s3)
@@ -1655,9 +1655,10 @@ class TestV12Products(unittest.TestCase):
         self.assertEqual(N.validate_html(text), [])
         self.assertNotRegex(text, r'(?:src|href)\s*=\s*"(?:https?:)?//')
         for needle in ('@page{size:letter;margin:0.8in}', 'thead{display:table-header-group}', 'break-inside:avoid',
-                       'break-after:avoid', 'Documento confidencial – Uso restringido · Org de prueba',
-                       'Proyecto de prueba', 'Control del documento', 'Resumen ejecutivo', '<svg class="chart"',
-                       'Anexos', 'Glosario', 'LÉAME - Revisión antes de enviar', '"IBM Plex Sans","Segoe UI"'):
+                       'break-after:avoid', 'Confidential document – Restricted use · Org de prueba',
+                       'Proyecto de prueba', 'Document control', 'Executive summary', '<svg class="chart"',
+                       'Annexes', 'Glossary', 'README - Review before sending', '"IBM Plex Sans","Segoe UI"',
+                       '<html lang="en">', '<a href="#coverage">'):
             self.assertIn(needle, text)
         self.assertNotIn('<script', text.lower())
 
@@ -1738,7 +1739,7 @@ class TestV12Products(unittest.TestCase):
                             'ipv4=10.40.0.1' in r['antes'] and 'ipv4=10.40.0.2' in r['despues'] for r in ch), ch)
         self.assertTrue(any(r['categoria'] == 'neighbors' and r['cambio'] == 'removed' for r in ch), ch)
         with open(os.path.join(ob, 'export', 'reporte.html'), encoding='utf-8') as fh:
-            self.assertIn('Cambios desde la corrida anterior', fh.read())
+            self.assertIn('Changes since the previous run', fh.read())
         with self.assertRaises(N.FatalError):
             N.run_pipeline(N.Options([b_in], os.path.join(work, 'oc'), quiet=True, diff=os.path.join(work, 'no')))
 
@@ -1785,7 +1786,7 @@ class TestV12Products(unittest.TestCase):
         self.assertEqual(N.__version__, '1.9.1')
 
     def test_huella_del_programa_en_manifiesto_y_portada(self):
-        """script_sha256 del manifiesto y la celda «SHA-256 del script» de la portada son program_sha256()."""
+        """script_sha256 del manifiesto y la celda «Script SHA-256» de la portada son program_sha256()."""
         import json
         import zipfile
         huella = N.program_sha256()
@@ -1793,7 +1794,7 @@ class TestV12Products(unittest.TestCase):
             self.assertEqual(json.load(fh)['script_sha256'], huella)
         with zipfile.ZipFile(self._export('netcap_20261201-120000.xlsx')) as zf:
             xml = ''.join(zf.read(n).decode('utf-8') for n in zf.namelist() if n.endswith('.xml'))
-        m = re.search(r'SHA-256 del script</t>(?:(?!</row>).)*?<t[^>]*>([0-9a-f]{64})</t>', xml, re.S)
+        m = re.search(r'Script SHA-256</t>(?:(?!</row>).)*?<t[^>]*>([0-9a-f]{64})</t>', xml, re.S)
         self.assertIsNotNone(m)
         self.assertEqual(m.group(1), huella)
 

@@ -150,7 +150,7 @@ class TestEntradaYConfig(Base):
         man = json.loads(_texto(os.path.join(self.corridas()[0], 'export', 'manifest.json')))
         self.assertEqual((man['arguments']['zones'], man['arguments']['networks']),
                          ('zones_map.csv', 'networks_map.csv'))
-        self.assertEqual(man['ip_addresses'], 'reales')
+        self.assertEqual(man['ip_addresses'], 'real')
         html = _texto(os.path.join(self.corridas()[0], 'export', 'reporte.html'), 'utf-8')
         self.assertIn('Org de prueba', html)
 
@@ -386,14 +386,14 @@ class TestIpRealesPorDefecto(Base):
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', O.LLAVE)))
         self.assertFalse(os.path.exists(os.path.join(s, 'local_only', 'pseudonym_map.csv')))
         man = json.loads(_texto(os.path.join(s, 'export', 'manifest.json')))
-        self.assertEqual(man['ip_addresses'], 'reales')
+        self.assertEqual(man['ip_addresses'], 'real')
         self.assertIn('tables/inventario_ip.csv', [o['path'] for o in man['outputs']])
         leeme = _texto(os.path.join(s, 'export', '00_LEEME_REVISION.md'))
-        self.assertIn('**Aviso: este paquete contiene las direcciones IP reales.**', leeme)
-        self.assertIn('seudonimizar = si en config/opciones.ini', leeme)
+        self.assertIn('**Warning: this package contains the real IP addresses.**', leeme)
+        self.assertIn('seudonimizar = si in config/opciones.ini', leeme)
         html = _texto(os.path.join(s, 'export', 'reporte.html'))
-        self.assertIn('<div class="aviso ip-reales" id="aviso-ip"><b>Aviso: este paquete contiene las direcciones '
-                      'IP reales.</b>', html)
+        self.assertIn('<div class="aviso ip-real" id="aviso-ip"><b>Warning: this package contains the real IP '
+                      'addresses.</b>', html)
         inv = self._inventario(s)
         self.assertTrue([r for r in inv if r['ip'] == IP_COMUN and r['rol'] == 'flow_source'])
         self.assertTrue([r for r in inv if r['rol'] == 'acp_object'])   # el ACP sintético es un equipo virtual
@@ -457,11 +457,11 @@ class TestIpRealesPorDefecto(Base):
         self.assertTrue(all(r['red'].startswith('N') for r in inv if r['red']))
         self.assertIn(self.mapa(s)[IP_COMUN], [r['ip'] for r in inv])
         man = json.loads(miembros['export/manifest.json'])
-        self.assertEqual(man['ip_addresses'], 'seudonimizadas')
-        self.assertIn('**Las direcciones IP de este paquete están seudonimizadas.**',
+        self.assertEqual(man['ip_addresses'], 'pseudonymized')
+        self.assertIn('**The IP addresses in this package are pseudonymized.**',
                       miembros['export/00_LEEME_REVISION.md'])
-        self.assertIn('class="aviso ip-seudo"', miembros['export/reporte.html'])
-        self.assertNotIn('contiene las direcciones IP reales', miembros['export/reporte.html'])
+        self.assertIn('class="aviso ip-pseudo"', miembros['export/reporte.html'])
+        self.assertNotIn('contains the real IP addresses', miembros['export/reporte.html'])
 
 
 CAPTURA_SW90 = """lab-sw-90#show running-config

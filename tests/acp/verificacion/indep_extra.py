@@ -88,9 +88,9 @@ def region(L):
 
 def read_xlsx(path):
     wb = openpyxl.load_workbook(path, read_only=True)
-    cfg = [r for r in wb['Configuración'].iter_rows(min_row=2, values_only=True)]
+    cfg = [r for r in wb['Configuration'].iter_rows(min_row=2, values_only=True)]
     var = [r for r in wb['Variable Sets'].iter_rows(min_row=2, values_only=True)]
-    si = [r for r in wb['Objetos'].iter_rows(min_row=2, values_only=True)
+    si = [r for r in wb['Objects'].iter_rows(min_row=2, values_only=True)
           if (r[0] or '').startswith('Security Intelligence')]
     wb.close()
     return cfg, var, si
@@ -221,7 +221,7 @@ def main():
     total = 0
     for f in sys.argv[2:]:
         rep, out, status = m.process(f, tmp, True, lambda x: None)
-        if any(i.check == 'Integridad del PDF' and i.level == 'ERROR' for i in rep.issues):
+        if any(i.check == 'PDF integrity' and i.level == 'ERROR' for i in rep.issues):
             print('SKIP (PDF dañado)', os.path.basename(f))
             continue
         cfg, var, si = read_xlsx(out)
@@ -235,7 +235,7 @@ def main():
                 reg.setdefault(r, Counter()).update(toks(L['text']))
         # 1. completitud
         cfg_nr = [c for c in cfg if s(c[0]) != 'Rules']
-        probs += completeness('Configuración', reg.get('CFG', Counter()),
+        probs += completeness('Configuration', reg.get('CFG', Counter()),
                               [s(c[3]) + ' ' + s(c[4]) for c in cfg_nr], [s(c[2]) for c in cfg_nr])
         probs += completeness('Variable Sets', reg.get('VAR', Counter()),
                               ['%s (%s) %s' % (s(v[1]), s(v[2]), s(v[3])) if v[2] else '%s %s' % (s(v[1]), s(v[3]))
@@ -249,7 +249,7 @@ def main():
         checks = []
         for c in cfg_nr:
             if s(c[3]) and s(c[4]):
-                checks.append(('Configuración', s(c[3]), s(c[4]), int(c[5])))
+                checks.append(('Configuration', s(c[3]), s(c[4]), int(c[5])))
         for v in var:
             lab = '%s (%s)' % (s(v[1]), s(v[2])) if v[2] else s(v[1])
             checks.append(('Variable Sets', lab, s(v[3]), int(v[5])))
