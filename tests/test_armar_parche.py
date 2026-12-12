@@ -220,9 +220,9 @@ class TestArmarParche(unittest.TestCase):
         texto = self.leer('PARCHE.txt')
         self.assertEqual(texto.count(b'\n'), texto.count(b'\r\n'))
         texto = texto.decode('utf-8')
-        for parte in ('1.6.0 o 1.6.5 a 1.6.9', 'certutil -hashfile %s.zip SHA256' % RAIZ_ZIP,
+        for parte in ('1.6.0 or 1.6.5 to 1.6.9', 'certutil -hashfile %s.zip SHA256' % RAIZ_ZIP,
                       '%s.zip.sha256' % RAIZ_ZIP,
-                      '64 caracteres seguidos', '32 pares separados por espacios', 'por teléfono',
+                      '64 characters in a row', '32 pairs separated by spaces', 'by phone',
                       '%s\\APLICAR_PARCHE.cmd' % RAIZ_ZIP):
             self.assertIn(parte, texto)
         for hueco in AP.HUECOS:
@@ -238,26 +238,26 @@ class TestArmarParche(unittest.TestCase):
         texto = plantilla.decode('utf-8').replace('\r\n', '\n')   # checkout con CRLF en Windows
         with open(os.path.join(K.RAIZ, 'motor', '__init__.py'), encoding='utf-8') as fh:
             version = re.search(r"__version__ = '([^']+)'", fh.read()).group(1)
-        self.assertIn('Qué trae la %s\n' % version, texto)
+        self.assertIn('What %s brings\n' % version, texto)   # EN-H: en inglés
         self.assertNotIn('provisional', texto)
         self.assertEqual([ln for ln in texto.splitlines() if len(ln) > 100], [])
-        pasos = ('1. Compruebe la huella', 'certutil -hashfile <zip> SHA256', '64 caracteres seguidos',
-                 '32 pares separados por espacios', 'le dicta por\n  teléfono el equipo del proyecto',
-                 '2. Cierre ConfigParser', '3. Extraiga el zip DENTRO de la carpeta de ConfigParser',
-                 '4. Aplique el parche', '<carpeta>\\APLICAR_PARCHE.cmd, con el mismo usuario de Windows',
-                 '5. Si algo falla: no borre ni copie nada', 'PARCHE_A_MEDIAS_LEAME.txt',
-                 'historial_parches\\<destino>\\CONTINUAR.cmd', 'historial_parches\\aplicacion_<fecha>.txt',
-                 'el código PAR-', '6. Con "LISTO", borre la carpeta extraída', 'No borre historial_parches\\',
-                 'historial_parches\\<destino>\\REVERTIR.cmd', 'Úselo solo si',
-                 'Último recurso', 'en una carpeta NUEVA', 'Mueva (cortar y pegar) config\\, entrada\\ y salida\\',
-                 'No borre la carpeta vieja hasta que comprobar diga "LISTO"',
-                 'OneDrive, Google Drive, Dropbox, iCloud ni en una\n  carpeta de red',
-                 'muévala completa (cortar y pegar) a un disco local', 'Nunca copie nada encima')
+        pasos = ('1. Check the fingerprint', 'certutil -hashfile <zip> SHA256', '64 characters in a row',
+                 '32 pairs separated by spaces', 'the project team reads it out to you by\n  phone',
+                 '2. Close ConfigParser', '3. Extract the zip INSIDE the ConfigParser folder',
+                 '4. Apply the patch', '<folder>\\APLICAR_PARCHE.cmd, with the same Windows user',
+                 '5. If something fails: do not delete or copy anything', 'PARCHE_A_MEDIAS_LEAME.txt',
+                 'historial_parches\\<target>\\CONTINUAR.cmd', 'historial_parches\\aplicacion_<date>.txt',
+                 'the PAR-', '6. With "READY", delete the extracted folder', 'Do not delete historial_parches\\',
+                 'historial_parches\\<target>\\REVERTIR.cmd', 'Use it only if',
+                 'Last resort', 'into a NEW folder', 'Move (cut and paste) config\\, entrada\\ and salida\\',
+                 'Do not delete the old folder until comprobar says "READY"',
+                 'OneDrive, Google Drive, Dropbox, iCloud or in a network\n  folder',
+                 'move it whole (cut and paste) to a local disk', 'Never copy anything over')
         for parte in pasos:
             self.assertIn(parte, texto)
         posiciones = [texto.index(p) for p in pasos[:1] + pasos[5:8] + pasos[9:10] + pasos[14:15]]
         self.assertEqual(posiciones, sorted(posiciones))
-        self.assertIn('Este parche no cambia comprobar.cmd.', texto)   # EN-D: procesar.cmd cambió (textos en inglés)
+        self.assertIn('This patch does not change comprobar.cmd.', texto)   # EN-D: procesar.cmd cambió (textos en inglés)
         for v, datos in AP.leer_bases(os.path.join(K.RAIZ, 'parche', 'bases')).items():
             base = dict(AP.lineas(datos, v))
             for rel in ('comprobar.cmd',):

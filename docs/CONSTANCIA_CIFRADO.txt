@@ -1,36 +1,37 @@
-CONSTANCIA DE CIFRADO DE LA SALIDA (ConfigParser)
-Se imprime en una hoja y se llena a mano. Una copia para cada parte.
+OUTPUT ENCRYPTION RECORD (ConfigParser)
+Print it on one sheet and fill it in by hand. One copy for each party.
 
-Lugar: ________________________________________   Fecha: ___________________
+Place: ________________________________________   Date: ____________________
 
-1. Esquema y decisión del cliente
-   El paquete de resultados se cifra en el equipo del cliente (export.zip.age)
-   antes de copiarlo. Solo lo abre quien tenga la llave privada de alguna de
-   las llaves públicas de config\age_destinatarios.txt. Cada llave privada la
-   guarda su dueño y nunca va al equipo donde se procesa. Con una sola llave,
-   si esa llave privada se pierde, nadie puede abrir la salida.
-   Marque una:
-   [ ] El cliente entregó su llave pública (punto 2).
-   [ ] El cliente declinó generar su llave: la salida se cifra solo para la
-       llave del consultor responsable.
+1. Scheme and client decision
+   The results package is encrypted on the client's computer (export.zip.age)
+   before it is copied. Only whoever has the private key of one of the
+   public keys in config\age_destinatarios.txt (the recipients file) can open
+   it. Each private key is kept by its owner and never goes to the computer
+   where processing happens. With a single key, if that private key is lost,
+   nobody can open the output.
+   Check one:
+   [ ] The client delivered their public key (item 2).
+   [ ] The client declined to generate their key: the output is encrypted
+       only for the lead consultant's key.
 
-2. Llaves públicas de config\age_destinatarios.txt (últimos 8 caracteres)
-   Consultor responsable (siempre):   age1... _ _ _ _ _ _ _ _
-   Cliente (opcional):                age1... _ _ _ _ _ _ _ _   [ ] no aplica
+2. Public keys in config\age_destinatarios.txt (last 8 characters)
+   Lead consultant (always):          age1... _ _ _ _ _ _ _ _
+   Client (optional):                 age1... _ _ _ _ _ _ _ _   [ ] n/a
 
-3. Ensayo de llaves (archivo de prueba de comprobar, antes de la visita)
-   Llave                  Resultado                             Fecha
-   Consultor responsable  [ ] abre  [ ] no abre                 ____________
-   Cliente                [ ] abre  [ ] no abre  [ ] no aplica  ____________
+3. Key rehearsal (comprobar test file, before the visit)
+   Key                    Result                                Date
+   Lead consultant        [ ] opens [ ] does not open           ____________
+   Client                 [ ] opens [ ] does not open  [ ] n/a  ____________
 
-4. Última corrida en sitio (la salida que se lleva)
-   Carpeta: salida\_______________________________ (fecha_hora)
-   SHA-256 de export.zip.age (64 caracteres):
+4. Last run on site (the output that is taken)
+   Folder: salida\_______________________________ (date_time)
+   SHA-256 of export.zip.age (64 characters):
    ________________ ________________ ________________ ________________
 
-5. Firmas
-   Cliente                                Consultor responsable
-   Nombre: ____________________________   Nombre: ____________________________
-   Cargo:  ____________________________   Cargo:  ____________________________
-   Firma:  ____________________________   Firma:  ____________________________
-   Fecha:  ____________________________   Fecha:  ____________________________
+5. Signatures
+   Client                                 Lead consultant
+   Name:      _________________________   Name:      _________________________
+   Title:     _________________________   Title:     _________________________
+   Signature: _________________________   Signature: _________________________
+   Date:      _________________________   Date:      _________________________

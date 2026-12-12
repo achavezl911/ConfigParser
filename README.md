@@ -1,252 +1,277 @@
 # ConfigParser
 
-Producto que el cliente ejecuta en **su** equipo, con una sola instrucción y sin banderas, para convertir las salidas
-de comandos de sus equipos de red y seguridad y el PDF de la Access Control Policy del FMC en un solo paquete
-revisable (`export.zip`), sin secretos, con un inventario de IP y, por defecto, con las direcciones IP reales (con
-`seudonimizar = si` en `config/opciones.ini`, todas las IPv4 del paquete van seudonimizadas).
+A product the client runs on **their own** computer, with a single command and no flags, to turn the command outputs
+of their network and security devices and the FMC Access Control Policy PDF into a single reviewable package
+(`export.zip`), with no secrets, with an IP inventory and, by default, with the real IP addresses (with
+`pseudonymize = yes` in `config/opciones.ini`, every IPv4 address in the package is pseudonymized).
 
 ```
-procesar.cmd          (Windows; doble clic)
+procesar.cmd          (Windows; double-click)
 sh procesar.sh        (Linux)
-python procesar.py    (con Python 3.8 o posterior)
+python procesar.py    (with Python 3.8 or later)
 ```
 
-Antes, en el equipo nuevo: `comprobar.cmd` / `sh comprobar.sh` (`python comprobar.py`) verifica la copia, la
-escritura, el espacio y, si los hay, los destinatarios del cifrado, y procesa una captura sintética; «LISTO» = puede
-procesar (1.6.0, D44). En sitio, antes de «LISTO» debe estar «Cifrado: export.zip.age (N destinatario…)»; si dice
-«Cifrado: no», falta `config/age_destinatarios.txt`: no se procesa ni se lleva nada. La carpeta va en un disco local
-que no se sincronice con la nube (no Escritorio ni Documentos de OneDrive o similar). Procedimiento en sitio:
-[`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md); llaves y descifrado (la llave privada, fuera de la carpeta de
-ConfigParser y de carpetas sincronizadas): [`docs/CIFRADO.md`](docs/CIFRADO.md).
+Everything the operator, the client and the package reader see is in English (since 1.6.1); file and folder names
+stay in Spanish: `entrada/` (input folder), `salida/` (output folder), `config/` (settings), `procesar` (process),
+`comprobar` (check), `diagnostico` (diagnostic), `LEEME.txt` (README), `GUIA_CAMPO.txt` (field guide).
 
-La guía del cliente es [`LEEME.txt`](LEEME.txt). El diseño (contrato) está en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md). Un resumen para agentes de IA (qué hace la herramienta y cómo está construida) está en [`docs/CONTEXTO_IA.md`](docs/CONTEXTO_IA.md).
+First, on the new computer: `comprobar.cmd` / `sh comprobar.sh` (`python comprobar.py`) checks the copy, write access,
+free space and, if present, the encryption recipients, and processes a synthetic capture; "READY" = it can process
+(1.6.0, D44). On site, before "READY" there must be "Encryption: export.zip.age (N recipient…)"; if it says
+"Encryption: no", `config/age_destinatarios.txt` is missing: nothing is processed or taken. The folder goes on a local
+disk that is not synced with the cloud (not the Desktop or Documents of OneDrive or similar). On-site procedure:
+[`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md); keys and decryption (the private key, outside the ConfigParser folder and
+outside synced folders): [`docs/CIFRADO.md`](docs/CIFRADO.md).
 
-## Motores
+If something fails, `diagnostico.cmd` / `sh diagnostico.sh` (`diagnostico.py`) leaves in `salida/diagnostico_<date_time>/`
+a summary with reason codes (`PRE-…`, `CFG-…`, `COR-…`, `PAR-…`) and no captures, passwords, device names or IP
+addresses. Product changes after 1.6.1 arrive as patches built from `parche/` (`APLICAR_PARCHE.cmd`, with
+`REVERTIR.cmd` and `CONTINUAR.cmd` in `historial_parches/`, the patch history).
 
-| Motor | Archivo | Versión | Qué hace |
+The client guide is [`LEEME.txt`](LEEME.txt). The design (contract) is in [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
+A summary for AI agents (what the tool does and how it is built) is in [`docs/CONTEXTO_IA.md`](docs/CONTEXTO_IA.md);
+both are kept in Spanish.
+
+## Engines
+
+| Engine | File | Version | What it does |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` (fachada) y `motor/netcap/` | 1.9.1 | Capturas de texto, Word, RTF, CSV de eventos del FMC y RANCID → redacción de secretos, tablas, hallazgos, Excel, HTML, `export.zip`, autochequeo de secretos; desde la 1.4.0 evalúa también las políticas del PDF de la ACP; desde la 1.5.0, inventario de IP; desde la 1.6.0, `show tech-support` por secciones; desde la 1.8.0, configuración filtrada, referencia de hora de la captura y LSDB de OSPF sin duplicados; desde la 1.9.0, nombres acotados, fallas de escritura y documentos dañados sin tumbar el paquete |
-| ACP | `motor/fmc_acp.py` | 1.2.0 | PDF "Access Control Policy Report" del FMC → Excel de reglas, objetos, Variable Sets y configuración, con validación |
+| Netcap | `motor/netcap_parser.py` (facade) and `motor/netcap/` | 1.9.1 | Text captures, Word, RTF, FMC event CSV and RANCID → secret redaction, tables, findings, Excel, HTML, `export.zip`, secret self-check; since 1.4.0 it also evaluates the ACP PDF policies; since 1.5.0, IP inventory; since 1.6.0, `show tech-support` by sections; since 1.8.0, filtered configuration, capture time reference and OSPF LSDB without duplicates; since 1.9.0, bounded names, write failures and damaged documents without bringing down the package; since 1.9.1, structure profile and script mode for captures without prompts |
+| ACP | `motor/fmc_acp.py` | 1.2.0 | FMC "Access Control Policy Report" PDF → Excel workbook of rules, objects, Variable Sets and configuration, with validation |
 
-`motor/orquestador.py` arma la corrida sin banderas y `motor/manejador_acp.py` conecta los PDF con el punto de
-extensión de Netcap: el Excel de cada ACP va en `export/acp/`, cubierto por la seudonimización, el autochequeo de
-secretos, el manifiesto y `export.zip`.
+`motor/orquestador.py` builds the run without flags and `motor/manejador_acp.py` connects the PDFs to Netcap's
+extension point: the Excel workbook of each ACP goes in `export/acp/`, covered by pseudonymization, the secret
+self-check, the manifest and `export.zip`.
 
-Desde ConfigParser 1.1.0 (diseño: `docs/ARQUITECTURA.md` §13) las reglas del PDF también se evalúan:
-`motor/acp_politica.py` convierte el reporte analizado en una política normalizada (zonas, redes y puertos
-resueltos; lo no resuelto nunca es "any") y Netcap evalúa cada política una vez, en un equipo virtual
-`acp-<política>` (plataforma `cisco_fmc_acp`), con FW-01, FW-03, FW-04, FW-05, FW-06, FW-09 y FW-10, FL-03 en los
-equipos destino y la verificación nueva FL-05 (regla sin conexiones en los eventos exportados del FMC). Solo se
-evalúa la versión más reciente de cada política y, si la CLI del FTD trae la misma política, gana la CLI. Las
-reglas marcadas "(disable)" en su nombre se informan como hallazgos informativos.
+Since ConfigParser 1.1.0 (design: `docs/ARQUITECTURA.md` §13) the PDF rules are also evaluated: `motor/acp_politica.py`
+turns the parsed report into a normalized policy (zones, networks and ports resolved; what is not resolved is never
+"any") and Netcap evaluates each policy once, on a virtual device `acp-<policy>` (platform `cisco_fmc_acp`), with
+FW-01, FW-03, FW-04, FW-05, FW-06, FW-09 and FW-10, FL-03 on the target devices and the check FL-05 (rule without
+connections in the exported FMC events). Only the most recent version of each policy is evaluated and, if the FTD CLI
+has the same policy, the CLI wins. Rules marked "(disable)" in their name are reported as informational findings.
 
-Desde ConfigParser 1.2.0 (diseño: `docs/ARQUITECTURA.md` §14) el paquete lleva las IP reales por defecto (D20,
-reemplaza D5; la consola, `00_LEEME_REVISION.md` y `reporte.html` lo avisan) y Netcap agrega la tabla
-`inventario_ip` (hoja "Inventario IP" del Excel): cada IPv4 de las demás tablas (interfaces, gestión, ARP, vecinos,
-rutas, VPN, NTP, plano de gestión, NAT, objetos —también los de la ACP— y flujos), una fila por dirección, equipo,
-rol y contexto, con su red conectada y su dominio. No agrega parsers: solo lee las tablas ya construidas.
+Since ConfigParser 1.2.0 (design: `docs/ARQUITECTURA.md` §14) the package carries the real IP addresses by default
+(D20, replaces D5; the console, `00_LEEME_REVISION.md` and `reporte.html` say so) and Netcap adds the `inventario_ip`
+table ("IP inventory" sheet of the Excel workbook): each IPv4 address of the other tables (interfaces, management, ARP,
+neighbors, routes, VPN, NTP, management plane, NAT, objects —also those of the ACP— and flows), one row per address,
+device, role and context, with its connected network and its domain. It adds no parsers: it only reads the tables
+already built.
 
-Desde ConfigParser 1.3.0 (diseño: `docs/ARQUITECTURA.md` §15) Netcap 1.6.0 acepta la salida completa de
-`show tech-support` de Cisco (un archivo por equipo, tal como sale): cada encabezado de sección
-(`------------------ show interfaces status ------------------`) se procesa como un comando del mismo equipo con los
-parsers que ya existen (D22). Las secciones sin parser quedan en `commands.csv` con el estado `tech_section` (no es
-advertencia) y su salida solo se copia a `raw_sanitized/` si el comando está en una lista corta de permitidos (D23).
-Se acepta también la captura que empieza con `sh tech` sin prompt (D24): el nombre del equipo sale de
-`show version`, de la configuración o del prompt final. La consola muestra, debajo de cada archivo omitido, el
-motivo en texto fijo (D25).
+Since ConfigParser 1.3.0 (design: `docs/ARQUITECTURA.md` §15) Netcap 1.6.0 accepts the full Cisco
+`show tech-support` output (one file per device, as it comes out): each section header
+(`------------------ show interfaces status ------------------`) is processed as a command of the same device with the
+existing parsers (D22). Sections without a parser stay in `commands.csv` with the status `tech_section` (not a
+warning) and their output is copied to `raw_sanitized/` only if the command is on a short allow list (D23). A capture
+that starts with `sh tech` without a prompt is also accepted (D24): the device name comes from `show version`, from the
+configuration or from the final prompt. The console shows, below each skipped file, the reason as fixed text (D25).
 
-Desde ConfigParser 1.4.0 (diseño: `docs/ARQUITECTURA.md` §16) el código de Netcap vive en el paquete `motor/netcap/`
-(51 módulos ordenados por capas) y `motor/netcap_parser.py` es la fachada que lo carga y reexporta; el
-comportamiento no cambia.
+Since ConfigParser 1.4.0 (design: `docs/ARQUITECTURA.md` §16) the Netcap code lives in the `motor/netcap/` package and
+`motor/netcap_parser.py` is the facade that loads and re-exports it; the behavior does not change.
 
-Desde ConfigParser 1.5.0 (diseño: `docs/ARQUITECTURA.md` §17), con Netcap 1.8.0:
+Since ConfigParser 1.5.0 (design: `docs/ARQUITECTURA.md` §17), with Netcap 1.8.0:
 
-- **Configuración filtrada (D26).** Un `show running-config` con un filtro que solo quita líneas (`| exclude`,
-  `| except`, `| grep -v`; por ejemplo, el filtro de secretos recomendado) se evalúa como la configuración completa
-  menos lo que quita el filtro: las verificaciones cuyas líneas no quita se evalúan y las demás quedan «no
-  evaluadas» con el motivo «línea excluida por el filtro de la captura». `devices.config_filter` lista los patrones.
-- **Referencia de hora (D27, cambio de comportamiento).** El desfase del reloj (MG-11, `clock_offset_s`) se mide
-  contra una hora UTC que trae la captura, nunca contra la hora de la corrida: la anotación tras `show clock`, un
-  sello ISO 8601 con `Z` u offset en el prefijo de la línea o en el encabezado del archivo, o el nombre del archivo
-  `<equipo>_<AAAAMMDDTHHMM[SS]Z>.txt` (hora UTC). Sin referencia, el desfase queda vacío. `devices.clock_ref` dice
-  de dónde salió.
-- **CSV (D28, cambio de comportamiento).** Un `.csv` que no es un export de eventos de conexión del FMC se omite sin
-  leerlo como texto; una captura con prompts debe ir como `.txt`.
-- **LSDB de OSPF (D29).** Si varios equipos reportan la misma LSDB, cada LSA cuenta una vez; aristas `via = lsdb` en
-  `topology_edges` y un `diagrams/ospf_area_<área>.dot` por área.
-- **Comandos abreviados (D30).** `sh ip int b`, `sh span`, `sh ip os data ro` y demás abreviaturas válidas reciben
-  el mismo parser que el comando completo; el verbo pide al menos dos letras (`sh`, no `s`).
+- **Filtered configuration (D26).** A `show running-config` with a filter that only removes lines (`| exclude`,
+  `| except`, `| grep -v`; for example, the recommended secret filter) is evaluated as the full configuration minus
+  what the filter removes: the checks whose lines it does not remove are evaluated and the others stay "not
+  evaluated" with the reason "line excluded by the capture filter". `devices.config_filter` lists the patterns.
+- **Time reference (D27, behavior change).** The clock offset (MG-11, `clock_offset_s`) is measured against a UTC time
+  that comes in the capture, never against the run time: the note after `show clock`, an ISO 8601 stamp with `Z` or an
+  offset in the line prefix or in the file header, or the file name `<device>_<YYYYMMDDTHHMM[SS]Z>.txt` (UTC time).
+  Without a reference, the offset stays empty. `devices.clock_ref` says where it came from.
+- **CSV (D28, behavior change).** A `.csv` that is not an FMC connection events export is skipped without reading it
+  as text; a capture with prompts must go as `.txt`.
+- **OSPF LSDB (D29).** If several devices report the same LSDB, each LSA counts once; `via = lsdb` edges in
+  `topology_edges` and one `diagrams/ospf_area_<area>.dot` per area.
+- **Abbreviated commands (D30).** `sh ip int b`, `sh span`, `sh ip os data ro` and other valid abbreviations get the
+  same parser as the full command; the verb needs at least two letters (`sh`, not `s`).
 
-Desde ConfigParser 1.6.0, «listo para sitio» (diseño: `docs/ARQUITECTURA.md` §18), con Netcap 1.9.0. Sin
-verificaciones ni tablas nuevas:
+Since ConfigParser 1.6.0, "ready for site" (design: `docs/ARQUITECTURA.md` §18), with Netcap 1.9.0. No new checks or
+tables:
 
-- **Arranque sin instalar nada (D43).** Lanzadores `procesar.cmd` y `procesar.sh` que usan el Python del kit o el
-  del sistema; la consola dice con qué Python corre.
-- **Verificación previa y `comprobar` (D44).** Antes de procesar: copia íntegra contra `SHA256SUMS.txt`, escritura
-  en `salida/` y espacio libre; si algo falla, código 1 y nada procesado.
-- **Salida cifrada (D45, reformula D31).** Con `config/age_destinatarios.txt`, `export.zip` se cifra en formato age
-  en Python puro, se verifica de ida y vuelta y queda `export.zip.age`; código 4 si falla. En el equipo de cada
-  dueño, nunca en el que procesa: `tools/llaves.py` y `tools/descifrar.py`.
-- **No se cae a medias (D39 a D41).** Nombres de más de 120 caracteres acotados; una falla de escritura de una
-  salida derivada no tumba el paquete; un `.docx` o RTF dañado queda `skipped_corrupted` con instrucción.
-- **Código 3 en sitio (D46)** con los archivos de entrada implicados y qué hacer; **cierre de sitio (D47)**: avance,
-  bloque «CIERRE DE SITIO», `config/equipos_esperados.txt` y `local_only/consola.txt`.
-- **Kit de campo (D48)** y **CI (D42)**: ver abajo.
+- **Start without installing anything (D43).** `procesar.cmd` and `procesar.sh` launchers that use the kit Python or
+  the system one; the console says which Python it runs with.
+- **Pre-check and `comprobar` (D44).** Before processing: intact copy against `SHA256SUMS.txt`, write access to
+  `salida/` and free space; if something fails, code 1 and nothing processed.
+- **Encrypted output (D45, reworks D31).** With `config/age_destinatarios.txt`, `export.zip` is encrypted in age format
+  in pure Python, verified round trip and `export.zip.age` is left; code 4 if it fails. On each owner's computer, never
+  on the one that processes: `tools/llaves.py` and `tools/descifrar.py`.
+- **No half failures (D39 to D41).** Names over 120 characters bounded; a write failure of a derived output does not
+  bring down the package; a damaged `.docx` or RTF stays `skipped_corrupted` with an instruction.
+- **Code 3 on site (D46)** with the input files involved and what to do; **site wrap-up (D47)**: progress, "SITE
+  WRAP-UP" block, `config/equipos_esperados.txt` (expected devices) and `local_only/consola.txt`.
+- **Field kit (D48)** and **CI (D42)**: see below.
 
-## Estructura
+ConfigParser 1.6.1 is a full kit (see [`CHANGELOG.md`](CHANGELOG.md)): everything visible in English, reason codes,
+`diagnostico`, patches (`parche/`), the fixes of the 1.6.0 audit and script captures without prompts (161-H, 161-I).
+
+## Layout
 
 ```
-procesar.py            punto de entrada (valida Python >= 3.8 y llama al orquestador)
-procesar.cmd, .sh      lanzadores de Windows y Linux (buscan Python 3.8 o posterior)
-comprobar.py/.cmd/.sh  verificación previa y corrida sintética
-motor/                 orquestador, verificación previa (previa.py), cifrado (cifrado.py, cifrado_primitivas.py),
-                       manejador ACP, conversión ACP -> política (acp_politica.py) y los dos motores
-motor/netcap/          paquete de Netcap (51 módulos por capas); motor/netcap_parser.py es su fachada
-entrada/               el cliente deja aquí sus archivos (vacía en el repositorio)
-config/                ajustes opcionales (ver config/LEEME.txt); solo se versionan opciones.ini y los ejemplos
-salida/                una carpeta <AAAAMMDD_HHMMSS> por corrida y la llave de seudónimos (ignorada por git)
-docs/                  arquitectura, cifrado, guía de campo y constancia; heredada de cada motor (netcap, acp)
-tests/                 pruebas (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py y una
-                       batería por decisión de la 1.6.0)
-tools/armar_entrega.py arma dist/ConfigParser_v<versión>.zip y SHA256SUMS.txt
-tools/armar_kit.py     arma el kit de campo (entrega + Python embebibles de tools/terceros.json); no se publica
-tools/ci_local.py      comprobación local y de CI (suite, selftest, entrega reproducible, corrida desde la entrega)
-tools/llaves.py        oficina: genera el par de llaves age (no va en la entrega)
-tools/descifrar.py     oficina: abre export.zip.age y comprueba export.zip.sha256 (no va en la entrega)
-.github/workflows/     flujo de CI (ci.yml): tools/ci_local.py en Linux y Windows con Python 3.8 y el actual; kit
+procesar.py            entry point (checks Python >= 3.8 and calls the orchestrator)
+procesar.cmd, .sh      Windows and Linux launchers (they look for Python 3.8 or later)
+comprobar.py/.cmd/.sh  pre-check and synthetic run
+diagnostico.py/.cmd/.sh, diagnostico_plantillas.py
+                       diagnostic package (reason codes, no captures or names) and its templates
+motor/                 orchestrator, pre-check (previa.py), encryption (cifrado.py, cifrado_primitivas.py), reason
+                       codes (motivos.py), trace (traza.py), ACP handler, ACP -> policy (acp_politica.py), engines
+motor/netcap/          Netcap package (modules by layers); motor/netcap_parser.py is its facade
+parche/                patch tool (aplicador/), gate (compuerta.py), launchers, bases and PARCHE.plantilla.txt
+entrada/               the client leaves their files here (empty in the repository)
+config/                optional settings (see config/LEEME.txt); only opciones.ini and the examples are versioned
+salida/                one <YYYYMMDD_HHMMSS> folder per run and the pseudonym key (ignored by git)
+docs/                  architecture, encryption, field guide and record; inherited from each engine (netcap, acp)
+tests/                 tests (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py and one
+                       battery per 1.6.0 and 1.6.1 decision)
+tools/armar_entrega.py builds dist/ConfigParser_v<version>.zip and SHA256SUMS.txt
+tools/armar_kit.py     builds the field kit (delivery + embeddable Pythons from tools/terceros.json); not published
+tools/armar_parche.py  builds ConfigParser_parche_<base>_a_<target>.zip
+tools/ci_local.py      local and CI check (suite, selftest, reproducible delivery, run from the delivery)
+tools/llaves.py        office: generates the age key pair (not in the delivery)
+tools/descifrar.py     office: opens export.zip.age and checks export.zip.sha256 (not in the delivery)
+tools/buscar_espanol.py
+                       visible Spanish detector (1.6.1)
+.github/workflows/     CI flow (ci.yml): tools/ci_local.py on Linux and Windows with Python 3.8 and the current one; kit
 ```
 
-## Requisitos
+## Requirements
 
-- Producto: Python 3.8 o posterior, **solo biblioteca estándar**. Sin red, sin procesos externos, sin imports
-  dinámicos (ver garantías en `docs/ARQUITECTURA.md` §3).
-- Pruebas: solo biblioteca estándar. `tests/acp/verificacion/` (verificadores independientes del motor ACP) usa
-  pdfplumber y openpyxl; no forma parte de la suite.
-- Regenerar los fixtures ACP sintéticos: `htmldoc` (`python tests/acp/fixture/generar_fixture.py` y
+- Product: Python 3.8 or later, **standard library only**. No network, no external processes, no dynamic imports
+  (see the guarantees in `docs/ARQUITECTURA.md` §3).
+- Tests: standard library only. `tests/acp/verificacion/` (independent checkers of the ACP engine) uses pdfplumber and
+  openpyxl; it is not part of the suite.
+- Regenerating the synthetic ACP fixtures: `htmldoc` (`python tests/acp/fixture/generar_fixture.py` and
   `python tests/acp/fixture/generar_fixture_v2.py`).
 
-## Pruebas
+## Tests
 
-Desde la raíz del repositorio:
+From the repository root:
 
 ```
 python -m unittest discover -s tests -t .
 python motor/netcap_parser.py --selftest --samples tests/netcap/samples
 ```
 
-- `tests/netcap/`: pruebas y autochequeo de Netcap (muestras y fixtures sintéticos de laboratorio).
-- `tests/acp/`: motor ACP 1.2.0 y manejador, sobre PDF sintéticos generados con htmldoc (`tests/acp/fixture/`);
-  `test_acp_politica.py` (conversión) y `test_fase2.py` (fixture v2: resultados esperados por verificación, versión
-  más reciente, la CLI gana, "(disable)", FL-05, seudonimización y autochequeo).
-- `tests/test_orquestador.py`: flujo completo (entrada, config, salida, IP reales por defecto y avisos, llave
-  persistente con `seudonimizar = si`, códigos de salida, Ctrl+C, paquete único y autochequeo sobre `export/acp/`).
-- `tests/test_inventario_ip.py`: tabla `inventario_ip` (extracción y exclusiones, resultados esperados sobre las
-  muestras, una captura IOS sintética y el fixture v2 de la ACP).
-- `tests/netcap/test_show_tech.py`: `show tech-support` por secciones sobre los fixtures sintéticos de
-  `tests/netcap/fixtures_v130/` (IOS 12.2 sin prompt, IOS-XE 16.12 con prompt, `SH TECH` sin prompt final y dos
-  negativos), con resultados esperados por muestra, y un show tech de ~70,000 líneas.
-- `tests/netcap/test_estructura.py`: estructura del paquete `motor/netcap/` (las dos ramas de la fachada, alias
-  `_m_<módulo>`, regla de capas, ningún parche sobre la fachada y las dos formas de carga con los mismos nombres).
-- `tests/netcap/test_v150.py`: configuración filtrada (D26), referencia de hora (D27) y CSV no reconocido (D28);
-  `tests/netcap/test_lsdb_ospf.py`: LSDB de OSPF (D29); `tests/netcap/test_abreviaturas.py`: comandos abreviados
-  y coherencia del registro (D30).
+- `tests/netcap/`: Netcap tests and self-test (synthetic lab samples and fixtures).
+- `tests/acp/`: ACP engine 1.2.0 and handler, on synthetic PDFs generated with htmldoc (`tests/acp/fixture/`);
+  `test_acp_politica.py` (conversion) and `test_fase2.py` (v2 fixture: expected results per check, most recent
+  version, the CLI wins, "(disable)", FL-05, pseudonymization and self-check).
+- `tests/test_orquestador.py`: full flow (input, config, output, real IP addresses by default and warnings, persistent
+  key with `pseudonymize = yes`, exit codes, Ctrl+C, single package and self-check over `export/acp/`).
+- `tests/test_inventario_ip.py`: `inventario_ip` table (extraction and exclusions, expected results on the samples, a
+  synthetic IOS capture and the v2 ACP fixture).
+- `tests/netcap/test_show_tech.py`: `show tech-support` by sections on the synthetic fixtures of
+  `tests/netcap/fixtures_v130/`, with expected results per sample, and a show tech of ~70,000 lines.
+- `tests/netcap/test_estructura.py`: structure of the `motor/netcap/` package (both branches of the facade,
+  `_m_<module>` aliases, layer rule, no patch over the facade and both loading forms with the same names).
+- `tests/netcap/test_v150.py`: filtered configuration (D26), time reference (D27) and unrecognized CSV (D28);
+  `tests/netcap/test_lsdb_ospf.py`: OSPF LSDB (D29); `tests/netcap/test_abreviaturas.py`: abbreviated commands and
+  registry consistency (D30).
 - 1.6.0: `tests/netcap/test_nombres.py` (D39), `tests/test_escritura.py` (D40), `tests/test_robustez.py` (D41),
   `tests/test_ci.py` (D42), `tests/test_lanzadores.py` (D43), `tests/test_previa.py` (D44),
-  `tests/test_cifrado_primitivas.py`, `tests/test_cifrado.py`, `tests/test_cifrado_salida.py` y
-  `tests/test_oficina.py` (D45; con `CONFIGPARSER_AGE` apuntando a un `age` real, también las pruebas cruzadas),
-  `tests/test_codigo3.py` (D46), `tests/test_cierre.py` (D47) y `tests/test_kit.py` (D48). Suite: 600 pruebas;
-  selftest 608/608.
+  `tests/test_cifrado_primitivas.py`, `tests/test_cifrado.py`, `tests/test_cifrado_salida.py` and
+  `tests/test_oficina.py` (D45; with `CONFIGPARSER_AGE` pointing to a real `age`, also the cross tests),
+  `tests/test_codigo3.py` (D46), `tests/test_cierre.py` (D47) and `tests/test_kit.py` (D48).
+- 1.6.1: reason codes, trace and diagnostic (`tests/test_motivos.py`, `tests/test_diagnostico.py`), patches
+  (`tests/test_parche*.py`, `tests/test_armar_parche.py`), script mode (`tests/test_modo_script.py`), documents
+  (`tests/test_documentos_161.py`) and visible Spanish (`tests/test_sin_espanol.py`, report mode). Self-test 608/608.
 
-## Comprobación local y CI
+## Local check and CI
 
 ```
 python tools/ci_local.py
 ```
 
-Es el único guion de comprobación y usa el mismo intérprete para todo: (1) la suite, (2) el selftest, (3) arma la
-entrega dos veces en carpetas temporales y exige zips idénticos, (4) la extrae en una ruta con espacios y acentos,
-copia las muestras a `entrada/` y corre `procesar.py` (código 0 o 2 y `export.zip` con su `.sha256`); también corre
-`comprobar.py` (D44) y una corrida con un destinatario age generado en el momento (D45: `export.zip.age` que empieza
-con `age-encryption.org/v1`, con su `.sha256`). Imprime
-«paso: OK/FALLA» por paso y devuelve 0 solo si todos pasan. El flujo `.github/workflows/ci.yml` lo corre en cada
-`push` y `pull_request` (Ubuntu y Windows, Python 3.8 y el actual), sin secretos ni artefactos.
+It is the only check script and uses the same interpreter for everything: (1) the suite, (2) the self-test, (3) it
+builds the delivery twice in temporary folders and requires identical zips, (4) it extracts it into a path with spaces
+and accents, copies the samples to `entrada/` and runs `procesar.py` (code 0 or 2 and `export.zip` with its
+`.sha256`); it also runs `comprobar.py` (D44) and a run with an age recipient generated on the spot (D45:
+`export.zip.age` that starts with `age-encryption.org/v1`, with its `.sha256`). It prints "step: OK/FAIL" per step and
+returns 0 only if all pass. The `.github/workflows/ci.yml` flow runs it on each `push` and `pull_request` (Ubuntu and
+Windows, Python 3.8 and the current one), with no secrets or artifacts.
 
-## Códigos de salida
+## Exit codes
 
-| Código | Significado |
+| Code | Meaning |
 |---|---|
-| 0 | Todo procesado |
-| 2 | Terminó con advertencias (archivos omitidos, comandos sin parser, ACP con validación ERROR, etc.; las secciones `tech_section` de un show tech no cuentan) |
-| 1 | Error: Python viejo, `entrada/` vacía, configuración inválida, verificación previa fallida (copia dañada, sin escritura, sin espacio, destinatarios), falla de escritura común o disco lleno, error interno o interrupción |
-| 3 | El autochequeo encontró un secreto: no hay paquete; la consola lista los archivos de entrada implicados y qué hacer (desde la 1.6.0, D46) |
-| 4 | Con `config/age_destinatarios.txt`: no se pudo cifrar o verificar `export.zip.age`; `export.zip` queda en claro y no hay `.age` (desde la 1.6.0, D45) |
+| 0 | Everything processed |
+| 2 | Finished with warnings (skipped files, commands without a parser, ACP with ERROR validation, etc.; the `tech_section` sections of a show tech do not count) |
+| 1 | Error: old Python, empty `entrada/`, invalid configuration, failed pre-check (damaged copy, no write access, no space, recipients, another run in progress, a half-applied patch), common write failure or full disk, internal error or interruption |
+| 3 | The self-check found a secret: there is no package; the console lists the input files involved and what to do (since 1.6.0, D46) |
+| 4 | With `config/age_destinatarios.txt`: `export.zip.age` could not be encrypted or verified; `export.zip` stays unencrypted and there is no `.age` (since 1.6.0, D45) |
 
-## Entrega
+Each error also carries a reason code (`motor/motivos.py`); the field guide has the table with what to do.
+
+## Delivery
 
 ```
 python tools/armar_entrega.py
 ```
 
-Genera `dist/ConfigParser_v<versión>.zip` (solo `procesar.py`, `procesar.cmd`, `procesar.sh`, `comprobar.py`,
-`comprobar.cmd`, `comprobar.sh`, `motor/*.py`, `motor/netcap/**/*.py`, `entrada/`, `config/` con LEEME,
-`opciones.ini` y ejemplos, `LEEME.txt`, `COMANDOS_CAPTURA.txt`, `GUIA_CAMPO.txt`, `CONSTANCIA_CIFRADO.txt` y
-`SHA256SUMS.txt`: 84 archivos) y `dist/SHA256SUMS.txt`. El zip es reproducible: dos ejecuciones sobre el mismo árbol
-con el mismo intérprete dan el mismo archivo (la compresión puede cambiar entre versiones de Python).
+It creates `dist/ConfigParser_v<version>.zip` (only `procesar.*`, `comprobar.*`, `diagnostico.*`,
+`diagnostico_plantillas.py`, `motor/*.py`, `motor/netcap/**/*.py`, `entrada/`, `config/` with LEEME, `opciones.ini`
+and examples, `LEEME.txt`, `COMANDOS_CAPTURA.txt`, `GUIA_CAMPO.txt`, `CONSTANCIA_CIFRADO.txt` and `SHA256SUMS.txt`)
+and `dist/SHA256SUMS.txt`. The zip is reproducible: two runs on the same tree with the same interpreter give the same
+file (compression may change between Python versions).
 
-## Kit de campo
+## Field kit
 
 ```
 python tools/armar_kit.py --python python-3.15.2-embed-amd64.zip --python38 python-3.8.10-embed-amd64.zip
 ```
 
-El kit (D48) es lo que el consultor lleva al equipo del cliente para correr sin instalar nada: la entrega más los
-Python embebibles de Windows en `python/` (3.15.2) y `python38/` (3.8.10, para Windows anteriores a 10), sus
-licencias en `LICENCIAS/` y un único `SHA256SUMS.txt` de todo el kit, que la verificación previa comprueba. Deja
-`dist/ConfigParser_kit_v<versión>.zip` y su `.sha256`; es reproducible con un mismo intérprete.
+The kit (D48) is what the consultant takes to the client's computer to run without installing anything: the delivery
+plus the Windows embeddable Pythons in `python/` (3.15.2) and `python38/` (3.8.10, for Windows earlier than 10), their
+licenses in `LICENCIAS/` and a single `SHA256SUMS.txt` of the whole kit, which the pre-check verifies. It leaves
+`dist/ConfigParser_kit_v<version>.zip` and its `.sha256`; it is reproducible with the same interpreter.
 
-- `tools/armar_kit.py` no descarga nada: los zip se bajan a mano de las URL oficiales que da `tools/terceros.json`
-  (nombre, versión, URL, SHA-256, licencia y carpeta) y se rechaza cualquier zip cuya huella no esté ahí, o con
-  miembros de ruta absoluta o con `..`.
-- En la entrega (y por tanto en el kit) van `COMANDOS_CAPTURA.txt` (los comandos de solo lectura por plataforma,
-  generados del catálogo del producto), `GUIA_CAMPO.txt` (`docs/GUIA_CAMPO.md`) y `CONSTANCIA_CIFRADO.txt`
-  (`docs/CONSTANCIA_CIFRADO.txt`, para imprimir y firmar con el cliente).
-- El kit no lleva `tests/`, `tools/`, `docs/` ni `config/age_destinatarios.txt`: las llaves públicas se agregan al
-  `config/` del kit extraído (ver `docs/CIFRADO.md` y `docs/GUIA_CAMPO.md`).
-- **El kit no se publica** (ni en el repositorio ni como versión): lo arma quien prepara la visita. El flujo de CI lo
-  arma y lo prueba en Windows (trabajo `kit`) sin guardarlo.
+- `tools/armar_kit.py` downloads nothing: the zips are downloaded by hand from the official URLs given in
+  `tools/terceros.json` (name, version, URL, SHA-256, license and folder) and any zip whose SHA-256 is not there, or
+  with members with an absolute path or with `..`, is rejected.
+- The delivery (and so the kit) has `COMANDOS_CAPTURA.txt` (the read-only commands per platform, generated from the
+  product catalog), `GUIA_CAMPO.txt` (`docs/GUIA_CAMPO.md`) and `CONSTANCIA_CIFRADO.txt`
+  (`docs/CONSTANCIA_CIFRADO.txt`, to print and sign with the client).
+- The kit does not carry `tests/`, `tools/`, `docs/` or `config/age_destinatarios.txt`: the public keys are added to
+  the `config/` of the extracted kit (see `docs/CIFRADO.md` and `docs/GUIA_CAMPO.md`).
+- **The kit is not published** (neither in the repository nor as a release): whoever prepares the visit builds it. The
+  CI flow builds it and tests it on Windows (`kit` job) without keeping it.
 
-## Limitaciones conocidas
+## Known limitations
 
-- **Truncado en el Excel de la ACP:** el aviso de celdas que superan el límite de Excel (32,767 caracteres) se mide
-  antes de seudonimizar y redactar; si eso alarga una celda que estaba justo en el límite, se trunca sin figurar en
-  la hoja Validación (la celda sí muestra la marca `[... TEXTO TRUNCADO ...]`).
-- **PDF sin tope de descompresión:** el lector PDF no limita lo que descomprime (`zlib`); un PDF malicioso (zip
-  bomb) podría agotar la memoria. `--max-file-mb` (500 MB) solo limita el tamaño del archivo.
-- **Cifrado:** solo llaves X25519 de age (sin post-cuánticas, frase de paso ni llaves SSH); con una sola llave, si
-  se pierde su llave privada nadie puede abrir la salida. `export/` y `export.zip` quedan en claro en el equipo del
-  cliente para su revisión.
-- **Kit:** Python embebible solo para Windows de 64 bits; en Linux se usa el `python3` del sistema.
-- **Ctrl+C después de escrito el paquete:** si la interrupción llega tras verificar y escribir `export.zip` (al
-  copiar la llave o imprimir el resumen), la corrida sale con código 1 aunque el paquete está completo y verificado.
-- **Políticas del PDF:** el reporte no indica si una regla está habilitada (ver "(disable)" en `LEEME.txt`); FL-05
-  depende de que el CSV de eventos cubra a todos los destinos y un periodo representativo; un objeto de sistema del
-  FMC que no figura en "Referenced Objects" (p. ej. `any-ipv4`) queda sin resolver, así que una regla con él (sin
-  `any` en el mismo campo) no se marca como any-any (FW-01).
-- **Inventario de IP:** solo contiene lo que ya está en las tablas. Las IP que Netcap no guarda en una tabla (p. ej.
-  un `standby 1 ip` de IOS sin `show standby brief`, o una IP en una descripción) no aparecen; un objeto de grupo
-  nombrado exactamente como una IP se toma como esa IP.
-- **`show tech-support`:** solo Cisco. Las secciones sin parser no aportan datos y, fuera de la lista de
-  permitidos, su salida no se publica (cada una deja en `raw_sanitized/` un archivo con el encabezado y el motivo).
-  Si el prompt final de una captura sin prompt inicial no coincide con el nombre de `show version`, ese prompt queda
-  como salida de la última sección.
-- **Desfase de reloj:** `clock_offset_s` y MG-11 se miden contra una referencia con zona explícita de la captura
-  (anotación tras `show clock`, sello ISO 8601 en el prefijo de su línea, en el encabezado o en el nombre del archivo),
-  nunca contra la hora de la corrida; sin referencia, el desfase queda vacío. El sello del encabezado o del nombre del archivo marca el inicio de la captura: el tiempo que pase hasta `show clock` cuenta como desfase, así que conviene capturar `show clock` al inicio o usar la anotación o el sello por línea.
+- **Truncation in the ACP Excel workbook:** the warning for cells over the Excel limit (32,767 characters) is measured
+  before pseudonymizing and redacting; if that makes a cell that was right at the limit longer, it is truncated without
+  appearing in the Validation sheet (the cell does show the `[... TEXT TRUNCATED: exceeds the Excel limit ...]` mark).
+- **PDF without a decompression cap:** the PDF reader does not limit what it decompresses (`zlib`); a malicious PDF
+  (zip bomb) could exhaust memory. `--max-file-mb` (500 MB) only limits the file size.
+- **Encryption:** only age X25519 keys (no post-quantum keys, passphrase or SSH keys); with a single key, if its
+  private key is lost nobody can open the output. `export/` and `export.zip` stay unencrypted on the client's computer
+  for their review.
+- **Kit:** embeddable Python only for 64-bit Windows; on Linux the system `python3` is used.
+- **Ctrl+C after the package is written:** if the interruption comes after verifying and writing `export.zip` (while
+  copying the key or printing the summary), the run exits with code 1 even though the package is complete and
+  verified.
+- **PDF policies:** the report does not say whether a rule is enabled (see "(disable)" in `LEEME.txt`); FL-05 depends
+  on the events CSV covering all destinations and a representative period; an FMC system object that is not in
+  "Referenced Objects" (e.g. `any-ipv4`) stays unresolved, so a rule with it (without `any` in the same field) is not
+  flagged as any-any (FW-01).
+- **IP inventory:** it only has what is already in the tables. IP addresses that Netcap does not keep in a table (e.g.
+  an IOS `standby 1 ip` without `show standby brief`, or an IP address in a description) do not appear; a group object
+  named exactly like an IP address is taken as that address.
+- **`show tech-support`:** Cisco only. Sections without a parser add no data and, outside the allow list, their
+  output is not published (each one leaves in `raw_sanitized/` a file with the header and the reason). If the final
+  prompt of a capture without an initial prompt does not match the `show version` name, that prompt stays as output
+  of the last section.
+- **Clock offset:** `clock_offset_s` and MG-11 are measured against a reference with an explicit time zone from the
+  capture (note after `show clock`, ISO 8601 stamp in its line prefix, in the header or in the file name), never
+  against the run time; without a reference, the offset stays empty. The stamp in the header or in the file name marks
+  the start of the capture: the time until `show clock` counts as offset, so it is best to capture `show clock` at the
+  start or to use the note or the per-line stamp.
+- **Script captures without prompts:** script mode recognizes only known commands and one device name per file; the
+  prompt line (`device# command`) is still the rule (see the field guide, "Capturing with scripts").
 
-## Repositorio público
+## Public repository
 
-Este repositorio es público: no contiene datos de clientes, nombres de clientes, PDF reales ni capturas reales. Las
-muestras de Netcap y el fixture ACP son sintéticos (nombres `lab-*`, `example.com`, IPs de documentación o privadas).
-`.gitignore` impide subir `entrada/`, `salida/`, `dist/` y la configuración real de `config/`.
+This repository is public: it has no client data, client names, real PDFs or real captures. The Netcap samples and the
+ACP fixture are synthetic (`lab-*` names, `example.com`, documentation or private IP addresses). `.gitignore` prevents
+committing `entrada/`, `salida/`, `dist/` and the real configuration of `config/`.
 
-Historial: [`CHANGELOG.md`](CHANGELOG.md).
+History: [`CHANGELOG.md`](CHANGELOG.md).

@@ -39,7 +39,7 @@ LINEA = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)\Z')
 PYTHON = ('python/', 'python38/', 'LICENCIAS/')   # lo que sale de los zips de Python (armar_kit)
 NOMBRE = 'ConfigParser_parche_%s_a_%s'
 PLANTILLA = 'parche/PARCHE.plantilla.txt'
-HUECOS = ('<bases>', '<destino>', '<zip>', '<carpeta>')
+HUECOS = ('<bases>', '<target>', '<zip>', '<folder>')   # EN-H: en inglés, como la plantilla
 LANZADORES = (('APLICAR_PARCHE.cmd', b'\r\n'), ('aplicar_parche.sh', b'\n'))
 FUERA_DE_CARGA = ('python', 'python38', 'entrada', 'salida', E.SUMAS)
 LLAVE = re.compile(rb'AGE-SECRET-KEY-1[0-9A-Z]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
@@ -190,7 +190,7 @@ def parche_txt(bases, destino, zip_nombre, carpeta):
     for hueco in HUECOS:
         if hueco not in plantilla:
             raise ErrorParche(PLANTILLA_MAL % (PLANTILLA, hueco))
-    texto_bases = bases[0] if len(bases) == 1 else '%s o %s' % (', '.join(bases[:-1]), bases[-1])
+    texto_bases = bases[0] if len(bases) == 1 else '%s or %s' % (', '.join(bases[:-1]), bases[-1])
     for hueco, valor in zip(HUECOS, (texto_bases, destino, zip_nombre, carpeta)):
         plantilla = plantilla.replace(hueco, valor)
     return _texto(plantilla.encode('utf-8'), b'\r\n')

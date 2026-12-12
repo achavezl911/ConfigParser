@@ -1,185 +1,70 @@
-# CHANGELOG de ConfigParser
+# ConfigParser CHANGELOG
 
-Historial del producto unificado. El de cada motor está en `docs/netcap/CHANGELOG.md` y `docs/acp/CAMBIOS.md`.
+History of the unified product. Each engine's history is in `docs/netcap/CHANGELOG.md` and `docs/acp/CAMBIOS.md`.
+Entries before 1.6.1 are kept in Spanish, as they were delivered.
 
 ## 1.6.1 (2026-12-08)
 
-Primer parche sobre la 1.6.0 (Netcap 1.9.1; ACP 1.2.0 sin cambio). Llega al cliente como
-`ConfigParser_parche_1.6.0_a_1.6.1.zip`; el paquete (`export.zip`) no cambia, salvo la versión. Lo que ve el cliente:
+A full kit (not a patch over 1.6.0): `ConfigParser_v1.6.1.zip` and the field kit. Netcap 1.9.1; ACP 1.2.0. Everything
+the operator, the client and the package reader see is in English; file and folder names do not change (`entrada\`,
+`salida\`, `config\`, `LEEME.txt`, `historial_parches\`…). What the client sees:
 
-- **Parches:** `PARCHE.txt` explica cómo comprobar la huella y aplicar `APLICAR_PARCHE.cmd`, que cambia solo el
-  programa (nunca `config\`, `entrada\`, `salida\` ni el Python del kit) y deja en `historial_parches\` cómo
-  continuar (`CONTINUAR.cmd`) o regresar (`REVERTIR.cmd`). Una copia que no coincide del todo se repara con `REPARAR`.
-- **`diagnostico.cmd`:** junta lo necesario para entender una falla, sin capturas, contraseñas, nombres de equipo ni
-  IP, aunque la copia esté dañada o un parche a medias.
-- **Códigos de motivo** para dictar por teléfono (`ERROR [PRE-02]: …`, `Aviso [PRE-09]: …`; `PRE`, `CFG`, `COR` y
-  `PAR`), la referencia `[ref …]` de un error interno y `salida\ultimo_error.txt`.
-- **Copia dañada:** el mensaje ya no manda copiar nada encima; remite a `diagnostico.cmd` y a la guía.
-- **Corrida en curso y carpeta sincronizada:** dos `procesar` a la vez en la misma carpeta ya no corren; un aviso si
-  la carpeta está en OneDrive, Google Drive, Dropbox, iCloud o en red.
+- **English everywhere (EN-C to EN-H).** Console, reason codes, pre-check, site wrap-up, encryption lines, launchers,
+  patch tool (the typed words are `REPAIR` and `CONTINUE`), Netcap and ACP (`files.csv`, `run.log`,
+  `comandos_faltantes.txt`), findings, coverage, table values, `raw_sanitized/`, `reporte.html`, the Excel workbook
+  (sheets Cover, Summary, Findings, Coverage, Devices… Data dictionary), `00_LEEME_REVISION.md`, the manifest, the
+  diagnostic, the trace, the patch log, `config\` and the documents (`LEEME.txt`, the field guide, the encryption
+  record, `PARCHE.txt`, this README). `--diff` against a 1.6.0 export translates the old values when reading.
+- **`opciones.ini` keys in English:** `organization`, `project`, `pseudonymize = yes | no`. A 1.6.0 key
+  (`organizacion`, `proyecto`, `seudonimizar`) stops the run with `CFG-03`, which names the new key. A patch never
+  touches `config\opciones.ini` (D69). `ciclo.csv` takes the new columns (`type,value,end_of_sale,end_of_support,note`)
+  and still reads the 1.6.0 ones.
+- **`diagnostico.cmd`:** gathers what is needed to understand a failure, without captures, passwords, device names or
+  IP addresses, even with a damaged copy or a half-applied patch; `diagnostico.txt` and `diagnostico.zip.age` (or an
+  unencrypted zip with a warning); input file names only in `local_only\correspondencia.txt`, which is not sent.
+- **Reason codes** to read out by phone (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …`; groups `PRE`, `CFG`, `COR` and
+  `PAR`, 48 codes in `motor/motivos.py`), the reference `[ref …]` of an internal error, `salida\ultimo_error.txt` and a
+  technical trace per run in `local_only\`.
+- **Damaged copy:** the message no longer says to copy anything over the folder; it points to `diagnostico.cmd` and to
+  the field guide, section "Reinstall without losing data".
+- **Run in progress and synced folder:** two `procesar` runs in the same folder no longer run at the same time
+  (`salida\EN_USO.txt`, `PRE-08`); a warning if the folder is in OneDrive, Google Drive, Dropbox, iCloud or on the
+  network (`PRE-09`).
+- **Patches for later versions** (`parche/`): `APLICAR_PARCHE.cmd` changes only the program (never `config\`,
+  `entrada\`, `salida\` or the kit Python), checks the copy by fingerprint, offers `REPAIR` for a copy that does not
+  fully match and leaves in `historial_parches\` how to continue (`CONTINUAR.cmd`) or go back (`REVERTIR.cmd`).
+  Codes `PAR-01` to `PAR-24`. `tools/armar_parche.py` builds `ConfigParser_parche_<base>_a_<target>.zip`.
+- **Captures without prompts (161-H, 161-I).** A `.txt` with no device prompts gets a structure profile in
+  `files.csv` (`profile`, `profile_counts`; counts only, never text). With the verdict `script_without_prompts` it is
+  read in script mode: each known command opens a command as if it had the `device# command` prompt, and the device
+  name comes from the configuration, `show version` or the file name. FTD content uses the CLISH family.
 
-**Cierre (161-G)**
-- **Versiones:** ConfigParser 1.6.1, Netcap 1.9.1 y ACP 1.2.0; fecha fija de la entrega 2026-12-08
-  (`ConfigParser_v1.6.1.zip`).
-- **`PARCHE.txt` final** (`parche/PARCHE.plantilla.txt`, UTF-8 como los demás `.txt` del kit): qué trae la 1.6.1, los
-  seis pasos (huella con `certutil` en sus dos formatos, cerrar, extraer dentro del kit, `APLICAR_PARCHE.cmd` con el
-  mismo usuario, qué hacer si falla y borrar la carpeta extraída con «LISTO»), `REVERTIR`, el último recurso y la
-  carpeta fuera de OneDrive, Google Drive, Dropbox, iCloud o red (moverla completa; nunca copiar encima).
-- **Guía de campo:** «Aplicar un parche», «Parche a medias: no copie nada encima», «Si algo falla», «Reinstalar sin
-  perder datos» y la tabla de todos los códigos de `motor/motivos.py`; sin «vuelva a copiar la carpeta» ni «ERROR: …»
-  sin código en `LEEME.txt`, la guía, `docs/CIFRADO.md` ni `docs/ARQUITECTURA.md`. `LEEME.txt`: `diagnostico.cmd`,
-  parches e `historial_parches\`.
-- **Garantías:** `docs/ARQUITECTURA.md` §3 y `docs/CONTEXTO_IA.md` §7 tienen la misma lista de 12 (la 12, nueva: el
-  parche); se precisan la 1 (`parche/`), la 4 (el paquete de diagnóstico lo cubre el validador de plantillas) y la 5
-  (compuerta, aplicador y `diagnostico.py`).
-- **Diagnóstico:** la carpeta extraída de un parche (`ConfigParser_parche_*`) ya no cuenta como sobrantes; va en su
-  línea «Integridad: carpeta de parche extraída: N».
+**Audit fixes (1.6.1 audit, EN-A)**
+- C1 to C6 (AUD-01, 02, 03, 04, 08 and 09): `\\?\` paths in the patch tool, journal and wrap-up with retries (an
+  undeletable `nuevo/` no longer fails the patch), journal written before `PARCHE_A_MEDIAS_LEAME.txt` and cleared by
+  `PAR-17`, two `PAR-11` texts and its guide row, the client's files in `config\` never counted as the product's,
+  and `PRE-01` without a trace in `procesar` and `comprobar`.
+- EN-H (AUD-05, AUD-10): the field guide explains that `correspondencia.txt` matches files by SHA-256, not by number;
+  `PAR-19` on the first application goes back to `APLICAR_PARCHE.cmd`; when moving `config\` to a new folder, accept
+  replacing the files.
 
-**Armador del parche (161-F)**
-- **`tools/armar_parche.py`** arma `ConfigParser_parche_<base>_a_<destino>.zip` y su `.sha256`, reproducible. Una
-  sola carpeta raíz con `APLICAR_PARCHE.cmd` (CRLF), `aplicar_parche.sh` (LF, 755), `PARCHE.txt` (de
-  `parche/PARCHE.plantilla.txt`; texto provisional hasta 161-G), `aplicador\` con la compuerta, `carga\` (el producto
-  destino completo, como en el kit, sin Python) y `listas\`. La lista destino es la del kit completo con el mismo
-  Python: producto y `config\` del árbol; `python\`, `python38\` y `LICENCIAS\`, de la base. No arma si el destino no
-  es mayor que cada base, si las bases difieren en Python o si el árbol tiene destinatarios, `entrada\`, `salida\` o
-  llaves. La huella del zip no va dentro: `PARCHE.txt` explica `certutil -hashfile` en sus dos formatos.
-- **`parche/bases/1.6.0.txt`:** el `SHA256SUMS.txt` del kit 1.6.0 entregado, byte a byte (`02a2ff93…`, sin
-  conversión de fin de línea en `.gitattributes`).
-- **Invariante (EP12) y cadena (EP15)** en `tests/test_parche_invariante.py` y en el paso `parche` de `ci_local`
-  (sin omitir). El checkout de CI trae la historia (`fetch-depth: 0`). La versión no cambia.
+**Documents (EN-H)**
+- **Field guide:** new sections "Installing this version in place of an earlier folder" (full zip on a local disk,
+  fingerprint, bring only `equipos_esperados.txt`, the maps and `ciclo.csv`, never `opciones.ini`, double-click the
+  launchers, keep `age_destinatarios.txt`), "Capturing with scripts" and "Run options (`opciones.ini`)"; the reason
+  code table carries the descriptions of `motor/motivos.py` as they are.
+- **Quoted program texts:** every console text quoted in `LEEME.txt` and the field guide exists in the code
+  (`tests/test_documentos_161.py`, closed list).
 
-**Lo que ve el cliente (161-E2)**
-- **`REPARAR`.** Si la copia no coincide del todo con la base, o es la destino con diferencias (también solo la
-  lista), el parche lista los archivos y ofrece `REPARAR`; solo si el cliente lo escribe sigue igual que un parche
-  normal. Los archivos distintos quedan en `respaldo\` (o en `aparte\`, si ya había un parche aplicado, cuya reversión
-  se conserva). `REVERTIR` de una copia reparada la deja como estaba, con el aviso `PAR-24`. Así, el zip del último
-  parche repara sin reinstalar. Nunca con el Python del kit alterado (`PAR-03`).
-- **Guardas.** Una versión instalada más nueva que la del parche da `PAR-18` sin cambios; su `REVERTIR` señala el del
-  último parche. En el paso 1, un archivo de solo lectura o abierto por otro proceso da `PAR-19`, con su ruta.
-  Después, 5 intentos con 2 s de pausa; si sigue bloqueado, `PAR-20` y el diario dice cómo seguir. Una corrida viva
-  (sonda de `salida\EN_USO.txt`, sin tocarla) da `PAR-21`; en la 1.6.0, una corrida sin terminar pide escribir
-  `SEGUIR` (`PAR-22`). Una ruta de red da `PAR-23`.
-- **Ubicación.** Los lanzadores y el aplicador buscan el kit subiendo hasta 3 niveles: «Extraer aquí», «Extraer
-  todo» e `historial_parches\`. Desde el zip, `PAR-01` (extraerlo dentro del kit), sin escribir nada. En Linux, los
-  `.sh` del producto quedan ejecutables al aplicar y al revertir. Pruebas: `tests/test_parche_e2.py` (EP5, EP6, EP8,
-  EP9, EP10, EP13, EP14, EP16 a EP18) y la versión 1.6.2 sintética en `kit_parche.py`. `time` solo en
-  `ap_reintentos.py`.
-
-**Lo que ve el cliente (161-E1)**
-- **Aplicador de parches** (`parche/`; el zip del parche lo arma 161-F y la entrega del kit no cambia por él).
-  `APLICAR_PARCHE.cmd` (o `sh aplicar_parche.sh`) usa el Python del kit, aplica la secuencia de 11 pasos con el
-  diario `historial_parches\EN_CURSO.json` y, si termina con 0, corre `comprobar`. Reconoce la versión por huella
-  (producto, `python\` y `python38\` contra sus propias listas; la lista del disco puede faltar o estar en LF). Con
-  todo íntegro en el destino y sin diario dice «ya aplicado»; ante cualquier otra diferencia, código 1 sin cambios.
-  Retira la lista antes de la compuerta, verifica con la compuerta puesta (si falla, regresa solo) y la instala al
-  final: ningún corte muestra «copia dañada» ni corre código mezclado. Nunca escribe en `salida\`, `entrada\` ni en
-  los archivos del cliente en `config\`; ejemplos y `config\LEEME.txt` solo si están intactos.
-- **`historial_parches\<destino>\`:** `CONTINUAR.cmd` termina lo que dice el diario y `REVERTIR.cmd` regresa al
-  estado previo (`estado_previo.json` y `respaldo\`, verificados por huella antes de usarlos); con un corte,
-  `PARCHE_A_MEDIAS_LEAME.txt` en la raíz lo explica. Mientras tanto `procesar` y `comprobar` muestran la compuerta
-  (ASCII, código 1, con pausa).
-- **Códigos `PAR-01` a `PAR-17`** (`ERROR [PAR-nn]` o `Aviso [PAR-nn]`), también en `motor/motivos.py`. Registro en
-  `historial_parches\registro.txt` y `aplicacion_<fecha>.txt`, solo con las plantillas del diagnóstico. Nunca una
-  traza. `REPARAR`, guardas de versión más nueva, bloqueos, corrida en curso, rutas difíciles y extracción: 161-E2.
-
-**Lo que ve el cliente (161-D2)**
-- **Diagnóstico completo con la copia íntegra.** Si la copia está íntegra y no hay parche a medio aplicar,
-  `diagnostico.cmd` agrega:
-  - **Configuración:** cada archivo conocido de `config\` (y `salida\llave_seudonimos.txt`) con «válido», «no hay» o
-    su código de motivo, nunca su texto ni sus valores; los demás archivos se cuentan. De `age_destinatarios.txt`,
-    cuántas llaves hay y los últimos 8 caracteres de cada llave válida; de una línea no válida, solo el código.
-  - **Corridas:** las trazas de las 3 corridas más recientes, con su código final, y `salida\ultimo_error.txt`,
-    validadas línea por línea («línea omitida» lo que no casa).
-  - **Autoprueba:** `comprobar` en su carpeta, sin mostrar sus textos; solo su código de salida y de motivo. Al final
-    borra esa carpeta, solo si es la suya (marca propia, hija directa de `salida\`, sin enlaces). No toca
-    `ultimo_error.txt`.
-  - **Cifrado:** con destinatarios válidos, `diagnostico.zip.age` y ningún zip en claro; si no, o si el cifrado
-    falla (`COR-01`), el zip en claro con aviso. `diagnostico.txt` siempre queda en claro.
-
-  Todo entra en el mismo presupuesto de tiempo que la entrada.
-- **Traza: falla de un parser.** Cuando falla el análisis de un comando, la traza anota el tipo de excepción, la
-  referencia, la huella y la pila. La consola y `export.zip` no cambian.
-- **Aviso de carpeta sincronizada.** También avisa si la variable `OneDrive` trae la ruta en forma corta de Windows
-  (8.3) y la carpeta está en forma larga.
-
-**Lo que ve el cliente (161-D1)**
-- **Diagnóstico autónomo.** `diagnostico.cmd` (o `sh diagnostico.sh`) funciona aunque la copia esté dañada o a
-  medio parchar: no importa nada de `motor\`, no toma `salida\EN_USO.txt` y nunca muestra una traza. Verifica la
-  copia contra `SHA256SUMS.txt` o las listas del aplicador (versión por huella; si no coincide ninguna, cuántos
-  archivos están en base, en destino, ausentes y otros, y nombra los del producto que fallan; los sobrantes, solo
-  contados por extensión), el Python del kit por huella (sin ejecutarlo), el diario de parches, el ambiente, la marca
-  de corrida y `entrada\` (por archivo: número, extensión, tamaño, SHA-256 corto y tipo por sus primeros bytes; el
-  hash tiene un presupuesto de 120 s o 2 GB). Deja `salida\diagnostico_<fecha>\` con `diagnostico.txt` y
-  `diagnostico.zip` en claro, con aviso; los nombres de archivo solo en `local_only\correspondencia.txt`, que no va en
-  el zip. Si no puede escribir en `salida\`, código 1 y el resumen con códigos en la consola. Toda línea pasa por un
-  validador de plantillas con huecos tipados; lo que viene del disco y no casa sale como «línea omitida». La parte
-  completa (configuración, corridas, autoprueba y cifrado) llega en 161-D2.
-
-**Lo que ve el cliente (161-C)**
-- **Traza técnica.** Cada corrida deja `salida\<corrida>\local_only\diagnostico.txt`: versiones, Python, Windows,
-  CPU, codificaciones, espacio libre, largo de la ruta del kit y si la carpeta está sincronizada; la verificación
-  previa; la entrada contada por extensión y tamaño; por archivo, número, extensión, tamaño, SHA-256 corto, estado,
-  equipos y duración, y la línea final con el código. Si un archivo falla, el tipo de excepción y su pila con rutas
-  del producto. Nunca nombres de archivo, nombres de equipo, IP, contenido ni rutas del equipo. Se escribe mientras
-  la corrida avanza: si se corta, termina en el archivo en curso. No va en `export.zip`, que no cambia.
-- **Último error.** `salida\ultimo_error.txt` guarda el código de motivo, el comando, la versión, la fecha y la
-  referencia del último error (nunca su texto); una corrida que pasa la verificación previa lo deja en «sin error».
-- **Referencia legible.** El error interno y los archivos con error muestran `[ref corrida:244@1.6.1]` (módulo,
-  línea y versión) para dictarla por teléfono.
-- **Códigos nuevos.** Los avisos de la previa llevan código: `Aviso [PRE-09]` (carpeta sincronizada o de red),
-  `Aviso [PRE-10]` (falta `SHA256SUMS.txt`) y `Aviso [PRE-11]` (un solo destinatario). El cifrado que no se pudo
-  hacer (código 4) dice `ERROR [COR-01]: …`; `COR-02` (error fatal de Netcap) y `COR-03` (excepción inesperada) van a
-  la traza y a `ultimo_error.txt`.
-
-**Lo que ve el cliente (161-B)**
-- **Marca de corrida en curso.** Mientras `procesar` corre existe `salida\EN_USO.txt` (versión y hora de inicio,
-  sin rutas); se borra al terminar, también tras un error, una falla o Ctrl+C. Una segunda corrida en la misma
-  carpeta termina con código 1: «Hay otra corrida de ConfigParser en curso en esta carpeta. Espere a que termine o
-  cierre su ventana y vuelva a ejecutar». La marca de una corrida que murió no bloquea la siguiente. `comprobar` no
-  la toma.
-- **Aviso de carpeta sincronizada o de red.** `procesar` y `comprobar` avisan en una línea si la carpeta está en
-  OneDrive, Google Drive, Dropbox, iCloud o una carpeta de red, y recomiendan moverla a un disco local que no se
-  sincronice. El aviso no muestra la ruta ni cambia el código de salida.
-- **Códigos de motivo.** Cada error de la verificación previa y de la configuración lleva un código que se puede
-  dictar por teléfono: `ERROR [PRE-02]: <texto>`. `PRE-01` a `PRE-08` para la previa y `CFG-01` a `CFG-10` para la
-  configuración (`CFG-07`: un archivo de `config\` u opción que rechaza Netcap). Catálogo en `motor/motivos.py`.
-- **Copia dañada.** El texto ya no manda copiar la carpeta encima (se perdería la configuración): «La copia de
-  ConfigParser está incompleta o dañada (…). No copie nada encima ni borre la carpeta: perdería su configuración.
-  Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar sin perder datos"». Vale también cuando falla la
-  autoprueba del cifrado. (`diagnostico.cmd` llega en 161-D.)
-- **Parche a medio aplicar.** Si existe `historial_parches\EN_CURSO.json`, `procesar` y `comprobar` terminan con
-  código 1 (`PRE-07`) antes de todo lo demás y dicen qué `CONTINUAR.cmd` ejecutar. Sin `SHA256SUMS.txt` la
-  verificación previa sigue como antes (lo fija una prueba: el aplicador de parches depende de eso).
-
-**Pruebas**
-- 161-G: `tests/test_documentos_161.py` (cada código del catálogo en la tabla de la guía, textos viejos fuera de los
-  documentos del kit y de `docs/`, garantías iguales en los dos documentos); `PARCHE.txt` final en
-  `tests/test_armar_parche.py`; la carpeta de parche extraída en `tests/test_diagnostico.py`; y el armado real
-  `1.6.0_a_1.6.1` con la versión del árbol (zips de Python sintéticos), aplicado y comparado con el kit completo, en
-  `tests/test_parche_invariante.py`.
-- 161-E1: `tests/test_parche.py` (catálogo PAR igual al de `motivos.py`, plantillas del registro iguales a las del
-  diagnóstico, compuerta, lanzadores) y `tests/test_parche_ensayos.py` (EP1, EP2, EP3 con 20 cortes simulados y uno
-  real con SIGKILL, EP4, EP6, EP7, EP11, D69 y el contrato §3.4) sobre un kit armado en un temporal con la 1.6.0 real
-  (`git archive b714045`; sin historia se omiten, en `ci_local` fallan). `tests/test_modulos.py`: `parche/` importa
-  solo sus módulos hermanos por nombre, nunca `motor` ni la raíz; 25 KB por módulo.
-- 161-D2: `tests/test_diagnostico_completo.py` (EG1 completo, EG5, EG13, resguardo del borrado, gancho por comando con
-  el mismo `export.zip`, cifrado con y sin destinatarios y con falla, presupuesto, validador de trazas con huecos
-  tipados y códigos del diagnóstico en el catálogo). Las plantillas y el validador pasan a
-  `diagnostico_plantillas.py` (raíz, sin `motor`, solo lo importa `diagnostico.py`); la parte completa está en
-  `motor/diagnostico_completo.py`. `orquestador.leer_config` se parte en `validar_mapa` y `leer_opciones`, y
-  `comprobar` acepta `autoprueba`.
-- 161-D1: `tests/test_diagnostico.py` (EG4, EG7, EG8 con una prueba por hueco, EG10, EG11, EG12, fuga con marcas
-  sembradas, listas del aplicador y marca intacta). `tools/armar_entrega.py` empaqueta `diagnostico.py`,
-  `diagnostico.cmd` y `diagnostico.sh`.
-- 161-C: `tests/test_traza.py` (EG2, EG3 con un proceso real cortado, EG6, EG9, EG13 y fuga con marcas sembradas) y
-  `tests/test_motivos.py` (avisos y salidas 1 y 4 con código). Netcap gana un observador opcional
-  (`Options.observer`, `util.OBSERVER_EVENTS`); sin él se comporta igual. `_Consola` pasa a `motor/consola.py`.
-- 161-B: `tests/test_marca.py` (procesos reales: dos a la vez y uno muerto a media corrida), `tests/test_motivos.py`
-  y `tests/test_previa_161.py`; las pruebas que leían «ERROR: » ahora exigen el código.
-- 161-A: `tests/test_modulos.py` extiende la prueba estática de módulos a todo el producto: `motor/` (con
-  `motor/netcap/`), los guiones de la raíz y `parche/` cuando exista. Revisa las importaciones (listas de
-  `tests/netcap/test_netcap_parser.py`, con excepciones declaradas por archivo), la regla de capas de Netcap, las
-  llamadas prohibidas y `sys.dont_write_bytecode` en cada punto de entrada. Solo pruebas: el producto no cambia.
+**Tests**
+- `tests/test_sin_espanol.py` and `tools/buscar_espanol.py`: visible Spanish detector in report mode (by area; the
+  documents and `config\` areas at 0 after EN-H).
+- `tests/test_documentos_161.py`: guide sections, one row per code with the catalog description, no old texts, quoted
+  texts present in the code, same guarantees in `docs/ARQUITECTURA.md` and `docs/CONTEXTO_IA.md`.
+- Reason codes, trace and diagnostic (`tests/test_motivos.py`, `tests/test_traza.py`, `tests/test_diagnostico*.py`),
+  patches (`tests/test_parche*.py`, `tests/test_armar_parche.py`), structure profile and script mode
+  (`tests/test_modo_script.py` and the 161-H tests), and `tests/test_modulos.py` over the whole product with `parche/`.
+  Self-test 608/608.
 
 ## 1.6.0 (2026-12-05)
 

@@ -1,136 +1,133 @@
-# Salida cifrada: llaves, ensayo y descifrado
+# Encrypted output: keys, rehearsal and decryption
 
-Desde la 1.6.0 (D45), si existe `config/age_destinatarios.txt`, el producto cifra `export.zip` en formato
-[age](https://age-encryption.org/v1) (destinatarios X25519) sin programa externo y deja `export.zip.age` con sus
-huellas. Este documento es el procedimiento completo: quién genera las llaves, cómo se prepara el archivo, el
-ensayo antes de la visita y cómo se descifra al volver.
+Since 1.6.0 (D45), if `config/age_destinatarios.txt` (the recipients file) exists, the product encrypts `export.zip` in
+[age](https://age-encryption.org/v1) format (X25519 recipients) without an external program and leaves `export.zip.age`
+with its SHA-256 files. This document is the full procedure: who generates the keys, how the file is prepared, the
+rehearsal before the visit and how to decrypt back at the office.
 
-## 1. Una o dos llaves
+## 1. One or two keys
 
-Cada salida se cifra para **una o dos llaves públicas**:
+Each output is encrypted for **one or two public keys**:
 
-- la del **consultor responsable** del proyecto, **siempre**, y
-- la del **cliente**, si la acepta. Se le informa del esquema y se le ofrece generar su propio par; lo que decida
-  (entregó su llave pública o declinó) queda por escrito en `CONSTANCIA_CIFRADO.txt` (en la entrega), firmada por
-  el cliente y el consultor.
+- the project's **lead consultant's**, **always**, and
+- the **client's**, if they accept. They are told about the scheme and offered to generate their own pair; what they
+  decide (they delivered their public key or declined) is written down in `CONSTANCIA_CIFRADO.txt` (the encryption
+  record, in the delivery), signed by the client and the consultant.
 
-Con dos llaves, cualquiera de los dos puede abrir la salida con su propia llave privada; si uno pierde la suya, el
-otro todavía puede. Con una sola, la consola de `procesar` (y de `comprobar`), después de «Cifrado: export.zip.age (1
-destinatario)», su SHA-256 y «Lleve solo…», avisa «Aviso [PRE-11]: un solo destinatario: si se pierde su llave privada
-nadie podrá abrir la salida.»: es lo esperado si el cliente declinó; la llave privada del consultor necesita respaldo.
+With two keys, either of them can open the output with their own private key; if one loses theirs, the other still
+can. With only one, the console of `procesar` (and of `comprobar`), after "Encryption: export.zip.age (1 recipient)",
+its SHA-256 and "Take only…", warns "Warning [PRE-11]: only one recipient: if its private key is lost, nobody can open
+the output.": that is expected if the client declined; the consultant's private key needs a backup.
 
-## 2. Generar las llaves (cada dueño, en su propio equipo)
+## 2. Generating the keys (each owner, on their own computer)
 
-Cada dueño genera **su propio par** de llaves en **su** equipo. La llave privada: créela fuera de la carpeta de
-ConfigParser y de cualquier carpeta sincronizada; al terminar el proyecto, guárdela en el gestor de secretos. Desde
-la carpeta del repositorio, creando antes la carpeta de la llave:
-
-```
-Windows (Símbolo del sistema):
-mkdir "%USERPROFILE%\llaves_configparser"
-python tools\llaves.py generar "%USERPROFILE%\llaves_configparser\<nombre>_configparser.txt"
-
-Linux o macOS:
-mkdir -p ~/llaves_configparser
-python3 tools/llaves.py generar ~/llaves_configparser/<nombre>_configparser.txt
-```
-
-Con age, la misma ruta: `age-keygen -pq=false -o <ruta>`.
-
-- `<nombre>_configparser.txt` es la **llave privada** (`AGE-SECRET-KEY-1…`). `tools/llaves.py` la crea con permisos
-  600 donde el sistema lo permite y nunca sobrescribe un archivo existente.
-- Si la ruta queda dentro de la carpeta de ConfigParser (también relativa, como `mi_identidad.txt` o
-  `config\mi_identidad.txt`), `tools/llaves.py generar` se niega con código 1 y no crea nada.
-- En pantalla sale solo la **llave pública** (`age1…`, 62 caracteres). Para volver a verla:
-  `python tools/llaves.py publica <ruta>` (o `age-keygen -y <ruta>`).
-- Con `age-keygen` hace falta `-pq=false`: esta versión cifra solo para llaves X25519; una llave post-cuántica
-  (`age1pq1…`) da código 1 en la verificación previa.
-
-Reglas de custodia:
-
-1. Cada dueño entrega **solo su llave pública**.
-2. Cada llave privada la guarda **su dueño** (con su respaldo). **Nunca viaja** con el kit, no se envía por correo
-   ni chat y **nunca se copia al equipo donde se procesa**. Si aparece una `AGE-SECRET-KEY-1…` en
-   `config/age_destinatarios.txt`, el producto se detiene con código 1: bórrela de ese archivo y de ese equipo.
-3. No use las llaves de prueba de la documentación: el producto las rechaza.
-
-`tools/` no va en la entrega ni en el kit de campo: las herramientas de llaves y descifrado se usan en el equipo de cada
-dueño, nunca en el equipo donde se procesa.
-
-## 3. Preparar `config/age_destinatarios.txt`
-
-Un archivo de texto UTF-8 con **una o dos llaves públicas**, una por línea; las líneas vacías y las que empiezan con
-`#` se ignoran. Cada comentario va en su propia línea: un comentario al final de la línea de una llave
-(`age1… # consultor`) hace que se rechace.
+Each owner generates **their own key pair** on **their** computer. The private key: create it outside the ConfigParser
+folder and outside any synced folder; when the project ends, store it in the secrets manager. From the repository
+folder, creating the key folder first:
 
 ```
-# consultor responsable (siempre)
+Windows (Command Prompt):
+mkdir "%USERPROFILE%\configparser_keys"
+python tools\llaves.py generar "%USERPROFILE%\configparser_keys\<name>_configparser.txt"
+
+Linux or macOS:
+mkdir -p ~/configparser_keys
+python3 tools/llaves.py generar ~/configparser_keys/<name>_configparser.txt
+```
+
+With age, the same path: `age-keygen -pq=false -o <path>`.
+
+- `<name>_configparser.txt` is the **private key** (`AGE-SECRET-KEY-1…`). `tools/llaves.py` creates it with mode 600
+  where the system allows it and never overwrites an existing file.
+- If the path is inside the ConfigParser folder (also a relative one, such as `my_identity.txt` or
+  `config\my_identity.txt`), `tools/llaves.py generar` refuses with code 1 and creates nothing.
+- Only the **public key** is shown on screen (`age1…`, 62 characters). To see it again:
+  `python tools/llaves.py publica <path>` (or `age-keygen -y <path>`).
+- With `age-keygen`, `-pq=false` is needed: this version encrypts only for X25519 keys; a post-quantum key
+  (`age1pq1…`) gives code 1 in the pre-check.
+
+Custody rules:
+
+1. Each owner delivers **only their public key**.
+2. Each private key is kept by **its owner** (with its backup). It **never travels** with the kit, is not sent by email
+   or chat and **is never copied to the computer where processing happens**. If an `AGE-SECRET-KEY-1…` shows up in
+   `config/age_destinatarios.txt`, the product stops with code 1: delete it from that file and from that computer.
+3. Do not use the test keys of the documentation: the product rejects them.
+
+`tools/` is not in the delivery or in the field kit: the key and decryption tools are used on each owner's computer,
+never on the computer where processing happens. These office tools (`tools/llaves.py`, `tools/descifrar.py`) keep
+their commands (`generar`, `publica`) and their messages in Spanish; the table in section 6 gives their meaning.
+
+## 3. Preparing `config/age_destinatarios.txt`
+
+A UTF-8 text file with **one or two public keys**, one per line; empty lines and lines that start with `#` are ignored.
+Each comment goes on its own line: a comment at the end of a key line (`age1… # consultant`) makes it be rejected.
+
+```
+# lead consultant (always)
 age1…
-# cliente (solo si entregó su llave pública; si declinó, borre estas dos líneas)
+# client (only if they delivered their public key; if they declined, delete these two lines)
 age1…
 ```
 
-El nombre debe ser exacto: sin él, cualquier otro archivo de `config/` cuyo nombre contenga `destinatarios` (sin
-distinguir mayúsculas; p. ej. `age-destinatarios.txt`, `destinatarios.txt` o `.txt.txt`), salvo el ejemplo, da
-código 1 antes de procesar. El archivo real no se sube al repositorio ni va en la entrega; el ejemplo
-`config/age_destinatarios.ejemplo.txt` solo trae comentarios.
+The name must be exact: without it, any other file in `config/` whose name contains `destinatarios` (case does not
+matter; e.g. `age-destinatarios.txt`, `destinatarios.txt` or `.txt.txt`), except the example, gives code 1 before
+processing. The real file is not committed to the repository and is not in the delivery; the example
+`config/age_destinatarios.ejemplo.txt` only has comments.
 
-## 4. Ensayo de llaves (antes de la visita)
+## 4. Key rehearsal (before the visit)
 
-Con el kit ya preparado y el archivo de destinatarios en `config/`:
+With the kit prepared and the recipients file in `config/`:
 
-1. Correr `comprobar` (`comprobar.cmd` en Windows, `comprobar.sh` o `python comprobar.py` en los demás). Debe
-   terminar con «LISTO» y dejar el paquete sintético cifrado en
-   `salida/comprobacion_<fecha_hora>/resultado/export.zip.age`, junto a `export.zip.age.sha256` y
-   `export.zip.sha256`.
-2. Llevar esos tres archivos al equipo de **cada** dueño (no al revés: la llave privada no se mueve).
-3. **Cada dueño** lo descifra con su llave privada (sección 6) y comprueba que la huella coincide.
+1. Run `comprobar` (`comprobar.cmd` on Windows, `comprobar.sh` or `python comprobar.py` elsewhere). It must end with
+   "READY" and leave the encrypted synthetic package in `salida/comprobacion_<date_time>/resultado/export.zip.age`,
+   next to `export.zip.age.sha256` and `export.zip.sha256`.
+2. Take those three files to the computer of **each** owner (not the other way round: the private key does not move).
+3. **Each owner** decrypts it with their private key (section 6) and checks that the SHA-256 matches.
 
-Si alguna llave no lo abre, corrija esa llave pública en `config/age_destinatarios.txt` y repita el ensayo. No se
-sale a sitio sin que cada llave del archivo haya abierto el archivo de prueba. El resultado (abre / no abre, por
-llave) se anota en `CONSTANCIA_CIFRADO.txt`.
+If a key does not open it, fix that public key in `config/age_destinatarios.txt` and repeat the rehearsal. Nobody goes
+on site until each key in the file has opened the test file. The result (opens / does not open, per key) is written
+down in `CONSTANCIA_CIFRADO.txt`.
 
-## 5. En sitio
+## 5. On site
 
-Se procesa como siempre. Con el archivo de destinatarios, la consola dice «Cifrado: export.zip.age (2
-destinatarios)» (o «(1 destinatario)») y «SHA-256 (export.zip.age): …»; con una sola llave, el aviso de un solo
-destinatario sale después de «Lleve solo…». Ese SHA-256 se anota en `CONSTANCIA_CIFRADO.txt` con la carpeta
-`salida/<fecha_hora>` de la última corrida. Se llevan **solo** `export.zip.age`, `export.zip.age.sha256` y
-`export.zip.sha256`; `export/` y `export.zip` quedan en claro en el equipo del cliente para que el cliente los
-revise. Si el cifrado falla (código 4), `export.zip` queda en claro: no se lleva sin el acuerdo del cliente.
+Processing is as usual. With the recipients file, the console says "Encryption: export.zip.age (2 recipients)" (or
+"(1 recipient)") and "SHA-256 (export.zip.age): …"; with a single key, the single-recipient warning comes after "Take
+only…". That SHA-256 is written down in `CONSTANCIA_CIFRADO.txt` with the `salida/<date_time>` folder of the last run.
+**Only** `export.zip.age`, `export.zip.age.sha256` and `export.zip.sha256` are taken; `export/` and `export.zip` stay
+unencrypted on the client's computer for the client to review. If encryption fails (code 4), `export.zip` stays
+unencrypted: it is not taken without the client's agreement.
 
-## 6. Al volver: comprobar y descifrar
+## 6. Back at the office: check and decrypt
 
-En el equipo del dueño de la llave, con los tres archivos en una misma carpeta:
+On the key owner's computer, with the three files in the same folder:
 
-1. Comprobar la huella del archivo cifrado contra `export.zip.age.sha256` (`sha256sum -c export.zip.age.sha256` o
-   `Get-FileHash export.zip.age` en PowerShell).
-2. Descifrar:
+1. Check the SHA-256 of the encrypted file against `export.zip.age.sha256` (`sha256sum -c export.zip.age.sha256` or
+   `Get-FileHash export.zip.age` in PowerShell).
+2. Decrypt:
 
    ```
-   python tools/descifrar.py <ruta de la llave privada> export.zip.age
+   python tools/descifrar.py <path of the private key> export.zip.age
    ```
 
-   Deja `export.zip` junto al cifrado (o en el nombre que se dé como tercer argumento; nunca sobrescribe). Como
-   `export.zip.sha256` está al lado, comprueba sola que el SHA-256 de lo descifrado coincide y lo dice:
-   «Huella: coincide con export.zip.sha256». Escribe primero `export.zip.tmp` y solo lo renombra si todo abrió y la
-   huella coincide.
+   It leaves `export.zip` next to the encrypted file (or with the name given as third argument; it never overwrites).
+   Since `export.zip.sha256` is next to it, it checks by itself that the SHA-256 of the decrypted file matches and says
+   so. It first writes `export.zip.tmp` and renames it only if everything opened and the SHA-256 matches.
 
-   Mensajes y códigos de `tools/descifrar.py`:
+   Exit codes of `tools/descifrar.py` (its messages are in Spanish):
 
-   | Código | Mensaje | Qué hacer |
+   | Code | Meaning | What to do |
    |---|---|---|
-   | 0 | «Descifrado: …», «SHA-256: …», «Huella: …» | — |
-   | 1 | uso, lectura o escritura (por ejemplo, la salida ya existe) | lo que indica el mensaje |
-   | 2 | «la identidad no abre este archivo» | usar la llave privada de uno de los destinatarios |
-   | 3 | «archivo dañado o alterado» | volver a copiar el archivo cifrado desde el original |
-   | 4 | «la huella no coincide con export.zip.sha256» | volver a copiar el cifrado y su `.sha256` |
+   | 0 | decrypted: it shows the output file, its SHA-256 and whether it matches `export.zip.sha256` | — |
+   | 1 | usage, reading or writing (for example, the output already exists) | what the message says |
+   | 2 | the identity does not open this file | use the private key of one of the recipients |
+   | 3 | damaged or altered file | copy the encrypted file again from the original |
+   | 4 | the SHA-256 does not match `export.zip.sha256` | copy the encrypted file and its `.sha256` again |
 
-   Con age instalado también sirve: `age -d -i <ruta de la llave privada> -o export.zip export.zip.age`, y después
-   comparar a mano el SHA-256 de `export.zip` con `export.zip.sha256`.
+   With age installed this also works: `age -d -i <path of the private key> -o export.zip export.zip.age`, and then
+   compare by hand the SHA-256 of `export.zip` with `export.zip.sha256`.
 
-## 7. Qué no cubre
+## 7. What it does not cover
 
-Sin frase de paso, sin llaves SSH, sin complementos de age y sin llaves post-cuánticas. El formato es age v1
-estándar: lo que cifra el producto lo abre `age -d`, y `tools/descifrar.py` abre lo que cifra `age` para llaves
-X25519.
+No passphrase, no SSH keys, no age plugins and no post-quantum keys. The format is standard age v1: what the product
+encrypts opens with `age -d`, and `tools/descifrar.py` opens what `age` encrypts for X25519 keys.

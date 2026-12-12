@@ -287,8 +287,8 @@ class TestRobustez(unittest.TestCase):
     def test_f_leeme_recoge_el_motivo(self):
         with open(os.path.join(T.RAIZ, 'LEEME.txt'), encoding='utf-8') as fh:
             leeme = ' '.join(fh.read().split())
-        self.assertIn('El documento está dañado o no es un Word/RTF válido', leeme)
-        self.assertIn('skipped_corrupted', leeme.split('El documento está dañado')[0][-400:])
+        self.assertIn('The document is damaged or is not a valid Word/RTF file', leeme)   # EN-H
+        self.assertIn('skipped_corrupted', leeme.split('The document is damaged')[0][-400:])
 
 
 if __name__ == '__main__':

@@ -227,7 +227,7 @@ class TestKit(unittest.TestCase):
                 self.assertEqual([c for _, c in secciones[plat]], [c for c, _, _ in catalogo])
                 for (nota, _), (_, para, proto) in zip(secciones[plat], catalogo):
                     self.assertIn(para, nota)
-                    self.assertEqual('si el equipo corre' in nota, bool(proto), nota)
+                    self.assertEqual('if the device runs' in nota, bool(proto), nota)
 
     def test_e_sin_tests_tools_docs_ni_destinatarios(self):
         rels = [n[len(self.base):] for n in self.datos]
@@ -282,9 +282,9 @@ class TestEntregaD48(unittest.TestCase):
         self.assertLessEqual(len(texto.splitlines()), 60)
         self.assertLessEqual(max(len(ln) for ln in texto.splitlines()), 80)
         self.assertEqual(b'\r\n' in datos, b'\r\n' in self._repo('LEEME.txt'))
-        for campo in ('Lugar', 'age_destinatarios.txt', 'últimos 8 caracteres', 'entregó su llave pública',
-                      'declinó generar su llave', 'abre', 'no abre', 'export.zip.age', '(64 caracteres)',
-                      'salida\\', 'Nombre:', 'Cargo:', 'Firma:', 'Fecha:'):
+        for campo in ('Place', 'age_destinatarios.txt', 'last 8 characters', 'delivered their public key',
+                      'declined to generate their key', 'opens', 'does not open', 'export.zip.age', '(64 characters)',
+                      'salida\\', 'Name:', 'Title:', 'Signature:', 'Date:'):   # EN-H: en inglés
             self.assertIn(campo, texto)
 
     def test_guia_y_comandos(self):

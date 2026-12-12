@@ -237,8 +237,8 @@ class TestC4TextosPar11(Base):
         with open(os.path.join(K.RAIZ, 'docs', 'GUIA_CAMPO.md'), encoding='utf-8') as fh:
             fila = [ln for ln in fh if ln.startswith('| PAR-11 |')]
         self.assertEqual(len(fila), 1)
-        self.assertIn('`REPARAR`', fila[0])
-        self.assertNotIn('último parche', fila[0])
+        self.assertIn('`REPAIR`', fila[0])
+        self.assertNotIn('latest patch', fila[0])
 
 
 class TestC5C6Kit(unittest.TestCase):

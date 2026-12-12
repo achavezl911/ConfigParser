@@ -1,271 +1,343 @@
-# ConfigParser: guía de campo (1.6.1)
+# ConfigParser: field guide (1.6.1)
 
-Para quien corre ConfigParser en el equipo del cliente. Regla de oro: **las capturas no salen del sitio y no hay
-segunda visita**; todo se comprueba antes de irse. Esta guía va en la entrega como `GUIA_CAMPO.txt`.
+For whoever runs ConfigParser on the client's computer. Golden rule: **the captures do not leave the site and there is
+no second visit**; everything is checked before you leave. This guide goes in the delivery as `GUIA_CAMPO.txt`.
 
-## 1. Preguntas al cliente (una semana antes)
+File and folder names stay in Spanish; each one is explained the first time it appears. `LEEME.txt` is the kit README.
 
-1. ¿Qué equipo nos prestan? Pedimos Windows 10/11 de 64 bits. También sirve Linux con `python3` 3.8 o posterior
-   (que nos digan qué responde `python3 --version`). Windows 7, 8.1 o Server anterior a 2016: avisar, va «a mejor
-   esfuerzo» (usa `python38\`).
-2. ¿Podemos copiar una carpeta de unos 40 MB a su disco local y ejecutar ahí `python.exe` (firmado por la Python
-   Software Foundation)? Les enviamos las huellas del kit (`SHA256SUMS.txt`) por si usan lista blanca.
-3. ¿Hay 2 GB libres y una carpeta donde un usuario normal pueda escribir?
-4. ¿Cómo sale la información: nuestra memoria USB, la suya, su canal de transferencia?
-5. ¿Qué equipos de red entran al alcance? (lista de nombres, para `config\equipos_esperados.txt`).
+## 1. Questions for the client (one week before)
 
-## 2. En la oficina (antes de salir)
+1. Which computer will they lend us? We ask for 64-bit Windows 10/11. Linux with `python3` 3.8 or later also works
+   (ask them what `python3 --version` says). Windows 7, 8.1 or Server earlier than 2016: warn them, it is "best
+   effort" (it uses `python38\`).
+2. Can we copy a folder of about 40 MB to their local disk and run `python.exe` there (signed by the Python Software
+   Foundation)? We send them the kit SHA-256 list (`SHA256SUMS.txt`) in case they use an allow list.
+3. Are there 2 GB free and a folder where a normal user can write?
+4. How does the information leave: our USB drive, theirs, their transfer channel?
+5. Which network devices are in scope? (list of names, for `config\equipos_esperados.txt`, the expected devices file).
 
-1. Llaves: la del **consultor responsable**, siempre, y la del **cliente** si la acepta. Al cliente se le informa
-   y se le ofrece generar su propio par; si lo hace, entrega solo la llave pública (confirmada por un segundo medio,
-   por ejemplo sus últimos caracteres por teléfono). Cada dueño genera el suyo en un equipo suyo; cada privada la
-   guarda su dueño y nunca va al equipo donde se procesa. La llave privada: créela fuera de la carpeta de
-   ConfigParser y de cualquier carpeta sincronizada; al terminar el proyecto, guárdela en el gestor de secretos.
-   Por ejemplo, desde la carpeta del repositorio:
-   - Windows (Símbolo del sistema): `mkdir "%USERPROFILE%\llaves_configparser"` y después
-     `python tools\llaves.py generar "%USERPROFILE%\llaves_configparser\<nombre>_configparser.txt"`.
-   - Linux o macOS: `mkdir -p ~/llaves_configparser` y después
-     `python3 tools/llaves.py generar ~/llaves_configparser/<nombre>_configparser.txt`.
-   - Con age, la misma ruta: `age-keygen -pq=false -o <ruta>`.
+## 2. At the office (before leaving)
 
-   Lo que el cliente decida queda en la constancia (punto 5). Detalle: `docs/CIFRADO.md`.
-2. Armar el kit: `python tools/armar_kit.py --python <zip> --python38 <zip>`, con los zip de Python embebible de
-   las URL oficiales de `tools/terceros.json` (rechaza cualquier otro). Deja `dist/ConfigParser_kit_v<versión>.zip`
-   y su `.sha256`.
-3. Extraer el kit y poner en su `config\`: `age_destinatarios.txt` (la llave pública del consultor y, si la hay, la
-   del cliente), `equipos_esperados.txt` y, si los hay, `zones_map.csv`, `networks_map.csv`, `ciclo.csv`,
-   `logo.png` y los ajustes de `opciones.ini`. Copiar la carpeta a la memoria USB.
-4. **Ensayo de llaves:** en el kit ya preparado, `comprobar.cmd`; debe terminar en «LISTO: este equipo puede
-   procesar.» y dejar `salida\comprobacion_<fecha_hora>\resultado\export.zip.age`. Cada dueño lo descifra con su
-   llave privada (`python tools/descifrar.py <identidad> export.zip.age` o `age -d`). Si la del consultor no abre,
-   no se sale; si la del cliente no abre, se corrige su llave pública y se repite. Borrar esa carpeta de `salida\`.
-5. Llevar impresos (están en la carpeta del kit): `GUIA_CAMPO.txt`, `COMANDOS_CAPTURA.txt`, `SHA256SUMS.txt` y la
-   **constancia de cifrado** (`CONSTANCIA_CIFRADO.txt`): qué llaves públicas van (sus últimos 8 caracteres), si el
-   cliente entregó la suya o declinó, resultado del ensayo y, al final de la visita, el SHA-256 de
-   `export.zip.age`; la firman el cliente y el consultor.
+1. Keys: the **lead consultant's**, always, and the **client's** if they accept. The client is informed and offered to
+   generate their own pair; if they do, they deliver only the public key (confirmed by a second channel, for example
+   its last characters by phone). Each owner generates their own on a computer of theirs; each private key is kept by
+   its owner and never goes to the computer where processing happens. The private key: create it outside the
+   ConfigParser folder and outside any synced folder; when the project ends, store it in the secrets manager.
+   For example, from the repository folder:
+   - Windows (Command Prompt): `mkdir "%USERPROFILE%\configparser_keys"` and then
+     `python tools\llaves.py generar "%USERPROFILE%\configparser_keys\<name>_configparser.txt"`.
+   - Linux or macOS: `mkdir -p ~/configparser_keys` and then
+     `python3 tools/llaves.py generar ~/configparser_keys/<name>_configparser.txt`.
+   - With age, the same path: `age-keygen -pq=false -o <path>`.
 
-## 3. En sitio
+   What the client decides is recorded in the encryption record (step 5). Details: `docs/CIFRADO.md`.
+2. Build the kit: `python tools/armar_kit.py --python <zip> --python38 <zip>`, with the embeddable Python zips from
+   the official URLs in `tools/terceros.json` (it rejects any other). It leaves `dist/ConfigParser_kit_v<version>.zip`
+   and its `.sha256`.
+3. Extract the kit and put in its `config\` (settings folder): `age_destinatarios.txt` (the recipients file: the
+   consultant's public key and, if there is one, the client's), `equipos_esperados.txt` and, if there are any,
+   `zones_map.csv`, `networks_map.csv`, `ciclo.csv` (life cycle), `logo.png` and the settings of `opciones.ini` (run
+   options, §13). Copy the folder to the USB drive.
+4. **Key rehearsal:** in the prepared kit, `comprobar.cmd` (the check); it must end with "READY: this computer can
+   process." and leave `salida\comprobacion_<date_time>\resultado\export.zip.age` (`salida\` is the output folder).
+   Each owner decrypts it with their private key (`python tools/descifrar.py <identity> export.zip.age` or `age -d`).
+   If the consultant's does not open it, you do not leave; if the client's does not open it, their public key is
+   fixed and the rehearsal is repeated. Delete that folder from `salida\`.
+5. Take printed (they are in the kit folder): `GUIA_CAMPO.txt`, `COMANDOS_CAPTURA.txt` (capture commands),
+   `SHA256SUMS.txt` and the **encryption record** (`CONSTANCIA_CIFRADO.txt`): which public keys go (their last 8
+   characters), whether the client delivered theirs or declined, the rehearsal result and, at the end of the visit,
+   the SHA-256 of `export.zip.age`; the client and the consultant sign it.
 
-1. Copiar la carpeta del kit a un **disco local que no se sincronice con la nube** (no trabajar desde la USB), por
-   ejemplo `C:\cp\`; si no se puede crear, `%LOCALAPPDATA%\cp\`. No en Escritorio, Documentos ni otra carpeta de
-   OneDrive, Google Drive, Dropbox o similar: mientras se procesa, la sincronización subiría a la nube las capturas
-   y el `export.zip` en claro. Tampoco en una carpeta de red: ahí no hay protección contra dos corridas a la vez
-   (D85). Si la consola dice `Aviso [PRE-09]`, mueva la carpeta completa (cortar y pegar) a un disco local; nunca
-   copie nada encima.
-2. `comprobar.cmd` (Linux: `sh comprobar.sh`). Debe terminar en «LISTO: este equipo puede procesar.». Si no, ver §4
-   **antes de capturar nada**. Antes de «LISTO» debe estar la línea del cifrado activo: «Cifrado: export.zip.age (1
-   destinatario)» o «Cifrado: export.zip.age (2 destinatarios)». Si en cambio dice «Cifrado: no (no hay
-   config/age_destinatarios.txt)»: falta `config\age_destinatarios.txt` o tiene otro nombre. **Deténgase:** no
-   procese y no se lleve nada; avise al consultor responsable.
-3. Capturar según `COMANDOS_CAPTURA.txt`: un archivo de texto por equipo, con el prompt en cada comando, `show
-   clock` al inicio y la configuración con el filtro de secretos tal como está en la lista. Los marcados «si el
-   equipo corre …» solo si el equipo tiene esa función. Guardar en `entrada\` (un `.zip` se omite: descomprimir
-   antes).
-4. `procesar.cmd` (Linux: `sh procesar.sh`). Leer el bloque «CIERRE DE SITIO» del final: «Comandos de solo lectura
-   que faltan» (`export\comandos_faltantes.txt`), «Equipos esperados sin captura», «Archivos omitidos o con error».
-   Antes del bloque debe estar «Cifrado: export.zip.age (1 destinatario)» o «(2 destinatarios)». Si dice «Cifrado:
-   no (no hay config/age_destinatarios.txt)»: falta `config\age_destinatarios.txt` o tiene otro nombre.
-   **Deténgase:** no procese más y no se lleve nada; avise al consultor responsable.
-5. Recapturar lo que falte, copiarlo en `entrada\` junto a lo anterior y volver a ejecutar. Repetir hasta que solo
-   falte lo que el equipo no soporta. Cada corrida crea su carpeta en `salida\`.
-6. Anotar con el cliente en la constancia la carpeta `salida\<fecha_hora>` de la **última** corrida y su línea
-   «SHA-256 (export.zip.age): …» (64 caracteres), y firmarla los dos.
+## 3. On site
 
-Con una sola llave, después de «Lleve solo…», la consola dice «Aviso [PRE-11]: un solo destinatario: si se pierde su
-llave privada nadie podrá abrir la salida.»: es lo esperado si el cliente declinó.
+1. Copy the kit folder to a **local disk that is not synced with the cloud** (do not work from the USB drive), for
+   example `C:\cp\`; if it cannot be created, `%LOCALAPPDATA%\cp\`. Not on the Desktop, in Documents or in another
+   OneDrive, Google Drive, Dropbox or similar folder: while processing, syncing would upload the captures and the
+   unencrypted `export.zip` to the cloud. Not in a network folder either: there is no protection there against two
+   runs at the same time (D85). If the console says `Warning [PRE-09]`, move the whole folder (cut and paste) to a
+   local disk; never copy anything over it.
+2. `comprobar.cmd` (Linux: `sh comprobar.sh`). It must end with "READY: this computer can process.". If not, see §4
+   **before capturing anything**. Before "READY" there must be the line of active encryption: "Encryption:
+   export.zip.age (1 recipient)" or "Encryption: export.zip.age (2 recipients)". If instead it says "Encryption: no
+   (there is no config/age_destinatarios.txt)": `config\age_destinatarios.txt` is missing or has another name.
+   **Stop:** do not process and do not take anything; tell the lead consultant.
+3. Capture following `COMANDOS_CAPTURA.txt`: one text file per device, with the prompt before each command
+   (`device# command`; §12), `show clock` at the start and the configuration with the secret filter exactly as it is
+   on the list. The ones marked "if the device runs …" only if the device has that feature. Save in `entrada\` (the
+   input folder; a `.zip` is skipped: extract it first).
+4. `procesar.cmd` (Linux: `sh procesar.sh`). Read the "SITE WRAP-UP" block at the end: "Missing read-only commands"
+   (`export\comandos_faltantes.txt`, the missing commands), "Expected devices without a capture", "Files skipped or
+   with errors". Before the block there must be "Encryption: export.zip.age (1 recipient)" or "(2 recipients)". If it
+   says "Encryption: no (there is no config/age_destinatarios.txt)": `config\age_destinatarios.txt` is missing or has
+   another name. **Stop:** do not process any more and do not take anything; tell the lead consultant.
+5. Capture again what is missing, copy it to `entrada\` next to the earlier files and run again. Repeat until only
+   what the device does not support is missing. Each run creates its folder in `salida\`.
+6. Write down with the client in the record the `salida\<date_time>` folder of the **last** run and its line
+   "SHA-256 (export.zip.age): …" (64 characters), and both sign it.
 
-## 4. Qué hacer con cada código
+With a single key, after "Take only…", the console says "Warning [PRE-11]: only one recipient: if its private key is
+lost, nobody can open the output.": that is expected if the client declined.
 
-La consola no imprime el número del código de salida: cada uno se reconoce por sus líneas. Cada error y cada aviso
-lleva además un código de motivo entre corchetes (`ERROR [PRE-02]: …`, `Aviso [PRE-09]: …`); qué hacer con cada uno
-está en §11.
+## 4. What to do with each exit code
 
-- **Código 0: todo procesado.** Termina con el bloque «CIERRE DE SITIO», con «Archivos omitidos o con error: 0», y
-  antes dice «Cifrado: export.zip.age (…)». Qué hacer: revisar el cierre de sitio.
+The console does not print the exit code number: each one is recognized by its lines. Each error and each warning also
+carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …`); what to do with each one is in §14.
 
-- **Código 2: terminó con advertencias** (archivos omitidos, comandos sin procesar). También termina con «CIERRE DE
-  SITIO» y «Cifrado: export.zip.age (…)», pero «Archivos omitidos o con error: N» es distinto de 0, o la línea
-  «Comandos: …» del resumen cuenta `unparsed`, `truncated` o `error_parser` (otras advertencias quedan en
-  `local_only\run.log`, en líneas «ADVERTENCIA: …»). Hay paquete y va cifrado. Qué hacer: leer el motivo de cada
-  archivo; recapturar; volver a ejecutar.
+- **Code 0: everything processed.** It ends with the "SITE WRAP-UP" block, with "Files skipped or with errors: 0", and
+  before that it says "Encryption: export.zip.age (…)". What to do: review the site wrap-up.
 
-- **Código 1: no procesó** (copia dañada, sin permiso de escritura, sin espacio, configuración inválida, `entrada\`
-  vacía, otra corrida en curso, un parche a medias o interrupción). Hay una línea «ERROR [PRE-…]: …» o
-  «ERROR [CFG-…]: …», o «ERROR interno: … [ref …]», o una que empieza por «Interrumpido», y no termina con «CIERRE
-  DE SITIO». Con código 1 no se lleva nada, aunque haya archivos en `salida\`. Qué hacer: buscar el código en §11.
-  «La copia de ConfigParser está incompleta o dañada» (`PRE-01`): no copiar nada encima ni borrar la carpeta;
-  `diagnostico.cmd` y §10. Permiso o espacio (`PRE-02`, `PRE-03`): mover la carpeta completa a otro disco local que
-  no se sincronice (§3, paso 1). Si dice «ERROR interno»: anotar la referencia `[ref …]`, apartar el último archivo
-  agregado y volver a ejecutar; si se repite, §9.
+- **Code 2: finished with warnings** (skipped files, commands not processed). It also ends with "SITE WRAP-UP" and
+  "Encryption: export.zip.age (…)", but "Files skipped or with errors: N" is not 0, or the "Commands: …" line of the
+  summary counts `unparsed`, `truncated` or `error_parser` (other warnings stay in `local_only\run.log`, in
+  "WARNING: …" lines). There is a package and it is encrypted. What to do: read the reason for each file; capture
+  again; run again.
 
-- **Código 3: encontró un secreto en la salida; no hay paquete.** La consola dice «Verificación de secretos:
-  FALLÓ; se borró export/ y no hay paquete (código 3).». Qué hacer: seguir «Qué hacer» de la consola: mover fuera
-  de `entrada\` **todos** los archivos que lista; volver a ejecutar; recapturar esos comandos con el filtro de
-  secretos y ejecutar otra vez. Si dice «No entregue nada y avise al equipo del proyecto con
-  local_only\run.log.»: eso.
+- **Code 1: it did not process** (damaged copy, no write permission, no space, invalid configuration, empty
+  `entrada\`, another run in progress, a half-applied patch or an interruption). There is an "ERROR [PRE-…]: …" or
+  "ERROR [CFG-…]: …" line, or "Internal ERROR: … [ref …]", or one that starts with "Interrupted", and it does not end
+  with "SITE WRAP-UP". With code 1 nothing is taken, even if there are files in `salida\`. What to do: look up the code
+  in §14. "The ConfigParser copy is incomplete or damaged" (`PRE-01`): do not copy anything over the folder or delete
+  it; `diagnostico.cmd` and §10. Permission or space (`PRE-02`, `PRE-03`): move the whole folder to another local disk
+  that is not synced (§3, step 1). If it says "Internal ERROR": write down the reference `[ref …]`, set aside the last
+  file added and run again; if it happens again, §9.
 
-- **Código 4: el paquete se generó pero no se pudo cifrar.** La consola dice «ERROR [COR-01]: No se pudo cifrar la
-  salida (…); export.zip quedó en claro en …. No lo lleve sin el acuerdo del cliente.» y después sigue el bloque
-  «CIERRE DE SITIO». Qué hacer: volver a ejecutar. Si persiste: `export.zip` se queda en el equipo del cliente; no
-  se lleva en claro sin su acuerdo por escrito. Alternativas, en este orden: que el cliente lo proteja con su
-  herramienta aprobada, o que lo envíe por su canal seguro.
+- **Code 3: it found a secret in the output; there is no package.** The console says "Secret check: FAILED; export/
+  was deleted and there is no package (code 3).". What to do: follow the console's "What to do": move **all** the
+  files it lists out of `entrada\`; run again; capture those commands again with the secret filter and run once more.
+  If it says "Do not deliver anything and notify the project team with local_only\run.log.": do that.
 
-Si `procesar.cmd` no arranca o dice «No se encontro Python 3.8 o posterior»: probar `python\python.exe procesar.py`
-desde una consola; si la protección del equipo bloquea `python.exe`, pedir al cliente que lo autorice por su huella
-(`SHA256SUMS.txt`) o que indique un Python suyo (`set CONFIGPARSER_PYTHON=C:\ruta\python.exe`).
+- **Code 4: the package was created but could not be encrypted.** The console says "ERROR [COR-01]: The output could
+  not be encrypted (…); export.zip was left unencrypted in …. Do not take it without the client's agreement." and then
+  the "SITE WRAP-UP" block follows. What to do: run again. If it persists: `export.zip` stays on the client's
+  computer; it is not taken unencrypted without their written agreement. Alternatives, in this order: the client
+  protects it with their approved tool, or sends it through their secure channel.
 
-## 5. Qué se lleva y qué no
+If `procesar.cmd` does not start or says "Python 3.8 or later was not found.": try `python\python.exe procesar.py`
+from a console; if the computer's protection blocks `python.exe`, ask the client to allow it by its SHA-256
+(`SHA256SUMS.txt`) or to name a Python of theirs (`set CONFIGPARSER_PYTHON=C:\path\python.exe`).
 
-- **Se lleva:** `export.zip.age`, `export.zip.age.sha256` y `export.zip.sha256` de la última corrida, y la
-  constancia firmada.
-- **Se queda en el equipo del cliente:** `export\` y `export.zip` (en claro, para su revisión), `local_only\`,
-  `salida\llave_seudonimos.txt`, `entrada\`. Qué hacer con ello lo decide el cliente.
-- Nunca se llevan capturas, ni `local_only\`, ni un `export.zip` sin cifrar.
+## 5. What you take and what you do not
 
-## 6. Al volver
+- **You take:** `export.zip.age`, `export.zip.age.sha256` and `export.zip.sha256` of the last run, and the signed
+  record.
+- **Stays on the client's computer:** `export\` and `export.zip` (unencrypted, for their review), `local_only\`,
+  `salida\llave_seudonimos.txt` (the pseudonym key), `entrada\`. The client decides what to do with them.
+- Never take captures, `local_only\` or an unencrypted `export.zip`.
 
-1. Comprobar la huella de `export.zip.age` contra la anotada en la constancia.
-2. `python tools/descifrar.py <identidad> export.zip.age` (comprueba sola `export.zip.sha256`).
-3. Guardar otra vez la llave privada; borrar cualquier copia en claro.
+## 6. Back at the office
 
-## 7. Aplicar un parche
+1. Check the SHA-256 of `export.zip.age` against the one written in the record.
+2. `python tools/descifrar.py <identity> export.zip.age` (it checks `export.zip.sha256` by itself).
+3. Store the private key again; delete any unencrypted copy.
 
-Desde la 1.6.1 los cambios llegan como un parche: `ConfigParser_parche_<base>_a_<destino>.zip`, con su `PARCHE.txt`.
-Cambia solo el programa: nunca `config\`, `entrada\`, `salida\` ni el Python del kit.
+## 7. Applying a patch
 
-1. **Comprobar la huella:** en la carpeta del zip, `certutil -hashfile <zip> SHA256`. Windows 8, Server 2012 y
-   posteriores la muestran en 64 caracteres seguidos; Windows 7 y Server 2008 R2, en 32 pares separados por espacios.
-   Es la misma huella: sin espacios, debe coincidir con la que dicta por teléfono el equipo del proyecto. Si no
-   coincide, no se extrae y se avisa.
-2. **Cerrar** todas las ventanas de ConfigParser (`procesar`, `comprobar`, `diagnostico`).
-3. **Extraer** el zip **dentro** de la carpeta del kit (la que tiene `procesar.cmd`), con «Extraer aquí» o «Extraer
-   todo». Queda la carpeta `ConfigParser_parche_…\`.
-4. **Doble clic** en `ConfigParser_parche_…\APLICAR_PARCHE.cmd`, con el mismo usuario de Windows que usa
-   ConfigParser (Linux: `sh aplicar_parche.sh`). Verifica la copia, cambia el programa y al final corre `comprobar`:
-   debe terminar en «LISTO». Si la copia no coincide del todo, lista los archivos y ofrece `REPARAR`; solo si se
-   escribe, deja la copia en la versión del parche y guarda los archivos distintos para poder regresar.
-5. **Si algo falla, no borrar ni copiar nada:** seguir la pantalla o §8. Si no se resuelve, mandar
-   `historial_parches\aplicacion_<fecha>.txt` (el más reciente) o dictar el código `PAR-…` (§11).
-6. **Con «LISTO»**, borrar la carpeta extraída `ConfigParser_parche_…\` (y el zip, si se quiere).
-   `historial_parches\` **no se borra**: ahí queda cómo regresar.
+ConfigParser changes may arrive as a patch: `ConfigParser_parche_<base>_a_<target>.zip`, with its `PARCHE.txt`. It
+changes only the program: never `config\`, `entrada\`, `salida\` or the kit Python. It never touches
+`config\opciones.ini` either (§13).
 
-**Regresar (`REVERTIR`).** `historial_parches\<versión>\REVERTIR.cmd` deja el programa como estaba antes del parche;
-`config\`, `entrada\` y `salida\` no se tocan. Solo si después del parche `procesar` o `comprobar` fallan donde antes
-funcionaban, o si lo pide el equipo del proyecto. Con varios parches, primero el del último.
+1. **Check the fingerprint:** in the zip folder, `certutil -hashfile <zip> SHA256`. Windows 8, Server 2012 and later
+   show it as 64 characters in a row; Windows 7 and Server 2008 R2, as 32 pairs separated by spaces. It is the same
+   value: without spaces, it must match the one the project team reads out by phone. If it does not match, do not
+   extract it and report it.
+2. **Close** all ConfigParser windows (`procesar`, `comprobar`, `diagnostico`).
+3. **Extract** the zip **inside** the kit folder (the one with `procesar.cmd`), with "Extract here" or "Extract all".
+   The `ConfigParser_parche_…\` folder appears.
+4. **Double-click** `ConfigParser_parche_…\APLICAR_PARCHE.cmd`, with the same Windows user that runs ConfigParser
+   (Linux: `sh aplicar_parche.sh`). It checks the copy, changes the program and at the end runs `comprobar`: it must
+   end with "READY". If the copy does not fully match, it lists the files and offers `REPAIR`; only if you type it does
+   it bring the copy to the patch version, keeping the different files so you can go back.
+5. **If something fails, do not delete or copy anything:** follow the screen or §8. If `PAR-19` appears on the first
+   application, nothing was changed: close what uses the file and run `APLICAR_PARCHE.cmd` again (not `CONTINUAR.cmd`).
+   If it is not solved, send `historial_parches\aplicacion_<date>.txt` (the most recent one; `historial_parches\` is
+   the patch history) or read out the `PAR-…` code (§14).
+6. **With "READY"**, delete the extracted `ConfigParser_parche_…\` folder (and the zip, if you want).
+   `historial_parches\` **is not deleted**: it keeps how to go back.
 
-**Carpeta en la nube o en red (D85).** La carpeta del kit no debe estar en OneDrive, Google Drive, Dropbox, iCloud ni
-en una carpeta de red (en red, el parche no se aplica: `PAR-23`). Si lo está, moverla completa (cortar y pegar) a un
-disco local antes de aplicar; nunca copiar nada encima. En una carpeta de red no hay protección contra dos corridas a
-la vez.
+**Going back (`REVERTIR`).** `historial_parches\<version>\REVERTIR.cmd` leaves the program as it was before the patch;
+`config\`, `entrada\` and `salida\` are not touched. Only if after the patch `procesar` or `comprobar` fail where they
+used to work, or if the project team asks for it. With several patches, the latest one first.
 
-## 8. Parche a medias: no copie nada encima
+**Cloud or network folder (D85).** The kit folder must not be in OneDrive, Google Drive, Dropbox, iCloud or in a
+network folder (on a network path, the patch is not applied: `PAR-23`). If it is, move it whole (cut and paste) to a
+local disk before applying; never copy anything over it. In a network folder there is no protection against two runs
+at the same time.
 
-Si un parche se corta (se cerró la ventana, se apagó el equipo, un archivo siguió bloqueado), la copia queda
-protegida: `procesar` y `comprobar` terminan con `ERROR [PRE-07]` y dicen qué ejecutar, y en la carpeta del kit
-aparece `PARCHE_A_MEDIAS_LEAME.txt`.
+## 8. Half-applied patch: do not copy anything over it
 
-1. **No copiar nada encima ni borrar la carpeta:** se perderían la configuración y lo que el parche guardó para
-   regresar.
-2. Ejecutar `historial_parches\<versión>\CONTINUAR.cmd`: termina lo que dice el diario
-   (`historial_parches\EN_CURSO.json`). Para volver a como estaba, `historial_parches\<versión>\REVERTIR.cmd`.
-3. Un archivo bloqueado (`PAR-19`, `PAR-20`): cerrar los programas que lo usen (editor, antivirus) y volver a
-   ejecutar `CONTINUAR.cmd`.
-4. Si no se resuelve: §9.
+If a patch is cut off (the window was closed, the computer was shut down, a file stayed locked), the copy is
+protected: `procesar` and `comprobar` end with `ERROR [PRE-07]` and say what to run, and `PARCHE_A_MEDIAS_LEAME.txt`
+(the half-applied patch README) appears in the kit folder.
 
-## 9. Si algo falla
+1. **Do not copy anything over the folder or delete it:** the configuration and what the patch kept to go back would
+   be lost.
+2. Run `historial_parches\<version>\CONTINUAR.cmd`: it finishes what the journal says
+   (`historial_parches\EN_CURSO.json`). To go back to how it was, `historial_parches\<version>\REVERTIR.cmd`.
+3. A locked file during `CONTINUAR` or `REVERTIR` (`PAR-20`): close the programs that use it (editor, antivirus) and
+   run `CONTINUAR.cmd` again. `PAR-19` on the first application leaves nothing half-applied: §7, step 5.
+4. If it is not solved: §9.
 
-1. **Anotar el código** entre corchetes (`PRE-…`, `CFG-…`, `COR-…`, `PAR-…`) y, si la hay, la referencia
-   `[ref …]` de «ERROR interno» (por ejemplo `[ref corrida:244@1.6.1]`): se dictan por teléfono. §11 dice qué hacer
-   con cada código.
-2. **`salida\ultimo_error.txt`** guarda el código, el comando, la versión, la fecha y la referencia del último error
-   (nunca su texto): sirve si la ventana ya se cerró.
-3. **`diagnostico.cmd`** (Linux: `sh diagnostico.sh`). Funciona aunque la copia esté dañada o haya un parche a
-   medias, no se conecta a la red y solo escribe en `salida\`. Deja `salida\diagnostico_<fecha_hora>\` con:
-   - `diagnostico.txt`, el resumen en claro (se puede leer antes de mandarlo);
-   - `diagnostico.zip.age` si hay `config\age_destinatarios.txt` válido; si no, `diagnostico.zip` en claro, con
-     aviso;
-   - `local_only\correspondencia.txt`, con los nombres de los archivos de `entrada\`: **no se manda**.
+## 9. If something fails
 
-   Nunca lleva capturas, contraseñas, nombres de equipo ni IP. Si no puede escribir en `salida\`, muestra el resumen
-   con sus códigos en la consola (código 1).
-4. **Qué mandar** al equipo del proyecto: `diagnostico.txt` y `diagnostico.zip.age` (o `diagnostico.zip`, con el
-   acuerdo del cliente) y, si fue un parche, `historial_parches\aplicacion_<fecha>.txt`. Nunca capturas,
-   `local_only\` ni un `export.zip` en claro. Si no se puede mandar nada: dictar el código, la referencia y las
-   líneas de `diagnostico.txt` que se pidan.
+1. **Write down the code** in brackets (`PRE-…`, `CFG-…`, `COR-…`, `PAR-…`) and, if there is one, the reference
+   `[ref …]` of "Internal ERROR" (for example `[ref pipeline:244@1.6.1]`): they are read out by phone. §14 says what to
+   do with each code.
+2. **`salida\ultimo_error.txt`** (last error) keeps the code, the command, the version, the date and the reference of
+   the last error (never its text): it helps if the window was already closed.
+3. **`diagnostico.cmd`** (the diagnostic; Linux: `sh diagnostico.sh`). It works even if the copy is damaged or a patch
+   is half-applied, does not connect to the network and only writes to `salida\`. It leaves
+   `salida\diagnostico_<date_time>\` with:
+   - `diagnostico.txt`, the unencrypted summary (it can be read before sending it);
+   - `diagnostico.zip.age` if there is a valid `config\age_destinatarios.txt`; if not, an unencrypted
+     `diagnostico.zip`, with a warning;
+   - `local_only\correspondencia.txt` (the correspondence list), with the names of the files in `entrada\`: **it is
+     not sent**. Each line has the number, the first 8 characters of the SHA-256 and the file. Files are matched by
+     their SHA-256, not by their number: the numbering of the diagnostic is not that of the trace.
 
-## 10. Reinstalar sin perder datos
+   It never carries captures, passwords, device names or IP addresses. If it cannot write to `salida\`, it shows the
+   summary with its codes on the console (code 1).
+4. **What to send** to the project team: `diagnostico.txt` and `diagnostico.zip.age` (or `diagnostico.zip`, with the
+   client's agreement) and, if it was a patch, `historial_parches\aplicacion_<date>.txt`. Never captures,
+   `local_only\` or an unencrypted `export.zip`. If nothing can be sent: read out the code, the reference and the
+   lines of `diagnostico.txt` that are asked for.
 
-Cuando la copia está dañada (`PRE-01`, `PRE-04`), el Python del kit está alterado (`PAR-03`) o un parche no puede
-avanzar ni regresar (`PAR-15`). **Nunca copiar el kit encima de la carpeta:** se perderían `config\` (llaves
-públicas, equipos esperados, mapas) y `salida\`.
+## 10. Reinstall without losing data
 
-Primero, reparar con el último parche: extraer su zip dentro del kit y ejecutar `APLICAR_PARCHE.cmd`; si la copia no
-coincide del todo, ofrece `REPARAR`. Si no se puede, el último recurso:
+When the copy is damaged (`PRE-01`, `PRE-04`), the kit Python is altered (`PAR-03`) or a patch cannot move forward or
+go back (`PAR-15`). **Never copy the kit over the folder:** `config\` (public keys, expected devices, maps) and
+`salida\` would be lost.
 
-1. Extraer el zip del kit (el cliente lo conserva) en una **carpeta nueva**.
-2. **Mover** (cortar y pegar) a la carpeta nueva `config\`, `entrada\` y `salida\` de la carpeta vieja.
-3. Aplicar el último parche en la carpeta nueva, o reparar con él (`REPARAR`).
-4. No borrar la carpeta vieja hasta que `comprobar` dé «LISTO» en la nueva.
+First, repair with the latest patch: extract its zip inside the kit and run `APLICAR_PARCHE.cmd`; if the copy does not
+fully match, it offers `REPAIR`. If that is not possible, the last resort:
 
-## 11. Códigos de motivo
+1. Extract the kit zip (the client keeps it) into a **new folder**.
+2. **Move** (cut and paste) `config\`, `entrada\` and `salida\` from the old folder to the new folder. When Windows asks
+   whether to replace the files of `config\`, accept replacing them. If you skip them, the new folder keeps the
+   factory configuration and the old one is not lost: it is still in the old folder.
+3. Apply the latest patch in the new folder, or repair with it (`REPAIR`).
+4. Do not delete the old folder until `comprobar` says "READY" in the new one.
 
-La consola los muestra como `ERROR [PRE-02]: …` o `Aviso [PRE-09]: …`; un aviso no detiene nada. `diagnostico.txt`,
-`ultimo_error.txt` y el registro del parche dan solo el código. «Sin cambios»: el parche no tocó nada.
+This applies to copies of this same version, in English. To replace a 1.6.0 folder (in Spanish) or a folder that was
+not the kit, follow §11.
 
-| Código | Qué pasó | Qué hacer |
+## 11. Installing this version in place of an earlier folder
+
+To install 1.6.1 in place of an earlier folder: a 1.6.0 copy (in Spanish) or a folder that was not the kit (files
+copied by hand, a partial copy).
+
+1. Extract the **whole** kit zip into a new folder on a local disk, outside OneDrive and outside network folders. Do
+   not copy loose files.
+2. Check the fingerprint of the zip against the one read out by phone (§7, step 1, same command).
+3. Copy the captures to `entrada\` of the new folder.
+4. From `config\` of the old folder, bring only `equipos_esperados.txt`, the maps (`zones_map.csv`,
+   `networks_map.csv`) and `ciclo.csv` (a 1.6.0 `ciclo.csv` is still read).
+5. **Do not bring `opciones.ini`:** its keys are now in English (`organization`, `project`, `pseudonymize`). Set the
+   options again in the new one (§13); if an old key arrives, `CFG-03` names the new one.
+6. Keep `config\age_destinatarios.txt` of the new folder in place, with the project public keys: with it, the package
+   comes out encrypted. Do not remove it.
+7. Run `comprobar.cmd` and then `procesar.cmd` by double-clicking them, not `python procesar.py`: that way the kit
+   Python is used.
+8. Do not delete the old folder until you confirm that the new one works ("READY" and a run with its "SITE WRAP-UP").
+
+## 12. Capturing with scripts
+
+For the program to recognize each output, each command must be preceded by the line with the device prompt and the
+command, as it appears on the console:
+
+    device# show version
+    (output)
+    device# show running-config
+    (output)
+
+On the FTD the line is `> show version`. On switches, run `terminal length 0` before capturing.
+
+If the client captures with a script, it is enough that the script writes the line `device# command` before each
+output (in Python, for example: `f.write(f"{device}# {command}\n")` and then the output). The files do not need to be
+sent to us: run the program again with the new captures.
+
+What the program does today with a `.txt` without prompts:
+
+- It measures the structure of the file and writes it in `export\tables\files.csv`, columns `profile` (the verdict:
+  `empty`, `script_without_prompts`, `prefixed_prompts`, `json_or_xml` or `other`) and `profile_counts` (counts only,
+  never text from the file).
+- With the verdict `script_without_prompts` it reads the file in script mode: each line that is a known command opens
+  a command as if it had the prompt. The device name comes from the configuration (hostname), from `show version` or
+  from the file name. files.csv says "Read as a script capture without device prompts: N commands; device name from
+  …" and the console "File …: read as a script capture without device prompts (device name from …)".
+- With another verdict, or with no device name (or two different ones), the file stays `skipped_unsupported` with "No
+  device prompts or recognizable configuration". Script mode is a fallback: captures with prompts are still the rule.
+
+## 13. Run options (`opciones.ini`)
+
+`config\opciones.ini` has the section `[general]` with three optional keys: `organization` and `project` (for the cover
+of the report) and `pseudonymize = yes | no` (default `no`: the package carries the real IP addresses). Remove the `;`
+at the start of a line to turn it on. An unknown key or an invalid value stops the run (code 1, `CFG-02` to `CFG-04`).
+Details in `config\LEEME.txt`.
+
+A patch from 1.6.0 never touches `config\opciones.ini` (D69): it keeps the Spanish keys of 1.6.0. If the operator had
+turned one on (`seudonimizar`, `organizacion`, `proyecto`), the run stops with `CFG-03`, which names the new key; write
+the new key in its place.
+
+## 14. Reason codes
+
+The console shows them as `ERROR [PRE-02]: …` or `Warning [PRE-09]: …`; a warning stops nothing. `diagnostico.txt`,
+`ultimo_error.txt` and the patch log give only the code. "Nothing changed": the patch touched nothing. The second
+column is the description of each code in the program.
+
+| Code | What happened | What to do |
 |---|---|---|
-| PRE-01 | Copia incompleta o dañada (falta un archivo o no coincide con `SHA256SUMS.txt`) | No copiar nada encima; `diagnostico.cmd` y §10 |
-| PRE-02 | No se puede escribir en `salida\` | Mover la carpeta completa a un disco local con permiso de escritura (§3, paso 1) |
-| PRE-03 | Espacio libre insuficiente | Liberar espacio o mover la carpeta completa a otra unidad local |
-| PRE-04 | Falló la autoprueba del cifrado (copia dañada) | Como `PRE-01` |
-| PRE-05 | `config\age_destinatarios.txt` ilegible o no válido | Corregir la línea que dice la consola (una llave pública `age1…` por línea) y volver a comprobar |
-| PRE-06 | Destinatarios con otro nombre en `config\` | Renombrarlo a `age_destinatarios.txt` (Windows oculta el `.txt`) |
-| PRE-07 | Parche a medio aplicar o a medio revertir | §8: el `CONTINUAR.cmd` que dice la consola |
-| PRE-08 | Otra corrida en curso en esta carpeta | Esperar a que termine o cerrar su ventana; volver a ejecutar |
-| PRE-09 | Carpeta sincronizada o de red (aviso) | Mover la carpeta completa (cortar y pegar) a un disco local; nunca copiar encima |
-| PRE-10 | Falta `SHA256SUMS.txt`; la copia no se verificó (aviso) | Usar la carpeta del kit entregado; si falta, avisar |
-| PRE-11 | Un solo destinatario (aviso) | Lo esperado si el cliente declinó; si no, agregar su llave pública |
-| CFG-01 | `config\opciones.ini` ilegible o no es un INI | Corregirlo o volver al de la entrega |
-| CFG-02 | `opciones.ini`: sección desconocida | Corregir el nombre de la sección que dice la consola |
-| CFG-03 | `opciones.ini`: clave desconocida | Corregir o quitar la clave que dice la consola |
-| CFG-04 | `opciones.ini`: `seudonimizar` no es «si» ni «no» | Escribir `si` o `no` |
-| CFG-05 | `config\equipos_esperados.txt` ilegible | Guardarlo como texto UTF-8, un nombre por línea |
-| CFG-06 | Un mapa de `config\` (`zones_map.csv`, `networks_map.csv`, `ciclo.csv`) ilegible | Guardarlo como CSV UTF-8 y revisar la línea que dice la consola |
-| CFG-07 | Netcap rechazó un archivo de `config\` o una opción | Corregir lo que dice la consola; si no se entiende, §9 |
-| CFG-08 | `salida\llave_seudonimos.txt` no es válida | Reponerla de un respaldo; si se borra, los seudónimos cambian |
-| CFG-09 | No hay archivos en `entrada\` | Copiar las capturas en `entrada\` |
-| CFG-10 | No se pudo crear `entrada\` | Mover la carpeta completa a un disco local con permiso de escritura |
-| COR-01 | No se pudo cifrar la salida (código 4) | §4, código 4 |
-| COR-02 | Netcap se detuvo durante la corrida (código 1) | Anotar el texto; `diagnostico.cmd` y §9 |
-| COR-03 | Error interno (código 1), con `[ref …]` | Anotar la referencia, apartar el último archivo agregado y volver a ejecutar; si se repite, §9 |
-| PAR-01 | No se encontró la carpeta del kit | Extraer el zip **dentro** de la carpeta del kit (§7, paso 3) |
-| PAR-02 | La copia no es de ninguna versión que acepta el parche; sin cambios | Confirmar que es el parche para esa versión; `diagnostico.cmd` y §9 |
-| PAR-03 | Python del kit alterado o incompleto; sin cambios | §10 (hace falta el kit completo) |
-| PAR-04 | La versión ya estaba aplicada e íntegra (aviso) | Nada |
-| PAR-05 | No se puede escribir en la carpeta del kit; sin cambios | El mismo usuario de Windows que usa ConfigParser; carpeta en disco local |
-| PAR-06 | Espacio libre insuficiente; sin cambios | Liberar espacio y volver a aplicar |
-| PAR-07 | La carpeta del parche está incompleta o dañada; sin cambios | Borrar la carpeta extraída, comprobar la huella y volver a extraer |
-| PAR-08 | La versión destino está con archivos que no coinciden; sin cambios | Volver a aplicar y escribir `REPARAR` si lo ofrece |
-| PAR-09 | Hay un parche a medias de otra versión | El `CONTINUAR.cmd` que dice la consola |
-| PAR-10 | El diario del parche no se puede leer | No copiar nada encima; `diagnostico.cmd` y §9 |
-| PAR-11 | `REVERTIR` sin nada que revertir: la copia ya está en la versión anterior, o no coincide con la del parche | Si ya está en la anterior, nada. Si no coincide: `APLICAR_PARCHE.cmd` del zip, escribir `REPARAR` y después revertir |
-| PAR-12 | El respaldo para regresar falta o está dañado | No copiar nada encima; §9 |
-| PAR-13 | Los archivos nuevos del parche faltan o están dañados | `REVERTIR.cmd`, o `APLICAR_PARCHE.cmd` del zip del parche |
-| PAR-14 | La verificación falló y la copia regresó a como estaba | Mandar `aplicacion_<fecha>.txt` (§9) |
-| PAR-15 | El parche no pudo avanzar ni regresar | No copiar nada encima; §9 (puede hacer falta §10) |
-| PAR-16 | El aplicador se detuvo (corte o error interno) | Seguir la consola o `PARCHE_A_MEDIAS_LEAME.txt` (§8) |
-| PAR-17 | `CONTINUAR` sin parche a medias (aviso) | Nada |
-| PAR-18 | La versión instalada es más nueva que la del parche; sin cambios | No hace falta; para regresar, el `REVERTIR.cmd` del último parche |
-| PAR-19 | Un archivo es de solo lectura o está abierto; sin cambios | Cerrar ConfigParser y lo que lo use (editor, antivirus); volver a aplicar |
-| PAR-20 | Un archivo siguió bloqueado: el parche quedó a medias | Cerrar lo que lo use; `CONTINUAR.cmd` o `REVERTIR.cmd` (§8) |
-| PAR-21 | Hay una corrida en curso en esta copia; sin cambios | Esperar a que termine o cerrar su ventana; volver a aplicar |
-| PAR-22 | No se confirmó que no haya una corrida en curso; sin cambios | Sin ventanas de ConfigParser abiertas, volver a aplicar y escribir `SEGUIR` |
-| PAR-23 | La carpeta del kit está en una ruta de red; sin cambios | Moverla completa a un disco local y aplicar allí (§7) |
-| PAR-24 | Se revirtió una copia reparada (aviso) | Lo esperado: vuelven también los archivos que no coincidían |
+| PRE-01 | Incomplete or damaged copy: a product file is missing or does not match SHA256SUMS.txt, or the list cannot be read. | Do not copy anything over it; `diagnostico.cmd` and §10 |
+| PRE-02 | Cannot write to salida/ (write test, free-space check, run-in-progress marker or the synthetic capture of comprobar). | Move the whole folder to a local disk with write permission (§3, step 1) |
+| PRE-03 | Not enough free space on the salida/ drive. | Free up space or move the whole folder to another local drive |
+| PRE-04 | The encryption self-test failed (damaged copy). | Like `PRE-01` |
+| PRE-05 | config/age_destinatarios.txt could not be read or is not valid. | Fix the line the console names (one `age1…` public key per line) and check again |
+| PRE-06 | There is a recipients file with another name in config/. | Rename it to `age_destinatarios.txt` (Windows hides the `.txt`) |
+| PRE-07 | A patch is half-applied or half-reverted (historial_parches/EN_CURSO.json). | §8: the `CONTINUAR.cmd` the console names |
+| PRE-08 | Another run is in progress in this folder (salida/EN_USO.txt is taken). | Wait for it to finish or close its window; run again |
+| PRE-09 | Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, iCloud) or a network folder. | Move the whole folder (cut and paste) to a local disk; never copy over it |
+| PRE-10 | Warning: there is no SHA256SUMS.txt; copy integrity was not checked. | Use the folder of the delivered kit; if it is missing, report it |
+| PRE-11 | Warning: config/age_destinatarios.txt has only one recipient. | Expected if the client declined; if not, add their public key |
+| CFG-01 | config/opciones.ini cannot be read or is not a valid INI file. | Fix it or go back to the delivered one |
+| CFG-02 | config/opciones.ini has an unknown section. | Fix the section name the console gives |
+| CFG-03 | config/opciones.ini has an unknown key. | Fix or remove the key the console gives; a 1.6.0 key: write the new one it names (§13) |
+| CFG-04 | config/opciones.ini: pseudonymize is not "yes" or "no". | Write `yes` or `no` |
+| CFG-05 | config/equipos_esperados.txt could not be read (unreadable, NUL bytes or not UTF-8). | Save it as UTF-8 text, one name per line |
+| CFG-06 | A map in config/ (zones_map.csv, networks_map.csv or ciclo.csv) could not be read. | Save it as UTF-8 CSV and check the line the console gives |
+| CFG-07 | Netcap rejected a file in config/ or an option (FatalError; generic code). | Fix what the console says; if it is not clear, §9 |
+| CFG-08 | salida/llave_seudonimos.txt is not a valid key. | Restore it from a backup; if it is deleted, the pseudonyms change |
+| CFG-09 | There are no files in entrada/. | Copy the captures to `entrada\` |
+| CFG-10 | The entrada/ folder could not be created. | Move the whole folder to a local disk with write permission |
+| COR-01 | The output could not be encrypted: export.zip was left unencrypted (code 4). | §4, code 4 |
+| COR-02 | Netcap ended with a FatalError during the run (code 1). | Write down the text; `diagnostico.cmd` and §9 |
+| COR-03 | Unexpected exception (code 1); the console shows the readable reference. | Write down the reference, set aside the last file added and run again; if it happens again, §9 |
+| PAR-01 | Patch: the ConfigParser kit folder was not found (the patch goes inside the kit, or --kit). | Extract the zip **inside** the kit folder (§7, step 3) |
+| PAR-02 | Patch: the copy does not match any version the patch accepts; nothing changed. | Confirm that it is the patch for that version; `diagnostico.cmd` and §9 |
+| PAR-03 | Patch: the kit Python (python/ or python38/) is altered or incomplete; nothing changed. | §10 (the full kit is needed) |
+| PAR-04 | Patch (warning): the target version was already applied and intact; nothing changed. | Nothing |
+| PAR-05 | Patch: cannot write to the kit folder; nothing changed. | The same Windows user that runs ConfigParser; folder on a local disk |
+| PAR-06 | Patch: not enough free space on the kit drive; nothing changed. | Free up space and apply again |
+| PAR-07 | Patch: the patch folder is incomplete or damaged (patch tool, lists or payload); nothing changed. | Delete the extracted folder, check the fingerprint and extract again |
+| PAR-08 | Patch: the target version is installed with files that do not match; nothing changed. | Apply again and type `REPAIR` if it is offered |
+| PAR-09 | Patch: a patch for another version is half-applied; finish it with that patch's CONTINUAR. | The `CONTINUAR.cmd` the console names |
+| PAR-10 | Patch: the journal historial_parches/EN_CURSO.json cannot be read or does not belong to the patch. | Do not copy anything over it; `diagnostico.cmd` and §9 |
+| PAR-11 | Patch: REVERTIR with no half-applied patch, and the installed version is not that patch's target. | If the copy is already at the earlier version, nothing. If it does not match: `APLICAR_PARCHE.cmd` from the zip, type `REPAIR` and then revert |
+| PAR-12 | Patch: respaldo/ or estado_previo.json is missing or does not match its SHA-256; cannot revert. | Do not copy anything over it; §9 |
+| PAR-13 | Patch: nuevo/ is missing or does not match its SHA-256; cannot move forward (REVERTIR can). | `REVERTIR.cmd`, or `APLICAR_PARCHE.cmd` from the patch zip |
+| PAR-14 | Patch: the product check failed while applying; the copy went back to its previous state. | Send `aplicacion_<date>.txt` (§9) |
+| PAR-15 | Patch: terminal state; a file blocks moving forward and going back, and the gate stays. | Do not copy anything over it; §9 (§10 may be needed) |
+| PAR-16 | Patch: interruption or internal error of the patch tool; the journal says how to go on. | Follow the console or `PARCHE_A_MEDIAS_LEAME.txt` (§8) |
+| PAR-17 | Patch (warning): CONTINUAR with no half-applied patch; nothing was done. | Nothing |
+| PAR-18 | Patch: the installed version is newer than this patch's target; nothing changed. | Not needed; to go back, the `REVERTIR.cmd` of the latest patch |
+| PAR-19 | Patch: a file to change is read-only or open in another process; nothing changed. | Close ConfigParser and what uses the file (editor, antivirus); run `APLICAR_PARCHE.cmd` again, not `CONTINUAR.cmd` |
+| PAR-20 | Patch: a file stayed locked after the retries; the patch is half-applied. | Close what uses it; `CONTINUAR.cmd` or `REVERTIR.cmd` (§8) |
+| PAR-21 | Patch: a ConfigParser run is in progress in this copy; nothing changed. | Wait for it to finish or close its window; apply again |
+| PAR-22 | Patch: a run may be in progress and nobody confirmed in writing that there is none; nothing changed. | With no ConfigParser window open, apply again and type `CONTINUE` |
+| PAR-23 | Patch: the kit folder is on a network path; nothing changed. | Move it whole to a local disk and apply there (§7) |
+| PAR-24 | Patch (warning): a repaired copy was reverted; the files that did not match the base come back. | Expected: the files that did not match also come back |
 
-## Límites (medidos el 2026-12-05 y el 2026-12-06)
+## Limits (measured on 2026-12-05 and 2026-12-06)
 
-- 46 archivos de captura: 26 a 47 s según la versión de Python. Cifrado: unos 18 MB por segundo.
-- Memoria: con esos 46 archivos (31 MB), el pico fue de 157 MB con `python\` y de 173 MB con `python38\`; cuente
-  con 200 MB libres.
-- Rutas de entrada muy profundas y nombres largos: soportados.
+- 46 capture files: 26 to 47 s depending on the Python version. Encryption: about 18 MB per second.
+- Memory: with those 46 files (31 MB), the peak was 157 MB with `python\` and 173 MB with `python38\`; count on
+  200 MB free.
+- Very deep input paths and long names: supported.

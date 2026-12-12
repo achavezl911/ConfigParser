@@ -33,14 +33,15 @@ GUIA = ('GUIA_CAMPO.txt', 'docs/GUIA_CAMPO.md')
 CONSTANCIA = ('CONSTANCIA_CIFRADO.txt', 'docs/CONSTANCIA_CIFRADO.txt')
 USO = 'Uso: python tools/armar_entrega.py [carpeta_destino]   (sin carpeta: dist/ del repositorio)'
 
-COMANDOS_INTRO = (
-    'Comandos de captura (ConfigParser %s): de solo lectura, por plataforma, en el orden del catálogo del\n'
-    'producto. Ninguno muestra secretos ni modifica la configuración. Capture cada comando con el prompt del\n'
-    'equipo, un archivo de texto por equipo, y guárdelo en entrada\\. La configuración va con el filtro de\n'
-    'secretos tal como está aquí. Cada nota va en su línea, antes del comando: para qué sirve y, si depende de\n'
-    'un protocolo, «si el equipo corre …» (solo si el equipo tiene esa función).\n'
-    '%s: la configuración se pide como export del repositorio de configuraciones (por\n'
-    'ejemplo, RANCID), con el filtro de secretos del repositorio activo, no como comando.')
+COMANDOS_INTRO = (   # EN-H: en inglés, como comandos_faltantes.txt
+    'Capture commands (ConfigParser %s): read-only, per platform, in the order of the product catalog.\n'
+    'None of them shows secrets or changes the configuration. Capture each command with the device prompt\n'
+    '(device# command; on the FTD, > command), one text file per device, and save it in entrada\\ (the\n'
+    'input folder). On switches, run terminal length 0 first. The configuration goes with the secret filter\n'
+    'exactly as it is here. Each note goes on its own line, before the command: what it is for and, if it\n'
+    'depends on a protocol, "if the device runs ..." (only if the device has that feature).\n'
+    '%s: the configuration is requested as an export from the configuration repository\n'
+    '(for example, RANCID), with the repository secret filter on, not as a command.')
 
 
 def version():
@@ -94,7 +95,7 @@ def comandos_captura():
         ch = cf.COMMENT_CHAR.get(plats[0], '!')
         lineas += ['', '%s ===== %s =====' % (ch, ', '.join(plats))]
         for cmd, para, proto in lista:
-            nota = para + ('; si el equipo corre %s' % cf.PROTOCOL_LABEL.get(proto, proto) if proto else '')
+            nota = para + ('; if the device runs %s' % cf.PROTOCOL_LABEL.get(proto, proto) if proto else '')
             lineas += ['%s %s' % (ch, nota), cmd]
     return ('\n'.join(lineas) + '\n').encode('utf-8')
 

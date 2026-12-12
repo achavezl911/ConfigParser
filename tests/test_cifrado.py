@@ -416,11 +416,11 @@ class TestArchivos(unittest.TestCase):
 
     def test_textos_de_campo_n1(self):
         """N1 (auditoría 1.6.0): la guía y LEEME.txt advierten de las carpetas sincronizadas y de «Cifrado: no»; los
-        motivos que mandan generar una llave dicen dónde (generar <archivo>)."""
+        motivos que mandan generar una llave dicen dónde (generar <archivo>). EN-H: «Encryption: no»."""
         for rel in ('docs/GUIA_CAMPO.md', 'LEEME.txt'):
             with open(os.path.join(RAIZ, rel), encoding='utf-8') as fh:
                 texto = fh.read()
-            for palabra in ('OneDrive', 'Cifrado: no'):
+            for palabra in ('OneDrive', 'Encryption: no'):   # EN-H
                 self.assertIn(palabra, texto, rel)
         for motivo in (C.MOTIVO_PQ, C.MOTIVO_ORDEN_BAJO):
             self.assertIn('generar <', motivo)

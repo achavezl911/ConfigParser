@@ -185,8 +185,8 @@ class TestInvariante(unittest.TestCase):
         with zipfile.ZipFile(zpath) as zf:
             self.assertEqual(zf.read('%s/listas/%s.txt' % (K.PARCHE, version)), lista)
             texto = zf.read(K.PARCHE + '/PARCHE.txt').decode('utf-8')
-        self.assertIn('ConfigParser: parche de %s a %s\r\n' % (K.BASE, version), texto)
-        self.assertIn('Qué trae la %s\r\n' % version, texto)
+        self.assertIn('ConfigParser: patch from %s to %s\r\n' % (K.BASE, version), texto)
+        self.assertIn('What %s brings\r\n' % version, texto)
         kit = self.kit('real')
         self.aplicar(kit, zpath, version)
         self.assertEqual(arbol(kit), arbol(completo))

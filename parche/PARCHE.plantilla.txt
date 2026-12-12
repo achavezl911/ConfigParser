@@ -1,79 +1,99 @@
-ConfigParser: parche de <bases> a <destino>
+ConfigParser: patch from <bases> to <target>
 =================================================
 
-Este parche lleva una copia de ConfigParser <bases> a la versión <destino>. Cambia solo el programa:
-no toca su configuración (config\), entrada\ ni salida\, ni el Python del kit (python\ y python38\).
-Este parche no cambia comprobar.cmd.
+This patch brings a ConfigParser <bases> copy to version <target>. It changes only the program:
+it does not touch your configuration (config\, the settings folder), entrada\ (input folder) or
+salida\ (output folder), or the kit Python (python\ and python38\).
+This patch does not change comprobar.cmd.
 
-Qué trae la 1.6.1
-  - diagnostico.cmd: si algo falla, junta en salida\ lo que el equipo del proyecto necesita para
-    entender la falla, sin capturas, contraseñas, nombres de equipo ni direcciones IP. Funciona
-    aunque la copia esté dañada.
-  - Cada error y cada aviso lleva un código para dictar por teléfono, por ejemplo ERROR [PRE-02].
-    El último error queda en salida\ultimo_error.txt.
-  - Si la copia está dañada, ConfigParser ya no pide copiarla encima (perdería su configuración):
-    remite a diagnostico.cmd y a la guía.
-  - Avisa si la carpeta está en OneDrive, Google Drive, Dropbox, iCloud o en una carpeta de red,
-    y no deja correr dos procesar a la vez en la misma carpeta.
-  - Los cambios siguientes llegarán como parches como este.
+What 1.6.1 brings
+  - Everything you see is in English: console, report, Excel workbook, diagnostic and documents.
+    File and folder names do not change.
+  - diagnostico.cmd: if something fails, it gathers in salida\ what the project team needs to
+    understand the failure, without captures, passwords, device names or IP addresses. It works
+    even if the copy is damaged.
+  - Each error and each warning carries a code to read out by phone, for example ERROR [PRE-02].
+    The last error stays in salida\ultimo_error.txt.
+  - If the copy is damaged, ConfigParser no longer asks you to copy it over (you would lose your
+    configuration): it points to diagnostico.cmd and to the field guide.
+  - It warns if the folder is in OneDrive, Google Drive, Dropbox, iCloud or in a network folder,
+    and it does not let two procesar runs work at the same time in the same folder.
+  - A .txt captured with a script without device prompts can be read in script mode.
+  - Later changes will arrive as patches like this one.
 
-Antes de empezar: dónde está la carpeta
-  La carpeta de ConfigParser no debe estar en OneDrive, Google Drive, Dropbox, iCloud ni en una
-  carpeta de red. Si lo está, muévala completa (cortar y pegar) a un disco local, por ejemplo
-  C:\cp\, y aplique el parche allí. Nunca copie nada encima de la carpeta de ConfigParser.
+Your options (config\opciones.ini)
+  This patch never touches config\opciones.ini. The option names are now in English
+  (organization, project, pseudonymize). If you had turned on a 1.6.0 option (seudonimizar,
+  organizacion, proyecto), the run stops with CFG-03, which names the new key: write the new
+  key in its place.
 
-1. Compruebe la huella del zip
-  La huella del zip no viene dentro del zip (un archivo no puede llevar su propia huella). Viaja en
-  el archivo <zip>.sha256 y el equipo del proyecto se la dicta por teléfono.
-  En la carpeta donde está el zip, abra una ventana de comandos y ejecute:
+Before you start: where the folder is
+  The ConfigParser folder must not be in OneDrive, Google Drive, Dropbox, iCloud or in a network
+  folder. If it is, move it whole (cut and paste) to a local disk, for example C:\cp\, and apply
+  the patch there. Never copy anything over the ConfigParser folder.
+
+1. Check the fingerprint of the zip
+  The fingerprint of the zip does not come inside the zip (a file cannot carry its own
+  fingerprint). It travels in the <zip>.sha256 file and the project team reads it out to you by
+  phone. In the folder where the zip is, open a command window and run:
 
       certutil -hashfile <zip> SHA256
 
-  certutil la muestra de una de estas dos formas, según la versión de Windows:
-    - Windows 8, Server 2012 y posteriores: 64 caracteres seguidos, por ejemplo
-          9f86d081884c7d65...b0f00a08  (son 64; aquí se recortan)
-    - Windows 7 y Server 2008 R2: 32 pares separados por espacios, por ejemplo
+  certutil shows it in one of these two forms, depending on the Windows version:
+    - Windows 8, Server 2012 and later: 64 characters in a row, for example
+          9f86d081884c7d65...b0f00a08  (there are 64; they are cut here)
+    - Windows 7 and Server 2008 R2: 32 pairs separated by spaces, for example
           9f 86 d0 81 88 4c 7d 65 ... b0 f0 0a 08
-  Las dos formas son la misma huella: quite los espacios y compárela con la que le dicta por
-  teléfono el equipo del proyecto. El ejemplo de arriba no es la huella de este zip. Si no
-  coincide, no lo extraiga y avise.
+  Both forms are the same fingerprint: remove the spaces and compare it with the one the project
+  team reads out to you by phone. The example above is not the fingerprint of this zip. If it does
+  not match, do not extract it and report it.
 
-2. Cierre ConfigParser
-  Cierre todas las ventanas de procesar, comprobar y diagnostico.
+2. Close ConfigParser
+  Close all procesar, comprobar and diagnostico windows.
 
-3. Extraiga el zip DENTRO de la carpeta de ConfigParser
-  Es la carpeta que tiene procesar.cmd. Sirve "Extraer aquí" o "Extraer todo". Dentro de ella queda
-  la carpeta <carpeta>\.
+3. Extract the zip INSIDE the ConfigParser folder
+  It is the folder that has procesar.cmd. "Extract here" or "Extract all" both work. The folder
+  <folder>\ appears inside it.
 
-4. Aplique el parche
-  Doble clic en <carpeta>\APLICAR_PARCHE.cmd, con el mismo usuario de Windows que usa ConfigParser.
-  (Linux: sh <carpeta>/aplicar_parche.sh.)
-  El parche comprueba la copia, cambia el programa y al final ejecuta comprobar. Debe terminar en
-  "LISTO: este equipo puede procesar."
-  Si la copia no coincide del todo con la versión esperada, lista los archivos distintos y ofrece
-  REPARAR: si lo escribe, el parche deja la copia en la <destino> y guarda los archivos distintos
-  para poder regresar. Cualquier otra respuesta cancela sin cambios.
+4. Apply the patch
+  Double-click <folder>\APLICAR_PARCHE.cmd, with the same Windows user that runs ConfigParser.
+  (Linux: sh <folder>/aplicar_parche.sh.)
+  The patch checks the copy, changes the program and at the end runs comprobar. It must end with
+  "READY: this computer can process."
+  If the copy does not fully match the expected version, it lists the different files and offers
+  REPAIR: if you type it, the patch brings the copy to <target> and keeps the different files so
+  you can go back. Any other answer cancels with no changes.
 
-5. Si algo falla: no borre ni copie nada
-  Siga lo que dice la pantalla. Si el parche quedó a medias, en la carpeta de ConfigParser aparece
-  PARCHE_A_MEDIAS_LEAME.txt, que dice qué ejecutar (historial_parches\<destino>\CONTINUAR.cmd).
-  Si no se resuelve, envíe al equipo del proyecto el archivo más reciente
-  historial_parches\aplicacion_<fecha>.txt o dicte por teléfono el código PAR-.. que muestra la
-  pantalla.
+5. If something fails: do not delete or copy anything
+  Follow what the screen says. If the patch was left half-applied, PARCHE_A_MEDIAS_LEAME.txt (the
+  half-applied patch README) appears in the ConfigParser folder and says what to run
+  (historial_parches\<target>\CONTINUAR.cmd; historial_parches\ is the patch history).
+  PAR-19 (a file is read-only or open) changes nothing: close what uses the file and run
+  APLICAR_PARCHE.cmd again, not CONTINUAR.cmd.
+  If it is not solved, send the project team the most recent
+  historial_parches\aplicacion_<date>.txt file or read out by phone the PAR-.. code the screen
+  shows.
 
-6. Con "LISTO", borre la carpeta extraída
-  Borre <carpeta>\ (y el zip, si quiere). No borre historial_parches\: ahí queda cómo regresar.
+6. With "READY", delete the extracted folder
+  Delete <folder>\ (and the zip, if you want). Do not delete historial_parches\: it keeps how to
+  go back.
 
-Regresar a la versión anterior (REVERTIR)
-  historial_parches\<destino>\REVERTIR.cmd deja el programa como estaba antes del parche; su
-  configuración, entrada\ y salida\ no se tocan. Úselo solo si después del parche procesar o
-  comprobar fallan donde antes funcionaban, o si el equipo del proyecto se lo pide. Si aplicó varios
-  parches, revierta primero el último.
+Going back to the earlier version (REVERTIR)
+  historial_parches\<target>\REVERTIR.cmd leaves the program as it was before the patch; your
+  configuration, entrada\ and salida\ are not touched. Use it only if after the patch procesar or
+  comprobar fail where they used to work, or if the project team asks you to. If you applied
+  several patches, revert the latest one first.
 
-Último recurso: reinstalar sin perder datos
-  Solo si la copia está dañada y ni este parche ni REVERTIR la arreglan, o si el equipo del proyecto
-  se lo pide:
-  1. Extraiga el zip del kit que le entregamos (consérvelo) en una carpeta NUEVA.
-  2. Mueva (cortar y pegar) config\, entrada\ y salida\ de la carpeta vieja a la carpeta nueva.
-  3. Aplique este parche en la carpeta nueva (o repare con él: escriba REPARAR si lo ofrece).
-  4. No borre la carpeta vieja hasta que comprobar diga "LISTO" en la nueva.
+Last resort: reinstall without losing data
+  Only if the copy is damaged and neither this patch nor REVERTIR fixes it, or if the project team
+  asks you to:
+  1. Extract the kit zip we delivered (keep it) into a NEW folder.
+  2. Move (cut and paste) config\, entrada\ and salida\ from the old folder to the new folder.
+     When Windows asks whether to replace the files of config\, accept replacing them. If you skip
+     them, the new folder keeps the factory configuration and the old one is not lost: it is
+     still in the old folder.
+  3. Apply this patch in the new folder (or repair with it: type REPAIR if it is offered).
+  4. Do not delete the old folder until comprobar says "READY" in the new one.
+  This applies to copies of this same version, in English. To replace a 1.6.0 folder (in Spanish)
+  or a folder that was not the kit, follow the field guide (GUIA_CAMPO.txt), section "Installing
+  this version in place of an earlier folder".

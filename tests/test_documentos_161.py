@@ -1,15 +1,23 @@
 # -*- coding: utf-8 -*-
-"""Documentos de la 1.6.1 (161-G; DISENO_DIAGNOSTICO_161.md D84 y D85, DISENO_PARCHES_161.md §4 y §5).
+"""Documentos de la 1.6.1 (161-G; DISENO_DIAGNOSTICO_161.md D84 y D85, DISENO_PARCHES_161.md §4 y §5; EN-H).
 
-  - La guía de campo tiene las secciones de D84 («Aplicar un parche», «Parche a medias: no copie nada encima», «Si algo
-    falla», «Reinstalar sin perder datos», la que citan los mensajes de copia dañada), la nota de D85 y una tabla con
-    cada código de motor/motivos.py (PRE, CFG, COR y PAR), una fila por código, con qué hacer.
+  - La guía de campo tiene las secciones de D84 en inglés («Applying a patch», «Half-applied patch: do not copy anything
+    over it», «If something fails», «Reinstall without losing data», la que citan los mensajes de copia dañada), las
+    de EN-H (reinstalación de esta versión, captura con scripts, opciones), la nota de D85 y una tabla con cada código
+    de motor/motivos.py (PRE, CFG, COR y PAR), una fila por código, con su descripción tal como está en el catálogo y
+    qué hacer.
   - Ningún documento del kit ni de docs/ conserva los textos viejos: «vuelva a copiar la carpeta» (o el kit) ni una
-    línea de consola citada como «ERROR: …» o «Aviso: …» sin código.
+    línea de consola citada como «ERROR: …» o «Aviso: …» sin código. EN-H: los documentos del kit y README.md no citan
+    los textos de la consola en español (VIEJOS_ES).
+  - EN-H: cada frase de CITAS (lista cerrada: textos del programa citados en LEEME.txt y en la guía) está en uno de
+    esos dos documentos y su fragmento está en un literal del código (ast, con las concatenaciones ya unidas) o en un
+    lanzador.
   - Las garantías de docs/ARQUITECTURA.md §3 y docs/CONTEXTO_IA.md §7 son la misma lista de 12, con la misma
     numeración; la 1, la 4, la 5 y la 12 dicen lo que fija el diseño.
 """
 
+import ast
+import glob
 import os
 import re
 import sys
@@ -27,12 +35,88 @@ GUIA = 'docs/GUIA_CAMPO.md'
 DEL_KIT = ('LEEME.txt', 'config/LEEME.txt', GUIA, 'docs/CONSTANCIA_CIFRADO.txt', 'parche/PARCHE.plantilla.txt')
 VIEJOS = re.compile(r'(?i)vuelva a copiar la carpeta|volver a copiar (?:la carpeta|el kit)|[«"]ERROR: |[«"]Aviso: '
                     r'|Integridad de la copia: no verificada')
+# EN-H: textos de la consola de antes de EN-D a EN-G que los documentos del kit citaban
+VIEJOS_ES = re.compile(r'ERROR interno|Procesando archivo|LEEME\.txt:302|LISTO|CIERRE DE SITIO|REPARAR|\bSEGUIR\b'
+                       r'|Cifrado: |Aviso \[|Reinstalar sin perder datos|seudonimizar = si|Verificación de secretos')
 FILA = re.compile(r'^\| ((?:PRE|CFG|COR|PAR)-[0-9]{2}) \| ([^|]+) \| ([^|]+) \|$', re.M)
+SECCIONES = ('Applying a patch', 'Half-applied patch: do not copy anything over it', 'If something fails',
+             'Reinstall without losing data', 'Installing this version in place of an earlier folder',
+             'Capturing with scripts', 'Run options (`opciones.ini`)', 'Reason codes')
+
+# EN-H: (frase citada en LEEME.txt o en la guía, fragmento de un literal del código o de un lanzador). Lista cerrada.
+CITAS = (
+    ('READY: this computer can process.', 'READY: this computer can process.'),
+    ('Encryption: export.zip.age (1 recipient)', 'Encryption: export.zip.age (%d %s)'),
+    ('Encryption: export.zip.age (2 recipients)', 'Encryption: export.zip.age (%d %s)'),
+    ('Encryption: no (there is no config/age_destinatarios.txt)', 'Encryption: no (there is no config/%s)'),
+    ('SHA-256 (export.zip.age):', 'SHA-256 (export.zip.age): %s'),
+    ('Take only', 'Take only export.zip.age, export.zip.age.sha256 and export.zip.sha256.'),
+    ('Warning [PRE-10]: copy integrity not checked', 'Warning [PRE-10]: copy integrity not checked'),
+    ('Warning [PRE-11]: only one recipient: if its private key is lost, nobody can open the output.',
+     'only one recipient: if its private key is lost, nobody can open the output'),
+    ('Warning [PRE-09]', 'Warning [PRE-09]: '),
+    ('ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged', 'The ConfigParser copy is incomplete or damaged'),
+    ('Reinstall without losing data', 'section "Reinstall without losing data"'),
+    ('ERROR [PRE-02]: Cannot write to <folder> (<type>).', 'Cannot write to %s (%s).'),
+    ('Not enough free space on <drive>: there are X MB and Y MB are needed.',
+     'Not enough free space on %s: there are %d MB and %d MB are needed.'),
+    ('ERROR [COR-01]: The output could not be encrypted', 'ERROR [COR-01]: '),
+    ('export.zip was left unencrypted in', 'The output could not be encrypted (%s); export.zip was left unencrypted '
+                                           'in %s. Do not take it without the client\'s agreement.'),
+    ('Processing file i of N', 'Processing file %d of %d'),
+    ('SITE WRAP-UP', 'SITE WRAP-UP'),
+    ('Devices processed: N', 'Devices processed: %d'),
+    ('Missing read-only commands: N on M devices', 'Missing read-only commands: %d on %d %s'),
+    ('Checks not evaluated: N of T', 'Checks not evaluated: %d of %d'),
+    ('Files skipped or with errors: N', 'Files skipped or with errors: %d'),
+    ('Expected devices without a capture', 'Expected devices without a capture (%d): %s'),
+    ('Captured devices that were not on the list', 'Captured devices that were not on the list (%d): %s'),
+    ('… and N more', '… and %d more'),
+    ('line excluded by the capture filter', 'line excluded by the capture filter'),
+    ('pseudonymization: no (the package has the real IP addresses)', 'no (the package has the real IP addresses)'),
+    ('rule marked as disabled in its name', 'rule marked as disabled in its name'),
+    ('replaced', 'replaced by %s'),
+    ('No device prompts or recognizable configuration', 'No device prompts or recognizable configuration.'),
+    ('Unsupported format', 'Unsupported format. '),
+    ('CSV that is not FMC connection events', 'CSV that is not FMC connection events'),
+    ('The PDF is not an FMC', 'The PDF is not an FMC "Access Control Policy Report"'),
+    ('Protected document (Azure RMS / Purview) or old Office format',
+     'Protected document (Azure RMS / Purview) or old Office format.'),
+    ('The document is damaged or is not a valid Word/RTF file',
+     'The document is damaged or is not a valid Word/RTF file'),
+    ('Same content as another input file', 'Same content as another input file (same SHA-256)'),
+    ('Input files involved (N):', 'Input files involved (%d):'),
+    ('What to do', 'What to do: 1) move those files out of entrada\\ (all of them)'),
+    ('Matches with no attributable input file', 'Matches with no attributable input file: %d. '),
+    ('possible secrets in the source', 'possible secrets in the source'),
+    ('Do not deliver anything and notify the project team with local_only\\run.log.',
+     'Do not deliver anything and notify the project team with local_only\\run.log.'),
+    ('Could not write to the output folder', 'Could not write to the output folder (%s, errno %s).'),
+    ('Internal ERROR', 'Internal ERROR: %s%s. %s'),
+    ('Interrupted', 'Interrupted (%s). %s'),
+    ('Secret check: FAILED; export/ was deleted and there is no package (code 3).',
+     'Secret check: FAILED; export/ was deleted and there is no package (code 3). '),
+    ('Commands: …', 'Commands: %s'),
+    ('WARNING: …', 'WARNING: '),
+    ('Python 3.8 or later was not found.', 'Python 3.8 or later was not found.'),
+    ('Read as a script capture without device prompts: N commands; device name from',
+     'Read as a script capture without device prompts: %d commands; device name from %s.'),
+    ('read as a script capture without device prompts (device name from',
+     'File %s: read as a script capture without device prompts (device name from %s).'),
+    ('`REPAIR`', 'REPAIR'),
+    ('`CONTINUE`', 'CONTINUE'),
+)
+LANZADORES = ('procesar.cmd', 'procesar.sh', 'comprobar.cmd', 'comprobar.sh', 'diagnostico.cmd', 'diagnostico.sh',
+              'parche/APLICAR_PARCHE.cmd', 'parche/aplicar_parche.sh')
 
 
 def leer(rel):
     with open(os.path.join(RAIZ, *rel.split('/')), encoding='utf-8') as fh:
         return fh.read().replace('\r\n', '\n')
+
+
+def plano(texto):
+    return ' '.join(texto.split())
 
 
 def seccion(texto, titulo):
@@ -48,37 +132,102 @@ def garantias(texto):
     return [(int(n), ' '.join(t.split())) for n, t in items]
 
 
+def literales():
+    """Cada literal de texto del producto (motor/, parche/aplicador/ y los guiones de la raíz), y los lanzadores."""
+    rutas = (glob.glob(os.path.join(RAIZ, 'motor', '**', '*.py'), recursive=True)
+             + glob.glob(os.path.join(RAIZ, 'parche', '**', '*.py'), recursive=True)
+             + glob.glob(os.path.join(RAIZ, '*.py')))
+    out = []
+    for ruta in sorted(rutas):
+        with open(ruta, encoding='utf-8') as fh:
+            arbol = ast.parse(fh.read())
+        out += [n.value for n in ast.walk(arbol) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    return out + [leer(rel) for rel in LANZADORES]
+
+
 class TestGuia(unittest.TestCase):
     def setUp(self):
         self.guia = leer(GUIA)
 
-    def test_secciones_d84_y_nota_d85(self):
+    def test_secciones_d84_en_h_y_nota_d85(self):
         titulos = re.findall(r'^## (?:[0-9]+\. )?(.+)$', self.guia, re.M)
-        for titulo in ('Aplicar un parche', 'Parche a medias: no copie nada encima', 'Si algo falla',
-                       'Reinstalar sin perder datos', 'Códigos de motivo'):
+        for titulo in SECCIONES:
             self.assertIn(titulo, titulos)
         citada = re.search(r'section "([^"]+)"', previa.COPIA_DANADA).group(1)   # el mensaje de copia dañada
-        # EN-D: el mensaje ya está en inglés y la guía sigue en español hasta EN-H, que debe titularla así
         self.assertEqual(citada, 'Reinstall without losing data')
-        self.assertIn({'Reinstall without losing data': 'Reinstalar sin perder datos'}[citada], titulos)
-        self.assertIn('En una carpeta de red no hay protección contra dos corridas a\nla vez.', self.guia)
-        si_falla = seccion(self.guia, '9. Si algo falla')
-        for parte in ('diagnostico.cmd', 'Qué mandar', 'salida\\ultimo_error.txt', '[ref …]', 'no se manda'):
+        self.assertIn(citada, titulos)
+        self.assertIn('In a network folder there is no protection against two runs\nat the same time.', self.guia)
+        si_falla = seccion(self.guia, '9. If something fails')
+        for parte in ('diagnostico.cmd', 'What to send', 'salida\\ultimo_error.txt', '[ref …]', 'it is\n     not sent',
+                      'Files are matched by\n     their SHA-256, not by their number',
+                      'the numbering of the diagnostic is not that of the trace'):
             self.assertIn(parte, si_falla)
-        ultimo = seccion(self.guia, '10. Reinstalar sin perder datos')
-        for parte in ('**carpeta nueva**', '**Mover** (cortar y pegar) a la carpeta nueva `config\\`, `entrada\\` y '
-                      '`salida\\`', 'último parche', 'hasta que `comprobar` dé «LISTO»'):
+        ultimo = seccion(self.guia, '10. Reinstall without losing data')
+        for parte in ('**new folder**', '**Move** (cut and paste) `config\\`, `entrada\\` and `salida\\`',
+                      'latest patch', 'until `comprobar` says "READY"', 'accept replacing them',
+                      'the new folder keeps the\n   factory configuration and the old one is not lost',
+                      'copies of this same version, in English', 'follow §11'):
             self.assertIn(parte, ultimo)
 
+    def test_reinstalacion_de_esta_version(self):
+        """§7 de DISENO_161_INGLES.md: cada paso, en el orden del diseño."""
+        texto = plano(seccion(self.guia, '11. Installing this version in place of an earlier folder'))
+        pasos = ('outside OneDrive and outside network folders', 'Check the fingerprint of the zip against the one '
+                 'read out by phone', 'Copy the captures to `entrada\\`', 'bring only `equipos_esperados.txt`, the '
+                 'maps', '`ciclo.csv`', '**Do not bring `opciones.ini`:**', '`CFG-03` names the new one',
+                 '`config\\age_destinatarios.txt`', 'Do not remove it', 'by double-clicking them, not `python '
+                 'procesar.py`', 'Do not delete the old folder until you confirm')
+        posiciones = [texto.index(p) for p in pasos]
+        self.assertEqual(posiciones, sorted(posiciones))
+
+    def test_captura_con_scripts_y_opciones(self):
+        scripts = seccion(self.guia, '12. Capturing with scripts')
+        for parte in ('    device# show version\n', 'On the FTD the line is `> show version`', '`terminal length 0`',
+                      '`f.write(f"{device}# {command}\\n")`', '`profile`', '`profile_counts`',
+                      '`script_without_prompts`', 'script mode'):
+            self.assertIn(parte, scripts)
+        opciones = plano(seccion(self.guia, '13. Run options (`opciones.ini`)'))
+        for parte in ('never touches `config\\opciones.ini` (D69)', 'the run stops with `CFG-03`, which names the new '
+                      'key'):
+            self.assertIn(parte, opciones)
+        plantilla = plano(leer('parche/PARCHE.plantilla.txt'))
+        self.assertIn('This patch never touches config\\opciones.ini.', plantilla)
+        self.assertIn('the run stops with CFG-03, which names the new key', plantilla)
+        self.assertIn('accept replacing them', plantilla)
+
+    def test_par_19_vuelve_a_aplicar(self):
+        """AUD-10 (a): PAR-19 en la primera aplicación no deja nada a medias: APLICAR_PARCHE.cmd, no CONTINUAR.cmd."""
+        fila = [ln for ln in self.guia.split('\n') if ln.startswith('| PAR-19 |')][0]
+        self.assertIn('run `APLICAR_PARCHE.cmd` again, not `CONTINUAR.cmd`', fila)
+        self.assertIn('run `APLICAR_PARCHE.cmd` again (not `CONTINUAR.cmd`)', plano(seccion(self.guia,
+                                                                                          '7. Applying a patch')))
+        self.assertIn('APLICAR_PARCHE.cmd again, not CONTINUAR.cmd', plano(leer('parche/PARCHE.plantilla.txt')))
+
     def test_tabla_con_todos_los_codigos_del_catalogo(self):
-        filas = FILA.findall(seccion(self.guia, '11. Códigos de motivo'))
+        filas = FILA.findall(seccion(self.guia, '14. Reason codes'))
         codigos = [c for c, _, _ in filas]
         self.assertEqual(sorted(codigos), sorted(c for c, _ in motivos.CATALOGO))   # cada uno, una sola vez
+        self.assertEqual(len(codigos), 48)
         for codigo, que, hacer in filas:
             with self.subTest(codigo=codigo):
-                self.assertTrue(que.strip() and hacer.strip())
-        for codigo, _ in motivos.CATALOGO:
-            self.assertIn(codigo, self.guia)
+                self.assertEqual(que.strip(), motivos.DESCRIPCION[codigo])   # EN-H: el texto del catálogo
+                self.assertTrue(hacer.strip())
+
+
+class TestCitas(unittest.TestCase):
+    def test_cada_cita_existe_en_el_codigo(self):
+        documentos = plano(leer('LEEME.txt')) + '\n' + plano(leer(GUIA))
+        codigo = literales()
+        for cita, fragmento in CITAS:
+            with self.subTest(cita=cita):
+                self.assertIn(plano(cita), documentos)
+                self.assertTrue(any(fragmento in lit for lit in codigo), fragmento)
+
+    def test_readme_cita_diagnostico_y_parche(self):
+        """AUD-10 (c)."""
+        readme = leer('README.md')
+        for parte in ('diagnostico.cmd', 'diagnostico.py', 'parche/', 'APLICAR_PARCHE.cmd'):
+            self.assertIn(parte, readme)
 
 
 class TestTextosViejos(unittest.TestCase):
@@ -94,6 +243,13 @@ class TestTextosViejos(unittest.TestCase):
                 self.assertEqual(['%d: %s' % (n, ln) for n, ln in enumerate(leer(rel).split('\n'), 1)
                                   if VIEJOS.search(ln)], [])
 
+    def test_consola_en_espanol_fuera_del_kit(self):
+        """EN-H: ni el kit ni README.md ni docs/CIFRADO.md citan la consola de antes de EN-D."""
+        for rel in DEL_KIT + ('README.md', 'docs/CIFRADO.md'):
+            with self.subTest(documento=rel):
+                self.assertEqual(['%d: %s' % (n, ln) for n, ln in enumerate(leer(rel).split('\n'), 1)
+                                  if VIEJOS_ES.search(ln)], [])
+
     def test_la_expresion_reconoce_los_viejos(self):
         for viejo in ('Vuelva a copiar la carpeta completa', 'volver a copiar el kit', '«ERROR: No se pudo cifrar',
                       '"ERROR: x"', '«Aviso: un solo destinatario', '"Integridad de la copia: no verificada"'):
@@ -101,6 +257,10 @@ class TestTextosViejos(unittest.TestCase):
         for nuevo in ('«ERROR [COR-01]: No se pudo cifrar', '«Aviso [PRE-11]: un solo destinatario',
                       '«ERROR interno: … [ref …]»', 'Copiar la carpeta a la memoria USB'):
             self.assertFalse(VIEJOS.search(nuevo), nuevo)
+        for viejo in ('"ERROR interno"', 'Procesando archivo i de N', 'LEEME.txt:302', '«LISTO»', 'escriba SEGUIR'):
+            self.assertTrue(VIEJOS_ES.search(viejo), viejo)
+        for nuevo in ('"Internal ERROR"', 'READY', 'type CONTINUE', 'SITE WRAP-UP'):
+            self.assertFalse(VIEJOS_ES.search(nuevo), nuevo)
 
 
 class TestGarantias(unittest.TestCase):

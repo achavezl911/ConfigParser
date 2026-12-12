@@ -1,418 +1,451 @@
-ConfigParser 1.6.1 - guía de uso
-================================
+ConfigParser 1.6.1 - how to use it
+==================================
 
-ConfigParser procesa, en SU equipo, las salidas de comandos que le pedimos y el
-reporte PDF de la Access Control Policy del FMC, y deja un solo paquete
-(export.zip) para que su área de seguridad lo revise antes de enviarlo.
+ConfigParser processes, on YOUR computer, the outputs of the commands we ask
+for and the FMC Access Control Policy PDF report, and leaves a single package
+(export.zip) for your security team to review before it is sent.
 
-- No se conecta a ningún equipo ni a Internet.
-- No modifica, mueve ni borra sus archivos: solo escribe en la carpeta salida\.
-- Quita contraseñas, llaves y comunidades SNMP antes de escribir el paquete y
-  luego verifica que ninguna haya quedado. Si encuentra una, no genera el paquete.
-- El paquete lleva las direcciones IP reales e incluye un inventario de IP.
-  Si su organización no puede enviarlas, active los seudónimos (ver abajo).
+- It does not connect to any device or to the Internet.
+- It does not change, move or delete your files: it only writes to the
+  salida\ folder (output folder).
+- It removes passwords, keys and SNMP communities before writing the package,
+  and then checks that none is left. If it finds one, it does not create the
+  package.
+- The package carries the real IP addresses and includes an IP inventory.
+  If your organization cannot send them, turn on pseudonyms (see below).
 
-
-REQUISITOS
-----------
-- No necesita instalar nada. procesar.cmd (Windows) y procesar.sh (Linux)
-  buscan un Python 3.8 o posterior, en este orden: el que indique la variable
-  CONFIGPARSER_PYTHON; en Windows, el del kit completo (carpeta python, o
-  python38 en Windows anteriores a 10); el del sistema (py o python en
-  Windows; python3 o python en Linux).
-- Si no encuentran ninguno, lo dicen y terminan con código 1: use el kit
-  completo (carpeta python) o defina CONFIGPARSER_PYTHON con la ruta del
-  ejecutable de Python.
+File and folder names stay in Spanish: entrada\ is the input folder, salida\
+the output folder, config\ the settings folder; LEEME.txt (this file) is the
+README and GUIA_CAMPO.txt the field guide.
 
 
-ANTES DE PROCESAR: COMPROBAR
-----------------------------
-En el equipo donde va a procesar, antes de copiar las capturas, ejecute
-comprobar.cmd (Windows, doble clic) o, en Linux, desde la carpeta:
+REQUIREMENTS
+------------
+- Nothing to install. procesar.cmd (Windows) and procesar.sh (Linux) look for
+  Python 3.8 or later, in this order: the one set in the CONFIGPARSER_PYTHON
+  variable; on Windows, the one in the full kit (python folder, or python38
+  on Windows earlier than 10); the system one (py or python on Windows;
+  python3 or python on Linux).
+- If they find none, they say so and end with code 1: use the full kit
+  (python folder) or set CONFIGPARSER_PYTHON to the path of the Python
+  executable.
+
+
+BEFORE PROCESSING: CHECK
+------------------------
+On the computer where you will process, before copying the captures, run
+comprobar.cmd (the check; Windows, double-click) or, on Linux, from the
+folder:
     sh comprobar.sh
-(con Python 3.8 o posterior también vale: python comprobar.py).
+(with Python 3.8 or later this also works: python comprobar.py).
 
-Qué hace: comprueba que la copia de ConfigParser está completa (contra
-SHA256SUMS.txt), que se puede escribir en salida\ y que hay espacio libre, y
-procesa una captura de ejemplo (un equipo de laboratorio inventado) con su
-config\. No lee ni necesita entrada\. Lo que genera queda en
-salida\comprobacion_<fecha_hora>\ y se puede borrar.
+What it does: it checks that the ConfigParser copy is complete (against
+SHA256SUMS.txt), that salida\ can be written and that there is free space,
+and it processes a sample capture (a made-up lab device) with your config\.
+It does not read or need entrada\ (the input folder). What it creates stays
+in salida\comprobacion_<date_time>\ and can be deleted.
 
-"LISTO: este equipo puede procesar." significa que la copia está íntegra, que
-se puede escribir, que hay espacio y que la corrida de ejemplo generó su
-paquete con su config\: copie sus archivos en entrada\ y ejecute procesar.
-procesar repite las tres comprobaciones cada vez, antes de procesar; si alguna
-falla, no procesa nada (código 1).
+"READY: this computer can process." means that the copy is intact, that the
+folder can be written, that there is space and that the sample run created
+its package with your config\: copy your files to entrada\ and run procesar.
+procesar repeats the three checks every time, before processing; if one
+fails, it processes nothing (code 1).
 
-Antes de "LISTO" debe estar la línea del cifrado activo:
-"Cifrado: export.zip.age (1 destinatario)" o
-"Cifrado: export.zip.age (2 destinatarios)".
-Si en cambio dice "Cifrado: no (no hay config/age_destinatarios.txt)": falta
-config\age_destinatarios.txt o tiene otro nombre. Deténgase: no procese y no
-se lleve nada; avise al consultor responsable.
+Before "READY" there must be the line of active encryption:
+"Encryption: export.zip.age (1 recipient)" or
+"Encryption: export.zip.age (2 recipients)".
+If instead it says "Encryption: no (there is no config/age_destinatarios.txt)":
+config\age_destinatarios.txt (the recipients file) is missing or has another
+name. Stop: do not process and do not take anything; tell the lead
+consultant.
 
-Cada error lleva un código para dictar por teléfono, por ejemplo
-"ERROR [PRE-02]: ..."; los avisos, "Aviso [PRE-09]: ...". La guía de campo
-(GUIA_CAMPO.txt, sección "Códigos de motivo") dice qué hacer con cada uno.
-Los tres mensajes más comunes y qué hacer:
-- "ERROR [PRE-01]: La copia de ConfigParser está incompleta o dañada
-  (<archivo>)."
-  Falta o cambió un archivo del programa (copia cortada, antivirus). No copie
-  nada encima ni borre la carpeta: perdería su configuración. Ejecute
-  diagnostico.cmd y siga la guía, sección "Reinstalar sin perder datos". Los
-  archivos de config\ no se comprueban: puede cambiarlos.
-- "ERROR [PRE-02]: No se puede escribir en <carpeta> (<tipo>)."
-  La carpeta es de solo lectura (CD, recurso de red, carpeta protegida). Copie
-  la carpeta de ConfigParser a un disco local donde pueda escribir.
-- "ERROR [PRE-03]: Espacio libre insuficiente en <unidad>: hay X MB y se
-  necesitan Y MB."
-  Se necesitan 200 MB, o 4 veces lo que ocupa entrada\ si es más. Libere
-  espacio o mueva la carpeta completa de ConfigParser (cortar y pegar) a otra
-  unidad local.
-Sin SHA256SUMS.txt (una copia armada a mano) la consola dice "Aviso [PRE-10]:
-integridad de la copia no verificada" y sigue. Cualquier otro error de
-comprobar es el mismo que daría procesar (por ejemplo, config\opciones.ini no
-válido): corríjalo y vuelva a comprobar.
-Con config\age_destinatarios.txt, comprobar también cifra su paquete de
-ejemplo (ver "Salida cifrada").
-
-
-CÓMO SE USA
------------
-1. Descomprima ConfigParser_v1.6.1.zip (o el kit de campo) en una carpeta
-   de un disco local que no se sincronice con la nube, por ejemplo C:\cp\
-   (si no puede crearla, %LOCALAPPDATA%\cp\). No en Escritorio, Documentos
-   ni otra carpeta de OneDrive, Google Drive, Dropbox o similar: mientras se
-   procesa, la sincronización subiría a la nube las capturas y el export.zip
-   en claro. Tampoco en una carpeta de red: ahí no hay protección contra dos
-   corridas a la vez. Si ya está en una de esas carpetas, muévala completa
-   (cortar y pegar) a un disco local; nunca copie nada encima. Después
-   ejecute comprobar (ver arriba).
-2. Copie sus archivos en la carpeta entrada\ (puede usar subcarpetas):
-   - salidas de comandos (.txt, .log), documentos Word (.docx) o RTF;
-   - la salida completa de "show tech-support" de un switch o router Cisco,
-     un archivo por equipo, tal como sale (aunque empiece con "sh tech" sin
-     el nombre del equipo);
-   - exports CSV de eventos de conexión del FMC (cualquier otro .csv se
-     omite sin procesarlo; una captura de comandos va como .txt);
-   - el PDF "Access Control Policy Report" exportado desde el FMC (sin abrirlo
-     ni volver a guardarlo con otro programa).
-3. Windows: doble clic en procesar.cmd. Linux: en una terminal, desde la
-   carpeta:
-       sh procesar.sh
-   Si ya tiene Python 3.8 o posterior, también vale:
-       python procesar.py
-   Las primeras líneas dicen la versión de ConfigParser y con qué Python corre.
-   Si la lectura tarda, cada 5 segundos dice "Procesando archivo i de N".
-4. Al terminar, la ventana muestra un resumen y el bloque "CIERRE DE SITIO"
-   (ver "Antes de irse"), y espera que presione Enter.
+Each error carries a code to read out by phone, for example
+"ERROR [PRE-02]: ..."; warnings, "Warning [PRE-09]: ...". The field guide
+(GUIA_CAMPO.txt, section "Reason codes") says what to do with each one.
+The three most common messages and what to do:
+- "ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (<file>)."
+  A program file is missing or changed (cut-off copy, antivirus). Do not
+  copy anything over the folder or delete it: you would lose your
+  configuration. Run diagnostico.cmd and follow the field guide, section
+  "Reinstall without losing data". The files in config\ are not checked: you
+  can change them.
+- "ERROR [PRE-02]: Cannot write to <folder> (<type>)."
+  The folder is read-only (CD, network share, protected folder). Copy the
+  ConfigParser folder to a local disk where you can write.
+- "ERROR [PRE-03]: Not enough free space on <drive>: there are X MB and
+  Y MB are needed."
+  200 MB are needed, or 4 times the size of entrada\ if that is more. Free
+  up space or move the whole ConfigParser folder (cut and paste) to another
+  local drive.
+Without SHA256SUMS.txt (a copy put together by hand) the console says
+"Warning [PRE-10]: copy integrity not checked" and goes on. Any other error
+of comprobar is the same one procesar would give (for example, an invalid
+config\opciones.ini): fix it and check again.
+With config\age_destinatarios.txt, comprobar also encrypts its sample
+package (see "ENCRYPTED OUTPUT").
 
 
-CONFIGURACIÓN CON FILTRO DE SECRETOS
-------------------------------------
-Puede capturar la configuración con un filtro que solo quita líneas, por
-ejemplo el filtro de secretos que recomendamos (comandos_faltantes.txt trae el
-comando completo):
-    show running-config | exclude password|passwd|secret|key|...
-Se revisa como la configuración completa menos lo que quita el filtro. Las
-revisiones que buscan líneas que el filtro quita (por ejemplo, comunidades
-SNMP o contraseñas) salen "no evaluadas" con el motivo "línea excluida por el
-filtro de la captura"; si existe un comando de solo lectura que las resuelve
-(por ejemplo "show ntp associations"), comandos_faltantes.txt lo pide.
-Un filtro que elige líneas (include, section, begin) deja la configuración
-como parcial.
-
-
-HORA DE LA CAPTURA (DESFASE DEL RELOJ)
---------------------------------------
-El desfase del reloj de cada equipo se mide contra una hora UTC que trae la
-propia captura, nunca contra la hora en que usted ejecuta procesar.py (puede
-procesar días después). Sirve cualquiera de estas, con zona explícita:
-  - la hora UTC que su herramienta de captura anota después de "show clock";
-  - un sello al inicio de la línea, por ejemplo [2026-12-04T10:43:03Z] o
-    [2026-12-04T04:43:03-06:00];
-  - un sello así en el encabezado del archivo, antes del primer comando;
-  - el nombre del archivo con la hora UTC: <equipo>_<AAAAMMDDTHHMM>Z.txt,
-    por ejemplo lab-sw-01_20261204T1043Z.txt (o con segundos: T104303Z).
-El sello del encabezado o del nombre marca el inicio de la captura: el
-tiempo que pase hasta "show clock" cuenta como desfase. Ejecute "show clock"
-al inicio de la captura.
-Un sello sin zona (sin Z ni +hh:mm/-hh:mm) no sirve. Sin referencia, el
-desfase queda vacío y la revisión del reloj sale "no evaluada", salvo que
-"show clock" marque la hora como no confiable (* o .): eso se sigue
-reportando.
-
-
-RESULTADO
----------
-Cada corrida crea una carpeta nueva; nunca se sobrescribe una anterior:
-
-  salida\<fecha_hora>\export\            lo que se envía (revíselo primero)
-  salida\<fecha_hora>\export.zip         el paquete
-  salida\<fecha_hora>\export.zip.sha256  su huella SHA-256
-  salida\<fecha_hora>\local_only\        bitácora, mapa de seudónimos y
-                                         consola.txt (lo que se vio en
-                                         pantalla): NO se envía
-  salida\llave_seudonimos.txt            solo con seudónimos: NO se envía
-
-Con config\age_destinatarios.txt, además (ver "Salida cifrada"):
-
-  salida\<fecha_hora>\export.zip.age         el paquete cifrado: lo que se
-                                             lleva
-  salida\<fecha_hora>\export.zip.age.sha256  su huella SHA-256
-
-El Excel de cada Access Control Policy queda en export\acp\.
-
-El inventario de IP (export\tables\inventario_ip.csv y la hoja "Inventario IP"
-del Excel) reúne cada dirección IPv4 que aparece en las salidas: interfaces,
-gestión, ARP, vecinos, rutas, VPN, NTP, plano de gestión, NAT, objetos (también
-los del PDF de la ACP) y flujos del FMC, con el equipo, el rol, la interfaz y
-la red conectada a la que pertenece.
-
-
-ANTES DE IRSE
+HOW TO USE IT
 -------------
-Las capturas no salen del sitio: antes de irse, lea el bloque "CIERRE DE
-SITIO" con el que termina cada corrida que deja paquete. Dice:
+1. Extract ConfigParser_v1.6.1.zip (or the field kit) into a folder on a
+   local disk that is not synced with the cloud, for example C:\cp\ (if you
+   cannot create it, %LOCALAPPDATA%\cp\). Not on the Desktop, in Documents or
+   in another OneDrive, Google Drive, Dropbox or similar folder: while
+   processing, syncing would upload the captures and the unencrypted
+   export.zip to the cloud. Not in a network folder either: there is no
+   protection there against two runs at the same time. If it is already in
+   one of those folders, move it whole (cut and paste) to a local disk; never
+   copy anything over it. Then run comprobar (see above).
+   To install 1.6.1 in place of an earlier folder (1.6.0, or a folder that
+   was not the kit), follow the field guide, section "Installing this
+   version in place of an earlier folder".
+2. Copy your files to the entrada\ folder (subfolders are allowed):
+   - command outputs (.txt, .log), Word documents (.docx) or RTF; each
+     command preceded by the device prompt line ("device# command"; see
+     "IF A FILE IS SKIPPED");
+   - the full "show tech-support" output of a Cisco switch or router, one
+     file per device, as it comes out (even if it starts with "sh tech"
+     without the device name);
+   - FMC connection event exports as CSV (any other .csv is skipped without
+     processing it; a command capture goes as .txt);
+   - the "Access Control Policy Report" PDF exported from the FMC (without
+     opening it or saving it again with another program).
+3. Windows: double-click procesar.cmd. Linux: in a terminal, from the
+   folder:
+       sh procesar.sh
+   If you already have Python 3.8 or later, this also works:
+       python procesar.py
+   The first lines show the ConfigParser version and which Python it runs
+   with. If reading takes a while, every 5 seconds it says
+   "Processing file i of N".
+4. When it finishes, the window shows a summary and the "SITE WRAP-UP" block
+   (see "BEFORE YOU LEAVE"), and waits for you to press Enter.
 
-  - cuántos equipos se procesaron;
-  - cuántos comandos de solo lectura faltan y en cuántos equipos, con una
-    línea "<equipo>: n" por equipo (hasta 30; el resto, "… y N más"). Los
-    comandos, con su motivo, están en export\comandos_faltantes.txt;
-  - cuántas verificaciones no se pudieron evaluar (N de T);
-  - qué archivos se omitieron o dieron error (el motivo está más arriba);
-  - con config\equipos_esperados.txt (ver config\LEEME.txt): qué equipos de la
-    lista no tienen captura y qué equipos capturados no estaban en la lista.
 
-Segunda pasada: recapture lo que falte (cada comando con el prompt del
-equipo), copie los archivos nuevos en entrada\ junto a los que ya estaban y
-vuelva a ejecutar. Cada corrida crea una carpeta nueva en salida\ y no toca
-las anteriores; la última reúne todo.
-
-Antes de enviar:
-1. Lea export\00_LEEME_REVISION.md y siga su lista de revisión.
-2. Con salida cifrada (lo normal), lleve y envíe solo export.zip.age con
-   export.zip.age.sha256 y export.zip.sha256 (la huella con la que la
-   oficina comprueba lo descifrado); export.zip se queda en este equipo.
-   export.zip y export.zip.sha256 se llevan solo si no hay cifrado y con el
-   acuerdo del cliente (ver "Salida cifrada").
-
-Lo que se vio en pantalla queda en salida\<fecha_hora>\local_only\consola.txt
-(no se envía). Con código 3 no hay bloque de cierre: ver "Si la verificación
-encuentra un secreto".
+CONFIGURATION WITH A SECRET FILTER
+----------------------------------
+You can capture the configuration with a filter that only removes lines,
+for example the secret filter we recommend (comandos_faltantes.txt, the
+missing commands file, has the full command):
+    show running-config | exclude password|passwd|secret|key|...
+It is reviewed as the full configuration minus what the filter removes. The
+checks that look for lines the filter removes (for example, SNMP communities
+or passwords) come out "not evaluated" with the reason "line excluded by the
+capture filter"; if there is a read-only command that resolves them (for
+example "show ntp associations"), comandos_faltantes.txt asks for it.
+A filter that selects lines (include, section, begin) leaves the
+configuration as partial.
 
 
-SALIDA CIFRADA
---------------
-Si existe config\age_destinatarios.txt (una o dos llaves públicas, una por
-línea: la del consultor responsable siempre y la del cliente si la acepta; ver
-config\LEEME.txt y CONSTANCIA_CIFRADO.txt), cada corrida que termina con
-código 0 o 2 cifra export.zip en formato age (un formato abierto; no hace
-falta instalar nada) y deja export.zip.age y export.zip.age.sha256. Antes de
-dejarlo, vuelve a leer el archivo cifrado y comprueba que reproduce
-export.zip.
-En el equipo del cliente solo hay llaves públicas: export.zip.age se abre en la
-oficina, con una de las llaves privadas.
+CAPTURE TIME (CLOCK OFFSET)
+---------------------------
+The clock offset of each device is measured against a UTC time that comes in
+the capture itself, never against the time you run procesar (you may process
+days later). Any of these works, with an explicit time zone:
+  - the UTC time your capture tool writes after "show clock";
+  - a stamp at the start of the line, for example [2026-12-04T10:43:03Z] or
+    [2026-12-04T04:43:03-06:00];
+  - such a stamp in the file header, before the first command;
+  - the file name with the UTC time: <device>_<YYYYMMDDTHHMM>Z.txt,
+    for example lab-sw-01_20261204T1043Z.txt (or with seconds: T104303Z).
+The stamp in the header or in the name marks the start of the capture: the
+time until "show clock" counts as offset. Run "show clock" at the start of
+the capture.
+A stamp without a time zone (without Z or +hh:mm/-hh:mm) does not work.
+Without a reference, the offset stays empty and the clock check comes out
+"not evaluated", unless "show clock" flags the time as not authoritative
+(* or .): that is still reported.
 
-Qué se lleva y qué se queda:
-- Se lleva: export.zip.age, export.zip.age.sha256 y export.zip.sha256.
-- Se queda en este equipo, en claro, para que el cliente lo revise: export\ y
-  export.zip. También local_only\ y salida\llave_seudonimos.txt, que nunca se
-  llevan.
 
-Antes de procesar, la verificación previa (y comprobar) hace una autoprueba
-del cifrado y lee config\age_destinatarios.txt; si algo no está bien, no
-procesa nada (código 1) y dice qué línea corregir.
+RESULT
+------
+Each run creates a new folder; an earlier one is never overwritten:
 
-Con una sola llave, después de "Cifrado: export.zip.age (1 destinatario)",
-su SHA-256 y "Lleve solo...", la consola avisa: "Aviso [PRE-11]: un solo
-destinatario: si se pierde su llave privada nadie podrá abrir la salida.". Es
-lo esperado si el cliente declinó dar su llave (queda en
+  salida\<date_time>\export\            what is sent (review it first)
+  salida\<date_time>\export.zip         the package
+  salida\<date_time>\export.zip.sha256  its SHA-256
+  salida\<date_time>\local_only\        run log, pseudonym map and
+                                        consola.txt (what was shown on
+                                        screen): NOT sent
+  salida\llave_seudonimos.txt           only with pseudonyms (pseudonym
+                                        key): NOT sent
+
+With config\age_destinatarios.txt, also (see "ENCRYPTED OUTPUT"):
+
+  salida\<date_time>\export.zip.age         the encrypted package: what you
+                                            take
+  salida\<date_time>\export.zip.age.sha256  its SHA-256
+
+The Excel workbook of each Access Control Policy stays in export\acp\.
+
+The IP inventory (export\tables\inventario_ip.csv and the "IP inventory"
+sheet of the Excel workbook) gathers every IPv4 address that appears in the
+outputs: interfaces, management, ARP, neighbors, routes, VPN, NTP, management
+plane, NAT, objects (also those of the ACP PDF) and FMC flows, with the
+device, the role, the interface and the connected network it belongs to.
+
+
+BEFORE YOU LEAVE
+----------------
+The captures do not leave the site: before you leave, read the "SITE WRAP-UP"
+block that ends each run that leaves a package. It says:
+
+  - "Devices processed: N";
+  - "Missing read-only commands: N on M devices", with one "<device>: n"
+    line per device (up to 30; the rest, "… and N more"). The commands, with
+    their reason, are in export\comandos_faltantes.txt;
+  - "Checks not evaluated: N of T";
+  - "Files skipped or with errors: N" (the reason is further up);
+  - with config\equipos_esperados.txt (expected devices; see
+    config\LEEME.txt): "Expected devices without a capture" and "Captured
+    devices that were not on the list".
+
+Second pass: capture again what is missing (each command with the device
+prompt), copy the new files to entrada\ next to the ones already there and
+run again. Each run creates a new folder in salida\ and does not touch the
+earlier ones; the last one gathers everything.
+
+Before sending:
+1. Read export\00_LEEME_REVISION.md (the review README) and follow its
+   review list.
+2. With encrypted output (the normal case), take and send only
+   export.zip.age with export.zip.age.sha256 and export.zip.sha256 (the
+   SHA-256 the office uses to check what it decrypts); export.zip stays on
+   this computer. export.zip and export.zip.sha256 are taken only if there is
+   no encryption and with the client's agreement (see "ENCRYPTED OUTPUT").
+
+What was shown on screen stays in salida\<date_time>\local_only\consola.txt
+(not sent). With code 3 there is no wrap-up block: see "IF THE CHECK FINDS A
+SECRET".
+
+
+ENCRYPTED OUTPUT
+----------------
+If config\age_destinatarios.txt exists (one or two public keys, one per line:
+the lead consultant's always and the client's if they accept; see
+config\LEEME.txt and CONSTANCIA_CIFRADO.txt), each run that ends with code
+0 or 2 encrypts export.zip in age format (an open format; nothing to install)
+and leaves export.zip.age and export.zip.age.sha256. Before leaving it, it
+reads the encrypted file back and checks that it reproduces export.zip.
+The client's computer only has public keys: export.zip.age is opened at the
+office, with one of the private keys.
+
+What you take and what stays:
+- You take: export.zip.age, export.zip.age.sha256 and export.zip.sha256.
+- Stays on this computer, unencrypted, for the client to review: export\ and
+  export.zip. Also local_only\ and salida\llave_seudonimos.txt, which are
+  never taken.
+
+Before processing, the pre-check (and comprobar) runs a self-test of the
+encryption and reads config\age_destinatarios.txt; if something is wrong, it
+processes nothing (code 1) and says which line to fix.
+
+With a single key, after "Encryption: export.zip.age (1 recipient)", its
+SHA-256 and "Take only...", the console warns: "Warning [PRE-11]: only one
+recipient: if its private key is lost, nobody can open the output.". That is
+expected if the client declined to give their key (it is recorded in
 CONSTANCIA_CIFRADO.txt).
 
-Si no se pudo cifrar, la consola dice "ERROR [COR-01]: No se pudo cifrar la
-salida (<tipo>); export.zip quedó en claro en <carpeta>. No lo lleve sin el
-acuerdo del cliente." y el código es 4: no queda ningún export.zip.age a
-medias. Vuelva a ejecutar procesar (crea una carpeta nueva) o, si se repite,
-consulte con la oficina.
+If it could not encrypt, the console says "ERROR [COR-01]: The output could
+not be encrypted (<type>); export.zip was left unencrypted in <folder>. Do
+not take it without the client's agreement." and the code is 4: no
+half-written export.zip.age is left. Run procesar again (it creates a new
+folder) or, if it happens again, check with the office.
 
-Con config\age_destinatarios.txt, antes del bloque "CIERRE DE SITIO" la
-consola debe decir "Cifrado: export.zip.age (1 destinatario)" o
-"Cifrado: export.zip.age (2 destinatarios)", y "SHA-256 (export.zip.age): ...".
-Si en cambio dice "Cifrado: no (no hay config/age_destinatarios.txt)", la
-salida no se cifró: falta config\age_destinatarios.txt o tiene otro nombre.
-Deténgase: no procese y no se lleve nada; avise al consultor responsable.
-
-
-EL PDF DE LA ACCESS CONTROL POLICY
-----------------------------------
-Además de convertirse a Excel, las reglas del PDF se revisan con las mismas
-verificaciones de firewall que se aplican a las salidas del FTD (reglas any-any,
-protocolos inseguros entre zonas, reglas sin registro o sin política de
-intrusión, reglas sombreadas por otras anteriores, acción por defecto, puertos
-industriales). Cada política aparece como un equipo "acp-<política>" en los
-hallazgos; la evidencia cita el archivo y la página del PDF (archivo.pdf:p.N).
-
-- Si entrega varios PDF de la misma política (fechas distintas), solo se revisa
-  el más reciente; los demás generan su Excel y el resumen dice "reemplazada".
-- Si también entrega "show access-control-config" del FTD con esa política, se
-  revisa la salida del FTD y no el PDF.
-- Si entrega además el CSV de eventos de conexión del FMC, se señalan las reglas
-  con registro activo que no aparecen en ningún evento (FL-05).
-
-Reglas con "(disable)" en el nombre: el PDF no indica si una regla está
-habilitada. Muchos administradores deshabilitan una regla y le agregan
-"(disable)" al nombre. Esas reglas se revisan igual, pero sus hallazgos salen
-como "informativa" con la nota "regla marcada como deshabilitada en su nombre",
-y no se usan para decidir si otra regla queda sombreada. Si una regla dice
-"(disable)" pero en realidad está activa, revísela como cualquier otra.
+With config\age_destinatarios.txt, before the "SITE WRAP-UP" block the
+console must say "Encryption: export.zip.age (1 recipient)" or
+"Encryption: export.zip.age (2 recipients)", and
+"SHA-256 (export.zip.age): ...".
+If instead it says "Encryption: no (there is no config/age_destinatarios.txt)",
+the output was not encrypted: config\age_destinatarios.txt is missing or has
+another name. Stop: do not process and do not take anything; tell the lead
+consultant.
 
 
-DIRECCIONES IP: REALES POR DEFECTO, SEUDÓNIMOS SI LOS PIDE
----------------------------------------------------------
-Por defecto el paquete lleva las direcciones IP reales: las necesitamos para el
-inventario de IP. La consola lo dice ("seudonimización: no (el paquete lleva
-las direcciones IP reales)") y también 00_LEEME_REVISION.md y reporte.html, para
-que quien revise el paquete lo sepa antes de aprobar el envío.
+THE ACCESS CONTROL POLICY PDF
+-----------------------------
+Besides being converted to Excel, the rules of the PDF are reviewed with the
+same firewall checks applied to FTD outputs (any-any rules, insecure
+protocols between zones, rules without logging or without an intrusion
+policy, rules shadowed by earlier ones, default action, industrial ports).
+Each policy appears as a device "acp-<policy>" in the findings; the evidence
+cites the file and the page of the PDF (file.pdf:p.N).
 
-Si su organización no puede enviar las IP reales, active los seudónimos: en
-config\opciones.ini quite el ';' de la línea de seudonimizar y escriba
+- If you deliver several PDFs of the same policy (different dates), only the
+  most recent one is reviewed; the others create their Excel workbook and the
+  summary says "replaced".
+- If you also deliver "show access-control-config" from the FTD with that
+  policy, the FTD output is reviewed and not the PDF.
+- If you also deliver the FMC connection events CSV, rules with logging on
+  that do not appear in any event are flagged (FL-05).
 
-  seudonimizar = si
-
-Con seudónimos, cada IPv4 se reemplaza por un seudónimo (por ejemplo
-N3fa21c.15) en todo el paquete, también en el inventario de IP y dentro de los
-Excel. La primera corrida guarda salida\llave_seudonimos.txt y las siguientes
-la reutilizan, así una misma IP recibe el mismo seudónimo en todas las corridas.
-
-  ¡NUNCA envíe llave_seudonimos.txt ni la carpeta local_only\! Con la llave se
-  pueden revertir los seudónimos y recuperar las IP reales.
-
-Si la borra, la próxima corrida con seudónimos crea una nueva y los seudónimos
-cambian. Sin seudónimos, la llave no se crea ni se usa (si existe de una corrida
-anterior, queda como está).
-
-
-SI UN ARCHIVO SALE COMO OMITIDO
--------------------------------
-Al terminar, el resumen lista cada archivo que no se procesó y, debajo, el
-motivo. El detalle de todos los archivos está en export\tables\files.csv
-(columna "message"). Motivos y qué hacer:
-
-  skipped_unsupported  "Sin prompts de equipo ni configuración reconocible":
-                       el archivo no trae el prompt del equipo (equipo#) en
-                       cada comando. Vuelva a capturar cada comando con su
-                       prompt (equipo# show ...), o entregue la salida
-                       completa de show tech-support o el respaldo completo de
-                       la configuración. Si copió solo una parte de la salida,
-                       cópiela desde la línea del comando.
-                       "Formato no soportado" o "Archivo comprimido": Excel,
-                       imágenes o .zip; exporte la salida como texto (.txt).
-                       "CSV que no es de eventos de conexión del FMC": solo
-                       se procesa ese export; si es una captura de comandos,
-                       guárdela como .txt.
-                       "El PDF no es un Access Control Policy Report": solo se
-                       procesa ese reporte del FMC; expórtelo de nuevo.
-  skipped_protected    Word protegido (Azure RMS / Purview) o formato antiguo:
-                       ábralo en Word y guárdelo como texto (.txt), UTF-8.
-  skipped_corrupted    el archivo no es texto (binario o mal exportado):
-                       vuelva a exportar la salida original como texto.
-                       "El documento está dañado o no es un Word/RTF
-                       válido": un .docx o .rtf que no se puede leer; ábralo
-                       en Word y guárdelo como texto (.txt), o vuelva a
-                       exportar la salida.
-  skipped_duplicate    mismo contenido que otro archivo: se procesó una vez;
-                       no hace falta hacer nada.
-  error                el archivo es demasiado grande o falló su lectura:
-                       avísenos con el nombre del archivo y el motivo.
-
-Un archivo omitido nunca se copia al paquete. Corrija el archivo y vuelva a
-ejecutar procesar.py (cada corrida crea una carpeta nueva).
+Rules with "(disable)" in the name: the PDF does not say whether a rule is
+enabled. Many administrators disable a rule and add "(disable)" to its name.
+Those rules are reviewed anyway, but their findings come out as
+"informational" with the note "rule marked as disabled in its name", and
+they are not used to decide whether another rule is shadowed. If a rule says
+"(disable)" but is actually active, review it like any other.
 
 
-SI LA VERIFICACIÓN ENCUENTRA UN SECRETO (CÓDIGO 3)
---------------------------------------------------
-Antes de armar el paquete, ConfigParser busca en todo lo que escribió cada
-secreto que vio en la entrada. Si encuentra uno, borra export\, no genera el
-paquete y termina con código 3. La consola (y local_only\run.log) lista dónde
-lo encontró (archivo de salida, línea, tipo y longitud; nunca el valor) y,
-debajo, "Archivos de entrada implicados (N):" con sus nombres.
+IP ADDRESSES: REAL BY DEFAULT, PSEUDONYMS IF YOU ASK FOR THEM
+-------------------------------------------------------------
+By default the package carries the real IP addresses: we need them for the
+IP inventory. The console says so ("pseudonymization: no (the package has
+the real IP addresses)") and so do 00_LEEME_REVISION.md and reporte.html,
+so that whoever reviews the package knows it before approving the sending.
 
-Si después dice "Qué hacer":
-  1) mueva fuera de entrada\ TODOS los archivos de la lista, no solo el
-     primero: cualquiera que quede vuelve a detener la corrida;
-  2) vuelva a ejecutar: el paquete saldrá sin ellos;
-  3) recapture esos comandos con el filtro de secretos (ver "Configuración
-     con filtro de secretos") y ejecute de nuevo con las capturas nuevas.
+If your organization cannot send the real IP addresses, turn on pseudonyms:
+in config\opciones.ini (run options) remove the ';' from the pseudonymize
+line and write
 
-Si en cambio dice "Coincidencias sin archivo de entrada atribuible" (o "más
-de ... candidatos a secreto"): no entregue nada y avise al equipo del
-proyecto con local_only\run.log.
+  pseudonymize = yes
 
+With pseudonyms, each IPv4 address is replaced by a pseudonym (for example
+N3fa21c.15) across the whole package, also in the IP inventory and inside
+the Excel workbooks. The first run saves salida\llave_seudonimos.txt (the
+pseudonym key) and later runs reuse it, so the same IP address gets the same
+pseudonym in every run.
 
-CÓDIGO DE SALIDA (para automatización)
---------------------------------------
-  0  todo procesado
-  2  terminó con advertencias (archivos omitidos, comandos sin parser,
-     reporte ACP con errores de validación, etc.): revise el resumen
-  1  error: Python antiguo, entrada\ vacía, configuración inválida,
-     verificación previa fallida (copia dañada, sin escritura, sin
-     espacio, destinatarios del cifrado, otra corrida en curso, un parche
-     a medias), error interno o interrupción (Ctrl+C). Con código 1 no se lleva nada, aunque haya archivos en
-     salida\.
-     "No se pudo escribir": libere espacio o revise permisos de salida\
-  3  la verificación encontró un secreto: no se generó el paquete
-     (ver "Si la verificación encuentra un secreto")
-  4  no se pudo cifrar la salida: export.zip quedó en claro y no hay
-     export.zip.age (ver "Salida cifrada")
+  NEVER send llave_seudonimos.txt or the local_only\ folder! With the key the
+  pseudonyms can be reverted and the real IP addresses recovered.
+
+If you delete it, the next run with pseudonyms creates a new one and the
+pseudonyms change. Without pseudonyms, the key is neither created nor used
+(if it exists from an earlier run, it stays as it is).
+
+The 1.6.0 option names (seudonimizar, organizacion, proyecto) no longer work:
+a run with one of them active stops with CFG-03, which names the new key.
 
 
-SI ALGO FALLA: DIAGNOSTICO.CMD
-------------------------------
-Anote el código entre corchetes (por ejemplo PRE-02 o PAR-07) y, si dice
-"ERROR interno", la referencia [ref ...]: se dictan por teléfono. El último
-error queda en salida\ultimo_error.txt (código, comando, versión, fecha y
-referencia; nunca el texto).
+IF A FILE IS SKIPPED
+--------------------
+When it finishes, the summary lists each file that was not processed and,
+below, the reason. The details of all files are in export\tables\files.csv
+(column "message"). Reasons and what to do:
 
-Después ejecute diagnostico.cmd (doble clic; en Linux: sh diagnostico.sh).
-Funciona aunque la copia esté dañada o haya un parche a medias, no se conecta
-a la red y solo escribe en salida\. Deja salida\diagnostico_<fecha_hora>\ con
-diagnostico.txt (el resumen; léalo antes de enviarlo) y diagnostico.zip.age
-(o diagnostico.zip en claro, si no hay config\age_destinatarios.txt). No
-lleva capturas, contraseñas, nombres de equipo ni direcciones IP. Los nombres
-de sus archivos de entrada\ quedan solo en local_only\correspondencia.txt,
-que no se envía. Envíe diagnostico.txt y el zip al equipo del proyecto.
+  skipped_unsupported  "No device prompts or recognizable configuration":
+                       the file does not have the device prompt (device#)
+                       before each command. Capture each command again with
+                       its prompt (device# show ...), or deliver the full
+                       show tech-support output or the full configuration
+                       backup. If you copied only part of the output, copy it
+                       from the command line. A .txt captured with a script
+                       without prompts is read in script mode when the
+                       program recognizes the commands (see the field guide,
+                       "Capturing with scripts").
+                       "Unsupported format": Excel, images or .zip; export
+                       the output as text (.txt) or extract the archive.
+                       "CSV that is not FMC connection events": only that
+                       export is processed; if it is a command capture, save
+                       it as .txt.
+                       "The PDF is not an FMC ...": only that FMC report is
+                       processed; export it again.
+  skipped_protected    "Protected document (Azure RMS / Purview) or old
+                       Office format": open it in Word and save it as text
+                       (.txt), UTF-8.
+  skipped_corrupted    the file is not text (binary or badly exported):
+                       export the original output again as text.
+                       "The document is damaged or is not a valid Word/RTF
+                       file": a .docx or .rtf that cannot be read; open it in
+                       Word and save it as text (.txt), or export the output
+                       again.
+  skipped_duplicate    "Same content as another input file": it was
+                       processed once; nothing to do.
+  error                the file is too large or reading it failed: tell us
+                       the file name and the reason.
+
+A skipped file is never copied into the package. Fix the file and run
+procesar again (each run creates a new folder).
 
 
-PARCHES
+IF THE CHECK FINDS A SECRET (CODE 3)
+------------------------------------
+Before building the package, ConfigParser searches everything it wrote for
+each secret it saw in the input. If it finds one, it deletes export\, does
+not create the package and ends with code 3. The console (and
+local_only\run.log) lists where it found it (output file, line, type and
+length; never the value) and, below, "Input files involved (N):" with their
+names.
+
+If it then says "What to do":
+  1) move ALL the files on the list out of entrada\, not just the first one:
+     any one left stops the run again;
+  2) run again: the package will be created without them;
+  3) capture those commands again with the secret filter (see
+     "CONFIGURATION WITH A SECRET FILTER") and run again with the new
+     captures.
+
+If instead it says "Matches with no attributable input file" (or "more than
+... possible secrets in the source"): do not deliver anything and notify the
+project team with local_only\run.log.
+
+
+EXIT CODE (for automation)
+--------------------------
+  0  everything processed
+  2  finished with warnings (skipped files, commands without a parser,
+     ACP report with validation errors, etc.): review the summary
+  1  error: old Python, empty entrada\, invalid configuration, failed
+     pre-check (damaged copy, no write access, no space, encryption
+     recipients, another run in progress, a half-applied patch), internal
+     error or interruption (Ctrl+C). With code 1 nothing is taken, even if
+     there are files in salida\.
+     "Could not write to the output folder": free up space or check the
+     permissions of salida\
+  3  the check found a secret: the package was not created
+     (see "IF THE CHECK FINDS A SECRET")
+  4  the output could not be encrypted: export.zip was left unencrypted and
+     there is no export.zip.age (see "ENCRYPTED OUTPUT")
+
+
+IF SOMETHING FAILS: DIAGNOSTICO.CMD
+-----------------------------------
+Write down the code in brackets (for example PRE-02 or PAR-07) and, if it
+says "Internal ERROR", the reference [ref ...]: they are read out by phone.
+The last error stays in salida\ultimo_error.txt (code, command, version,
+date and reference; never the text).
+
+Then run diagnostico.cmd (the diagnostic; double-click; on Linux:
+sh diagnostico.sh). It works even if the copy is damaged or a patch is
+half-applied, does not connect to the network and only writes to salida\. It
+leaves salida\diagnostico_<date_time>\ with diagnostico.txt (the summary;
+read it before sending it) and diagnostico.zip.age (or an unencrypted
+diagnostico.zip, if there is no config\age_destinatarios.txt). It carries no
+captures, passwords, device names or IP addresses. The names of your files in
+entrada\ stay only in local_only\correspondencia.txt, which is not sent.
+Send diagnostico.txt and the zip to the project team.
+
+
+PATCHES
 -------
-Los cambios de ConfigParser llegan como un parche:
-ConfigParser_parche_<versión>_a_<versión>.zip, con su PARCHE.txt, que explica
-paso a paso cómo comprobar su huella y aplicarlo. Un parche cambia solo el
-programa: nunca config\, entrada\, salida\ ni la carpeta python\.
+ConfigParser changes may arrive as a patch:
+ConfigParser_parche_<version>_a_<version>.zip, with its PARCHE.txt, which
+explains step by step how to check its fingerprint and apply it. A patch
+changes only the program: never config\, entrada\, salida\ or the python\
+folder.
 
-Cada parche deja en la carpeta historial_parches\ su registro y lo necesario
-para regresar (REVERTIR.cmd) o para terminarlo si se corta (CONTINUAR.cmd).
-No borre historial_parches\.
+Each patch leaves in the historial_parches\ folder (patch history) its log
+and what is needed to go back (REVERTIR.cmd) or to finish it if it is cut
+off (CONTINUAR.cmd). Do not delete historial_parches\.
 
-Si un parche quedó a medias, procesar y comprobar no corren (ERROR [PRE-07])
-y dicen qué ejecutar; en la carpeta aparece PARCHE_A_MEDIAS_LEAME.txt. No
-copie nada encima ni borre la carpeta: siga ese archivo.
-
-
-AJUSTES OPCIONALES
-------------------
-La carpeta config\ admite archivos opcionales (mapas de zonas y redes, ciclo de
-vida, logo, organización, proyecto, activar los seudónimos, equipos
-esperados). Ver config\LEEME.txt. Normalmente no necesita tocar nada.
+If a patch was left half-applied, procesar and comprobar do not run
+(ERROR [PRE-07]) and say what to run; PARCHE_A_MEDIAS_LEAME.txt (the
+half-applied patch README) appears in the folder. Do not copy anything over
+the folder or delete it: follow that file.
 
 
-VERIFICAR LA ENTREGA (opcional)
--------------------------------
-SHA256SUMS.txt trae la huella SHA-256 de cada archivo de la entrega.
-comprobar y procesar ya la comprueban solos (verificación previa), salvo los
-archivos de config\. Para hacerlo a mano en PowerShell, desde la carpeta de
-ConfigParser:
+OPTIONAL SETTINGS
+-----------------
+The config\ folder accepts optional files (zone and network maps, life cycle,
+logo, organization, project, turning on pseudonyms, expected devices). See
+config\LEEME.txt. Normally you do not need to touch anything.
+
+
+CHECKING THE DELIVERY (optional)
+--------------------------------
+SHA256SUMS.txt has the SHA-256 of each file of the delivery. comprobar and
+procesar already check it on their own (pre-check), except for the files in
+config\. To do it by hand in PowerShell, from the ConfigParser folder:
   Get-FileHash .\procesar.py -Algorithm SHA256
-y compare con la línea de procesar.py en SHA256SUMS.txt (igual para cada
-archivo de motor\, de sus subcarpetas, y de config\).
+and compare it with the procesar.py line in SHA256SUMS.txt (the same for
+each file in motor\, in its subfolders, and in config\).

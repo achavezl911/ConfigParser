@@ -1,56 +1,63 @@
-config\ - ajustes opcionales de ConfigParser
-============================================
+config\ - optional ConfigParser settings
+=======================================
 
-Todos los archivos son opcionales y se detectan por su nombre exacto. Si un
-archivo no existe, se ignora. Los archivos *.ejemplo.* nunca se usan: copie uno
-con el nombre exacto y edítelo.
+All files are optional and are detected by their exact name. If a file does
+not exist, it is ignored. The *.ejemplo.* files (examples) are never used:
+copy one with the exact name and edit it.
 
-  Archivo            Para qué sirve
+  File               What it is for
   -----------------  ----------------------------------------------------------
-  opciones.ini       Sección [general]:
-                       organizacion = texto para la portada y el pie del informe
-                       proyecto     = nombre del proyecto para la portada
-                       seudonimizar = si | no   (por defecto: no; el
-                                      paquete lleva las IP reales)
-                     Una clave desconocida o un valor inválido detiene la
-                     corrida con un mensaje (código 1).
-  zones_map.csv      Interfaz o zona -> dominio (IT, OT, OT-DMZ, MGMT,
-                     EXTERNAL). Columnas: device,interface_or_zone,domain
-                     (device = * para todos los equipos).
-                     Ejemplo: zones_map.ejemplo.csv
-  networks_map.csv   Red -> dominio. Columnas: cidr,domain.
-                     Ejemplo: networks_map.ejemplo.csv
-  ciclo.csv          Fin de venta y de soporte por modelo o versión.
-                     Columnas: tipo,valor,fin_venta,fin_soporte,nota
-                     (tipo = modelo | version; fechas AAAA-MM-DD).
-                     Ejemplo: ciclo.ejemplo.csv (fechas de ejemplo: verifíquelas
-                     con el fabricante).
-  logo.png           Logo PNG para la portada de reporte.html.
+  opciones.ini       Run options, section [general]:
+                       organization = text for the cover and footer of the
+                                      report
+                       project      = project name for the cover
+                       pseudonymize = yes | no   (default: no; the package
+                                      carries the real IP addresses)
+                     An unknown key or an invalid value stops the run with a
+                     message (code 1). The 1.6.0 keys (organizacion,
+                     proyecto, seudonimizar) are no longer accepted: CFG-03
+                     names the new key.
+  zones_map.csv      Interface or zone -> domain (IT, OT, OT-DMZ, MGMT,
+                     EXTERNAL). Columns: device,interface_or_zone,domain
+                     (device = * for all devices).
+                     Example: zones_map.ejemplo.csv
+  networks_map.csv   Network -> domain. Columns: cidr,domain.
+                     Example: networks_map.ejemplo.csv
+  ciclo.csv          End of sale and end of support by model or version
+                     (life cycle). Columns:
+                     type,value,end_of_sale,end_of_support,note
+                     (type = model | version; dates YYYY-MM-DD). A 1.6.0
+                     file (columns tipo,valor,fin_venta,fin_soporte,nota) is
+                     still read.
+                     Example: ciclo.ejemplo.csv (example dates: check them
+                     with the vendor).
+  logo.png           PNG logo for the cover of reporte.html.
   age_destinatarios.txt
-                     Llaves públicas age (age1...) para cifrar la salida,
-                     una por línea: una o dos (la del consultor responsable
-                     siempre; la del cliente si la acepta; máximo 20). Con
-                     una sola, la consola avisa después de cifrar: es lo
-                     esperado si el cliente declinó. Si existe, cada
-                     corrida deja export.zip.age; ver "Salida cifrada" en
-                     LEEME.txt. Una línea inválida, una llave de prueba o
-                     una post-cuántica (age1pq1...) detienen la corrida con
-                     un mensaje (código 1). Nunca copie aquí una llave
-                     privada (AGE-SECRET-KEY-1...).
-                     Nombre exacto: cualquier otro archivo cuyo nombre
-                     contenga "destinatarios", salvo el ejemplo
-                     (age-destinatarios.txt, .txt.txt...), da código 1.
-                     Si falta, la consola dice
-                     "Cifrado: no (...)": no procese (ver LEEME.txt).
-                     Ejemplo: age_destinatarios.ejemplo.txt
+                     age public keys (age1...) to encrypt the output
+                     (recipients), one per line: one or two (the lead
+                     consultant's always; the client's if they accept;
+                     at most 20). With only one, the console warns after
+                     encrypting: that is expected if the client declined.
+                     If it exists, each run leaves export.zip.age; see
+                     "ENCRYPTED OUTPUT" in LEEME.txt. An invalid line, a test
+                     key or a post-quantum key (age1pq1...) stops the run
+                     with a message (code 1). Never copy a private key here
+                     (AGE-SECRET-KEY-1...).
+                     Exact name: any other file whose name contains
+                     "destinatarios", except the example
+                     (age-destinatarios.txt, .txt.txt...), gives code 1.
+                     If it is missing, the console says
+                     "Encryption: no (...)": do not process (see LEEME.txt).
+                     Example: age_destinatarios.ejemplo.txt
   equipos_esperados.txt
-                     Equipos que se esperan en la captura del sitio, un
-                     nombre por línea (# y líneas vacías se ignoran; sin
-                     distinguir mayúsculas y sin dominio: lab-sw-01.example.com
-                     = LAB-SW-01). El bloque "CIERRE DE SITIO" dice cuáles
-                     no tienen captura y qué equipos capturados no estaban en
-                     la lista. No entra a export\. Texto UTF-8: si no se
-                     puede leer, la corrida se detiene con un mensaje
-                     (código 1). Ejemplo: equipos_esperados.ejemplo.txt
+                     Expected devices in the site capture, one name per line
+                     (# and empty lines are ignored; case does not matter
+                     and the domain is dropped: lab-sw-01.example.com
+                     = LAB-SW-01). The "SITE WRAP-UP" block says which ones
+                     have no capture and which captured devices were not on
+                     the list. It does not go into export\. UTF-8 text: if
+                     it cannot be read, the run stops with a message
+                     (code 1). Example: equipos_esperados.ejemplo.txt
 
-Los mapas describen la red del cliente: no los comparta fuera del proyecto.
+The maps describe the client's network: do not share them outside the
+project.
