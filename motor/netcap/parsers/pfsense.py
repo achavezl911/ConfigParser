@@ -408,7 +408,7 @@ def _pf_xml_model(block, dev, ctx):
             ctx.set_hostname(v, 'config')
             n += 1
         elif p == ('system', 'ssh', 'enable') and v:
-            dev.cfg['ssh_access'].append({'value': 'SSH habilitado (config.xml)', 'ref': r, 'net': '', 'mask': '',
+            dev.cfg['ssh_access'].append({'value': 'SSH enabled (config.xml)', 'ref': r, 'net': '', 'mask': '',
                                           'if': ''})
         elif len(p) == 3 and p[0] == 'interfaces':
             ifs.setdefault(p[1], {'_ref': r})[p[2]] = v

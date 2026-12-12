@@ -138,7 +138,7 @@ def parse_route_lookup(block, dev, ctx):
         m = re.match(r'^Routing entry for (\d+\.\d+\.\d+\.\d+)/(\d+)', s)
         if m:
             cur = {'query': query, 'vrf': vrf, 'prefix': m.group(1), 'prefix_len': int(m.group(2)), 'protocol': '',
-                   'ad': '', 'metric': '', 'next_hop': '', 'interface': '', 'result': 'encontrada',
+                   'ad': '', 'metric': '', 'next_hop': '', 'interface': '', 'result': 'found',
                    'ref': block.ref(ln)}
             rows.append(cur)
             if block.family == 'cisco':
@@ -146,7 +146,7 @@ def parse_route_lookup(block, dev, ctx):
             continue
         if re.search(r'% (?:Network|Subnet) not in table|not in table', s):
             rows.append({'query': query, 'vrf': vrf, 'prefix': '', 'prefix_len': '', 'protocol': '', 'ad': '',
-                         'metric': '', 'next_hop': '', 'interface': '', 'result': 'no en tabla', 'ref': block.ref(ln)})
+                         'metric': '', 'next_hop': '', 'interface': '', 'result': 'not in table', 'ref': block.ref(ln)})
             cur = None
             continue
         if cur is None:
@@ -159,7 +159,7 @@ def parse_route_lookup(block, dev, ctx):
             continue
         m = re.match(r'^\*?\s*directly connected, via (\S+)', s)
         if m and not cur['interface']:
-            cur['next_hop'], cur['interface'] = 'conectada', m.group(1)
+            cur['next_hop'], cur['interface'] = 'connected', m.group(1)
             continue
         m = re.match(r'^\*?\s*(\d+\.\d+\.\d+\.\d+)\b', s)
         if m and not cur['next_hop']:
@@ -551,7 +551,7 @@ def parse_bgp_rib(block, dev, ctx):
                 continue
             if re.search(r'Network not in table', s):
                 rows.append({'query': query, 'prefix': '', 'next_hop': '', 'metric': '', 'locprf': '', 'weight': '',
-                             'as_path': '', 'origin': '', 'status': 'no en tabla', 'best': '', 'ref': block.ref(ln)})
+                             'as_path': '', 'origin': '', 'status': 'not in table', 'best': '', 'ref': block.ref(ln)})
                 continue
             if not prefix:
                 continue

@@ -186,7 +186,7 @@ class Redactor(object):
             if mc and '<REDACTED' not in mc.group(2):
                 value = mc.group(2)
                 self.cont_secret = value.endswith('\\')
-                self._register(value, 'secret', lineno, 'key', 'texto_claro', 'secret')
+                self._register(value, 'secret', lineno, 'key', 'cleartext', 'secret')
                 line = mc.group(1) + '<REDACTED:secret>' + line[mc.end(2):]
                 self.current_line = line
         # Cuerpo de un script de RouterOS: se redacta entero (también sus líneas continuadas)
@@ -202,7 +202,7 @@ class Redactor(object):
                      re.search(r'[0-9A-Z]', s))):
                 rt = 'password_hash' if cut_kind == 'hash' else cut_type
                 self._register(s, rt, lineno, 'login' if cut_kind == 'hash' else 'key', 'hash' if cut_kind == 'hash'
-                               else 'texto_claro', rt)
+                               else 'cleartext', rt)
                 return line[:len(line) - len(line.lstrip())] + '<REDACTED:%s>' % rt
         if not s:
             return line
@@ -343,7 +343,7 @@ class Redactor(object):
                 if not rest.strip():
                     if value.endswith('\\') and self.family == 'routeros':
                         self.cont_secret = True
-                    if value.startswith('$') or storage in ('tipo_5', 'tipo_8', 'tipo_9', 'sha256', 'sha512',
+                    if value.startswith('$') or storage in ('type_5', 'type_8', 'type_9', 'sha256', 'sha512',
                                                             'pbkdf2', 'bcrypt'):
                         self.hash_line = (lineno, 'hash', rtype)
                     elif value[-1:] in '-_.' or len(out.rstrip()) >= 78:

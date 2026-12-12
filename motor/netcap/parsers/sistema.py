@@ -79,7 +79,7 @@ def parse_ros_ntp(block, dev, ctx):
     status = d.get('status', ('', 0))[0]
     enabled = d.get('enabled', ('yes', 0))[0]
     for srv, ln in servers:
-        _ntp(dev, block, ln, srv.strip(), '', '', '', status or ('habilitado' if enabled == 'yes' else 'deshabilitado'),
+        _ntp(dev, block, ln, srv.strip(), '', '', '', status or ('enabled' if enabled == 'yes' else 'disabled'),
              'synchronized' in status)
     for srv, ln in servers:
         if enabled == 'yes':
@@ -163,9 +163,9 @@ def parse_show_redundancy(block, dev, ctx):
     for ln, t in block.lines:
         s = t.strip()
         if s.startswith('Current Processor Information'):
-            side = 'actual'
+            side = 'current'
         elif s.startswith('Peer Processor Information'):
-            side = 'par'
+            side = 'peer'
         m = re.match(r'^Redundancy Mode \(Operational\)\s*=\s*(.+)$', s)
         if m:
             dev.set_fact('ha_mode', 'redundancia %s' % m.group(1).strip())
@@ -173,7 +173,7 @@ def parse_show_redundancy(block, dev, ctx):
         if m and side:
             states[side] = (m.group(1).strip(), ln)
     for side, (st, ln) in states.items():
-        dev.units.append({'unit': 'procesador %s' % side, 'model': '', 'serial': '', 'ha_role': side,
+        dev.units.append({'unit': '%s processor' % side, 'model': '', 'serial': '', 'ha_role': side,
                           'ha_state': st, 'source': 'show redundancy', 'ref': block.ref(ln)})
         n += 1
     return n
@@ -186,7 +186,7 @@ def parse_aireos_redundancy(block, dev, ctx):
     n = 0
     if 'redundancy mode' in d:
         dev.set_fact('ha_mode', d['redundancy mode'][0])
-    for key, unit in (('local state', 'unidad local'), ('peer state', 'unidad par')):
+    for key, unit in (('local state', 'local unit'), ('peer state', 'peer unit')):
         if key in d:
             dev.units.append({'unit': unit, 'model': '', 'serial': '', 'ha_role': d.get('unit', ('', 0))[0]
                               if key == 'local state' else '', 'ha_state': d[key][0], 'source': 'show redundancy',

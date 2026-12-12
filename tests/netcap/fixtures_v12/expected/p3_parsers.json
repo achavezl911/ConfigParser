@@ -111,20 +111,20 @@
         "metric": "20",
         "next_hop": "10.60.0.2",
         "interface": "GigabitEthernet1/0/1",
-        "result": "encontrada"
+        "result": "found"
       },
       {
         "device_id": "sw3",
         "query": "10.60.0.9",
         "prefix": "10.60.0.0",
         "protocol": "connected",
-        "next_hop": "conectada",
+        "next_hop": "connected",
         "interface": "GigabitEthernet1/0/1"
       },
       {
         "device_id": "sw3",
         "query": "198.51.100.200",
-        "result": "no en tabla"
+        "result": "not in table"
       },
       {
         "device_id": "r3",
@@ -299,7 +299,7 @@
       {
         "device_id": "r3",
         "query": "172.20.0.0",
-        "status": "no en tabla"
+        "status": "not in table"
       }
     ],
     "bgp_advertised": [

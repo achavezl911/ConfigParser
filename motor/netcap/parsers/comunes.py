@@ -96,7 +96,7 @@ def _config_route(dev, ifname, net, mask, nh, ad, ref_, table):
 def _ios_config_route(dev, toks, ref_):
     """ip route [vrf X] RED MÁSCARA [interfaz] [next-hop] [AD] [name/tag/track/permanent]."""
     i = 2
-    table = 'config_estatica'
+    table = 'static_config'
     if len(toks) > i + 1 and toks[i] == 'vrf':
         table = toks[i + 1]
         i += 2

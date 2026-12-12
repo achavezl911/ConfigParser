@@ -19,6 +19,10 @@ EN-F1: los textos fijos que el programa escribe dentro de una columna excluida (
 la salida; se cuentan aparte en el área reporte, tomados del código (tablas.TEXTOS_VALOR, los de value_sanitized de
 mgmt_plane), con el origen «tablas.TEXTOS_VALOR/<clave>».
 
+EN-F3: la lista cerrada VALORES_F3 (con CRUDO_F3 y META_F3) de los valores de enumeración en español del código de
+fa13f23 se busca celda por celda en tables/*.csv y línea por línea en raw_sanitized/ y en los .meta.json, aunque esas
+rutas estén en EXCLUIDAS; cuenta en el área reporte con el origen «valores_f3/...» y aparte en el informe.
+
 Hoy no falla: pasa siempre que la herramienta corra y cada caso dé su código. MAXIMO = None; EN-I lo pone en 0 (y
 entonces tampoco puede quedar una salida sin clasificar).
 
@@ -122,6 +126,81 @@ COLUMNAS_ENTRADA = {
 }
 # En los .md no se sabe la tabla: las mismas claves por su nombre, salvo reason (en los .md es texto nuestro)
 COLUMNAS_MD = frozenset(k for v in COLUMNAS_ENTRADA.values() for k in v) - {'reason'}
+# EN-F3: lista cerrada de los valores de enumeración en español que el código de fa13f23 escribía como valor en las
+# tablas (CSV, y con ellas el Excel y los .md), en raw_sanitized/ y en los .meta.json. buscar_espanol no los marca
+# (snake_case, palabras sueltas); se cuentan aparte, celda por celda o línea por línea, con el origen
+# «valores_f3/<tabla>.<columna>», «valores_f3/raw_sanitized» o «valores_f3/meta.json». Una cadena es valor exacto;
+# un re.Pattern se busca dentro de la celda o de la línea.
+_P = re.compile
+VALORES_F3 = {
+    ('inventario_ip', 'tipo'): ('red',),
+    ('inventario_ip', 'rol'): ('interfaz', 'secundaria', 'red_conectada', 'gestion', 'vecino', 'red_enrutada', 'vpn_par',
+                               'red_remota_vpn', 'servicio_gestion', 'nat_traducida', 'objeto', 'objeto_acp',
+                               'flujo_origen', 'flujo_destino'),
+    ('inventario_ip', 'detalle'): (_P(r'^\d+ conexiones en \d+ flujos?$'),),
+    ('inventario_ip', 'vrf'): ('config_estatica',),
+    ('routes', 'table'): ('config_estatica',),
+    ('routes', 'fuente'): ('ejecucion',),
+    ('nat_rules', 'fuente'): ('ejecucion',),
+    ('nat_rules', 'translated'): ('interfaz',),
+    ('redactions', 'clasificacion'): ('secreto', 'referencia_archivo', 'valor_fijo', 'bloque_publico'),
+    ('commands', 'status'): ('error_en_fuente', 'vacio_esperado'),
+    ('commands', 'command'): ('(sin prompt)',),
+    ('route_lookups', 'result'): ('encontrada', 'no en tabla'),
+    ('route_lookups', 'next_hop'): ('conectada',),
+    ('bgp_rib', 'status'): ('no en tabla',),
+    ('units', 'unit'): ('procesador actual', 'procesador par', 'unidad local', 'unidad par'),
+    ('units', 'ha_role'): ('actual', 'par'),
+    ('units', 'fuente_ha'): ('salida', _P(r'(^|; )(rol|estado): ')),
+    ('cambios', 'categoria'): ('equipos', 'rutas', 'vecinos', 'hallazgos'),
+    ('neighbors', 'capabilities'): (_P(r'\(habilitadas: '),),
+    ('neighbors', 'neighbor_id'): (_P(r'^grupo \S+$'),),
+    ('neighbors', 'remote_name'): (_P(r'^activo='),),
+    ('ntp_associations', 'status'): ('habilitado', 'deshabilitado'),
+    ('segmentation_matrix', 'src'): ('(sin zona)',),
+    ('segmentation_matrix', 'dst'): ('(sin zona)',),
+    ('segmentation_matrix', 'rules'): (_P(r'\(aciertos='),),
+    ('policy_rules', 'src_networks'): (_P(r'(^|;)objeto(;|$)'),),
+    ('policy_rules', 'dst_networks'): (_P(r'(^|;)objeto(;|$)'),),
+    ('mgmt_plane', 'value_sanitized'): (_P(r'\b(texto_claro|tipo_\d+)\b'), 'SSH habilitado (config.xml)'),
+    ('findings', 'description'): (_P(r'\(storage: [^)]*\b(texto_claro|tipo_\d+)\b'),),
+    ('finding_items', 'description'): (_P(r'\(storage: [^)]*\b(texto_claro|tipo_\d+)\b'),),
+    ('devices', 'lifecycle'): (_P(r'(^|; )modelo '),),
+}
+CRUDO_F3 = (_P(r'^# .*, líneas \d+-\d+ - comando: '), _P(r'^# <bloque omitido: '), _P(r'el comando (muestra|puede mostrar) secretos'),
+            _P(r'sección de show tech-support sin parser'), _P(r'<REDACTED:candidato>'))
+META_F3 = (_P(r'<REDACTED:tipo>'),)
+
+
+def _coincide(valor, especificaciones):
+    return any(valor == e if isinstance(e, str) else e.search(valor) for e in especificaciones)
+
+
+def valores_f3(rel, texto, origen):
+    """Coincidencias de VALORES_F3, CRUDO_F3 y META_F3 en un archivo de export/ (rel: ruta relativa)."""
+    import csv
+    out = []
+    m = re.search(r'(?:^|/)export/tables/([^/]+)\.csv$', rel)
+    if m:
+        cols = dict((c, v) for (t, c), v in VALORES_F3.items() if t == m.group(1))
+        for n, fila in enumerate(csv.DictReader(io.StringIO(texto)), 2):
+            for c, esp in cols.items():
+                if _coincide(fila.get(c) or '', esp):
+                    out.append(B.Coincidencia('reporte', 'valores_f3/%s.%s · %s' % (m.group(1), c, origen), n,
+                                              fila[c][:40]))
+        return out
+    if re.search(r'(?:^|/)export/raw_sanitized/', rel):
+        esp, cual = CRUDO_F3, 'raw_sanitized'
+    elif re.search(r'(?:^|/)export/configs_sanitized/[^/]+\.meta\.json$', rel):
+        esp, cual = META_F3, 'meta.json'
+    else:
+        return out
+    for n, linea in enumerate(texto.split('\n'), 1):
+        if _coincide(linea, esp) and (cual == 'meta.json' or linea.startswith('# ') or 'REDACTED' in linea):
+            out.append(B.Coincidencia('reporte', 'valores_f3/%s · %s' % (cual, origen), n, linea[:40]))
+    return out
+
+
 _HOJAS = {}
 for _hoja, _tabla in X.XLSX_SHEETS:
     _HOJAS[_hoja] = _HOJAS[_hoja[:26]] = _tabla
@@ -166,6 +245,7 @@ class Medicion(object):
         self.sin_clasificar = set()
         self.excluidas = collections.Counter()
         self.sin_aplicador = None
+        self.f3 = []   # EN-F3: coincidencias de VALORES_F3, CRUDO_F3 y META_F3
 
     def agregar(self, pares, area, origen):
         self.todas.extend(B.buscar(pares, area, origen))
@@ -303,6 +383,10 @@ class Medicion(object):
                 ruta = os.path.join(d, a)
                 rel = os.path.relpath(ruta, raiz).replace(os.sep, '/')
                 origen = '%s/%s' % (escenario, re.sub(r'\d{8}[_-]\d{6}', '<fecha>', rel))
+                if re.search(r'(^|/)export/(tables/[^/]+\.csv$|raw_sanitized/|configs_sanitized/[^/]+\.meta\.json$)', rel):
+                    f3 = valores_f3(rel, _leer(ruta), origen)   # EN-F3: lista cerrada, también en rutas excluidas
+                    self.f3 += f3
+                    self.todas += f3
                 regla = next((r for r in REVISADAS if re.search(r[0], rel)), None)
                 if regla is None:
                     motivo = next((m for p, m in EXCLUIDAS if re.search(p, rel)), None)
@@ -355,6 +439,7 @@ class Medicion(object):
         lineas += ['Excluido por columna: ' + '; '.join('%s: %s' % (t, ', '.join(c))
                                                         for t, c in sorted(COLUMNAS_ENTRADA.items()))]
         lineas += ['Sin clasificar: ' + (', '.join(sorted(self.sin_clasificar)) or 'ninguna')]
+        lineas += ['Valores EN-F3 (lista cerrada): %d' % len(self.f3)]
         lineas += ['Aplicador: ' + ('omitido (%s)' % self.sin_aplicador if self.sin_aplicador else 'medido'), '']
         lineas += [B.formato(c) for c in self.todas]
         with open(DETALLE, 'w', encoding='utf-8') as fh:
@@ -407,7 +492,8 @@ class TestEspanolVisible(unittest.TestCase):
             self.assertEqual(codigo, esperado, escenario)
         m.fijos()
         m.informe()
-        print('\n' + B.tabla(m.todas, AREAS) + '\n(detalle en %s)' % DETALLE)
+        print('\n' + B.tabla(m.todas, AREAS) + '\nValores EN-F3 (lista cerrada): %d' % len(m.f3) +
+              '\n(detalle en %s)' % DETALLE)
         if m.sin_aplicador and os.environ.get('CONFIGPARSER_CI_LOCAL'):
             K.exigir_base()   # en ci_local el área aplicador no se omite
         if MAXIMO is not None:

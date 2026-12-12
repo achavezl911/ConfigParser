@@ -304,7 +304,7 @@ class TestMuestraB(_ConCorrida):
         r = self.fila('mac_table', 'lab-sw-62', mac='0050.56bb.3021')
         self.assertEqual((r['vlan'], r['port']), ('30', 'Gi2/0/1'))
         u = sorted((x['unit'], x['ha_role'], x['ha_state']) for x in self.t['units'] if x['device_id'] == 'lab-sw-62')
-        self.assertEqual(u, [('procesador actual', 'actual', 'ACTIVE'), ('procesador par', 'par', 'STANDBY HOT'),
+        self.assertEqual(u, [('current processor', 'current', 'ACTIVE'), ('peer processor', 'peer', 'STANDBY HOT'),
                              ('switch 1', 'Active', 'Ready'), ('switch 2', 'Standby', 'Ready')])
 
     def test_hallazgos(self):
@@ -352,11 +352,11 @@ class TestCrudo(_ConCorrida):
                 p = os.path.join(base, dev, '%s_%d.txt' % (muestra, linea))
                 with open(p, encoding='utf-8') as fh:
                     lineas = fh.read().splitlines()
-                self.assertTrue(lineas[0].endswith('comando: %s' % cmd), lineas[0])
+                self.assertTrue(lineas[0].endswith('command: %s' % cmd), lineas[0])
                 if cmd in CRUDO_PERMITIDO:
                     self.assertGreater(len([x for x in lineas[1:] if x.strip()]), 1, cmd)
                 else:
-                    self.assertEqual(lineas[1:], ['# <bloque omitido: sección de show tech-support sin parser>'], cmd)
+                    self.assertEqual(lineas[1:], ['# <block omitted: show tech-support section without a parser>'], cmd)
                 vistos += 1
         self.assertEqual(vistos, 20)
 

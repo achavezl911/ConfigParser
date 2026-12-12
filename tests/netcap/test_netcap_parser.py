@@ -171,10 +171,10 @@ class TestRedaction(unittest.TestCase):
     def test_cisco_contexts(self):
         rc = 'show running-config'
         red = self.assertRedacted('cisco', rc, 'enable secret 9 $9$CANARYx$abc', 'enable_secret', 'enable secret 9 ')
-        self.assertEqual(red.events[0][2], 'tipo_9')
+        self.assertEqual(red.events[0][2], 'type_9')
         self.assertRedacted('cisco', rc, 'username netadmin privilege 15 secret 9 $9$CANARYy$z', 'user_password')
         red = self.assertRedacted('cisco', rc, '  key-string 7 CANARY0822455D0A16', 'key_string')
-        self.assertEqual(red.events[0][2], 'tipo_7')
+        self.assertEqual(red.events[0][2], 'type_7')
         self.assertRedacted('cisco', rc, 'snmp-server community CANARY-ro RO 99', 'snmp_community', ' RO 99')
         self.assertRedacted('cisco', rc, 'crypto isakmp key CANARY-k address 198.51.100.9', 'isakmp_key',
                             ' address 198.51.100.9')
@@ -784,7 +784,7 @@ class TestCLI(unittest.TestCase):
         ident = [t for t in texts if '/ip ipsec identity print' in t.split('\n')[0]]
         self.assertEqual(len(ident), 1)
         # 1.2.4 (S-08): un bloque cuyo comando muestra secretos no se copia; queda solo el encabezado y el motivo
-        self.assertIn('<bloque omitido: el comando puede mostrar secretos>', ident[0])
+        self.assertIn('<block omitted: the command may show secrets>', ident[0])
         self.assertEqual(len(ident[0].strip().split('\n')), 2)
         for t in texts:
             self.assertNotIn('CANARY', t)
@@ -1736,7 +1736,7 @@ class TestV12Products(unittest.TestCase):
         ch = run.tables['cambios']
         self.assertTrue(any(r['categoria'] == 'interfaces' and r['cambio'] == 'modified' and
                             'ipv4=10.40.0.1' in r['antes'] and 'ipv4=10.40.0.2' in r['despues'] for r in ch), ch)
-        self.assertTrue(any(r['categoria'] == 'vecinos' and r['cambio'] == 'removed' for r in ch), ch)
+        self.assertTrue(any(r['categoria'] == 'neighbors' and r['cambio'] == 'removed' for r in ch), ch)
         with open(os.path.join(ob, 'export', 'reporte.html'), encoding='utf-8') as fh:
             self.assertIn('Cambios desde la corrida anterior', fh.read())
         with self.assertRaises(N.FatalError):
@@ -1757,6 +1757,29 @@ class TestV12Products(unittest.TestCase):
         previo['finding_items'][0]['severity'] = 'alta'
         self.assertEqual([(r['cambio'], r['antes'], r['despues']) for r in diff_rows(previo, nuevo)],
                          [('modified', 'severity=high', 'severity=low')])
+
+    def test_diff_valores_previos_en_espanol_f3(self):
+        """EN-F3: tabla de ruteo, origen, NAT de EdgeOS y grupos HSRP/VRRP de una exportación 1.6.0 sin cambios falsos;
+        las categorías de cambios.csv salen en inglés."""
+        from motor.netcap.comparacion import diff_rows
+        nuevo = {'routes': [{'device_id': 'r1', 'table': 'static_config', 'prefix': '10.9.0.0', 'prefix_len': '16',
+                             'next_hop': '10.0.0.1', 'fuente': 'runtime'}],
+                 'nat_rules': [{'device_id': 'r1', 'section': 'source', 'line': '10', 'type': 'masquerade',
+                                'original': 'any', 'translated': 'interface', 'fuente': 'config'}],
+                 'neighbors': [{'device_id': 'sw1', 'protocol': 'hsrp', 'neighbor_ip': '10.1.1.1',
+                                'neighbor_id': 'group 10', 'remote_name': 'active=10.1.1.2; standby=10.1.1.3',
+                                'state': 'Active'}]}
+        previo = {'routes': [{'device_id': 'r1', 'table': 'config_estatica', 'prefix': '10.9.0.0', 'prefix_len': '16',
+                              'next_hop': '10.0.0.1', 'fuente': 'ejecucion'}],
+                  'nat_rules': [{'device_id': 'r1', 'section': 'source', 'line': '10', 'type': 'masquerade',
+                                 'original': 'any', 'translated': 'interfaz', 'fuente': 'config'}],
+                  'neighbors': [{'device_id': 'sw1', 'protocol': 'hsrp', 'neighbor_ip': '10.1.1.1',
+                                 'neighbor_id': 'grupo 10', 'remote_name': 'activo=10.1.1.2; standby=10.1.1.3',
+                                 'state': 'Active'}]}
+        self.assertEqual(diff_rows(previo, nuevo), [])
+        previo['neighbors'][0]['state'] = 'Standby'
+        self.assertEqual([(r['categoria'], r['objeto'], r['antes']) for r in diff_rows(previo, nuevo)],
+                         [('neighbors', 'hsrp 10.1.1.1 group 10 active=10.1.1.2; standby=10.1.1.3', 'state=Standby')])
 
     def test_version(self):
         self.assertEqual(N.__version__, '1.9.1')
@@ -2595,7 +2618,7 @@ class TestV125(unittest.TestCase):
         self.assertIn('key Server01x', st)
         self.assertIn('key Server01x', [r['description'] for r in run.tables['interfaces']])
         users = [v for k, v in raw.items() if 'show users' in v.split('\n')[0]][0]
-        self.assertIn('key <REDACTED:candidato>', users)
+        self.assertIn('key <REDACTED:candidate>', users)
         self.assertNotIn('Server02x', '\n'.join(raw.values()))
         self.assertEqual(run.raw_candidates_redacted, 1)
 

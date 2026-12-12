@@ -275,12 +275,12 @@ def write_outputs(run, opts, key, devices, tables):
                                sort_keys=True) + '\n', source=dev_src)
         if opts.include_raw:
             for file_name, start, end, cmd, lines, tech_why in dev.raw_blocks:
-                body = ['# %s - %s, líneas %s-%s - comando: %s' % (dev.device_id, file_name, start, end, cmd)]
+                body = ['# %s - %s, lines %s-%s - command: %s' % (dev.device_id, file_name, start, end, cmd)]
                 rel = 'raw_sanitized/%s/%s_%s.txt' % (safe_name(dev.device_id), safe_name(file_name), start)
                 why = tech_why or raw_block_secret_reason(cmd)   # 1.6.0 (D23): motivo fijo de la sección
                 if why:
                     # S-08: el comando muestra secretos en formas que ninguna regla reconoce de forma segura
-                    body.append('# <bloque omitido: %s>' % why)
+                    body.append('# <block omitted: %s>' % why)
                 else:
                     body += [t for _, t in lines]   # candidatos ya redactados al cerrar el bloque
                     run.line_maps[rel] = (file_name, [None] + [ln for ln, _ in lines])
@@ -291,7 +291,7 @@ def write_outputs(run, opts, key, devices, tables):
         ex.csv('tables/%s.csv' % name, cols, tables[name])
     if run.raw_candidates_redacted:
         run.log('Raw output: %d possible secret(s) next to a keyword redacted as '
-                '<REDACTED:candidato> (only in raw_sanitized/)' % run.raw_candidates_redacted)
+                '<REDACTED:candidate> (only in raw_sanitized/)' % run.raw_candidates_redacted)
     xlsx_rel = 'netcap_%s.xlsx' % run.started_file
     xdata = build_xlsx(run, tables, devices, pseudo, scrub=lambda t: scrub_text(run, t, True))
     for err in validate_xlsx(xdata, tables):

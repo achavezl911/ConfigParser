@@ -395,8 +395,8 @@ class TestIpRealesPorDefecto(Base):
         self.assertIn('<div class="aviso ip-reales" id="aviso-ip"><b>Aviso: este paquete contiene las direcciones '
                       'IP reales.</b>', html)
         inv = self._inventario(s)
-        self.assertTrue([r for r in inv if r['ip'] == IP_COMUN and r['rol'] == 'flujo_origen'])
-        self.assertTrue([r for r in inv if r['rol'] == 'objeto_acp'])   # el ACP sintético es un equipo virtual
+        self.assertTrue([r for r in inv if r['ip'] == IP_COMUN and r['rol'] == 'flow_source'])
+        self.assertTrue([r for r in inv if r['rol'] == 'acp_object'])   # el ACP sintético es un equipo virtual
 
     def test_llave_previa_no_se_toca(self):
         self.poner(*LIMPIAS)

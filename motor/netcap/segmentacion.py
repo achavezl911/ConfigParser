@@ -620,7 +620,7 @@ class FileProcessor(object):
         if preamble:
             if b.nonblank == 0:
                 return
-            b.cmd = '(sin prompt)'
+            b.cmd = '(no prompt)'
             self._sniff_preamble(b)
             if b.parser is None:
                 # Texto antes del primer prompt (banner, login) o archivo sin nada reconocible:
@@ -647,7 +647,7 @@ class FileProcessor(object):
         elif b.tech and b.parser is None:
             status = 'tech_section'   # 1.6.0 (D22): sección de show tech-support sin parser (no es advertencia)
         elif any(COMMAND_ERROR_RE.search(t) for t in b.head):
-            status = 'error_en_fuente'  # el equipo respondió con error (comando mal escrito o no soportado)
+            status = 'source_error'  # el equipo respondió con error (comando mal escrito o no soportado)
         elif b.parser is not None:
             ctx = ParseContext(self, b)
             ncfg = len(dev.config_blocks) + len(dev.export_config_blocks)
@@ -673,10 +673,10 @@ class FileProcessor(object):
         else:
             status = 'truncated' if b.truncated else ('empty' if b.nonblank == 0 else 'unparsed')
         if status == 'empty' and EXPECTED_EMPTY_RE.search(b.cmd):
-            status = 'vacio_esperado'
+            status = 'expected_empty'
         # 1.2.5: todo bloque con salida va a raw_sanitized/ (ya redactado), también los que tienen parser: las tablas
         # no guardan todas las columnas. Una configuración va a configs_sanitized/ y no se repite aquí.
-        if status not in ('control', 'empty', 'vacio_esperado') and not getattr(b, 'is_config', False):
+        if status not in ('control', 'empty', 'expected_empty') and not getattr(b, 'is_config', False):
             if self.run.include_raw and b.tech_raw_reason:
                 # 1.6.0 (D23): solo el motivo, nunca la salida (las líneas ni siquiera se guardaron)
                 dev.raw_blocks.append((b.file, b.line_start, b.line_end, b.cmd, [], b.tech_raw_reason))

@@ -376,7 +376,7 @@ def config_sanitized_files(dev):
                            for cb in blocks],
                 'omitted_lines_certificates': _ranges(omitted),
                 'lines_outside_configuration': _ranges(outside),
-                'redaction_marker': '<REDACTED:tipo>'}
+                'redaction_marker': '<REDACTED:type>'}
         out.append((name, '\n'.join(body) + '\n', meta))
     return out
 
@@ -416,13 +416,13 @@ def leeme_revision(run, tables, outputs_info):
              '- ' + inventario_linea(tables) + '.',
              '', '## Qué se quitó', '',
              '- Contraseñas, hashes, llaves precompartidas, llaves privadas y comunidades SNMP se reemplazaron por '
-             '`<REDACTED:tipo>`. El valor nunca se escribió en ningún archivo.',
+             '`<REDACTED:type>`. El valor nunca se escribió en ningún archivo.',
              '- Los certificados (públicos) se conservan completos.',
              '- Redacciones por tipo: ' + (', '.join('%s=%d' % (k, red[k]) for k in sorted(red)) or 'ninguna'),
              '- `tables/redactions.csv` lista cada redacción con archivo, línea, equipo y tipo (sin valor).',
              '- Salidas crudas: %s.' % (('incluidas en `raw_sanitized/` (ya redactadas; todos los comandos, también '
                                          'los que tienen parser, y el texto sin prompt; %d candidato(s) a secreto '
-                                         'junto a una palabra clave quedaron como `<REDACTED:candidato>`)'
+                                         'junto a una palabra clave quedaron como `<REDACTED:candidate>`)'
                                          % run.raw_candidates_redacted) if run.opts.include_raw
                                         else 'no incluidas (--no-raw): lo que las tablas no guardan no está en el '
                                         'paquete'), '',

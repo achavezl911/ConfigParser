@@ -107,7 +107,7 @@ def _resolve_nat_text(dev, name):
 def _config_nat_rules(dev):
     """NAT de la configuración del ASA cuando no se capturó show nat detail (sin contadores)."""
     for n in dev.nat:
-        n.setdefault('fuente', 'ejecucion')
+        n.setdefault('fuente', 'runtime')
     if dev.nat or not dev.cfg.get('nat_config'):
         return
     order = collections.Counter()
@@ -130,7 +130,7 @@ def _derive_ha(dev):
     """Rol y estado HA del ASA/FTD: show failover > sufijo del prompt (/pri/act) > failover lan unit (rol)."""
     for u in dev.units:
         if u.get('ha_role') or u.get('ha_state'):
-            u.setdefault('fuente_ha', u.get('source', '') if u.get('source') == 'show failover' else 'salida')
+            u.setdefault('fuente_ha', u.get('source', '') if u.get('source') == 'show failover' else 'output')
     if dev.platform not in ('cisco_asa', 'cisco_ftd'):
         return
     if any(u.get('ha_role') or u.get('ha_state') for u in dev.units):
@@ -160,8 +160,8 @@ def _derive_ha(dev):
                           'source': 'HA', 'ref': dev.facts.get('failover_lan_unit_ref', '')})
     u = dev.units[0]
     u['ha_role'], u['ha_state'] = role, state
-    u['fuente_ha'] = '; '.join(x for x in ('rol: ' + role_src if role_src else '',
-                                            'estado: ' + state_src if state_src else '') if x)
+    u['fuente_ha'] = '; '.join(x for x in ('role: ' + role_src if role_src else '',
+                                            'state: ' + state_src if state_src else '') if x)
     # C-16: una referencia por campo cuando salen de archivos distintos
     refs = {'serial': u.get('ref', '')}
     prompt_ref = dev.facts.get('ha_prompt_ref', '')

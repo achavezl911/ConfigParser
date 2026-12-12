@@ -2409,7 +2409,7 @@
         },
         "expect": {
           "local_interface": "Gi1/0/5",
-          "capabilities": "B,T (habilitadas: B)",
+          "capabilities": "B,T (enabled: B)",
           "neighbor_ip": "10.53.30.5"
         }
       },
@@ -2534,7 +2534,7 @@
         "id": "snmp_omitido",
         "path": "lab-sw-53/29_v125_ios_lab-sw-53.txt_135.txt",
         "contains": [
-          "<bloque omitido"
+          "<block omitted"
         ],
         "not_contains": [
           "Community"
@@ -2544,7 +2544,7 @@
         "id": "standby_omitido",
         "path": "lab-sw-53/29_v125_ios_lab-sw-53.txt_142.txt",
         "contains": [
-          "<bloque omitido"
+          "<block omitted"
         ]
       },
       {

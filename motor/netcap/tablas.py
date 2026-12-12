@@ -103,7 +103,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
         for r in dev.routes:
             r['device_id'] = did  # se reutiliza el registro (sin copia) para no duplicar memoria
             if not r['fuente']:
-                r['fuente'] = 'ejecucion'
+                r['fuente'] = 'runtime'
             r['artefacto'] = 'yes' if route_is_artifact(r) else 'no'
             t['routes'].append(r)
         for n in sorted(dev.neighbors, key=lambda x: ({'ospf': 0, 'bgp': 1, 'eigrp': 2, 'cdp': 3, 'lldp': 4}
@@ -147,7 +147,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
                                    'real_if': n['real_if'], 'mapped_if': n['mapped_if'], 'original': n['original'],
                                    'translated': n['translated'], 'translate_hits': n['translate_hits'],
                                    'untranslate_hits': n['untranslate_hits'], 'real_domain': n.get('real_domain', ''),
-                                   'fuente': n.get('fuente', 'ejecucion'), 'source_ref': n.get('ref', '')})
+                                   'fuente': n.get('fuente', 'runtime'), 'source_ref': n.get('ref', '')})
         for o in dev.objects:
             t['objects'].append({'device_id': did, 'kind': o['kind'], 'name': o['name'], 'members': o['members'],
                                  'source_ref': o.get('ref', '')})
@@ -231,7 +231,7 @@ def _net_text(a):
     if a == ANY:
         return 'any'
     if a == 'unknown':
-        return 'objeto'
+        return 'object'
     return str(a)
 
 

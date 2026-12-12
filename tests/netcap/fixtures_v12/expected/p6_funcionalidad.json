@@ -6,7 +6,7 @@
     {"device_id": "r8", "clock": "Tue Dec  1 11:58:00 UTC 2026", "clock_offset_s": "", "clock_ref": ""},
     {"device_id": "sw9", "clock_offset_s": "", "clock_ref": ""},
     {"device_id": "sw2", "lifecycle~": "end of support 2026-01-31 (unsupported as of the run date)"},
-    {"device_id": "sw2", "lifecycle~": "modelo C9300-48P: end of sale 2030-01-31"}
+    {"device_id": "sw2", "lifecycle~": "model C9300-48P: end of sale 2030-01-31"}
   ],
   "finding_items": [
     {"device_id": "sw9", "check": "MG-11", "object": "show clock"}

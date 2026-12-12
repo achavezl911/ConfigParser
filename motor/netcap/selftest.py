@@ -275,7 +275,7 @@ def _assert_device(check, run, t, did, exp):
             cc = dev.facts.get('conn_count', {})
             check(p, cc.get('in_use') == v['in_use'] and cc.get('most_used') == v['most_used'], '')
         elif k == 'commands_with_error':
-            n = sum(1 for c in cmds if c['status'] in ('error', 'error_en_fuente'))
+            n = sum(1 for c in cmds if c['status'] in ('error', 'source_error'))
             check(p, n == v, 'obtenido=%d' % n)
         elif k == 'management_only_interfaces':
             got = sorted(r['nameif_or_zone'] or r['interface'] for r in ifs if r['management_only'] is True)
@@ -449,7 +449,7 @@ def _assert_v125(check, run, t, outputs, v):
                         cfg.add((f.get('source_file'), b.get('line_start')))
         missing = 0
         for c in t['commands']:
-            if c['status'] in ('control', 'empty', 'vacio_esperado') or c['device_id'] not in v['devices']:
+            if c['status'] in ('control', 'empty', 'expected_empty') or c['device_id'] not in v['devices']:
                 continue
             if (c['file'], c['line_start']) in cfg:
                 continue

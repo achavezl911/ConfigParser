@@ -13,11 +13,11 @@
       {"device_id": "fw2", "ha_role": "Secondary", "ha_state": "Active", "fuente_ha~": "prompt (/sec)"}
     ],
     "routes": [
-      {"device_id": "fw2", "table": "config_estatica", "prefix": "0.0.0.0", "prefix_len": "0", "next_hop": "203.0.113.9", "interface": "INET", "fuente": "config"},
-      {"device_id": "fw2", "table": "config_estatica", "prefix": "10.30.0.0", "prefix_len": "16", "next_hop": "10.20.0.254", "fuente": "config"},
-      {"device_id": "sw2", "table": "config_estatica", "prefix": "0.0.0.0", "next_hop": "10.0.20.1", "fuente": "config"},
+      {"device_id": "fw2", "table": "static_config", "prefix": "0.0.0.0", "prefix_len": "0", "next_hop": "203.0.113.9", "interface": "INET", "fuente": "config"},
+      {"device_id": "fw2", "table": "static_config", "prefix": "10.30.0.0", "prefix_len": "16", "next_hop": "10.20.0.254", "fuente": "config"},
+      {"device_id": "sw2", "table": "static_config", "prefix": "0.0.0.0", "next_hop": "10.0.20.1", "fuente": "config"},
       {"device_id": "sw2", "table": "Mgmt-vrf", "prefix": "0.0.0.0", "next_hop": "10.99.0.1", "fuente": "config"},
-      {"device_id": "r2", "prefix": "0.0.0.0", "prefix_len": "30", "interface": "wg5", "fuente": "ejecucion", "artefacto": "yes"},
+      {"device_id": "r2", "prefix": "0.0.0.0", "prefix_len": "30", "interface": "wg5", "fuente": "runtime", "artefacto": "yes"},
       {"device_id": "r2", "prefix": "10.40.254.0", "prefix_len": "30", "artefacto": "no"}
     ],
     "nat_rules": [
@@ -53,8 +53,8 @@
     {"table": "vlans", "where": {"device_id": "sw2"}, "count": 5}
   ],
   "commands": [
-    {"device_id": "r2", "command": "show ip bgp neighbors 192.0.2.1 received-routes", "status": "vacio_esperado"},
-    {"device_id": "r2", "command": "show ip bgp neighbors 192.0.2.1 advertised-routes", "status": "error_en_fuente"}
+    {"device_id": "r2", "command": "show ip bgp neighbors 192.0.2.1 received-routes", "status": "expected_empty"},
+    {"device_id": "r2", "command": "show ip bgp neighbors 192.0.2.1 advertised-routes", "status": "source_error"}
   ],
   "files_present": ["export/configs_sanitized/fw2.meta.json", "export/configs_sanitized/sw2.txt"],
   "files_absent": ["export/diagrams/flows.dot"]

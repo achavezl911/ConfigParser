@@ -146,7 +146,7 @@ def addr_domains(run, dev, addr, ifname, applied_if=None):
             except (TypeError, AttributeError):
                 inside = False
             if inside:
-                return {rec['domain']}, {rec['domain_source'] or 'red conectada'}
+                return {rec['domain']}, {rec['domain_source'] or 'connected network'}
     if ifname:
         d, s = iface_domain(run, dev, ifname)
         return {d}, {s}

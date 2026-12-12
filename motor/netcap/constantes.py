@@ -48,7 +48,7 @@ CLEAR_ADMIN_PORTS = [
 ]
 
 # Tipos de almacenamiento de credenciales que MG-07 considera débiles.
-WEAK_CREDENTIAL_STORAGE = ('tipo_0', 'tipo_7', 'texto_claro', 'tipo_5', 'md5')
+WEAK_CREDENTIAL_STORAGE = ('type_0', 'type_7', 'cleartext', 'type_5', 'md5')
 
 # Dominios válidos y heurística por nombre (sección 8). Las palabras cortas se
 # comparan como palabra completa; las largas como subcadena.

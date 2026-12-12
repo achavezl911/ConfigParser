@@ -1336,7 +1336,7 @@ def _parse_asa_config(block, dev, ctx):
             elif k == 'route' and len(toks) >= 5:
                 dev.cfg['static_routes'].append({'value': s, 'ref': r})
                 _config_route(dev, toks[1], toks[2], toks[3], toks[4], toks[5] if len(toks) > 5 and
-                              toks[5].isdigit() else '1', r, 'config_estatica')
+                              toks[5].isdigit() else '1', r, 'static_config')
             elif k == 'nat' and len(toks) >= 4 and toks[1].startswith('('):
                 _config_nat(dev, s, toks, r, None)
             elif toks[:3] == ['failover', 'lan', 'unit'] and len(toks) > 3:
@@ -1711,7 +1711,7 @@ def parse_lldp_detail(block, dev, ctx):
             name = d.get('name') or d.get('chassis')
             caps = d.get('sys_caps', '')
             if d.get('en_caps') and d['en_caps'] != caps:
-                caps = ('%s (habilitadas: %s)' % (caps, d['en_caps'])) if caps else d['en_caps']
+                caps = ('%s (enabled: %s)' % (caps, d['en_caps'])) if caps else d['en_caps']
             dev.neighbors.append(_new_neighbor('lldp', block, first_ln, neighbor_id=name, neighbor_ip=d.get('ip', ''),
                                                local_interface=d.get('local', ''),
                                                remote_interface=d.get('remote', ''), remote_name=d.get('name', ''),

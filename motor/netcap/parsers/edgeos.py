@@ -201,14 +201,14 @@ def parse_edgeos_config(block, dev, ctx):
             if net is not None:
                 dist = p[p.index('distance') + 1] if 'distance' in p[5:] and p.index('distance') + 1 < len(p) else '1'
                 dev.cfg['static_routes'].append({'value': s, 'ref': r})
-                dev.routes.append(RouteRec(table='config_estatica', code='S', protocol='static',
+                dev.routes.append(RouteRec(table='static_config', code='S', protocol='static',
                                            prefix=str(net.network_address), prefix_len=net.prefixlen, next_hop=p[5],
                                            interface='', ad=dist, metric='', age='', selected='', ecmp_index='',
                                            ref=r, fuente='config', artefacto=''))
         elif p[:3] == ['protocols', 'static', 'interface-route'] and len(p) >= 6 and p[4] == 'next-hop-interface':
             net = make_net(p[3])
             if net is not None:
-                dev.routes.append(RouteRec(table='config_estatica', code='S', protocol='static',
+                dev.routes.append(RouteRec(table='static_config', code='S', protocol='static',
                                            prefix=str(net.network_address), prefix_len=net.prefixlen, next_hop='',
                                            interface=p[5], ad='1', metric='', age='', selected='', ecmp_index='',
                                            ref=r, fuente='config', artefacto=''))
@@ -265,7 +265,7 @@ def parse_edgeos_config(block, dev, ctx):
                         'original': nr.get('destination address') if dest else (nr.get('source address') or 'any'),
                         'translated': nr.get('inside-address address') if dest else
                         (nr.get('outside-address address') or nr.get('translation address') or
-                         ('interfaz' if typ == 'masquerade' else '')),
+                         ('interface' if typ == 'masquerade' else '')),
                         'translate_hits': '', 'untranslate_hits': '', 'internal_host': nr.get('inside-address address', ''),
                         'ref': nr['ref'], 'fuente': 'config'})
     return n

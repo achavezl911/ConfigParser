@@ -21,9 +21,9 @@ def parse_hsrp_brief(block, dev, ctx):
         if not m:
             continue
         state = m.group(4).capitalize()
-        dev.neighbors.append(_new_neighbor('hsrp', block, ln, neighbor_id='grupo %s' % m.group(2),
+        dev.neighbors.append(_new_neighbor('hsrp', block, ln, neighbor_id='group %s' % m.group(2),
                                            neighbor_ip=m.group(7), local_interface=m.group(1), state=state,
-                                           remote_name='activo=%s; standby=%s' % (m.group(5), m.group(6)),
+                                           remote_name='active=%s; standby=%s' % (m.group(5), m.group(6)),
                                            established=state in ('Active', 'Standby')))
         n += 1
     return n
@@ -49,7 +49,7 @@ def parse_vrrp(block, dev, ctx):
                     continue
                 iface, grp, state, vip = m.group(1), m.group(2), m.group(3), ''
         state = state.capitalize()
-        dev.neighbors.append(_new_neighbor('vrrp', block, ln, neighbor_id='grupo %s' % grp, neighbor_ip=vip,
+        dev.neighbors.append(_new_neighbor('vrrp', block, ln, neighbor_id='group %s' % grp, neighbor_ip=vip,
                                            local_interface=iface, state=state,
                                            established=state in ('Master', 'Backup')))
         n += 1

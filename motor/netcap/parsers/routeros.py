@@ -188,7 +188,7 @@ def parse_ros_export(block, dev, ctx):
             if net is not None:
                 for i, gw in enumerate([g for g in kv.get('gateway', '').split(',') if g] or ['']):
                     dev.routes.append(RouteRec(table=kv.get('routing-table') or kv.get('routing-mark') or
-                                               'config_estatica', code='S', protocol='static',
+                                               'static_config', code='S', protocol='static',
                                                prefix=str(net.network_address), prefix_len=net.prefixlen,
                                                next_hop=gw if is_ipv4(gw) else '', interface='' if is_ipv4(gw) else gw,
                                                ad=kv.get('distance', '1'), metric='', age='', selected='',

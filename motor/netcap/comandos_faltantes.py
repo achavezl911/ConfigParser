@@ -205,7 +205,7 @@ def missing_command_rows(run, devices, tables):
             seen_protos.add('wireguard' if any(v['kind'] == 'wireguard' for v in dev.vpn) else 'ipsec')
         have = set()
         for c in dev.commands:
-            if c['status'] in ('parsed', 'empty', 'vacio_esperado', 'truncated') and c.get('parser'):
+            if c['status'] in ('parsed', 'empty', 'expected_empty', 'truncated') and c.get('parser'):
                 have.add(c['parser'])
         if catalog:
             for cmd, why, req in catalog:
@@ -243,7 +243,7 @@ def missing_command_rows(run, devices, tables):
             rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': why,
                          'condition': ''})
         for c in dev.commands:
-            if c['status'] != 'error_en_fuente':
+            if c['status'] != 'source_error':
                 continue
             fix = _suggest_fix(plat, c['command'])
             if fix and find_parser(fam, fix)[0] is not None and find_parser(fam, fix)[0].__name__ in have:

@@ -15,16 +15,16 @@ from .util import _cell, fs_path
 # --- Diff contra una corrida previa ------------------------------------------------------
 
 DIFF_KEYS = [
-    ('equipos', 'devices', ('device_id',), ('platform', 'model', 'sw_version', 'serials', 'ha_mode')),
+    ('devices', 'devices', ('device_id',), ('platform', 'model', 'sw_version', 'serials', 'ha_mode')),
     ('interfaces', 'interfaces', ('device_id', 'interface'), ('ipv4', 'prefix_len', 'nameif_or_zone', 'admin_status',
                                                                'oper_status', 'vlan', 'description')),
-    ('rutas', 'routes', ('device_id', 'table', 'prefix', 'prefix_len', 'next_hop'), ()),
-    ('vecinos', 'neighbors', ('device_id', 'protocol', 'neighbor_ip', 'neighbor_id', 'remote_name'), ('state',)),
+    ('routes', 'routes', ('device_id', 'table', 'prefix', 'prefix_len', 'next_hop'), ()),
+    ('neighbors', 'neighbors', ('device_id', 'protocol', 'neighbor_ip', 'neighbor_id', 'remote_name'), ('state',)),
     ('acl', 'acl_entries', ('device_id', 'acl', 'row_type', 'action', 'protocol', 'src', 'src_port', 'dst',
                             'dst_port'), ()),
     ('nat', 'nat_rules', ('device_id', 'section', 'line'), ('type', 'original', 'translated')),
     ('vpn', 'vpn_peers', ('device_id', 'peer', 'kind', 'interface'), ('state',)),
-    ('hallazgos', 'finding_items', ('device_id', 'check', 'object'), ('severity',)),
+    ('findings', 'finding_items', ('device_id', 'check', 'object'), ('severity',)),
 ]
 DIFF_CAP = 5000
 
@@ -66,11 +66,17 @@ LEGACY_VALUES = {
     },
     'vpn_peers': {'state': {'conectado': 'connected', 'instalada': 'installed', 'configurado': 'configured',
                             'sin handshake': 'no handshake'}},
+    # EN-F3: tabla de ruteo de la configuración, origen del dato y NAT 'masquerade' de EdgeOS
+    'routes': {'table': {'config_estatica': 'static_config'}, 'fuente': {'ejecucion': 'runtime'}},
+    'nat_rules': {'translated': {'interfaz': 'interface'}, 'fuente': {'ejecucion': 'runtime'}},
 }
 LEGACY_PATTERNS = {   # (tabla, campo): [(regex, reemplazo)]
     ('finding_items', 'object'): [(re.compile(r'^rol '), 'role ')],
     ('vpn_peers', 'state'): [(re.compile(r'^último handshake '), 'last handshake '),
                              (re.compile(r'túnel '), 'tunnel ')],
+    # EN-F3: grupos HSRP/VRRP ('grupo 10', 'activo=<ip>; standby=<ip>')
+    ('neighbors', 'neighbor_id'): [(re.compile(r'^grupo (?=\S+$)'), 'group ')],
+    ('neighbors', 'remote_name'): [(re.compile(r'^activo=(?=\S*; standby=)'), 'active=')],
 }
 
 
@@ -105,7 +111,7 @@ def diff_rows(prev, tables, norm=None):
         new = tables.get(table, [])
         if table == 'routes':
             new = [r for r in new if r.get('fuente') != 'config']
-            old = [r for r in old if r.get('fuente', 'ejecucion') != 'config']
+            old = [r for r in old if r.get('fuente', 'runtime') != 'config']
 
         def k(r):
             return tuple(_cell(r.get(c, '')) for c in key)

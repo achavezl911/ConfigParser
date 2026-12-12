@@ -37,7 +37,7 @@ def _inv_net(ip, plen):
     net = ipaddress.IPv4Network((v, plen), strict=False)
     if plen == 32 or int(net.network_address) != v:
         return [('host', v, 32)]
-    return [('red', v, plen)]
+    return [('network', v, plen)]
 
 
 def _inv_range(a, b):
@@ -47,7 +47,7 @@ def _inv_range(a, b):
     nets = []
     for n in ipaddress.summarize_address_range(ipaddress.IPv4Address(lo), ipaddress.IPv4Address(hi)):
         nets.append(('host', int(n.network_address), 32) if n.prefixlen == 32
-                    else ('red', int(n.network_address), n.prefixlen))
+                    else ('network', int(n.network_address), n.prefixlen))
         if len(nets) >= INVENTARIO_RANGE_CAP:
             break
     return nets
@@ -138,7 +138,7 @@ def inventario_ip_rows(run, tables):
 
     def add(did, kind, v, plen, rol, tabla, ref, interfaz='', vrf='', mac='', detalle='', domain=None):
         net = ipaddress.IPv4Network((v, plen), strict=False)
-        if kind == 'red':
+        if kind == 'network':
             red = str(net)
         else:
             addr = ipaddress.IPv4Address(v)
@@ -163,24 +163,24 @@ def inventario_ip_rows(run, tables):
     for r in tables['interfaces']:
         did, ifname, ref = g(r, 'device_id'), g(r, 'interface'), g(r, 'source_ref')
         kw = {'interfaz': ifname, 'vrf': g(r, 'vrf'), 'domain': g(r, 'domain') or UNKNOWN_DOMAIN}
-        add_text(did, g(r, 'ipv4'), 'interfaz', 'interfaces', ref, **kw)
+        add_text(did, g(r, 'ipv4'), 'interface', 'interfaces', ref, **kw)
         cidrs = ['%s/%s' % (g(r, 'ipv4'), g(r, 'prefix_len'))] if g(r, 'prefix_len').isdigit() else []
         for sec in [x.strip() for x in g(r, 'secondary_ips').split(';') if x.strip()]:
-            add_text(did, sec, 'secundaria', 'interfaces', ref, **kw)
+            add_text(did, sec, 'secondary', 'interfaces', ref, **kw)
             cidrs.append(sec)
         for c in cidrs:   # red conectada: la de la dirección principal y la de cada secundaria con prefijo
             m = _INV_CIDR_RE.match(c)
             if m and is_ipv4(m.group(1)) and int(m.group(2)) < 32:
                 n = ipaddress.IPv4Network(c, strict=False)
-                if _inv_keep('red', int(n.network_address), n.prefixlen):
-                    add(did, 'red', int(n.network_address), n.prefixlen, 'red_conectada', 'interfaces', ref, **kw)
+                if _inv_keep('network', int(n.network_address), n.prefixlen):
+                    add(did, 'network', int(n.network_address), n.prefixlen, 'connected_network', 'interfaces', ref, **kw)
         add_text(did, g(r, 'standby_ip'), 'standby', 'interfaces', ref, **kw)
         for vip in [x for x in g(r, 'vip').split(';') if x]:
             add_text(did, vip, 'vip', 'interfaces', ref, **kw)
     if_refs = dict(((g(r, 'device_id'), g(r, 'ipv4')), g(r, 'source_ref')) for r in tables['interfaces'])
     for r in tables['devices']:
         did, mip = g(r, 'device_id'), g(r, 'management_ip')
-        add_text(did, mip, 'gestion', 'devices', if_refs.get((did, mip.split('/')[0]), ''))
+        add_text(did, mip, 'management', 'devices', if_refs.get((did, mip.split('/')[0]), ''))
     for r in tables['arp']:
         add_text(g(r, 'device_id'), g(r, 'ip'), 'arp', 'arp', g(r, 'source_ref'), interfaz=g(r, 'interface'),
                  vrf=g(r, 'vrf'), mac=g(r, 'mac'))
@@ -190,43 +190,43 @@ def inventario_ip_rows(run, tables):
               'detalle': ' '.join(x for x in (proto, g(r, 'remote_name')) if x)}
         if proto in ('hsrp', 'vrrp'):
             # IOS no llena standby_ip/vip de interfaces: la IP del grupo es la virtual y 'standby=<ip>' (show standby
-            # brief) es el router en espera; 'activo=<ip>' es un vecino.
+            # brief) es el router en espera; 'active=<ip>' es un vecino.
             add_text(did, g(r, 'neighbor_ip'), 'vip', 'neighbors', ref, **kw)
             for part in g(r, 'remote_name').split(';'):
                 k, _s, val = part.strip().partition('=')
-                if k in ('standby', 'activo'):
-                    add_text(did, val, 'standby' if k == 'standby' else 'vecino', 'neighbors', ref, **kw)
+                if k in ('standby', 'active'):
+                    add_text(did, val, 'standby' if k == 'standby' else 'neighbor', 'neighbors', ref, **kw)
             continue
-        add_text(did, g(r, 'neighbor_ip'), 'vecino', 'neighbors', ref, **kw)
+        add_text(did, g(r, 'neighbor_ip'), 'neighbor', 'neighbors', ref, **kw)
     for r in tables['routes']:
         did, ref, kw = g(r, 'device_id'), g(r, 'source_ref'), {'interfaz': g(r, 'interface'), 'vrf': g(r, 'table')}
         if g(r, 'prefix_len').isdigit() and is_ipv4(g(r, 'prefix')) and int(g(r, 'prefix_len')) <= 32:
             n = ipaddress.IPv4Network((ip_to_int(g(r, 'prefix')), int(g(r, 'prefix_len'))), strict=False)
-            if _inv_keep('red', int(n.network_address), n.prefixlen):   # fuera 0.0.0.0/0
-                add(did, 'red', int(n.network_address), n.prefixlen, 'red_enrutada', 'routes', ref,
+            if _inv_keep('network', int(n.network_address), n.prefixlen):   # fuera 0.0.0.0/0
+                add(did, 'network', int(n.network_address), n.prefixlen, 'routed_network', 'routes', ref,
                     detalle=g(r, 'protocol'), **kw)
         add_text(did, g(r, 'next_hop'), 'next_hop', 'routes', ref, **kw)
     for r in tables['vpn_peers']:
         did, ref = g(r, 'device_id'), g(r, 'source_ref')
         kw = {'interfaz': g(r, 'interface'), 'detalle': g(r, 'kind')}
-        add_text(did, g(r, 'peer'), 'vpn_par', 'vpn_peers', ref, **kw)
+        add_text(did, g(r, 'peer'), 'vpn_peer', 'vpn_peers', ref, **kw)
         add_text(did, g(r, 'local_address'), 'vpn_local', 'vpn_peers', ref, **kw)
-        add_text(did, g(r, 'remote_networks'), 'red_remota_vpn', 'vpn_peers', ref, **kw)
+        add_text(did, g(r, 'remote_networks'), 'vpn_remote_network', 'vpn_peers', ref, **kw)
     for r in tables['ntp_associations']:
         add_text(g(r, 'device_id'), g(r, 'server'), 'ntp', 'ntp_associations', g(r, 'source_ref'))
     for r in tables['mgmt_plane']:
-        add_text(g(r, 'device_id'), g(r, 'value_sanitized'), 'servicio_gestion', 'mgmt_plane', g(r, 'evidence'),
+        add_text(g(r, 'device_id'), g(r, 'value_sanitized'), 'management_service', 'mgmt_plane', g(r, 'evidence'),
                  detalle=g(r, 'item'))
     for r in tables['nat_rules']:
         did, ref, det = g(r, 'device_id'), g(r, 'source_ref'), 'section %s, line %s' % (g(r, 'section'), g(r, 'line'))
         add_text(did, g(r, 'original'), 'nat_original', 'nat_rules', ref, detalle=det)
-        add_text(did, g(r, 'translated'), 'nat_traducida', 'nat_rules', ref, detalle=det)
+        add_text(did, g(r, 'translated'), 'nat_translated', 'nat_rules', ref, detalle=det)
     for r in tables['objects']:
-        rol = 'objeto_acp' if platform.get(g(r, 'device_id')) == ACP_PLATFORM else 'objeto'
+        rol = 'acp_object' if platform.get(g(r, 'device_id')) == ACP_PLATFORM else 'object'
         add_text(g(r, 'device_id'), g(r, 'members'), rol, 'objects', g(r, 'source_ref'), detalle=g(r, 'name'))
     agg = collections.OrderedDict()   # flujos: (equipo, rol, ip) -> [conexiones, flujos, refs]
     for r in tables['flows']:
-        for col, rol in (('src_ip', 'flujo_origen'), ('dst_ip', 'flujo_destino')):
+        for col, rol in (('src_ip', 'flow_source'), ('dst_ip', 'flow_destination')):
             for kind, v, _plen in inv_addresses(g(r, col)):
                 if kind != 'host':
                     continue
@@ -236,9 +236,9 @@ def inventario_ip_rows(run, tables):
                 a[2].append(g(r, 'source_ref'))
     for (did, rol, v), (conn, nflows, refs) in agg.items():
         add(did, 'host', v, 32, rol, 'flows', _inv_refs(*refs),
-            detalle='%d conexiones en %d flujo%s' % (conn, nflows, '' if nflows == 1 else 's'))
+            detalle='%d connection%s in %d flow%s' % (conn, '' if conn == 1 else 's', nflows, '' if nflows == 1 else 's'))
     out = list(rows.values())
-    out.sort(key=lambda r: (0 if r['tipo'] == 'red' else 1, ip_to_int(r['ip']), int(r['prefix_len']),
+    out.sort(key=lambda r: (0 if r['tipo'] == 'network' else 1, ip_to_int(r['ip']), int(r['prefix_len']),
                             r['device_id'], r['rol'], r['interfaz'], r['detalle'], r['vrf'], r['mac'], r['red'],
                             r['dominio'], r['tabla_origen'], r['source_ref']))
     return out
@@ -248,7 +248,7 @@ def inventario_resumen(tables):
     """(hosts únicos, redes únicas, filas) de inventario_ip."""
     rows = tables.get('inventario_ip', [])
     hosts = set(r['ip'] for r in rows if r['tipo'] == 'host')
-    redes = set((r['ip'], r['prefix_len']) for r in rows if r['tipo'] == 'red')
+    redes = set((r['ip'], r['prefix_len']) for r in rows if r['tipo'] == 'network')
     return len(hosts), len(redes), len(rows)
 
 

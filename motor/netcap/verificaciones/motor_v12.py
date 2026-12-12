@@ -556,7 +556,7 @@ class CheckEngineV12(object):
             if P2P_IFACE_RE.match(via or ''):
                 continue  # C-07: VTI, túnel, WireGuard o PPP no tienen ARP por diseño
             rv = (r['table'] or '').lower()
-            rv = '' if rv in ('global', 'default', 'main', 'config_estatica') else rv
+            rv = '' if rv in ('global', 'default', 'main', 'static_config') else rv
             if rv not in arp_by_vrf:
                 continue  # no se capturó el ARP de esa VRF: no se puede afirmar que falta
             seen.add(nh)

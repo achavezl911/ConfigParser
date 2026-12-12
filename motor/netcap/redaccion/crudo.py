@@ -44,7 +44,7 @@ TECH_RAW_SAFE_RES = [re.compile(r'^%s$' % r'\s+'.join(re.escape(w) for w in c.sp
     'show environment all', 'show power inline', 'show sdm prefer', 'show spanning-tree summary',
     'show lacp neighbor detail', 'show lacp counters', 'show switch stack-ring speed', 'show version installed',
     'show version running')]
-TECH_RAW_REASON = 'sección de show tech-support sin parser'
+TECH_RAW_REASON = 'show tech-support section without a parser'
 
 
 def tech_raw_safe(cmd):
@@ -69,7 +69,7 @@ RAW_EXTRA_ES_RE = re.compile(r'(?i)(?<![\w-])(?:clave|contrase(?:ñ|n)a)s?(?![\w
 
 def raw_candidate_redact(run, text):
     """Salida cruda (1.2.5): un candidato a secreto (el valor junto a key, password, secret, community...) que ninguna
-    regla redactó se reemplaza por <REDACTED:candidato> en su línea. La salida cruda no alimenta verificaciones; perder
+    regla redactó se reemplaza por <REDACTED:candidate> en su línea. La salida cruda no alimenta verificaciones; perder
     una palabra junto a una palabra clave es preferible a una fuga o a una corrida sin paquete (código 3)."""
     cands = [v for _kind, v in secret_candidates(text)]
     # Además (solo en la salida cruda): 'Password: X', 'Contraseña = X', 'clave X' en cualquier caja; una nota pegada
@@ -80,7 +80,7 @@ def raw_candidate_redact(run, text):
         v = v.strip('"\'')
         if len(v) < 4 or '<REDACTED' in v or v not in text:
             continue
-        text = text.replace(v, '<REDACTED:candidato>')
+        text = text.replace(v, '<REDACTED:candidate>')
         run.raw_candidates_redacted += 1
     return text
 
@@ -93,9 +93,9 @@ def raw_block_secret_reason(cmd):
     low = ' '.join((cmd or '').split()).lower()
     for rx, why in RAW_BLOCKED_RES:
         if rx.search(low):
-            return 'el comando muestra secretos (%s)' % why
+            return 'the command shows secrets (%s)' % why
     if RAW_SECRET_CMD_RE.search(low.split('|')[0]):
-        return 'el comando puede mostrar secretos'
+        return 'the command may show secrets'
     return ''
 
 

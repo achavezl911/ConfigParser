@@ -29,18 +29,18 @@ def _VR(stops=''):
 def storage_type(t, value, line):
     """Clasifica el almacenamiento de una credencial antes de redactarla (para MG-07)."""
     if t is not None:
-        return 'tipo_%s' % t
+        return 'type_%s' % t
     v = (value or '').strip('\'"')
     if v.startswith('$1$'):
-        return 'tipo_5'
+        return 'type_5'
     if v.startswith('$5$'):
         return 'sha256'
     if v.startswith('$6$'):
         return 'sha512'
     if v.startswith('$8$'):
-        return 'tipo_8'
+        return 'type_8'
     if v.startswith('$9$'):
-        return 'tipo_9'
+        return 'type_9'
     if v.startswith('$sha512$'):
         return 'pbkdf2' if re.search(r'\bpbkdf2\b', line) else 'sha512'
     if v.startswith(('$2y$', '$2a$', '$2b$')):
@@ -49,14 +49,14 @@ def storage_type(t, value, line):
         return 'pbkdf2'
     if re.search(r'\s(?:encrypted|nt-encrypted)\b', line):
         return 'md5'
-    return 'texto_claro'
+    return 'cleartext'
 
 
 class RedactionRule(object):
     """Regla de redacción: reemplaza solo el grupo 'v' por <REDACTED:tipo>.
 
-    'shape' clasifica el valor antes de redactar: devuelve 'secreto' (se redacta) u otra clasificación
-    ('referencia_archivo', 'valor_fijo'), en cuyo caso la línea queda igual y solo se registra la clasificación.
+    'shape' clasifica el valor antes de redactar: devuelve 'secret' (se redacta) u otra clasificación
+    ('file_reference', 'fixed_value'), en cuyo caso la línea queda igual y solo se registra la clasificación.
     """
 
     def __init__(self, rtype, pattern, families, context=None, cred=None, flags=0, storage_fixed=None, shape=None):
@@ -70,10 +70,10 @@ class RedactionRule(object):
 
 
 # Clasificaciones de redactions.csv (sección 1.2 de la v1.2.0)
-CLASS_SECRET = 'secreto'
-CLASS_FILE_REF = 'referencia_archivo'
-CLASS_FIXED = 'valor_fijo'
-CLASS_PUBLIC_BLOCK = 'bloque_publico'
+CLASS_SECRET = 'secret'
+CLASS_FILE_REF = 'file_reference'
+CLASS_FIXED = 'fixed_value'
+CLASS_PUBLIC_BLOCK = 'public_block'
 
 WG_KEY_RE = re.compile(r'^[A-Za-z0-9+/]{43}=$')
 FIXED_SECRET_VALUES = ('none', 'disable', 'disabled', 'enable', 'enabled', 'default')
@@ -255,7 +255,7 @@ REDACTION_RULES = [
     RedactionRule('password_hash', r'(?<![\w-])encrypted-password\s+' + _VQ, ('edgeos', 'cisco', None),
                   context=_ctx_edgeos_config, cred='login'),
     RedactionRule('plaintext_password', r'(?<![\w-])plaintext-password\s+' + _VQ, ('edgeos', 'cisco', None),
-                  context=_ctx_edgeos_config, cred='login', storage_fixed='texto_claro'),
+                  context=_ctx_edgeos_config, cred='login', storage_fixed='cleartext'),
     RedactionRule('snmp_community', r'(?<![\w-])community\s+' + _VQ, ('edgeos', 'cisco', None),
                   context=_ctx_edgeos_config, cred='snmp'),
     RedactionRule('secret', r'(?<![\w-])(?:secret|password)\s+' + _VQ, ('edgeos', 'cisco', None),

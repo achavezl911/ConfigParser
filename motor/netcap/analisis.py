@@ -171,7 +171,7 @@ def build_segmentation(run, devices, flows):
             hits = v['hits_acl'] if v['hits_acl'] is not None else v['hits_policy']
             label = '%s:%s' % (dev.device_id, v['name'] or v['object'])
             if hits is not None:
-                label += ' (aciertos=%s)' % hits
+                label += ' (hits=%s)' % hits
             # Los aciertos solo se suman cuando la regla corresponde a un único par; si abarca varios
             # pares no se pueden repartir y quedan solo en la columna de reglas.
             zh = (hits or 0) if len(szones) * len(dzones) == 1 else 0
@@ -185,7 +185,7 @@ def build_segmentation(run, devices, flows):
     for r in flows:
         svc = '%s/%s' % (r['protocol'], r['dst_port'])
         label = '%s:%s' % (r['device_id'], r['rule'])
-        add('zone', r['src_zone'] or '(sin zona)', r['dst_zone'] or '(sin zona)', 'observed', r['action'], label, [svc],
+        add('zone', r['src_zone'] or '(no zone)', r['dst_zone'] or '(no zone)', 'observed', r['action'], label, [svc],
             r['connections'])
         add('domain', r['src_domain'], r['dst_domain'], 'observed', r['action'], label, [svc], r['connections'])
     rows = []
@@ -341,7 +341,7 @@ def load_lifecycle(path):
             valor = r.get('valor') or r.get('value') or r.get('match') or ''
             if not valor:
                 continue
-            rows.append({'tipo': 'version' if tipo.lower().startswith('ver') else 'modelo', 'valor': valor,
+            rows.append({'tipo': 'version' if tipo.lower().startswith('ver') else 'model', 'valor': valor,
                          'fin_venta': r.get('fin_venta') or r.get('end_of_sale') or '',
                          'fin_soporte': r.get('fin_soporte') or r.get('end_of_support') or '',
                          'nota': r.get('nota') or r.get('note') or ''})
@@ -356,7 +356,7 @@ def annotate_lifecycle(run, devices):
     for dev in devices:
         notes = []
         for r in rows:
-            target = dev.model if r['tipo'] == 'modelo' else dev.sw_version
+            target = dev.model if r['tipo'] == 'model' else dev.sw_version
             if target and (target.lower() == r['valor'].lower() or target.lower().startswith(r['valor'].lower())):
                 txt = '%s %s: end of sale %s, end of support %s' % (r['tipo'], r['valor'], r['fin_venta'] or '?',
                                                                    r['fin_soporte'] or '?')

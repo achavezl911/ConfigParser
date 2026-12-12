@@ -59,11 +59,11 @@ COLUMN_LABELS = {
     'oper_status': ('Estado operativo', 'Estado del enlace'), 'vlan': ('VLAN', 'Identificador de VLAN'),
     'security_level': ('Nivel de seguridad', 'Nivel de seguridad del ASA'), 'management_only': ('Solo gestión', 'Interfaz management-only'),
     'description': ('Descripción', 'Descripción'), 'rd': ('RD', 'Route distinguisher'), 'interfaces': ('Interfaces', 'Interfaces'),
-    'table': ('Tabla', 'Tabla de ruteo (global, VRF o config_estatica)'), 'code': ('Código', 'Código de la ruta'),
+    'table': ('Tabla', 'Tabla de ruteo (global, VRF o static_config)'), 'code': ('Código', 'Código de la ruta'),
     'protocol': ('Protocolo', 'Protocolo'), 'prefix': ('Prefijo', 'Red de destino'), 'next_hop': ('Siguiente salto', 'Next-hop'),
     'ad': ('Distancia', 'Distancia administrativa'), 'metric': ('Métrica', 'Métrica'), 'age': ('Antigüedad', 'Antigüedad de la ruta o del LSA (LS age, segundos)'),
     'selected': ('Seleccionada', 'Ruta seleccionada'), 'ecmp_index': ('Índice ECMP', 'Posición entre rutas de igual costo'),
-    'fuente': ('Fuente', 'De dónde sale el dato (ejecución, config, encabezado RANCID, show)'), 'artefacto': ('Artefacto', 'Ruta 0.0.0.0/len de interfaz sin dirección (si/no)'),
+    'fuente': ('Fuente', 'De dónde sale el dato (runtime, config, encabezado RANCID, show)'), 'artefacto': ('Artefacto', 'Ruta 0.0.0.0/len de interfaz sin dirección (si/no)'),
     'neighbor_id': ('ID del vecino', 'Router-id o nombre del vecino'), 'neighbor_ip': ('IP del vecino', 'Dirección del vecino'),
     'local_interface': ('Interfaz local', 'Interfaz local'), 'remote_interface': ('Interfaz remota', 'Interfaz del vecino'),
     'remote_name': ('Nombre remoto', 'Nombre del vecino'), 'remote_platform': ('Plataforma remota', 'Plataforma del vecino'),
@@ -155,16 +155,16 @@ COLUMN_LABELS = {
     'object': ('Objeto', 'Objeto afectado'), 'evidence_ref': ('Evidencia', 'Archivo y línea de la evidencia'), 'recommendation_category': ('Recomendación', 'Categoría de recomendación'),
     'domain_note': ('Nota de dominio', 'Nota sobre dominios o supuestos'), 'condicion': ('Condición', 'Condición evaluada'), 'confianza': ('Confianza', 'confirmed by output, confirmed by config, inferred o inconclusive'),
     'ocurrencias': ('Ocurrencias', 'Ocurrencias agrupadas'), 'item_id': ('ID de ocurrencia', 'Identificador de la ocurrencia'),
-    'clasificacion': ('Clasificación', 'secreto, referencia_archivo, valor_fijo o bloque_publico'), 'host': ('Host', 'Equipo del inventario'),
+    'clasificacion': ('Clasificación', 'secret, file_reference, fixed_value o public_block'), 'host': ('Host', 'Equipo del inventario'),
     'comment': ('Comentario', 'Comentario del inventario'), 'format': ('Formato', 'rancid2 o rancid3'), 'captured': ('Capturado', 'Si hay captura del equipo'),
     'cruce': ('Cruce', 'captured, not_captured o outside_inventory'), 'condition': ('Condición', 'Condición para pedir el comando'),
     # 1.5.0: inventario_ip
-    'tipo': ('Tipo', 'host (una dirección) o red (dirección de red y longitud)'),
-    'rol': ('Rol', 'Papel de la dirección: interfaz, secundaria, standby, vip, red_conectada, gestion, arp, vecino, '
-            'next_hop, red_enrutada, vpn_par, vpn_local, red_remota_vpn, ntp, servicio_gestion, nat_original, '
-            'nat_traducida, objeto, objeto_acp, flujo_origen o flujo_destino'),
+    'tipo': ('Tipo', 'host (una dirección) o network (dirección de red y longitud)'),
+    'rol': ('Rol', 'Papel de la dirección: interface, secondary, standby, vip, connected_network, management, arp, '
+            'neighbor, next_hop, routed_network, vpn_peer, vpn_local, vpn_remote_network, ntp, management_service, '
+            'nat_original, nat_translated, object, acp_object, flow_source o flow_destination'),
     'interfaz': ('Interfaz', 'Interfaz del equipo asociada a la dirección'),
-    'red': ('Red', 'Host: red conectada del mismo equipo que lo contiene; red: el mismo CIDR'),
+    'red': ('Red', 'Host: red conectada del mismo equipo que lo contiene; network: el mismo CIDR'),
     'dominio': ('Dominio', 'Dominio de la interfaz o, si no, por IP con networks_map; UNKNOWN si no se puede'),
     'detalle': ('Detalle', 'Contexto: protocolo y vecino, objeto, sección y línea de NAT, elemento de gestión o '
                 'conexiones agregadas'),
