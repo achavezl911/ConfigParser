@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Guardas del paso 1 del aplicador de parches (1.6.1, 161-E2; DISENO_PARCHES_161.md D68 a D70, §3.2 y §3.3).
+"""Guardas del paso 1 del aplicador de parches (1.6.1, 161-E2; docs/ARQUITECTURA.md §19, D68 a D70).
 
 - Rutas (EP13): la carpeta del kit en una ruta de red (\\\\servidor\\recurso, también por realpath, que resuelve una
   unidad asignada) se rechaza (PAR-23). En Windows, una carpeta del kit larga usa el prefijo \\\\?\\ (sin el límite de

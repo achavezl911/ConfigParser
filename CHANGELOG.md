@@ -3,7 +3,7 @@
 History of the unified product. Each engine's history is in `docs/netcap/CHANGELOG.md` and `docs/acp/CAMBIOS.md`.
 Entries before 1.6.1 are kept in Spanish, as they were delivered.
 
-## 1.6.1 (2026-12-08)
+## 1.6.1 (2026-12-12)
 
 A full kit (not a patch over 1.6.0): `ConfigParser_v1.6.1.zip` and the field kit. Netcap 1.9.1; ACP 1.2.0. Everything
 the operator, the client and the package reader see is in English; file and folder names do not change (`entrada\`,
@@ -47,6 +47,9 @@ the operator, the client and the package reader see is in English; file and fold
 - EN-H (AUD-05, AUD-10): the field guide explains that `correspondencia.txt` matches files by SHA-256, not by number;
   `PAR-19` on the first application goes back to `APLICAR_PARCHE.cmd`; when moving `config\` to a new folder, accept
   replacing the files.
+- EN-I: a journal temporary file (`historial_parches\EN_CURSO.json.parche_tmp`) left by a cut between writing and
+  replacing is removed when the patch tool starts, before it reads the journal, and none is left after a good run.
+  The code cites `docs/ARQUITECTURA.md` §19 (decisions D66–D85) instead of working design notes (AUD-07).
 
 **Documents (EN-H)**
 - **Field guide:** new sections "Installing this version in place of an earlier folder" (full zip on a local disk,
@@ -57,8 +60,8 @@ the operator, the client and the package reader see is in English; file and fold
   (`tests/test_documentos_161.py`, closed list).
 
 **Tests**
-- `tests/test_sin_espanol.py` and `tools/buscar_espanol.py`: visible Spanish detector in report mode (by area; the
-  documents and `config\` areas at 0 after EN-H).
+- `tests/test_sin_espanol.py` and `tools/buscar_espanol.py`: visible Spanish detector, mandatory since EN-I (every
+  area at 0; input values are left out by column or path, product identifiers in the diagnostic by hole type).
 - `tests/test_documentos_161.py`: guide sections, one row per code with the catalog description, no old texts, quoted
   texts present in the code, same guarantees in `docs/ARQUITECTURA.md` and `docs/CONTEXTO_IA.md`.
 - Reason codes, trace and diagnostic (`tests/test_motivos.py`, `tests/test_traza.py`, `tests/test_diagnostico*.py`),

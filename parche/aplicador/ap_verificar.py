@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Paso 1 del aplicador de parches: verifica sin cambiar nada (1.6.1, 161-E1; DISENO_PARCHES_161.md §3 y §3.1).
+"""Paso 1 del aplicador de parches: verifica sin cambiar nada (1.6.1, 161-E1; docs/ARQUITECTURA.md §19).
 
 Versión por huella: el producto (sin config/ ni Python) y python/ y python38/ contra las listas propias del aplicador,
 nunca contra la lista del disco (que falte o esté en LF no importa). Escritura en el kit y espacio. Lo que el parche

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Registro del aplicador de parches (1.6.1, 161-E1; DISENO_PARCHES_161.md D76 y §3.4).
+"""Registro del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19, D76).
 
 historial_parches/registro.txt (inicio y fin de cada ejecución) y historial_parches/aplicacion_<AAAAMMDD_HHMMSS>.txt
 (todo) se escriben solo con PLANTILLAS_REGISTRO, cuyos huecos son tipados (HUECOS). Es una copia de las de

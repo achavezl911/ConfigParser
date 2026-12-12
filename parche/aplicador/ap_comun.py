@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Lo común del aplicador de parches (1.6.1, 161-E1; DISENO_PARCHES_161.md §3 y §3.4).
+"""Lo común del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19).
 
 Huellas, listas (formato SHA256SUMS.txt, LF o CRLF), escritura atómica (temporal en la misma carpeta, fsync y
 os.replace), el diario historial_parches/EN_CURSO.json y estado_previo.json. Solo biblioteca estándar: el aplicador
@@ -228,8 +228,14 @@ def escribir_diario(kit, base, destino, sentido, paso, huella_objetivo):
     escribir(os.path.join(kit, HISTORIAL, DIARIO), json.dumps(d, sort_keys=True).encode('ascii'))
 
 
+def quitar_tmp_diario(kit):
+    """EN-I (guion x4 de la auditoría): el temporal del diario que deja un corte entre su escritura y su reemplazo."""
+    quitar(os.path.join(kit, HISTORIAL, DIARIO) + TMP)
+
+
 def quitar_diario(kit):
     quitar(os.path.join(kit, HISTORIAL, DIARIO))
+    quitar_tmp_diario(kit)
 
 
 # --- estado_previo.json: ruta y huella (o «ausente») de cada archivo que el parche toca, tal como estaban

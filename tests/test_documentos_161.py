@@ -14,6 +14,8 @@
     lanzador.
   - Las garantías de docs/ARQUITECTURA.md §3 y docs/CONTEXTO_IA.md §7 son la misma lista de 12, con la misma
     numeración; la 1, la 4, la 5 y la 12 dicen lo que fija el diseño.
+  - EN-I (AUD-07): el producto, las herramientas y los lanzadores no citan DISENO_*.md; cada D66–D85 que citan está
+    en la tabla de docs/ARQUITECTURA.md §19, que no trae IP, rutas absolutas, correos ni direcciones.
 """
 
 import ast
@@ -279,6 +281,57 @@ class TestGarantias(unittest.TestCase):
         for parte in ('Nunca escribe en `salida/` ni en `entrada/` ni en la configuración del cliente',
                       'Deja el estado previo para revertir', 'Ningún estado intermedio ejecuta código mezclado'):
             self.assertIn(parte, g[12])
+
+
+DECISIONES = '19. Decisiones D66–D85 (1.6.1)'
+_CITA_161 = re.compile(r'\bD(?:6[6-9]|7[0-9]|8[0-5])[a-z]?\b')
+
+
+def codigo_del_producto():
+    """[(ruta, texto)] del producto, las herramientas y los lanzadores (.py, .cmd, .sh): la raíz, motor/, parche/ y
+    tools/."""
+    out = []
+    for n in sorted(os.listdir(RAIZ)):
+        if os.path.isfile(os.path.join(RAIZ, n)) and n.endswith(('.py', '.cmd', '.sh')):
+            out.append(n)
+    for carpeta in ('motor', 'parche', 'tools'):
+        for base, dirs, nombres in os.walk(os.path.join(RAIZ, carpeta)):
+            dirs[:] = sorted(d for d in dirs if d != '__pycache__')
+            out += [os.path.relpath(os.path.join(base, n), RAIZ).replace(os.sep, '/') for n in sorted(nombres)
+                    if n.endswith(('.py', '.cmd', '.sh'))]
+    textos = []
+    for rel in out:
+        with open(os.path.join(RAIZ, rel), 'rb') as fh:
+            textos.append((rel, fh.read().decode('utf-8', 'replace')))
+    return textos
+
+
+class TestDecisiones161(unittest.TestCase):
+    """AUD-07 (EN-I): el código cita docs/ARQUITECTURA.md y no los DISENO_*.md de trabajo; cada D66–D85 que cita está
+    en la tabla de §19, una línea por decisión y sin datos de un sitio."""
+
+    def test_sin_citas_a_disenos_de_trabajo(self):
+        malas = [rel for rel, texto in codigo_del_producto() if 'DISENO_' in texto]
+        self.assertEqual(malas, [])
+
+    def test_cada_decision_citada_esta_en_la_tabla(self):
+        filas = re.findall(r'^\| (D[0-9]+[a-z]?) \| (\S.*) \|$', seccion(leer('docs/ARQUITECTURA.md'), DECISIONES),
+                           re.M)
+        tabla = [d for d, _ in filas]
+        self.assertEqual(len(tabla), len(set(tabla)))
+        self.assertLessEqual(set('D%d' % n for n in range(66, 86)), set(tabla))
+        citadas = {}
+        for rel, texto in codigo_del_producto():
+            for d in _CITA_161.findall(texto):
+                citadas.setdefault(d, rel)
+        self.assertGreater(len(citadas), 10)
+        self.assertEqual(dict((d, r) for d, r in citadas.items() if d not in tabla), {})
+
+    def test_tabla_sin_datos_de_un_sitio(self):
+        texto = seccion(leer('docs/ARQUITECTURA.md'), DECISIONES)
+        for patron in (r'\b[0-9]{1,3}(?:\.[0-9]{1,3}){3}\b', r'(?<![\w.])/(?:home|root|mnt|srv|tmp)/',
+                       r'\b[A-Za-z]:\\', r'\\\\\w', r'\w@\w+\.\w', r'https?://'):
+            self.assertIsNone(re.search(patron, texto), patron)
 
 
 if __name__ == '__main__':

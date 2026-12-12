@@ -1,5 +1,5 @@
 #!/bin/sh
-# ConfigParser: aplicador de parches para Linux (1.6.1, 161-E1 y 161-E2; DISENO_PARCHES_161.md D68).
+# ConfigParser: aplicador de parches para Linux (1.6.1, 161-E1 y 161-E2; docs/ARQUITECTURA.md, seccion 19, D68).
 # El mismo archivo es aplicar_parche.sh (en la carpeta del parche, dentro del kit) y, copiado en
 # historial_parches/<destino>/, continuar.sh y revertir.sh: la accion sale de su nombre. El kit (procesar.py y
 # motor/) se busca subiendo hasta 3 niveles ("Extraer aqui", "Extraer todo" e historial_parches/<destino>/); sin

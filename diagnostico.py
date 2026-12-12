@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ConfigParser: diagnóstico (1.6.1; 161-D1 y 161-D2; DISENO_DIAGNOSTICO_161.md D79 a D81 y §2). Con diario o con la
+"""ConfigParser: diagnóstico (1.6.1; 161-D1 y 161-D2; docs/ARQUITECTURA.md §19, D79 a D81). Con diario o con la
 copia no íntegra no importa motor/ (D1). Con la copia íntegra y sin diario suma la parte completa de
 motor/diagnostico_completo.py: configuración, corridas, autoprueba y el cifrado del zip. No toma salida/EN_USO.txt y
 nunca muestra una traza. Código 0 con el paquete en salida/diagnostico_<fecha>/; 1 sin él, con el resumen en la
@@ -197,7 +197,7 @@ def integridad(raiz, ctx):
     return lineas
 
 
-# --- diario y registro del aplicador (DISENO_PARCHES_161.md §3.4)
+# --- diario y registro del aplicador (docs/ARQUITECTURA.md §19)
 
 def leer_diario(raiz):
     """Validado campo por campo; None si no hay; False si es ilegible."""

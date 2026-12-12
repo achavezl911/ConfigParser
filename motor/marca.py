@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Marca de corrida en curso salida/EN_USO.txt (1.6.1, 161-B; DISENO_PARCHES_161.md §3.2).
+"""Marca de corrida en curso salida/EN_USO.txt (1.6.1, 161-B; docs/ARQUITECTURA.md §19).
 
 procesar la toma (O_CREAT | O_EXCL) después de la verificación previa, que ya comprobó la escritura en salida/, y
 la deja abierta toda la corrida; comprobar no la toma. Se usa con «with»: al salir (código 0 a 4, excepción o

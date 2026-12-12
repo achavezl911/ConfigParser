@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Plantillas y validador de diagnostico.py (1.6.1; 161-D1, separado en 161-D2; DISENO_DIAGNOSTICO_161.md D81 y §1.1).
+"""Plantillas y validador de diagnostico.py (1.6.1; 161-D1, separado en 161-D2; docs/ARQUITECTURA.md §19, D81).
 
 Toda línea que diagnostico.py escribe o copia del disco casa con una plantilla de PLANTILLAS (o PLANTILLAS_REGISTRO,
 el registro del aplicador de 161-E) cuyos huecos son tipados (HUECOS). Solo biblioteca estándar y nunca motor/: se

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Aviso de carpeta sincronizada o de red (1.6.1, 161-B; DISENO_DIAGNOSTICO_161.md D85).
+"""Aviso de carpeta sincronizada o de red (1.6.1, 161-B; docs/ARQUITECTURA.md §19, D85).
 
 Heurística sobre la raíz del kit (la ruta tal cual y os.path.realpath):
 - OneDrive: la raíz está bajo el valor de OneDrive, OneDriveCommercial u OneDriveConsumer, tal cual o con

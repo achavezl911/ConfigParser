@@ -71,7 +71,7 @@ REGLAS_PLANTA = [
         'Action': ['Allow'], 'Source Zones': ['OT_DMZ'], 'Destination Zones': ['IT_USERS'],
         'Source Networks': ['HOST-SALTO'], 'Destination Networks': ['NET-USUARIOS'], 'Destination Ports': ['SSH']},
      'ED'),
-    ('Default', 'Web-Usuarios-Copia', {
+    ('Default', 'Web-Usuarios-Dup', {
         'Action': ['Allow'], 'Source Zones': ['IT_USERS'], 'Destination Zones': ['OUTSIDE'],
         'Source Networks': ['10.10.10.21'], 'Destination Ports': ['TCP (6):443'], 'Intrusion Policy': [IPS]}, 'D'),
     ('Default', 'Bloqueo-Conflicto', {
@@ -121,11 +121,11 @@ REGLAS_LAB = [
 ]
 
 POLITICAS = [
-    ('acp_planta_v2.pdf', [('Name', 'ACP-Planta'), ('Description', 'Politica sintetica de planta'),
+    ('acp_planta_v2.pdf', [('Name', 'ACP-Planta'), ('Description', 'Synthetic plant policy'),
                            ('Domain', 'Global'), ('Last Modified', '2026-12-01 09:30:00')],
      [('Device', 'lab-ftd-11'), ('Device', 'lab-ftd-12')], REGLAS_PLANTA, OBJETOS_PLANTA,
      'Access Control: Block All Traffic'),
-    ('acp_planta_v1.pdf', [('Name', 'ACP-Planta'), ('Description', 'Politica sintetica de planta'),
+    ('acp_planta_v1.pdf', [('Name', 'ACP-Planta'), ('Description', 'Synthetic plant policy'),
                            ('Domain', 'Global'), ('Last Modified', '2026-11-20 16:00:00')],
      [('Device', 'lab-ftd-11'), ('Device', 'lab-ftd-12')], REGLAS_PLANTA_V1, OBJETOS_MIN,
      'Access Control: Block All Traffic'),

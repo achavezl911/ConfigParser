@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Traza técnica, último error y referencia legible (1.6.1, 161-C; DISENO_DIAGNOSTICO_161.md D77, D77b y D78).
+"""Traza técnica, último error y referencia legible (1.6.1, 161-C; docs/ARQUITECTURA.md §19, D77, D77b y D78).
 
 - salida/<corrida>/local_only/diagnostico.txt (D77), siempre y sin bandera. Las líneas se juntan en memoria hasta que
   Netcap prepara la carpeta de la corrida (evento «carpeta» del observador, netcap util.OBSERVER_EVENTS); desde ahí

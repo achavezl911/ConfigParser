@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Aplicador de parches de ConfigParser: punto de entrada (1.6.1, 161-E1 y 161-E2; DISENO_PARCHES_161.md §3, D68).
+"""Aplicador de parches de ConfigParser: punto de entrada (1.6.1, 161-E1 y 161-E2; docs/ARQUITECTURA.md §19, D68).
 
 Lo corren APLICAR_PARCHE.cmd, CONTINUAR.cmd y REVERTIR.cmd (o sus .sh) con el Python del kit:
     python aplicador/aplicar.py aplicar|continuar|revertir [--kit <carpeta del kit>]

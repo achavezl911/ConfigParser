@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Códigos PAR-nn del aplicador de parches (1.6.1, 161-E1; DISENO_PARCHES_161.md D70 y §3).
+"""Códigos PAR-nn del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19, D70).
 
 Catálogo propio: el aplicador no importa motor/, que reemplaza mientras corre. El mismo catálogo va al final de
 motor/motivos.py (CATALOGO), porque el validador del diagnóstico usa un catálogo cerrado; una prueba fija que los dos

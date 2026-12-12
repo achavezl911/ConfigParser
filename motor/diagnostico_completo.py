@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Parte completa del diagnóstico (1.6.1, 161-D2; DISENO_DIAGNOSTICO_161.md §2, D80 y D81).
+"""Parte completa del diagnóstico (1.6.1, 161-D2; docs/ARQUITECTURA.md §19, D80 y D81).
 
 diagnostico.py importa este módulo solo con la copia íntegra y sin diario de parche. Cada sección recibe (raiz, ctx)
 y devuelve líneas armadas con ctx['L'] (las plantillas de diagnostico_plantillas.py, que diagnostico.py vuelve a

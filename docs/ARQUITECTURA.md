@@ -1,7 +1,7 @@
 # ConfigParser: arquitectura unificada
 
-Versión del documento: 1.6 (5 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
-1.3.0, §16 para la 1.4.0, §17 para la 1.5.0 y §18 para la 1.6.0). Autor: arquitecto del proyecto.
+Versión del documento: 1.6.1 (12 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
+1.3.0, §16 para la 1.4.0, §17 para la 1.5.0, §18 para la 1.6.0 y §19 para la 1.6.1). Autor: arquitecto del proyecto.
 Este documento es el contrato de diseño. Cualquier desviación se consulta con el arquitecto antes de implementarla.
 
 ## 1. Objetivo
@@ -1142,3 +1142,32 @@ mismo salvo el punto 2 (no lee `entrada/`; el espacio necesario es 200 MB) y des
 - Suite: 600 pruebas (en Linux, con `CONFIGPARSER_AGE`, se omiten 5: cuatro que solo corren en Windows y la de
   LibreOffice si no está instalado); selftest 608/608; `tools/ci_local.py` OK con Python 3.8 y el actual.
 - ConfigParser 1.6.0; Netcap 1.9.0; motor ACP sin cambios (1.2.0).
+
+## 19. Decisiones D66–D85 (1.6.1)
+
+La 1.6.1 es el primer parche: aplicador de parches (D66–D76), diagnóstico (D77–D85) y la salida en inglés. Una
+línea por decisión; el código las cita por su número.
+
+| # | Decisión |
+|---|---|
+| D66 | Todo cambio se entrega como parche; el kit completo va solo para una máquina nueva, una reinstalación o un cambio de Python |
+| D67 | El parche trae la versión destino completa del producto (sin Python) y las listas de todas las bases que acepta; invariante de la CI: el árbol parchado es idéntico al kit completo destino fuera de `config\`, `entrada\`, `salida\` e `historial_parches\` |
+| D68 | Zip con una sola carpeta raíz `ConfigParser_parche_<base>_a_<destino>\` (`APLICAR_PARCHE.cmd`, `aplicar_parche.sh`, `PARCHE.txt`, `aplicador\`, `carga\`, `listas\`); el aplicador ubica el kit subiendo hasta 3 niveles o por argumento, rechaza las rutas `\\…` y corre con el Python del kit |
+| D69 | El parche solo toca el producto e `historial_parches\`: nunca escribe en `salida\` (salvo la sonda de la marca) ni toca `entrada\`, `config\opciones.ini` u otros archivos del cliente; los ejemplos y `config\LEEME.txt` se reemplazan solo si están intactos |
+| D70 | Paso 1, sin cambiar nada: versión por huella, guarda de inicio, escritura, archivos renombrables y abribles, largo de ruta, espacio y corrida en curso; motivos `PAR-nn` dictables |
+| D71 | Secuencia: la lista se retira antes de la compuerta y se instala al final; el producto se verifica con la compuerta puesta; los puntos de entrada se instalan después de verificar |
+| D72 | La reversión usa el mismo motor (`llevar_a`) con objetivo `estado_previo.json` y fuente `respaldo\`; revertir un parche anterior sobre una versión más nueva se niega |
+| D73 | Compatibilidad: sin secciones ni claves nuevas en `opciones.ini`; la reversión nunca toca `salida\`; la previa avisa del parche a medias (`historial_parches\EN_CURSO.json`) con código 1 |
+| D74 | Confianza: zip con su `.sha256`, huella confirmada por teléfono antes del envío y mostrada en `PARCHE.txt` en los dos formatos de `certutil`; sin firma en la 1.6.1 |
+| D75 | `parche/`, `tools/armar_parche.py` y `parche/bases/` en el repositorio, bajo la prueba estática; sin `subprocess`, `ctypes` ni red |
+| D76 | Registro del aplicador: `historial_parches\registro.txt` y un `aplicacion_<fecha>.txt` por ejecución, con las plantillas de huecos tipados de D81 |
+| D77 | Traza técnica `salida\<corrida>\local_only\diagnostico.txt` siempre: en memoria hasta que existe la carpeta de la corrida y después al disco en cada etapa, con la depuración de `run.log` |
+| D77b | `salida\ultimo_error.txt`: código de motivo, versión, fecha y referencia de los errores previos a la carpeta de la corrida; una corrida que pasa la previa lo reemplaza por una línea sin error |
+| D78 | Pila normalizada (rutas relativas al kit y `<python>/<módulo>`), nunca el mensaje ni valores; referencia `módulo:línea@versión` para dictar y huella de 6 caracteres para agrupar |
+| D79 | `diagnostico.cmd` y `.sh`, autónomos y sin compuerta: primero la integridad con `hashlib` y `os`; con diario de parche o copia no íntegra no importan nada de `motor\` |
+| D80 | Paquete `salida\diagnostico_<AAAAMMDD_HHMMSS>\`: `diagnostico.txt` en claro y el zip cifrado solo con la copia íntegra, destinatarios y cifrado que funciona; si no, en claro y con aviso; nunca se manda solo |
+| D81 | Validador: cada línea casa con una plantilla fija de huecos tipados y lo que viene del disco se valida al empaquetar; lo que no casa se omite; nunca salen nombres de archivo del cliente, equipos, IP, contenido, mensajes de excepción, rutas absolutas, usuario ni máquina |
+| D82 | Sin módulos nuevos de la biblioteca estándar; lo vigila la prueba estática |
+| D83 | El diagnóstico va en la 1.6.1, el primer parche |
+| D84 | La guía de campo explica qué hacer si algo falla, el parche a medias y la reinstalación sin perder datos; la herramienta nunca se conecta a la red |
+| D85 | Carpeta sincronizada o de red: la previa y `comprobar` avisan en consola sin cambiar el código (heurística por variables y rutas de servicios de sincronización y `\\…` para una unidad de red) |

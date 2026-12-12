@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Arma el parche (1.6.1, 161-F; DISENO_PARCHES_161.md D67, D68, D74 y D75): ConfigParser_parche_<base>_a_<destino>.zip
-y su .sha256. Solo biblioteca estándar; no descarga nada.
+"""Arma el parche (1.6.1, 161-F; docs/ARQUITECTURA.md §19, D67, D68, D74 y D75):
+ConfigParser_parche_<base>_a_<destino>.zip y su .sha256. Solo biblioteca estándar; no descarga nada.
 
 Uso:  python tools/armar_parche.py [--bases <carpeta>] [--python <zip>] [--python38 <zip>] [--terceros <json>]
                                    [--destino <carpeta>]

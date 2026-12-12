@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Reintentos de escritura después del paso 1 (1.6.1, 161-E2; DISENO_PARCHES_161.md D70 y §3, EP8).
+"""Reintentos de escritura después del paso 1 (1.6.1, 161-E2; docs/ARQUITECTURA.md §19, D70).
 
 Un archivo del producto que no se deja escribir, reemplazar o quitar en los pasos 4 a 9 (antivirus, indexador, un
 editor) se reintenta INTENTOS veces con PAUSA segundos entre una y otra; cada reintento queda en el registro («paso N

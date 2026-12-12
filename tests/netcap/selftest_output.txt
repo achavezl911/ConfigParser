@@ -432,9 +432,9 @@ PASS v121.C-01.comandos.incluye.show ip route 192.0.2.0/22
 PASS v121.C-01.comandos.incluye.pfctl -t RemoteMgmt -T show
 PASS v121.C-01.comandos.incluye.show object-group id REMOTE_NETS
 PASS v121.C-01.comandos.incluye.show running-config | exclude password|passwd|secret|key|com
-PASS v121.C-01.comandos.incluye.# - lab-er-23 (edgeos): export de configuración del reposito
-PASS v121.C-01.comandos.incluye.# - lab-hub-01 (routeros): export de configuración del repos
-PASS v121.C-01.comandos.incluye.# - lab-pf-25 (pfsense): export de configuración del reposit
+PASS v121.C-01.comandos.incluye.# - lab-er-23 (edgeos): configuration export from the reposi
+PASS v121.C-01.comandos.incluye.# - lab-hub-01 (routeros): configuration export from the rep
+PASS v121.C-01.comandos.incluye.# - lab-pf-25 (pfsense): configuration export from the repos
 PASS v121.C-01.comandos.excluye.show ip route 192.0.2.0 255.255.252.0 longer-prefixes
 PASS v121.C-01.comandos.excluye.show ip route 192.0.2.0/22 longer-prefixes
 PASS v121.C-01.comandos.excluye.show running-config
@@ -463,10 +463,10 @@ PASS v121.C-16.units.lab-fw-24,chassis
 PASS v121.columna_al_final.neighbors.notification
 PASS v121.columna_al_final.pf_state_stats.ipv6
 PASS v121.columna_al_final.ospf_routers.stub_areas
-PASS v121.C-25.leeme.Detalle en Ocurrencias
+PASS v121.C-25.leeme.Details in the occurrences table.
 PASS v121.C-25.leeme.`tables/finding_items.csv`
-PASS v121.C-25.leeme.Diccionario
-PASS v121.C-25.leeme.«Exports»
+PASS v121.C-25.leeme.Data dictionary
+PASS v121.C-25.leeme."Exports"
 PASS v121.html.contiene.<table class="frame">
 PASS v121.html.contiene.<thead>
 PASS v121.html.contiene.<tfoot>
@@ -474,22 +474,22 @@ PASS v121.html.contiene.@page{size:letter;margin:0.8in}
 PASS v121.html.contiene.table.findings td:first-child,table.findings th:fi
 PASS v121.html.contiene..device h3,.device h4{break-after:avoid
 PASS v121.html.no_contiene.section.device{break-before:page
-PASS v121.xlsx.hoja.Portada
-PASS v121.xlsx.hoja.Resumen
-PASS v121.xlsx.hoja.Hallazgos
-PASS v121.xlsx.hoja.Ocurrencias
-PASS v121.xlsx.hoja.Diccionario
+PASS v121.xlsx.hoja.Cover
+PASS v121.xlsx.hoja.Summary
+PASS v121.xlsx.hoja.Findings
+PASS v121.xlsx.hoja.Occurrences
+PASS v121.xlsx.hoja.Data dictionary
 PASS v121.xlsx.ultima_hoja
-PASS v121.xlsx.encabezados.Ocurrencias
-PASS v121.xlsx.encabezados.Diccionario
+PASS v121.xlsx.encabezados.Occurrences
+PASS v121.xlsx.encabezados.Data dictionary
 PASS v121.xlsx.encabezados_en_espanol
 PASS v121.xlsx.sin_enteros_como_texto
 PASS v121.xlsx.numero.987654
 PASS v121.xlsx.numero.12.5
 PASS v121.C-25.descripcion_agrupada
 PASS v122.asa.present.lab-fw-31.HA-01.this_host
-PASS v122.reloj.present.lab-sw-30.MG-11.desfase
-PASS v122.reloj.present.lab-fw-31.MG-11.desfase
+PASS v122.reloj.present.lab-sw-30.MG-11.clock offset
+PASS v122.reloj.present.lab-fw-31.MG-11.clock offset
 PASS v122.asa.absent.lab-fw-31.MG-05
 PASS v122.basura.devices.lab-sw-30
 PASS v122.basura.commands.lab-sw-30,show version
@@ -516,8 +516,8 @@ PASS v123.varias_capturas.absent.lab-sw-42.MG-06
 PASS v123.rtf.devices.lab-sw-41
 PASS v123.rtf.files.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc
 PASS v123.modifica.commands.lab-sw-41,wr
-PASS v123.modifica.commands.lab-sw-41,snmp-server <comando de configuración omitido>
-PASS v123.no_comando.commands.lab-sw-41,no snmp-server <comando de configuración omitido>
+PASS v123.modifica.commands.lab-sw-41,snmp-server <configuration command omitted>
+PASS v123.no_comando.commands.lab-sw-41,no snmp-server <configuration command omitted>
 PASS v123.abreviaturas.commands.lab-sw-42,show sw
 PASS v123.abreviaturas.commands.lab-sw-42,show cdp ne de
 PASS v123.abreviaturas.commands.lab-sw-42,show mac add
@@ -544,7 +544,7 @@ PASS v124.acl_estandar.absent.lab-fw-51.FW-01
 PASS v124.transport_ssh.absent.lab-sw-50.MG-01
 PASS v124.bgp_estado_pegado.bgp_rib.lab-sw-50,10.40.0.0/16,10.255.0.2
 PASS v124.bgp_estado_pegado.bgp_rib.lab-sw-50,10.40.0.0/16,10.255.0.3
-PASS v124.comando_tecleado.commands.lab-sw-50,snmp-server <comando de configuración omitido>
+PASS v124.comando_tecleado.commands.lab-sw-50,snmp-server <configuration command omitted>
 PASS v124.acl_estandar.acl_entries.lab-fw-51,SPLIT,1
 PASS v124.dos_grupos.acl_entries.lab-fw-51,OUT_IN
 PASS v124.routeros_banderas.routes.lab-mt-52,0.0.0.0

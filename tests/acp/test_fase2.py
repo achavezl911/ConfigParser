@@ -50,7 +50,7 @@ ESPERADO = sorted([
     ('FW-05', PLANTA, '8', 'medium'),
     # 9 Sin-IPS-DMZ: permiso OT-DMZ -> IT sin política de intrusión
     ('FW-06', PLANTA, '9', 'medium'),
-    # 10 Web-Usuarios-Copia (redundante) y 11 Bloqueo-Conflicto (conflicto), sombreadas por 1 Web-Usuarios
+    # 10 Web-Usuarios-Dup (redundante) y 11 Bloqueo-Conflicto (conflicto), sombreadas por 1 Web-Usuarios
     ('FW-03', PLANTA, '10', 'medium'),
     ('FW-03', PLANTA, '11', 'medium'),
     # 6 AnyAny-Usuarios-Identidad: registro activo y sin eventos
@@ -196,7 +196,7 @@ class TestFixtureV2(unittest.TestCase):
         r10 = [x for x in pr if x['rule_id'] == '10'][0]
         self.assertEqual((r10['rule_name'], r10['src_networks'], r10['dst_ports'], r10['hits_acl'],
                           r10['hits_policy'], r10['shadowed_by'], r10['log_dc'], r10['log_end']),
-                         ('Web-Usuarios-Copia', '10.10.10.21', 'TCP (6):443', '', '', '1', 'Yes', 'No'))
+                         ('Web-Usuarios-Dup', '10.10.10.21', 'TCP (6):443', '', '', '1', 'Yes', 'No'))
         self.assertTrue(re.match(r'^acp_planta_v2\.pdf:p\.\d+$', r10['source_ref']), r10['source_ref'])
         obj = [x for x in self.t['objects'] if x['device_id'] == PLANTA and x['name'] == 'RANGO-PLC'][0]
         self.assertEqual(obj['members'], '10.20.30.10-10.20.30.20')
@@ -205,7 +205,7 @@ class TestFixtureV2(unittest.TestCase):
         self.assertEqual(it['file'], 'acp_planta_v2.pdf')
         self.assertTrue(it['line'].startswith('p.'))
         fw03 = dict((x['object'], x['description']) for x in self.items if x['check'] == 'FW-03')
-        self.assertEqual(fw03['10'], 'Rule "Web-Usuarios-Copia" shadowed (redundant) by: 1 "Web-Usuarios".')
+        self.assertEqual(fw03['10'], 'Rule "Web-Usuarios-Dup" shadowed (redundant) by: 1 "Web-Usuarios".')
         self.assertEqual(fw03['11'], 'Rule "Bloqueo-Conflicto" shadowed (conflicting) by: 1 "Web-Usuarios".')
 
 

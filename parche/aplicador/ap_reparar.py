@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""REPARAR (1.6.1, 161-E2; DISENO_PARCHES_161.md §3.1, EP5 y EP6).
+"""REPARAR (1.6.1, 161-E2; docs/ARQUITECTURA.md §19).
 
 Cuando ninguna versión coincide del todo (APLICAR_PARCHE sin diario), ofrecer():
 - guardas: versión declarada más nueva que la destino (PAR-18) y Python del kit alterado (PAR-03, EP18): nunca

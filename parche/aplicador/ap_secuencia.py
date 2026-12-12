@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""La secuencia del aplicador de parches (1.6.1, 161-E1; DISENO_PARCHES_161.md §3, §3.1 y §3.3).
+"""La secuencia del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19).
 
 Pasos 1 (verifica sin cambiar nada), 2 (nuevo/, respaldo/ y estado_previo.json, verificados), 3 (herramientas y
 diario) y 10 (cierre); los pasos 4 a 9 son ap_llevar.llevar_a(objetivo, fuente). Acciones:
@@ -29,8 +29,8 @@ import ap_guardas as G
 import ap_reparar as REP
 from ap_comun import (CONFIG_NUESTRO, HISTORIAL, LEEME, PREVIO, PUNTOS, SUMAS, V3, ErrorParche, FuenteDanada, J,
                       barrer_temporales, borrar_carpeta, clave, copiar_verificado, escribir, escribir_previo, gancho,
-                      huella, leer, leer_diario, leer_previo, parsear_lista, producto, quitar, quitar_diario, sha256,
-                      sha256_datos, verificar_fuente)
+                      huella, leer, leer_diario, leer_previo, parsear_lista, producto, quitar, quitar_diario,
+                      quitar_tmp_diario, sha256, sha256_datos, verificar_fuente)
 from ap_llevar import FallaVerificacion, corta, llevar_a
 from ap_plantillas import Registro, nombre_excepcion
 from ap_reintentos import INTENTOS, RUTA_DIARIO, Bloqueado, diario, reintentar
@@ -451,6 +451,7 @@ def reanudar(ctx, d):
 def ejecutar(ctx):
     cargar(ctx)
     ctx.decir('ConfigParser: patch to version %s (%s).' % (ctx.destino, C.ACCIONES[ctx.accion]))
+    quitar_tmp_diario(ctx.kit)   # EN-I: el sobrante de un corte, antes de leer el diario
     d = leer_diario(ctx.kit)
     if d is False:
         ctx.registro.inicio('ninguna')

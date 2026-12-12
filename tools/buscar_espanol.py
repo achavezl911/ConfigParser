@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Detector de español visible (1.6.1, EN-C; DISENO_161_INGLES.md §3, riesgo 2). Solo biblioteca estándar.
+"""Detector de español visible (1.6.1, EN-C; docs/ARQUITECTURA.md §19). Solo biblioteca estándar.
 
 Todo lo que ven el operador, el cliente y quien lee el paquete pasa a inglés; los nombres de carpetas y archivos no
 cambian. Esta herramienta mide cuánto español queda a la vista: recibe textos o archivos e informa cada coincidencia

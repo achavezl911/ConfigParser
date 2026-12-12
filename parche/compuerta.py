@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""ConfigParser: compuerta de parche (1.6.1, 161-E1; DISENO_PARCHES_161.md, seccion 3).
+"""ConfigParser: compuerta de parche (1.6.1, 161-E1; docs/ARQUITECTURA.md, seccion 19).
 
 Plantilla. El aplicador de parches la copia en lugar de cada punto de entrada (procesar.py, comprobar.py) mientras
 aplica o revierte, con la marca de version cambiada por la version destino. ASCII puro, sin importar nada del kit

@@ -23,8 +23,9 @@ EN-F3: la lista cerrada VALORES_F3 (con CRUDO_F3 y META_F3) de los valores de en
 fa13f23 se busca celda por celda en tables/*.csv y línea por línea en raw_sanitized/ y en los .meta.json, aunque esas
 rutas estén en EXCLUIDAS; cuenta en el área reporte con el origen «valores_f3/...» y aparte en el informe.
 
-Hoy no falla: pasa siempre que la herramienta corra y cada caso dé su código. MAXIMO = None; EN-I lo pone en 0 (y
-entonces tampoco puede quedar una salida sin clasificar).
+EN-I: obligatoria. MAXIMO = 0: falla con cualquier coincidencia y con cualquier salida sin clasificar. En diagnóstico,
+los huecos de identificador del producto (HUECOS_IDENTIFICADOR: ruta y función de la pila, ruta de un archivo) no se
+revisan en las líneas que casan con una plantilla (sin_identificadores).
 
 Qué no se revisa, por ruta o por columna y nunca por contenido: EXCLUIDAS (rutas de salida/) y COLUMNAS_ENTRADA
 (columnas del Excel y de las tablas de los .md con valores de la entrada). Un fixture cuyo nombre trae una marca
@@ -69,7 +70,7 @@ from tests.test_cifrado import generar  # noqa: E402
 from tests.test_codigo3 import VALOR, captura, deja_pasar  # noqa: E402
 from tests import kit_parche as K  # noqa: E402
 
-MAXIMO = None   # EN-I: 0
+MAXIMO = 0   # EN-I: cualquier coincidencia falla
 DETALLE = os.path.join(tempfile.gettempdir(), 'espanol_visible.txt')
 AREAS = ('consola', 'motivos', 'lanzadores', 'aplicador', 'netcap', 'reporte', 'diagnóstico', 'configuración',
          'documentos')
@@ -93,6 +94,7 @@ REVISADAS = (
     (r'(^|/)export/reporte\.html$', 'reporte', 'html'),
     (r'(^|/)export/(.+/)?[^/]+\.md$', 'reporte', 'md'),
     (r'(^|/)export/[^/]+\.xlsx$', 'reporte', 'xlsx'),
+    (r'(^|/)export/acp/[^/]+\.xlsx$', 'reporte', 'xlsx'),   # EN-I: Excel de ACP por política
     (r'(^|/)local_only/diagnostico\.txt$', 'diagnóstico', 'texto'),
     (r'^salida/ultimo_error\.txt$', 'diagnóstico', 'texto'),
     (r'^salida/diagnostico_[^/]+/diagnostico\.txt$', 'diagnóstico', 'texto'),
@@ -112,7 +114,8 @@ EXCLUIDAS = (   # (patrón, motivo): lo que no se revisa de salida/
 # Columnas (clave CSV) con valores de la entrada: no se revisan sus celdas (el encabezado sí). '*' = en toda tabla.
 COLUMNAS_ENTRADA = {
     '*': ('device_id', 'hostname', 'file', 'devices', 'evidence', 'evidence_ref', 'value_sanitized', 'line'),
-    'devices': ('last_reload_reason',),
+    'devices': ('last_reload_reason', 'rom_version'),   # EN-I: rom_version, tal como la da el equipo
+    'commands': ('command',),   # EN-I: el comando tal como se tecleó (abreviado incluido)
     'interfaces': ('nameif_or_zone', 'description'),
     'inventory_components': ('name', 'descr'),
     'neighbors': ('remote_name',),
@@ -225,6 +228,37 @@ def _sin_huecos(texto):
     return re.sub(r'\{[a-z_]+\}|%[sd]', ' ', texto)
 
 
+# EN-I: en las líneas de diagnóstico que casan con una plantilla (traza, último error, paquete y registro del
+# aplicador), los huecos de identificador del producto (la ruta y la función de un marco de la pila, la ruta de un
+# archivo del producto) no se revisan: se excluyen por el tipo del hueco, nunca por su contenido.
+HUECOS_IDENTIFICADOR = ('ruta', 'funcion')
+_PLANTILLAS_DIAG = tuple((p, TR.HUECOS) for _n, p in TR.PLANTILLAS + TR.PLANTILLAS_ULTIMO) + \
+    tuple((p, DP.HUECOS) for _n, p in DP.PLANTILLAS + DP.PLANTILLAS_REGISTRO)
+_RX_DIAG = []
+for _p, _h in _PLANTILLAS_DIAG:
+    _partes = re.split(r'\{([a-z_0-9]+)\}', _p)
+    if set(_partes[1::2]) & set(HUECOS_IDENTIFICADOR):
+        _RX_DIAG.append((re.compile(''.join(re.escape(x) if i % 2 == 0 else '(%s)' % _h[x]
+                                            for i, x in enumerate(_partes)) + r'\Z'), _partes[1::2]))
+
+
+def sin_identificadores(pares, contador=None):
+    """[(línea, texto)] con los huecos de HUECOS_IDENTIFICADOR en blanco donde la línea casa con una plantilla."""
+    out = []
+    for n, texto in pares:
+        for rx, huecos in _RX_DIAG:
+            m = rx.match(texto)
+            if m:
+                tramos = [m.span(i) for i, h in enumerate(huecos, 1) if h in HUECOS_IDENTIFICADOR]
+                for a, b in reversed(tramos):
+                    texto = texto[:a] + ' ' + texto[b:]
+                if contador is not None:
+                    contador[0] += len(tramos)
+                break
+        out.append((n, texto))
+    return out
+
+
 def _leer(ruta):
     return B.leer(ruta)
 
@@ -246,6 +280,7 @@ class Medicion(object):
         self.excluidas = collections.Counter()
         self.sin_aplicador = None
         self.f3 = []   # EN-F3: coincidencias de VALORES_F3, CRUDO_F3 y META_F3
+        self.identificadores = [0]   # EN-I: huecos de identificador en blanco (sin_identificadores)
 
     def agregar(self, pares, area, origen):
         self.todas.extend(B.buscar(pares, area, origen))
@@ -371,7 +406,8 @@ class Medicion(object):
         for n in sorted(os.listdir(hist)) if registro and os.path.isdir(hist) else []:
             if n.endswith('.txt'):
                 origen = 'aplicador/%s:historial_parches/%s' % (escenario, re.sub(r'\d{8}_\d{6}', '<fecha>', n))
-                self.agregar(B.textos_lineas(_leer(os.path.join(hist, n))), 'diagnóstico', origen)
+                self.agregar(sin_identificadores(B.textos_lineas(_leer(os.path.join(hist, n))), self.identificadores),
+                             'diagnóstico', origen)
         return escenario, codigo, esperado
 
     # --- salidas ----------------------------------------------------------------------------------------------
@@ -404,6 +440,8 @@ class Medicion(object):
                 texto = _leer(ruta)
                 pares = {'files': lambda t: B.textos_csv(t, ('message',)), 'html': B.textos_html,
                          'md': lambda t: B.textos_markdown(t, COLUMNAS_MD), 'texto': B.textos_lineas}[lector](texto)
+                if area == 'diagnóstico':
+                    pares = sin_identificadores(pares, self.identificadores)
                 self.agregar(pares, area, origen)
 
     def fijos(self):
@@ -440,6 +478,8 @@ class Medicion(object):
                                                         for t, c in sorted(COLUMNAS_ENTRADA.items()))]
         lineas += ['Sin clasificar: ' + (', '.join(sorted(self.sin_clasificar)) or 'ninguna')]
         lineas += ['Valores EN-F3 (lista cerrada): %d' % len(self.f3)]
+        lineas += ['Huecos de identificador sin revisar (%s): %d' % ('/'.join(HUECOS_IDENTIFICADOR),
+                                                                    self.identificadores[0])]
         lineas += ['Aplicador: ' + ('omitido (%s)' % self.sin_aplicador if self.sin_aplicador else 'medido'), '']
         lineas += [B.formato(c) for c in self.todas]
         with open(DETALLE, 'w', encoding='utf-8') as fh:
@@ -476,6 +516,19 @@ class TestHerramienta(unittest.TestCase):
                          [(1, '| a | description |'), (2, '|---|---|'), (3, 'uno')])
         html = '<html><style>.de{}</style><p title="Aviso">Hola</p><script>var de;</script></html>'
         self.assertEqual(B.textos_html(html), [(1, 'Aviso'), (1, 'Hola')])
+
+    def test_sin_identificadores(self):
+        """EN-I: solo el hueco tipado se blanquea; el texto fijo y las líneas sin plantilla se revisan igual."""
+        pila = TR.PILA.format(ruta='motor/cifrado.py', funcion='verificar_archivo', linea=265)
+        reg = DP.PLANTILLAS_REGISTRO[[n for n, _p in DP.PLANTILLAS_REGISTRO].index('archivo')][1]
+        reg = reg.replace('{fecha}', '2026-12-12 10:00:00').replace('{sentido}', 'apply').replace(
+            '{parche}', '1.6.0_a_1.6.1').replace('{paso}', '5').replace('{ruta}', 'motor/netcap/corrida.py').replace(
+            '{accion}', 'replaced')
+        cuenta = [0]
+        pares = sin_identificadores([(1, pila), (2, reg), (3, 'motor/netcap/corrida.py de la corrida')], cuenta)
+        self.assertEqual([B.marcas(t) for _n, t in pares], [[], [], ['corrida', 'de', 'la', 'corrida']])
+        self.assertEqual(cuenta, [3])
+        self.assertIn('replaced', pares[1][1])
 
 
 class TestEspanolVisible(unittest.TestCase):

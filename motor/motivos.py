@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Códigos de motivo estables (1.6.1, 161-B; DISENO_DIAGNOSTICO_161.md §1.2).
+"""Códigos de motivo estables (1.6.1, 161-B; docs/ARQUITECTURA.md §19).
 
 Cada ErrorConfig lleva un código de este catálogo y la consola lo muestra como «ERROR [PRE-02]: <texto>». El
 código se puede dictar por teléfono y el diagnóstico (161-D) lo informa sin el texto. Un código nunca cambia de

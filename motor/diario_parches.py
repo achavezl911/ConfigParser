@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""La previa mira el diario de parches (1.6.1, 161-B; DISENO_PARCHES_161.md D73).
+"""La previa mira el diario de parches (1.6.1, 161-B; docs/ARQUITECTURA.md §19, D73).
 
 Si existe historial_parches/EN_CURSO.json (lo escribe el aplicador de parches mientras aplica o revierte), procesar y
 comprobar terminan con código 1 y el texto de la compuerta, antes de leer config/ y de comprobar la copia: con un

@@ -1,5 +1,5 @@
 @echo off
-rem ConfigParser: aplicador de parches (1.6.1, 161-E1 y 161-E2; DISENO_PARCHES_161.md D68).
+rem ConfigParser: aplicador de parches (1.6.1, 161-E1 y 161-E2; docs/ARQUITECTURA.md, seccion 19, D68).
 rem El mismo archivo es APLICAR_PARCHE.cmd (en la carpeta del parche, dentro
 rem del kit) y, copiado en historial_parches\<destino>\, CONTINUAR.cmd y
 rem REVERTIR.cmd: la accion sale de su nombre. El kit (procesar.py y motor\)

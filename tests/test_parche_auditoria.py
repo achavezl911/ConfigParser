@@ -208,6 +208,52 @@ class TestC3SinLeemeHuerfano(Base):
         self.assertEqual(K.arbol(kit), P.arbol_base)
 
 
+def _temporales(kit):
+    return sorted(os.path.relpath(r, kit).replace(os.sep, '/') for r in
+                  glob.glob(os.path.join(kit, 'historial_parches', '**', '*' + ap_comun.TMP), recursive=True))
+
+
+class TestX4TemporalDelDiario(Base):
+    """EN-I (guion x4): EN_CURSO.json.parche_tmp, el sobrante de un corte entre la escritura del diario y su
+    reemplazo, se borra al empezar (antes de leer el diario) y no queda ninguno al terminar bien."""
+
+    TMP = DIARIO.replace(os.sep, '/') + '.parche_tmp'
+
+    def test_corte_entre_escritura_y_reemplazo(self):
+        kit = P.nuevo_kit()
+        with _reemplazo_que_falla(set(range(1, 99))):
+            self.assertEqual(K.aplicar('aplicar', kit)[0], 1)
+        self.assertEqual(_temporales(kit), [self.TMP])   # lo que deja el corte
+        leidas = []
+        real = ap_comun.leer_diario
+
+        def leer(k):
+            leidas.append(_temporales(k))
+            return real(k)
+        with mock.patch.object(S, 'leer_diario', leer):
+            res = K.aplicar('aplicar', kit)
+        self.assertEqual(leidas[0], [])   # ya borrado cuando se lee el diario
+        self.ok(res, P.arbol_destino, kit)
+        self.assertEqual(_temporales(kit), [])
+
+    def test_sobrante_con_diario_valido(self):
+        """Un corte a mitad del parche: diario válido y su temporal truncado; CONTINUE termina sin sobrantes."""
+        kit = P.nuevo_kit()
+        with _reemplazo_que_falla(set(range(4, 99))):
+            self.assertEqual(K.aplicar('aplicar', kit)[0], 1)
+        with open(os.path.join(kit, DIARIO) + ap_comun.TMP, 'wb') as fh:
+            fh.write(b'{"parche": "1.6')
+        self.ok(K.continuar(kit), P.arbol_destino, kit)
+        self.assertEqual(_temporales(kit), [])
+
+    def test_aplicar_y_revertir_bien_sin_temporales(self):
+        kit = P.nuevo_kit()
+        self.ok(K.aplicar('aplicar', kit), P.arbol_destino, kit)
+        self.assertEqual(_temporales(kit), [])
+        self.ok(K.aplicar('revertir', kit), P.arbol_base, kit)
+        self.assertEqual(_temporales(kit), [])
+
+
 class TestC4TextosPar11(Base):
 
     def test_revertir_dos_veces(self):
