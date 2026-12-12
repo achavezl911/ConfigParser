@@ -28,6 +28,19 @@ PHASE2_TABLES = (('vlans', 'vlans'), ('port_channels', 'port_channels'), ('arp',
                  ('pf_state_stats', 'pf_state_stats'))
 
 
+
+# EN-F1: textos fijos que el programa escribe en value_sanitized de mgmt_plane (una columna con valores de la entrada
+# que el detector de español no revisa celda por celda; tests/test_sin_espanol.py cuenta estos textos por separado)
+TEXTOS_VALOR = {
+    'default': '(default)',
+    'none': '(none)',
+    'not_configured': '(not configured)',
+    'no_evidence': '(no evidence)',
+    'http_status': ('show ip http server status: HTTP %s (port %s); HTTPS %s (port %s); access-class %s; '
+                    'authentication %s'),
+    'ntp_association': 'association %s (synchronized: %s)',
+}
+
 def build_tables(run, devices, flows, findings, coverage, topology, segmentation):
     """Arma todas las tablas (listas de dicts) en orden estable."""
     t = collections.OrderedDict((name, []) for name in TABLE_COLUMNS)
@@ -91,7 +104,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
             r['device_id'] = did  # se reutiliza el registro (sin copia) para no duplicar memoria
             if not r['fuente']:
                 r['fuente'] = 'ejecucion'
-            r['artefacto'] = 'si' if route_is_artifact(r) else 'no'
+            r['artefacto'] = 'yes' if route_is_artifact(r) else 'no'
             t['routes'].append(r)
         for n in sorted(dev.neighbors, key=lambda x: ({'ospf': 0, 'bgp': 1, 'eigrp': 2, 'cdp': 3, 'lldp': 4}
                                                          .get(x['protocol'], 9), x['ref'])):
@@ -177,8 +190,8 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
 def rancid_inventory_rows(run, devices):
     """router.db cruzado con los equipos capturados: por hostname (con o sin dominio) o por IP de una interfaz.
 
-    cruce: 'capturado' (en el inventario y con captura), 'sin_captura' (en el inventario, sin captura) o
-    'fuera_del_inventario' (capturado y ausente del router.db). Solo se cruza si hay un router.db.
+    cruce: 'captured' (en el inventario y con captura), 'not_captured' (en el inventario, sin captura) o
+    'outside_inventory' (capturado y ausente del router.db). Solo se cruza si hay un router.db.
     """
     if not run.rancid_inventory:
         return []
@@ -203,14 +216,14 @@ def rancid_inventory_rows(run, devices):
         row = dict(r)
         row['captured'] = si_no(bool(did))
         row['device_id'] = did
-        row['cruce'] = 'capturado' if did else 'sin_captura'
+        row['cruce'] = 'captured' if did else 'not_captured'
         if did:
             seen.add(did)
         rows.append(row)
     for dev in devices:
         if dev.device_id not in seen:
-            rows.append({'host': '', 'type': '', 'state': '', 'comment': '', 'format': '', 'captured': 'si',
-                         'device_id': dev.device_id, 'cruce': 'fuera_del_inventario', 'source_ref': ''})
+            rows.append({'host': '', 'type': '', 'state': '', 'comment': '', 'format': '', 'captured': 'yes',
+                         'device_id': dev.device_id, 'cruce': 'outside_inventory', 'source_ref': ''})
     return rows
 
 
@@ -246,8 +259,8 @@ def mgmt_plane_rows(dev):
         items['telnet_access'].append((e['value'], e['ref']))
     for ln in cfg['lines']:
         if ln['vty']:
-            tr = ' '.join(ln['transport'] or ['(por defecto)'])
-            val = '%s transport input %s; access-class %s' % (ln['name'], tr, ln['access_class'] or '(ninguno)')
+            tr = ' '.join(ln['transport'] or [TEXTOS_VALOR['default']])
+            val = '%s transport input %s; access-class %s' % (ln['name'], tr, ln['access_class'] or TEXTOS_VALOR['none'])
             if ln['transport'] and any(x in ('telnet', 'all') for x in ln['transport']):
                 items['telnet_access'].append((val, ln['ref']))
             items['ssh_access'].append((val, ln['ref']))
@@ -261,10 +274,10 @@ def mgmt_plane_rows(dev):
         items['http_server'].append((e['value'], e['ref']))
     for e in cfg['http_status']:
         # show ip http server status (salida en ejecución)
-        items['http_server'].append(('show ip http server status: HTTP %s (puerto %s); HTTPS %s (puerto %s); '
-                                     'access-class %s; autenticación %s'
+        items['http_server'].append((TEXTOS_VALOR['http_status']
                                      % (e['http'] or '?', e['http_port'] or '?', e['https'] or '?',
-                                        e['https_port'] or '?', e['access_class'] or '(ninguno)', e['auth'] or '?'),
+                                        e['https_port'] or '?', e['access_class'] or TEXTOS_VALOR['none'],
+                                        e['auth'] or '?'),
                                      e['ref']))
     for e in cfg['snmp_v12']:
         items['snmp'].append(('v1/v2c: ' + e['value'], e['ref']))
@@ -273,7 +286,7 @@ def mgmt_plane_rows(dev):
     for e in cfg['ntp_servers']:
         items['ntp'].append((e['value'], e['ref']))
     for a in dev.ntp_assoc:
-        items['ntp'].append(('asociación %s (sincronizado: %s)' % (a['server'], si_no(a['synced'])), a['ref']))
+        items['ntp'].append((TEXTOS_VALOR['ntp_association'] % (a['server'], si_no(a['synced'])), a['ref']))
     for e in cfg['logging_hosts']:
         items['logging_host'].append((e['value'], e['ref']))
     for e in cfg['aaa']:
@@ -286,7 +299,7 @@ def mgmt_plane_rows(dev):
     for item, entries in items.items():
         if entries:
             for val, r in entries:
-                rows.append({'device_id': dev.device_id, 'item': item, 'value_sanitized': val, 'evaluated': 'si',
+                rows.append({'device_id': dev.device_id, 'item': item, 'value_sanitized': val, 'evaluated': 'yes',
                              'evidence': r})
         else:
             if item == 'snmp' and 'snmp_evidence' in dev.flags:
@@ -296,6 +309,6 @@ def mgmt_plane_rows(dev):
             else:
                 ev = full if item in ('ntp', 'logging_host') else has_cfg
             rows.append({'device_id': dev.device_id, 'item': item,
-                         'value_sanitized': '(no configurado)' if ev else '(sin evidencia)', 'evaluated': si_no(ev),
+                         'value_sanitized': TEXTOS_VALOR['not_configured' if ev else 'no_evidence'], 'evaluated': si_no(ev),
                          'evidence': ''})
     return rows

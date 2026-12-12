@@ -4,7 +4,7 @@
 import collections
 import re
 
-from ..constantes import UNKNOWN_DOMAIN
+from ..constantes import INFERRED_SOURCE, UNKNOWN_DOMAIN
 from ..util import host_key
 from ..seudonimizacion import Pseudonymizer
 from ..modelo import DeviceData, determine_platform
@@ -23,9 +23,18 @@ from .vistas import (ACE_EXPANSION_CAP, ANY, FULL_PORTS, NAce, _new_view, ace_co
 
 ACP_PLATFORM = 'cisco_fmc_acp'
 ACP_PLATFORM_SOURCE = 'PDF ACP'
-ACP_DISABLED_NOTE = 'regla marcada como deshabilitada en su nombre'
-ACP_NA_REASON = 'no aplica: equipo virtual de una política ACP (PDF); sin datos de plataforma'
-ACP_NA_FLOWS = 'no aplica: equipo virtual de una política ACP (PDF); los eventos se evalúan en sus equipos destino'
+ACP_DISABLED_NOTE = 'rule marked as disabled in its name'
+ACP_NA_REASON = 'not applicable: virtual device of an ACP policy (PDF); no platform data'
+ACP_NA_FLOWS = ('not applicable: virtual device of an ACP policy (PDF); events are evaluated on its target '
+                'devices')
+# 1.4.0: estado de evaluación de cada PDF ACP (run.acp_status y la fila del archivo); cli.py y html.py cuentan por el
+# comienzo (ACP_EVALUATED_PREFIX, ACP_REPLACED_PREFIX)
+ACP_NOT_EVALUATED_ERROR = 'not evaluated: ERROR validation'
+ACP_REPLACED = 'replaced by %s'
+ACP_CLI_WINS = 'not evaluated: the CLI of %s has the same policy (show access-control-config)'
+ACP_EVALUATED = 'evaluated as %s'
+ACP_EVALUATED_PREFIX = ACP_EVALUATED.split('%')[0]
+ACP_REPLACED_PREFIX = ACP_REPLACED.split('%')[0]
 
 
 def acp_ref(par):
@@ -90,9 +99,9 @@ def register_acp_policies(run):
             continue
         pol = fn(e['carga'])
         if pol is None:
-            e['evaluacion'] = 'no se evalúa: validación ERROR'
+            e['evaluacion'] = ACP_NOT_EVALUATED_ERROR
             _acp_note(e['info'], 'policy not evaluated (ERROR validation)')
-            run.acp_status.append((e['info'].name, '', 'no evaluada: validación ERROR'))
+            run.acp_status.append((e['info'].name, '', ACP_NOT_EVALUATED_ERROR))
             continue
         cands.append((e, pol))
     groups = collections.OrderedDict()
@@ -105,13 +114,13 @@ def register_acp_policies(run):
         win_e, win = ranked[-1]
         basis = win['base_version']
         for e, pol in ranked[:-1]:
-            e['evaluacion'] = 'reemplazada por %s' % win_e['info'].name
+            e['evaluacion'] = ACP_REPLACED % win_e['info'].name
             _acp_note(e['info'], 'policy not evaluated: replaced by %s (newer according to %s)'
                       % (win_e['info'].name, basis))
-            run.acp_status.append((e['info'].name, pol['politica'], 'reemplazada por %s' % win_e['info'].name))
+            run.acp_status.append((e['info'].name, pol['politica'], ACP_REPLACED % win_e['info'].name))
         cli = _acp_cli_device(run, win)
         if cli:
-            msg = 'no se evalúa: la CLI de %s trae la misma política (show access-control-config)' % cli
+            msg = ACP_CLI_WINS % cli
             win_e['evaluacion'] = msg
             _acp_note(win_e['info'], 'policy not evaluated: the CLI of %s has the same policy (show '
                       'access-control-config); the CLI wins' % cli)
@@ -124,7 +133,7 @@ def register_acp_policies(run):
         dev.source_files.add(win_e['info'].name)
         dev.facts['hostname_source'] = 'PDF ACP (Name)'
         dev.facts['platform_source'] = ACP_PLATFORM_SOURCE
-        dev.facts['platform_validated'] = 'si'
+        dev.facts['platform_validated'] = 'yes'
         dev.facts['manager'] = {'host': 'FMC', 'version': '', 'registration': ''}
         for o in win['objetos']:
             dev.objects.append({'kind': o['kind'], 'name': o['name'], 'members': o['members'],
@@ -132,9 +141,9 @@ def register_acp_policies(run):
         run.registry[dev.device_id] = dev
         run.display_names[dev.device_id] = win['politica']
         win_e['info'].devices.add(dev.device_id)
-        win_e['evaluacion'] = 'evaluada como %s' % dev.device_id
+        win_e['evaluacion'] = ACP_EVALUATED % dev.device_id
         _acp_note(win_e['info'], 'policy evaluated as the virtual device %s' % dev.device_id)
-        run.acp_status.append((win_e['info'].name, win['politica'], 'evaluada como %s' % dev.device_id))
+        run.acp_status.append((win_e['info'].name, win['politica'], ACP_EVALUATED % dev.device_id))
 
 
 def finalize_acp_device(run, dev):
@@ -165,7 +174,7 @@ def _acp_zone_domains(run, dev, zone):
             return {dom}, 'zones_map'
     dom = domain_heuristic(zone)
     if dom:
-        return {dom}, 'INFERIDO'
+        return {dom}, INFERRED_SOURCE
     return set(), ''
 
 
@@ -331,16 +340,16 @@ def acp_check_reason(dev, views, check):
     """Motivo de cobertura del equipo virtual (D14: cuántas reglas "(disable)"; el PDF no trae el estado)."""
     n = len(views)
     dis = sum(1 for v in views if v['acp']['disable'])
-    base = 'evaluada desde el PDF (%d reglas' % n
+    base = 'evaluated from the PDF (%d rules' % n
     if dis:
-        base += '; %d marcada(s) "(disable)" en su nombre, evaluada(s) con severidad informativa: el PDF no ' \
-                'indica si la regla está habilitada' % dis
+        base += '; %d marked "(disable)" in their name, evaluated with informational severity: the PDF does not ' \
+                'show whether the rule is enabled' % dis
     if check == 'FW-03':
         cap = sum(1 for v in views if v.get('acp_cap'))
         if dis:
-            base += '; las marcadas "(disable)" no participan en el sombreado'
+            base += '; the ones marked "(disable)" are not considered for shadowing'
         if cap:
-            base += '; %d fuera por superar %d combinaciones de zona, red y servicio' % (cap, ACE_EXPANSION_CAP)
+            base += '; %d left out for exceeding %d zone, network and service combinations' % (cap, ACE_EXPANSION_CAP)
     return base + ')'
 
 
@@ -391,4 +400,4 @@ def compute_shadowing(views):
                 if c['is_permit'] != v['is_permit']:
                     same = False
             v['shadowed_by'] = names
-            v['shadow_kind'] = 'redundante' if same else 'conflicto'
+            v['shadow_kind'] = 'redundant' if same else 'conflicting'

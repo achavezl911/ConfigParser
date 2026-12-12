@@ -8,6 +8,7 @@ import html.parser
 import re
 
 from ..constantes import CHECKS, SEVERITIES, SEVERITY_LABEL, __version__
+from ..politicas.acp import ACP_EVALUATED_PREFIX
 from ..esquema import TABLE_COLUMNS
 from ..util import _cell, fs_path, safe_name
 from ..comandos_faltantes import missing_command_rows
@@ -63,10 +64,10 @@ div.compact,div.compact table,div.compact p,div.compact li{font-size:8.5pt}
 .card dl{display:grid;grid-template-columns:120px 1fr;gap:2pt 8pt;margin:4pt 0 0}
 .card dt{color:var(--muted);font-weight:600}.card dd{margin:0}
 .sev{display:inline-block;padding:1pt 6pt;border-radius:3px;font-size:8.5pt;font-weight:600}
-.sev-critica{background:#8F2C0B;color:#fff}.sev-alta{background:var(--accent-dark);color:#fff}
-.sev-media{background:#F6D2BF;color:var(--text)}.sev-baja{background:var(--card);color:var(--text);border:1px solid var(--line)}
-.sev-informativa{background:#fff;color:var(--muted);border:1px solid var(--line)}
-.card.critica,.card.alta{border-left-color:var(--accent-dark)}.card.media{border-left-color:#F6D2BF}
+.sev-critical{background:#8F2C0B;color:#fff}.sev-high{background:var(--accent-dark);color:#fff}
+.sev-medium{background:#F6D2BF;color:var(--text)}.sev-low{background:var(--card);color:var(--text);border:1px solid var(--line)}
+.sev-informational{background:#fff;color:var(--muted);border:1px solid var(--line)}
+.card.critical,.card.high{border-left-color:var(--accent-dark)}.card.medium{border-left-color:#F6D2BF}
 .muted{color:var(--muted)}
 table.kv td:first-child{width:32%;color:var(--muted);font-weight:600}
 .card dd{word-break:break-word;overflow-wrap:anywhere}
@@ -94,8 +95,8 @@ table.compact{font-size:8pt}
 GLOSSARY = [
     ('ACL', 'Lista de control de acceso.'), ('ABR / ASBR', 'Router de borde de área / de sistema autónomo (OSPF).'),
     ('CARP / pfsync', 'Alta disponibilidad de pfSense: direcciones virtuales y sincronización de estados.'),
-    ('Dominio', 'IT, OT, OT-DMZ, MGMT o EXTERNAL; DESCONOCIDO si no se pudo resolver.'),
-    ('INFERIDO', 'Dato deducido por heurística (nombre de interfaz, de archivo o de etiqueta), no por un mapa.'),
+    ('Dominio', 'IT, OT, OT-DMZ, MGMT o EXTERNAL; UNKNOWN si no se pudo resolver.'),
+    ('INFERRED', 'Dato deducido por heurística (nombre de interfaz, de archivo o de etiqueta), no por un mapa.'),
     ('LSDB', 'Base de datos de estado de enlace de OSPF.'), ('NAT', 'Traducción de direcciones.'),
     ('Ocurrencia', 'Cada objeto que dispara una verificación; un hallazgo agrupa las de un equipo.'),
     ('REDACTED', 'Valor secreto quitado del paquete; nunca se escribe.'),
@@ -149,7 +150,7 @@ def _svg_bars(items, color_for=None, width=640, bar_h=18, label_w=150):
     return ''.join(out)
 
 
-SEV_COLOR = {'Crítica': '#8F2C0B', 'Alta': '#C8501A', 'Media': '#F0A57E', 'Baja': '#B9BEC3', 'Informativa': '#D9DCDF'}
+SEV_COLOR = {'Critical': '#8F2C0B', 'High': '#C8501A', 'Medium': '#F0A57E', 'Low': '#B9BEC3', 'Informational': '#D9DCDF'}
 
 
 def _md_to_html(md):
@@ -241,7 +242,7 @@ def build_html_report(run, tables, devices, leeme):
     kpis = '<div class="kpis">' + ''.join('<div class="kpi"><b>%d</b>%s</div>' % (v, html.escape(k)) for k, v in (
         ('Equipos', len(tables['devices'])), ('Hallazgos', len(tables['findings'])),
         ('Ocurrencias', len(tables['finding_items'])),
-        ('Alta o crítica', sev.get('alta', 0) + sev.get('critica', 0)),
+        ('Alta o crítica', sev.get('high', 0) + sev.get('critical', 0)),
         ('Comandos procesados', sum(1 for c in tables['commands'] if c['status'] == 'parsed')))) + '</div>'
     by_dev = collections.Counter(f['device_id'] for f in tables['findings'])
     chart_sev = _svg_bars([(SEVERITY_LABEL[s], sev.get(s, 0)) for s in SEVERITIES], lambda l: SEV_COLOR.get(l, '#E8672A'))
@@ -297,11 +298,11 @@ def build_html_report(run, tables, devices, leeme):
     # C-22: resumen por verificación; el detalle por equipo está en la hoja Cobertura del libro Excel
     summ = collections.OrderedDict()
     for c in tables['checks_coverage']:
-        e = summ.setdefault(c['check'], {'si': 0, 'no': 0})
-        e['si' if c['evaluated'] == 'si' else 'no'] += 1
+        e = summ.setdefault(c['check'], {'yes': 0, 'no': 0})
+        e['yes' if c['evaluated'] == 'yes' else 'no'] += 1
     fcount = collections.Counter(f['check'] for f in tables['finding_items'])
-    srows = [{'check': k, 'titulo': CHECKS[k][0] if k in CHECKS else '', 'estado': 'evaluada' if v['si'] else
-              'no evaluada', 'ev': v['si'], 'noev': v['no'], 'occ': fcount.get(k, 0)} for k, v in summ.items()]
+    srows = [{'check': k, 'titulo': CHECKS[k][0] if k in CHECKS else '', 'estado': 'evaluated' if v['yes'] else
+              'not evaluated', 'ev': v['yes'], 'noev': v['no'], 'occ': fcount.get(k, 0)} for k, v in summ.items()]
     cov += _html_table(['check', 'titulo', 'estado', 'ev', 'noev', 'occ'], srows,
                        ['Verificación', 'Condición', 'Estado', 'Equipos evaluados', 'Equipos no evaluados',
                         'Ocurrencias'], cls='compact')
@@ -332,7 +333,7 @@ def build_html_report(run, tables, devices, leeme):
         ['d', 'n', 'c'], mrows, ['Equipo', 'Cant.', 'Comandos (el motivo de cada uno está en comandos_faltantes.txt '
                                  'y en la hoja Comandos faltantes)'], cls='compact') if miss else '<p>Ninguno.</p>')
     ann += '<h3>Glosario</h3>' + _html_table(['k', 'v'], [{'k': a, 'v': b} for a, b in GLOSSARY + (
-        ACP_GLOSSARY if any(x[2].startswith('evaluada') for x in run.acp_status) else [])], ['Término', 'Significado'])
+        ACP_GLOSSARY if any(x[2].startswith(ACP_EVALUATED_PREFIX) for x in run.acp_status) else [])], ['Término', 'Significado'])
     ann += '<h3>Guía de revisión (00_LEEME_REVISION.md)</h3><div class="compact">' + _md_to_html(leeme) + '</div>'
     body.append(sec('anexos', 'Anexos', ann))
     toc = '<nav class="toc"><h2>Índice</h2><ol>%s</ol></nav>' % ''.join(

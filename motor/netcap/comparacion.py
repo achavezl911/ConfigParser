@@ -55,6 +55,43 @@ def _read_previous_tables(path):
     return out
 
 
+# EN-F1: valores de una exportación previa (1.6.0 o anterior) en español que la 1.6.1 escribe en inglés. Se traducen
+# al leerla para que --diff no informe como cambio la sola traducción. Por tabla: {campo: {valor viejo: valor nuevo}}.
+LEGACY_VALUES = {
+    'finding_items': {
+        'severity': {'critica': 'critical', 'alta': 'high', 'media': 'medium', 'baja': 'low',
+                     'informativa': 'informational'},
+        'object': {'credenciales': 'credentials', 'desfase': 'clock offset', 'unidad': 'unit',
+                   'failover manual': 'manual failover'},
+    },
+    'vpn_peers': {'state': {'conectado': 'connected', 'instalada': 'installed', 'configurado': 'configured',
+                            'sin handshake': 'no handshake'}},
+}
+LEGACY_PATTERNS = {   # (tabla, campo): [(regex, reemplazo)]
+    ('finding_items', 'object'): [(re.compile(r'^rol '), 'role ')],
+    ('vpn_peers', 'state'): [(re.compile(r'^último handshake '), 'last handshake '),
+                             (re.compile(r'túnel '), 'tunnel ')],
+}
+
+
+def _legacy(table, row):
+    """La fila de la exportación previa con los valores traducidos de LEGACY_VALUES y LEGACY_PATTERNS."""
+    maps = LEGACY_VALUES.get(table, {})
+    pats = dict((f, p) for (t, f), p in LEGACY_PATTERNS.items() if t == table)
+    if not maps and not pats:
+        return row
+    row = dict(row)
+    for field in set(maps) | set(pats):
+        v = row.get(field)
+        if not isinstance(v, str):
+            continue
+        v = maps.get(field, {}).get(v, v)
+        for rx, sub in pats.get(field, ()):
+            v = rx.sub(sub, v)
+        row[field] = v
+    return row
+
+
 def diff_rows(prev, tables, norm=None):
     """cambios.csv: agregado / eliminado / modificado por categoría, con antes y después. norm normaliza el valor
     actual como quedó escrito (depurado) para compararlo con el de la exportación previa."""
@@ -64,6 +101,7 @@ def diff_rows(prev, tables, norm=None):
         old = prev.get(table)
         if old is None:
             continue
+        old = [_legacy(table, r) for r in old]
         new = tables.get(table, [])
         if table == 'routes':
             new = [r for r in new if r.get('fuente') != 'config']
@@ -82,7 +120,7 @@ def diff_rows(prev, tables, norm=None):
                 n += 1
                 if n <= DIFF_CAP:
                     push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
-                          'cambio': 'agregado', 'antes': '', 'despues': ''})
+                          'cambio': 'added', 'antes': '', 'despues': ''})
             elif fields:
                 diffs = [(f, _cell(om[kk].get(f, '')), norm(_cell(nm[kk].get(f, '')))) for f in fields
                          if f in om[kk] and _cell(om[kk].get(f, '')) != norm(_cell(nm[kk].get(f, '')))]
@@ -90,15 +128,15 @@ def diff_rows(prev, tables, norm=None):
                     n += 1
                     if n <= DIFF_CAP:
                         push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
-                              'cambio': 'modificado', 'antes': '; '.join('%s=%s' % (f, a) for f, a, _b in diffs),
+                              'cambio': 'modified', 'antes': '; '.join('%s=%s' % (f, a) for f, a, _b in diffs),
                               'despues': '; '.join('%s=%s' % (f, b) for f, _a, b in diffs)})
         for kk in om:
             if kk not in nm:
                 n += 1
                 if n <= DIFF_CAP:
                     push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
-                          'cambio': 'eliminado', 'antes': '', 'despues': ''})
+                          'cambio': 'removed', 'antes': '', 'despues': ''})
         if n > DIFF_CAP:
-            push({'categoria': cat, 'device_id': '', 'objeto': '(%d cambios más no listados)' % (n - DIFF_CAP),
-                  'cambio': 'resumen', 'antes': '', 'despues': ''})
+            push({'categoria': cat, 'device_id': '', 'objeto': '(%d more changes not listed)' % (n - DIFF_CAP),
+                  'cambio': 'summary', 'antes': '', 'despues': ''})
     return rows

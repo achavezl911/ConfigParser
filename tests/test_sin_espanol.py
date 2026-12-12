@@ -15,6 +15,10 @@ que el aplicador escribe para el operador) y las constantes de texto de ap_codig
 registro (historial_parches/registro.txt y aplicacion_<fecha>.txt) se mide en diagnóstico: sus plantillas son las de
 diagnostico_plantillas.PLANTILLAS_REGISTRO (ap_plantillas.py, EN-G).
 
+EN-F1: los textos fijos que el programa escribe dentro de una columna excluida (COLUMNAS_ENTRADA) no se ven al revisar
+la salida; se cuentan aparte en el área reporte, tomados del código (tablas.TEXTOS_VALOR, los de value_sanitized de
+mgmt_plane), con el origen «tablas.TEXTOS_VALOR/<clave>».
+
 Hoy no falla: pasa siempre que la herramienta corra y cada caso dé su código. MAXIMO = None; EN-I lo pone en 0 (y
 entonces tampoco puede quedar una salida sin clasificar).
 
@@ -54,6 +58,7 @@ from motor import motivos  # noqa: E402
 from motor import orquestador as O  # noqa: E402
 from motor import traza as TR  # noqa: E402
 from motor.netcap import segmentacion  # noqa: E402
+from motor.netcap import tablas as TB  # noqa: E402
 from motor.netcap.esquema import TABLE_COLUMNS  # noqa: E402
 from motor.netcap.salidas import xlsx as X  # noqa: E402
 from tests.test_cifrado import generar  # noqa: E402
@@ -322,6 +327,8 @@ class Medicion(object):
             self.agregar([(1, _sin_huecos(texto))], 'motivos', 'motivos.CATALOGO/%s' % codigo)
         for codigo, texto in sorted(ap_codigos.TEXTOS.items()):
             self.agregar([(1, _sin_huecos(texto))], 'motivos', 'ap_codigos.TEXTOS/%s' % codigo)
+        for clave, texto in sorted(TB.TEXTOS_VALOR.items()):   # EN-F1: textos fijos en columnas excluidas
+            self.agregar([(1, _sin_huecos(texto))], 'reporte', 'tablas.TEXTOS_VALOR/%s' % clave)
         for rel in LANZADORES:
             self.agregar(B.textos_lanzador(_leer(os.path.join(RAIZ, rel))), 'lanzadores', rel)
         for nombre, plantillas in (('diagnostico_plantillas.PLANTILLAS', DP.PLANTILLAS),

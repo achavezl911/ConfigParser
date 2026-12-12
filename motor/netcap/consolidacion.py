@@ -68,7 +68,7 @@ def _merge_vlans(dev):
     dev.vlans = out
 
 
-PC_PROTOCOL = {'active': 'LACP', 'passive': 'LACP', 'desirable': 'PAgP', 'auto': 'PAgP', 'on': 'estático'}
+PC_PROTOCOL = {'active': 'LACP', 'passive': 'LACP', 'desirable': 'PAgP', 'auto': 'PAgP', 'on': 'static'}
 
 
 def _config_port_channels(dev):
@@ -90,7 +90,7 @@ def _config_port_channels(dev):
         modes = _unique(e['mode'] for e in members if e['mode'])
         dev.port_channels.append({'port_channel': po['interface'] if po else 'Port-channel%s' % gid,
                                   'protocol': ';'.join(_unique(PC_PROTOCOL.get(m, m) for m in modes)),
-                                  'status': 'desconocido', 'members': ';'.join(e['iface'] for e in members),
+                                  'status': 'unknown', 'members': ';'.join(e['iface'] for e in members),
                                   'ref': (po['refs'][0] if po and po['refs'] else members[0]['ref']),
                                   'fuente': 'config'})
 
@@ -212,7 +212,7 @@ def _route_summary_check(dev):
     for rec in dev.route_summary:
         src = rec['source']
         if not runtime:
-            rec['routes_csv'], rec['coincide'] = '', 'sin tabla de ruteo'
+            rec['routes_csv'], rec['coincide'] = '', 'no routing table'
             continue
         if src == 'total':
             n = len(set().union(*[v for k, v in prefixes.items() if k != 'L'])) if prefixes else 0
@@ -237,24 +237,24 @@ def finalize_v12(run, dev):
     f = dev.facts
     if dev.platform == 'unknown' and 'asa_signature' in dev.flags and 'cisco' in dev.prompt_families:
         dev.platform = 'cisco_asa'
-        f['platform_source'], f['platform_validated'] = 'firma', 'no'
+        f['platform_source'], f['platform_validated'] = 'signature', 'no'
     elif dev.platform == 'unknown' and 'ios_signature' in dev.flags and 'cisco' in dev.prompt_families:
         # 'version 16.x'/'17.x' en la configuración es IOS-XE; 15.x y anteriores, IOS
         dev.platform = 'cisco_iosxe' if (f.get('config_version_major') or 0) >= 16 else 'cisco_ios'
-        f['platform_source'], f['platform_validated'] = 'firma', 'no'
+        f['platform_source'], f['platform_validated'] = 'signature', 'no'
     elif 'clish' in dev.prompt_families:
-        f['platform_source'], f['platform_validated'] = 'prompt', 'si'
+        f['platform_source'], f['platform_validated'] = 'prompt', 'yes'
     elif dev.platform in dev.platform_hits:
-        f['platform_source'], f['platform_validated'] = 'contenido', 'si'
+        f['platform_source'], f['platform_validated'] = 'content', 'yes'
     elif dev.platform != 'unknown':
-        f['platform_source'], f['platform_validated'] = 'prompt', 'si'
+        f['platform_source'], f['platform_validated'] = 'prompt', 'yes'
     if f.get('device_id_source'):
         dev.hostname = dev.hostname or dev.device_id
-        f['hostname_source'] = 'etiqueta'
+        f['hostname_source'] = 'label'
     elif dev.hostnames:
         f['hostname_source'] = dev.hostnames[0][0]
     _derive_ha(dev)
-    unit_role = next((u.get('ha_role') for u in dev.units if u.get('ha_role')), '') or 'esta unidad'
+    unit_role = next((u.get('ha_role') for u in dev.units if u.get('ha_role')), '') or 'this unit'
     for ev in dev.failover_events:
         ev['unit'] = ev['unit'] or unit_role
     _route_summary_check(dev)

@@ -147,7 +147,7 @@ class TestA_Bloque(Base):
         archivos = [types.SimpleNamespace(name='f%02d.txt' % i, status='error') for i in range(32)]
         run = types.SimpleNamespace(
             tables={'devices': [{'device_id': d, 'platform': 'cisco_ios'} for d in ids],
-                    'checks_coverage': [{'evaluated': 'no'}, {'evaluated': 'si'}, {'evaluated': 'no'}]},
+                    'checks_coverage': [{'evaluated': 'no'}, {'evaluated': 'yes'}, {'evaluated': 'no'}]},
             devices=[], files=archivos, _missing_rows=[{'device_id': d} for d in ids for _ in range(2)])
         esperados = [('lab-x-%02d' % i, 'LAB-X-%02d' % i) for i in range(40)]
         out = io.StringIO()

@@ -277,7 +277,7 @@ def parse_stp(block, dev, ctx):
             cur['%s_address' % section] = m.group(1)
             continue
         if s.startswith('This bridge is the root'):
-            cur['is_root'] = 'si'
+            cur['is_root'] = 'yes'
             continue
         m = re.match(r'^Cost\s+(\d+)', s)
         if m and section == 'root':
@@ -336,7 +336,7 @@ def parse_ospf_interfaces(block, dev, ctx):
                                         'area': m.group(3), 'area_type': '', 'network_type': '',
                                         'cost': int(m.group(5)), 'ospf_state': m.group(6), 'passive': 'no',
                                         'neighbors': int(m.group(8)), 'adjacent': int(m.group(7)), 'router_id': '',
-                                        'auth': '', 'enabled': 'si', 'ref': block.ref(ln)})
+                                        'auth': '', 'enabled': 'yes', 'ref': block.ref(ln)})
             n += 1
         return n
     for ln, t in block.lines:
@@ -345,7 +345,7 @@ def parse_ospf_interfaces(block, dev, ctx):
         if m:
             cur = {'interface': m.group(1), 'status': '%s/%s' % (m.group(2), m.group(3)), 'address': '',
                    'area': '', 'area_type': '', 'network_type': '', 'cost': '', 'ospf_state': '', 'passive': 'no',
-                   'neighbors': '', 'adjacent': '', 'router_id': '', 'auth': '', 'enabled': 'si', 'ref': block.ref(ln)}
+                   'neighbors': '', 'adjacent': '', 'router_id': '', 'auth': '', 'enabled': 'yes', 'ref': block.ref(ln)}
             dev.ospf_interfaces.append(cur)
             n += 1
             continue
@@ -370,7 +370,7 @@ def parse_ospf_interfaces(block, dev, ctx):
             cur['ospf_state'] = m.group(1)
             continue
         if 'Passive interface' in s or s.startswith('No Hellos'):
-            cur['passive'] = 'si'
+            cur['passive'] = 'yes'
             continue
         m = re.match(r'^Neighbor Count is (\d+), Adjacent neighbor count is (\d+)', s)
         if m:

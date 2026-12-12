@@ -892,31 +892,31 @@
         "device": "lab-ftd-01",
         "check": "FW-01",
         "object": "268435458",
-        "severity": "critica"
+        "severity": "critical"
       },
       {
         "device": "lab-asa-01",
         "check": "FW-01",
         "object": "ANY-2-ANY line 1",
-        "severity": "alta"
+        "severity": "high"
       },
       {
         "device": "lab-pf-01",
         "check": "FW-01",
         "object": "USER_RULE: LAN to any",
-        "severity": "alta"
+        "severity": "high"
       },
       {
         "device": "lab-ftd-01",
         "check": "FW-07",
         "object": "manual 2",
-        "severity": "critica"
+        "severity": "critical"
       },
       {
         "device": "lab-ftd-01",
         "check": "FW-07",
         "object": "auto 1",
-        "severity": "alta"
+        "severity": "high"
       },
       {
         "device": "lab-ftd-01",
@@ -928,7 +928,7 @@
         "device": "lab-pf-25",
         "check": "FW-01",
         "object": "USER_RULE: OpenVPN any",
-        "severity": "alta"
+        "severity": "high"
       }
     ],
     "must_not_fire": [
@@ -1036,50 +1036,50 @@
         "device": "lab-sw-21",
         "check": "SEC-01",
         "object": "url_password",
-        "severity": "alta"
+        "severity": "high"
       },
       {
         "id": "C-06",
         "device": "lab-sw-21",
         "check": "FW-11",
         "object": "snmp-ro",
-        "severity": "informativa",
-        "confianza": "no concluyente"
+        "severity": "informational",
+        "confianza": "inconclusive"
       },
       {
         "id": "C-06",
         "device": "lab-sw-21",
         "check": "FW-11",
         "object": "UNUSED-EXT",
-        "severity": "media"
+        "severity": "medium"
       },
       {
         "id": "C-07",
         "device": "lab-er-22",
         "check": "RT-01",
         "object": "10.30.0.99",
-        "severity": "media"
+        "severity": "medium"
       },
       {
         "id": "C-08",
         "device": "lab-fw-24",
         "check": "ST-06",
         "object": "192.0.2.61",
-        "severity": "media"
+        "severity": "medium"
       },
       {
         "id": "C-08",
         "device": "lab-fw-24",
         "check": "ST-08",
         "object": "192.0.2.63",
-        "severity": "baja"
+        "severity": "low"
       },
       {
         "id": "C-09",
         "device": "lab-er-22",
         "check": "ST-09",
         "object": "192.0.2.30",
-        "severity": "informativa",
+        "severity": "informational",
         "description_contains": [
           "vti10"
         ]
@@ -1089,14 +1089,14 @@
         "device": "lab-er-22",
         "check": "ST-06",
         "object": "192.0.2.31",
-        "severity": "media"
+        "severity": "medium"
       },
       {
         "id": "C-10",
         "device": "lab-er-22",
         "check": "MG-09",
         "object": "WAN_LOCAL rule 70",
-        "severity": "alta",
+        "severity": "high",
         "description_contains": [
           "WAN: eth0, eth1",
           "address-group RemoteMgmt",
@@ -1108,7 +1108,7 @@
         "device": "lab-er-22",
         "check": "MG-09",
         "object": "WAN_LOCAL rule 90",
-        "severity": "alta",
+        "severity": "high",
         "description_contains": [
           "198.51.100.20/32",
           "203.0.113.21/32"
@@ -1119,10 +1119,10 @@
         "device": "lab-pf-25",
         "check": "MG-09",
         "object": "USER_RULE: remote mgmt https (igb0)",
-        "severity": "alta",
+        "severity": "high",
         "description_contains": [
           "<RemoteMgmt>",
-          "no capturados"
+          "not captured"
         ]
       },
       {
@@ -1130,14 +1130,14 @@
         "device": "lab-pf-25",
         "check": "MG-09",
         "object": "USER_RULE: remote mgmt https (igb1)",
-        "severity": "alta"
+        "severity": "high"
       },
       {
         "id": "C-11",
         "device": "lab-pf-25",
         "check": "MG-09",
         "object": "USER_RULE: remote mgmt ssh (igb0)",
-        "severity": "alta"
+        "severity": "high"
       },
       {
         "id": "C-12",
@@ -1146,7 +1146,7 @@
         "object": "192.0.2.70",
         "description_contains": [
           "Hold Timer Expired",
-          "notificación enviada"
+          "notification sent"
         ]
       },
       {
@@ -1156,7 +1156,7 @@
         "object": "192.0.2.71",
         "description_contains": [
           "UPDATE Message Error",
-          "notificación recibida"
+          "notification received"
         ]
       },
       {
@@ -1164,34 +1164,34 @@
         "device": "lab-sw-21",
         "check": "L2-01",
         "object": "GigabitEthernet1/0/24",
-        "severity": "media"
+        "severity": "medium"
       },
       {
         "id": "C-13",
         "device": "lab-sw-21",
         "check": "L2-01",
         "object": "Port-channel5",
-        "severity": "baja"
+        "severity": "low"
       },
       {
         "id": "C-13",
         "device": "lab-sw-21",
         "check": "L2-01",
         "object": "TenGigabitEthernet1/1/1",
-        "severity": "baja"
+        "severity": "low"
       },
       {
         "id": "C-18",
         "device": "lab-pf-25",
         "check": "FW-01",
         "object": "USER_RULE: OpenVPN any",
-        "severity": "alta",
-        "confianza": "confirmado por salida",
+        "severity": "high",
+        "confianza": "confirmed by output",
         "description_contains": [
-          "interfaz openvpn"
+          "interface openvpn"
         ],
         "description_not_contains": [
-          "DESCONOCIDO"
+          "UNKNOWN"
         ]
       }
     ],
@@ -1569,7 +1569,7 @@
         "expect": {
           "areas": "0.0.0.5",
           "stub_areas": "0.0.0.5",
-          "abr": "si"
+          "abr": "yes"
         }
       },
       {
@@ -1642,7 +1642,7 @@
         "987654",
         "12.5"
       ],
-      "grouped_descriptions_end_with": "Detalle en Ocurrencias.",
+      "grouped_descriptions_end_with": "Details in the occurrences table.",
       "grouped_descriptions_must_not_contain": "finding_items.csv"
     }
   },
@@ -1770,7 +1770,7 @@
         },
         "expect": {
           "platform": "cisco_asa",
-          "fuente_plataforma": "firma",
+          "fuente_plataforma": "signature",
           "plataforma_validada": "no"
         }
       },
@@ -1836,21 +1836,21 @@
         "device": "lab-fw-31",
         "check": "HA-01",
         "object": "this_host",
-        "severity": "baja"
+        "severity": "low"
       },
       {
         "id": "reloj",
         "device": "lab-sw-30",
         "check": "MG-11",
-        "object": "desfase",
-        "severity": "media"
+        "object": "clock offset",
+        "severity": "medium"
       },
       {
         "id": "reloj",
         "device": "lab-fw-31",
         "check": "MG-11",
-        "object": "desfase",
-        "severity": "media"
+        "object": "clock offset",
+        "severity": "medium"
       }
     ],
     "findings_absent": [
@@ -1915,8 +1915,8 @@
         },
         "expect": {
           "platform": "cisco_iosxe",
-          "fuente_plataforma": "firma",
-          "config_complete": "si"
+          "fuente_plataforma": "signature",
+          "config_complete": "yes"
         }
       },
       {
@@ -1946,7 +1946,7 @@
         "table": "commands",
         "match": {
           "device_id": "lab-sw-41",
-          "command": "snmp-server <comando de configuración omitido>"
+          "command": "snmp-server <configuration command omitted>"
         },
         "expect": {
           "status": "control"
@@ -1957,7 +1957,7 @@
         "table": "commands",
         "match": {
           "device_id": "lab-sw-41",
-          "command": "no snmp-server <comando de configuración omitido>"
+          "command": "no snmp-server <configuration command omitted>"
         },
         "expect": {
           "status": "control"
@@ -2059,7 +2059,7 @@
         "device": "lab-sw-41",
         "check": "MG-04",
         "object": "snmp",
-        "severity": "media"
+        "severity": "medium"
       }
     ],
     "findings_absent": [
@@ -2088,7 +2088,7 @@
       {
         "device": "lab-sw-42",
         "source_file": "24_v123_lab-sw-42_anterior.txt",
-        "evaluada": "no (reemplazada por una configuración más reciente)"
+        "evaluada": "no (replaced by a newer configuration)"
       },
       {
         "device": "lab-sw-41",
@@ -2128,7 +2128,7 @@
         },
         "expect": {
           "status": "*>i",
-          "best": "si"
+          "best": "yes"
         }
       },
       {
@@ -2149,7 +2149,7 @@
         "table": "commands",
         "match": {
           "device_id": "lab-sw-50",
-          "command": "snmp-server <comando de configuración omitido>"
+          "command": "snmp-server <configuration command omitted>"
         },
         "expect": {
           "status": "control"
@@ -2244,14 +2244,14 @@
         "device": "lab-sw-50",
         "check": "FW-11",
         "object": "20",
-        "severity": "media"
+        "severity": "medium"
       },
       {
         "id": "failover_filtrado",
         "device": "lab-fw-51",
         "check": "HA-01",
         "object": "other_host",
-        "severity": "baja"
+        "severity": "low"
       }
     ],
     "findings_absent": [

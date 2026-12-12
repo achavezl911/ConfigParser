@@ -15,9 +15,9 @@ from . import acp_politica
 from . import fmc_acp
 from .netcap_parser import safe_name
 
-ESTADOS = (('OK', 'CORRECTO'), ('ADVERTENCIA', 'ADVERTENCIA'), ('ERROR', 'ERROR'))
-# EN-E: cómo se muestra cada estado en la consola y en files.csv (el valor interno y el del reporte no cambian)
-ESTADOS_TEXTO = {'CORRECTO': 'OK', 'ADVERTENCIA': 'WARNING', 'ERROR': 'ERROR'}
+# Estado de validación de fmc_acp.status_of -> carga['estado'] (EN-F1: el valor interno es el mismo que se muestra
+# en la consola, files.csv y el reporte)
+ESTADOS = (('OK', 'OK'), ('ADVERTENCIA', 'WARNING'), ('ERROR', 'ERROR'))
 TITULO_ACP = 'access control policy report'
 LINEAS_PORTADA = 3   # primeras líneas de la portada donde se busca el título
 # Mensaje fijo para todo PDF rechazado: nunca cita nada del PDF (ni su título).
@@ -56,7 +56,7 @@ class ManejadorACP(object):
         carga = {'nombre': nombre, 'rep': rep, 'estado': _estado(rep)}
         msg = ('Access Control Policy Report: %d rules, %d objects, %d variables; validation %s (see the validation '
                'sheet of the Excel file in acp/).' % (len(rep.rules), len(rep.objects), len(rep.variables),
-                                                ESTADOS_TEXTO[carga['estado']]))
+                                                carga['estado']))
         adv = []
         if carga['estado'] == 'ERROR':
             adv.append('ACP report with ERROR validation; check the validation sheet of its Excel file before '
@@ -85,14 +85,13 @@ class ManejadorACP(object):
     def describir(self, carga):
         """Pares (encabezado, valor) para resumen.md, reporte.html y 00_LEEME_REVISION.md (pasan por Netcap)."""
         rep = carga['rep']
-        return [('Política', rep.policy.get('Name', '') or '(sin nombre)'), ('Reglas', len(rep.rules)),
+        return [('Política', rep.policy.get('Name', '') or '(no name)'), ('Reglas', len(rep.rules)),
                 ('Objetos', len(rep.objects)), ('Variables', len(rep.variables)), ('Validación', carga['estado'])]
 
     def linea_consola(self, cargas):
         """Solo conteos (la consola nunca muestra contenido)."""
         n = dict((e, sum(1 for c in cargas if c['estado'] == e)) for _k, e in ESTADOS)
-        return 'ACP reports: %d (%s)' % (len(cargas), ', '.join('%s %d' % (ESTADOS_TEXTO[e], n[e])
-                                                                for _k, e in ESTADOS))
+        return 'ACP reports: %d (%s)' % (len(cargas), ', '.join('%s %d' % (e, n[e]) for _k, e in ESTADOS))
 
 
 def es_acp(rep):

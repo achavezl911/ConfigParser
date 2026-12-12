@@ -131,10 +131,10 @@ def dots(texts):
     return dict((k, v) for k, v in texts.items() if k.startswith('export/diagrams/ospf_'))
 
 
-EXPECTED_EDGES = [('lab-ospf-r1', NET, 'si'), ('lab-ospf-r2', NET, 'si'),
+EXPECTED_EDGES = [('lab-ospf-r1', NET, 'yes'), ('lab-ospf-r2', NET, 'yes'),
                   ('10.255.1.3', '10.255.1.4', 'no'), ('10.255.1.3', NET, 'no'), ('10.255.1.4', 'lab-ospf-r2', 'no')]
 EXPECTED_ROUTERS = [('10.255.1.1', '0', 'no', 'no', 1, 0, ''), ('10.255.1.2', '0', 'no', 'no', 2, 0, ''),
-                    ('10.255.1.3', '0', 'no', 'si', 2, 2, 'BGP AS 65000=1'), ('10.255.1.4', '0', 'no', 'si', 3, 1, '')]
+                    ('10.255.1.3', '0', 'no', 'yes', 2, 2, 'BGP AS 65000=1'), ('10.255.1.4', '0', 'no', 'yes', 3, 1, '')]
 
 
 class TestLsdbCriterio(unittest.TestCase):
@@ -184,7 +184,7 @@ class TestLsdbCriterio(unittest.TestCase):
         self.assertEqual(sorted(d), ['export/diagrams/ospf_area_0.dot', 'export/diagrams/ospf_graph.dot'])
         area = d['export/diagrams/ospf_area_0.dot']
         for line in ('"10.255.1.3" [label="10.255.1.3 (ASBR)"];',
-                     '"red 10.10.0.0/24" [shape=ellipse, label="tránsito\\n10.10.0.0/24"];',
+                     '"red 10.10.0.0/24" [shape=ellipse, label="transit\\n10.10.0.0/24"];',
                      '"10.255.1.1" -- "red 10.10.0.0/24" [label="1"];',
                      '"10.255.1.2" -- "10.255.1.4" [label="10"];', '"10.255.1.3" -- "10.255.1.4" [label="10"];'):
             self.assertIn(line, area)
@@ -250,13 +250,13 @@ class TestLsdbRefresco(unittest.TestCase):
                          [('lab-ospf-r1', '0x80000033'), ('lab-ospf-r2', '0x80000034')])
         # enlaces y externas: la versión nueva, una vez
         r4 = [r for r in router_counts(run) if r[0] == '10.255.1.4']
-        self.assertEqual(r4, [('10.255.1.4', '0', 'no', 'si', 4, 1, 'BGP AS 65000=1')])
+        self.assertEqual(r4, [('10.255.1.4', '0', 'no', 'yes', 4, 1, 'BGP AS 65000=1')])
         self.assertEqual(router_counts(run), router_counts(self.new[0]))
         self.assertEqual(sum(r['links'] for r in run.tables['ospf_routers']), 9)
         self.assertEqual(sum(r['externals'] for r in run.tables['ospf_routers']), 3)
         # aristas y DOT según la versión nueva
         self.assertEqual(lsdb_edges(run), sorted(EXPECTED_EDGES + [('10.255.1.4', 'lab-ospf-r1', 'no')],
-                                                 key=lambda e: (e[2] != 'si', e[0], e[1])))
+                                                 key=lambda e: (e[2] != 'yes', e[0], e[1])))
         self.assertEqual(lsdb_edges(run), lsdb_edges(self.new[0]))
         area = dots(texts)['export/diagrams/ospf_area_0.dot']
         self.assertIn('"10.255.1.1" -- "10.255.1.4" [label="5"];', area)
@@ -288,7 +288,7 @@ class TestLsdbRefresco(unittest.TestCase):
                                   'lab-ospf-r2.txt': r2_process() + ios_lsdb('lab-ospf-r2', '10.255.1.2', age=900,
                                                                              extra_ext=extra)})
         r3 = [r for r in router_counts(run) if r[0] == '10.255.1.3']
-        self.assertEqual(r3, [('10.255.1.3', '0', 'no', 'si', 2, 3, 'BGP AS 65000=1')])
+        self.assertEqual(r3, [('10.255.1.3', '0', 'no', 'yes', 2, 3, 'BGP AS 65000=1')])
         self.assertEqual(sorted(c[4:] for c in chosen(run.devices) if c[0] == 'external'),
                          [('172.16.0.0', '16'), ('172.16.0.0', '24'), ('172.17.0.0', '16'), ('192.0.2.0', '24')])
 

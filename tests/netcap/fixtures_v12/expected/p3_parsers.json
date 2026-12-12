@@ -21,13 +21,13 @@
     {
       "device_id": "fw3",
       "platform": "cisco_asa",
-      "fuente_plataforma": "firma",
+      "fuente_plataforma": "signature",
       "plataforma_validada": "no"
     },
     {
       "device_id": "sw3",
       "platform": "cisco_ios",
-      "fuente_plataforma": "firma",
+      "fuente_plataforma": "signature",
       "plataforma_validada": "no"
     }
   ],
@@ -69,14 +69,14 @@
         "networks": "0",
         "subnets": "2",
         "routes_csv": "2",
-        "coincide": "si"
+        "coincide": "yes"
       },
       {
         "device_id": "fw3",
         "source": "static",
         "networks": "1",
         "subnets": "0",
-        "coincide": "si"
+        "coincide": "yes"
       },
       {
         "device_id": "fw3",
@@ -90,7 +90,7 @@
         "source": "total",
         "networks": "3",
         "subnets": "2",
-        "coincide": "si"
+        "coincide": "yes"
       }
     ],
     "nat_stats": [
@@ -184,7 +184,7 @@
       {
         "device_id": "sw3",
         "vlan": "20",
-        "is_root": "si",
+        "is_root": "yes",
         "interface": "Gi1/0/3",
         "role": "Desg",
         "state": "FWD"
@@ -194,7 +194,7 @@
       {
         "device_id": "sw3",
         "item": "http_server",
-        "value_sanitized~": "HTTP Enabled (puerto 80); HTTPS Enabled (puerto 443)"
+        "value_sanitized~": "HTTP Enabled (port 80); HTTPS Enabled (port 443)"
       }
     ],
     "ospf_interfaces": [
@@ -220,7 +220,7 @@
       {
         "device_id": "r3",
         "interface": "lo",
-        "passive": "si"
+        "passive": "yes"
       }
     ],
     "ospf_border_routers": [
@@ -269,7 +269,7 @@
         "locprf": "100",
         "as_path": "65010",
         "origin": "i",
-        "best": "si"
+        "best": "yes"
       },
       {
         "device_id": "r3",
@@ -294,7 +294,7 @@
         "next_hop": "10.255.0.9",
         "origin": "i",
         "locprf": "100",
-        "best": "si"
+        "best": "yes"
       },
       {
         "device_id": "r3",

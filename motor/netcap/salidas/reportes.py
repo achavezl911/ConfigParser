@@ -132,7 +132,7 @@ def report_cobertura(run, tables, devices):
             lines.append('- Parser %s falló en %s (excepción %s); el bloque quedó como unparsed.' % (n[2], n[1], n[3]))
         lines.append('')
     lines += ['## Parsers registrados', '',
-              md_table(['p', 'c', 'v'], [{'p': f.__name__, 'c': '/'.join(fams), 'v': 'si' if val else 'no'}
+              md_table(['p', 'c', 'v'], [{'p': f.__name__, 'c': '/'.join(fams), 'v': 'yes' if val else 'no'}
                                           for fams, _s, f, val in _unique_parsers()],
                        ['Parser', 'Familia de prompt', 'Validado con muestra']), '',
               '## Límites conocidos', '',
@@ -221,7 +221,7 @@ def diagram_topology(tables, devices):
     for e in tables['topology_edges']:
         if e['via'] == 'lsdb':
             continue   # 1.5.0 (D29): las aristas de la LSDB tienen sus DOT (ospf_graph.dot, ospf_area_<área>.dot)
-        if e['resolved'] == 'si':
+        if e['resolved'] == 'yes':
             lines.append('  %s -- %s [label=%s];' % (dot_id(e['a_device']), dot_id(e['b_device']), dot_id(e['via'])))
         else:
             lines.append('  %s [shape=ellipse, style=dashed];' % dot_id(e['b_device']))
@@ -363,15 +363,15 @@ def config_sanitized_files(dev):
                     outside.append(n)
         if first > 1:
             mark = '!' if cert_marker.startswith('!') else '#'
-            body[0] = '%s <líneas 1-%d de la fuente: fuera de la configuración>' % (mark, first - 1)
+            body[0] = '%s <lines 1-%d of the source: outside the configuration>' % (mark, first - 1)
         name = safe_name(dev.device_id) + ('' if i == 0 else '__%d' % (i + 1))
         meta = {'sanitized_file': 'configs_sanitized/%s.txt' % name, 'source_file': fname,
-                'alignment': 'línea N = línea N de la fuente',
+                'alignment': 'line N = line N of the source',
                 'blocks': [dict({'line_start': cb['start'], 'line_end': cb['end'], 'command': cb['cmd'],
                                  'complete': bool(cb['complete'])},
-                                **({'evaluada': 'no (idéntica a otra captura del mismo equipo)'}
+                                **({'evaluada': 'no (identical to another capture of the same device)'}
                                    if cb.get('duplicate') else
-                                   ({'evaluada': 'no (reemplazada por una configuración más reciente)'}
+                                   ({'evaluada': 'no (replaced by a newer configuration)'}
                                     if cb.get('superseded') else {})))
                            for cb in blocks],
                 'omitted_lines_certificates': _ranges(omitted),

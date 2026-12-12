@@ -21,7 +21,7 @@ if MOTOR not in sys.path:
 
 import netcap_parser as N  # noqa: E402
 
-MOTIVO = 'línea excluida por el filtro de la captura'
+MOTIVO = 'line excluded by the capture filter'
 STAMP = '10:00:00 UTC Tue Apr 28 2026'
 
 
@@ -88,7 +88,7 @@ class TestConfiguracionFiltrada(_Corrida):
 
     def test_a_ios_filtrado_sin_ntp_con_asociacion_sincronizada(self):
         run = self.corrida({'sw.txt': ios('lab-sw-70', N.RUNNING_CONFIG_FILTER, IOS_BODY) + ntp_ios('lab-sw-70')})
-        self.assertEqual(self.cobertura(run, 'lab-sw-70', 'MG-05'), ('si', 'evaluada'))
+        self.assertEqual(self.cobertura(run, 'lab-sw-70', 'MG-05'), ('yes', 'evaluated'))
         self.assertEqual(self.hallazgos(run, 'lab-sw-70', 'MG-05'), [])
         dev = run.registry['lab-sw-70']
         self.assertEqual(dev.config_scope(), 'filtrada')
@@ -114,21 +114,21 @@ class TestConfiguracionFiltrada(_Corrida):
         # mgmt_plane sigue la misma regla por fila
         mp = dict((r['item'], r['evaluated']) for r in run.tables['mgmt_plane'] if r['device_id'] == 'lab-sw-71'
                   and r['evidence'] == '')
-        self.assertEqual((mp['ntp'], mp['snmp'], mp['password_storage'], mp['logging_host']), ('no', 'no', 'no', 'si'))
+        self.assertEqual((mp['ntp'], mp['snmp'], mp['password_storage'], mp['logging_host']), ('no', 'no', 'no', 'yes'))
 
     def test_c_mg06_con_y_sin_logging_host(self):
         run = self.corrida({'a.txt': ios('lab-sw-72', N.RUNNING_CONFIG_FILTER, IOS_BODY + ['logging host 10.72.0.50']),
                             'b.txt': ios('lab-sw-73', N.RUNNING_CONFIG_FILTER, IOS_BODY)})
-        self.assertEqual(self.cobertura(run, 'lab-sw-72', 'MG-06'), ('si', 'evaluada'))
+        self.assertEqual(self.cobertura(run, 'lab-sw-72', 'MG-06'), ('yes', 'evaluated'))
         self.assertEqual(self.hallazgos(run, 'lab-sw-72', 'MG-06'), [])
-        self.assertEqual(self.cobertura(run, 'lab-sw-73', 'MG-06'), ('si', 'evaluada'))
+        self.assertEqual(self.cobertura(run, 'lab-sw-73', 'MG-06'), ('yes', 'evaluated'))
         h = self.hallazgos(run, 'lab-sw-73', 'MG-06')
         self.assertEqual(len(h), 1)
-        self.assertNotIn('configuración completa', h[0]['description'])
-        self.assertIn('filtro que no quita esas líneas', h[0]['description'])
+        self.assertNotIn('full configuration', h[0]['description'])
+        self.assertIn('filter that does not remove those lines', h[0]['description'])
         # MG-01, MG-02 (IOS) y MG-03 se evalúan con el filtro recomendado; MG-04, MG-07 y MG-10 no
         for check in ('MG-01', 'MG-02', 'MG-03', 'FW-11'):
-            self.assertEqual(self.cobertura(run, 'lab-sw-73', check), ('si', 'evaluada'), check)
+            self.assertEqual(self.cobertura(run, 'lab-sw-73', check), ('yes', 'evaluated'), check)
         for check in ('MG-04', 'MG-07', 'MG-10'):
             self.assertEqual(self.cobertura(run, 'lab-sw-73', check), ('no', MOTIVO), check)
 
@@ -138,11 +138,11 @@ class TestConfiguracionFiltrada(_Corrida):
                                            'access-group OUT in interface outside']) +
                             ntp_ios('lab-fw-74', synced=False)})
         self.assertEqual(run.registry['lab-fw-74'].config_scope(), 'filtrada')
-        self.assertEqual(self.cobertura(run, 'lab-fw-74', 'MG-05'), ('si', 'evaluada'))
+        self.assertEqual(self.cobertura(run, 'lab-fw-74', 'MG-05'), ('yes', 'evaluated'))
         h = self.hallazgos(run, 'lab-fw-74', 'MG-05')
         self.assertEqual([x['confianza'] for x in h], [N.CONF_OUTPUT])
         for check in ('FW-11', 'FW-12'):
-            self.assertEqual(self.cobertura(run, 'lab-fw-74', check), ('si', 'evaluada'), check)
+            self.assertEqual(self.cobertura(run, 'lab-fw-74', check), ('yes', 'evaluated'), check)
 
     def test_e_nxos_exclude_encadenados_y_dell_except(self):
         nx = ['lab-nx-75# ' + N.RUNNING_CONFIG_FILTER_NXOS, '', '!Command: show running-config',
@@ -190,9 +190,9 @@ class TestConfiguracionFiltrada(_Corrida):
         self.assertEqual(self.cobertura(run, 'lab-sw-79', 'MG-06'), ('no', MOTIVO))
         self.assertEqual(self.hallazgos(run, 'lab-sw-79', 'MG-06'), [])
         # el resto se evalúa: el filtro no quita sus líneas (sin NTP en la configuración -> hallazgo MG-05)
-        self.assertEqual(self.cobertura(run, 'lab-sw-79', 'MG-05'), ('si', 'evaluada'))
+        self.assertEqual(self.cobertura(run, 'lab-sw-79', 'MG-05'), ('yes', 'evaluated'))
         self.assertEqual(len(self.hallazgos(run, 'lab-sw-79', 'MG-05')), 1)
-        self.assertEqual(self.cobertura(run, 'lab-sw-79', 'MG-04'), ('si', 'evaluada'))
+        self.assertEqual(self.cobertura(run, 'lab-sw-79', 'MG-04'), ('yes', 'evaluated'))
 
     def test_h_configuracion_completa_igual_que_antes(self):
         """Resultados de 1.4.0 para las mismas muestras (capturados con el código de main antes del cambio)."""
@@ -212,7 +212,7 @@ class TestConfiguracionFiltrada(_Corrida):
         self.assertEqual(obtenido, ANTES_MGMT)
         for did in ('lab-sw-80', 'lab-fw-81'):
             self.assertEqual(self.equipo(run, did)['config_filter'], '')
-            self.assertEqual(self.equipo(run, did)['config_complete'], 'si')
+            self.assertEqual(self.equipo(run, did)['config_complete'], 'yes')
             self.assertEqual(run.registry[did].config_scope(), 'completa')
 
     def test_i_dos_capturas_filtradas_se_evalua_una(self):
@@ -279,42 +279,42 @@ class TestExclusiones(unittest.TestCase):
 
 # --- Resultados de 1.4.0 (main, 29547ff) para test_h -----------------------------------------------------------
 
-_SIN_CRED = ('no', 'sin credenciales de acceso en la evidencia capturada')
-_EV = ('si', 'evaluada')
+_SIN_CRED = ('no', 'no access credentials in the captured evidence')
+_EV = ('yes', 'evaluated')
 ANTES_COBERTURA = {
     ('lab-fw-81', 'FW-11'): _EV, ('lab-fw-81', 'FW-12'): _EV, ('lab-fw-81', 'MG-01'): _EV,
-    ('lab-fw-81', 'MG-02'): _EV, ('lab-fw-81', 'MG-03'): ('no', 'solo IOS/IOS-XE'), ('lab-fw-81', 'MG-04'): _EV,
+    ('lab-fw-81', 'MG-02'): _EV, ('lab-fw-81', 'MG-03'): ('no', 'only IOS/IOS-XE'), ('lab-fw-81', 'MG-04'): _EV,
     ('lab-fw-81', 'MG-05'): _EV, ('lab-fw-81', 'MG-06'): _EV, ('lab-fw-81', 'MG-07'): _SIN_CRED,
     ('lab-fw-81', 'MG-10'): _EV,
-    ('lab-sw-80', 'FW-11'): _EV, ('lab-sw-80', 'FW-12'): ('no', 'solo ASA con configuración'),
+    ('lab-sw-80', 'FW-11'): _EV, ('lab-sw-80', 'FW-12'): ('no', 'only ASA with configuration'),
     ('lab-sw-80', 'MG-01'): _EV, ('lab-sw-80', 'MG-02'): _EV, ('lab-sw-80', 'MG-03'): _EV,
     ('lab-sw-80', 'MG-04'): _EV, ('lab-sw-80', 'MG-05'): _EV, ('lab-sw-80', 'MG-06'): _EV,
     ('lab-sw-80', 'MG-07'): _SIN_CRED, ('lab-sw-80', 'MG-10'): _EV}
-_CFG = 'confirmado por config'
+_CFG = 'confirmed by config'
 ANTES_HALLAZGOS = [
-    ('lab-fw-81', 'FW-11', 'ACL "OUT" definida sin access-group ni otra referencia. Contiene permit ip any any.', _CFG),
-    ('lab-fw-81', 'FW-12', 'Interfaz outside (GigabitEthernet0/0, security-level 0) sin ACL de entrada: el filtrado '
-     'queda en los niveles de seguridad.', _CFG),
-    ('lab-fw-81', 'MG-01', 'Telnet de administración permitido: "telnet 0.0.0.0 0.0.0.0 outside".', _CFG),
-    ('lab-fw-81', 'MG-05', 'Sin servidor NTP en la configuración completa.', _CFG),
-    ('lab-sw-80', 'MG-03', 'Servidor HTTP sin cifrar habilitado.', _CFG),
-    ('lab-sw-80', 'MG-05', 'Sin servidor NTP en la configuración completa.', _CFG),
-    ('lab-sw-80', 'MG-06', 'Sin servidor de registro remoto en la configuración completa.', _CFG)]
-_NC = '(no configurado)'
+    ('lab-fw-81', 'FW-11', 'ACL "OUT" defined with no access-group or other reference. Contains permit ip any any.', _CFG),
+    ('lab-fw-81', 'FW-12', 'Interface outside (GigabitEthernet0/0, security-level 0) without an inbound ACL: '
+     'filtering relies on the security levels.', _CFG),
+    ('lab-fw-81', 'MG-01', 'Telnet management permitted: "telnet 0.0.0.0 0.0.0.0 outside".', _CFG),
+    ('lab-fw-81', 'MG-05', 'No NTP server in the full configuration.', _CFG),
+    ('lab-sw-80', 'MG-03', 'Unencrypted HTTP server enabled.', _CFG),
+    ('lab-sw-80', 'MG-05', 'No NTP server in the full configuration.', _CFG),
+    ('lab-sw-80', 'MG-06', 'No remote logging server in the full configuration.', _CFG)]
+_NC = '(not configured)'
 ANTES_MGMT = sorted(
-    [('lab-fw-81', k, _NC, 'si') for k in ('aaa', 'http_access', 'http_server', 'ntp', 'password_storage', 'snmp',
+    [('lab-fw-81', k, _NC, 'yes') for k in ('aaa', 'http_access', 'http_server', 'ntp', 'password_storage', 'snmp',
                                             'ssh_access', 'timezone')] +
-    [('lab-fw-81', 'logging_host', 'logging host outside 10.81.0.9', 'si'),
-     ('lab-fw-81', 'telnet_access', 'telnet 0.0.0.0 0.0.0.0 outside', 'si')] +
-    [('lab-sw-80', k, _NC, 'si') for k in ('aaa', 'http_access', 'logging_host', 'ntp', 'password_storage', 'snmp',
+    [('lab-fw-81', 'logging_host', 'logging host outside 10.81.0.9', 'yes'),
+     ('lab-fw-81', 'telnet_access', 'telnet 0.0.0.0 0.0.0.0 outside', 'yes')] +
+    [('lab-sw-80', k, _NC, 'yes') for k in ('aaa', 'http_access', 'logging_host', 'ntp', 'password_storage', 'snmp',
                                             'telnet_access', 'timezone')] +
-    [('lab-sw-80', 'http_server', 'ip http server', 'si'),
-     ('lab-sw-80', 'ssh_access', 'line vty 0 4 transport input ssh; access-class 10', 'si')])
+    [('lab-sw-80', 'http_server', 'ip http server', 'yes'),
+     ('lab-sw-80', 'ssh_access', 'line vty 0 4 transport input ssh; access-class 10', 'yes')])
 
 
-SIN_REF = 'sin referencia de hora con zona explícita en la captura'
-MARCA_SIN_REF = ('evaluada la marca de show clock; el desfase no se midió por falta de referencia de hora con '
-                 'zona explícita en la captura')
+SIN_REF = 'no time reference with an explicit time zone in the capture'
+MARCA_SIN_REF = ('show clock flag evaluated; the clock offset was not measured because the capture has no time '
+                 'reference with an explicit time zone')
 
 
 def reloj(host, hora='14:00:00.000 UTC Fri Dec 4 2026', previas=()):
@@ -344,13 +344,13 @@ class TestReferenciaHora(_Corrida):
         dev = self.equipo(run, 'lab-r-80')
         self.assertAlmostEqual(int(dev['clock_offset_s']), -6183, delta=60)
         self.assertEqual(dev['clock_ref'], 'lab-r-80.txt:1')
-        f = self.mg11(run, 'lab-r-80', 'desfase')
+        f = self.mg11(run, 'lab-r-80', 'clock offset')
         self.assertEqual(len(f), 1)
-        self.assertEqual(f[0]['confianza'], 'inferido')
+        self.assertEqual(f[0]['confianza'], 'inferred')
         self.assertIn('-6183 s', f[0]['description'])
-        self.assertIn('encabezado del archivo', f[0]['description'])
+        self.assertIn('file header', f[0]['description'])
         self.assertIn('lab-r-80.txt:1', f[0]['evidence_ref'])
-        self.assertEqual(self.cobertura(run, 'lab-r-80', 'MG-11'), ('si', 'evaluada'))
+        self.assertEqual(self.cobertura(run, 'lab-r-80', 'MG-11'), ('yes', 'evaluated'))
 
     def test_b_sin_sello_no_se_mide(self):
         run = self.corrida({
@@ -362,11 +362,11 @@ class TestReferenciaHora(_Corrida):
         for did in ('lab-r-80', 'lab-r-85', 'lab-r-86'):
             dev = self.equipo(run, did)
             self.assertEqual((dev['clock_offset_s'], dev['clock_ref']), ('', ''), did)
-            self.assertEqual(self.mg11(run, did, 'desfase'), [], did)
+            self.assertEqual(self.mg11(run, did, 'clock offset'), [], did)
         for did in ('lab-r-80', 'lab-r-85'):
             self.assertEqual(self.cobertura(run, did, 'MG-11'), ('no', SIN_REF), did)
         # Ajuste en F (D30): con la marca y sin referencia hay hallazgo, así que la cobertura es «si» con motivo fijo
-        self.assertEqual(self.cobertura(run, 'lab-r-86', 'MG-11'), ('si', MARCA_SIN_REF))
+        self.assertEqual(self.cobertura(run, 'lab-r-86', 'MG-11'), ('yes', MARCA_SIN_REF))
         self.assertEqual(self.mg11(run, 'lab-r-80', 'show clock'), [])
         self.assertEqual(len(self.mg11(run, 'lab-r-86', 'show clock')), 1)
 
@@ -375,7 +375,7 @@ class TestReferenciaHora(_Corrida):
         dev = self.equipo(run, 'lab-r-81')
         self.assertEqual(dev['clock_ref'], 'lab-r-81_20261204T1543Z.txt')
         self.assertEqual(int(dev['clock_offset_s']), -6180)
-        self.assertIn('nombre del archivo', self.mg11(run, 'lab-r-81', 'desfase')[0]['description'])
+        self.assertIn('file name', self.mg11(run, 'lab-r-81', 'clock offset')[0]['description'])
 
     def test_sello_con_zona_en_el_prefijo_de_show_clock(self):
         run = self.corrida({'lab-r-82.txt': ['[2026-12-04T09:43:03-06:00] lab-r-82#show clock',
@@ -433,9 +433,9 @@ class TestReferenciaHora(_Corrida):
             'lab-r-84#exit']})
         dev = self.equipo(run, 'lab-r-84')
         self.assertEqual((int(dev['clock_offset_s']), dev['clock_ref']), (-1800, 'lab-r-84.txt:4'))
-        f = self.mg11(run, 'lab-r-84', 'desfase')
-        self.assertIn('anotada por la herramienta de captura', f[0]['description'])
-        self.assertEqual(f[0]['confianza'], 'inferido')
+        f = self.mg11(run, 'lab-r-84', 'clock offset')
+        self.assertIn('annotated by the capture tool', f[0]['description'])
+        self.assertEqual(f[0]['confianza'], 'inferred')
 
 
 class TestCsvNoReconocido(unittest.TestCase):

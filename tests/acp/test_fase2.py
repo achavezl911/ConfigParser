@@ -37,28 +37,28 @@ OFICINAS = 'acp-acp-oficinas'
 # Es la lista COMPLETA de ocurrencias de los equipos virtuales y de los destinos de ACP-Planta.
 ESPERADO = sorted([
     # 5 AnyAny-IT-OT: any-any de IT a OT
-    ('FW-01', PLANTA, '5', 'critica'),
+    ('FW-01', PLANTA, '5', 'critical'),
     # 2 Modbus-IT-OT: Modbus de IT a OT
-    ('FW-10', PLANTA, '2', 'alta'),
+    ('FW-10', PLANTA, '2', 'high'),
     # 3 Telnet-DMZ-Planta y 15 Telnet-Posterior: Telnet entre OT-DMZ y OT
-    ('FW-04', PLANTA, '3', 'alta'),
-    ('FW-04', PLANTA, '15', 'alta'),
+    ('FW-04', PLANTA, '3', 'high'),
+    ('FW-04', PLANTA, '15', 'high'),
     # 14 Telnet-Viejo (disable): hallazgos informativos (D14)
-    ('FW-04', PLANTA, '14', 'informativa'),
-    ('FW-06', PLANTA, '14', 'informativa'),
+    ('FW-04', PLANTA, '14', 'informational'),
+    ('FW-06', PLANTA, '14', 'informational'),
     # 8 Sin-Registro-Permiso: permiso sin campos de registro
-    ('FW-05', PLANTA, '8', 'media'),
+    ('FW-05', PLANTA, '8', 'medium'),
     # 9 Sin-IPS-DMZ: permiso OT-DMZ -> IT sin política de intrusión
-    ('FW-06', PLANTA, '9', 'media'),
+    ('FW-06', PLANTA, '9', 'medium'),
     # 10 Web-Usuarios-Copia (redundante) y 11 Bloqueo-Conflicto (conflicto), sombreadas por 1 Web-Usuarios
-    ('FW-03', PLANTA, '10', 'media'),
-    ('FW-03', PLANTA, '11', 'media'),
+    ('FW-03', PLANTA, '10', 'medium'),
+    ('FW-03', PLANTA, '11', 'medium'),
     # 6 AnyAny-Usuarios-Identidad: registro activo y sin eventos
-    ('FL-05', PLANTA, '6', 'baja'),
+    ('FL-05', PLANTA, '6', 'low'),
     # ACP-Oficinas: acción por defecto Intrusion Prevention
-    ('FW-09', OFICINAS, 'default action', 'critica'),
+    ('FW-09', OFICINAS, 'default action', 'critical'),
     # flujo del CSV por la regla any-any del PDF en el destino lab-ftd-11 (D18)
-    ('FL-03', 'lab-ftd-11', '10.10.10.40 -> 10.20.30.50/8080', 'alta'),
+    ('FL-03', 'lab-ftd-11', '10.10.10.40 -> 10.20.30.50/8080', 'high'),
 ])
 
 
@@ -142,46 +142,46 @@ class TestFixtureV2(unittest.TestCase):
         self.assertIn('virtual device acp-acp-planta', f['acp_planta_v2.pdf']['message'])
         with open(os.path.join(self.tmp, 'out', 'export', 'reports', 'resumen.md'), encoding='utf-8') as fh:
             resumen = fh.read()
-        self.assertIn('| acp_planta_v1.pdf | ACP-Planta | 1 | 1 | 0 | CORRECTO | acp/acp_planta_v1.xlsx | '
-                      'reemplazada por acp_planta_v2.pdf |', resumen)
+        self.assertIn('| acp_planta_v1.pdf | ACP-Planta | 1 | 1 | 0 | OK | acp/acp_planta_v1.xlsx | '
+                      'replaced by acp_planta_v2.pdf |', resumen)
         self.assertIn('ACP policies evaluated: 2 (replaced by a newer version 1, evaluated from the CLI 0, '
                       'with ERROR validation 0)', self.consola)
 
     def test_d14_disable(self):
         for r in self.items:
             if r['object'] == '14':
-                self.assertEqual(r['severity'], 'informativa')
-                self.assertIn('regla marcada como deshabilitada en su nombre', r['domain_note'])
-        self.assertIn('1 marcada(s) "(disable)"', self.cov(PLANTA, 'FW-01')['reason'])
-        self.assertIn('el PDF no indica si la regla está habilitada', self.cov(PLANTA, 'FW-01')['reason'])
-        self.assertIn('no participan en el sombreado', self.cov(PLANTA, 'FW-03')['reason'])
+                self.assertEqual(r['severity'], 'informational')
+                self.assertIn('rule marked as disabled in its name', r['domain_note'])
+        self.assertIn('1 marked "(disable)"', self.cov(PLANTA, 'FW-01')['reason'])
+        self.assertIn('the PDF does not show whether the rule is enabled', self.cov(PLANTA, 'FW-01')['reason'])
+        self.assertIn('are not considered for shadowing', self.cov(PLANTA, 'FW-03')['reason'])
 
     def test_d16_confianza(self):
         for r in self.items:
             if r['device_id'].startswith('acp-'):
-                self.assertEqual(r['confianza'], 'inferido' if r['check'] == 'FL-05' else 'confirmado por config',
+                self.assertEqual(r['confianza'], 'inferred' if r['check'] == 'FL-05' else 'confirmed by config',
                                  r)
 
     def test_d17_fl05(self):
         r = [x for x in self.items if x['check'] == 'FL-05'][0]
-        self.assertIn('Regla "AnyAny-Usuarios-Identidad" sin conexiones en los eventos exportados del FMC '
-                      '(169 eventos de lab-ftd-11, lab-ftd-12; periodo 2026-11-28 08:00:00 – 2026-11-30 18:30:00)',
+        self.assertIn('Rule "AnyAny-Usuarios-Identidad" with no connections in the exported FMC events '
+                      '(169 events from lab-ftd-11, lab-ftd-12; period 2026-11-28 08:00:00 – 2026-11-30 18:30:00)',
                       r['description'])
         c = self.cov(PLANTA, 'FL-05')
-        self.assertEqual(c['evaluated'], 'si')
-        self.assertIn('6 reglas con registro activo; 9 sin registro activo no evaluables', c['reason'])
+        self.assertEqual(c['evaluated'], 'yes')
+        self.assertIn('6 rules with logging enabled; 9 without logging enabled cannot be evaluated', c['reason'])
         o = self.cov(OFICINAS, 'FL-05')   # sin eventos de lab-ftd-13
         self.assertEqual((o['evaluated'], o['reason']),
-                         ('no', 'sin eventos de conexión del FMC de los equipos destino (lab-ftd-13)'))
+                         ('no', 'no FMC connection events from the target devices (lab-ftd-13)'))
 
     def test_d19_y_no_aplica(self):
         c = self.cov(PLANTA, 'FW-02')
         self.assertEqual(c['evaluated'], 'no')
-        self.assertIn('ver FL-05', c['reason'])
+        self.assertIn('see FL-05', c['reason'])
         for chk in ('MG-01', 'ST-01', 'RT-01', 'SEC-01', 'FW-11', 'FW-12'):
-            self.assertTrue(self.cov(PLANTA, chk)['reason'].startswith('no aplica'), chk)
+            self.assertTrue(self.cov(PLANTA, chk)['reason'].startswith('not applicable'), chk)
         for chk in ('FW-07', 'FW-08'):
-            self.assertIn('no trae reglas NAT', self.cov(PLANTA, chk)['reason'])
+            self.assertIn('has no NAT rules', self.cov(PLANTA, chk)['reason'])
         n = sum(1 for c in self.t['checks_coverage'] if c['device_id'] == PLANTA)
         self.assertEqual(n, len(N.CHECKS))
         self.assertEqual(len(N.CHECKS), 44)
@@ -205,8 +205,8 @@ class TestFixtureV2(unittest.TestCase):
         self.assertEqual(it['file'], 'acp_planta_v2.pdf')
         self.assertTrue(it['line'].startswith('p.'))
         fw03 = dict((x['object'], x['description']) for x in self.items if x['check'] == 'FW-03')
-        self.assertEqual(fw03['10'], 'Regla "Web-Usuarios-Copia" sombreada (redundante) por: 1 "Web-Usuarios".')
-        self.assertEqual(fw03['11'], 'Regla "Bloqueo-Conflicto" sombreada (conflicto) por: 1 "Web-Usuarios".')
+        self.assertEqual(fw03['10'], 'Rule "Web-Usuarios-Copia" shadowed (redundant) by: 1 "Web-Usuarios".')
+        self.assertEqual(fw03['11'], 'Rule "Bloqueo-Conflicto" shadowed (conflicting) by: 1 "Web-Usuarios".')
 
 
 class TestCliGana(unittest.TestCase):
@@ -225,7 +225,7 @@ class TestCliGana(unittest.TestCase):
                           f['message'])
             with open(os.path.join(tmp, 'out', 'export', 'reports', 'resumen.md'), encoding='utf-8') as fh:
                 resumen = fh.read()
-            self.assertIn('no se evalúa: la CLI de lab-ftd-01 trae la misma política', resumen)
+            self.assertIn('not evaluated: the CLI of lab-ftd-01 has the same policy', resumen)
             self.assertIn('evaluated from the CLI 1', consola)
             # sin el FTD capturado, la misma política sí se evalúa desde el PDF
             run, code, consola = _correr(_v2('acp_lab.pdf'), os.path.join(tmp, 'out2'))
@@ -265,9 +265,9 @@ class TestAnyAbsorbeNoResuelto(unittest.TestCase):
         obtenido = sorted((r['check'], r['device_id'], r['object'], r['severity']) for r in items
                           if r['device_id'].startswith('acp-') or r['device_id'] in ('lab-ftd-11', 'lab-ftd-12'))
         self.assertEqual(obtenido, sorted(ESPERADO + [
-            ('FW-01', PLANTA, '7', 'critica'),   # any-any de IT a OT
-            ('FW-03', PLANTA, '7', 'media'),     # sombreada (redundante) por 5 AnyAny-IT-OT
-            ('FL-03', 'lab-ftd-12', '10.10.10.41 -> 10.20.30.60/443', 'alta'),   # su flujo del CSV (D18)
+            ('FW-01', PLANTA, '7', 'critical'),   # any-any de IT a OT
+            ('FW-03', PLANTA, '7', 'medium'),     # sombreada (redundante) por 5 AnyAny-IT-OT
+            ('FL-03', 'lab-ftd-12', '10.10.10.41 -> 10.20.30.60/443', 'high'),   # su flujo del CSV (D18)
         ]))
         fw03 = [r for r in items if r['check'] == 'FW-03' and r['object'] == '7'][0]
         self.assertIn('5 "AnyAny-IT-OT"', fw03['description'])

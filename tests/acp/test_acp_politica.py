@@ -88,13 +88,13 @@ class TestRedes(unittest.TestCase):
     def test_ciclo(self):
         c = self.r('CICLO-1')
         self.assertIn(N('192.0.2.10/32'), c.elementos)
-        self.assertTrue(any('ciclo' in u for u in c.unknown), c.unknown)
+        self.assertTrue(any('cycle' in u for u in c.unknown), c.unknown)
         self.assertFalse(c.es_any())
 
     def test_profundidad(self):
         c = self.r('P0')
         self.assertEqual(c.elementos, [])
-        self.assertTrue(any('profundidad' in u for u in c.unknown), c.unknown)
+        self.assertTrue(any('depth' in u for u in c.unknown), c.unknown)
 
     def test_rango_a_cidr(self):
         c = self.r('RANGO-C')
@@ -112,12 +112,12 @@ class TestRedes(unittest.TestCase):
 
     def test_geolocalizacion_es_unknown(self):
         c = self.r('GEO-PAIS')
-        self.assertTrue(any('geolocalización' in u for u in c.unknown), c.unknown)
+        self.assertTrue(any('geolocation' in u for u in c.unknown), c.unknown)
 
     def test_negado_es_unknown(self):
         c = self.r('!NET-A')
         self.assertEqual(c.elementos, [])
-        self.assertTrue(any('negado' in u for u in c.unknown))
+        self.assertTrue(any('negated' in u for u in c.unknown))
 
     def test_nombre_que_empieza_con_ip_es_objeto(self):
         c = self.r('10.9.9.9_srv')
@@ -125,7 +125,7 @@ class TestRedes(unittest.TestCase):
 
     def test_objeto_desconocido(self):
         c = self.r('NO-EXISTE')
-        self.assertTrue(any('desconocido' in u for u in c.unknown))
+        self.assertTrue(any('unknown object' in u for u in c.unknown))
 
     def test_ipv6(self):
         c = self.r('V6-E')
@@ -164,7 +164,7 @@ class TestRedes(unittest.TestCase):
 
     def test_ciclo_real_sigue_sin_resolver(self):
         c = self.r('CICLO-1')
-        self.assertEqual(c.unknown, ['ciclo de grupos (CICLO-1)'])
+        self.assertEqual(c.unknown, ['group cycle (CICLO-1)'])
 
     def test_literales(self):
         self.assertEqual(self.r('192.0.2.0/24').elementos, [N('192.0.2.0/24')])
@@ -212,7 +212,7 @@ class TestPuertos(unittest.TestCase):
     def test_ciclo_real(self):
         c = self.r('CICLO-P1')
         self.assertEqual(c.elementos, [('tcp', 443, 443)])
-        self.assertEqual(c.unknown, ['ciclo de grupos (CICLO-P1)'])
+        self.assertEqual(c.unknown, ['group cycle (CICLO-P1)'])
 
 
 class TestZonas(unittest.TestCase):
@@ -230,7 +230,7 @@ class TestZonas(unittest.TestCase):
     def test_ciclo_real(self):
         c = P.resolver_zonas(IDX, ['ZG-CICLO-1'])
         self.assertEqual(c.elementos, ['ZONA-OT-3'])
-        self.assertEqual(c.unknown, ['ciclo de grupos (ZG-CICLO-1)'])
+        self.assertEqual(c.unknown, ['group cycle (ZG-CICLO-1)'])
         self.assertTrue(P.resolver_zonas(IDX, ['ZG-CICLO-1', 'any']).es_any())
 
 

@@ -125,7 +125,7 @@ def literal_red(v):
     """Literal de red -> (lista de IPv4Network, motivo_unknown)."""
     v = v.strip()
     if v.startswith('!'):
-        return [], 'valor negado (%s)' % v
+        return [], 'negated value (%s)' % v
     if v.lower() == ANY:
         return None, None    # lo trata el llamador
     m = _RE_RANGO.match(v)
@@ -133,26 +133,26 @@ def literal_red(v):
         try:
             a, b = ipaddress.IPv4Address(m.group(1)), ipaddress.IPv4Address(m.group(2))
         except ValueError:
-            return [], 'rango inválido (%s)' % v
+            return [], 'invalid range (%s)' % v
         if a > b:
-            return [], 'rango invertido (%s)' % v
+            return [], 'reversed range (%s)' % v
         return list(ipaddress.summarize_address_range(a, b)), None
     m = _RE_CIDR.match(v)
     if m:
         try:
             return [ipaddress.IPv4Network('%s/%s' % (m.group(1), m.group(2)), strict=False)], None
         except ValueError:
-            return [], 'red inválida (%s)' % v
+            return [], 'invalid network (%s)' % v
     if _RE_IP.match(v):
         try:
             return [ipaddress.IPv4Network(v + '/32')], None
         except ValueError:
-            return [], 'dirección inválida (%s)' % v
+            return [], 'invalid address (%s)' % v
     if v.count(':') >= 2 and _RE_IPV6.match(v):
         return [], 'IPv6 (%s)' % v
     if _RE_FQDN.match(v):
         return [], 'FQDN (%s)' % v
-    return [], 'objeto desconocido (%s)' % v
+    return [], 'unknown object (%s)' % v
 
 
 def _resolver_red(indice, nombre, out, prof, pila):
@@ -163,12 +163,12 @@ def _resolver_red(indice, nombre, out, prof, pila):
         out.any = True
         return
     if nombre.startswith('!'):
-        out.desconocido('valor negado (%s)' % nombre)
+        out.desconocido('negated value (%s)' % nombre)
         return
     geo = indice.buscar(nombre, ('geo',))
     obj = indice.buscar(nombre, ('network', 'group'))
     if obj is None and geo is not None:
-        out.desconocido('geolocalización (%s)' % nombre)
+        out.desconocido('geolocation (%s)' % nombre)
         return
     if obj is not None:
         if nombre in pila:   # miembro que ya está en la pila: literal si lo es; si no, ciclo
@@ -177,13 +177,13 @@ def _resolver_red(indice, nombre, out, prof, pila):
                 for n in nets:
                     out.agregar(n)
             else:
-                out.desconocido('ciclo de grupos (%s)' % nombre)
+                out.desconocido('group cycle (%s)' % nombre)
             return
         if prof >= PROFUNDIDAD_MAX:
-            out.desconocido('profundidad de grupos mayor que %d (%s)' % (PROFUNDIDAD_MAX, nombre))
+            out.desconocido('group depth greater than %d (%s)' % (PROFUNDIDAD_MAX, nombre))
             return
         if not obj.values:
-            out.desconocido('objeto sin valores (%s)' % nombre)
+            out.desconocido('object with no values (%s)' % nombre)
             return
         if _familia(obj) != 'group':   # objeto simple: sus valores son siempre literales
             for m in obj.values:
@@ -193,7 +193,7 @@ def _resolver_red(indice, nombre, out, prof, pila):
             _resolver_red(indice, m, out, prof + 1, pila + (nombre,))
         return
     if indice.buscar(nombre, ('port', 'url', 'otro')) is not None:
-        out.desconocido('objeto de otro tipo (%s)' % nombre)
+        out.desconocido('object of another type (%s)' % nombre)
         return
     _literal_red_en(out, nombre)
 
@@ -232,7 +232,7 @@ def literal_puerto(v):
     """'TCP (6):443' / 'TCP (6)/1-65535' / 'ICMP (1)' -> ((proto, lo, hi), motivo_unknown)."""
     m = _RE_PUERTO.match(v.strip())
     if not m:
-        return None, 'puerto no reconocido (%s)' % v
+        return None, 'unrecognized port (%s)' % v
     num = m.group(2)
     proto = PROTOCOLOS.get(num, num)
     resto = (m.group(3) or '').strip()
@@ -241,18 +241,18 @@ def literal_puerto(v):
     if proto in ('tcp', 'udp', 'sctp'):
         mm = re.match(r'^(\d+)(?:\s*-\s*(\d+))?$', resto)
         if not mm:
-            return None, 'puerto no reconocido (%s)' % v
+            return None, 'unrecognized port (%s)' % v
         lo, hi = int(mm.group(1)), int(mm.group(2) or mm.group(1))
         if lo > hi or hi > 65535:
-            return None, 'rango de puertos inválido (%s)' % v
+            return None, 'invalid port range (%s)' % v
         return (proto, lo, hi), None
     if proto in ('icmp', 'icmp6'):
         mm = re.match(r'^(?:.*?\()?\s*(\d+)\s*\)?', resto)
         if not mm:
-            return None, 'tipo ICMP no reconocido (%s)' % v
+            return None, 'unrecognized ICMP type (%s)' % v
         t = int(mm.group(1))
         return (proto, t, t), None
-    return None, 'puerto no reconocido (%s)' % v
+    return None, 'unrecognized port (%s)' % v
 
 
 def _resolver_puerto(indice, nombre, out, prof, pila):
@@ -267,15 +267,15 @@ def _resolver_puerto(indice, nombre, out, prof, pila):
         if nombre in pila:   # miembro que ya está en la pila: literal si lo es; si no, ciclo
             p, motivo = literal_puerto(nombre)
             if motivo:
-                out.desconocido('ciclo de grupos (%s)' % nombre)
+                out.desconocido('group cycle (%s)' % nombre)
             else:
                 out.agregar(p)
             return
         if prof >= PROFUNDIDAD_MAX:
-            out.desconocido('profundidad de grupos mayor que %d (%s)' % (PROFUNDIDAD_MAX, nombre))
+            out.desconocido('group depth greater than %d (%s)' % (PROFUNDIDAD_MAX, nombre))
             return
         if not obj.values:
-            out.desconocido('objeto sin valores (%s)' % nombre)
+            out.desconocido('object with no values (%s)' % nombre)
             return
         if _familia(obj) != 'group':   # objeto simple: sus valores son siempre literales
             for m in obj.values:
@@ -297,7 +297,7 @@ def _resolver_puerto(indice, nombre, out, prof, pila):
     p, motivo = literal_puerto(nombre)
     if motivo:
         out.desconocido(motivo if indice.buscar(nombre, ('network', 'url', 'geo', 'otro')) is None
-                        else 'objeto de otro tipo (%s)' % nombre)
+                        else 'object of another type (%s)' % nombre)
         return
     out.agregar(p)
 
@@ -330,10 +330,10 @@ def _resolver_zona(indice, nombre, out, prof, pila):
             if indice.buscar(nombre, ('network', 'port', 'url', 'geo', 'otro')) is not None:   # nombre; si no, ciclo
                 out.agregar(nombre)
             else:
-                out.desconocido('ciclo de grupos (%s)' % nombre)
+                out.desconocido('group cycle (%s)' % nombre)
             return
         if prof >= PROFUNDIDAD_MAX:
-            out.desconocido('profundidad de grupos mayor que %d (%s)' % (PROFUNDIDAD_MAX, nombre))
+            out.desconocido('group depth greater than %d (%s)' % (PROFUNDIDAD_MAX, nombre))
             return
         for m in obj.values:
             _resolver_zona(indice, m, out, prof + 1, pila + (nombre,))

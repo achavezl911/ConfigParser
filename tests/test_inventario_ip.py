@@ -135,7 +135,7 @@ class TestDirecciones(unittest.TestCase):
             {'device_id': 'fw-a', 'kind': 'object-group network', 'name': 'NG-1', 'source_ref': 'a.txt:9',
              'members': 'network-object host 192.0.2.10'}]
         t['mgmt_plane'] = [{'device_id': 'fw-a', 'item': 'http_access', 'value_sanitized': 'http 0.0.0.0 0.0.0.0 x',
-                            'evaluated': 'si', 'evidence': 'a.txt:5'}]
+                            'evaluated': 'yes', 'evidence': 'a.txt:5'}]
         run = mock.Mock(resolver=N.DomainResolver([], []))
         rows = N.inventario_ip_rows(run, t)
         self.assertEqual([(r['ip'], r['prefix_len'], r['tipo'], r['detalle'], r['source_ref']) for r in rows],
@@ -210,9 +210,9 @@ class TestMuestras(unittest.TestCase):
                      red='10.70.1.0/24', dominio='OT')
         self.esperar(ip='10.70.50.0', prefix_len='24', tipo='red', rol='servicio_gestion', device_id='lab-asa-01',
                      detalle='ssh_access')
-        self.esperar(ip='10.20.30.15', rol='nat_original', device_id='lab-ftd-01', detalle='sección manual, línea 2',
+        self.esperar(ip='10.20.30.15', rol='nat_original', device_id='lab-ftd-01', detalle='section manual, line 2',
                      dominio='OT')
-        self.esperar(ip='203.0.113.5', rol='nat_traducida', device_id='lab-ftd-01', detalle='sección manual, línea 2')
+        self.esperar(ip='203.0.113.5', rol='nat_traducida', device_id='lab-ftd-01', detalle='section manual, line 2')
         self.esperar(ip='203.0.113.2', rol='nat_traducida', device_id='lab-ftd-01', red='203.0.113.0/29')
         self.esperar(ip='10.10.10.0', prefix_len='24', tipo='red', rol='objeto', device_id='lab-ftd-01',
                      detalle='NET_IT_USERS')
@@ -220,7 +220,7 @@ class TestMuestras(unittest.TestCase):
         self.esperar(ip='10.20.40.20', rol='objeto', device_id='lab-ftd-01', detalle='OBJ_JUMP_HOST')
         self.esperar(ip='10.124.51.10', rol='objeto', device_id='lab-fw-51', detalle='NG_WEB')
         self.esperar(ip='10.10.80.1', rol='vip', device_id='lab-pf-01', interfaz='igb1')
-        self.esperar(ip='203.0.113.20', rol='nat_original', device_id='lab-pf-01', detalle='sección pf, línea 2')
+        self.esperar(ip='203.0.113.20', rol='nat_original', device_id='lab-pf-01', detalle='section pf, line 2')
 
     def test_arp_vecino_ruta_vpn_flujo(self):
         self.esperar(ip='10.30.0.5', rol='arp', device_id='lab-er-22', mac='00:11:22:33:44:05', interfaz='eth2',

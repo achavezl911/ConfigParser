@@ -157,7 +157,7 @@ class TestManejador(unittest.TestCase):
         self.assertEqual([n for n, _ in salidas], ['acp_sintetico.xlsx'])
         cadenas = _cadenas(salidas[0][1])
         self.assertFalse([c for c in cadenas if os.sep in c and RAIZ in c])   # sin rutas absolutas
-        self.assertIn(('Validación', 'CORRECTO'), h.describir(res['carga']))
+        self.assertIn(('Validación', 'OK'), h.describir(res['carga']))
         self.assertEqual(h.linea_consola([res['carga']]), 'ACP reports: 1 (OK 1, WARNING 0, ERROR 0)')
 
     def test_nombres_repetidos_sufijo_determinista(self):

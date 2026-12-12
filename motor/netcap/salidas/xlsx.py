@@ -52,7 +52,7 @@ COLUMN_LABELS = {
     'command': ('Comando', 'Comando capturado o sugerido'), 'parser': ('Parser', 'Función que interpretó el comando'),
     'records': ('Registros', 'Registros extraídos'), 'validated': ('Validado', 'Parser validado con una muestra real (si/no)'),
     'interface': ('Interfaz', 'Interfaz'), 'nameif_or_zone': ('Nameif o zona', 'Nombre lógico de la interfaz o zona'),
-    'domain': ('Dominio', 'Dominio de seguridad (IT, OT, OT-DMZ, MGMT, EXTERNAL)'), 'domain_source': ('Fuente del dominio', 'Mapa, heurística (INFERIDO) o desconocido'),
+    'domain': ('Dominio', 'Dominio de seguridad (IT, OT, OT-DMZ, MGMT, EXTERNAL)'), 'domain_source': ('Fuente del dominio', 'Mapa, heurística (INFERRED) o desconocido'),
     'vrf': ('VRF', 'Tabla de ruteo virtual'), 'ipv4': ('IPv4', 'Dirección IPv4'), 'prefix_len': ('Longitud de prefijo', 'Bits de la máscara'),
     'standby_ip': ('IP de standby', 'Dirección de la unidad en espera'), 'secondary_ips': ('IP secundarias', 'Direcciones secundarias'),
     'vip': ('VIP', 'Direcciones virtuales (CARP, HSRP, VRRP)'), 'admin_status': ('Estado administrativo', 'Estado configurado'),
@@ -142,7 +142,7 @@ COLUMN_LABELS = {
     'abr': ('ABR', 'Router de borde de área'), 'asbr': ('ASBR', 'Router de borde de sistema autónomo'), 'links': ('Enlaces', 'Enlaces en la LSDB'),
     'externals': ('Externas', 'LSA externas anunciadas'), 'external_tags': ('Etiquetas externas', 'Etiquetas de las externas (BGP AS n)'),
     'seen_by': ('Visto por', 'Equipos cuya LSDB lo muestra'), 'stub_areas': ('Áreas stub', 'Áreas stub del router'), 'categoria': ('Categoría', 'Categoría del cambio'),
-    'objeto': ('Objeto', 'Objeto que cambió'), 'cambio': ('Cambio', 'agregado, eliminado o modificado'), 'antes': ('Antes', 'Valor anterior'), 'despues': ('Después', 'Valor nuevo'),
+    'objeto': ('Objeto', 'Objeto que cambió'), 'cambio': ('Cambio', 'added, removed o modified'), 'antes': ('Antes', 'Valor anterior'), 'despues': ('Después', 'Valor nuevo'),
     'device': ('Dispositivo', 'Dispositivo (FMC)'), 'src_zone': ('Zona de origen', 'Zona de origen'), 'dst_zone': ('Zona de destino', 'Zona de destino'),
     'src_domain': ('Dominio de origen', 'Dominio de origen'), 'dst_domain': ('Dominio de destino', 'Dominio de destino'), 'src_ip': ('IP de origen', 'IP de origen'),
     'dst_ip': ('IP de destino', 'IP de destino'), 'app': ('Aplicación', 'Aplicación'), 'rule': ('Regla', 'Regla'), 'connections': ('Conexiones', 'Conexiones'),
@@ -151,13 +151,13 @@ COLUMN_LABELS = {
     'basis': ('Base', 'policy u observed'), 'rules': ('Reglas', 'Reglas'), 'services': ('Servicios', 'Servicios'), 'hits_or_connections': ('Aciertos o conexiones', 'Aciertos o conexiones'),
     'a_device': ('Equipo A', 'Extremo A'), 'a_interface': ('Interfaz A', 'Interfaz del extremo A'), 'b_device': ('Equipo B', 'Extremo B'),
     'b_interface': ('Interfaz B', 'Interfaz del extremo B'), 'resolved': ('Resuelta', 'Si el extremo B es un equipo capturado'),
-    'finding_id': ('ID', 'Identificador del hallazgo'), 'check': ('Verificación', 'Código de la verificación'), 'severity': ('Severidad', 'critica, alta, media, baja o informativa'),
+    'finding_id': ('ID', 'Identificador del hallazgo'), 'check': ('Verificación', 'Código de la verificación'), 'severity': ('Severidad', 'critical, high, medium, low o informational'),
     'object': ('Objeto', 'Objeto afectado'), 'evidence_ref': ('Evidencia', 'Archivo y línea de la evidencia'), 'recommendation_category': ('Recomendación', 'Categoría de recomendación'),
-    'domain_note': ('Nota de dominio', 'Nota sobre dominios o supuestos'), 'condicion': ('Condición', 'Condición evaluada'), 'confianza': ('Confianza', 'confirmado por salida, por config, inferido o no concluyente'),
+    'domain_note': ('Nota de dominio', 'Nota sobre dominios o supuestos'), 'condicion': ('Condición', 'Condición evaluada'), 'confianza': ('Confianza', 'confirmed by output, confirmed by config, inferred o inconclusive'),
     'ocurrencias': ('Ocurrencias', 'Ocurrencias agrupadas'), 'item_id': ('ID de ocurrencia', 'Identificador de la ocurrencia'),
     'clasificacion': ('Clasificación', 'secreto, referencia_archivo, valor_fijo o bloque_publico'), 'host': ('Host', 'Equipo del inventario'),
     'comment': ('Comentario', 'Comentario del inventario'), 'format': ('Formato', 'rancid2 o rancid3'), 'captured': ('Capturado', 'Si hay captura del equipo'),
-    'cruce': ('Cruce', 'capturado, sin_captura o fuera_del_inventario'), 'condition': ('Condición', 'Condición para pedir el comando'),
+    'cruce': ('Cruce', 'captured, not_captured o outside_inventory'), 'condition': ('Condición', 'Condición para pedir el comando'),
     # 1.5.0: inventario_ip
     'tipo': ('Tipo', 'host (una dirección) o red (dirección de red y longitud)'),
     'rol': ('Rol', 'Papel de la dirección: interfaz, secundaria, standby, vip, red_conectada, gestion, arp, vecino, '
@@ -165,7 +165,7 @@ COLUMN_LABELS = {
             'nat_traducida, objeto, objeto_acp, flujo_origen o flujo_destino'),
     'interfaz': ('Interfaz', 'Interfaz del equipo asociada a la dirección'),
     'red': ('Red', 'Host: red conectada del mismo equipo que lo contiene; red: el mismo CIDR'),
-    'dominio': ('Dominio', 'Dominio de la interfaz o, si no, por IP con networks_map; DESCONOCIDO si no se puede'),
+    'dominio': ('Dominio', 'Dominio de la interfaz o, si no, por IP con networks_map; UNKNOWN si no se puede'),
     'detalle': ('Detalle', 'Contexto: protocolo y vecino, objeto, sección y línea de NAT, elemento de gestión o '
                 'conexiones agregadas'),
     'tabla_origen': ('Tabla de origen', 'Tabla de la que se tomó la dirección'),
@@ -293,8 +293,8 @@ class XlsxStyles(object):
            '</styleSheet>')
 
 
-SEV_STYLE = {'alta': XlsxStyles.SEV_ALTA, 'media': XlsxStyles.SEV_MEDIA, 'baja': XlsxStyles.SEV_BAJA,
-             'critica': XlsxStyles.SEV_CRITICA}
+SEV_STYLE = {'high': XlsxStyles.SEV_ALTA, 'medium': XlsxStyles.SEV_MEDIA, 'low': XlsxStyles.SEV_BAJA,
+             'critical': XlsxStyles.SEV_CRITICA}
 
 
 def _xlsx_value(v, allow_float=False):
@@ -310,7 +310,7 @@ def _xlsx_value(v, allow_float=False):
             return 'n', v
         return 's', v
     if t is bool:
-        return 's', 'si' if v else 'no'
+        return 's', 'yes' if v else 'no'
     if t is int:
         return 'n', str(v)
     if t is float:

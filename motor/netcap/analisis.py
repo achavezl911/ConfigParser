@@ -112,12 +112,12 @@ def build_topology(run, devices):
     for (a, b), e in edges.items():
         rows.append({'a_device': a, 'a_interface': ';'.join(sorted(e['ifaces'][a])), 'b_device': b,
                      'b_interface': ';'.join(sorted(e['ifaces'][b])), 'via': ';'.join(sorted(e['via'])),
-                     'resolved': 'si', 'source_ref': ';'.join(sorted(set(e['refs']))[:6])})
+                     'resolved': 'yes', 'source_ref': ';'.join(sorted(set(e['refs']))[:6])})
     for key, u in unresolved.items():
         rows.append({'a_device': ';'.join(sorted(u['seen_by'])), 'a_interface': ';'.join(sorted(u['ifaces'])),
                      'b_device': key, 'b_interface': ';'.join(sorted(u['remote'])), 'via': u['proto'],
                      'resolved': 'no', 'source_ref': ';'.join(sorted(set(u['refs']))[:6])})
-    rows.sort(key=lambda r: (r['resolved'] != 'si', r['a_device'], r['b_device']))
+    rows.sort(key=lambda r: (r['resolved'] != 'yes', r['a_device'], r['b_device']))
     # 1.5.0 (D29): aristas de la LSDB al final; además del índice, el RID del encabezado de la LSDB de cada equipo
     rids = collections.defaultdict(set)
     for dev in devices:
@@ -197,7 +197,7 @@ def build_segmentation(run, devices, flows):
     return rows
 
 
-MG11 = ('MG-11', ('Reloj del equipo desfasado o sin sincronización NTP', 'sincronizar la hora con NTP', 'presencia'))
+MG11 = ('MG-11', ('Device clock offset or not synchronized via NTP', 'synchronize the time with NTP', 'presence'))
 
 
 # 1.5.0 (D27): reloj del equipo a UTC con su configuración (IOS, IOS-XE, ASA, NX-OS)
@@ -358,10 +358,10 @@ def annotate_lifecycle(run, devices):
         for r in rows:
             target = dev.model if r['tipo'] == 'modelo' else dev.sw_version
             if target and (target.lower() == r['valor'].lower() or target.lower().startswith(r['valor'].lower())):
-                txt = '%s %s: fin de venta %s, fin de soporte %s' % (r['tipo'], r['valor'], r['fin_venta'] or '?',
-                                                                     r['fin_soporte'] or '?')
+                txt = '%s %s: end of sale %s, end of support %s' % (r['tipo'], r['valor'], r['fin_venta'] or '?',
+                                                                   r['fin_soporte'] or '?')
                 if r['fin_soporte'] and r['fin_soporte'] < today:
-                    txt += ' (sin soporte a la fecha de la corrida)'
+                    txt += ' (unsupported as of the run date)'
                 if r['nota']:
                     txt += ' - ' + r['nota']
                 notes.append(txt)
@@ -514,7 +514,7 @@ def lsdb_edges(devices, lookup):
     rows = [{'a_device': a, 'a_interface': '', 'b_device': b, 'b_interface': '', 'via': 'lsdb',
              'resolved': si_no(x['resolved']), 'source_ref': ';'.join(sorted(x['refs'])[:6])}
             for (a, b), x in edges.items()]
-    rows.sort(key=lambda r: (r['resolved'] != 'si', r['a_device'], r['b_device']))
+    rows.sort(key=lambda r: (r['resolved'] != 'yes', r['a_device'], r['b_device']))
     return rows
 
 
@@ -525,14 +525,14 @@ def diagram_ospf_areas(tables, devices):
     for _k, g in sorted(_lsdb_graph(devices).items()):
         if not g['name']:
             continue
-        lines = ['graph ospf_area {', '  label=%s; labelloc=t;' % dot_id('OSPF área ' + g['name']),
+        lines = ['graph ospf_area {', '  label=%s; labelloc=t;' % dot_id('OSPF area ' + g['name']),
                  '  layout=neato; overlap=false; node [shape=box, fontsize=10];']
         for rid in sorted(g['routers']):
             r = routers.get(rid, {})
-            tag = (' (ABR)' if r.get('abr') == 'si' else '') + (' (ASBR)' if r.get('asbr') == 'si' else '')
+            tag = (' (ABR)' if r.get('abr') == 'yes' else '') + (' (ASBR)' if r.get('asbr') == 'yes' else '')
             lines.append('  %s [label=%s];' % (dot_id(rid), dot_id(rid + tag)))
         for name, dr in sorted(g['nets'].items()):
-            label = 'tránsito\\n%s' % (name[len('red '):] if not name.startswith('red DR ') else 'DR ' + dr)
+            label = 'transit\\n%s' % (name[len('red '):] if not name.startswith('red DR ') else 'DR ' + dr)
             lines.append('  %s [shape=ellipse, label=%s];' % (dot_id(name), dot_id(label)))
         for (a, b), e in sorted(g['edges'].items()):
             attr = ' [label=%s]' % dot_id(str(e['metric'])) if e['metric'] != '' else ''
@@ -613,8 +613,8 @@ def diagram_ospf(run, tables):
     seen_nodes = set()
     seen_edges = set()
     for rid, r in sorted(routers.items()):
-        tag = ' (ABR)' if r['abr'] == 'si' else ''
-        tag += ' (ASBR)' if r['asbr'] == 'si' else ''
+        tag = ' (ABR)' if r['abr'] == 'yes' else ''
+        tag += ' (ASBR)' if r['asbr'] == 'yes' else ''
         lines.append('  %s [label=%s];' % (dot_id(rid), dot_id(rid + tag)))
         seen_nodes.add(rid)
     for r in rows:
@@ -629,7 +629,7 @@ def diagram_ospf(run, tables):
             net = 'red ' + r['link_id']
             if net not in seen_nodes:
                 seen_nodes.add(net)
-                lines.append('  %s [shape=ellipse, label=%s];' % (dot_id(net), dot_id('tránsito\\nDR ' + r['link_id'])))
+                lines.append('  %s [shape=ellipse, label=%s];' % (dot_id(net), dot_id('transit\\nDR ' + r['link_id'])))
             k = (a, net)
             if k not in seen_edges:
                 seen_edges.add(k)

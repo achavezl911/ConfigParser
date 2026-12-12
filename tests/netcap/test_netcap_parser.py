@@ -943,7 +943,7 @@ class TestBackupsAndPromptless(unittest.TestCase):
         self.assertIn('RANCID', t['files'][0]['message'])
         d = t['devices'][0]
         self.assertEqual((d['device_id'], d['platform'], d['model'], d['sw_version'], d['serials'], d['config_complete']),
-                         ('fw-test-01', 'cisco_asa', 'FPR-1140', '9.22(2)32', 'JADTEST0001', 'si'))
+                         ('fw-test-01', 'cisco_asa', 'FPR-1140', '9.22(2)32', 'JADTEST0001', 'yes'))
         self.assertEqual([c['status'] for c in t['commands']], ['parsed'])
         # Secretos que RANCID no quita: llaves SNMPv3 y storage-key
         types = sorted(r['type'] for r in t['redactions'])
@@ -958,10 +958,10 @@ class TestBackupsAndPromptless(unittest.TestCase):
         self.assertEqual([r['row_type'] for r in acl], ['remark', 'ace', 'ace', 'ace', 'ace'])
         fnd = [(f['check'], f['object'], f['severity']) for f in t['finding_items'] if f['check'].startswith('FW')]
         # telnet/ftp de IT hacia OT (por grupos de objetos) -> FW-04; la línea 5 queda sombreada por la 4
-        self.assertIn(('FW-04', 'IT_IN line 4', 'alta'), fnd)
-        self.assertIn(('FW-03', 'IT_IN line 5', 'media'), fnd)
+        self.assertIn(('FW-04', 'IT_IN line 4', 'high'), fnd)
+        self.assertIn(('FW-03', 'IT_IN line 5', 'medium'), fnd)
         # echo no cubre unreachable; la ACL de control-plane no se evalúa como política de tránsito
-        self.assertNotIn(('FW-03', 'IT_IN line 3', 'media'), fnd)
+        self.assertNotIn(('FW-03', 'IT_IN line 3', 'medium'), fnd)
         self.assertFalse([f for f in fnd if f[1].startswith('CP ')])
         cp = [r for r in t['acl_entries'] if r['acl'] == 'CP']
         self.assertTrue(cp and cp[0]['applied_as'].endswith('(control-plane)'))
@@ -991,7 +991,7 @@ class TestBackupsAndPromptless(unittest.TestCase):
                               'set system ntp server 10.50.1.123\nset system syslog host 10.1.1.1 facility all level err')
         t = self._run().tables
         self.assertEqual(t['commands'][0]['status'], 'parsed')
-        self.assertEqual(t['devices'][0]['config_complete'], 'si')
+        self.assertEqual(t['devices'][0]['config_complete'], 'yes')
         with open(os.path.join(self.work, 'out', 'export', 'configs_sanitized', 'edge-r1.txt'), encoding='utf-8') as fh:
             cfg = fh.read()
         self.assertIn('set system syslog host 10.1.1.1 facility all level err', cfg)
@@ -1027,7 +1027,7 @@ class TestBackupsAndPromptless(unittest.TestCase):
         self.assertEqual([r['host'] for r in inv], ['10.0.0.1', '10.0.0.2', '10.0.0.3'])
         self.assertEqual([r['state'] for r in inv], ['up', 'down', 'up'])
         self.assertTrue(all(r['captured'] == 'no' for r in inv))
-        out = [r['device_id'] for r in t['rancid_inventory'] if r['cruce'] == 'fuera_del_inventario']
+        out = [r['device_id'] for r in t['rancid_inventory'] if r['cruce'] == 'outside_inventory']
         self.assertEqual(out, ['r9'])
         self.assertEqual(files['r9.txt']['devices'], 'r9')
         self.assertEqual([c['command'] for c in t['commands']], ['show version', 'exit'])
@@ -1255,7 +1255,7 @@ class TestPhase2Parsers(unittest.TestCase):
                                      'wg0\tPUBKEYPEERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\t1796052696'), dev, ctx)
         self.assertEqual(len(dev.vpn), 1)
         self.assertEqual(dev.vpn[0]['peer'], '198.51.100.40')
-        self.assertTrue(dev.vpn[0]['state'].startswith('último handshake 2026-'))
+        self.assertTrue(dev.vpn[0]['state'].startswith('last handshake 2026-'))
         self.assertNotIn('PUBKEY', str(dev.vpn[0]))
 
     def test_ntp_variants(self):
@@ -1361,7 +1361,7 @@ class TestPhase2Parsers(unittest.TestCase):
                 run = N.run_pipeline(N.Options([d], os.path.join(d, 'out')))
             dv = run.tables['devices'][0]
             self.assertEqual((dv['device_id'], dv['platform'], dv['sw_version']), ('lab-wlc-01', 'cisco_aireos', '8.10.151.0'))
-            self.assertEqual(N._cell(run.tables['ntp_associations'][0]['synced']), 'si')
+            self.assertEqual(N._cell(run.tables['ntp_associations'][0]['synced']), 'yes')
         finally:
             shutil.rmtree(d, ignore_errors=True)
         dev, n, _c, _b = P(N.parse_ftd_static_routes, 'clish', 'show network-static-routes',
@@ -1734,13 +1734,29 @@ class TestV12Products(unittest.TestCase):
         N.run_pipeline(N.Options([a_in], oa, quiet=True))
         run = N.run_pipeline(N.Options([b_in], ob, quiet=True, diff=os.path.join(oa, 'export.zip')))
         ch = run.tables['cambios']
-        self.assertTrue(any(r['categoria'] == 'interfaces' and r['cambio'] == 'modificado' and
+        self.assertTrue(any(r['categoria'] == 'interfaces' and r['cambio'] == 'modified' and
                             'ipv4=10.40.0.1' in r['antes'] and 'ipv4=10.40.0.2' in r['despues'] for r in ch), ch)
-        self.assertTrue(any(r['categoria'] == 'vecinos' and r['cambio'] == 'eliminado' for r in ch), ch)
+        self.assertTrue(any(r['categoria'] == 'vecinos' and r['cambio'] == 'removed' for r in ch), ch)
         with open(os.path.join(ob, 'export', 'reporte.html'), encoding='utf-8') as fh:
             self.assertIn('Cambios desde la corrida anterior', fh.read())
         with self.assertRaises(N.FatalError):
             N.run_pipeline(N.Options([b_in], os.path.join(work, 'oc'), quiet=True, diff=os.path.join(work, 'no')))
+
+    def test_diff_valores_previos_en_espanol(self):
+        """EN-F1: una exportación previa con los valores en español (1.6.0) no da cambios por la sola traducción."""
+        from motor.netcap.comparacion import diff_rows
+        nuevo = {'finding_items': [{'device_id': 'sw1', 'check': 'MG-11', 'object': 'clock offset', 'severity': 'low'},
+                                   {'device_id': 'sw1', 'check': 'MG-08', 'object': 'role r', 'severity': 'medium'}],
+                 'vpn_peers': [{'device_id': 'r1', 'peer': '192.0.2.1', 'kind': 'wireguard', 'interface': 'wg0',
+                                'state': 'last handshake 2026-12-01 10:00:00 UTC'}]}
+        previo = {'finding_items': [{'device_id': 'sw1', 'check': 'MG-11', 'object': 'desfase', 'severity': 'baja'},
+                                    {'device_id': 'sw1', 'check': 'MG-08', 'object': 'rol r', 'severity': 'media'}],
+                  'vpn_peers': [{'device_id': 'r1', 'peer': '192.0.2.1', 'kind': 'wireguard', 'interface': 'wg0',
+                                 'state': 'último handshake 2026-12-01 10:00:00 UTC'}]}
+        self.assertEqual(diff_rows(previo, nuevo), [])
+        previo['finding_items'][0]['severity'] = 'alta'
+        self.assertEqual([(r['cambio'], r['antes'], r['despues']) for r in diff_rows(previo, nuevo)],
+                         [('modified', 'severity=high', 'severity=low')])
 
     def test_version(self):
         self.assertEqual(N.__version__, '1.9.1')
@@ -1966,16 +1982,16 @@ class TestV122Garbage(unittest.TestCase):
         run = self._run(d)
         dev = run.tables['devices'][0]
         self.assertEqual(int(dev['clock_offset_s']), -1800)
-        mg11 = [f for f in run.tables['finding_items'] if f['check'] == 'MG-11' and f['object'] == 'desfase']
+        mg11 = [f for f in run.tables['finding_items'] if f['check'] == 'MG-11' and f['object'] == 'clock offset']
         self.assertEqual(len(mg11), 1)
         self.assertIn('-1800 s (30 min)', mg11[0]['description'])
-        self.assertIn('anotada por la herramienta de captura', mg11[0]['description'])
+        self.assertIn('annotated by the capture tool', mg11[0]['description'])
         # Una anotación sin hora UTC no cambia la referencia
         d2 = self._write('clk.txt', [
             'lab-r-55#show clock', '*10:00:00.000 UTC Thu Dec 3 2026', 'lab-r-55#',
             '#### HERRAMIENTA [2026-12-03T10:30:00.000 hora local] sin UTC', 'lab-r-55#exit'], sub='in2')
         run2 = self._run(d2, 'out2')
-        self.assertFalse([f for f in run2.tables['finding_items'] if f['object'] == 'desfase'])
+        self.assertFalse([f for f in run2.tables['finding_items'] if f['object'] == 'clock offset'])
 
     def test_annotation_regex(self):
         rx = N.CAPTURE_ANNOTATION_RE
@@ -2323,8 +2339,8 @@ class TestV124(unittest.TestCase):
         text = self._outputs_text('out')
         self.assertNotRegex(text, r'Valor\dx')
         cmds = [c['command'] for c in run.tables['commands']]
-        self.assertIn('snmp-server <comando de configuración omitido>', cmds)
-        self.assertIn('do show running-config | include <filtro omitido>', cmds)
+        self.assertIn('snmp-server <configuration command omitted>', cmds)
+        self.assertIn('do show running-config | include <filter omitted>', cmds)
         msg = run.tables['files'][0]['message']
         self.assertIn('on line(s)', msg)
 

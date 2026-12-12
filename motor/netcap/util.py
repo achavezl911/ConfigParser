@@ -74,10 +74,10 @@ def norm_space(text):
 
 
 def si_no(value):
-    """Convierte un booleano en 'si'/'no' ('' si es None)."""
+    """Convierte un booleano en 'yes'/'no' ('' si es None)."""
     if value is None:
         return ''
-    return 'si' if value else 'no'
+    return 'yes' if value else 'no'
 
 
 def to_int(value, default=None):
@@ -200,7 +200,7 @@ def _cell(v):
     if v is None:
         return ''
     if isinstance(v, bool):
-        return 'si' if v else 'no'
+        return 'yes' if v else 'no'
     if isinstance(v, (list, tuple, set)):
         return ';'.join(str(x) for x in v)
     return str(v)
@@ -219,10 +219,10 @@ def dot_id(s):
 
 
 def human_seconds(sec):
-    """-6061 -> '1 h 41 min'; -376763188 -> '4360 días'."""
+    """-6061 -> '1 h 41 min'; -376763188 -> '4360 days'."""
     a = abs(int(sec))
     if a >= 86400:
-        return '%d días' % (a // 86400)
+        return '%d days' % (a // 86400)
     if a >= 3600:
         return '%d h %d min' % (a // 3600, a % 3600 // 60)
     if a >= 60:

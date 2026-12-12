@@ -6,7 +6,7 @@ import datetime
 import ipaddress
 import re
 
-from ..constantes import SEVERITIES, UNKNOWN_DOMAIN
+from ..constantes import INFERRED_SOURCE, SEVERITIES, UNKNOWN_DOMAIN
 from ..util import ref
 from ..ipv4 import iface_net, is_ipv4
 from ..modelo import iface_key
@@ -21,12 +21,12 @@ from ..parsers.edgeos import _split_quoted
 # =============================================================================
 
 # Motivo fijo de una verificación que no se evalúa porque el filtro de la captura pudo quitar sus líneas
-MOTIVO_FILTRO = 'línea excluida por el filtro de la captura'
+MOTIVO_FILTRO = 'line excluded by the capture filter'
 # 1.5.0 (D27): MG-11 sin referencia de hora no mide el desfase (nunca contra la hora de la corrida)
-MOTIVO_SIN_REFERENCIA = 'sin referencia de hora con zona explícita en la captura'
+MOTIVO_SIN_REFERENCIA = 'no time reference with an explicit time zone in the capture'
 # 1.5.0 (D27, ajuste en D30): con '*' o '.' en show clock y sin referencia hay hallazgo, pero el desfase no se mide
-MOTIVO_MARCA_SIN_REFERENCIA = ('evaluada la marca de show clock; el desfase no se midió por falta de referencia de '
-                               'hora con zona explícita en la captura')
+MOTIVO_MARCA_SIN_REFERENCIA = ('show clock flag evaluated; the clock offset was not measured because the capture has '
+                               'no time reference with an explicit time zone')
 
 _EJ_TELNET = ('line vty 0 4', ' transport input telnet', ' transport input all',
               'telnet 192.0.2.0 255.255.255.0 inside', 'feature telnet')
@@ -90,12 +90,18 @@ def _unknown_involved(*sets):
     return any(UNKNOWN_DOMAIN in s for s in sets)
 
 
+# Notas de dominio de un hallazgo; CheckEngine.add las lee de vuelta (INFERRED_NOTE_RE) para bajar la confianza
+NOTE_UNKNOWN_DOMAIN = 'UNKNOWN domain: the lower severity was applied'
+NOTE_INFERRED_DOMAIN = 'domain INFERRED from the name'
+INFERRED_NOTE_RE = re.compile(r'\b(?:%s|%s)\b' % (UNKNOWN_DOMAIN, INFERRED_SOURCE))
+
+
 def _domain_note(v):
     notes = []
     if _unknown_involved(v['src_domains'], v['dst_domains']):
-        notes.append('dominio DESCONOCIDO: se aplicó la severidad menor')
-    if 'INFERIDO' in v['domain_sources']:
-        notes.append('dominio INFERIDO por nombre')
+        notes.append(NOTE_UNKNOWN_DOMAIN)
+    if INFERRED_SOURCE in v['domain_sources']:
+        notes.append(NOTE_INFERRED_DOMAIN)
     return '; '.join(notes)
 
 
@@ -140,19 +146,19 @@ def is_external_iface(run, dev, name):
     rec = dev.iface_by_nameif(name) or dev.ifaces.get(iface_key(name))
     dom, src = iface_domain(run, dev, name) if name else (UNKNOWN_DOMAIN, '')
     if dom == 'EXTERNAL':
-        return True, 'dominio EXTERNAL'
+        return True, 'EXTERNAL domain'
     if src in ('zones_map', 'networks_map') and dom != UNKNOWN_DOMAIN:
         return False, ''   # el mapa del usuario dice que la interfaz no es EXTERNAL: se respeta
     if rec is None:
         return False, ''
     if rec['ipv4'] and is_public_ipv4(rec['ipv4']):
-        return True, 'IP pública %s' % rec['ipv4']
+        return True, 'public IP %s' % rec['ipv4']
     net = iface_net(rec)
     for nh, via in _default_next_hops(dev):
         if net is not None and ipaddress.IPv4Address(nh) in net:
-            return True, 'contiene el next-hop de la ruta por defecto (%s)' % nh
+            return True, 'contains the next-hop of the default route (%s)' % nh
         if via and via.lower() in ((rec['nameif'] or '').lower(), rec['interface'].lower()):
-            return True, 'interfaz de la ruta por defecto'
+            return True, 'interface of the default route'
     return False, ''
 
 

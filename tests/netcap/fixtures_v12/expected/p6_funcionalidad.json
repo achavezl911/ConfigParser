@@ -5,8 +5,8 @@
   "devices": [
     {"device_id": "r8", "clock": "Tue Dec  1 11:58:00 UTC 2026", "clock_offset_s": "", "clock_ref": ""},
     {"device_id": "sw9", "clock_offset_s": "", "clock_ref": ""},
-    {"device_id": "sw2", "lifecycle~": "fin de soporte 2026-01-31 (sin soporte a la fecha de la corrida)"},
-    {"device_id": "sw2", "lifecycle~": "modelo C9300-48P: fin de venta 2030-01-31"}
+    {"device_id": "sw2", "lifecycle~": "end of support 2026-01-31 (unsupported as of the run date)"},
+    {"device_id": "sw2", "lifecycle~": "modelo C9300-48P: end of sale 2030-01-31"}
   ],
   "finding_items": [
     {"device_id": "sw9", "check": "MG-11", "object": "show clock"}
@@ -16,8 +16,8 @@
   },
   "rows": {
     "ospf_routers": [
-      {"router_id": "10.255.0.8", "abr": "si", "asbr": "si", "links": "2"},
-      {"router_id": "10.255.0.9", "asbr": "si", "externals": "1", "external_tags": "BGP AS 65001=1"}
+      {"router_id": "10.255.0.8", "abr": "yes", "asbr": "yes", "links": "2"},
+      {"router_id": "10.255.0.9", "asbr": "yes", "externals": "1", "external_tags": "BGP AS 65001=1"}
     ]
   },
   "files_present": ["export/diagrams/ospf_graph.dot", "export/comandos_faltantes.txt"]

@@ -262,7 +262,7 @@ class TestCorrida(unittest.TestCase):
     def test_nombre_desde_el_archivo(self):
         dev = self.corrida.registry['lab-ftd-07']
         self.assertEqual(dev.facts.get('device_id_source'), INFERRED_FILENAME_SOURCE)
-        self.assertEqual(self.equipos['lab-ftd-07']['fuente_hostname'], 'etiqueta')
+        self.assertEqual(self.equipos['lab-ftd-07']['fuente_hostname'], 'label')
         # el nombre del encabezado de show version (lab-ftd-06, el equipo de netmiko_ftd.txt) no lo reemplaza
         self.assertEqual((self.equipos['lab-ftd-07']['source_files'], self.equipos['lab-ftd-06']['source_files']),
                          ('lab-ftd-07.txt', 'netmiko_ftd.txt'))

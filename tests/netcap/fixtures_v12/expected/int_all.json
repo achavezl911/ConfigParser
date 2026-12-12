@@ -4,7 +4,7 @@
   "secret_scan": "ok",
   "aligned_configs": true,
   "devices": [
-    {"device_id": "fw2", "platform": "cisco_asa", "fuente_hostname": "prompt", "fuente_plataforma": "contenido"},
+    {"device_id": "fw2", "platform": "cisco_asa", "fuente_hostname": "prompt", "fuente_plataforma": "content"},
     {"device_id": "sw2", "platform": "cisco_iosxe", "fuente_hostname": "config"},
     {"device_id": "r2", "platform": "edgeos", "fuente_plataforma": "prompt"}
   ],
@@ -17,7 +17,7 @@
       {"device_id": "fw2", "table": "config_estatica", "prefix": "10.30.0.0", "prefix_len": "16", "next_hop": "10.20.0.254", "fuente": "config"},
       {"device_id": "sw2", "table": "config_estatica", "prefix": "0.0.0.0", "next_hop": "10.0.20.1", "fuente": "config"},
       {"device_id": "sw2", "table": "Mgmt-vrf", "prefix": "0.0.0.0", "next_hop": "10.99.0.1", "fuente": "config"},
-      {"device_id": "r2", "prefix": "0.0.0.0", "prefix_len": "30", "interface": "wg5", "fuente": "ejecucion", "artefacto": "si"},
+      {"device_id": "r2", "prefix": "0.0.0.0", "prefix_len": "30", "interface": "wg5", "fuente": "ejecucion", "artefacto": "yes"},
       {"device_id": "r2", "prefix": "10.40.254.0", "prefix_len": "30", "artefacto": "no"}
     ],
     "nat_rules": [
@@ -33,16 +33,16 @@
       {"device_id": "sw2", "vlan": "1002", "status": "act/unsup", "fuente": "rancid_header"}
     ],
     "port_channels": [
-      {"device_id": "sw2", "port_channel": "Port-channel1", "protocol": "LACP", "status": "desconocido", "members": "TenGigabitEthernet1/1/1;TenGigabitEthernet1/1/2", "fuente": "config"}
+      {"device_id": "sw2", "port_channel": "Port-channel1", "protocol": "LACP", "status": "unknown", "members": "TenGigabitEthernet1/1/1;TenGigabitEthernet1/1/2", "fuente": "config"}
     ],
     "neighbors": [
       {"device_id": "r2", "protocol": "ubnt", "remote_name": "r3", "neighbor_ip": "10.40.0.9"}
     ],
     "rancid_inventory": [
-      {"host": "10.40.0.1", "state": "up", "device_id": "r2", "cruce": "capturado"},
-      {"host": "sw2", "device_id": "sw2", "cruce": "capturado"},
-      {"host": "10.250.0.9", "state": "down", "comment": "retirado", "cruce": "sin_captura"},
-      {"device_id": "fw2", "cruce": "fuera_del_inventario"}
+      {"host": "10.40.0.1", "state": "up", "device_id": "r2", "cruce": "captured"},
+      {"host": "sw2", "device_id": "sw2", "cruce": "captured"},
+      {"host": "10.250.0.9", "state": "down", "comment": "retirado", "cruce": "not_captured"},
+      {"device_id": "fw2", "cruce": "outside_inventory"}
     ]
   },
   "no_rows": {

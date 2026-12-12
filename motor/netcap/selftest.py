@@ -156,7 +156,7 @@ def _assert_device(check, run, t, did, exp):
                 check(p, len(routes) == v, 'obtenido=%d' % len(routes))
             elif 'entries' in v:
                 check(p + '.entries', len(routes) == v['entries'], 'obtenido=%d' % len(routes))
-                sel = sum(1 for r in routes if r['selected'] in (True, 'si'))
+                sel = sum(1 for r in routes if r['selected'] in (True, 'yes'))
                 check(p + '.selected', sel == v['selected'], 'obtenido=%d' % sel)
             elif 'prefixes' in v:
                 np_, nh, bp = _route_stats(routes)
@@ -199,7 +199,7 @@ def _assert_device(check, run, t, did, exp):
             if 'neighbors_total' in v:
                 check(p + '.neighbors_total', len(bn) == v['neighbors_total'], 'obtenido=%d' % len(bn))
             if 'neighbors_established' in v:
-                ne = sum(1 for r in bn if r['established'] in (True, 'si'))
+                ne = sum(1 for r in bn if r['established'] in (True, 'yes'))
                 check(p + '.neighbors_established', ne == v['neighbors_established'], 'obtenido=%d' % ne)
             for e in v.get('neighbors', []):
                 ok = any(r['neighbor_ip'] == e['ip'] and str(r['remote_as']) == str(e['remote_as']) and
@@ -707,7 +707,7 @@ def selftest_assertions(samples_dir, workdir, expected=None):
     # --- topología ---
     topo = exp['topology']
     got_edges = set((frozenset((r['a_device'], r['b_device'])), r['via']) for r in t['topology_edges']
-                    if r['resolved'] == 'si')
+                    if r['resolved'] == 'yes')
     want_edges = set((frozenset((e['a'], e['b'])), ';'.join(sorted(e['via']))) for e in topo['resolved_edges'])
     check('topology.resolved_edges', got_edges == want_edges, 'obtenido=%d aristas' % len(got_edges))
     check('topology.resolved_edges_count', len(got_edges) == topo['resolved_edges_count'], '')

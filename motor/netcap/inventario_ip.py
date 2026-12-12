@@ -218,7 +218,7 @@ def inventario_ip_rows(run, tables):
         add_text(g(r, 'device_id'), g(r, 'value_sanitized'), 'servicio_gestion', 'mgmt_plane', g(r, 'evidence'),
                  detalle=g(r, 'item'))
     for r in tables['nat_rules']:
-        did, ref, det = g(r, 'device_id'), g(r, 'source_ref'), 'sección %s, línea %s' % (g(r, 'section'), g(r, 'line'))
+        did, ref, det = g(r, 'device_id'), g(r, 'source_ref'), 'section %s, line %s' % (g(r, 'section'), g(r, 'line'))
         add_text(did, g(r, 'original'), 'nat_original', 'nat_rules', ref, detalle=det)
         add_text(did, g(r, 'translated'), 'nat_traducida', 'nat_rules', ref, detalle=det)
     for r in tables['objects']:

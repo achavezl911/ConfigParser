@@ -64,7 +64,7 @@ def command_shape(kind, cmd):
                  and not CONTROL_COMMAND_RE.match(cmd.lower())))
 
 
-INFERRED_FILENAME_SOURCE = 'INFERIDO (nombre de archivo)'   # facts['device_id_source'] del nombre tomado del archivo
+INFERRED_FILENAME_SOURCE = 'INFERRED (file name)'   # facts['device_id_source'] del nombre tomado del archivo
 
 
 def hostname_from_filename(name):
@@ -128,13 +128,13 @@ def publish_config_command(cmd):
         out = 'do ' + parts[0].strip()
         for p in parts[1:]:
             w = p.split()
-            out += ' | ' + (w[0] + ' <filtro omitido>' if w else '')
+            out += ' | ' + (w[0] + ' <filter omitted>' if w else '')
         return out
     toks = c.split()
     n = 2 if toks[0].lower() == 'no' and len(toks) > 1 else 1
     if len(toks) <= n:
         return c
-    return ' '.join(toks[:n]) + ' <comando de configuración omitido>'
+    return ' '.join(toks[:n]) + ' <configuration command omitted>'
 
 
 class FileProcessor(object):
@@ -567,7 +567,7 @@ class FileProcessor(object):
                 if func is not None:
                     b.parser = func
                     b.parser_name = func.__name__
-                    b.validated = 'si' if validated else 'no'
+                    b.validated = 'yes' if validated else 'no'
                     b.buffer = True
                 elif tech:
                     # 1.6.0 (D23): sección sin parser. Se redacta y se registra igual línea por línea, pero su salida
@@ -606,7 +606,7 @@ class FileProcessor(object):
         b.backup = True
         func, validated = find_parser(b.family, b.cmd)
         if func:
-            b.parser, b.parser_name, b.validated = func, func.__name__, ('si' if validated else 'no')
+            b.parser, b.parser_name, b.validated = func, func.__name__, ('yes' if validated else 'no')
 
     def _close_block(self, at_eof=False, eof_ended=True):
         b = self.block

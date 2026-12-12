@@ -21,7 +21,7 @@ def parse_vpn_sessiondb_l2l(block, dev, ctx):
         if m:
             cur = {'peer': m.group(1), 'ln': ln, 'proto': '', 'dur': ''}
             n += 1
-            _vpn(dev, block, ln, m.group(1), 'l2l', 'conectado')
+            _vpn(dev, block, ln, m.group(1), 'l2l', 'connected')
             continue
         if cur is None:
             continue
@@ -115,7 +115,7 @@ def parse_crypto_ipsec_sa(block, dev, ctx):
             continue
         m = re.match(r'^current_peer:?\s*(\d+\.\d+\.\d+\.\d+)', s)
         if m:
-            _vpn(dev, block, ln, m.group(1), 'ipsec sa', 'instalada', local=local, iface=iface, remote=remote)
+            _vpn(dev, block, ln, m.group(1), 'ipsec sa', 'installed', local=local, iface=iface, remote=remote)
             remote = ''
             n += 1
     return n
@@ -163,7 +163,7 @@ def parse_swanctl_conns(block, dev, ctx):
     for ln, t in block.lines:
         m = re.match(r'^(\S+?):\s+(IKEv\d)', t)
         if m:
-            _vpn(dev, block, ln, '', m.group(2).lower(), 'configurado', iface=m.group(1))
+            _vpn(dev, block, ln, '', m.group(2).lower(), 'configured', iface=m.group(1))
             cur = dev.vpn[-1]
             n += 1
             continue
@@ -189,7 +189,7 @@ def parse_edgeos_ipsec_sa(block, dev, ctx):
             continue
         m = re.match(r'^\s*(\S+)\s+(up|down)\s+\S+', t)
         if m and peer is not None:
-            peer['state'] = (peer['state'] + ';' if peer['state'] else '') + 'túnel %s %s' % (m.group(1), m.group(2))
+            peer['state'] = (peer['state'] + ';' if peer['state'] else '') + 'tunnel %s %s' % (m.group(1), m.group(2))
     return n
 
 
@@ -214,7 +214,7 @@ def parse_wireguard(block, dev, ctx):
             rec['peer'] = toks[2].rsplit(':', 1)[0].strip('[]') if toks[2] != '(none)' else ''   # [IPv6]:puerto
         else:
             ts = to_int(toks[2], 0)
-            rec['state'] = 'sin handshake' if not ts else 'último handshake %s UTC' % \
+            rec['state'] = 'no handshake' if not ts else 'last handshake %s UTC' % \
                 (datetime.datetime(1970, 1, 1) + datetime.timedelta(seconds=ts)).strftime('%Y-%m-%d %H:%M:%S')
     return n
 

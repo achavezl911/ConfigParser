@@ -14,9 +14,12 @@ from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
-from .ayudas import (MOTIVO_FILTRO, _domain_note, _lower_severity, _pairs_cross, _unknown_involved,
-                     afirma_ausencia, excluida_por_filtro, is_external_iface)
+from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity,
+                     _pairs_cross, _unknown_involved, afirma_ausencia, excluida_por_filtro, is_external_iface)
 from .motor_v12 import CheckEngineV12
+
+# Motivo de no evaluada de una verificación de ausencia con configuración parcial o filtrada
+PARTIAL_NO_EVIDENCE = 'partial or filtered configuration: no evidence in the capture (absence is not asserted)'
 
 
 class CheckEngine(CheckEngineV12):
@@ -30,16 +33,16 @@ class CheckEngine(CheckEngineV12):
     def add(self, check, severity, device_id, obj, desc, evidence, note='', conf=None):
         if conf is None:
             conf = CONF_CONFIG if check.startswith(('MG-', 'SEC-')) else CONF_OUTPUT
-            if note and re.search(r'DESCONOCIDO|INFERIDO', note):
+            if note and INFERRED_NOTE_RE.search(note):
                 conf = CONF_INFERRED
         acp = self.__dict__.get('_acp', {}).get(device_id)
         if acp is not None:
             # 1.4.0, único lugar para el equipo virtual de una política del PDF: confianza (D16) y reglas
             # marcadas "(disable)" (D14)
-            inferred = check == 'FL-05' or bool(note and re.search(r'DESCONOCIDO|INFERIDO', note))
+            inferred = check == 'FL-05' or bool(note and INFERRED_NOTE_RE.search(note))
             conf = CONF_INFERRED if inferred else CONF_CONFIG
             if str(obj) in acp['disabled']:
-                severity = 'informativa'
+                severity = 'informational'
                 note = '; '.join(x for x in (note, ACP_DISABLED_NOTE) if x)
         key = (check, device_id, str(obj), desc, severity)
         seen = self.__dict__.setdefault('_finding_keys', set())
@@ -61,36 +64,36 @@ class CheckEngine(CheckEngineV12):
         is_fw = dev.platform in FIREWALL_PLATFORMS
         has_policy = bool(views)
         user_views = [v for v in views if v['category'] == 'user']
-        noapl = 'no aplica: la plataforma no es firewall (ASA, FTD o pfSense)'
-        nopol = 'sin política capturada (show access-list, show access-control-config o pfctl -s rules)'
+        noapl = 'not applicable: the platform is not a firewall (ASA, FTD or pfSense)'
+        nopol = 'no policy captured (show access-list, show access-control-config or pfctl -s rules)'
         def vconf(v):
             note = _domain_note(v)
-            if note and re.search(r'DESCONOCIDO|INFERIDO', note):
+            if note and INFERRED_NOTE_RE.search(note):
                 return CONF_INFERRED
             rows = v.get('acl_rows') or []
             return CONF_CONFIG if rows and all(r.get('source') == 'config' for r in rows) else CONF_OUTPUT
         # FW-01
         acp = dev.platform == ACP_PLATFORM
         if is_fw and has_policy:
-            self.cover(did, 'FW-01', True, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluada')
+            self.cover(did, 'FW-01', True, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluated')
             for v in user_views:
                 if v['is_permit'] and v['any_any_ip']:
                     crit = (v['src_domains'] & {'IT', 'EXTERNAL'}) and ('OT' in v['dst_domains'])
-                    sev = 'critica' if crit else 'alta'
+                    sev = 'critical' if crit else 'high'
                     pfr = v.get('pf')
                     if pfr:
-                        # C-18: la regla sale de pfctl -sr; sin mapa de zonas, la interfaz en lugar de DESCONOCIDO
+                        # C-18: la regla sale de pfctl -sr; sin mapa de zonas, la interfaz en lugar de UNKNOWN
                         src = '/'.join(sorted(v['src_domains'] - {UNKNOWN_DOMAIN})) or \
-                            ('interfaz %s' % pfr['interface'] if pfr['interface'] else 'cualquier interfaz')
+                            ('interface %s' % pfr['interface'] if pfr['interface'] else 'any interface')
                         dst = '/'.join(sorted(v['dst_domains'] - {UNKNOWN_DOMAIN})) or 'any'
-                        note = 'sin mapa de zonas para la interfaz: se indica la interfaz de pfctl -sr' \
+                        note = 'no zone map for the interface: the pfctl -sr interface is shown' \
                             if UNKNOWN_DOMAIN in v['src_domains'] else ''
-                        self.add('FW-01', sev, did, v['object'], 'Regla "%s" permite origen any, destino any y '
-                                 'protocolo ip/any (%s -> %s).' % (v['name'] or v['object'], src, dst), v['ref'],
+                        self.add('FW-01', sev, did, v['object'], 'Rule "%s" permits source any, destination any and '
+                                 'protocol ip/any (%s -> %s).' % (v['name'] or v['object'], src, dst), v['ref'],
                                  note, conf=CONF_OUTPUT)
                         continue
                     self.add('FW-01', sev, did, v['object'],
-                             'Regla "%s" permite origen any, destino any y protocolo ip/any (%s -> %s).'
+                             'Rule "%s" permits source any, destination any and protocol ip/any (%s -> %s).'
                              % (v['name'] or v['object'], '/'.join(sorted(v['src_domains'])),
                                 '/'.join(sorted(v['dst_domains']))), v['ref'], _domain_note(v), conf=vconf(v))
         else:
@@ -99,16 +102,16 @@ class CheckEngine(CheckEngineV12):
         counters = [v for v in user_views if v['has_counters'] and not (
             v.get('acl_rows') and all(r.get('inactive') for r in v['acl_rows'] if r.get('row_type') == 'ace'))]
         if dev.platform == ACP_PLATFORM:
-            self.cover(did, 'FW-02', False, 'no evaluable desde el PDF de la ACP (no trae contadores de aciertos); '
-                       'ver FL-05')
+            self.cover(did, 'FW-02', False, 'cannot be evaluated from the ACP PDF (it has no hit counters); '
+                       'see FL-05')
         elif is_fw and counters:
-            self.cover(did, 'FW-02', True, 'evaluada')
+            self.cover(did, 'FW-02', True, 'evaluated')
             for v in counters:
                 if v['hits_acl'] == 0 and (v['hits_policy'] in (None, 0)):
-                    self.add('FW-02', 'baja', did, v['object'], 'Regla de usuario "%s" con cero aciertos.'
+                    self.add('FW-02', 'low', did, v['object'], 'User rule "%s" with zero hits.'
                              % (v['name'] or v['object']), v['ref'])
         else:
-            self.cover(did, 'FW-02', False, noapl if not is_fw else ('sin contadores de aciertos' if has_policy
+            self.cover(did, 'FW-02', False, noapl if not is_fw else ('no hit counters' if has_policy
                                                                       else nopol))
         # FW-03
         if acp and has_policy:
@@ -118,24 +121,24 @@ class CheckEngine(CheckEngineV12):
             names = dict((v['object'], v['name']) for v in views)
             for v in user_views:
                 if v['shadowed_by']:
-                    self.add('FW-03', 'media', did, v['object'],
-                             'Regla "%s" sombreada (%s) por: %s.' % (v['name'] or v['object'], v['shadow_kind'],
-                                                                   ', '.join('%s "%s"' % (o, names.get(o, ''))
+                    self.add('FW-03', 'medium', did, v['object'],
+                             'Rule "%s" shadowed (%s) by: %s.' % (v['name'] or v['object'], v['shadow_kind'],
+                                                                ', '.join('%s "%s"' % (o, names.get(o, ''))
                                                                              for o in v['shadowed_by'])), v['ref'])
         elif dev.platform in ('cisco_asa', 'cisco_ftd') and has_policy and any(v['acl_rows'] for v in views):
-            self.cover(did, 'FW-03', True, 'evaluada')
+            self.cover(did, 'FW-03', True, 'evaluated')
             compute_shadowing([v for v in views if v['acl_rows']])
             for v in user_views:
                 if v['shadowed_by']:
-                    self.add('FW-03', 'media', did, v['object'],
-                             'Regla "%s" sombreada (%s) por: %s.' % (v['name'] or v['object'], v['shadow_kind'],
-                                                                   ', '.join(v['shadowed_by'])), v['ref'])
+                    self.add('FW-03', 'medium', did, v['object'],
+                             'Rule "%s" shadowed (%s) by: %s.' % (v['name'] or v['object'], v['shadow_kind'],
+                                                                ', '.join(v['shadowed_by'])), v['ref'])
         else:
-            self.cover(did, 'FW-03', False, 'solo se evalúa en ACL de ASA/FTD' if is_fw or not has_policy else noapl)
+            self.cover(did, 'FW-03', False, 'only evaluated on ASA/FTD ACLs' if is_fw or not has_policy else noapl)
         # FW-04 y FW-10
         if is_fw and has_policy:
-            self.cover(did, 'FW-04', True, acp_check_reason(dev, views, 'FW-04') if acp else 'evaluada')
-            self.cover(did, 'FW-10', True, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluada')
+            self.cover(did, 'FW-04', True, acp_check_reason(dev, views, 'FW-04') if acp else 'evaluated')
+            self.cover(did, 'FW-10', True, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluated')
             for v in user_views:
                 unknown_pair = (v['src_domains'] == {UNKNOWN_DOMAIN} and v['dst_domains'] == {UNKNOWN_DOMAIN} and
                                 v.get('src_zones') and v.get('dst_zones') and
@@ -151,11 +154,11 @@ class CheckEngine(CheckEngineV12):
                     if p == proto and lo <= port <= hi and (v['dst_domains'] & set(INSECURE_HTTP_TARGET_DOMAINS)):
                         bad.append('%s/%d (%s)' % (p, port, name))
                 if bad:
-                    sev = 'alta'
+                    sev = 'high'
                     note = _domain_note(v)
                     if _unknown_involved(v['src_domains'], v['dst_domains']):
                         sev = _lower_severity(sev)
-                    self.add('FW-04', sev, did, v['object'], 'Regla "%s" permite %s entre %s y %s.'
+                    self.add('FW-04', sev, did, v['object'], 'Rule "%s" permits %s between %s and %s.'
                              % (v['name'] or v['object'], ', '.join(sorted(set(bad))),
                                 '/'.join(sorted(v['src_domains'])), '/'.join(sorted(v['dst_domains']))),
                              v['ref'], note)
@@ -166,7 +169,7 @@ class CheckEngine(CheckEngineV12):
                             if p == proto and lo <= port <= hi:
                                 ind.append('%s/%d (%s)' % (p, port, name))
                     if ind:
-                        self.add('FW-10', 'alta', did, v['object'], 'Regla "%s" permite puerto industrial %s hacia OT.'
+                        self.add('FW-10', 'high', did, v['object'], 'Rule "%s" permits industrial port %s to OT.'
                                  % (v['name'] or v['object'], ', '.join(sorted(set(ind)))), v['ref'], _domain_note(v))
         else:
             self.cover(did, 'FW-04', False, noapl if not is_fw else nopol)
@@ -174,61 +177,61 @@ class CheckEngine(CheckEngineV12):
         # FW-05 y FW-06 (FTD)
         logged = [v for v in user_views if v['logging'] is not None]
         if dev.platform in ('cisco_ftd', ACP_PLATFORM) and logged:
-            self.cover(did, 'FW-05', True, acp_check_reason(dev, views, 'FW-05') if acp else 'evaluada')
+            self.cover(did, 'FW-05', True, acp_check_reason(dev, views, 'FW-05') if acp else 'evaluated')
             for v in logged:
                 lg = dict((k, (val or '').lower()) for k, val in v['logging'].items())
                 on = any(lg.get(k, '').startswith(('enabled', 'yes', 'true', 'on')) for k in ('dc', 'begin', 'end'))
                 if v['is_permit'] and not on:
-                    self.add('FW-05', 'media', did, v['object'], 'Regla de permiso "%s" sin registro (DC, Beginning '
-                             'y End deshabilitados).' % (v['name'] or v['object']), v.get('acc_ref', v['ref']))
+                    self.add('FW-05', 'medium', did, v['object'], 'Permit rule "%s" without logging (DC, Beginning '
+                             'and End disabled).' % (v['name'] or v['object']), v.get('acc_ref', v['ref']))
         else:
-            self.cover(did, 'FW-05', False, 'solo FTD con show access-control-config' if is_fw else noapl)
+            self.cover(did, 'FW-05', False, 'only FTD with show access-control-config' if is_fw else noapl)
         if (dev.platform == 'cisco_ftd' and dev.acc) or (acp and has_policy):
-            self.cover(did, 'FW-06', True, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluada')
+            self.cover(did, 'FW-06', True, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated')
             for v in user_views:
                 if v['is_permit'] and _pairs_cross(v['src_domains'], v['dst_domains']) and not v['ips_policy']:
-                    self.add('FW-06', 'media', did, v['object'], 'Regla "%s" permite tráfico entre dominios (%s -> %s) '
-                             'sin política de intrusión.' % (v['name'] or v['object'],
+                    self.add('FW-06', 'medium', did, v['object'], 'Rule "%s" permits traffic between domains (%s -> %s) '
+                             'without an intrusion policy.' % (v['name'] or v['object'],
                                                              '/'.join(sorted(v['src_domains'])),
                                                              '/'.join(sorted(v['dst_domains']))),
                              v.get('acc_ref', v['ref']), _domain_note(v))
         else:
-            self.cover(did, 'FW-06', False, 'solo FTD con show access-control-config' if is_fw else noapl)
+            self.cover(did, 'FW-06', False, 'only FTD with show access-control-config' if is_fw else noapl)
         # FW-09
         if dev.platform == 'cisco_ftd' and dev.acc and dev.acc.get('default_action'):
-            self.cover(did, 'FW-09', True, 'evaluada')
+            self.cover(did, 'FW-09', True, 'evaluated')
             da = dev.acc['default_action']
             if re.search(r'allow|trust|monitor|intrusion prevention|network discovery', da, re.I):
-                self.add('FW-09', 'critica', did, 'default action', 'Acción por defecto de la política "%s": %s.'
+                self.add('FW-09', 'critical', did, 'default action', 'Default action of policy "%s": %s.'
                          % (dev.acc.get('policy', ''), da), dev.acc.get('default_action_ref') or dev.acc['ref'])
         elif acp and dev.acp.get('accion_por_defecto'):
-            self.cover(did, 'FW-09', True, 'evaluada desde el PDF (Default Action)')
+            self.cover(did, 'FW-09', True, 'evaluated from the PDF (Default Action)')
             da = dev.acp['accion_por_defecto']
             if re.search(r'allow|trust|monitor|intrusion prevention|network discovery', da, re.I):
-                self.add('FW-09', 'critica', did, 'default action', 'Acción por defecto de la política "%s": %s.'
+                self.add('FW-09', 'critical', did, 'default action', 'Default action of policy "%s": %s.'
                          % (dev.acp['politica'], da), acp_ref(dev.acp['referencia_defecto']))
         elif dev.platform == 'pfsense' and dev.pf_rules and 'pf_rules_full' not in dev.flags:
-            self.cover(did, 'FW-09', False, 'reglas capturadas con filtro (pfctl -s rules | ...): no se puede afirmar '
-                       'que falta la regla de bloqueo por defecto')
+            self.cover(did, 'FW-09', False, 'rules captured with a filter (pfctl -s rules | ...): the default block rule '
+                       'cannot be asserted as missing')
         elif dev.platform == 'pfsense' and dev.pf_rules:
-            self.cover(did, 'FW-09', True, 'evaluada')
+            self.cover(did, 'FW-09', True, 'evaluated')
             has_default = any(r['action'] == 'block' and not r['quick'] and r['src'] == 'any' and r['dst'] == 'any'
                               and not r['interface'] and r['direction'] in ('in', '') for r in dev.pf_rules)
             if not has_default:
-                self.add('FW-09', 'critica', did, 'default block', 'No hay regla de bloqueo por defecto de entrada.',
+                self.add('FW-09', 'critical', did, 'default block', 'There is no inbound default block rule.',
                          dev.pf_rules[0]['ref'])
         else:
-            self.cover(did, 'FW-09', False, noapl if not is_fw else 'sin acción por defecto capturada')
+            self.cover(did, 'FW-09', False, noapl if not is_fw else 'no default action captured')
 
     def nat(self, dev):
         did = dev.device_id
         run = self.run
         if dev.platform == ACP_PLATFORM:
             for c in ('FW-07', 'FW-08'):
-                self.cover(did, c, False, 'no aplica: el PDF de la Access Control Policy no trae reglas NAT')
+                self.cover(did, c, False, 'not applicable: the Access Control Policy PDF has no NAT rules')
             return
         if dev.nat:
-            self.cover(did, 'FW-07', True, 'evaluada')
+            self.cover(did, 'FW-07', True, 'evaluated')
             for n in dev.nat:
                 static = n['type'] in ('static', 'rdr')
                 mapped_dom = iface_domain(run, dev, n['mapped_if'])[0] if n['mapped_if'] else UNKNOWN_DOMAIN
@@ -248,42 +251,43 @@ class CheckEngine(CheckEngineV12):
                     # 'destination static' escrito desde la interfaz externa: el destino traducido queda expuesto
                     host_dom = run.resolver.by_ip(dt.split('/')[0]) if is_ipv4(dt.split('/')[0]) else None
                     host_dom = host_dom or mapped_dom
-                    sev = 'critica' if host_dom == 'OT' else 'alta'
-                    note = 'dominio DESCONOCIDO: se aplicó la severidad menor' if host_dom == UNKNOWN_DOMAIN else ''
+                    sev = 'critical' if host_dom == 'OT' else 'high'
+                    note = NOTE_UNKNOWN_DOMAIN if host_dom == UNKNOWN_DOMAIN else ''
                     self.add('FW-07', sev, did, '%s %s' % (n['section'], n['line']),
-                             'NAT de destino expone %s (%s) hacia EXTERNAL como %s.'
+                             'Destination NAT exposes %s (%s) to EXTERNAL as %s.'
                              % (dt, host_dom, n.get('dst_original') or ''), n['ref'], note)
                     continue
                 if static and not identity and mapped_dom == 'EXTERNAL' and real_dom != 'EXTERNAL':
-                    sev = 'critica' if real_dom == 'OT' else 'alta'
-                    note = 'dominio DESCONOCIDO: se aplicó la severidad menor' if real_dom == UNKNOWN_DOMAIN else ''
+                    sev = 'critical' if real_dom == 'OT' else 'high'
+                    note = NOTE_UNKNOWN_DOMAIN if real_dom == UNKNOWN_DOMAIN else ''
                     self.add('FW-07', sev, did, '%s %s' % (n['section'], n['line']),
-                             'NAT %s expone %s (%s) hacia EXTERNAL como %s.' % (n['type'], n.get('internal_host') or
-                                                                              n['original'], real_dom, n['translated']
-                                                                              if n.get('section') != 'pf'
-                                                                              else n['original']),
+                             'NAT %s exposes %s (%s) to EXTERNAL as %s.' % (n['type'], n.get('internal_host') or
+                                                                           n['original'], real_dom, n['translated']
+                                                                           if n.get('section') != 'pf'
+                                                                           else n['original']),
                              n['ref'], note)
         else:
-            self.cover(did, 'FW-07', False, 'sin reglas NAT capturadas (show nat detail / pfctl -s nat)')
+            self.cover(did, 'FW-07', False, 'no NAT rules captured (show nat detail / pfctl -s nat)')
         counted = [n for n in dev.nat if n.get('translate_hits') != '' and n.get('untranslate_hits') != '']
         if counted:
-            self.cover(did, 'FW-08', True, 'evaluada')
+            self.cover(did, 'FW-08', True, 'evaluated')
             for n in counted:
                 if n['translate_hits'] == 0 and n['untranslate_hits'] == 0:
-                    self.add('FW-08', 'baja', did, '%s %s' % (n['section'], n['line']),
-                             'Regla NAT %s %s sin traducciones en ningún sentido.' % (n['section'], n['line']), n['ref'])
+                    self.add('FW-08', 'low', did, '%s %s' % (n['section'], n['line']),
+                             'NAT rule %s %s with no translations in either direction.' % (n['section'], n['line']),
+                             n['ref'])
         else:
-            self.cover(did, 'FW-08', False, 'sin contadores de NAT' if dev.nat else 'sin reglas NAT capturadas')
+            self.cover(did, 'FW-08', False, 'no NAT counters' if dev.nat else 'no NAT rules captured')
 
     # --- flujos ---
     def flows(self, did, rows, fw01_names, captured):
         if not rows:
             for c in ('FL-01', 'FL-02', 'FL-03', 'FL-04'):
                 if captured:
-                    self.cover(did, c, False, 'sin eventos de conexión del FMC para el equipo')
+                    self.cover(did, c, False, 'no FMC connection events for the device')
             return
         for c in ('FL-01', 'FL-02', 'FL-03', 'FL-04'):
-            self.cover(did, c, True, 'evaluada')
+            self.cover(did, c, True, 'evaluated')
         blocked_pairs = collections.OrderedDict()
         for r in rows:
             allowed = r['action'] and not re.search(r'block|deny|drop|reset|reject', r['action'], re.I)
@@ -293,16 +297,17 @@ class CheckEngine(CheckEngineV12):
                 if r['src_domain'] in ('IT', 'EXTERNAL') and r['dst_domain'] == 'OT':
                     for p, port, name in INDUSTRIAL_PORTS:
                         if svc == (p, port):
-                            self.add('FL-01', 'critica', did, obj, 'Flujo permitido %s/%s (%s) de %s a OT: %s conexiones '
-                                     '(regla "%s").' % (p, port, name, r['src_domain'], r['connections'], r['rule']),
+                            self.add('FL-01', 'critical', did, obj, 'Permitted flow %s/%s (%s) from %s to OT: %s '
+                                     'connections (rule "%s").' % (p, port, name, r['src_domain'], r['connections'],
+                                                                   r['rule']),
                                      r['ref'])
                 for p, port, name in CLEAR_ADMIN_PORTS:
                     if svc == (p, port):
-                        self.add('FL-02', 'alta', did, obj, 'Flujo permitido de administración en claro %s/%s (%s): %s '
-                                 'conexiones.' % (p, port, name, r['connections']), r['ref'])
+                        self.add('FL-02', 'high', did, obj, 'Permitted cleartext management flow %s/%s (%s): %s '
+                                 'connections.' % (p, port, name, r['connections']), r['ref'])
                 if r['rule'] in fw01_names:
-                    self.add('FL-03', 'alta', did, obj, 'Flujo permitido por la regla any-any "%s" (FW-01): %s '
-                             'conexiones.' % (r['rule'], r['connections']), r['ref'])
+                    self.add('FL-03', 'high', did, obj, 'Flow permitted by the any-any rule "%s" (FW-01): %s '
+                             'connections.' % (r['rule'], r['connections']), r['ref'])
             else:
                 doms = (r['src_domain'], r['dst_domain'])
                 if r['src_domain'] != r['dst_domain'] and any(d in ('OT', 'OT-DMZ') for d in doms):
@@ -310,8 +315,8 @@ class CheckEngine(CheckEngineV12):
                     bp = blocked_pairs.setdefault(k, {'connections': 0, 'ref': r['ref'], 'doms': doms})
                     bp['connections'] += r['connections']
         for (sz, dz), bp in blocked_pairs.items():
-            self.add('FL-04', 'informativa', did, '%s -> %s' % (sz, dz), 'Flujos bloqueados %s (%s) -> %s (%s): %s '
-                     'conexiones.' % (sz, bp['doms'][0], dz, bp['doms'][1], bp['connections']), bp['ref'])
+            self.add('FL-04', 'informational', did, '%s -> %s' % (sz, dz), 'Blocked flows %s (%s) -> %s (%s): %s '
+                     'connections.' % (sz, bp['doms'][0], dz, bp['doms'][1], bp['connections']), bp['ref'])
 
     def acp_unused(self, dev, views, flows):
         """FL-05 (1.4.0, D17): regla de la política del PDF sin conexiones en los eventos exportados del FMC de sus
@@ -320,8 +325,8 @@ class CheckEngine(CheckEngineV12):
         dests = sorted(set(host_key(d) for d in dev.acp['destinos'] if d))
         rows = [r for r in flows if r['device_id'] in dests]
         if not rows:
-            self.cover(did, 'FL-05', False, 'sin eventos de conexión del FMC de los equipos destino (%s)'
-                       % (', '.join(dests) or 'el PDF no trae equipos destino'))
+            self.cover(did, 'FL-05', False, 'no FMC connection events from the target devices (%s)'
+                       % (', '.join(dests) or 'the PDF has no target devices'))
             return
         total = sum(r['connections'] or 0 for r in rows)
         first = min([r['first_seen'] for r in rows if r['first_seen']] or [''])
@@ -333,13 +338,13 @@ class CheckEngine(CheckEngineV12):
         user = [v for v in views if v['category'] == 'user']
         logged = [v for v in user if (v['logging'] or {}).get('dc') == 'Yes' and
                   'Yes' in ((v['logging'] or {}).get('begin'), (v['logging'] or {}).get('end'))]
-        self.cover(did, 'FL-05', True, 'evaluada (%d reglas con registro activo; %d sin registro activo no '
-                   'evaluables; eventos de %s)' % (len(logged), len(user) - len(logged), ', '.join(sorted(seen))))
+        self.cover(did, 'FL-05', True, 'evaluated (%d rules with logging enabled; %d without logging enabled cannot '
+                   'be evaluated; events from %s)' % (len(logged), len(user) - len(logged), ', '.join(sorted(seen))))
         period = '%s – %s' % (first or '?', last or '?')
         for v in logged:
             if by_rule.get(v['name'], 0) == 0:
-                self.add('FL-05', 'baja', did, v['object'],
-                         'Regla "%s" sin conexiones en los eventos exportados del FMC (%d eventos de %s; periodo %s).'
+                self.add('FL-05', 'low', did, v['object'],
+                         'Rule "%s" with no connections in the exported FMC events (%d events from %s; period %s).'
                          % (v['name'] or v['object'], total, ', '.join(sorted(seen)), period), v['ref'])
 
     # --- plano de gestión ---
@@ -352,10 +357,10 @@ class CheckEngine(CheckEngineV12):
         cisco_fw = plat in ('cisco_asa', 'cisco_ftd')
         ios = plat in ('cisco_ios', 'cisco_iosxe', 'cisco_nxos', 'cisco_wlc9800')
         edge = plat == 'edgeos'
-        nocfg = 'sin configuración capturada (show running-config / show configuration commands)'
-        nofull = 'sin configuración completa (show running-config sin filtro y con su terminador)'
-        noplat = 'no aplica o sin parser para la plataforma'
-        partial = 'configuración parcial o filtrada: sin evidencia en lo capturado (no se afirma ausencia)'
+        nocfg = 'no configuration captured (show running-config / show configuration commands)'
+        nofull = 'no full configuration (show running-config without a filter and with its end marker)'
+        noplat = 'not applicable or no parser for the platform'
+        partial = PARTIAL_NO_EVIDENCE
 
         def no_ev(clave, otro):
             """Motivo de no evaluada: el fijo si el filtro de la captura pudo quitar las líneas (D26)."""
@@ -366,29 +371,29 @@ class CheckEngine(CheckEngineV12):
             absent = afirma_ausencia(dev, 'MG-01')
             n0 = len(self.findings)
             for e in cfg['telnet_access']:
-                self.add('MG-01', 'alta', did, e['value'], 'Telnet de administración permitido: "%s".' % e['value'], e['ref'])
+                self.add('MG-01', 'high', did, e['value'], 'Telnet management permitted: "%s".' % e['value'], e['ref'])
             for ln in cfg['lines']:
                 if ln['vty'] and ln['transport'] and any(x in ('telnet', 'all') for x in ln['transport']):
-                    self.add('MG-01', 'alta', did, ln['name'], 'Líneas %s aceptan telnet (transport input %s).'
+                    self.add('MG-01', 'high', did, ln['name'], 'Lines %s accept telnet (transport input %s).'
                              % (ln['name'], ' '.join(ln['transport'])), ln['ref'])
             for e in cfg['edgeos_services']:
                 if e['svc'] == 'telnet':
-                    self.add('MG-01', 'alta', did, 'service telnet', 'Servicio telnet habilitado.', e['ref'])
+                    self.add('MG-01', 'high', did, 'service telnet', 'Telnet service enabled.', e['ref'])
                     break
             if absent and plat == 'cisco_ios':
                 # CHK-15: IOS clásico sin 'transport input' en las vty: el valor por defecto depende de la versión
                 for ln in cfg['lines']:
                     if ln['vty'] and not ln['transport'] and not cfg['telnet_access']:
-                        self.add('MG-01', 'media', did, ln['name'], 'Líneas %s sin transport input: en IOS clásico el '
-                                 'valor por defecto puede aceptar telnet (verifique con show line).' % ln['name'],
+                        self.add('MG-01', 'medium', did, ln['name'], 'Lines %s without transport input: on classic IOS '
+                                 'the default value may accept telnet (verify with show line).' % ln['name'],
                                  ln['ref'], conf=CONF_INFERRED)
             ok = absent or len(self.findings) > n0
-            self.cover(did, 'MG-01', ok, 'evaluada' if ok else no_ev('MG-01', partial))
+            self.cover(did, 'MG-01', ok, 'evaluated' if ok else no_ev('MG-01', partial))
         else:
             self.cover(did, 'MG-01', False, nocfg if (cisco_fw or ios or edge or plat == 'unknown') else noplat)
         # MG-02
         if cisco_fw and has_cfg:
-            self.cover(did, 'MG-02', True, 'evaluada')
+            self.cover(did, 'MG-02', True, 'evaluated')
             http_on = bool(cfg['http_server'])
             for kind in ('ssh', 'http'):
                 for e in cfg[kind + '_access']:
@@ -398,42 +403,42 @@ class CheckEngine(CheckEngineV12):
                     # v1.2.0: EXTERNAL por dominio, por IP pública o por contener el next-hop de la ruta por defecto
                     ext, ext_why = is_external_iface(self.run, dev, e['if'])
                     if anyorig or ext:
-                        why = 'desde cualquier origen' if anyorig else 'por una interfaz EXTERNAL (%s)' % ext_why
-                        self.add('MG-02', 'alta', did, e['value'], 'Administración %s %s: "%s".'
+                        why = 'from any source' if anyorig else 'through an EXTERNAL interface (%s)' % ext_why
+                        self.add('MG-02', 'high', did, e['value'], '%s management %s: "%s".'
                                  % (kind.upper(), why, e['value']), e['ref'])
         elif ios and afirma_ausencia(dev, 'MG-02'):
-            self.cover(did, 'MG-02', True, 'evaluada')
+            self.cover(did, 'MG-02', True, 'evaluated')
             for ln in cfg['lines']:
                 if ln['vty'] and not ln['access_class'] and not (ln['transport'] == ['none']):
-                    self.add('MG-02', 'alta', did, ln['name'], 'Líneas %s sin access-class.' % ln['name'], ln['ref'])
+                    self.add('MG-02', 'high', did, ln['name'], 'Lines %s without access-class.' % ln['name'], ln['ref'])
         elif edge and full:
-            self.cover(did, 'MG-02', True, 'evaluada')
+            self.cover(did, 'MG-02', True, 'evaluated')
             local_fw = bool(cfg['edgeos_fw_local'])
             for svc in ('ssh', 'gui'):
                 entries = [e for e in cfg['edgeos_services'] if e['svc'] == svc]
                 if entries and not any(e['path'][:1] == ['listen-address'] for e in entries) and not local_fw:
-                    self.add('MG-02', 'alta', did, 'service %s' % svc, 'Servicio %s sin listen-address y sin firewall '
-                             'local: accesible desde cualquier origen.' % svc, entries[0]['ref'])
+                    self.add('MG-02', 'high', did, 'service %s' % svc, 'Service %s without listen-address and without a '
+                             'local firewall: reachable from any source.' % svc, entries[0]['ref'])
         else:
             self.cover(did, 'MG-02', False, (no_ev('MG-02', nofull) if (ios or edge) else nocfg)
                        if (cisco_fw or ios or edge or plat == 'unknown') else noplat)
         # MG-03
         if ios and has_cfg:
             for e in cfg['ios_http_server']:
-                self.add('MG-03', 'media', did, 'ip http server', 'Servidor HTTP sin cifrar habilitado.', e['ref'])
+                self.add('MG-03', 'medium', did, 'ip http server', 'Unencrypted HTTP server enabled.', e['ref'])
             ok = afirma_ausencia(dev, 'MG-03') or bool(cfg['ios_http_server'])
-            self.cover(did, 'MG-03', ok, 'evaluada' if ok else no_ev('MG-03', partial))
+            self.cover(did, 'MG-03', ok, 'evaluated' if ok else no_ev('MG-03', partial))
         else:
-            self.cover(did, 'MG-03', False, nocfg if ios else 'solo IOS/IOS-XE')
+            self.cover(did, 'MG-03', False, nocfg if ios else 'only IOS/IOS-XE')
         # MG-04
         if has_cfg or 'snmp_evidence' in dev.flags:
             if cfg['snmp_v12']:
                 e = cfg['snmp_v12'][0]
-                self.add('MG-04', 'media', did, 'snmp', 'SNMP v1/v2c con comunidad configurada (%d línea(s)).'
+                self.add('MG-04', 'medium', did, 'snmp', 'SNMP v1/v2c with a configured community (%d line(s)).'
                          % len(cfg['snmp_v12']), e['ref'])
             ok = afirma_ausencia(dev, 'MG-04') or 'snmp_evidence' in dev.flags or \
                 bool(cfg['snmp_v12'] or cfg['snmp_v3'])
-            self.cover(did, 'MG-04', ok, 'evaluada' if ok else no_ev('MG-04', partial))
+            self.cover(did, 'MG-04', ok, 'evaluated' if ok else no_ev('MG-04', partial))
         else:
             self.cover(did, 'MG-04', False, nocfg)
         # MG-05
@@ -442,46 +447,46 @@ class CheckEngine(CheckEngineV12):
         absent = afirma_ausencia(dev, 'MG-05')
         if not full and 'ntp_assoc' in dev.flags and not dev.ntp_assoc and fxos_time:
             # ASA en un chasis Firepower: la hora y el NTP se configuran en FXOS; la salida vacía es lo esperado
-            self.cover(did, 'MG-05', False, 'la hora viene de FXOS (show clock detail): el NTP se configura en el '
-                       'chasis; capture show ntp en FXOS')
+            self.cover(did, 'MG-05', False, 'the time comes from FXOS (show clock detail): NTP is configured on the '
+                       'chassis; capture show ntp on FXOS')
         elif absent or 'ntp_assoc' in dev.flags or (filtered and cfg['ntp_servers']):
-            self.cover(did, 'MG-05', True, 'evaluada')
+            self.cover(did, 'MG-05', True, 'evaluated')
             if absent and not cfg['ntp_servers']:
-                self.add('MG-05', 'media', did, 'ntp', 'Sin servidor NTP en la configuración completa.' if full else
-                         'Sin servidor NTP en la configuración (capturada con un filtro que no quita esas líneas).',
+                self.add('MG-05', 'medium', did, 'ntp', 'No NTP server in the full configuration.' if full else
+                         'No NTP server in the configuration (captured with a filter that does not remove those lines).',
                          self._cfg_ref(dev))
             elif 'ntp_assoc' in dev.flags and not dev.ntp_assoc:
                 # D30: también con el comando abreviado ('sh nt as'), por el parser que lo leyó
                 ref_ = next((ref(c['file'], c['line_start'], c['line_end']) for c in dev.commands
                              if c.get('parser') in ('parse_ntp', 'parse_ros_ntp', 'parse_aireos_time') or
                              re.search(r'\bntp\b|ntp client|show time', c['command'], re.I)), '')
-                self.add('MG-05', 'media', did, 'ntp', 'Sin asociaciones NTP (la salida de NTP no muestra servidores).',
+                self.add('MG-05', 'medium', did, 'ntp', 'No NTP associations (the NTP output shows no servers).',
                          ref_, conf=CONF_OUTPUT)
         else:
             self.cover(did, 'MG-05', False, no_ev('MG-05', nofull))
         # MG-06
         absent = afirma_ausencia(dev, 'MG-06')
         if absent or (filtered and cfg['logging_hosts']):
-            self.cover(did, 'MG-06', True, 'evaluada')
+            self.cover(did, 'MG-06', True, 'evaluated')
             if absent and not cfg['logging_hosts']:
-                self.add('MG-06', 'media', did, 'logging', 'Sin servidor de registro remoto en la configuración completa.'
-                         if full else 'Sin servidor de registro remoto en la configuración (capturada con un filtro '
-                         'que no quita esas líneas).', self._cfg_ref(dev))
+                self.add('MG-06', 'medium', did, 'logging', 'No remote logging server in the full configuration.'
+                         if full else 'No remote logging server in the configuration (captured with a filter that '
+                         'does not remove those lines).', self._cfg_ref(dev))
         else:
             self.cover(did, 'MG-06', False, no_ev('MG-06', nofull))
         # MG-07
         logins = [c for c in dev.creds if c['kind'] == 'login']
         if logins:
-            self.cover(did, 'MG-07', True, 'evaluada')
+            self.cover(did, 'MG-07', True, 'evaluated')
             weak = [c for c in logins if c['storage'] in WEAK_CREDENTIAL_STORAGE]
             if weak:
                 cnt = collections.Counter(c['storage'] for c in weak)
                 det = ', '.join('%s=%d' % (k, cnt[k]) for k in sorted(cnt))
                 labels = ', '.join(sorted(set(c['label'] for c in weak)))
-                self.add('MG-07', 'media', did, 'credenciales', 'Credenciales en texto claro, reversibles o MD5: %s '
+                self.add('MG-07', 'medium', did, 'credentials', 'Credentials in cleartext, reversible or MD5: %s '
                          '(%s).' % (det, labels), weak[0]['ref'])
         else:
-            self.cover(did, 'MG-07', False, no_ev('MG-07', 'sin credenciales de acceso en la evidencia capturada'))
+            self.cover(did, 'MG-07', False, no_ev('MG-07', 'no access credentials in the captured evidence'))
 
     # --- v1.2.0: secretos en la fuente y respaldos sin cifrar ---
     def secrets(self, dev):
@@ -493,17 +498,17 @@ class CheckEngine(CheckEngineV12):
             if klass == CLASS_SECRET and rtype not in SEC01_EXCLUDED_TYPES:
                 by_type.setdefault(rtype, []).append(ref(file_name, line))
         if not dev.redactions and not dev.config_blocks:
-            self.cover(did, 'SEC-01', False, 'sin configuración ni secretos en la evidencia capturada')
+            self.cover(did, 'SEC-01', False, 'no configuration or secrets in the captured evidence')
             return
-        self.cover(did, 'SEC-01', True, 'evaluada')
+        self.cover(did, 'SEC-01', True, 'evaluated')
         storage = collections.defaultdict(set)
         for c in dev.creds:
             storage[c['type']].add(c['storage'])
         for rtype in sorted(by_type):
             refs = by_type[rtype]
-            st = ', '.join(sorted(storage.get(rtype, []))) or 'valor redactado'
-            self.add('SEC-01', 'alta', did, rtype, '%d valor(es) secreto(s) de tipo %s en la fuente entregada '
-                     '(almacenamiento: %s); se redactaron en este paquete.' % (len(refs), rtype, st),
+            st = ', '.join(sorted(storage.get(rtype, []))) or 'redacted value'
+            self.add('SEC-01', 'high', did, rtype, '%d secret value(s) of type %s in the delivered source '
+                     '(storage: %s); they were redacted in this package.' % (len(refs), rtype, st),
                      ';'.join(refs[:10]) + (';...' if len(refs) > 10 else ''), conf=CONF_CONFIG)
 
     BACKUP_URL_RE = re.compile(r'(?<![a-z])(ftp|tftp|http)://', re.I)
@@ -512,14 +517,13 @@ class CheckEngine(CheckEngineV12):
         """MG-10: respaldo de configuración por FTP, TFTP o HTTP (EEM, archive, kron, scheduler, commit-archive)."""
         did = dev.device_id
         if not dev.config_blocks:
-            self.cover(did, 'MG-10', False, 'sin configuración capturada')
+            self.cover(did, 'MG-10', False, 'no configuration captured')
             return
         n0 = len(self.findings)
         self._mg10_scan(dev)
         ok = afirma_ausencia(dev, 'MG-10') or len(self.findings) > n0
-        self.cover(did, 'MG-10', ok, 'evaluada' if ok else
-                   MOTIVO_FILTRO if excluida_por_filtro(dev, 'MG-10') else
-                   'configuración parcial o filtrada: sin evidencia en lo capturado (no se afirma ausencia)')
+        self.cover(did, 'MG-10', ok, 'evaluated' if ok else
+                   MOTIVO_FILTRO if excluida_por_filtro(dev, 'MG-10') else PARTIAL_NO_EVIDENCE)
 
     def _mg10_scan(self, dev):
         did = dev.device_id
@@ -540,8 +544,8 @@ class CheckEngine(CheckEngineV12):
                 elif 'commit-archive' in st:
                     ctx = 'commit-archive'
                 if ctx:
-                    self.add('MG-10', 'alta', did, '%s %s' % (ctx, m.group(1).lower()),
-                             'Respaldo de configuración por %s sin cifrar (%s).' % (m.group(1).upper(), ctx),
+                    self.add('MG-10', 'high', did, '%s %s' % (ctx, m.group(1).lower()),
+                             'Configuration backup over unencrypted %s (%s).' % (m.group(1).upper(), ctx),
                              ref(cb['file'], ln), conf=CONF_CONFIG)
 
     def _cfg_ref(self, dev):
@@ -558,25 +562,25 @@ class CheckEngine(CheckEngineV12):
         did = dev.device_id
         routing = [n for n in dev.neighbors if n['protocol'] in ('ospf', 'bgp')]
         if routing:
-            self.cover(did, 'ST-01', True, 'evaluada')
+            self.cover(did, 'ST-01', True, 'evaluated')
             for n in routing:
                 if n['protocol'] == 'ospf':
                     full = n['state'].upper().replace('-', '')
                     st = full.split('/')[0]
                     role = full.split('/')[1] if '/' in full else ''
                     if st not in ('FULL', '2WAY') or (st == '2WAY' and role in ('DR', 'BDR')):
-                        self.add('ST-01', 'media', did, n['neighbor_id'] or n['neighbor_ip'],
-                                 'Vecino OSPF %s en estado %s.' % (n['neighbor_id'], n['state']), n['ref'])
+                        self.add('ST-01', 'medium', did, n['neighbor_id'] or n['neighbor_ip'],
+                                 'OSPF neighbor %s in state %s.' % (n['neighbor_id'], n['state']), n['ref'])
                 else:
                     st = re.sub(r'\s+', '', n['state'] or '').lower()
                     if not n['established'] and st not in ('idle(admin)',):
-                        self.add('ST-01', 'media', did, n['neighbor_ip'], 'Vecino BGP %s (AS %s) sin prefijos: %s.'
+                        self.add('ST-01', 'medium', did, n['neighbor_ip'], 'BGP neighbor %s (AS %s) with no prefixes: %s.'
                                  % (n['neighbor_ip'], n['remote_as'], n['state']), n['ref'])
         else:
-            self.cover(did, 'ST-01', False, 'sin vecinos OSPF/BGP capturados')
+            self.cover(did, 'ST-01', False, 'no OSPF/BGP neighbors captured')
         fo = dev.facts.get('failover')
         if fo and (fo.get('state') or fo.get('this') or fo.get('other')):
-            self.cover(did, 'ST-02', True, 'evaluada')
+            self.cover(did, 'ST-02', True, 'evaluated')
             if fo['state'] in ('On', ''):
                 hosts = [h for h in (fo.get('this'), fo.get('other')) if h]
                 bad = [h for h in hosts if re.search(r'Failed|Cold Standby|Disabled', h['state'], re.I)]
@@ -584,26 +588,26 @@ class CheckEngine(CheckEngineV12):
                 if other and other['state'] not in ('Standby Ready', 'Active') and other not in bad:
                     bad.append(other)
                 if bad:
-                    self.add('ST-02', 'alta', did, 'failover', 'Failover degradado: %s.'
+                    self.add('ST-02', 'high', did, 'failover', 'Degraded failover: %s.'
                              % ', '.join('%s %s' % (h['role'], h['state']) for h in bad), fo['ref'])
         else:
-            self.cover(did, 'ST-02', False, 'sin show failover')
+            self.cover(did, 'ST-02', False, 'no show failover')
         with_state = [r for r in dev.ifaces.values() if r['oper']]
         ha_sync = pfsync_degraded_iface(dev)
         if with_state:
-            self.cover(did, 'ST-03', True, 'evaluada')
+            self.cover(did, 'ST-03', True, 'evaluated')
             for r in dev.ifaces.values():
                 if ha_sync and iface_key(r['interface']) == iface_key(ha_sync):
                     continue  # se reporta como HA-02 (alta disponibilidad degradada)
                 ref_ = r.get('status_ref') or (r['refs'][0] if r['refs'] else '')
                 if r['oper'] == 'err-disabled':
-                    self.add('ST-03', 'baja', did, r['interface'], 'Interfaz %s en err-disabled.' % r['interface'], ref_)
+                    self.add('ST-03', 'low', did, r['interface'], 'Interface %s in err-disabled.' % r['interface'], ref_)
                 elif (r['ipv4'] or r['nameif']) and r['admin'] not in ('down', 'disabled') and \
                         r['oper'] in ('down', 'notconnect'):
-                    self.add('ST-03', 'baja', did, r['interface'], 'Interfaz %s habilitada, con IP o nameif, sin '
-                             'enlace (%s).' % (r['interface'], r.get('oper_detail') or r['oper']), ref_)
+                    self.add('ST-03', 'low', did, r['interface'], 'Interface %s enabled, with an IP or nameif, with no '
+                             'link (%s).' % (r['interface'], r.get('oper_detail') or r['oper']), ref_)
         else:
-            self.cover(did, 'ST-03', False, 'sin estado de interfaces')
+            self.cover(did, 'ST-03', False, 'no interface status')
 
 
 def pfsync_degraded_iface(dev):
@@ -719,8 +723,8 @@ def group_findings(occurrences):
             obj, desc = occ[0]['object'], occ[0]['description']
         else:
             objs = _unique(f['object'] for f in occ)
-            obj = '%d ocurrencias' % len(occ)
-            desc = '%s: %d ocurrencias (%s%s). Detalle en Ocurrencias.' % (
+            obj = '%d occurrences' % len(occ)
+            desc = '%s: %d occurrences (%s%s). Details in the occurrences table.' % (
                 CHECKS[k[1]][0], len(occ), '; '.join(objs[:8]), '; ...' if len(objs) > 8 else '')
         grouped.append({'finding_id': fid, 'check': k[1], 'severity': sev, 'device_id': k[0], 'object': obj,
                         'description': desc, 'evidence_ref': ';'.join(refs[:12]) + (';...' if len(refs) > 12 else ''),

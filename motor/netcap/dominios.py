@@ -6,7 +6,7 @@ import ipaddress
 import os
 import re
 
-from .constantes import DOMAINS, FatalError, UNKNOWN_DOMAIN
+from .constantes import DOMAINS, INFERRED_SOURCE, FatalError, UNKNOWN_DOMAIN
 from .util import fs_path
 from .ipv4 import make_net
 from .modelo import iface_key
@@ -126,7 +126,7 @@ class DomainResolver(object):
         for name in (rec.get('nameif'), rec.get('interface'), rec.get('vrf')):
             dom = domain_heuristic(name)
             if dom:
-                return dom, 'INFERIDO'
+                return dom, INFERRED_SOURCE
         return UNKNOWN_DOMAIN, ''
 
     def resolve_zone(self, device, zone):
@@ -136,7 +136,7 @@ class DomainResolver(object):
             return dom, 'zones_map'
         dom = domain_heuristic(zone)
         if dom:
-            return dom, 'INFERIDO'
+            return dom, INFERRED_SOURCE
         return UNKNOWN_DOMAIN, ''
 
 

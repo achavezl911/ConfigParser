@@ -17,14 +17,14 @@
       "device_id": "fw1",
       "check": "SEC-01",
       "object": "radius_key",
-      "severity": "alta",
-      "confianza": "confirmado por config"
+      "severity": "high",
+      "confianza": "confirmed by config"
     },
     {
       "device_id": "fw2",
       "check": "MG-02",
       "object": "http 203.0.113.7 255.255.255.255 INET",
-      "description~": "IP pública"
+      "description~": "public IP"
     },
     {
       "device_id": "r5",
@@ -39,20 +39,20 @@
     {
       "device_id": "r5",
       "check": "MG-08",
-      "object": "rol r",
+      "object": "role r",
       "description~": "r6"
     },
     {
       "device_id": "r6",
       "check": "MG-08",
-      "object": "rol r",
+      "object": "role r",
       "description~": "eth1=LAN_LOCAL"
     },
     {
       "device_id": "r5",
       "check": "MG-09",
       "object": "WAN_LOCAL rule 10",
-      "severity": "alta"
+      "severity": "high"
     },
     {
       "device_id": "r6",
@@ -94,13 +94,13 @@
       "device_id": "r3",
       "check": "ST-04",
       "object": "vti10",
-      "confianza": "confirmado por salida"
+      "confianza": "confirmed by output"
     },
     {
       "device_id": "r5",
       "check": "ST-05",
       "object": "wg1",
-      "description~": "sin handshake"
+      "description~": "with no handshake"
     },
     {
       "device_id": "r5",
@@ -117,25 +117,25 @@
       "device_id": "r5",
       "check": "ST-07",
       "object": "192.0.2.60",
-      "description~": "12 conexiones caídas"
+      "description~": "12 dropped connections"
     },
     {
       "device_id": "fw2",
       "check": "HA-01",
-      "description~": "secundaria está activa",
-      "severity": "baja"
+      "description~": "secondary unit is active",
+      "severity": "low"
     },
     {
       "device_id": "fw3",
       "check": "HA-01",
-      "object": "failover manual",
+      "object": "manual failover",
       "description~": "2026-04-05 14:35:00 UTC"
     },
     {
       "device_id": "pf4",
       "check": "HA-02",
       "object": "igb3",
-      "severity": "media"
+      "severity": "medium"
     },
     {
       "device_id": "pf4",
@@ -151,14 +151,14 @@
       "device_id": "rt7",
       "check": "RT-02",
       "object": "Vlan10 / Vlan11",
-      "severity": "baja"
+      "severity": "low"
     },
     {
       "device_id": "pf4",
       "check": "MG-09",
       "object": "USER_RULE: gui gestion (igb0)",
-      "description~": "miembros de la tabla <Mgmt> no capturados",
-      "confianza": "confirmado por salida"
+      "description~": "members of table <Mgmt> not captured",
+      "confianza": "confirmed by output"
     }
   ],
   "no_rows": {
@@ -279,8 +279,8 @@
       "device_id": "r5",
       "check": "MG-08",
       "ocurrencias": "3",
-      "object": "3 ocurrencias",
-      "confianza": "confirmado por config"
+      "object": "3 occurrences",
+      "confianza": "confirmed by config"
     },
     {
       "device_id": "fw2",

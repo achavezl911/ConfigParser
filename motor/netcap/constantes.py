@@ -53,7 +53,8 @@ WEAK_CREDENTIAL_STORAGE = ('tipo_0', 'tipo_7', 'texto_claro', 'tipo_5', 'md5')
 # Dominios válidos y heurística por nombre (sección 8). Las palabras cortas se
 # comparan como palabra completa; las largas como subcadena.
 DOMAINS = ('IT', 'OT', 'OT-DMZ', 'MGMT', 'EXTERNAL')
-UNKNOWN_DOMAIN = 'DESCONOCIDO'
+UNKNOWN_DOMAIN = 'UNKNOWN'
+INFERRED_SOURCE = 'INFERRED'   # fuente del dominio tomado por la heurística de nombre
 DOMAIN_HEURISTICS = [
     ('EXTERNAL', ('OUTSIDE', 'INTERNET'), ('WAN', 'ISP')),
     ('MGMT', ('MGMT', 'MANAGEMENT', 'DIAGNOSTIC'), ('OOB',)),
@@ -84,75 +85,75 @@ PLATFORM_PRIORITY = [
 ]
 
 # Severidades
-SEVERITIES = ['critica', 'alta', 'media', 'baja', 'informativa']
+SEVERITIES = ['critical', 'high', 'medium', 'low', 'informational']
 SEVERITY_LABEL = {
-    'critica': 'Crítica', 'alta': 'Alta', 'media': 'Media', 'baja': 'Baja',
-    'informativa': 'Informativa',
+    'critical': 'Critical', 'high': 'High', 'medium': 'Medium', 'low': 'Low',
+    'informational': 'Informational',
 }
 
 # Catálogo de verificaciones: código -> (título, categoría de recomendación, tipo)
 CHECKS = collections.OrderedDict([
-    ('FW-01', ('Permiso con origen any, destino any y protocolo ip/any', 'restringir origen y destino', 'presencia')),
-    ('FW-02', ('Regla de usuario con cero aciertos', 'revisar y retirar regla sin uso', 'presencia')),
-    ('FW-03', ('Regla sombreada por reglas anteriores', 'reordenar o retirar regla redundante', 'presencia')),
-    ('FW-04', ('Protocolo inseguro permitido entre dominios distintos', 'deshabilitar protocolo', 'presencia')),
-    ('FW-05', ('Regla de permiso sin registro', 'habilitar registro', 'presencia')),
-    ('FW-06', ('Permiso entre dominios distintos sin política de intrusión', 'habilitar inspección de intrusiones', 'presencia')),
-    ('FW-07', ('NAT estático o rdr que expone un equipo interno hacia EXTERNAL', 'restringir exposición externa', 'presencia')),
-    ('FW-08', ('Regla NAT sin traducciones en ningún sentido', 'revisar y retirar regla sin uso', 'presencia')),
-    ('FW-09', ('Acción por defecto permisiva o sin bloqueo por defecto', 'establecer bloqueo por defecto', 'presencia')),
-    ('FW-10', ('Puerto industrial permitido desde IT o EXTERNAL hacia OT', 'restringir origen', 'presencia')),
-    ('FL-01', ('Flujo permitido a puerto industrial desde IT o EXTERNAL hacia OT', 'restringir origen', 'presencia')),
-    ('FL-02', ('Flujo permitido de administración en claro', 'deshabilitar protocolo', 'presencia')),
-    ('FL-03', ('Flujo permitido por una regla any-any (FW-01)', 'restringir regla', 'presencia')),
-    ('FL-04', ('Flujos bloqueados entre dominios con OT u OT-DMZ', 'validar origen de los intentos bloqueados', 'presencia')),
-    ('FL-05', ('Regla sin conexiones en los eventos exportados del FMC', 'confirmar el uso y retirar la regla si no se '
-               'necesita', 'presencia')),
-    ('MG-01', ('Telnet habilitado para administración', 'deshabilitar protocolo', 'presencia')),
-    ('MG-02', ('Administración desde cualquier origen o por interfaz EXTERNAL', 'restringir origen de administración', 'presencia/ausencia')),
-    ('MG-03', ('Servidor HTTP sin cifrar habilitado (ip http server)', 'deshabilitar servicio', 'presencia')),
-    ('MG-04', ('SNMP v1/v2c con comunidad configurada', 'migrar a protocolo seguro (SNMPv3)', 'presencia')),
-    ('MG-05', ('Sin servidor NTP', 'configurar sincronización de hora', 'ausencia')),
-    ('MG-06', ('Sin servidor de registro remoto', 'habilitar registro remoto', 'ausencia')),
-    ('MG-07', ('Credenciales en texto claro, reversibles o con hash MD5', 'usar almacenamiento robusto de credenciales', 'presencia')),
-    ('ST-01', ('Vecino de ruteo no establecido', 'revisar adyacencia', 'presencia')),
-    ('ST-02', ('Failover degradado', 'revisar alta disponibilidad', 'presencia')),
-    ('ST-03', ('Interfaz err-disabled o habilitada sin enlace', 'revisar estado de interfaz', 'presencia')),
+    ('FW-01', ('Permit with source any, destination any and protocol ip/any', 'restrict source and destination', 'presence')),
+    ('FW-02', ('User rule with zero hits', 'review and remove the unused rule', 'presence')),
+    ('FW-03', ('Rule shadowed by earlier rules', 'reorder or remove the redundant rule', 'presence')),
+    ('FW-04', ('Insecure protocol permitted between different domains', 'disable the protocol', 'presence')),
+    ('FW-05', ('Permit rule without logging', 'enable logging', 'presence')),
+    ('FW-06', ('Permit between different domains without an intrusion policy', 'enable intrusion inspection', 'presence')),
+    ('FW-07', ('Static NAT or rdr exposing an internal host to EXTERNAL', 'restrict external exposure', 'presence')),
+    ('FW-08', ('NAT rule with no translations in either direction', 'review and remove the unused rule', 'presence')),
+    ('FW-09', ('Permissive default action or no default block', 'set a default block', 'presence')),
+    ('FW-10', ('Industrial port permitted from IT or EXTERNAL to OT', 'restrict the source', 'presence')),
+    ('FL-01', ('Permitted flow to an industrial port from IT or EXTERNAL to OT', 'restrict the source', 'presence')),
+    ('FL-02', ('Permitted cleartext management flow', 'disable the protocol', 'presence')),
+    ('FL-03', ('Flow permitted by an any-any rule (FW-01)', 'restrict the rule', 'presence')),
+    ('FL-04', ('Blocked flows between domains involving OT or OT-DMZ', 'validate the source of the blocked attempts', 'presence')),
+    ('FL-05', ('Rule with no connections in the exported FMC events', 'confirm usage and remove the rule if it is '
+               'not needed', 'presence')),
+    ('MG-01', ('Telnet enabled for management', 'disable the protocol', 'presence')),
+    ('MG-02', ('Management from any source or through an EXTERNAL interface', 'restrict the management source', 'presence/absence')),
+    ('MG-03', ('Unencrypted HTTP server enabled (ip http server)', 'disable the service', 'presence')),
+    ('MG-04', ('SNMP v1/v2c with a configured community', 'migrate to a secure protocol (SNMPv3)', 'presence')),
+    ('MG-05', ('No NTP server', 'configure time synchronization', 'absence')),
+    ('MG-06', ('No remote logging server', 'enable remote logging', 'absence')),
+    ('MG-07', ('Credentials in cleartext, reversible or MD5-hashed', 'use strong credential storage', 'presence')),
+    ('ST-01', ('Routing neighbor not established', 'review the adjacency', 'presence')),
+    ('ST-02', ('Degraded failover', 'review high availability', 'presence')),
+    ('ST-03', ('Interface err-disabled or enabled with no link', 'review the interface status', 'presence')),
     # --- v1.2.0 (los IDs FW-04, FW-05 y MG-07 del prompt de corrección ya existían: ver CHANGELOG) ---
-    ('SEC-01', ('Secretos en claro en la fuente entregada', 'corregir el filtro del repositorio de configuraciones '
-                'y rotar las credenciales', 'presencia')),
-    ('MG-08', ('EdgeOS/VyOS: interfaz sin firewall local, firewall sin uso o diferencia entre equipos del mismo rol',
-               'aplicar y homologar el firewall local', 'presencia')),
-    ('MG-09', ('Administración (SSH, GUI o SNMP) permitida desde orígenes públicos en interfaces WAN',
-               'restringir origen de administración', 'presencia')),
-    ('MG-10', ('Respaldo de configuración por protocolo sin cifrar (FTP, TFTP, HTTP)',
-               'usar un protocolo cifrado (SCP, SFTP o HTTPS)', 'presencia')),
-    ('FW-11', ('ACL definida sin uso (sin access-group ni otra referencia)', 'revisar y retirar ACL sin uso',
-               'presencia')),
-    ('FW-12', ('Interfaz de datos del ASA sin ACL de entrada', 'aplicar ACL de entrada por interfaz', 'presencia')),
-    ('ST-04', ('Interfaz con OSPF habilitado y sin vecino', 'revisar adyacencia o declarar la interfaz pasiva',
-               'presencia')),
-    ('ST-05', ('WireGuard: par sin handshake o con el último handshake antiguo', 'revisar el túnel', 'presencia')),
-    ('ST-06', ('IPsec: par configurado sin SA establecida', 'revisar el túnel', 'presencia')),
-    ('ST-07', ('BGP inestable: conexiones caídas sobre el umbral o reinicio por error de mensaje',
-               'revisar estabilidad del enlace y del par', 'presencia')),
-    ('HA-01', ('Par de firewall con la secundaria activa o último failover manual', 'validar el estado esperado del par',
-               'presencia')),
-    ('HA-02', ('CARP en MASTER en todas las VIP con pfsync sin portadora o sin par',
-               'restablecer el par de alta disponibilidad', 'presencia')),
-    ('RT-01', ('Ruta estática con next-hop sin entrada ARP en el mismo equipo', 'revisar next-hop', 'presencia')),
-    ('RT-02', ('Prefijos conectados traslapados en interfaces distintas del mismo equipo', 'corregir direccionamiento',
-               'presencia')),
-    ('RT-03', ('El mismo prefijo se enruta hacia dominios distintos según el equipo',
-               'revisar direccionamiento entre dominios', 'presencia')),
-    ('MG-11', ('Reloj del equipo desfasado o sin sincronización NTP', 'sincronizar la hora con NTP', 'presencia')),
+    ('SEC-01', ('Cleartext secrets in the delivered source', 'fix the filter of the configuration repository '
+                'and rotate the credentials', 'presence')),
+    ('MG-08', ('EdgeOS/VyOS: interface without a local firewall, unused firewall or difference between devices '
+               'with the same role', 'apply and standardize the local firewall', 'presence')),
+    ('MG-09', ('Management (SSH, GUI or SNMP) permitted from public sources on WAN interfaces',
+               'restrict the management source', 'presence')),
+    ('MG-10', ('Configuration backup over an unencrypted protocol (FTP, TFTP, HTTP)',
+               'use an encrypted protocol (SCP, SFTP or HTTPS)', 'presence')),
+    ('FW-11', ('ACL defined but unused (no access-group or other reference)', 'review and remove the unused ACL',
+               'presence')),
+    ('FW-12', ('ASA data interface without an inbound ACL', 'apply an inbound ACL per interface', 'presence')),
+    ('ST-04', ('OSPF-enabled interface with no neighbor', 'review the adjacency or make the interface passive',
+               'presence')),
+    ('ST-05', ('WireGuard: peer with no handshake or with an old last handshake', 'review the tunnel', 'presence')),
+    ('ST-06', ('IPsec: configured peer with no established SA', 'review the tunnel', 'presence')),
+    ('ST-07', ('Unstable BGP: dropped connections above the threshold or reset due to a message error',
+               'review the stability of the link and the peer', 'presence')),
+    ('HA-01', ('Firewall pair with the secondary unit active or a manual last failover', 'validate the expected state of the pair',
+               'presence')),
+    ('HA-02', ('CARP in MASTER on all VIPs with pfsync without carrier or without a peer',
+               'restore the high-availability pair', 'presence')),
+    ('RT-01', ('Static route whose next-hop has no ARP entry on the same device', 'review the next-hop', 'presence')),
+    ('RT-02', ('Overlapping connected prefixes on different interfaces of the same device', 'fix the addressing',
+               'presence')),
+    ('RT-03', ('The same prefix is routed to different domains depending on the device',
+               'review the addressing between domains', 'presence')),
+    ('MG-11', ('Device clock offset or not synchronized via NTP', 'synchronize the time with NTP', 'presence')),
     # --- v1.2.1 (IDs libres: ver CHANGELOG) ---
-    ('ST-08', ('Configuración IPsec huérfana: tunnel-group L2L sin crypto map', 'retirar o completar la configuración',
-               'presencia')),
-    ('ST-09', ('Túnel IPsec deshabilitado administrativamente', 'confirmar que el túnel debe estar deshabilitado',
-               'presencia')),
-    ('L2-01', ('VLAN referenciada en un puerto que no existe en la base de VLAN', 'crear la VLAN o retirarla del puerto',
-               'presencia')),
+    ('ST-08', ('Orphan IPsec configuration: L2L tunnel-group with no crypto map', 'remove or complete the configuration',
+               'presence')),
+    ('ST-09', ('IPsec tunnel administratively disabled', 'confirm that the tunnel should be disabled',
+               'presence')),
+    ('L2-01', ('VLAN referenced on a port but missing from the VLAN database', 'create the VLAN or remove it from the port',
+               'presence')),
 ])
 
 # Verificaciones del catálogo v1.0 (expected_results.json de samples/ se compara solo contra estas).
@@ -161,10 +162,10 @@ V1_CHECKS = ('FW-01', 'FW-02', 'FW-03', 'FW-04', 'FW-05', 'FW-06', 'FW-07', 'FW-
              'ST-02', 'ST-03')
 
 SEC01_EXCLUDED_TYPES = ('vtp_md5_digest',)
-CONF_NOT_CONCLUSIVE = 'no concluyente'
-CONF_OUTPUT = 'confirmado por salida'
-CONF_CONFIG = 'confirmado por config'
-CONF_INFERRED = 'inferido'
+CONF_NOT_CONCLUSIVE = 'inconclusive'
+CONF_OUTPUT = 'confirmed by output'
+CONF_CONFIG = 'confirmed by config'
+CONF_INFERRED = 'inferred'
 
 FIREWALL_PLATFORMS = ('cisco_asa', 'cisco_ftd', 'pfsense', 'cisco_fmc_acp')
 

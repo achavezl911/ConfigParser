@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 
+from .politicas.acp import ACP_EVALUATED_PREFIX, ACP_REPLACED_PREFIX
 from .constantes import (FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, NOT_WRITTEN_ACTION, FatalError, SEVERITIES,
                          __version__)
 from .util import fs_path, observe
@@ -230,8 +231,8 @@ def print_console_summary(run):
     if run.acp_status:   # 1.4.0: solo conteos
         st = [x[2] for x in run.acp_status]
         print('ACP policies evaluated: %d (replaced by a newer version %d, evaluated from the CLI %d, '
-              'with ERROR validation %d)' % (sum(1 for x in st if x.startswith('evaluada')),
-                                            sum(1 for x in st if x.startswith('reemplazada')),
+              'with ERROR validation %d)' % (sum(1 for x in st if x.startswith(ACP_EVALUATED_PREFIX)),
+                                            sum(1 for x in st if x.startswith(ACP_REPLACED_PREFIX)),
                                             sum(1 for x in st if 'CLI' in x), sum(1 for x in st if 'ERROR' in x)))
     if run.secret_scan.get('result') != 'ok':
         print('Secret check: FAILED; export/ was deleted and there is no package (code 3). '

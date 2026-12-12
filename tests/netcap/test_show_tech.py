@@ -213,7 +213,7 @@ class TestMuestraA(_ConCorrida):
         self.assertEqual((d['hostname'], d['platform'], d['model'], d['sw_version']),
                          ('lab-sw-61', 'cisco_ios', 'WS-C3750X-48P', '12.2(55)SE12'))
         self.assertEqual(d['fuente_hostname'], 'show version')   # 'lab-sw-61 uptime is ...'
-        self.assertEqual(d['config_complete'], 'si')            # show running-config dentro del show tech
+        self.assertEqual(d['config_complete'], 'yes')            # show running-config dentro del show tech
         self.assertEqual(d['serials'], 'FDO1111A0AA;FDO1111A0AB')
         self.assertEqual(d['ha_mode'], 'stack (2)')
         self.assertEqual(d['clock'], '.17:32:29.271 MX Tue Mar 12 2024')   # show clock con punto inicial
@@ -285,7 +285,7 @@ class TestMuestraB(_ConCorrida):
         self.assertEqual((d['hostname'], d['platform'], d['model'], d['sw_version']),
                          ('lab-sw-62', 'cisco_iosxe', 'C9300-48P', '16.12.4'))
         self.assertEqual(d['fuente_hostname'], 'prompt')
-        self.assertEqual(d['config_complete'], 'si')
+        self.assertEqual(d['config_complete'], 'yes')
         f = [x for x in self.t['files'] if x['file'] == B][0]
         self.assertEqual(f['devices'], 'lab-sw-62')   # 'Switch#   Role', 'Switch#<TAB><TAB>UDI' no son prompts
 
@@ -324,7 +324,7 @@ class TestMuestraC(_ConCorrida):
         self.assertEqual((d['hostname'], d['platform'], d['model'], d['sw_version']),
                          ('lab-sw-63', 'cisco_ios', 'WS-C2960X-48TS-L', '15.2(7)E8'))
         self.assertEqual(d['fuente_hostname'], 'config')   # no del nombre del archivo (no lo lleva)
-        self.assertEqual(d['config_complete'], 'si')
+        self.assertEqual(d['config_complete'], 'yes')
 
     def test_filas_y_hallazgos(self):
         r = self.fila('vlans', 'lab-sw-63', vlan='40')
@@ -400,7 +400,7 @@ class TestNegativos(unittest.TestCase):
                                 (32, 35, 'show interfaces status', 'parsed'),
                                 (36, 36, 'exit', 'control')])
         self.assertEqual([d['device_id'] for d in run.tables['devices']], ['lab-sw-64'])
-        self.assertEqual(run.tables['devices'][0]['config_complete'], 'si')   # el banner no cortó la configuración
+        self.assertEqual(run.tables['devices'][0]['config_complete'], 'yes')   # el banner no cortó la configuración
 
     def _texto(self, nombre, texto, crlf=False):
         p = os.path.join(self.tmp, nombre)
