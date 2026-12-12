@@ -109,7 +109,7 @@ class TestConfiguracionFiltrada(_Corrida):
         rows = [r for r in N.missing_command_rows(run, run.devices, run.tables) if r['device_id'] == 'lab-sw-71']
         ntp = [r for r in rows if r['command'] == 'show ntp associations']
         self.assertEqual(len(ntp), 1)
-        self.assertIn('MG-05 no evaluada (%s)' % MOTIVO, ntp[0]['reason'])
+        self.assertIn('MG-05 not evaluated (%s)' % MOTIVO, ntp[0]['reason'])
         self.assertFalse([r for r in rows if r['command'].startswith('show running-config')])
         # mgmt_plane sigue la misma regla por fila
         mp = dict((r['item'], r['evaluated']) for r in run.tables['mgmt_plane'] if r['device_id'] == 'lab-sw-71'
@@ -224,7 +224,7 @@ class TestConfiguracionFiltrada(_Corrida):
         self.assertEqual([cb['file'] for cb in dev.config_blocks], ['a.txt'])
         self.assertEqual(self.hallazgos(run, 'lab-sw-82', 'MG-06'), [])
         msg = dict((f['file'], f['message']) for f in run.tables['files'])
-        self.assertIn('configuración filtrada de lab-sw-82 reemplazada por la de a.txt', msg['b.txt'])
+        self.assertIn('filtered configuration of lab-sw-82 replaced by the one in a.txt', msg['b.txt'])
         # Con la misma marca, la completa sin filtro gana a la filtrada (en cualquier orden de archivos)
         completa = ios('lab-sw-83', 'show running-config', IOS_BODY + ['ntp server 10.83.0.51'])
         filtrada = ios('lab-sw-83', N.RUNNING_CONFIG_FILTER, IOS_BODY)
@@ -518,7 +518,7 @@ class TestCsvNoReconocido(unittest.TestCase):
                                        run_time=N.SELFTEST_RUN_TIME))
         info = run.files[0]
         self.assertEqual((info.status, info.kind, info.rows, info.message, info.encoding, info.line_endings),
-                         ('parsed', 'fmc_connection_events', 3, 'fmc_connection_events: 3 filas', 'utf-8', 'LF'))
+                         ('parsed', 'fmc_connection_events', 3, 'fmc_connection_events: 3 rows', 'utf-8', 'LF'))
         self.assertEqual(sorted(int(f['connections']) for f in run.tables['flows']), [1, 7])
         # la muestra del FMC de samples/ conserva su resultado esperado
         samples = os.path.join(HERE, 'samples')
@@ -540,7 +540,7 @@ class TestCsvNoReconocido(unittest.TestCase):
         self.assertEqual(code, 2)
         fila, = self.tabla(o, 'files')
         self.assertEqual((fila['status'], fila['message']),
-                         ('skipped_unsupported', 'Formato no soportado. ' + N.UNSUPPORTED_EXTENSIONS['.xlsx']))
+                         ('skipped_unsupported', 'Unsupported format. ' + N.UNSUPPORTED_EXTENSIONS['.xlsx']))
         paquete = '\n'.join(N._read_all_outputs(o).values())
         for v in (self.SECRETOS[0], 'lab-x'):
             self.assertNotIn(v, paquete)

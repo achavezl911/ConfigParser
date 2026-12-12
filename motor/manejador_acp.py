@@ -16,11 +16,13 @@ from . import fmc_acp
 from .netcap_parser import safe_name
 
 ESTADOS = (('OK', 'CORRECTO'), ('ADVERTENCIA', 'ADVERTENCIA'), ('ERROR', 'ERROR'))
+# EN-E: cómo se muestra cada estado en la consola y en files.csv (el valor interno y el del reporte no cambian)
+ESTADOS_TEXTO = {'CORRECTO': 'OK', 'ADVERTENCIA': 'WARNING', 'ERROR': 'ERROR'}
 TITULO_ACP = 'access control policy report'
 LINEAS_PORTADA = 3   # primeras líneas de la portada donde se busca el título
 # Mensaje fijo para todo PDF rechazado: nunca cita nada del PDF (ni su título).
-NO_ES_ACP = ('El PDF no es un "Access Control Policy Report" del FMC; solo se procesa ese reporte. Expórtelo desde '
-             'el FMC sin abrirlo ni volver a guardarlo con otro programa.')
+NO_ES_ACP = ('The PDF is not an FMC "Access Control Policy Report"; only that report is processed. Export it from '
+             'the FMC without opening it or saving it again with another program.')
 HERRAMIENTA = 'ConfigParser %s (motor ACP %s)' % (__version__, fmc_acp.__version__)   # hoja Resumen
 
 
@@ -46,18 +48,19 @@ class ManejadorACP(object):
             return {'status': 'skipped_unsupported', 'message': NO_ES_ACP, 'kind': 'acp'}
         except fmc_acp.PdfError:
             return {'status': 'skipped_corrupted', 'kind': 'acp',
-                    'message': 'El PDF no se pudo leer como reporte del FMC (dañado o no exportado por el FMC). '
-                               'Vuelva a exportar el Access Control Policy Report desde el FMC.'}
+                    'message': 'The PDF could not be read as an FMC report (damaged or not exported by the FMC). '
+                               'Export the Access Control Policy Report from the FMC again.'}
         except Exception as exc:   # se registra el tipo, nunca el contenido
             return {'status': 'error', 'kind': 'acp',
-                    'message': 'Error del motor ACP al leer el PDF (tipo de excepción: %s).' % type(exc).__name__}
+                    'message': 'ACP engine error while reading the PDF (exception type: %s).' % type(exc).__name__}
         carga = {'nombre': nombre, 'rep': rep, 'estado': _estado(rep)}
-        msg = ('Access Control Policy Report: %d reglas, %d objetos, %d variables; validación %s (hoja Validación '
-               'del Excel en acp/).' % (len(rep.rules), len(rep.objects), len(rep.variables), carga['estado']))
+        msg = ('Access Control Policy Report: %d rules, %d objects, %d variables; validation %s (see the validation '
+               'sheet of the Excel file in acp/).' % (len(rep.rules), len(rep.objects), len(rep.variables),
+                                                ESTADOS_TEXTO[carga['estado']]))
         adv = []
         if carga['estado'] == 'ERROR':
-            adv.append('reporte ACP con validación ERROR; revise la hoja Validación de su Excel antes de usar '
-                       'los datos.')
+            adv.append('ACP report with ERROR validation; check the validation sheet of its Excel file before '
+                       'using the data.')
         return {'status': 'parsed', 'message': msg, 'advertencias': adv, 'carga': carga, 'kind': 'acp'}
 
     def escribir(self, carga, transformar):
@@ -88,7 +91,8 @@ class ManejadorACP(object):
     def linea_consola(self, cargas):
         """Solo conteos (la consola nunca muestra contenido)."""
         n = dict((e, sum(1 for c in cargas if c['estado'] == e)) for _k, e in ESTADOS)
-        return 'Reportes ACP: %d (%s)' % (len(cargas), ', '.join('%s %d' % (e, n[e]) for _k, e in ESTADOS))
+        return 'ACP reports: %d (%s)' % (len(cargas), ', '.join('%s %d' % (ESTADOS_TEXTO[e], n[e])
+                                                                for _k, e in ESTADOS))
 
 
 def es_acp(rep):

@@ -739,7 +739,7 @@ class TestCLI(unittest.TestCase):
                                    '--output', outdir, '--overwrite'])
         self.assertEqual(code, 0)
         self.assertTrue(os.path.isfile(os.path.join(outdir, 'x.txt')))
-        self.assertIn('Revise export/00_LEEME_REVISION.md antes de enviar', out)
+        self.assertIn('Read export/00_LEEME_REVISION.md before sending', out)
         self.assertIn('SHA-256', out)
 
     def test_bad_arguments_exit_1(self):
@@ -1022,7 +1022,7 @@ class TestBackupsAndPromptless(unittest.TestCase):
         files = dict((f['file'], f) for f in t['files'])
         # v1.2.0 (§2.12): el router.db se carga como inventario y se cruza con los equipos capturados.
         self.assertEqual(files['router.db']['status'], 'parsed')
-        self.assertIn('router.db de RANCID', files['router.db']['message'])
+        self.assertIn('RANCID router.db', files['router.db']['message'])
         inv = [r for r in t['rancid_inventory'] if r['host']]
         self.assertEqual([r['host'] for r in inv], ['10.0.0.1', '10.0.0.2', '10.0.0.3'])
         self.assertEqual([r['state'] for r in inv], ['up', 'down', 'up'])
@@ -1908,7 +1908,7 @@ class TestV121(unittest.TestCase):
     def test_missing_rows_cached_once_per_run(self):
         inp = self._copy_samples(['19_v121_ios_lab-rt-27.txt'])
         run = N.run_pipeline(N.Options([inp], os.path.join(self.work, 'out'), quiet=True))
-        n = sum(1 for x in run.logs if 'comando bloqueado' in x)
+        n = sum(1 for x in run.logs if 'command blocked' in x)
         self.assertEqual(n, 1)
         self.assertIs(N.missing_command_rows(run, run.devices, run.tables),
                       N.missing_command_rows(run, run.devices, run.tables))
@@ -2004,7 +2004,7 @@ class TestV122Garbage(unittest.TestCase):
         st = dict((c['command'], c['status']) for c in run.tables['commands'])
         self.assertEqual(st.get('show version'), 'parsed')
         self.assertEqual(st.get('show ip interface brief'), 'parsed')
-        self.assertIn('2 comando(s) separados de su prompt', run.tables['files'][0]['message'])
+        self.assertIn('2 command(s) split from their prompt', run.tables['files'][0]['message'])
         self.assertEqual(len(run.tables['interfaces']), 1)
 
     def test_output_after_bare_prompt_is_not_a_command(self):
@@ -2204,7 +2204,7 @@ class TestV123(unittest.TestCase):
         checks = [f['check'] for f in run.tables['finding_items'] if f['device_id'] == 'lab-sw-60']
         self.assertNotIn('MG-06', checks)
         msg = dict((f['file'], f['message']) for f in run.tables['files'])
-        self.assertIn('reemplazada por la de a.txt', msg['b.txt'])
+        self.assertIn('replaced by the one in a.txt', msg['b.txt'])
         # Al revés: si el más reciente es b, gana b y MG-06 aparece
         d2 = os.path.join(self.work, 'in2')
         self._write(d2, 'a.txt', self._cfg('lab-sw-61', '09:00:00 UTC Mon Apr 27 2026', ['logging host 10.61.0.50',
@@ -2326,7 +2326,7 @@ class TestV124(unittest.TestCase):
         self.assertIn('snmp-server <comando de configuración omitido>', cmds)
         self.assertIn('do show running-config | include <filtro omitido>', cmds)
         msg = run.tables['files'][0]['message']
-        self.assertIn('en la(s) línea(s)', msg)
+        self.assertIn('on line(s)', msg)
 
     # --- autochequeo (S-05, S-07, S-10, B-02, B-04) ---
     def test_secret_at_its_position_blocks_even_if_repeated_elsewhere(self):
@@ -2423,7 +2423,7 @@ class TestV124(unittest.TestCase):
         finally:
             sys.modules['netcap.pipeline'].build_tables = saved
         self.assertEqual(code, 1)
-        self.assertIn('ERROR interno: KeyError', err.getvalue())
+        self.assertIn('Internal ERROR: KeyError', err.getvalue())
         self.assertNotIn('Valor1xQ9', err.getvalue())
         self.assertNotIn('Traceback', err.getvalue())
 

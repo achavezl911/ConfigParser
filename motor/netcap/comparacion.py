@@ -49,7 +49,7 @@ def _read_previous_tables(path):
                     text = zf.read(member).decode('utf-8-sig', 'replace')
                     out[m.group(1)] = list(csv.DictReader(io.StringIO(text)))
     else:
-        raise FatalError('--diff debe ser la carpeta export/ (o la de salida) o export.zip de una corrida previa.')
+        raise FatalError('--diff must be the export/ folder (or the output folder) or export.zip of a previous run.')
     if 'finding_items' not in out and 'findings' in out:
         out['finding_items'] = out['findings']  # corridas 1.1.0: hallazgos sin agrupar
     return out

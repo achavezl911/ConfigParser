@@ -91,7 +91,7 @@ def register_acp_policies(run):
         pol = fn(e['carga'])
         if pol is None:
             e['evaluacion'] = 'no se evalúa: validación ERROR'
-            _acp_note(e['info'], 'política no evaluada (validación ERROR)')
+            _acp_note(e['info'], 'policy not evaluated (ERROR validation)')
             run.acp_status.append((e['info'].name, '', 'no evaluada: validación ERROR'))
             continue
         cands.append((e, pol))
@@ -106,15 +106,15 @@ def register_acp_policies(run):
         basis = win['base_version']
         for e, pol in ranked[:-1]:
             e['evaluacion'] = 'reemplazada por %s' % win_e['info'].name
-            _acp_note(e['info'], 'política no evaluada: reemplazada por %s (más reciente según %s)'
+            _acp_note(e['info'], 'policy not evaluated: replaced by %s (newer according to %s)'
                       % (win_e['info'].name, basis))
             run.acp_status.append((e['info'].name, pol['politica'], 'reemplazada por %s' % win_e['info'].name))
         cli = _acp_cli_device(run, win)
         if cli:
             msg = 'no se evalúa: la CLI de %s trae la misma política (show access-control-config)' % cli
             win_e['evaluacion'] = msg
-            _acp_note(win_e['info'], 'política no evaluada: la CLI de %s trae la misma política (show '
-                      'access-control-config); gana la CLI' % cli)
+            _acp_note(win_e['info'], 'policy not evaluated: the CLI of %s has the same policy (show '
+                      'access-control-config); the CLI wins' % cli)
             run.acp_status.append((win_e['info'].name, win['politica'], msg))
             continue
         dev = DeviceData()
@@ -133,7 +133,7 @@ def register_acp_policies(run):
         run.display_names[dev.device_id] = win['politica']
         win_e['info'].devices.add(dev.device_id)
         win_e['evaluacion'] = 'evaluada como %s' % dev.device_id
-        _acp_note(win_e['info'], 'política evaluada como el equipo virtual %s' % dev.device_id)
+        _acp_note(win_e['info'], 'policy evaluated as the virtual device %s' % dev.device_id)
         run.acp_status.append((win_e['info'].name, win['politica'], 'evaluada como %s' % dev.device_id))
 
 

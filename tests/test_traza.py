@@ -179,13 +179,13 @@ class TestFormato(Base):
         with mock.patch.object(O, '_config', side_effect=RuntimeError('simulada')):
             codigo, out, err = self.correr()
         self.assertEqual(codigo, 1)
-        m = re.search(r'^ERROR interno: RuntimeError en \w+ \(línea [0-9]+ del script\) \[ref (orquestador:[0-9]+@'
-                      r'[0-9.]+)\]\. No se generó el paquete\.$', err, re.M)
+        m = re.search(r'^Internal ERROR: RuntimeError in \w+ \(script line [0-9]+\) \[ref (orquestador:[0-9]+@'
+                      r'[0-9.]+)\]\. No package was created\.$', err, re.M)
         self.assertIsNotNone(m, err)
         with mock.patch.object(cli, 'run_pipeline', side_effect=KeyError('simulada')):
             codigo, out, err = self.correr()
         self.assertEqual(codigo, 1)
-        self.assertTrue(re.search(r'ERROR interno: KeyError en \w+ \(línea [0-9]+ del script\) \[ref [a-z_]+:[0-9]+@',
+        self.assertTrue(re.search(r'Internal ERROR: KeyError in \w+ \(script line [0-9]+\) \[ref [a-z_]+:[0-9]+@',
                                   err), err)
 
 
@@ -375,7 +375,7 @@ class TestEG9_SinCodigo3(Base):
         with self.preparar():
             codigo, out, err = self.correr()
         self.assertEqual(codigo, 2, out + err)
-        self.assertIn('Verificación de secretos por valor: OK', out)
+        self.assertIn('Secret check by value: OK', out)
         texto = self.traza()
         self.assertNotIn(SECRETO_PILA, texto)
         self.assertIn('tests/test_traza.py:<REDACTED:', texto)   # la depuración de run.log

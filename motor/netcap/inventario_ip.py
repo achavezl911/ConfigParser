@@ -253,4 +253,4 @@ def inventario_resumen(tables):
 
 
 def inventario_linea(tables):
-    return 'Inventario de IP: %d hosts y %d redes únicos (%d filas)' % inventario_resumen(tables)
+    return 'IP inventory: %d unique hosts and %d unique networks (%d rows)' % inventario_resumen(tables)

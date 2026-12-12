@@ -199,10 +199,10 @@ class DeviceData(object):
                 basis = 'Last configuration change'
             elif mine['stamp'] and theirs['stamp'] and mine['filtered'] != theirs['filtered']:
                 other_newer = mine['filtered']
-                basis = 'misma Last configuration change: la completa sin filtro gana a la filtrada'
+                basis = 'same Last configuration change: the full unfiltered one wins over the filtered one'
             else:
                 other_newer = True
-                basis = 'orden de los archivos (sin Last configuration change comparable)'
+                basis = 'file order (no comparable Last configuration change)'
             old, new = (mine, theirs) if other_newer else (theirs, mine)
             (self if other_newer else other).drop_config(old['block'])
             self.config_conflicts.append({'used': new['block']['file'], 'superseded': old['block']['file'],

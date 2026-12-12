@@ -66,6 +66,8 @@ AREAS = ('consola', 'motivos', 'lanzadores', 'aplicador', 'netcap', 'reporte', '
          'documentos')
 MUESTRAS = os.path.join(HERE, 'netcap', 'samples', 'inputs')
 LIMPIAS = ('01_ftd_lab-ftd-01.txt', '08_fmc_connection_events_lab-ftd-01.csv')
+# EN-E: dos versiones de la misma política ACP (una reemplazada y otra evaluada): consola y files.csv de ACP
+ACP_PDF = tuple(os.path.join(HERE, 'acp', 'fixture', 'v2', n) for n in ('acp_planta_v1.pdf', 'acp_planta_v2.pdf'))
 RENOMBRAR = {'25_v123_lab-sw-42_copia.txt': '25_v123_lab-sw-42_dup.txt'}
 
 LANZADORES = ('procesar.cmd', 'procesar.sh', 'comprobar.cmd', 'comprobar.sh', 'diagnostico.cmd', 'diagnostico.sh',
@@ -211,6 +213,10 @@ class Medicion(object):
         yield 'cfg', [self.correr('cfg', raiz, c) for c in ('procesar', 'comprobar')], [1, 1]
         raiz = self.kit('codigo2', sorted(os.listdir(MUESTRAS)))
         yield 'codigo2', [self.correr('codigo2', raiz, c) for c in ('procesar', 'diagnostico')], [2, 0]
+        raiz = self.kit('acp', LIMPIAS)
+        for pdf in ACP_PDF:
+            shutil.copy(pdf, os.path.join(raiz, 'entrada'))
+        yield 'acp', [self.correr('acp', raiz, 'procesar')], [0]
         raiz = self.kit('codigo3', LIMPIAS[:1])
         with open(os.path.join(raiz, 'entrada', 'c3_lab-c3-a.txt'), 'w', encoding='utf-8') as fh:
             fh.write(captura('lab-c3-a', VALOR))

@@ -81,9 +81,9 @@ def discover_inputs(paths, output_dir):
         ap = os.path.abspath(p)
         if os.path.isdir(fs_path(ap)):
             if _is_within(output_dir, ap) and os.path.normcase(ap) == os.path.normcase(os.path.abspath(output_dir)):
-                raise FatalError('El directorio de entrada no puede ser el mismo que --output.')
+                raise FatalError('The input folder cannot be the same as --output.')
             if _is_within(ap, output_dir) and os.path.normcase(ap) != os.path.normcase(os.path.abspath(output_dir)):
-                raise FatalError('Un directorio de entrada está dentro de --output; use otro directorio de salida.')
+                raise FatalError('An input folder is inside --output; use another output folder.')
             for root, dirs, files in os.walk(fs_path(ap)):
                 kept = []
                 for d in sorted(dirs):
@@ -103,10 +103,10 @@ def discover_inputs(paths, output_dir):
                     found.append((rel, plain))
         elif os.path.isfile(fs_path(ap)):
             if _is_within(ap, output_dir):
-                raise FatalError('Un archivo de entrada está dentro de --output; use otro directorio de salida.')
+                raise FatalError('An input file is inside --output; use another output folder.')
             found.append((os.path.basename(ap), ap))
         else:
-            raise FatalError('No existe la entrada indicada (%s).' % os.path.basename(ap))
+            raise FatalError('The given input does not exist (%s).' % os.path.basename(ap))
     found.sort(key=lambda x: (x[0].lower(), x[0]))
     seen = {}
     result = []

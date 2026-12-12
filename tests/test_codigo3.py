@@ -48,7 +48,7 @@ def partes(valor):
 
 def implicados(consola):
     lineas = consola.splitlines()
-    i = next(k for k, ln in enumerate(lineas) if ln.startswith('Archivos de entrada implicados ('))
+    i = next(k for k, ln in enumerate(lineas) if ln.startswith('Input files involved ('))
     nombres = []
     for ln in lineas[i + 1:]:
         if not ln.startswith('  - '):
@@ -100,7 +100,7 @@ class TestCodigo3(Base):
         self.assertEqual(cab, SECRET_FILES_HEAD % 2)
         self.assertEqual(nombres, ['a_lab-c3-a.txt', 'b_lab-c3-b.txt'])
         self.assertIn(SECRET_WHAT_TO_DO, out.splitlines())
-        self.assertNotIn('Coincidencias sin archivo', out)
+        self.assertNotIn('Matches with no attributable input file', out)
         self.assertNotIn(SECRET_NOTIFY, out)
         log = self.bitacora()
         for linea in [cab] + ['  - ' + n for n in nombres] + [SECRET_WHAT_TO_DO]:
@@ -113,7 +113,7 @@ class TestCodigo3(Base):
         self.assertIn(code, (0, 2), out + err)
         sal = self.corridas()[-1]
         self.assertTrue(os.path.isfile(os.path.join(sal, 'export.zip')))
-        self.assertNotIn('Archivos de entrada implicados', out)
+        self.assertNotIn('Input files involved', out)
         self.sin_valor(out, err, self.bitacora())
 
     def test_c_mas_de_200_coincidencias(self):
@@ -137,13 +137,13 @@ class TestCodigo3(Base):
             code, out, err = self.correr_parche()
         self.assertEqual(code, 3, out + err)
         self.sin_paquete()
-        fijo = 'más de 10 candidatos a secreto en la fuente: la verificación no puede garantizarse'
+        fijo = 'more than 10 possible secrets in the source: the check cannot be guaranteed'
         self.assertIn('  - ' + fijo, out.splitlines())
         self.assertIn(SECRET_NOTIFY, out.splitlines())
-        self.assertNotIn('Qué hacer', out)
+        self.assertNotIn('What to do', out)
         log = self.bitacora()
         self.assertIn(SECRET_NOTIFY, log.splitlines())
-        self.assertNotIn('Qué hacer', log)
+        self.assertNotIn('What to do', log)
         self.assertNotIn('Kq0000', out + log)
 
 
@@ -167,11 +167,11 @@ class TestNoAtribuible(unittest.TestCase):
             self.assertEqual((cab, nombres), (SECRET_FILES_HEAD % 0, []))
             n = len(run.secret_scan['hits'])
             self.assertIn(SECRET_UNATTRIBUTED % n, consola.splitlines())
-            self.assertNotIn('Qué hacer', consola)
+            self.assertNotIn('What to do', consola)
             with open(os.path.join(out, 'local_only', 'run.log'), encoding='utf-8') as fh:
                 log = fh.read()
             self.assertIn(SECRET_UNATTRIBUTED % n, log.splitlines())
-            self.assertNotIn('Qué hacer', log)
+            self.assertNotIn('What to do', log)
             valor = sorted(run.secret_values)[0]
             for p in partes(valor):
                 self.assertNotIn(p, consola + log)

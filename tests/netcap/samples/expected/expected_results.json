@@ -1421,9 +1421,9 @@
         "pfctl -t RemoteMgmt -T show",
         "show object-group id REMOTE_NETS",
         "show running-config | exclude password|passwd|secret|key|community|snmp-server|authentication|://",
-        "# - lab-er-23 (edgeos): export de configuración del repositorio",
-        "# - lab-hub-01 (routeros): export de configuración del repositorio",
-        "# - lab-pf-25 (pfsense): export de configuración del repositorio"
+        "# - lab-er-23 (edgeos): configuration export from the repository",
+        "# - lab-hub-01 (routeros): configuration export from the repository",
+        "# - lab-pf-25 (pfsense): configuration export from the repository"
       ],
       "must_not_include_lines": [
         "show ip route 192.0.2.0 255.255.252.0 longer-prefixes",
@@ -1445,7 +1445,7 @@
         {
           "device": "lab-er-23",
           "command": "show ip bgp summary",
-          "condition": "si el equipo corre BGP"
+          "condition": "if the device runs BGP"
         }
       ],
       "absent_for_device": [
@@ -1469,7 +1469,7 @@
     },
     "blocked_log": [
       {
-        "line": "comandos_faltantes: comando bloqueado (running-config sin el filtro exacto) para lab-rt-27: show running-config",
+        "line": "comandos_faltantes: command blocked (running-config without the exact filter) for lab-rt-27: show running-config",
         "times": 1
       }
     ],
@@ -1655,11 +1655,11 @@
     ],
     "files_message_contains": {
       "20_v122_basura_consola_lab-sw-30.txt": [
-        "11 línea(s) de anotación",
-        "comando(s) separados de su prompt"
+        "11 capture tool annotation line(s)",
+        "command(s) split from their prompt"
       ],
       "21_v122_basura_asa_lab-fw-31.txt": [
-        "6 línea(s) de anotación"
+        "6 capture tool annotation line(s)"
       ]
     },
     "outputs_must_not_contain": [
@@ -1884,17 +1884,17 @@
     ],
     "files_message_contains": {
       "22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc": [
-        "texto extraído de RTF",
-        "3 comando(s) que modifican el equipo",
-        "en la(s) línea(s)"
+        "text extracted from RTF",
+        "3 command(s) that change the device",
+        "on line(s)"
       ],
       "24_v123_lab-sw-42_anterior.txt": [
-        "reemplazada por la de 23_v123_lab-sw-42_reciente.txt",
+        "replaced by the one in 23_v123_lab-sw-42_reciente.txt",
         "Last configuration change",
         "\"ow mac add\" -> \"show mac add\""
       ],
       "25_v123_lab-sw-42_copia.txt": [
-        "Contenido idéntico a 23_v123_lab-sw-42_reciente.txt"
+        "Same content as 23_v123_lab-sw-42_reciente.txt"
       ]
     },
     "outputs_must_not_contain": [
@@ -2106,8 +2106,8 @@
     ],
     "files_message_contains": {
       "26_v124_ios_lab-sw-50.txt": [
-        "1 comando(s) que modifican el equipo",
-        "en la(s) línea(s) 42"
+        "1 command(s) that change the device",
+        "on line(s) 42"
       ]
     },
     "outputs_must_not_contain": [

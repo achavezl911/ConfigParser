@@ -171,7 +171,7 @@ class TestConsola(unittest.TestCase):
             with self.subTest(funcion=funcion.__name__):
                 codigo, out, err = _orq(funcion, self.raiz)
                 self.assertEqual(codigo, 1, out + err)
-                self.assertTrue(err.startswith('ERROR [CFG-07]: config/zones_map.csv debe tener las columnas '), err)
+                self.assertTrue(err.startswith('ERROR [CFG-07]: config/zones_map.csv must have the columns '), err)
 
     def test_sin_entradas(self):
         os.remove(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE))
@@ -267,9 +267,9 @@ class TestCodigos161C(unittest.TestCase):
             ('COR-02 (FatalError)', mock.patch.object(cli, 'run_pipeline', side_effect=O.netcap.FatalError('Zq7')),
              1, 'COR-02', 'ERROR: Zq7'),
             ('COR-03 (en Netcap)', mock.patch.object(cli, 'run_pipeline', side_effect=KeyError('Zq7')), 1, 'COR-03',
-             'ERROR interno: KeyError'),
+             'Internal ERROR: KeyError'),
             ('COR-03 (en el orquestador)', mock.patch.object(O, '_seudonimos', side_effect=OSError('Zq7')), 1,
-             'COR-03', 'ERROR interno: OSError'),
+             'COR-03', 'Internal ERROR: OSError'),
         )
         with open(os.path.join(self.raiz, 'config', P.DESTINATARIOS), 'w', encoding='ascii') as fh:
             fh.write(generar()[1] + '\n' + generar()[1] + '\n')

@@ -131,7 +131,7 @@ class TestFinales(_Base):
              'ERROR [CFG-08]: llave simulada\n'),
             ('código 1 (FatalError de Netcap, genérico)', 'O.netcap.options_from_args',
              lanza(O.netcap.FatalError('--zones simulado')), 1, 'ERROR [CFG-07]: config/zones_map.csv simulado\n'),
-            ('excepción', 'O._ejecutar', lanza(RuntimeError('simulada')), 1, 'ERROR interno: RuntimeError'),
+            ('excepción', 'O._ejecutar', lanza(RuntimeError('simulada')), 1, 'Internal ERROR: RuntimeError'),
             ('Ctrl+C', 'O._ejecutar', lanza(KeyboardInterrupt()), 1, 'Interrupted.\n'),
         )
         for nombre, donde, efecto, esperado, error in casos:

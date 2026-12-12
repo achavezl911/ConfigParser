@@ -649,6 +649,6 @@ def validate_xlsx(data, tables):
         if table in tables and (TABLE_COLUMNS.get(table) or tables[table]):
             got = counts.get(sheet_name[:26] if len(tables[table]) > XLSX_MAX_ROWS else sheet_name, None)
             if got is not None and got != len(tables[table]):
-                errors.append('hoja %s: %d filas, tabla %d' % (sheet_name, got, len(tables[table])))
+                errors.append('sheet %s: %d rows, table %d' % (sheet_name, got, len(tables[table])))
     del names
     return errors

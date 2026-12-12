@@ -191,9 +191,9 @@ class TestCorridaConjunta(_ConCorrida):
         with contextlib.redirect_stdout(out):
             N.print_console_summary(self.corrida)
         txt = out.getvalue()
-        self.assertIn('Comandos: control=4, parsed=33, tech_section=20', txt)
-        self.assertIn('Archivos de entrada: 3 (procesados 3, omitidos o con error 0)', txt)
-        self.assertNotIn('Detalle por archivo', txt)   # solo cuando hay archivos omitidos
+        self.assertIn('Commands: control=4, parsed=33, tech_section=20', txt)
+        self.assertIn('Input files: 3 (parsed 3, skipped or with errors 0)', txt)
+        self.assertNotIn('Details per file', txt)   # solo cuando hay archivos omitidos
 
     def test_tech_section_no_es_sin_parser_en_reportes(self):
         with open(os.path.join(self.salida, 'export', 'reports', 'cobertura.md'), encoding='utf-8') as fh:
@@ -388,7 +388,7 @@ class TestNegativos(unittest.TestCase):
         txt = out.getvalue()
         self.assertIn('  - d_texto_sin_prompt.txt: skipped_unsupported\n      No device prompts or known '
                       'configuration found. Each command must follow the device prompt', txt)
-        self.assertIn('Detalle por archivo: export/tables/files.csv', txt)
+        self.assertIn('Details per file: export/tables/files.csv', txt)
         self.assertNotIn('Notas de la ventana', txt)   # nunca el contenido del archivo
 
     def test_e_encabezado_fuera_de_show_tech_no_parte(self):

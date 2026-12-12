@@ -221,24 +221,24 @@ class FileProcessor(object):
         self._close_session()
         notes = []
         if info.annotations_removed or info.commands_rejoined:
-            notes.append('%d línea(s) de anotación de la herramienta de captura ignoradas; %d comando(s) separados de '
-                         'su prompt reunidos con él' % (info.annotations_removed, info.commands_rejoined))
+            notes.append('%d capture tool annotation line(s) ignored; %d command(s) split from their prompt joined '
+                         'back to it' % (info.annotations_removed, info.commands_rejoined))
         if info.commands_rebuilt:
             info.message_cites_input = True   # cita comandos de la captura: la consola no muestra este mensaje
-            notes.append('%d comando(s) con eco incompleto reconstruidos (%s)' % (
-                len(info.commands_rebuilt), ', '.join('línea %d: "%s" -> "%s"' % (ln, a, b_)
+            notes.append('%d command(s) with incomplete echo rebuilt (%s)' % (
+                len(info.commands_rebuilt), ', '.join('line %d: "%s" -> "%s"' % (ln, a, b_)
                                                       for a, b_, ln in info.commands_rebuilt[:5])))
         for note in notes:
             info.message = (info.message + '; ' if info.message else '') + note
-            self.run.log('Archivo %s: %s' % (info.name, note))
+            self.run.log('File %s: %s' % (info.name, note))
         if info.modifying_commands:
             # Solo conteo y números de línea: el texto de un comando tecleado puede llevar un secreto (S-07)
             lines = [ln for _c, ln in info.modifying_commands]
-            note = ('la captura incluye %d comando(s) que modifican el equipo (no son de solo lectura), en la(s) '
-                    'línea(s) %s%s' % (len(lines), ', '.join(str(x) for x in lines[:10]),
-                                       ' y otras' if len(lines) > 10 else ''))
+            note = ('the capture includes %d command(s) that change the device (not read-only), on line(s) '
+                    '%s%s' % (len(lines), ', '.join(str(x) for x in lines[:10]),
+                              ' and others' if len(lines) > 10 else ''))
             info.message = (info.message + '; ' if info.message else '') + note
-            self.run.warn('Archivo %s: %s' % (info.name, note))
+            self.run.warn('File %s: %s' % (info.name, note))
 
     def _header_stamp(self, text, ts_utc, lineno):
         """1.5.0 (D27): el primer sello ISO 8601 con zona explícita antes del primer prompt (en el prefijo de la línea
@@ -337,7 +337,7 @@ class FileProcessor(object):
         self._start_block(family, cmd, lineno)
         self.block.backup = True
         self.block.buffer = True
-        self.info.message = 'respaldo RANCID (tipo %s)' % ctype
+        self.info.message = 'RANCID backup (type %s)' % ctype
 
     def is_routerdb(self):
         """True si el archivo es un router.db de RANCID (lista de equipos, no una captura)."""
@@ -626,9 +626,9 @@ class FileProcessor(object):
                 # Texto antes del primer prompt (banner, login) o archivo sin nada reconocible:
                 # no es un comando; se registra solo el conteo de líneas.
                 self.preamble_dropped += b.nonblank
-                self.run.log('Archivo %s: %d línea(s) sin prompt ni configuración reconocible (%s)'
-                             % (self.info.name, b.nonblank, 'antes del primer prompt' if not at_eof
-                                else 'sin prompts en el archivo'))
+                self.run.log('File %s: %d line(s) without a prompt or recognizable configuration (%s)'
+                             % (self.info.name, b.nonblank, 'before the first prompt' if not at_eof
+                                else 'no prompts in the file'))
                 # No se copia a raw_sanitized/: sin un comando no hay contexto para redactar, y un archivo sin
                 # prompts puede ser una lista de credenciales sin palabra clave ('admin,<clave>').
                 return
@@ -663,7 +663,7 @@ class FileProcessor(object):
                     status = 'parsed'
             except Exception as exc:  # el bloque queda sin datos; nunca se registra su contenido
                 status = 'error_parser'
-                self.run.log('Parser %s falló en %s (tipo de excepción: %s)'
+                self.run.log('Parser %s failed on %s (exception type: %s)'
                              % (b.parser_name, b.ref(), type(exc).__name__))
                 dev.notes.append(('parser_error', b.ref(), b.parser_name, type(exc).__name__))
                 records = 0
@@ -686,7 +686,7 @@ class FileProcessor(object):
                     lines = [(ln, raw_candidate_redact(self.run, t)) for ln, t in lines]
                 dev.raw_blocks.append((b.file, b.line_start, b.line_end, b.cmd, lines, ''))
         if status == 'truncated':
-            self.run.warn('Bloque truncado: %s (%s)' % (b.ref(), b.base_cmd()[:60]))
+            self.run.warn('Truncated block: %s (%s)' % (b.ref(), b.base_cmd()[:60]))
         b.status = status
         b.records = records
         rb = getattr(b, 'rebuilt', None)

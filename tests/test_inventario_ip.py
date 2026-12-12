@@ -248,7 +248,7 @@ class TestMuestras(unittest.TestCase):
 
     def test_salidas(self):
         h, m, k = N.inventario_resumen(self.corrida.tables)
-        linea = 'Inventario de IP: %d hosts y %d redes únicos (%d filas)' % (h, m, k)
+        linea = 'IP inventory: %d unique hosts and %d unique networks (%d rows)' % (h, m, k)
         self.assertEqual(k, len(self.rows))
         self.assertEqual(h, len(set(r['ip'] for r in self.rows if r['tipo'] == 'host')))
         self.assertIn(linea, self.out)

@@ -237,7 +237,7 @@ class TestRobustez(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.salida, 'export.zip')))
         self.assertEqual(self.fila('00_control_lab-sw-01.txt')['status'], 'parsed')
         self.assertIn('lab-sw-01', self.devices)
-        for texto in ('Traceback', 'ERROR interno', CANARIO):
+        for texto in ('Traceback', 'Internal ERROR', CANARIO):
             self.assertNotIn(texto, self.consola)
 
     def test_b_cada_caso_malo_motivo_fijo(self):

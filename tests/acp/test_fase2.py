@@ -136,16 +136,16 @@ class TestFixtureV2(unittest.TestCase):
         dev = [d['device_id'] for d in self.t['devices'] if d['platform'] == 'cisco_fmc_acp']
         self.assertEqual(sorted(dev), [OFICINAS, PLANTA])
         f = dict((r['file'], r) for r in self.t['files'])
-        self.assertIn('reemplazada por acp_planta_v2.pdf (más reciente según Last Modified)',
+        self.assertIn('replaced by acp_planta_v2.pdf (newer according to Last Modified)',
                       f['acp_planta_v1.pdf']['message'])
         self.assertEqual(f['acp_planta_v1.pdf']['devices'], '')
-        self.assertIn('equipo virtual acp-acp-planta', f['acp_planta_v2.pdf']['message'])
+        self.assertIn('virtual device acp-acp-planta', f['acp_planta_v2.pdf']['message'])
         with open(os.path.join(self.tmp, 'out', 'export', 'reports', 'resumen.md'), encoding='utf-8') as fh:
             resumen = fh.read()
         self.assertIn('| acp_planta_v1.pdf | ACP-Planta | 1 | 1 | 0 | CORRECTO | acp/acp_planta_v1.xlsx | '
                       'reemplazada por acp_planta_v2.pdf |', resumen)
-        self.assertIn('Políticas ACP evaluadas: 2 (reemplazadas por una versión más reciente 1, evaluadas desde la '
-                      'CLI 0, con validación ERROR 0)', self.consola)
+        self.assertIn('ACP policies evaluated: 2 (replaced by a newer version 1, evaluated from the CLI 0, '
+                      'with ERROR validation 0)', self.consola)
 
     def test_d14_disable(self):
         for r in self.items:
@@ -221,12 +221,12 @@ class TestCliGana(unittest.TestCase):
             devs = [d['device_id'] for d in _leer_csv(os.path.join(t, 'devices.csv'))]
             self.assertEqual(devs, ['lab-ftd-01'])
             f = [r for r in _leer_csv(os.path.join(t, 'files.csv')) if r['file'] == 'acp_lab.pdf'][0]
-            self.assertIn('la CLI de lab-ftd-01 trae la misma política (show access-control-config); gana la CLI',
+            self.assertIn('the CLI of lab-ftd-01 has the same policy (show access-control-config); the CLI wins',
                           f['message'])
             with open(os.path.join(tmp, 'out', 'export', 'reports', 'resumen.md'), encoding='utf-8') as fh:
                 resumen = fh.read()
             self.assertIn('no se evalúa: la CLI de lab-ftd-01 trae la misma política', resumen)
-            self.assertIn('evaluadas desde la CLI 1', consola)
+            self.assertIn('evaluated from the CLI 1', consola)
             # sin el FTD capturado, la misma política sí se evalúa desde el PDF
             run, code, consola = _correr(_v2('acp_lab.pdf'), os.path.join(tmp, 'out2'))
             devs = [d['device_id'] for d in _leer_csv(os.path.join(tmp, 'out2', 'export', 'tables', 'devices.csv'))]

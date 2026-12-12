@@ -55,18 +55,18 @@ class DomainResolver(object):
         if not path:
             return rows
         if not os.path.isfile(fs_path(path)):
-            raise FatalError('No existe --zones.')
+            raise FatalError('--zones does not exist.')
         with open(fs_path(path), 'r', encoding='utf-8-sig', newline='') as fh:
             rd = csv.DictReader(fh)
             cols = set((c or '').strip().lower() for c in (rd.fieldnames or []))
             if not {'interface_or_zone', 'domain'} <= cols:
-                raise FatalError('--zones debe tener las columnas device,interface_or_zone,domain (faltan: %s).'
+                raise FatalError('--zones must have the columns device,interface_or_zone,domain (missing: %s).'
                                  % ', '.join(sorted({'interface_or_zone', 'domain'} - cols)))
             for rec in rd:
                 rec = dict((k.strip().lower(), (v or '').strip()) for k, v in rec.items() if k)
                 dom = rec.get('domain', '').upper()
                 if dom not in DOMAINS:
-                    raise FatalError('Dominio inválido en --zones: %s' % dom)
+                    raise FatalError('Invalid domain in --zones: %s' % dom)
                 rows.append((rec.get('device', '*').lower() or '*', rec.get('interface_or_zone', '').lower(), dom))
         return rows
 
@@ -76,14 +76,14 @@ class DomainResolver(object):
         if not path:
             return rows
         if not os.path.isfile(fs_path(path)):
-            raise FatalError('No existe --networks.')
+            raise FatalError('--networks does not exist.')
         with open(fs_path(path), 'r', encoding='utf-8-sig', newline='') as fh:
             for rec in csv.DictReader(fh):
                 rec = dict((k.strip().lower(), (v or '').strip()) for k, v in rec.items() if k)
                 dom = rec.get('domain', '').upper()
                 net = make_net(rec.get('cidr', ''))
                 if net is None or dom not in DOMAINS:
-                    raise FatalError('Fila inválida en --networks (cidr o dominio).')
+                    raise FatalError('Invalid row in --networks (cidr or domain).')
                 rows.append((net, dom))
         return rows
 

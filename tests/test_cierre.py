@@ -246,7 +246,7 @@ class TestD_Consola(Base):
         self.assertTrue(consola.startswith('ConfigParser '))
         self.assertTrue(consola.endswith(O.CIERRE_ANTES + '\n'))
         self.assertNotIn(T.SECRETO, consola)
-        self.assertTrue(re.search(r'Redacciones: [1-9]\d* secretos', consola))
+        self.assertTrue(re.search(r'Redactions: [1-9]\d* secrets', consola))
         with zipfile.ZipFile(os.path.join(self.corridas()[-1], 'export.zip')) as z:
             self.assertFalse([n for n in z.namelist() if O.CONSOLA in n])
 
@@ -267,7 +267,7 @@ class TestD_Consola(Base):
         with mock.patch.object(corrida.Run, 'process_file', side_effect=KeyboardInterrupt):
             code, texto = self.correr_unido()
         self.assertEqual(code, 1)
-        self.assertIn('Interrumpido (KeyboardInterrupt)', texto)
+        self.assertIn('Interrupted (KeyboardInterrupt)', texto)
         self.assertEqual(self.consola(), texto)
         self.assertNotIn(O.CIERRE_TITULO, texto)
 
@@ -302,23 +302,23 @@ class TestE_Avance(Base):
             code, texto = self.correr_unido()
         self.assertIn(code, (0, 2), texto)
         lineas = texto.splitlines()
-        avance = [ln for ln in lineas if ln.startswith('Procesando archivo')]
+        avance = [ln for ln in lineas if ln.startswith('Processing file')]
         if avance:
             self.assertLess(lineas.index(avance[-1]), lineas.index('netcap_parser %s' % O.netcap.__version__))
         self.assertEqual(self.consola(), texto)
         return avance
 
     def test_e_cada_archivo(self):
-        self.assertEqual(self.correr_reloj(6, 3), ['Procesando archivo 2 de 3', 'Procesando archivo 3 de 3'])
+        self.assertEqual(self.correr_reloj(6, 3), ['Processing file 2 of 3', 'Processing file 3 of 3'])
 
     def test_e_desde_la_ultima_linea(self):
         # t = 0 (comienzo), 3, 6 (línea), 9 (3 s desde la última: no)
-        self.assertEqual(self.correr_reloj(3, 4), ['Procesando archivo 3 de 4'])
+        self.assertEqual(self.correr_reloj(3, 4), ['Processing file 3 of 4'])
 
     def test_e_corrida_corta(self):
         self.poner(*DOS)
         code, out, err = self.correr()
-        self.assertNotIn('Procesando archivo', out + err)
+        self.assertNotIn('Processing file', out + err)
 
     def test_e_quiet(self):
         run = corrida.Run(types.SimpleNamespace(include_raw=False, quiet=True))
@@ -342,7 +342,7 @@ class TestF_Codigo3(Base):
         self.assertNotIn('Expected devices', texto)
         consola = self.consola()
         self.assertEqual(consola, texto)
-        self.assertIn('Verificación de secretos: FALLÓ', consola)
+        self.assertIn('Secret check: FAILED', consola)
         for p in partes(VALOR):
             self.assertNotIn(p, consola)
 

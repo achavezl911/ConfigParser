@@ -18,7 +18,7 @@ BLOCKED_COMMAND_RES = [
     (re.compile(r'^\s*more\s+system:', re.I), 'more system:'),
     (re.compile(r'^\s*show\s+snmp\b', re.I), 'show snmp'),
     (re.compile(r'^\s*show\s+vtp\s+password', re.I), 'show vtp password'),
-    (re.compile(r'^\s*show\s+configuration\b', re.I), 'configuración completa (pedir export del repositorio)'),
+    (re.compile(r'^\s*show\s+configuration\b', re.I), 'full configuration (ask for the repository export)'),
     (re.compile(r'\bwg\s+showconf\b', re.I), 'wg showconf'),
     (re.compile(r'config\.xml', re.I), 'config.xml'),
     (re.compile(r'^\s*/export\b|^\s*export\b', re.I), '/export'),
@@ -108,18 +108,18 @@ def command_blocked(platform, cmd):
         if rx.search(low):
             return why
     if re.search(r'key|community|password|secret', base):
-        return 'palabra de secreto antes del filtro'
+        return 'secret keyword before the filter'
     if platform in ('cisco_ios', 'cisco_iosxe', 'cisco_asa', 'cisco_ftd', 'unknown', 'cisco_wlc9800', 'dell_os9',
                     'dell_os10') and re.match(r'^show\s+(?:standby|vrrp)\b', low) and 'brief' not in low:
-        return 'show standby / show vrrp sin brief'
+        return 'show standby / show vrrp without brief'
     if re.match(r'^(?:show|sh)\s+run', low):
         if platform == 'cisco_nxos':
-            return '' if c == RUNNING_CONFIG_FILTER_NXOS else 'running-config sin el filtro exacto'
+            return '' if c == RUNNING_CONFIG_FILTER_NXOS else 'running-config without the exact filter'
         if c != RUNNING_CONFIG_FILTER:
-            return 'running-config sin el filtro exacto'
+            return 'running-config without the exact filter'
         return ''
     if platform in EXPORT_ONLY_PLATFORMS and re.search(r'\bconfiguration\b|(?<![a-z])config\b|\bbackup\b|/export', low):
-        return 'configuración de %s: solo como export del repositorio' % platform
+        return '%s configuration: only as a repository export' % platform
     if not SAFE_COMMAND_RE.match(c) or UNSAFE_COMMAND_RE.search(c):
-        return 'no es un comando de lectura permitido'
+        return 'not an allowed read-only command'
     return ''

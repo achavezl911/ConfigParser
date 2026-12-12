@@ -208,9 +208,9 @@ def build_html_report(run, tables, devices, leeme):
             if data[:8] == b'\x89PNG\r\n\x1a\n':
                 logo = '<img alt="logo" src="data:image/png;base64,%s"/>' % base64.b64encode(data).decode('ascii')
             else:
-                run.warn('--logo no es un PNG (firma inválida): el informe va sin logo')
+                run.warn('--logo is not a PNG (invalid signature): the report has no logo')
         except OSError:
-            run.warn('--logo no se pudo leer: el informe va sin logo')
+            run.warn('--logo could not be read: the report has no logo')
             logo = ''
     sections = []
     n = [0]
@@ -400,5 +400,5 @@ def validate_html(text):
     chk.close()
     errs = list(chk.errors)
     if chk.stack:
-        errs.append('etiquetas sin cerrar: %s' % ', '.join(chk.stack))
+        errs.append('unclosed tags: %s' % ', '.join(chk.stack))
     return errs

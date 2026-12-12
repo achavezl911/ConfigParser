@@ -237,7 +237,7 @@ class TestCorrida(Base):
         for rel in ('reports/resumen.md', '00_LEEME_REVISION.md', 'reporte.html'):
             self.assertIn('acp/acp_sintetico.xlsx', _texto(os.path.join(s, 'export', rel), 'utf-8'),
                           rel)
-        self.assertIn('Reportes ACP: 1 (CORRECTO 1, ADVERTENCIA 0, ERROR 0)', out)
+        self.assertIn('ACP reports: 1 (OK 1, WARNING 0, ERROR 0)', out)
         self.assertNotIn(self.raiz, _texto(os.path.join(s, 'export', 'manifest.json'), 'utf-8'))
         # la llave persistente nunca va en el paquete
         self.assertTrue(os.path.isfile(os.path.join(self.raiz, 'salida', O.LLAVE)))
@@ -328,7 +328,7 @@ class TestCorrida(Base):
         with mock.patch('motor.netcap.pipeline.write_zip', zip_interrumpido):
             code, out, err = self.correr()
         self.assertEqual(code, 1)
-        self.assertIn('Interrumpido', err)   # el de Netcap (EN-E)
+        self.assertIn('Interrupted', err)   # el de Netcap (EN-E)
         self.assertNotIn('Traceback', out + err)
         s = self.corridas()[0]
         self.assertFalse(os.path.exists(os.path.join(s, 'export')))
@@ -347,7 +347,7 @@ class TestCorrida(Base):
         with mock.patch('motor.netcap.pipeline.build_html_report', side_effect=ValueError('CANARY-contenido')):
             code, out, err = self.correr()
         self.assertEqual(code, 1)
-        self.assertIn('ERROR interno: ValueError', err)
+        self.assertIn('Internal ERROR: ValueError', err)
         self.assertNotIn('CANARY', out + err)
         self.assertNotIn('Traceback', out + err)
         self.assertFalse(os.path.exists(os.path.join(self.corridas()[0], 'export')))
@@ -381,7 +381,7 @@ class TestIpRealesPorDefecto(Base):
         self.assertEqual(code, 0, out + err)
         self.assertIn('Configuration: (none); ' + self.AVISO_CONSOLA, out)
         self.assertNotIn('Pseudonym key', out)
-        self.assertRegex(out, r'Inventario de IP: \d+ hosts y \d+ redes únicos \(\d+ filas\)')
+        self.assertRegex(out, r'IP inventory: \d+ unique hosts and \d+ unique networks \(\d+ rows\)')
         s = self.corridas()[0]
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', O.LLAVE)))
         self.assertFalse(os.path.exists(os.path.join(s, 'local_only', 'pseudonym_map.csv')))
@@ -555,7 +555,7 @@ class TestSecretoConIp(Base):
         s = self.corridas()[0]
         for n in ('export', 'export.zip', 'export.zip.sha256'):
             self.assertFalse(os.path.exists(os.path.join(s, n)), n)
-        self.assertIn('Verificación de secretos: FALLÓ', out)
+        self.assertIn('Secret check: FAILED', out)
         self.assertIn(donde, out)
         self.assertNotIn('10.20.30.40', out)
         self.assertNotIn('K-N', out)
@@ -656,7 +656,7 @@ class TestFronteraDeSecretos(Base):
         s = self.corridas()[0]
         for n in ('export', 'export.zip', 'export.zip.sha256'):
             self.assertFalse(os.path.exists(os.path.join(s, n)), n)
-        self.assertIn('Verificación de secretos: FALLÓ', out)
+        self.assertIn('Secret check: FAILED', out)
         self.assertIn('acp/acp_sintetico.xlsx', out)
         self.assertNotIn(SECRETO_LARGO, out)
 
@@ -684,10 +684,10 @@ class TestShowTech(Base):
         self._tres()
         code, out, err = self.correr()
         self.assertEqual(code, 0, out + err)
-        self.assertIn('Archivos de entrada: 3 (procesados 3, omitidos o con error 0)', out)
-        self.assertIn('Equipos: 3', out)
+        self.assertIn('Input files: 3 (parsed 3, skipped or with errors 0)', out)
+        self.assertIn('Devices: 3', out)
         self.assertIn('tech_section=20', out)
-        self.assertNotIn('Detalle por archivo', out)
+        self.assertNotIn('Details per file', out)
         s = self.corridas()[0]
         self.assertEqual(sorted((f['file'], f['status'], f['devices']) for f in self._tabla(s, 'files.csv')),
                          [('Calidad/sh-tech', 'parsed', 'lab-sw-63'),
@@ -703,11 +703,11 @@ class TestShowTech(Base):
         self.poner_en('Calidad', 'd_texto_sin_prompt.txt', 'captura')
         code, out, err = self.correr()
         self.assertEqual(code, 2, out + err)
-        self.assertIn('Equipos: 3', out)
+        self.assertIn('Devices: 3', out)
         # 1.6.1 (161-H): el motivo es el texto fijo del veredicto del perfil de estructura
         self.assertIn('  - Calidad/captura: skipped_unsupported\n      %s\n'
                       % N.wrap_words(N.MESSAGES['other'], 104)[0], out)
-        self.assertIn('Detalle por archivo: export/tables/files.csv', out)
+        self.assertIn('Details per file: export/tables/files.csv', out)
         self.assertNotIn('Notas de la ventana', out + err)   # nunca el contenido del archivo
         s = self.corridas()[0]
         fila = [f for f in self._tabla(s, 'files.csv') if f['file'] == 'Calidad/captura'][0]
@@ -740,7 +740,7 @@ class TestPdfAjeno(Base):
         code, out, err = self.correr()
         self.assertEqual(code, 2, out + err)
         self.assertIn('%s: skipped_unsupported' % nombre, out)
-        self.assertNotIn('Reportes ACP', out)
+        self.assertNotIn('ACP reports', out)
         s = self.corridas()[0]
         self.assertFalse(os.path.exists(os.path.join(s, 'export', 'acp')))
         miembros = _miembros_zip(os.path.join(s, 'export.zip'))

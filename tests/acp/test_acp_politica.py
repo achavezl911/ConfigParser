@@ -280,7 +280,7 @@ class TestFechas(unittest.TestCase):
         b = {'ultima_modificacion': '2026-12-01 08:00:00', 'archivo': 'b.pdf'}
         c = {'ultima_modificacion': '', 'creado': '2026-12-02 00:00:00 (UTC)', 'archivo': 'c.pdf'}
         self.assertLess(P.clave_version(a)[0], P.clave_version(b)[0])
-        self.assertEqual(P.clave_version(c)[1], 'fecha de creación del PDF')
+        self.assertEqual(P.clave_version(c)[1], 'PDF creation date')
 
 
 if __name__ == '__main__':

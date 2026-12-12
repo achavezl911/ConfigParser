@@ -332,7 +332,7 @@ def load_lifecycle(path):
     if not path:
         return []
     if not os.path.isfile(fs_path(path)):
-        raise FatalError('No existe --lifecycle.')
+        raise FatalError('--lifecycle does not exist.')
     rows = []
     with open(fs_path(path), 'r', encoding='utf-8-sig', newline='') as fh:
         for r in csv.DictReader(fh):

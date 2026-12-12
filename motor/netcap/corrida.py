@@ -11,7 +11,7 @@ import sys
 
 from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT,
                          FatalError, CSV_UNRECOGNIZED_MESSAGE, OLE_SIGNATURE, PROTECTED_MESSAGE,
-                         TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS)
+                         TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS, WARNING_PREFIX)
 from .util import fs_path, host_key, observe, ref, sha256_file, to_int
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
@@ -21,7 +21,8 @@ from .segmentacion import FileProcessor
 
 # 1.6.0 (D47): avance en consola mientras se leen las entradas
 PROGRESS_SECONDS = 5
-PROGRESS_LINE = 'Procesando archivo %d de %d'
+PROGRESS_LINE = 'Processing file %d of %d'
+CONFIG_KIND_TEXT = {'completa': 'full', 'filtrada': 'filtered'}   # tipo de la configuración reemplazada (texto)
 
 
 def _now():
@@ -103,7 +104,7 @@ class Run(object):
         self.logs.append(msg)
 
     def warn(self, msg):
-        self.logs.append('ADVERTENCIA: ' + msg)
+        self.logs.append(WARNING_PREFIX + msg)
         self.warnings += 1
 
     def registry_merge(self, device_id, dev, display):
@@ -112,12 +113,13 @@ class Run(object):
             n0 = len(reg.config_conflicts)
             reg.merge(dev)
             for c in reg.config_conflicts[n0:]:
-                msg = ('configuración %s de %s reemplazada por la de %s (más reciente según %s): no se evalúa; '
-                       'queda en configs_sanitized' % (c.get('kind', 'completa'), device_id, c['used'], c['basis']))
+                msg = ('%s configuration of %s replaced by the one in %s (newer according to %s): not evaluated; '
+                       'kept in configs_sanitized' % (CONFIG_KIND_TEXT.get(c.get('kind', 'completa'), c.get('kind')),
+                                                      device_id, c['used'], c['basis']))
                 for info in self.files:
                     if info.name == c['superseded']:
                         info.message = (info.message + '; ' if info.message else '') + msg
-                self.warn('Equipo %s: %s' % (device_id, msg))
+                self.warn('Device %s: %s' % (device_id, msg))
         else:
             dev.device_id = device_id
             dev.dedupe_lists()
@@ -156,35 +158,35 @@ class Run(object):
             if first is not None:
                 # Mismo contenido que otro archivo: procesarlo de nuevo duplicaría registros del mismo equipo
                 info.status = 'skipped_duplicate'
-                info.message = 'Contenido idéntico a %s (mismo SHA-256): no se procesa dos veces.' % first
+                info.message = 'Same content as %s (same SHA-256): not processed twice.' % first
             elif handler is not None:
                 self.process_external(info, handler)
             elif head.startswith(b'{\\rtf'):
                 if info.size > self.opts.max_file_mb * 1024 * 1024:
-                    info.status, info.message = 'error', 'Supera --max-file-mb.'
+                    info.status, info.message = 'error', 'Exceeds --max-file-mb.'
                 else:
                     extract_rtf(info)
                     info.kind = 'rtf'
                     if not any(t.strip() for t in info.docx_lines):
                         info.status = 'skipped_unsupported'
-                        info.message = 'RTF sin texto.'
+                        info.message = 'RTF without text.'
                     else:
                         FileProcessor(info, self).process()
                         info.status = 'parsed'
-                        note = 'texto extraído de RTF: la línea N es la línea N del texto extraído'
+                        note = 'text extracted from RTF: line N is line N of the extracted text'
                         info.message = note + ('; ' + info.message if info.message else '')
                         if not info.devices:
                             info.status = 'skipped_unsupported'
-                            info.message = ('RTF sin prompts de equipo ni configuración reconocible. Pegue cada comando '
-                                            'con el prompt del equipo (equipo# comando).')
+                            info.message = ('RTF without device prompts or recognizable configuration. Paste each '
+                                            'command with the device prompt (device# command).')
             elif head.startswith(OLE_SIGNATURE):
                 info.status, info.message = 'skipped_protected', PROTECTED_MESSAGE
             elif ext in UNSUPPORTED_EXTENSIONS and ext != '.docx':
                 info.status = 'skipped_unsupported'
-                info.message = 'Formato no soportado. ' + UNSUPPORTED_EXTENSIONS[ext]
+                info.message = 'Unsupported format. ' + UNSUPPORTED_EXTENSIONS[ext]
             elif head.startswith(b'PK\x03\x04') and ext in ('.docx', '.docm'):
                 if info.size > self.opts.max_file_mb * 1024 * 1024:
-                    info.status, info.message = 'error', 'Supera --max-file-mb.'
+                    info.status, info.message = 'error', 'Exceeds --max-file-mb.'
                 else:
                     extract_docx(info)
                     info.kind = 'docx'
@@ -198,15 +200,15 @@ class Run(object):
                         info.status = 'parsed'
                         if not info.devices and not info.rows:
                             info.status = 'skipped_unsupported'
-                            info.message = ('Sin prompts de equipo, configuración ni tablas de eventos reconocibles. '
-                                            'Pegue cada comando con el prompt del equipo (equipo# comando).')
+                            info.message = ('No device prompts, configuration or recognizable event tables. '
+                                            'Paste each command with the device prompt (device# command).')
                         if info.images_ignored:
                             info.message = ((info.message + ' ') if info.message else '') + \
-                                ('%d imagen(es) ignorada(s): una captura de pantalla no se procesa; '
-                                 'pida la salida como texto.' % info.images_ignored)
+                                ('%d image(s) ignored: a screenshot is not processed; '
+                                 'ask for the output as text.' % info.images_ignored)
             elif head.startswith(b'PK\x03\x04'):
                 info.status = 'skipped_unsupported'
-                info.message = 'Archivo comprimido u Office no soportado. Exporte como CSV o texto (.txt).'
+                info.message = 'Unsupported compressed or Office file. Export it as CSV or text (.txt).'
             elif ext == '.csv' and not sniff_text_file(info):
                 info.status, info.message = 'skipped_corrupted', CORRUPTED_MESSAGE
             elif ext == '.csv':
@@ -218,7 +220,7 @@ class Run(object):
             else:
                 if info.size > self.opts.max_file_mb * 1024 * 1024:
                     info.status = 'error'
-                    info.message = 'Supera --max-file-mb (%s MB); aumente el límite si es una salida legítima.' \
+                    info.message = 'Exceeds --max-file-mb (%s MB); raise the limit if it is a legitimate output.' \
                         % self.opts.max_file_mb
                 elif not sniff_text_file(info):
                     info.status, info.message = 'skipped_corrupted', CORRUPTED_MESSAGE
@@ -234,11 +236,11 @@ class Run(object):
                             info.status = 'parsed'
                             info.kind = 'rancid_router_db'
                             info.rows = n
-                            info.message = ('router.db de RANCID: %d equipo(s) del inventario en '
-                                            'rancid_inventory.csv (no es una captura).' % n)
+                            info.message = ('RANCID router.db: %d inventory device(s) in '
+                                            'rancid_inventory.csv (not a capture).' % n)
                         elif ext == '.xml':
-                            info.message = ('XML sin prompts ni configuración de pfSense (por ejemplo, un perfil de '
-                                            'AnyConnect): no es una captura de equipo.')
+                            info.message = ('XML without prompts or pfSense configuration (for example, an '
+                                            'AnyConnect profile): not a device capture.')
                         else:
                             info.message = TEXT_WITHOUT_PROMPTS_MESSAGE   # 161-H: pipeline agrega el perfil
         except FatalError:
@@ -247,14 +249,14 @@ class Run(object):
             info.status, info.message = 'skipped_corrupted', DAMAGED_DOCUMENT_MESSAGE
         except Exception as exc:  # se registra el tipo, nunca el contenido
             info.status = 'error'
-            info.message = 'Error al procesar el archivo (tipo de excepción: %s).' % type(exc).__name__
+            info.message = 'Error while processing the file (exception type: %s).' % type(exc).__name__
             referencia = observe(self.opts, 'error_archivo', numero=numero, excepcion=exc)   # 161-C: solo consola
             if referencia:
                 self.file_refs[numero] = referencia
         if info.status != 'parsed':
             if not info.message:   # 1.6.0 (D25): todo archivo no procesado lleva su motivo (texto fijo)
                 info.message = FILE_STATUS_REASONS.get(info.status, FILE_STATUS_REASON_DEFAULT)
-            self.warn('Archivo %s: %s' % (info.name, info.status))
+            self.warn('File %s: %s' % (info.name, info.status))
         observe(self.opts, 'fin_archivo', numero=numero, estado=info.status, equipos=len(info.devices))
         info.docx_lines = None
         info.docx_tables = []
@@ -267,7 +269,7 @@ class Run(object):
         process_file (se registra solo el tipo)."""
         if info.size > self.opts.max_file_mb * 1024 * 1024:
             info.status = 'error'
-            info.message = 'Supera --max-file-mb (%s MB); aumente el límite si es una salida legítima.' \
+            info.message = 'Exceeds --max-file-mb (%s MB); raise the limit if it is a legitimate output.' \
                 % self.opts.max_file_mb
             return
         res = handler.procesar(info.path, info.name) or {}
@@ -276,7 +278,7 @@ class Run(object):
         info.message = res.get('message') or ''
         info.kind = res.get('kind') or 'externo'
         for w in res.get('advertencias') or []:
-            self.warn('Archivo %s: %s' % (info.name, w))
+            self.warn('File %s: %s' % (info.name, w))
         if info.status == 'parsed' and res.get('carga') is not None:
             self.external.append({'info': info, 'handler': handler, 'carga': res['carga'], 'outputs': []})
 
@@ -397,7 +399,7 @@ class Run(object):
             self.flow_rows_in += total
             info.rows += total
             info.message = (info.message + ' ' if info.message else '') + \
-                'tabla(s) de eventos de conexión del FMC: %d filas (validado=no).' % total
+                'FMC connection event table(s): %d rows (validated=no).' % total
         return total
 
     @staticmethod
@@ -441,12 +443,12 @@ class Run(object):
         info.rows = rows
         info.devices |= set(d for d in devices if d)
         self.flow_rows_in += rows
-        info.message = 'fmc_connection_events: %d filas' % rows
+        info.message = 'fmc_connection_events: %d rows' % rows
         if delim != ',':
-            info.message += ' (delimitador %s)' % ('punto y coma' if delim == ';' else 'tabulador')
+            info.message += ' (delimiter %s)' % ('semicolon' if delim == ';' else 'tab')
         if self.fmc_bad_rows:
-            info.message += ('; %d fila(s) omitida(s) por tener un número de columnas distinto del encabezado '
-                             '(comilla sin cerrar o fila incompleta)' % self.fmc_bad_rows)
-            self.warn('Archivo %s: %d fila(s) del CSV del FMC omitida(s) por columnas corridas'
+            info.message += ('; %d row(s) skipped because their number of columns differs from the header '
+                             '(unclosed quote or incomplete row)' % self.fmc_bad_rows)
+            self.warn('File %s: %d FMC CSV row(s) skipped because of shifted columns'
                       % (info.name, self.fmc_bad_rows))
         return True

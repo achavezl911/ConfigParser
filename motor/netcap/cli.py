@@ -23,7 +23,7 @@ from .selftest import run_selftest
 
 class _ArgParser(argparse.ArgumentParser):
     def error(self, message):
-        raise FatalError('Argumentos inválidos: %s' % message)
+        raise FatalError('Invalid arguments: %s' % message)
 
 
 def build_arg_parser():
@@ -59,7 +59,7 @@ def options_from_args(args, **extra):
     """Options a partir de los argumentos ya interpretados por build_arg_parser() (1.3.0: también la usa el
     orquestador de ConfigParser; extra = external_handlers, manifest_extra...)."""
     if args.include_raw and args.no_raw:
-        raise FatalError('--include-raw y --no-raw no se pueden usar juntas.')
+        raise FatalError('--include-raw and --no-raw cannot be used together.')
     return Options(args.input or [], args.output, args.zones, args.networks, args.pseudonymize,
                    args.pseudo_key_file, not args.no_raw, args.overwrite, args.max_file_mb, logo=args.logo,
                    org_label=args.org_label, project_label=args.project_label, diff=args.diff,
@@ -81,7 +81,7 @@ def main(argv=None):
             return 0
         if args.selftest:
             if not args.samples:
-                raise FatalError('--selftest requiere --samples DIR_SAMPLES.')
+                raise FatalError('--selftest requires --samples DIR_SAMPLES.')
             return run_selftest(args.samples)
         opts = options_from_args(args)
     except FatalError as exc:
@@ -115,10 +115,14 @@ def run_guarded(opts):
             _emergency_cleanup(opts)
             raise
         cleaned = _emergency_cleanup(opts)
-        print('Interrumpido (%s). %s' % (type(exc).__name__, 'Se borró export/ y no se generó el paquete.'
-                                         if cleaned else 'No se generó el paquete.'), file=sys.stderr)
+        print('Interrupted (%s). %s' % (type(exc).__name__, NO_PACKAGE_CLEANED if cleaned else NO_PACKAGE),
+              file=sys.stderr)
         return None, 1
     return run, run.exit_code
+
+
+NO_PACKAGE_CLEANED = 'export/ was deleted and no package was created.'
+NO_PACKAGE = 'No package was created.'
 
 
 def _internal_error(exc, opts, referencia=None):
@@ -129,13 +133,12 @@ def _internal_error(exc, opts, referencia=None):
     while tb is not None and tb.tb_next is not None:
         tb = tb.tb_next
     if tb is not None:
-        where = ' en %s (línea %d del script)' % (tb.tb_frame.f_code.co_name, tb.tb_lineno)
+        where = ' in %s (script line %d)' % (tb.tb_frame.f_code.co_name, tb.tb_lineno)
     cleaned = _emergency_cleanup(opts)
     if referencia:
         where += ' [ref %s]' % referencia
-    print('ERROR interno: %s%s. %s' % (type(exc).__name__, where,
-                                       'Se borró export/ y no se generó el paquete.' if cleaned else
-                                       'No se generó el paquete.'), file=sys.stderr)
+    print('Internal ERROR: %s%s. %s' % (type(exc).__name__, where, NO_PACKAGE_CLEANED if cleaned else NO_PACKAGE),
+          file=sys.stderr)
     return 1
 
 
@@ -186,7 +189,7 @@ def print_console_summary(run):
     cmds = collections.Counter(c['status'] for c in t['commands'])
     sev = collections.Counter(f['severity'] for f in t['findings'])
     print('netcap_parser %s' % __version__)
-    print('Archivos de entrada: %d (procesados %d, omitidos o con error %d)'
+    print('Input files: %d (parsed %d, skipped or with errors %d)'
           % (len(run.files), sum(1 for f in run.files if f.status == 'parsed'),
              sum(1 for f in run.files if f.status != 'parsed')))
     skipped = [f for f in run.files if f.status != 'parsed']
@@ -201,15 +204,14 @@ def print_console_summary(run):
         if f.status == 'parsed' and getattr(f, 'script_source', ''):
             print(SCRIPT_WARNING % (f.name, SCRIPT_SOURCE_TEXT[f.script_source]))
     if skipped and run.secret_scan.get('result') == 'ok':
-        print('Detalle por archivo: export/tables/files.csv')
-    print('Equipos: %d' % len(t['devices']))
-    print('Comandos: %s' % ', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)))
+        print('Details per file: export/tables/files.csv')
+    print('Devices: %d' % len(t['devices']))
+    print('Commands: %s' % ', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)))
     kl = collections.Counter(r['clasificacion'] for r in t['redactions'])
-    print('Redacciones: %d secretos (%d bloques de certificado conservados; %d referencias a archivo y %d '
-          'valores fijos '
-          'no redactados)' % (kl.get(CLASS_SECRET, 0), kl.get(CLASS_PUBLIC_BLOCK, 0), kl.get(CLASS_FILE_REF, 0),
+    print('Redactions: %d secrets (%d certificate blocks kept; %d file references and %d fixed values '
+          'not redacted)' % (kl.get(CLASS_SECRET, 0), kl.get(CLASS_PUBLIC_BLOCK, 0), kl.get(CLASS_FILE_REF, 0),
                               kl.get(CLASS_FIXED, 0)))
-    print('Hallazgos: %d (%s)' % (len(t['findings']), ', '.join('%s=%d' % (s, sev.get(s, 0)) for s in SEVERITIES)))
+    print('Findings: %d (%s)' % (len(t['findings']), ', '.join('%s=%d' % (s, sev.get(s, 0)) for s in SEVERITIES)))
     print(inventario_linea(t))
     handlers = []
     for x in run.external:
@@ -220,28 +222,28 @@ def print_console_summary(run):
             print(h.linea_consola([x['carga'] for x in run.external if x['handler'] is h]))
     not_written = getattr(run, 'outputs_not_written', None) or []
     if not_written:   # 1.6.0 (D40): solo rutas de export/ y tipo de excepción
-        print('Salidas no escritas: %d' % len(not_written))
+        print('Outputs not written: %d' % len(not_written))
         for f in not_written:
             print('  - %s (%s)' % (f['path'], f['type']))
         for line in wrap_words(NOT_WRITTEN_ACTION, 104):
             print('      ' + line)
     if run.acp_status:   # 1.4.0: solo conteos
         st = [x[2] for x in run.acp_status]
-        print('Políticas ACP evaluadas: %d (reemplazadas por una versión más reciente %d, evaluadas desde la CLI %d, '
-              'con validación ERROR %d)' % (sum(1 for x in st if x.startswith('evaluada')),
+        print('ACP policies evaluated: %d (replaced by a newer version %d, evaluated from the CLI %d, '
+              'with ERROR validation %d)' % (sum(1 for x in st if x.startswith('evaluada')),
                                             sum(1 for x in st if x.startswith('reemplazada')),
                                             sum(1 for x in st if 'CLI' in x), sum(1 for x in st if 'ERROR' in x)))
     if run.secret_scan.get('result') != 'ok':
-        print('Verificación de secretos: FALLÓ; se borró export/ y no hay paquete (código 3). '
-              'Valores secretos encontrados en:')
+        print('Secret check: FAILED; export/ was deleted and there is no package (code 3). '
+              'Secret values found in:')
         for h in run.secret_scan.get('hits', []):
             print('  - %s' % h)
         for line in run.secret_scan.get('guidance', []):   # 1.6.0 (D46): archivos implicados y qué hacer
             print(line)
         return
     ss = run.secret_scan
-    print('Verificación de secretos por valor: OK (%d valores en %d archivos; %d ambiguos)'
+    print('Secret check by value: OK (%d values in %d files; %d ambiguous)'
           % (ss.get('values_checked', 0), ss.get('files_scanned', 0), ss.get('values_ambiguous', 0)))
-    print('Paquete: %s' % os.path.abspath(run.zip_path))
+    print('Package: %s' % os.path.abspath(run.zip_path))
     print('SHA-256: %s' % run.zip_sha256)
-    print('Revise export/00_LEEME_REVISION.md antes de enviar')
+    print('Read export/00_LEEME_REVISION.md before sending')

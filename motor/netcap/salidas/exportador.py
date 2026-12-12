@@ -159,15 +159,15 @@ def prepare_output(outdir, overwrite):
     """Valida --output: si existe y no está vacío exige --overwrite; solo borra artefactos propios."""
     if os.path.exists(fs_path(outdir)):
         if not os.path.isdir(fs_path(outdir)):
-            raise FatalError('--output existe y no es un directorio.')
+            raise FatalError('--output exists and is not a folder.')
         if os.listdir(fs_path(outdir)):
             if not overwrite:
-                raise FatalError('El directorio --output existe y no está vacío; use --overwrite para reemplazar '
-                                 'export/, local_only/ y export.zip.')
+                raise FatalError('The --output folder exists and is not empty; use --overwrite to replace '
+                                 'export/, local_only/ and export.zip.')
             for name in ('export', 'local_only'):
                 p = os.path.join(outdir, name)
                 if _is_link_or_junction(p):
-                    raise FatalError('--output contiene un enlace o unión en %s/; use otra carpeta de salida.' % name)
+                    raise FatalError('--output has a link or junction at %s/; use another output folder.' % name)
                 if os.path.isdir(fs_path(p)):
                     shutil.rmtree(fs_path(p))
             for name in ('export.zip', 'export.zip.sha256'):
@@ -178,12 +178,12 @@ def prepare_output(outdir, overwrite):
         try:
             os.makedirs(fs_path(outdir))
         except OSError:
-            raise FatalError('No se pudo crear el directorio --output (permisos o ruta inválida).')
+            raise FatalError('Could not create the --output folder (permissions or invalid path).')
     try:
         os.makedirs(fs_path(os.path.join(outdir, 'local_only')), exist_ok=True)
         os.makedirs(fs_path(os.path.join(outdir, 'export')), exist_ok=True)
     except OSError:
-        raise FatalError('No se puede escribir en --output (permisos).')
+        raise FatalError('Cannot write to --output (permissions).')
 
 
 def external_rows(run):

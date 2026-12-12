@@ -72,7 +72,7 @@ class Base(T.Base):
     def fatal(self, code, out, err, texto):
         self.assertEqual(code, 1)
         self.assertIn('ERROR: ' + texto, err)
-        self.assertNotIn('ERROR interno', out + err)
+        self.assertNotIn('Internal ERROR', out + err)
         self.assertNotIn('CANARY', out + err)
         self.assertNotIn('Traceback', out + err)
         s = self.corridas()[0]
@@ -101,7 +101,7 @@ class TestFallasDeEscritura(Base):
         self.assertTrue(all(r.startswith('raw_sanitized/lab-sw-63/') for r in rutas))
         self.assertFalse(set(rutas) & set(o['path'] for o in man['outputs']))
         # 1) consola
-        self.assertIn('Salidas no escritas: %d\n' % len(rutas), out)
+        self.assertIn('Outputs not written: %d\n' % len(rutas), out)
         for r in rutas:
             self.assertIn('  - %s (PermissionError)' % r, out)
         # 2) 00_LEEME_REVISION.md
@@ -110,12 +110,12 @@ class TestFallasDeEscritura(Base):
         for r in rutas:
             self.assertIn('`%s` (PermissionError, errno %d)' % (r, errno.EACCES), leeme)
         # 3) manifest.json: arriba. 4) files.csv y Excel, solo en el archivo de origen
-        avisos = ['salida no escrita: %s (PermissionError)' % r for r in rutas]
+        avisos = ['output not written: %s (PermissionError)' % r for r in rutas]
         msgs = self.files_csv(s)
         for a in avisos:
             self.assertIn(a, msgs['Calidad/sh-tech'])
         for f in ('Sitio Norte/switch_core', 'Sitio Norte/IDF 2/tech_idf'):
-            self.assertNotIn('salida no escrita', msgs[f])
+            self.assertNotIn('output not written', msgs[f])
         libro = ''.join(t for n, t in T._miembros_zip(os.path.join(s, 'export.zip')).items()
                         if n.startswith('export/netcap_'))
         for a in avisos:
@@ -155,7 +155,7 @@ class TestFallasDeEscritura(Base):
         with falla(primeras_derivadas(20)):
             code, out, _err = self.correr()
         self.assertEqual(code, 2)   # 20: todavía advertencia
-        self.assertIn('Salidas no escritas: 20\n', out)
+        self.assertIn('Outputs not written: 20\n', out)
         shutil.rmtree(os.path.join(self.raiz, 'salida'))
         with falla(primeras_derivadas(21)):
             code, out, err = self.correr()
@@ -168,9 +168,9 @@ class TestFallasDeEscritura(Base):
         s = self.corridas()[0]
         man = self.manifiesto(s)
         self.assertNotIn('outputs_not_written', man)
-        self.assertNotIn('Salidas no escritas', out)
+        self.assertNotIn('Outputs not written', out)
         self.assertNotIn('Salidas no escritas', T._texto(os.path.join(s, 'export', '00_LEEME_REVISION.md')))
-        self.assertFalse([m for m in self.files_csv(s).values() if 'salida no escrita' in m])
+        self.assertFalse([m for m in self.files_csv(s).values() if 'output not written' in m])
         en_disco = set()
         for root, _dirs, files in os.walk(os.path.join(s, 'export')):
             en_disco |= set(os.path.relpath(os.path.join(root, f), os.path.join(s, 'export')).replace(os.sep, '/')
@@ -183,14 +183,14 @@ class TestFallasDeEscritura(Base):
         with falla(lambda p: p.endswith('/export/acp/acp_lab.xlsx')):
             code, out, err = self.correr()
         self.assertEqual(code, 2, out + err)
-        self.assertIn('Salidas no escritas: 1\n  - acp/acp_lab.xlsx (PermissionError)\n', out)
+        self.assertIn('Outputs not written: 1\n  - acp/acp_lab.xlsx (PermissionError)\n', out)
         s = self.corridas()[0]
         self.assertTrue(os.path.isfile(os.path.join(s, 'export', 'acp', 'acp_oficinas.xlsx')))
         self.assertFalse(os.path.exists(os.path.join(s, 'export', 'acp', 'acp_lab.xlsx')))
         self.assertTrue(os.path.isfile(os.path.join(s, 'export.zip')))
         self.assertEqual(self.manifiesto(s)['outputs_not_written'],
                          [{'path': 'acp/acp_lab.xlsx', 'type': 'PermissionError', 'errno': errno.EACCES}])
-        self.assertIn('salida no escrita: acp/acp_lab.xlsx (PermissionError)', self.files_csv(s)['acp_lab.pdf'])
+        self.assertIn('output not written: acp/acp_lab.xlsx (PermissionError)', self.files_csv(s)['acp_lab.pdf'])
 
 
 if __name__ == '__main__':

@@ -233,7 +233,7 @@ class TestCorrida(unittest.TestCase):
                                  ('parsed', equipo, 'script_without_prompts', perfil.SCRIPT_MESSAGE % (n, texto)))
                 self.assertEqual(self.equipos[equipo]['platform'], plataforma)
                 self.assertIn(perfil.SCRIPT_WARNING % (nombre, texto) + '\n', self.consola)
-                self.assertIn('ADVERTENCIA: ' + perfil.SCRIPT_WARNING % (nombre, texto), self.log)
+                self.assertIn('WARNING: ' + perfil.SCRIPT_WARNING % (nombre, texto), self.log)
         self.assertEqual(self.corrida.exit_code, 2)
 
     def test_nxos_datos_y_referencias(self):
@@ -290,12 +290,12 @@ class TestCorrida(unittest.TestCase):
         # EN-B3 (c): la línea de cada archivo va después del perfil, con el estado final
         lineas = self.log.splitlines()
         for nombre, (_t, _f, equipo, _p, _n, _s) in LEIDAS.items():
-            mias = [ln for ln in lineas if ln.startswith('Archivo %s: ' % nombre) and ' equipo(s)' in ln]
-            self.assertEqual(mias, ['Archivo %s: parsed, 1 equipo(s)' % nombre], nombre)
+            mias = [ln for ln in lineas if ln.startswith('File %s: ' % nombre) and ' device(s)' in ln]
+            self.assertEqual(mias, ['File %s: parsed, 1 device(s)' % nombre], nombre)
             perfil_ = [ln for ln in lineas if ln.startswith('File %s: structure profile ' % nombre)][0]
             self.assertLess(lineas.index(perfil_), lineas.index(mias[0]))
         for nombre in OMITIDAS:
-            self.assertIn('Archivo %s: skipped_unsupported, 0 equipo(s)' % nombre, lineas)
+            self.assertIn('File %s: skipped_unsupported, 0 device(s)' % nombre, lineas)
 
     def test_siguen_omitidas(self):
         for nombre, (_t, veredicto, motivo) in OMITIDAS.items():
@@ -307,7 +307,7 @@ class TestCorrida(unittest.TestCase):
                                  ('skipped_unsupported', '', veredicto, esperado))
                 self.assertIn('  - %s: skipped_unsupported\n' % nombre, self.consola)
                 self.assertNotIn('File %s: read as a script' % nombre, self.consola)
-                self.assertNotIn('ADVERTENCIA: ' + perfil.SCRIPT_WARNING % (nombre, perfil.SCRIPT_SOURCE_TEXT['filename']),
+                self.assertNotIn('WARNING: ' + perfil.SCRIPT_WARNING % (nombre, perfil.SCRIPT_SOURCE_TEXT['filename']),
                                  self.log)
                 if motivo:
                     self.assertIn(perfil.SCRIPT_NOT_READ % (nombre, motivo), self.log)
@@ -330,7 +330,7 @@ class TestOrquestador(unittest.TestCase):
         consola = out.getvalue() + err.getvalue()
         self.assertEqual(codigo, 2, consola)
         self.assertIn(perfil.SCRIPT_WARNING % ('netmiko_nxos.txt', perfil.SCRIPT_SOURCE_TEXT['config']) + '\n', consola)
-        self.assertIn('Archivos de entrada: 1 (procesados 1, omitidos o con error 0)', consola)
+        self.assertIn('Input files: 1 (parsed 1, skipped or with errors 0)', consola)
         corrida = [d for d in os.listdir(os.path.join(raiz, 'salida')) if d[:1].isdigit()][0]
         with zipfile.ZipFile(os.path.join(raiz, 'salida', corrida, 'export.zip')) as z:
             libro = [n for n in z.namelist() if n.endswith('.xlsx')]
@@ -355,8 +355,8 @@ class TestOrquestador(unittest.TestCase):
                                                            'con error)')], traza)
         for ln in traza:
             self.assertIsNotNone(TR.plantilla_de(ln), ln)
-        mias = [ln for ln in log if ln.startswith('Archivo netmiko_nxos.txt: ') and ' equipo(s)' in ln]
-        self.assertEqual(mias, ['Archivo netmiko_nxos.txt: parsed, 1 equipo(s)'])
+        mias = [ln for ln in log if ln.startswith('File netmiko_nxos.txt: ') and ' device(s)' in ln]
+        self.assertEqual(mias, ['File netmiko_nxos.txt: parsed, 1 device(s)'])
 
 
 class TestPlantillaScript(unittest.TestCase):

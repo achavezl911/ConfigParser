@@ -232,72 +232,73 @@ def is_show_tech(cmd):
 # Tipos de archivo
 TEXT_EXTENSIONS = ('', '.txt', '.log', '.cfg', '.conf', '.config', '.out', '.xml', '.text', '.cap')
 UNSUPPORTED_EXTENSIONS = {
-    '.pdf': 'Exporte el reporte como CSV (eventos) o copie la salida como texto (.txt).',
-    '.xlsx': 'Exporte la hoja como CSV (UTF-8) o la salida como texto (.txt).',
-    '.xls': 'Exporte la hoja como CSV (UTF-8) o la salida como texto (.txt).',
-    '.xlsm': 'Exporte la hoja como CSV (UTF-8) o la salida como texto (.txt).',
-    '.pptx': 'Copie la salida de comandos a un archivo de texto (.txt).',
-    '.png': 'Una captura de pantalla no se procesa: capture la salida del comando como texto (.txt).',
-    '.jpg': 'Una captura de pantalla no se procesa: capture la salida del comando como texto (.txt).',
-    '.jpeg': 'Una captura de pantalla no se procesa: capture la salida del comando como texto (.txt).',
-    '.gif': 'Una captura de pantalla no se procesa: capture la salida del comando como texto (.txt).',
-    '.bmp': 'Una captura de pantalla no se procesa: capture la salida del comando como texto (.txt).',
-    '.tif': 'Una captura de pantalla no se procesa: capture la salida del comando como texto (.txt).',
-    '.tiff': 'Una captura de pantalla no se procesa: capture la salida del comando como texto (.txt).',
-    '.zip': 'Descomprima el archivo y vuelva a correr el script sobre su contenido.',
-    '.7z': 'Descomprima el archivo y vuelva a correr el script sobre su contenido.',
-    '.rar': 'Descomprima el archivo y vuelva a correr el script sobre su contenido.',
-    '.gz': 'Descomprima el archivo y vuelva a correr el script sobre su contenido.',
-    '.pcap': 'Las capturas de paquetes están fuera de alcance; exporte eventos de conexión del FMC en CSV.',
-    '.pcapng': 'Las capturas de paquetes están fuera de alcance; exporte eventos de conexión del FMC en CSV.',
-    '.exe': 'Archivo ejecutable: no se procesa.',
-    '.dll': 'Archivo binario: no se procesa.',
-    '.msg': 'Guarde el contenido del correo como texto (.txt).',
-    '.doc': 'Abra el documento en Word y guárdelo como Texto sin formato (.txt), UTF-8.',
+    '.pdf': 'Export the report as CSV (events) or copy the output as text (.txt).',
+    '.xlsx': 'Export the sheet as CSV (UTF-8) or the output as text (.txt).',
+    '.xls': 'Export the sheet as CSV (UTF-8) or the output as text (.txt).',
+    '.xlsm': 'Export the sheet as CSV (UTF-8) or the output as text (.txt).',
+    '.pptx': 'Copy the command output to a text file (.txt).',
+    '.png': 'A screenshot is not processed: capture the command output as text (.txt).',
+    '.jpg': 'A screenshot is not processed: capture the command output as text (.txt).',
+    '.jpeg': 'A screenshot is not processed: capture the command output as text (.txt).',
+    '.gif': 'A screenshot is not processed: capture the command output as text (.txt).',
+    '.bmp': 'A screenshot is not processed: capture the command output as text (.txt).',
+    '.tif': 'A screenshot is not processed: capture the command output as text (.txt).',
+    '.tiff': 'A screenshot is not processed: capture the command output as text (.txt).',
+    '.zip': 'Extract the archive and run the script again on its contents.',
+    '.7z': 'Extract the archive and run the script again on its contents.',
+    '.rar': 'Extract the archive and run the script again on its contents.',
+    '.gz': 'Extract the archive and run the script again on its contents.',
+    '.pcap': 'Packet captures are out of scope; export FMC connection events as CSV.',
+    '.pcapng': 'Packet captures are out of scope; export FMC connection events as CSV.',
+    '.exe': 'Executable file: not processed.',
+    '.dll': 'Binary file: not processed.',
+    '.msg': 'Save the email content as text (.txt).',
+    '.doc': 'Open the document in Word and save it as Plain Text (.txt), UTF-8.',
 }
 OLE_SIGNATURE = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
-PROTECTED_MESSAGE = ('Documento protegido (Azure RMS / Purview) o formato antiguo de Office. '
-                     'Abrir en Word con la cuenta autorizada > Guardar como > Texto sin formato (.txt), '
-                     'codificación UTF-8, en este mismo equipo, y volver a correr el script.')
-CORRUPTED_MESSAGE = ('Más del 1 % de caracteres inválidos (U+FFFD o NUL): típicamente un binario guardado '
-                     'o subido como texto. Vuelva a exportar la salida original como texto.')
+PROTECTED_MESSAGE = ('Protected document (Azure RMS / Purview) or old Office format. '
+                     'Open it in Word with the authorized account > Save As > Plain Text (.txt), '
+                     'UTF-8 encoding, on this same computer, and run the script again.')
+CORRUPTED_MESSAGE = ('More than 1 % invalid characters (U+FFFD or NUL): typically a binary file saved '
+                     'or uploaded as text. Export the original output again as text.')
 DOCX_MAX_MEMBER_BYTES = 200 * 1024 * 1024
 # 1.6.0 (D41): .docx o .rtf que no se puede leer (antes «error (BadZipFile)», sin instrucción)
-DAMAGED_DOCUMENT_MESSAGE = ('El documento está dañado o no es un Word/RTF válido: ábralo en Word y guárdelo como '
-                            'texto (.txt), o vuelva a exportar la salida.')
+DAMAGED_DOCUMENT_MESSAGE = ('The document is damaged or is not a valid Word/RTF file: open it in Word and save it as '
+                            'text (.txt), or export the output again.')
 # 1.6.0 (D25): motivos fijos de un archivo no procesado (files.csv y consola). Nunca citan contenido de la entrada.
-TEXT_WITHOUT_PROMPTS_MESSAGE = ('Sin prompts de equipo ni configuración reconocible. Cada comando debe ir con el prompt '
-                                'del equipo (equipo# comando); también se acepta la salida completa de show '
-                                'tech-support o el respaldo completo de la configuración.')
+TEXT_WITHOUT_PROMPTS_MESSAGE = ('No device prompts or recognizable configuration. Each command must have the device '
+                                'prompt (device# command); the full show tech-support output or the full '
+                                'configuration backup is also accepted.')
 # 1.5.0 (D28): un .csv que ningún manejador reconoce se omite sin pasar por el procesador de texto. Texto fijo: no
 # cita ni cuenta nada del archivo.
-CSV_UNRECOGNIZED_MESSAGE = ('CSV que no es de eventos de conexión del FMC (faltan las columnas obligatorias src_ip, '
-                            'dst_ip, dst_port y action): no se procesa. Una captura con prompts de equipo debe ir '
-                            'como texto (.txt).')
+CSV_UNRECOGNIZED_MESSAGE = ('CSV that is not FMC connection events (the required columns src_ip, dst_ip, dst_port '
+                            'and action are missing): not processed. A capture with device prompts must be sent '
+                            'as text (.txt).')
 FILE_STATUS_REASONS = {
-    'skipped_unsupported': 'Formato o contenido no reconocido: no es una captura con prompts de equipo, una '
-                           'configuración ni otro formato soportado.',
+    'skipped_unsupported': 'Format or content not recognized: it is not a capture with device prompts, a '
+                           'configuration or another supported format.',
     'skipped_corrupted': CORRUPTED_MESSAGE,
     'skipped_protected': PROTECTED_MESSAGE,
-    'skipped_duplicate': 'Contenido idéntico a otro archivo de la entrada (mismo SHA-256): no se procesa dos veces.',
-    'error': 'Error al procesar el archivo.',
+    'skipped_duplicate': 'Same content as another input file (same SHA-256): not processed twice.',
+    'error': 'Error while processing the file.',
 }
-FILE_STATUS_REASON_DEFAULT = 'Archivo no procesado.'
+FILE_STATUS_REASON_DEFAULT = 'File not processed.'
+WARNING_PREFIX = 'WARNING: '   # advertencias de run.log (run.warn y el aviso de pipeline)
 # 1.6.0 (D40): fallas de escritura. Textos fijos: tipo de excepción y errno, nunca str(exc) (puede citar una ruta).
-WRITE_FATAL_TEXT = ('No se pudo escribir en la carpeta de salida (%s, errno %s). Revise el espacio libre y los '
-                    'permisos de salida\\ y vuelva a ejecutar.')
-NOT_WRITTEN_ACTION = ('El resto del paquete está completo. Para completarlas, revise el espacio libre y los permisos '
-                      'de salida\\ y vuelva a ejecutar.')
-NOT_WRITTEN_MESSAGE = 'salida no escrita: %s (%s)'   # message de files.csv y del Excel: ruta y tipo
+WRITE_FATAL_TEXT = ('Could not write to the output folder (%s, errno %s). Check the free space and the '
+                    'permissions of salida\\ and run again.')
+NOT_WRITTEN_ACTION = ('The rest of the package is complete. To write them, check the free space and the permissions '
+                      'of salida\\ and run again.')
+NOT_WRITTEN_MESSAGE = 'output not written: %s (%s)'   # message de files.csv y del Excel: ruta y tipo
 
 # 1.6.0 (D46): código 3 en sitio. Archivos de entrada implicados (sobre todas las coincidencias) y qué hacer; con una
 # coincidencia sin archivo atribuible (o con el desbordamiento de candidatos) solo el aviso, nunca «Qué hacer».
-SECRET_FILES_HEAD = 'Archivos de entrada implicados (%d):'
-SECRET_NOTIFY = 'No entregue nada y avise al equipo del proyecto con local_only\\run.log.'
-SECRET_UNATTRIBUTED = 'Coincidencias sin archivo de entrada atribuible: %d. ' + SECRET_NOTIFY
-SECRET_WHAT_TO_DO = ('Qué hacer: 1) mueva esos archivos fuera de entrada\\ (todos); 2) vuelva a ejecutar: el paquete '
-                     'saldrá sin ellos; 3) recapture esos comandos con el filtro de secretos (LEEME.txt) y ejecute de '
-                     'nuevo.')
+SECRET_FILES_HEAD = 'Input files involved (%d):'
+SECRET_NOTIFY = 'Do not deliver anything and notify the project team with local_only\\run.log.'
+SECRET_UNATTRIBUTED = 'Matches with no attributable input file: %d. ' + SECRET_NOTIFY
+SECRET_WHAT_TO_DO = ('What to do: 1) move those files out of entrada\\ (all of them); 2) run again: the package '
+                     'will be created without them; 3) capture those commands again with the secret filter '
+                     '(LEEME.txt) and run again.')
 
 # Nombres de puerto conocidos (ASA/IOS/pfSense) -> número
 PORT_NAMES = {

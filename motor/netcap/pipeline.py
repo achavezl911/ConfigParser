@@ -10,7 +10,7 @@ import shutil
 import xml.parsers.expat
 
 from .constantes import (NOT_WRITTEN_MESSAGE, SECRET_FILES_HEAD, SECRET_NOTIFY, SECRET_UNATTRIBUTED,
-                         SECRET_WHAT_TO_DO, FatalError, __version__)
+                         SECRET_WHAT_TO_DO, WARNING_PREFIX, FatalError, __version__)
 from .esquema import TABLE_COLUMNS
 from .util import fs_path, observe, program_sha256, safe_name, sha256_file
 from .entradas import FileInfo, discover_inputs
@@ -80,11 +80,11 @@ def _load_pseudo_key(opts):
         return None
     if opts.pseudo_key_file:
         if not os.path.isfile(fs_path(opts.pseudo_key_file)):
-            raise FatalError('No existe --pseudo-key-file.')
+            raise FatalError('--pseudo-key-file does not exist.')
         with open(fs_path(opts.pseudo_key_file), 'r', encoding='utf-8') as fh:
             txt = fh.read().strip()
         if not re.match(r'^[0-9a-fA-F]{32,128}$', txt):
-            raise FatalError('--pseudo-key-file debe contener la llave en hexadecimal (archivo pseudonym_key.txt).')
+            raise FatalError('--pseudo-key-file must contain the key in hexadecimal (pseudonym_key.txt file).')
         return bytes(bytearray.fromhex(txt))
     return os.urandom(32)
 
@@ -93,16 +93,16 @@ def run_pipeline(opts):
     """Ejecuta la corrida completa y devuelve el objeto Run (con exit_code)."""
     run = Run(opts)
     if not opts.inputs:
-        raise FatalError('Falta --input.')
+        raise FatalError('--input is missing.')
     if not opts.output:
-        raise FatalError('Falta --output.')
+        raise FatalError('--output is missing.')
     if opts.logo and not os.path.isfile(fs_path(opts.logo)):
-        raise FatalError('No existe --logo.')
+        raise FatalError('--logo does not exist.')
     for name, val, minimum in (('--max-file-mb', opts.max_file_mb, 0), ('--stale-days', opts.stale_days, 0),
                                ('--bgp-drops', opts.bgp_drops, 0), ('--clock-skew', opts.clock_skew, 0)):
         if val is not None and (val < minimum or (name == '--max-file-mb' and val == 0)):
-            raise FatalError('%s debe ser %s.' % (name, 'mayor que 0' if name == '--max-file-mb' else
-                                                 'mayor o igual que 0'))
+            raise FatalError('%s must be %s.' % (name, 'greater than 0' if name == '--max-file-mb' else
+                                                 'greater than or equal to 0'))
     zones = DomainResolver.load_zones(opts.zones)
     nets = DomainResolver.load_networks(opts.networks)
     run.resolver = DomainResolver(zones, nets)
@@ -121,7 +121,7 @@ def run_pipeline(opts):
         run.process_file(info)
         profile_file(run, info, i)   # 1.6.1 (161-H): perfil de un texto sin prompts
         # EN-B3: después del perfil, con el estado final (el modo script puede dejarlo parsed)
-        run.log('Archivo %s: %s, %d equipo(s)' % (info.name, info.status, len(info.devices)))
+        run.log('File %s: %s, %d device(s)' % (info.name, info.status, len(info.devices)))
     register_acp_policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
     devices = [run.registry[k] for k in sorted(run.registry)]
     for dev in devices:
@@ -181,9 +181,9 @@ def _secret_failure(run, ex, leaks, checker, overflow=False):
     """Fuga detectada: no hay paquete; se borra export/ y se informa archivo, línea, tipo y longitud.
 
     La bitácora se reescribe sin ninguna línea que contenga un valor registrado (S-07)."""
-    shown = ['%s:%d (tipo %s, longitud %d)' % (f, ln, t, n) for f, ln, t, n, _v in leaks[:200]]
+    shown = ['%s:%d (type %s, length %d)' % (f, ln, t, n) for f, ln, t, n, _v in leaks[:200]]
     if overflow:
-        shown = ['más de %d candidatos a secreto en la fuente: la verificación no puede garantizarse'
+        shown = ['more than %d possible secrets in the source: the check cannot be guaranteed'
                  % Run.SECRET_REGISTRY_CAP]
     run.secret_scan = {'result': 'fallo', 'hits': shown}
     run.secret_scan.update(checker.summary())
@@ -192,16 +192,16 @@ def _secret_failure(run, ex, leaks, checker, overflow=False):
         p = os.path.join(ex.outdir, name)
         if os.path.isfile(fs_path(p)):
             os.remove(fs_path(p))
-    run.log('Verificación de secretos FALLÓ (%d coincidencia(s)); se borró export/ y no se generó el paquete.'
+    run.log('Secret check FAILED (%d match(es)); export/ was deleted and no package was created.'
             % (len(leaks) if not overflow else 0))
     for h in shown:
-        run.log('  valor secreto en ' + h if not overflow else '  ' + h)
+        run.log('  secret value in ' + h if not overflow else '  ' + h)
     run.secret_scan['guidance'] = _secret_guidance(run, leaks, checker, overflow)
     for line in run.secret_scan['guidance']:
         run.log(line)
     safe = []
     for line in run.logs:
-        safe.append('[línea omitida: contenía un valor secreto]' if checker.contains_value(line) else line)
+        safe.append('[line omitted: it contained a secret value]' if checker.contains_value(line) else line)
     ex.local('run.log', '\n'.join(['netcap_parser %s' % __version__] + safe) + '\n')
 
 
@@ -290,12 +290,12 @@ def write_outputs(run, opts, key, devices, tables):
     for name, cols in TABLE_COLUMNS.items():
         ex.csv('tables/%s.csv' % name, cols, tables[name])
     if run.raw_candidates_redacted:
-        run.log('Salida cruda: %d candidato(s) a secreto junto a una palabra clave redactados como '
-                '<REDACTED:candidato> (solo en raw_sanitized/)' % run.raw_candidates_redacted)
+        run.log('Raw output: %d possible secret(s) next to a keyword redacted as '
+                '<REDACTED:candidato> (only in raw_sanitized/)' % run.raw_candidates_redacted)
     xlsx_rel = 'netcap_%s.xlsx' % run.started_file
     xdata = build_xlsx(run, tables, devices, pseudo, scrub=lambda t: scrub_text(run, t, True))
     for err in validate_xlsx(xdata, tables):
-        run.warn('Validación del libro Excel: %s' % err)
+        run.warn('Excel workbook validation: %s' % err)
     ex.binary(xlsx_rel, xdata)
     outputs_info = []
     for rel in sorted(ex.written):
@@ -332,20 +332,20 @@ def write_outputs(run, opts, key, devices, tables):
         _secret_failure(run, ex, leaks, checker)
         return
     if checker.weak_hits:
-        where = ['%s:%d (tipo %s, longitud %d)' % (f, ln, t, n) for f, ln, t, n, _v in checker.weak_hits[:20]]
-        msg = ('Verificación de secretos: %d valor(es) con forma de palabra común quedaron en una posición donde '
-               'podrían ser un secreto; revise antes de enviar: %s' % (len(checker.weak_hits), '; '.join(where)))
+        where = ['%s:%d (type %s, length %d)' % (f, ln, t, n) for f, ln, t, n, _v in checker.weak_hits[:20]]
+        msg = ('Secret check: %d value(s) shaped like a common word remained in a position where they could be a '
+               'secret; review before sending: %s' % (len(checker.weak_hits), '; '.join(where)))
         run.warn(msg)
-        ex.append_local('run.log', 'ADVERTENCIA: ' + msg + '\n')
+        ex.append_local('run.log', WARNING_PREFIX + msg + '\n')
     run.secret_scan = {'result': 'ok'}
     run.secret_scan.update(checker.summary())
     leeme = leeme_revision(run, tables, outputs_info)
     ex.text('00_LEEME_REVISION.md', leeme)
     report_html = build_html_report(run, tables, devices, leeme)
     for err in validate_html(report_html):
-        run.warn('Validación del informe HTML: %s' % err)
+        run.warn('HTML report validation: %s' % err)
     ex.text('reporte.html', report_html)
-    ex.append_local('run.log', 'Verificación de secretos por valor: OK (%d valores, %d archivos)\n'
+    ex.append_local('run.log', 'Secret check by value: OK (%d values, %d files)\n'
                     % (run.secret_scan['values_checked'], run.secret_scan['files_scanned']))
     manifest = build_manifest(run, opts, ex)
     ex.text('manifest.json', json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + '\n')
@@ -382,7 +382,7 @@ def _note_not_written(run, ex, tables):
     run.outputs_not_written = ex.not_written
     notes = collections.OrderedDict()
     for f in ex.not_written:
-        run.warn('Salida no escrita: %s (%s, errno %s)' % (f['path'], f['type'], f['errno']))
+        run.warn('Output not written: %s (%s, errno %s)' % (f['path'], f['type'], f['errno']))
         if f['source']:
             notes.setdefault(f['source'], []).append(NOT_WRITTEN_MESSAGE % (f['path'], f['type']))
     for row in tables['files']:
@@ -411,7 +411,7 @@ def write_external(run, ex, pseudo):
         for rel, data in e['handler'].escribir(e['carga'], transformar):
             rel = '%s/%s' % (kind, safe_name(rel))
             if rel in ex.written:
-                run.warn('Salida %s repetida: se omitió la segunda.' % rel)
+                run.warn('Output %s repeated: the second one was skipped.' % rel)
                 continue
             if ex.binary(rel, data, source=e['info'].name):
                 e['outputs'].append(rel)

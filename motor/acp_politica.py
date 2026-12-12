@@ -503,8 +503,8 @@ def clave_version(pol):
     base = 'Last Modified'
     if f is None:
         f = fecha_orden(pol.get('creado', ''))
-        base = 'fecha de creación del PDF'
+        base = 'PDF creation date'
     if f is None:
         f = ()
-        base = 'nombre de archivo'
+        base = 'file name'
     return (f, pol.get('archivo', '')), base
