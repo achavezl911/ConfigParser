@@ -188,7 +188,7 @@ class TestC3SinLeemeHuerfano(Base):
         with _reemplazo_que_falla(set(range(1, 99))):
             res = K.aplicar('aplicar', kit)
         self.assertEqual(res[0], 1, res[1])
-        self.assertIn('ERROR [PAR-19]: No se puede cambiar historial_parches/EN_CURSO.json', res[1])
+        self.assertIn('ERROR [PAR-19]: Cannot change historial_parches/EN_CURSO.json', res[1])
         self.assertIn(C.SIN_CAMBIOS.strip(), res[1])
         self.assertEqual(K.arbol(kit), P.arbol_base)
         self.assertIsNone(ap_comun.leer_diario(kit))
@@ -196,14 +196,14 @@ class TestC3SinLeemeHuerfano(Base):
         self.assertIn('fin · sin cambios · código 1 [PAR-19]', self.registro_valido(kit))
         codigo, texto = K.aplicar('continuar', kit)
         self.assertEqual(codigo, 1)
-        self.assertIn('Aviso [PAR-17]', texto)
+        self.assertIn('Warning [PAR-17]', texto)
 
     def test_par17_borra_el_leeme_huerfano(self):
         kit = P.nuevo_kit()
         with open(os.path.join(kit, LEEME), 'wb') as fh:
             fh.write(b'LEEME huerfano (sintetico)\r\n')
         codigo, texto = K.aplicar('continuar', kit)
-        self.assertEqual((codigo, texto.splitlines()[-1]), (1, 'Aviso [PAR-17]: ' + C.TEXTOS['PAR-17']))
+        self.assertEqual((codigo, texto.splitlines()[-1]), (1, 'Warning [PAR-17]: ' + C.TEXTOS['PAR-17']))
         self.assertFalse(os.path.exists(os.path.join(kit, LEEME)))
         self.assertEqual(K.arbol(kit), P.arbol_base)
 
@@ -230,7 +230,7 @@ class TestC4TextosPar11(Base):
         self.assertEqual(codigo, 1)
         self.assertIn('ERROR [PAR-11]: ' + C.NO_COINCIDE_11 % DESTINO, texto)
         self.assertEqual(K.arbol(kit), antes)
-        self.ok(K.aplicar('aplicar', kit, respuestas={'REPARAR': 'REPARAR'}), P.arbol_destino, kit)
+        self.ok(K.aplicar('aplicar', kit, respuestas={'REPAIR': 'REPAIR'}), P.arbol_destino, kit)
         self.ok(K.revertir(kit), P.arbol_base, kit)
 
     def test_fila_de_la_guia(self):

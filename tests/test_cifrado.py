@@ -387,8 +387,8 @@ class TestK_Muestra(unittest.TestCase):
                 with self.assertRaises(C.ErrorDestinatarios) as cm:
                     C.leer_destinatarios(ruta)
                 mensaje = cm.exception.args[0]
-                self.assertTrue(mensaje.startswith('config/age_destinatarios.txt, línea 2 («'), mensaje)
-                citado = mensaje.split('«', 1)[1].split('»', 1)[0]
+                self.assertTrue(mensaje.startswith('config/age_destinatarios.txt, line 2 ("'), mensaje)
+                citado = mensaje.split('"', 1)[1].split('"', 1)[0]
                 self.assertLessEqual(len(citado), 8)
                 for i in range(len(linea) - 8):
                     self.assertNotIn(linea[i:i + 9], mensaje)
@@ -424,7 +424,7 @@ class TestArchivos(unittest.TestCase):
                 self.assertIn(palabra, texto, rel)
         for motivo in (C.MOTIVO_PQ, C.MOTIVO_ORDEN_BAJO):
             self.assertIn('generar <', motivo)
-        self.assertIn('consultor responsable', C.ERROR_VACIO)
+        self.assertIn('consultant in charge', C.ERROR_VACIO)
         self.assertNotIn('ponga dos', C.ERROR_VACIO)
         self.assertIn('config/age_destinatarios.ejemplo.txt', E.archivos())
 

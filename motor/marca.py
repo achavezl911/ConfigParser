@@ -23,9 +23,9 @@ from . import __version__
 from .previa import SIN_ESCRITURA, ErrorConfig
 
 NOMBRE = 'EN_USO.txt'
-EN_CURSO = ('Hay otra corrida de ConfigParser en curso en esta carpeta. Espere a que termine o cierre su ventana y '
-            'vuelva a ejecutar')
-CONTENIDO = 'ConfigParser %s\r\nCorrida en curso desde %s (hora local). Se borra sola al terminar.\r\n'
+EN_CURSO = ('Another ConfigParser run is in progress in this folder. Wait for it to finish or close its window, '
+            'and run again')
+CONTENIDO = 'ConfigParser %s\r\nRun in progress since %s (local time). It is deleted when the run ends.\r\n'
 INTENTOS = 3   # carreras con otra corrida que crea o suelta la marca a la vez; después, «en curso»
 _CANDADO = hasattr(os, 'lockf')
 _BANDERAS = os.O_RDWR | getattr(os, 'O_BINARY', 0)

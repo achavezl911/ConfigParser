@@ -10,9 +10,9 @@ for py in "${CONFIGPARSER_PYTHON:-}" python3 python; do
         exec "$py" "$aqui/$guion"
     fi
 done
-echo 'No se encontro Python 3.8 o posterior. Use el kit completo (carpeta python) o defina CONFIGPARSER_PYTHON.' >&2
+echo 'Python 3.8 or later was not found. Use the full kit (python folder) or set CONFIGPARSER_PYTHON.' >&2
 if [ -t 0 ] && [ -t 1 ]; then
-    printf 'Presione Enter para cerrar...'
+    printf 'Press Enter to close...'
     read -r respuesta || :
 fi
 exit 1

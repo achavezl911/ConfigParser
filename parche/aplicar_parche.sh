@@ -8,7 +8,7 @@
 # comillas. Uso: sh aplicar_parche.sh [--kit <carpeta del kit>]
 pausa() {
     if [ -t 0 ] && [ -t 1 ]; then
-        printf 'Presione Enter para cerrar...'
+        printf 'Press Enter to close...'
         read -r respuesta || :
     fi
 }
@@ -30,7 +30,7 @@ else
     done
 fi
 if [ -z "$kit" ]; then
-    echo 'ERROR [PAR-01]: No se encontro la carpeta de ConfigParser: extraiga el zip del parche dentro de la carpeta del kit (o indiquela con --kit). No se cambio nada.' >&2
+    echo 'ERROR [PAR-01]: The ConfigParser folder was not found: extract the patch zip inside the kit folder (or give the kit folder with --kit). Nothing was changed.' >&2
     pausa
     exit 1
 fi
@@ -41,6 +41,6 @@ for py in "${CONFIGPARSER_PYTHON:-}" python3 python; do
         exec "$py" "$kit/comprobar.py"
     fi
 done
-echo 'No se encontro Python 3.8 o posterior. Use el kit completo (carpeta python) o defina CONFIGPARSER_PYTHON.' >&2
+echo 'Python 3.8 or later was not found. Use the full kit (python folder) or set CONFIGPARSER_PYTHON.' >&2
 pausa
 exit 1

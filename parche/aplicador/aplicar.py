@@ -19,20 +19,20 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 if AQUI not in sys.path:
     sys.path.insert(0, AQUI)   # con el Python incrustado del kit (._pth) la carpeta del guion no está
 ACCIONES = ('aplicar', 'continuar', 'revertir')
-USO = 'Uso: aplicar.py aplicar|continuar|revertir [--kit <carpeta del kit>]'
+USO = 'Usage: aplicar.py aplicar|continuar|revertir [--kit <kit folder>]'
 
 
 def _pausa():
     try:
         if sys.stdin is not None and sys.stdout is not None and sys.stdin.isatty() and sys.stdout.isatty():
-            input('Presione Enter para cerrar...')
+            input('Press Enter to close...')
     except (EOFError, KeyboardInterrupt, OSError, ValueError):
         pass
 
 
 if sys.version_info < (3, 8) and __name__ == '__main__':
-    print('El parche de ConfigParser requiere Python 3.8 o posterior (versión actual: %s). Ejecute '
-          'APLICAR_PARCHE.cmd, que usa el Python del kit.' % sys.version.split()[0])
+    print('The ConfigParser patch needs Python 3.8 or later (current version: %s). Run APLICAR_PARCHE.cmd, '
+          'which uses the kit Python.' % sys.version.split()[0])
     _pausa()
     sys.exit(1)
 
@@ -41,8 +41,8 @@ try:
 except Exception:   # aplicador incompleto o dañado: nunca una traza
     if __name__ != '__main__':
         raise
-    print('ERROR [PAR-07]: el aplicador del parche está incompleto o dañado. No se hizo nada en esta ejecución; '
-          'vuelva a extraer el zip del parche.')
+    print('ERROR [PAR-07]: the patch tool is incomplete or damaged. Nothing was done; extract the patch zip '
+          'again.')
     _pausa()
     sys.exit(1)
 
@@ -80,7 +80,7 @@ def main(argv=None, casa=None, decir=None, preguntar=None):
     try:
         return ap_secuencia.correr(args[0], kit, casa, decir, preguntar)
     except Exception:   # la última red: correr() ya no deja pasar ninguna
-        print('ERROR [PAR-16]: el aplicador se detuvo (error interno).')
+        print('ERROR [PAR-16]: the patch tool stopped (internal error).')
         return 1
 
 

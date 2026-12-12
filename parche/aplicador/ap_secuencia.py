@@ -40,14 +40,14 @@ from ap_verificar import (comparar, estado_actual, objetivo_aplicar, revisar_pyt
 LANZADORES = (('APLICAR_PARCHE.cmd', ('CONTINUAR.cmd', 'REVERTIR.cmd')),
               ('aplicar_parche.sh', ('continuar.sh', 'revertir.sh')))
 LEEME_TEXTO = (
-    'ConfigParser: hay un parche a medio aplicar o a medio revertir (version %(d)s).\r\n\r\n'
-    'No copie nada encima ni borre la carpeta: perderia su configuracion.\r\n\r\n'
-    'Para terminar:  historial_parches\\%(d)s\\CONTINUAR.cmd\r\n'
-    '                (Linux: sh historial_parches/%(d)s/continuar.sh)\r\n'
-    'Para regresar a la version anterior:  historial_parches\\%(d)s\\REVERTIR.cmd\r\n'
-    '                (Linux: sh historial_parches/%(d)s/revertir.sh)\r\n\r\n'
-    'Si no se resuelve, envie el historial_parches\\aplicacion_<fecha>.txt mas reciente o dicte el codigo PAR que\r\n'
-    'muestra la pantalla.\r\n')
+    'ConfigParser: a patch is half-applied or half-reverted (version %(d)s).\r\n\r\n'
+    'Do not copy anything over the folder or delete it: you would lose your configuration.\r\n\r\n'
+    'To finish:  historial_parches\\%(d)s\\CONTINUAR.cmd\r\n'
+    '            (Linux: sh historial_parches/%(d)s/continuar.sh)\r\n'
+    'To go back to the previous version:  historial_parches\\%(d)s\\REVERTIR.cmd\r\n'
+    '            (Linux: sh historial_parches/%(d)s/revertir.sh)\r\n\r\n'
+    'If this does not solve it, send the latest historial_parches\\aplicacion_<date>.txt or read out the PAR\r\n'
+    'code shown on the screen.\r\n')
 
 
 def _decir(texto):
@@ -176,7 +176,7 @@ def preparar(ctx, previo, nuevo_obj, conservar=False):
     conservar (REPARAR en el destino): estado_previo.json y respaldo/ de la aplicación anterior se quedan."""
     ctx.paso = 2
     ctx.registro.en_paso(2, 'inicio')
-    ctx.decir('Paso 2 de 11: respaldo y archivos nuevos.')
+    ctx.decir('Step 2 of 11: backup and new files.')
     gancho('aplicar', 'paso2')
     respaldo, nuevo = J(ctx.carpeta, 'respaldo'), J(ctx.carpeta, 'nuevo')
     if not conservar:
@@ -226,7 +226,7 @@ def herramientas(ctx, sentido, h_obj):
     sin diario no hay LEEME). Si el diario no se deja escribir, PAR-19 sin cambios en el producto."""
     ctx.paso = 3
     ctx.registro.en_paso(3, 'inicio')
-    ctx.decir('Paso 3 de 11: herramientas para continuar o revertir (historial_parches\\%s).' % ctx.destino)
+    ctx.decir('Step 3 of 11: tools to continue or revert (historial_parches\\%s).' % ctx.destino)
     gancho(sentido, 'paso3')
     if not ctx.desde_historial:
         _copiar_carpeta(os.path.join(ctx.casa, 'aplicador'), os.path.join(ctx.carpeta, 'aplicador'), '.py')
@@ -251,7 +251,7 @@ def cierre(ctx, sentido, h_obj, resultado, salida, codigo=None):
     try:
         diario(ctx, sentido, 10, h_obj)
         ctx.registro.en_paso(10, 'inicio')
-        ctx.decir('Paso 10 de 11: cierre.')
+        ctx.decir('Step 10 of 11: closing.')
         gancho(sentido, 'paso10')
         reintentar(ctx, sentido, LEEME, lambda: quitar(os.path.join(ctx.kit, LEEME)))
         nuevo = J(ctx.carpeta, 'nuevo')
@@ -298,7 +298,7 @@ def seguir(ctx, sentido, desde, previo, nuevo_obj):
     ctx.registro.sentido = sentido
     if desde <= 9:
         origen_fuente = fuente(ctx, sentido, objetivo)
-        ctx.decir('Pasos %d a 9 de 11: cambio del producto. No cierre esta ventana.' % desde)
+        ctx.decir('Steps %d to 9 of 11: changing the product. Do not close this window.' % desde)
         try:
             llevar_a(ctx, sentido, objetivo, origen, origen_fuente, desde)
         except FuenteDanada as exc:
@@ -354,13 +354,13 @@ def aplicar(ctx):
     if base is None:
         base, previo, conservar = REP.ofrecer(ctx, vers, disco)
         _base(ctx, base)
-        ctx.decir('Paso 1 de 11: REPARAR confirmado; la copia queda en ConfigParser %s.' % ctx.destino)
+        ctx.decir('Step 1 of 11: REPAIR confirmed; the copy will be ConfigParser %s.' % ctx.destino)
     else:
         _base(ctx, base)
         ctx.instalada = base
         ctx.registro.inicio(base)
         revisar_python(ctx, base)
-        ctx.decir('Paso 1 de 11: versión instalada por huella: ConfigParser %s; Python del kit íntegro.' % base)
+        ctx.decir('Step 1 of 11: installed version by fingerprint: ConfigParser %s; kit Python intact.' % base)
     if ctx.carga is None:
         raise _danado('carga')
     previo = previo or estado_actual(ctx, base)
@@ -395,7 +395,7 @@ def revertir(ctx):
     previo = leido[1]
     nuevo_obj = objetivo_aplicar(ctx, previo)
     fuente(ctx, 'revertir', previo, 'sin cambios')
-    ctx.decir('Paso 1 de 11: versión instalada por huella: ConfigParser %s; se regresa a %s.'
+    ctx.decir('Step 1 of 11: installed version by fingerprint: ConfigParser %s; going back to %s.'
               % (ctx.destino, ctx.base))
     verificar_escritura(ctx)
     G.bloqueos(ctx, 'revertir', previo)
@@ -426,7 +426,7 @@ def reanudar(ctx, d):
     _base(ctx, d['base'])
     ctx.registro.sentido = d['sentido']
     ctx.registro.inicio('ninguna')
-    ctx.decir('Hay un parche a medias (%s, paso %d): se continúa.' % (d['sentido'], d['paso']))
+    ctx.decir('There is a half-applied patch (%s, step %d): continuing.' % (C.ACCIONES[d['sentido']], d['paso']))
     base, previo = _previo(ctx, 'compuerta activa')
     if base != d['base']:
         raise ErrorParche('PAR-10', C.TEXTOS['PAR-10'], 'compuerta activa')
@@ -450,7 +450,7 @@ def reanudar(ctx, d):
 
 def ejecutar(ctx):
     cargar(ctx)
-    ctx.decir('ConfigParser: parche a la versión %s (%s).' % (ctx.destino, ctx.accion))
+    ctx.decir('ConfigParser: patch to version %s (%s).' % (ctx.destino, C.ACCIONES[ctx.accion]))
     d = leer_diario(ctx.kit)
     if d is False:
         ctx.registro.inicio('ninguna')
@@ -484,13 +484,12 @@ def correr(accion, kit, casa, decir=None, preguntar=None):
         if d:
             texto += C.SEGUIR % d['destino']
         elif d is None:
-            texto += ' No se cambió nada.'
+            texto += C.SIN_CAMBIOS
         ctx.decir(C.linea('PAR-16', texto + enviar()))
         ctx.registro.fin('compuerta activa' if d is not None else 'sin cambios', 1, 'PAR-16')
         return 1
     if fin in ('aplicado', 'revertido', 'reparado'):
-        ctx.decir(('Copia reparada: ConfigParser %s.' if fin == 'reparado' else 'Parche ' + fin + ': ConfigParser %s.')
-                  % (ctx.base if fin == 'revertido' else ctx.destino))
+        ctx.decir(C.FINES[fin] % (ctx.base if fin == 'revertido' else ctx.destino))
         if ctx.aviso:
             ctx.decir(C.linea('PAR-24', ctx.aviso))
         return 0

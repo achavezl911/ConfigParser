@@ -97,15 +97,15 @@ class _Arbol(unittest.TestCase):
         for _, _, identidad in llaves:
             self.assertEqual(descifrar(cifrado, secreto_de(identidad)), claro)
         n = len(llaves)
-        bloque = [O.CIFRADO_SI % (n, 'destinatario' if n == 1 else 'destinatarios'), O.CIFRADO_SHA % sha, O.LLEVAR]
+        bloque = [O.CIFRADO_SI % (n, 'recipient' if n == 1 else 'recipients'), O.CIFRADO_SHA % sha, O.LLEVAR]
         if n == 1:
-            bloque.append('Aviso [PRE-11]: %s.' % C.AVISO_UNO)   # 161-C
+            bloque.append('Warning [PRE-11]: %s.' % C.AVISO_UNO)   # 161-C
         lineas = out.splitlines()
         i = lineas.index(bloque[0])
         self.assertEqual(lineas[i:i + len(bloque)], bloque)
-        self.assertEqual(sum(1 for ln in lineas if ln.startswith('Cifrado:')), 1)
+        self.assertEqual(sum(1 for ln in lineas if ln.startswith('Encryption:')), 1)
         self.assertEqual(lineas[i - 1], 'Revise export/00_LEEME_REVISION.md antes de enviar')
-        self.assertIn('Configuración: %s; ' % PR.DESTINATARIOS, out)
+        self.assertIn('Configuration: %s; ' % PR.DESTINATARIOS, out)
         self.assertNotIn('ERROR', err)
         return out, err, carpeta
 
@@ -123,7 +123,7 @@ class _Arbol(unittest.TestCase):
                 self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [TR.ULTIMO])
                 with open(os.path.join(self.raiz, 'salida', TR.ULTIMO), encoding='utf-8') as fh:
                     self.assertTrue(fh.read().startswith('error %s · ' % motivo))
-                self.assertNotIn('Verificación previa: correcta', out)
+                self.assertNotIn('Pre-check: passed', out)
         return consola
 
 
@@ -137,10 +137,10 @@ class TestC_SinDestinatarios(_Arbol):
         self.assertEqual(nombres, ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
         self.assert_zip_intacto(carpeta, out)
         lineas = _antes_del_cierre(out)
-        self.assertEqual(lineas[-1], 'Cifrado: no (no hay config/age_destinatarios.txt)')
+        self.assertEqual(lineas[-1], 'Encryption: no (there is no config/age_destinatarios.txt)')
         self.assertEqual(lineas[-2], 'Revise export/00_LEEME_REVISION.md antes de enviar')
-        self.assertEqual(sum(1 for ln in lineas if 'Cifrado' in ln or '.age' in ln), 1)
-        self.assertIn('Configuración: (ninguna); ', out)
+        self.assertEqual(sum(1 for ln in lineas if 'Encryption' in ln or '.age' in ln), 1)
+        self.assertIn('Configuration: (none); ', out)
         self.assertEqual(err, '')
 
 
@@ -236,13 +236,13 @@ class TestF_ReglasDelArchivo(_Arbol):
             with self.subTest(muestra=privada[:8]):
                 consola = self.assert_rechazo('# uno\n%s\n  %s  \n' % (d, privada),
                                               self.linea(3, privada, C.MOTIVO_PRIVADA))
-                self.assertIn('(«%s»)' % privada[:8], consola)
+                self.assertIn('("%s")' % privada[:8], consola)
                 self.assertNotIn(privada[8:16], consola)
                 self.assertNotIn(identidad[16:].lower(), consola.lower())
                 for base, _, nombres in os.walk(os.path.join(self.raiz, 'salida')):
                     self.assertEqual([n for n in nombres if n != TR.ULTIMO], [], base)   # 161-C
-        self.assertEqual(C.MOTIVO_PRIVADA, 'es una llave PRIVADA: no debe estar en este equipo. Bórrela de este '
-                         'archivo y de este equipo y ponga solo las llaves públicas (age1…).')
+        self.assertEqual(C.MOTIVO_PRIVADA, 'is a PRIVATE key: it must not be on this computer. Delete it from this '
+                         'file and from this computer, and keep only the public keys (age1…).')
 
     def test_f_mas_de_20(self):
         llaves = [generar()[1] for _ in range(21)]
@@ -255,7 +255,7 @@ class TestF_ReglasDelArchivo(_Arbol):
         for funcion in (O.main, O.comprobar):
             codigo, out, err = _orq(funcion, self.raiz)
             self.assertEqual(codigo, 1, out + err)
-            self.assertTrue(err.startswith('ERROR [PRE-05]: No se pudo leer config/age_destinatarios.txt ('), err)
+            self.assertTrue(err.startswith('ERROR [PRE-05]: Could not read config/age_destinatarios.txt ('), err)
 
     def test_f_autoprueba_falla(self):
         _escribir(self.archivo, generar()[1] + '\n')
@@ -287,8 +287,8 @@ class TestF_NombreCasiIgual(_Arbol):
         _escribir(os.path.join(self.raiz, 'config', nombre), generar()[1] + '\n' if contenido is None else contenido)
 
     def test_f_texto_fijo(self):
-        self.assertEqual(PR.NOMBRE_PARECIDO % 'x', 'Hay un archivo de destinatarios con otro nombre (x). Renómbrelo '
-                         'a age_destinatarios.txt (Windows puede ocultar la extensión .txt) y vuelva a ejecutar.')
+        self.assertEqual(PR.NOMBRE_PARECIDO % 'x', 'There is a recipients file with another name (x). Rename it to '
+                         'age_destinatarios.txt (Windows may hide the .txt extension) and run again.')
 
     def ejemplo(self):
         self.otro(PR.EJEMPLO, _leer(os.path.join(RAIZ, 'config', PR.EJEMPLO)))
@@ -317,7 +317,7 @@ class TestF_NombreCasiIgual(_Arbol):
         self.ejemplo()
         codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 0, out + err)
-        self.assertEqual(_antes_del_cierre(out)[-1], 'Cifrado: no (no hay config/age_destinatarios.txt)')
+        self.assertEqual(_antes_del_cierre(out)[-1], 'Encryption: no (there is no config/age_destinatarios.txt)')
         self.assertEqual(self.corrida()[1], ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
 
     def test_f_exacto_y_casi_igual(self):
@@ -339,7 +339,7 @@ class TestG_FallaDelCifrado(_Arbol):
         self.assertEqual(nombres, ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
         self.assert_zip_intacto(carpeta, out)
         self.assertEqual(err, 'ERROR [COR-01]: %s\n' % (O.NO_CIFRADO % (tipo, carpeta)))   # 161-C
-        self.assertNotIn('Cifrado:', out)
+        self.assertNotIn('Encryption:', out)
         self.assertNotIn('ERROR interno', err)
         return carpeta
 
@@ -406,7 +406,7 @@ class TestG_FallaDelCifrado(_Arbol):
         self.assertEqual(tmps, [True])
         carpeta, nombres = self.corrida()
         self.assertEqual(nombres, ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
-        self.assertEqual(err, 'Interrumpido.\n')
+        self.assertEqual(err, 'Interrupted.\n')
 
 
 class TestH_Codigo3(_Arbol):

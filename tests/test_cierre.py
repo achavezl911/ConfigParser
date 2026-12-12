@@ -123,14 +123,14 @@ class TestA_Bloque(Base):
         b = bloque(out)
         self.assertEqual(b[:3], [O.CIERRE_TITULO, '-' * len(O.CIERRE_TITULO),
                                  O.CIERRE_EQUIPOS % len(tabla(sal, 'devices'))])
-        self.assertEqual(b[3], O.CIERRE_FALTAN % (sum(archivo.values()), 3, 'equipos'))
+        self.assertEqual(b[3], O.CIERRE_FALTAN % (sum(archivo.values()), 3, 'devices'))
         self.assertEqual(b[4:7], ['  %s: %d' % kv for kv in sorted(archivo.items())])
         cobertura = tabla(sal, 'checks_coverage')
         self.assertEqual(b[7], O.CIERRE_NO_EVALUADAS % (sum(1 for c in cobertura if c['evaluated'] == 'no'),
                                                         len(cobertura)))
         self.assertEqual(b[8:], [O.CIERRE_OMITIDOS % 1, '  - danado.docx', O.CIERRE_ANTES])
         self.assertEqual(out.replace('\r\n', '\n').splitlines()[-len(b) - 1:], [''] + b)   # al final
-        self.assertNotIn('Equipos esperados', out)
+        self.assertNotIn('Expected devices', out)
 
     def test_a_sin_faltantes_un_equipo(self):
         run = types.SimpleNamespace(tables={'devices': [{'device_id': 'lab-x-01', 'platform': 'cisco_ios'}],
@@ -154,17 +154,17 @@ class TestA_Bloque(Base):
         with contextlib.redirect_stdout(out):
             O._cierre(run, esperados)
         b = bloque(out.getvalue())
-        i = b.index(O.CIERRE_FALTAN % (70, 35, 'equipos'))
-        self.assertEqual(b[i + 1:i + 32], ['  lab-k-%02d: 2' % n for n in range(1, 31)] + ['  … y 5 más'])
+        i = b.index(O.CIERRE_FALTAN % (70, 35, 'devices'))
+        self.assertEqual(b[i + 1:i + 32], ['  lab-k-%02d: 2' % n for n in range(1, 31)] + ['  … and 5 more'])
         self.assertEqual(b[i + 32], O.CIERRE_NO_EVALUADAS % (2, 3))
         self.assertEqual(b[i + 33:i + 65], [O.CIERRE_OMITIDOS % 32] + ['  - f%02d.txt' % n for n in range(30)] +
-                         ['  … y 2 más'])
+                         ['  … and 2 more'])
         todo = plano(b)
-        self.assertIn(O.CIERRE_SIN_CAPTURA % (40, ', '.join('LAB-X-%02d' % n for n in range(30)) + ' … y 10 más'),
+        self.assertIn(O.CIERRE_SIN_CAPTURA % (40, ', '.join('LAB-X-%02d' % n for n in range(30)) + ' … and 10 more'),
                       todo)
         self.assertIn(O.CIERRE_NO_ESPERADOS % (35, ', '.join('lab-k-%02d' % n for n in range(1, 31)) +
-                                               ' … y 5 más'), todo)
-        self.assertTrue(all(len(ln) <= 104 for ln in b if not ln.startswith('Antes de irse')))
+                                               ' … and 5 more'), todo)
+        self.assertTrue(all(len(ln) <= 104 for ln in b if not ln.startswith('Before you leave')))
 
 
 class TestB_Esperados(Base):
@@ -176,7 +176,7 @@ class TestB_Esperados(Base):
                        '  lab-asa-01  \n')
         code, out, err = self.correr()
         self.assertIn(code, (0, 2), out + err)
-        self.assertIn('Configuración: %s; ' % O.ESPERADOS, out)
+        self.assertIn('Configuration: %s; ' % O.ESPERADOS, out)
         todo = plano(bloque(out))
         self.assertIn(O.CIERRE_SIN_CAPTURA % (1, 'lab-sw-99.example.com'), todo)
         self.assertIn(O.CIERRE_NO_ESPERADOS % (1, 'lab-core-01'), todo)
@@ -217,8 +217,8 @@ class TestC_SinLista(Base):
             self.esperados('lab-asa-01\nlab-sw-99\n')
             _c2, con, _e2 = self.correr()
         self.assertIn(O.CIERRE_TITULO, sin)
-        self.assertNotIn('Equipos esperados', sin)
-        self.assertNotIn('Equipos capturados que no', sin)
+        self.assertNotIn('Expected devices', sin)
+        self.assertNotIn('Captured devices that were not', sin)
         self.assertNotIn(O.ESPERADOS, sin)
         self.assertIn(O.CIERRE_SIN_CAPTURA % (1, 'lab-sw-99'), con)
         a, b = self.corridas()
@@ -278,7 +278,7 @@ class TestD_Consola(Base):
         with mock.patch('motor.cifrado.cifrar_archivo', side_effect=OSError):
             code, texto = self.correr_unido()
         self.assertEqual(code, O.CODIGO_CIFRADO, texto)
-        self.assertIn('No se pudo cifrar la salida (OSError)', texto)
+        self.assertIn('The output could not be encrypted (OSError)', texto)
         self.assertEqual(self.consola(), texto)
         self.assertEqual(bloque(texto)[-1], O.CIERRE_ANTES)   # export.zip quedó en claro: hay paquete
 
@@ -287,7 +287,7 @@ class TestD_Consola(Base):
         self.esperados('lab-sw-99\n')
         code, texto = self.correr_unido(O.comprobar)
         self.assertEqual(code, 0, texto)
-        self.assertIn('Configuración: %s; ' % O.ESPERADOS, texto)
+        self.assertIn('Configuration: %s; ' % O.ESPERADOS, texto)
         self.assertNotIn(O.CIERRE_TITULO, texto)
         self.assertEqual(len(self.consolas()), 1)
         self.assertEqual(self.consola(os.path.join(self.corridas()[-1], 'resultado')), texto)
@@ -339,7 +339,7 @@ class TestF_Codigo3(Base):
             code, texto = self.correr_unido()
         self.assertEqual(code, 3, texto)
         self.assertNotIn(O.CIERRE_TITULO, texto)
-        self.assertNotIn('Equipos esperados', texto)
+        self.assertNotIn('Expected devices', texto)
         consola = self.consola()
         self.assertEqual(consola, texto)
         self.assertIn('Verificación de secretos: FALLÓ', consola)
@@ -356,7 +356,7 @@ class TestG_ListaInvalida(Base):
                 code, out, err = self.correr() if funcion is O.main else self.correr_comprobar()
                 self.assertEqual(code, 1, out + err)
                 self.assertEqual(err, 'ERROR [CFG-05]: %s\n' % (O.ESPERADOS_ERROR % motivo))
-                self.assertNotIn('Verificación previa', out)
+                self.assertNotIn('Pre-check', out)
                 self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
                 self.assertEqual(self.consolas(), [])
 
@@ -376,17 +376,17 @@ class TestG_ListaInvalida(Base):
 
     def test_g_utf16(self):
         self.esperados('lab-sw-01\n'.encode('utf-16'))
-        self.assert_codigo_1('bytes NUL: no es texto UTF-8')
+        self.assert_codigo_1('NUL bytes: not UTF-8 text')
 
     def test_g_nul(self):
         self.esperados(b'lab-sw-01\n\x00\n')
-        self.assert_codigo_1('bytes NUL: no es texto UTF-8')
+        self.assert_codigo_1('NUL bytes: not UTF-8 text')
 
     def test_g_carpeta(self):
         os.makedirs(os.path.join(self.raiz, 'config', O.ESPERADOS))
         code, out, err = self.correr()
         self.assertEqual(code, 1, out + err)
-        self.assertTrue(err.startswith('ERROR [CFG-05]: config/%s no se pudo leer (' % O.ESPERADOS), err)
+        self.assertTrue(err.startswith('ERROR [CFG-05]: config/%s could not be read (' % O.ESPERADOS), err)
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
 
 

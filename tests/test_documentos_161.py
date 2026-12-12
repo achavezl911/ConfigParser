@@ -57,8 +57,10 @@ class TestGuia(unittest.TestCase):
         for titulo in ('Aplicar un parche', 'Parche a medias: no copie nada encima', 'Si algo falla',
                        'Reinstalar sin perder datos', 'Códigos de motivo'):
             self.assertIn(titulo, titulos)
-        citada = re.search(r'sección "([^"]+)"', previa.COPIA_DANADA).group(1)   # el mensaje de copia dañada
-        self.assertIn(citada, titulos)
+        citada = re.search(r'section "([^"]+)"', previa.COPIA_DANADA).group(1)   # el mensaje de copia dañada
+        # EN-D: el mensaje ya está en inglés y la guía sigue en español hasta EN-H, que debe titularla así
+        self.assertEqual(citada, 'Reinstall without losing data')
+        self.assertIn({'Reinstall without losing data': 'Reinstalar sin perder datos'}[citada], titulos)
         self.assertIn('En una carpeta de red no hay protección contra dos corridas a\nla vez.', self.guia)
         si_falla = seccion(self.guia, '9. Si algo falla')
         for parte in ('diagnostico.cmd', 'Qué mandar', 'salida\\ultimo_error.txt', '[ref …]', 'no se manda'):

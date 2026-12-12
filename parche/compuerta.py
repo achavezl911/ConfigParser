@@ -11,14 +11,14 @@ import sys
 
 sys.dont_write_bytecode = True
 
-TEXTO = ('ERROR [PRE-07]: Hay un parche a medio aplicar o a medio revertir. Ejecute '
-         'historial_parches\\<destino>\\CONTINUAR.cmd. No copie nada encima ni borre la carpeta.')
+TEXTO = ('ERROR [PRE-07]: A patch is half-applied or half-reverted. Run historial_parches\\<destino>\\CONTINUAR.cmd. '
+         'Do not copy anything over the folder or delete it.')
 
 
 def _pausa():
     try:
         if sys.stdin is not None and sys.stdout is not None and sys.stdin.isatty() and sys.stdout.isatty():
-            input('Presione Enter para cerrar...')
+            input('Press Enter to close...')
     except (EOFError, KeyboardInterrupt, OSError, ValueError):
         pass
 

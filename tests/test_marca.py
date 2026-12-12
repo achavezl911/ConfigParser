@@ -132,7 +132,7 @@ class TestFinales(_Base):
             ('código 1 (FatalError de Netcap, genérico)', 'O.netcap.options_from_args',
              lanza(O.netcap.FatalError('--zones simulado')), 1, 'ERROR [CFG-07]: config/zones_map.csv simulado\n'),
             ('excepción', 'O._ejecutar', lanza(RuntimeError('simulada')), 1, 'ERROR interno: RuntimeError'),
-            ('Ctrl+C', 'O._ejecutar', lanza(KeyboardInterrupt()), 1, 'Interrumpido.\n'),
+            ('Ctrl+C', 'O._ejecutar', lanza(KeyboardInterrupt()), 1, 'Interrupted.\n'),
         )
         for nombre, donde, efecto, esperado, error in casos:
             with self.subTest(final=nombre):
@@ -161,8 +161,8 @@ class TestTomar(_Base):
         with M.tomar(self.salida) as m:
             os.lseek(m.fd, 0, 0)   # se lee por el mismo descriptor: abrir y cerrar otro soltaría el candado
             datos = os.read(m.fd, 4096).decode('ascii')
-        self.assertRegex(datos, r'^ConfigParser %s\r\nCorrida en curso desde \d{4}-\d\d-\d\d \d\d:\d\d:\d\d '
-                                r'\(hora local\)\. Se borra sola al terminar\.\r\n$' % re.escape(__version__))
+        self.assertRegex(datos, r'^ConfigParser %s\r\nRun in progress since \d{4}-\d\d-\d\d \d\d:\d\d:\d\d '
+                                r'\(local time\)\. It is deleted when the run ends\.\r\n$' % re.escape(__version__))
         for ruta in (self.raiz, self.salida, os.path.basename(self.raiz)):
             self.assertNotIn(ruta, datos)
         self.assertFalse(os.path.exists(self.marca))
@@ -186,7 +186,7 @@ class TestTomar(_Base):
         self.assertEqual(err, 'ERROR [PRE-08]: %s\n' % M.EN_CURSO)
         self.assertTrue(os.path.isfile(self.marca))
         self.assertEqual(self.corridas(), [])
-        self.assertNotIn('Verificación previa: correcta', out)
+        self.assertNotIn('Pre-check: passed', out)
 
     def test_no_se_puede_crear(self):
         os.makedirs(self.salida)
@@ -236,7 +236,7 @@ class TestProcesos(_Base):
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ENTORNO, timeout=120)
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertEqual(r.stderr.decode('utf-8').replace('\r\n', '\n'), 'ERROR [PRE-08]: %s\n' % M.EN_CURSO)
-            self.assertNotIn('Verificación previa: correcta', r.stdout.decode('utf-8'))
+            self.assertNotIn('Pre-check: passed', r.stdout.decode('utf-8'))
             codigo, out, err = _orq(O.main, self.raiz)   # también desde este proceso
             self.assertEqual((codigo, err), (1, 'ERROR [PRE-08]: %s\n' % M.EN_CURSO), out + err)
             self.assertTrue(os.path.isfile(self.marca))   # la del primero sigue

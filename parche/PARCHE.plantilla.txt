@@ -3,7 +3,7 @@ ConfigParser: parche de <bases> a <destino>
 
 Este parche lleva una copia de ConfigParser <bases> a la versión <destino>. Cambia solo el programa:
 no toca su configuración (config\), entrada\ ni salida\, ni el Python del kit (python\ y python38\).
-Este parche no cambia procesar.cmd ni comprobar.cmd.
+Este parche no cambia comprobar.cmd.
 
 Qué trae la 1.6.1
   - diagnostico.cmd: si algo falla, junta en salida\ lo que el equipo del proyecto necesita para

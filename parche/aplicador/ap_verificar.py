@@ -42,7 +42,7 @@ def revisar_python(ctx, version):
         if estado in ('ausente', 'no coincide'):
             malas.append(c + '\\')
     if malas:
-        raise ErrorParche('PAR-03', C.TEXTOS['PAR-03'] % ' y '.join(malas))
+        raise ErrorParche('PAR-03', C.TEXTOS['PAR-03'] % ' and '.join(malas))
 
 
 def verificar_escritura(ctx):
@@ -53,7 +53,7 @@ def verificar_escritura(ctx):
         prueba = os.path.join(carpeta, '.prueba_escritura' + TMP)
         try:
             with open(prueba, 'wb') as fh:
-                fh.write(b'ConfigParser: prueba de escritura del parche\r\n')
+                fh.write(b'ConfigParser: patch write test\r\n')
             os.remove(prueba)
         except OSError as exc:
             try:

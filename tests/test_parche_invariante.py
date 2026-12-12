@@ -5,7 +5,7 @@
      zips de Python sintéticos (y su terceros.json).
   2. Parches armados con tools/armar_parche.py de copias de esta rama con una versión destino sintética mayor
      (1.6.5 con un módulo de más, y 1.6.9), con las listas del kit base (y de la 1.6.5) y los mismos zips.
-  3. Cada zip se extrae dentro del kit y se aplica con aplicar_parche.sh (paso 11 incluido: comprobar da LISTO).
+  3. Cada zip se extrae dentro del kit y se aplica con aplicar_parche.sh (paso 11 incluido: comprobar da READY).
   4. EP12: el kit parchado es idéntico al kit completo destino que arma tools/armar_kit.py de la rama con el mismo
      Python, fuera de config/, entrada/, salida/, historial_parches/ y la carpeta extraída del parche, incluida la
      lista (SHA256SUMS.txt) byte a byte, que es también listas/<destino>.txt del parche.
@@ -131,7 +131,7 @@ class TestInvariante(unittest.TestCase):
         self.assertEqual(os.path.dirname(casa), kit)
         codigo, salida = K.correr(['sh', os.path.join(casa, 'aplicar_parche.sh')])
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('LISTO', salida)
+        self.assertIn('READY', salida)
         self.assertIn("__version__ = '%s'" % version, leer(os.path.join(kit, 'motor', '__init__.py')).decode('utf-8'))
         self.assertFalse(os.path.exists(os.path.join(kit, 'historial_parches', 'EN_CURSO.json')))
 

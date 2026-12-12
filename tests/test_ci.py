@@ -78,7 +78,7 @@ class TestA(unittest.TestCase):
         self.assertIn('«%s»' % ci.RUTA_RARA, texto)
         self.assertIn(' ', ci.RUTA_RARA)
         self.assertTrue({'ñ', 'á'} <= set(ci.RUTA_RARA))
-        self.assertIn('LISTO', texto.split('comprobar: OK', 1)[1].splitlines()[0])   # D44
+        self.assertIn('READY', texto.split('comprobar: OK', 1)[1].splitlines()[0])   # D44
         self.assertEqual(len(creadas), 4)                       # entrega, comprobar, procesar y cifrado
         self.assertIn('age-encryption.org/v1', texto.split('cifrado: OK', 1)[1].splitlines()[0])   # D45
         self.assertEqual([p for p in creadas if os.path.exists(p)], [])   # se borran al terminar
@@ -176,7 +176,7 @@ class TestB(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()):
                 bien, detalle = ci.paso_comprobar()
             self.assertFalse(bien)
-            self.assertIn('código 1; sin «LISTO»; 0 export.zip', detalle)
+            self.assertIn('código 1; sin «READY»; 0 export.zip', detalle)
 
             def cifrado_falla(args, cwd=ci.RAIZ):   # D45: procesar.py con código 4 (sin .age) es FALLA
                 return (4, 'ERROR: simulado') if args == ['procesar.py'] else real(args, cwd)
@@ -184,7 +184,7 @@ class TestB(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()):
                 bien, detalle = ci.paso_cifrado()
             self.assertFalse(bien)
-            self.assertIn('código 4; 0 export.zip.age; sin la línea «Cifrado: export.zip.age»', detalle)
+            self.assertIn('código 4; 0 export.zip.age; sin la línea «Encryption: export.zip.age»', detalle)
         # 161-F: el paso parche exige EP12 y EP15 «ok», sin omisiones (CONFIGPARSER_CI_LOCAL=1) y código 0
         ep12, ep15 = ('test_ep12_x (tests.test_parche_invariante.T) ... ok',
                       'test_ep15_x (tests.test_parche_invariante.T) ... ok')

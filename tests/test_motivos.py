@@ -40,9 +40,9 @@ from motor import ubicacion as U  # noqa: E402
 from tests.test_cifrado import generar  # noqa: E402
 
 CODIGO = re.compile(r'^(PRE|CFG|COR|PAR)-[0-9]{2}$')
-TEXTO_COPIA = ('La copia de ConfigParser está incompleta o dañada (%s). No copie nada encima ni borre la carpeta: '
-               'perdería su configuración. Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar sin perder '
-               'datos"')
+TEXTO_COPIA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or delete '
+               'it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section '
+               '"Reinstall without losing data"')
 
 
 def _producto():
@@ -177,19 +177,30 @@ class TestConsola(unittest.TestCase):
         os.remove(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE))
         codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 1, out + err)
-        self.assertTrue(err.startswith('ERROR [CFG-09]: No hay archivos en '), err)
+        self.assertTrue(err.startswith('ERROR [CFG-09]: There are no files in '), err)
 
 
 class TestTextos(unittest.TestCase):
 
+    def test_pre01_tres_copias_iguales(self):
+        """EN-D: procesar.py y comprobar.py repiten el texto de PRE-01 (motor/ puede no importarse)."""
+        import importlib.util
+        textos = []
+        for nombre in ('procesar', 'comprobar'):
+            spec = importlib.util.spec_from_file_location('_en_d_' + nombre, os.path.join(RAIZ, nombre + '.py'))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            textos.append(mod.COPIA_DANADA)
+        self.assertEqual(textos, [P.COPIA_DANADA % 'motor'] * 2)
+
     def test_textos_nuevos_exactos(self):
         self.assertEqual(P.COPIA_DANADA, TEXTO_COPIA)
         self.assertEqual(P.AUTOPRUEBA_FALLA, TEXTO_COPIA)
-        self.assertEqual(M.EN_CURSO, 'Hay otra corrida de ConfigParser en curso en esta carpeta. Espere a que termine '
-                                     'o cierre su ventana y vuelva a ejecutar')
+        self.assertEqual(M.EN_CURSO, 'Another ConfigParser run is in progress in this folder. Wait for it to finish '
+                                     'or close its window, and run again')
         self.assertEqual(D.PARCHE_A_MEDIAS % (D.CONTINUAR % '1.6.1'),
-                         'Hay un parche a medio aplicar o a medio revertir. Ejecute '
-                         'historial_parches\\1.6.1\\CONTINUAR.cmd. No copie nada encima ni borre la carpeta')
+                         'A patch is half-applied or half-reverted. Run '
+                         'historial_parches\\1.6.1\\CONTINUAR.cmd. Do not copy anything over the folder or delete it')
 
     def test_frase_vieja_fuera_de_motor(self):
         """«Vuelva a copiar la carpeta» mandaba copiar encima y perder la configuración: ya no está en motor/."""
@@ -223,8 +234,8 @@ class TestCodigos161C(unittest.TestCase):
     def test_avisos_de_la_previa(self):
         self.assertEqual(motivos.AVISOS, ('PRE-09', 'PRE-10', 'PRE-11'))
         self.assertEqual(motivos.CORRIDA, ('COR-01', 'COR-02', 'COR-03'))
-        aviso = re.compile(r'^Aviso \[(PRE-[0-9]{2})\]: \S')
-        textos = [U.AVISO % 'OneDrive', P.LINEA_SIN_SUMAS] + ['Aviso [%s]: %s.' % (c, a) for a, c in
+        aviso = re.compile(r'^Warning \[(PRE-[0-9]{2})\]: \S')
+        textos = [U.AVISO % 'OneDrive', P.LINEA_SIN_SUMAS] + ['Warning [%s]: %s.' % (c, a) for a, c in
                                                                sorted(O.AVISOS_DESTINATARIOS.items())]
         self.assertEqual(sorted(aviso.match(t).group(1) for t in textos), list(motivos.AVISOS))
         # cada aviso que puede devolver previa.destinatarios (cifrado.AVISO_*) tiene su código
@@ -235,7 +246,7 @@ class TestCodigos161C(unittest.TestCase):
         with mock.patch.dict(os.environ, {'OneDrive': self.raiz}):
             codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 0, out + err)
-        vistos = [ln for ln in (out + err).splitlines() if ln.startswith('Aviso')]
+        vistos = [ln for ln in (out + err).splitlines() if ln.startswith('Warning')]
         self.assertEqual([aviso.match(ln).group(1) for ln in vistos], ['PRE-09', 'PRE-10', 'PRE-11'], vistos)
 
     def assert_codigo(self, esperado, codigo, motivo, out, err):
@@ -252,7 +263,7 @@ class TestCodigos161C(unittest.TestCase):
             ('CFG-09 (sin entradas)', mock.patch.object(O, 'contar_entradas', return_value=0), 1, 'CFG-09', ''),
             ('PRE-03 (previa)', mock.patch.object(P, 'MINIMO_MB', 10 ** 12), 1, 'PRE-03', 'ERROR [PRE-03]: '),
             ('COR-01 (cifrado)', mock.patch.object(C, 'cifrar_archivo', side_effect=OSError('Zq7')), 4, 'COR-01',
-             'ERROR [COR-01]: No se pudo cifrar la salida (OSError)'),
+             'ERROR [COR-01]: The output could not be encrypted (OSError)'),
             ('COR-02 (FatalError)', mock.patch.object(cli, 'run_pipeline', side_effect=O.netcap.FatalError('Zq7')),
              1, 'COR-02', 'ERROR: Zq7'),
             ('COR-03 (en Netcap)', mock.patch.object(cli, 'run_pipeline', side_effect=KeyError('Zq7')), 1, 'COR-03',

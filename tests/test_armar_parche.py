@@ -257,10 +257,10 @@ class TestArmarParche(unittest.TestCase):
             self.assertIn(parte, texto)
         posiciones = [texto.index(p) for p in pasos[:1] + pasos[5:8] + pasos[9:10] + pasos[14:15]]
         self.assertEqual(posiciones, sorted(posiciones))
-        self.assertIn('Este parche no cambia procesar.cmd ni comprobar.cmd.', texto)
+        self.assertIn('Este parche no cambia comprobar.cmd.', texto)   # EN-D: procesar.cmd cambió (textos en inglés)
         for v, datos in AP.leer_bases(os.path.join(K.RAIZ, 'parche', 'bases')).items():
             base = dict(AP.lineas(datos, v))
-            for rel in ('procesar.cmd', 'comprobar.cmd'):
+            for rel in ('comprobar.cmd',):
                 with self.subTest(base=v, lanzador=rel):
                     self.assertEqual(base[rel], K.sha(self.entrega[rel]))
 

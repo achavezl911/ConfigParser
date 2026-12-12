@@ -42,11 +42,11 @@ def listar(ctx, vers, disco, cercana):
     for i, r in enumerate(distintas):
         ctx.registro.archivo(r, 'ausente' if disco[r] is None else 'no coincide')
         if i < LISTA:
-            ctx.decir('  %s: %s' % (r, 'falta' if disco[r] is None else 'no coincide'))
+            ctx.decir('  %s: %s' % (r, 'missing' if disco[r] is None else 'does not match'))
     if len(distintas) > LISTA:
-        ctx.decir('  (y %d más)' % (len(distintas) - LISTA))
+        ctx.decir('  (and %d more)' % (len(distintas) - LISTA))
     if not distintas:
-        ctx.decir('  %s: %s' % (SUMAS, 'falta' if sha256(J(ctx.kit, SUMAS)) is None else 'no coincide'))
+        ctx.decir('  %s: %s' % (SUMAS, 'missing' if sha256(J(ctx.kit, SUMAS)) is None else 'does not match'))
         distintas = [SUMAS]
     return distintas
 
@@ -69,7 +69,7 @@ def ofrecer(ctx, vers, disco):
     declarada = version_declarada(ctx.kit)
     if ctx.carga is None or not ctx.bases or (declarada and clave(declarada) < clave(ctx.bases[0])):
         raise ErrorParche(codigo, texto)
-    if not confirmar(ctx, 'REPARAR', oferta, 'REPARAR'):
+    if not confirmar(ctx, 'REPARAR', oferta, C.PALABRA_REPARAR):
         raise ErrorParche(codigo, texto + C.OTRA_VEZ)
     ctx.fin_aplicar, ctx.instalada = 'reparado', cercana
     if cercana != ctx.destino:

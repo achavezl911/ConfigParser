@@ -166,8 +166,8 @@ class TestKit(unittest.TestCase):
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
         salida = r.stdout.decode('utf-8', 'replace').replace('\r\n', '\n')
         self.assertEqual(r.returncode, 0, salida)
-        self.assertIn('copia íntegra: %d archivos' % len(fuera_de_config), salida)
-        self.assertIn('LISTO: este equipo puede procesar.', salida)
+        self.assertIn('intact copy: %d files' % len(fuera_de_config), salida)
+        self.assertIn('READY: this computer can process.', salida)
 
     def test_b_dos_armados_identicos(self):
         zpath, zsha, rels = K.armar(self.py, self.py38, os.path.join(self.tmp, 'd2'), self.terceros)

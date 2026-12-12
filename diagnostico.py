@@ -46,7 +46,7 @@ except Exception:   # copia dañada: sin plantillas no hay paquete; nunca una tr
     print('Diagnóstico [PRE-01]: falta o está dañado diagnostico_plantillas.py; reinstale sin perder datos (guía).')
     try:
         if sys.stdin.isatty() and sys.stdout.isatty():
-            input('Presione Enter para cerrar...')
+            input('Press Enter to close...')
     except Exception:
         pass
     sys.exit(1)
@@ -237,7 +237,7 @@ VARIABLES = ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer')
 COMPONENTES = (('onedrive', 'OneDrive'), ('google drive', 'Google Drive'), ('googledrive', 'Google Drive'),
                ('my drive', 'Google Drive'), ('mi unidad', 'Google Drive'), ('dropbox', 'Dropbox'),
                ('iclouddrive', 'iCloud'), ('icloud drive', 'iCloud'))
-RED = 'una carpeta de red'
+RED = 'a network folder'
 
 
 def servicio(raiz, entorno=None):
@@ -500,7 +500,7 @@ def main(raiz=RAIZ):
 def _pausa():
     try:
         if sys.stdin is not None and sys.stdout is not None and sys.stdin.isatty() and sys.stdout.isatty():
-            input('Presione Enter para cerrar...')
+            input('Press Enter to close...')
     except (EOFError, KeyboardInterrupt, OSError, ValueError):
         pass
 

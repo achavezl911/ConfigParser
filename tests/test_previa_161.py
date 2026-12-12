@@ -36,10 +36,10 @@ from motor import previa as P  # noqa: E402
 from motor import ubicacion as U  # noqa: E402
 
 AISLADO = [sys.executable, '-I', '-X', 'utf8']
-TEXTO = 'Hay un parche a medio aplicar o a medio revertir. Ejecute %s. No copie nada encima ni borre la carpeta'
+TEXTO = 'A patch is half-applied or half-reverted. Run %s. Do not copy anything over the folder or delete it'
 GATE = 'ERROR [PRE-07]: ' + TEXTO + '\n'
 CON_DESTINO = 'historial_parches\\1.6.1\\CONTINUAR.cmd'
-SIN_DESTINO = 'CONTINUAR.cmd en la carpeta del parche dentro de historial_parches'
+SIN_DESTINO = 'CONTINUAR.cmd in the patch folder inside historial_parches'
 
 
 def _orq(funcion, raiz):
@@ -124,7 +124,7 @@ class TestAvisoDeteccion(unittest.TestCase):
         kit = self.carpeta('kit')
         with mock.patch('motor.ubicacion.os.path.realpath', return_value='\\\\servidor\\recurso\\kit'):
             self.assertEqual(U.servicio(kit, {}), U.RED)   # unidad de red asignada: realpath la devuelve como \\…
-            self.assertEqual(U.aviso(kit, {}), U.AVISO % 'una carpeta de red')
+            self.assertEqual(U.aviso(kit, {}), U.AVISO % 'a network folder')
 
 
 class TestAvisoConsola(unittest.TestCase):
@@ -149,12 +149,13 @@ class TestAvisoConsola(unittest.TestCase):
                         with _entorno(variables):
                             codigo, out, err = _orq(funcion, raiz)
                         self.assertEqual(codigo, esperado, out + err)
-                        avisos = [ln for ln in (out + err).splitlines() if ln.startswith('Aviso [PRE-09]: la carpeta')]
+                        avisos = [ln for ln in (out + err).splitlines()
+                                  if ln.startswith('Warning [PRE-09]: the ConfigParser folder')]
                         self.assertEqual(avisos, [] if servicio is None else [U.AVISO % servicio])
                         for linea in avisos:
                             for parte in (raiz, base, os.path.basename(base), 'kit'):
                                 self.assertNotIn(parte, linea)
-                        self.assertNotIn('Aviso [PRE-09]: la carpeta', err)
+                        self.assertNotIn('Warning [PRE-09]: the ConfigParser folder', err)
 
 
 class TestDiario(unittest.TestCase):
@@ -184,7 +185,7 @@ class TestDiario(unittest.TestCase):
                 self.assertEqual((codigo, err), (1, GATE % carpeta), out + err)
                 copia.assert_not_called()
                 self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
-                self.assertNotIn('Configuración:', out)
+                self.assertNotIn('Configuration:', out)
 
     def test_con_destino(self):
         self.diario({'destino': '1.6.1', 'origen': '1.6.0', 'paso': 3, 'sentido': 'aplicar'})
@@ -245,7 +246,7 @@ class TestSinLista(unittest.TestCase):
                 salida = r.stdout.decode('utf-8', 'replace').replace('\r\n', '\n')
                 self.assertEqual(r.returncode, 0, salida)
                 self.assertIn('\n%s\n' % P.LINEA_SIN_SUMAS, salida)
-                self.assertIn('(copia íntegra: no verificada; ', salida)
+                self.assertIn('(intact copy: not checked; ', salida)
                 self.assertNotIn('ERROR', salida)
 
 

@@ -21,8 +21,9 @@ if /i "%~1"=="--kit" set "CP_KIT=%~2"
 if defined CP_KIT goto con_kit
 for %%k in ("%~dp0.." "%~dp0..\.." "%~dp0..\..\..") do if not defined CP_KIT if exist "%%~fk\procesar.py" if exist "%%~fk\motor\" set "CP_KIT=%%~fk"
 if defined CP_KIT goto con_kit
->&2 echo ERROR [PAR-01]: No se encontro la carpeta de ConfigParser: extraiga el zip del parche dentro de la carpeta del kit (o indiquela con --kit). No se cambio nada.
-pause
+>&2 echo ERROR [PAR-01]: The ConfigParser folder was not found: extract the patch zip inside the kit folder (or give the kit folder with --kit). Nothing was changed.
+echo Press any key to close this window.
+pause >nul
 exit /b 1
 
 :con_kit
@@ -60,8 +61,9 @@ set "CP_EXE=python"
 set "CP_ARG="
 call :probar
 if "%errorlevel%"=="0" goto correr
->&2 echo No se encontro Python 3.8 o posterior. Use el kit completo (carpeta python) o defina CONFIGPARSER_PYTHON.
-pause
+>&2 echo Python 3.8 or later was not found. Use the full kit (python folder) or set CONFIGPARSER_PYTHON.
+echo Press any key to close this window.
+pause >nul
 exit /b 1
 
 :correr

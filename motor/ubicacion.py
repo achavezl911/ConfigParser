@@ -14,13 +14,13 @@ la marca de corrida en curso puede no proteger (algunos recursos compartidos no 
 
 import os
 
-AVISO = ('Aviso [PRE-09]: la carpeta de ConfigParser está en %s. Se recomienda moverla a un disco local que no se '
-         'sincronice; esta corrida sigue igual.')   # 161-C: código de motivo
+AVISO = ('Warning [PRE-09]: the ConfigParser folder is in %s. Move it to a local disk that is not synced; this '
+         'run goes on as usual.')   # 161-C: código de motivo
 VARIABLES = ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer')
 COMPONENTES = (('onedrive', 'OneDrive'), ('google drive', 'Google Drive'), ('googledrive', 'Google Drive'),
                ('my drive', 'Google Drive'), ('mi unidad', 'Google Drive'), ('dropbox', 'Dropbox'),
                ('iclouddrive', 'iCloud'), ('icloud drive', 'iCloud'))
-RED = 'una carpeta de red'
+RED = 'a network folder'
 
 
 def aviso(raiz, entorno=None):

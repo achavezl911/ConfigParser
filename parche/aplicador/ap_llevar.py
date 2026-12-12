@@ -31,7 +31,7 @@ class FallaVerificacion(Exception):
 
 def corta(rutas):
     """Hasta tres rutas y cuántas más, para la consola."""
-    return ', '.join(rutas[:3]) + (' y %d más' % (len(rutas) - 3) if len(rutas) > 3 else '')
+    return ', '.join(rutas[:3]) + (' and %d more' % (len(rutas) - 3) if len(rutas) > 3 else '')
 
 
 def _aparte(ctx, rel, actual, origen, objetivo):

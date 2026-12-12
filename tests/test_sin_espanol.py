@@ -8,6 +8,13 @@ tests/test_codigo3.py y la falla del cifrado simulada como en tests/test_cifrado
 proceso, porque hace falta un parche). Con tools/buscar_espanol.py revisa las áreas de AREAS, escribe el detalle en
 DETALLE e imprime la tabla de conteos por área.
 
+EN-D: el área aplicador, con el kit sintético de tests/kit_parche.py (necesita la base 1.6.0 de la historia de git;
+sin ella el área se omite y el informe lo dice): la consola de un parche aplicado bien, de un error PAR (REVERTIR sin
+nada que revertir, PAR-11), de la oferta de REPAIR rechazada y del uso sin argumentos; PARCHE_A_MEDIAS_LEAME.txt (lo
+que el aplicador escribe para el operador) y las constantes de texto de ap_codigos (TEXTOS sigue en motivos). El
+registro (historial_parches/registro.txt y aplicacion_<fecha>.txt) se mide en diagnóstico: sus plantillas son las de
+diagnostico_plantillas.PLANTILLAS_REGISTRO (ap_plantillas.py, EN-G).
+
 Hoy no falla: pasa siempre que la herramienta corra y cada caso dé su código. MAXIMO = None; EN-I lo pone en 0 (y
 entonces tampoco puede quedar una salida sin clasificar).
 
@@ -51,10 +58,12 @@ from motor.netcap.esquema import TABLE_COLUMNS  # noqa: E402
 from motor.netcap.salidas import xlsx as X  # noqa: E402
 from tests.test_cifrado import generar  # noqa: E402
 from tests.test_codigo3 import VALOR, captura, deja_pasar  # noqa: E402
+from tests import kit_parche as K  # noqa: E402
 
 MAXIMO = None   # EN-I: 0
 DETALLE = os.path.join(tempfile.gettempdir(), 'espanol_visible.txt')
-AREAS = ('consola', 'motivos', 'lanzadores', 'netcap', 'reporte', 'diagnóstico', 'configuración', 'documentos')
+AREAS = ('consola', 'motivos', 'lanzadores', 'aplicador', 'netcap', 'reporte', 'diagnóstico', 'configuración',
+         'documentos')
 MUESTRAS = os.path.join(HERE, 'netcap', 'samples', 'inputs')
 LIMPIAS = ('01_ftd_lab-ftd-01.txt', '08_fmc_connection_events_lab-ftd-01.csv')
 RENOMBRAR = {'25_v123_lab-sw-42_copia.txt': '25_v123_lab-sw-42_dup.txt'}
@@ -149,6 +158,7 @@ class Medicion(object):
         self.kits = []
         self.sin_clasificar = set()
         self.excluidas = collections.Counter()
+        self.sin_aplicador = None
 
     def agregar(self, pares, area, origen):
         self.todas.extend(B.buscar(pares, area, origen))
@@ -221,6 +231,58 @@ class Medicion(object):
         yield 'codigo4', [self.en_proceso('codigo4', raiz, mock.patch(
             'motor.cifrado.verificar_archivo', side_effect=alterar_y_verificar))], [4]
 
+    # --- aplicador (EN-D) ---------------------------------------------------------------------------------------
+
+    def aplicador(self):
+        """Corre el aplicador sobre copias del kit sintético de kit_parche y mide su consola, el LEEME y el registro.
+        Devuelve [(escenario, código, esperado)]."""
+        self.sin_aplicador = K.sin_historia()
+        if self.sin_aplicador:
+            return []
+        plantilla = K.Plantilla()
+        try:
+            return self._aplicador(plantilla)
+        finally:
+            plantilla.borrar()
+
+    def _aplicador(self, plantilla):
+        resultados = []
+        leeme = []
+
+        def guardar_leeme(sentido, punto):   # el LEEME existe desde el final del paso 3 hasta el cierre
+            if punto == 'paso4' and not leeme:
+                leeme.append(_leer(os.path.join(kit, K.LEEME)))
+        kit = plantilla.nuevo_kit()
+        resultados.append(self._parche('aplicado', kit, 0, gancho=guardar_leeme))
+        self.agregar(B.textos_lineas(leeme[0] if leeme else ''), 'aplicador', 'aplicado/' + K.LEEME)
+        kit = plantilla.nuevo_kit()
+        resultados.append(self._parche('par11', kit, 1, accion='revertir'))
+        kit = plantilla.nuevo_kit()
+        with open(os.path.join(kit, 'motor', 'previa.py'), 'ab') as fh:
+            fh.write(b'# alterado\n')
+        resultados.append(self._parche('repair_rechazado', kit, 1, respuestas={'REPAIR': 'no'}))
+        resultados.append(self._parche('uso', kit, 1, registro=False, argv=['ninguna']))
+        for nombre, valor in sorted(vars(ap_codigos).items()):
+            if nombre in ('CATALOGO', 'DESCRIPCION', 'TEXTOS', 'AVISOS') or nombre.startswith('_'):
+                continue
+            if isinstance(valor, str):
+                self.agregar([(1, _sin_huecos(valor))], 'aplicador', 'ap_codigos.' + nombre)
+            elif isinstance(valor, dict):
+                for clave, texto in sorted(valor.items()):
+                    self.agregar([(1, _sin_huecos(texto))], 'aplicador', 'ap_codigos.%s/%s' % (nombre, clave))
+        return resultados
+
+    def _parche(self, escenario, kit, esperado, accion='aplicar', registro=True, **kw):
+        codigo, texto = K.aplicar(accion, kit, **kw)
+        self.codigos.append(('aplicador', escenario, codigo))
+        self.agregar(B.textos_lineas(texto), 'aplicador', 'aplicador/%s:consola' % escenario)
+        hist = os.path.join(kit, 'historial_parches')
+        for n in sorted(os.listdir(hist)) if registro and os.path.isdir(hist) else []:
+            if n.endswith('.txt'):
+                origen = 'aplicador/%s:historial_parches/%s' % (escenario, re.sub(r'\d{8}_\d{6}', '<fecha>', n))
+                self.agregar(B.textos_lineas(_leer(os.path.join(hist, n))), 'diagnóstico', origen)
+        return escenario, codigo, esperado
+
     # --- salidas ----------------------------------------------------------------------------------------------
 
     def salidas(self, escenario, raiz):
@@ -279,7 +341,8 @@ class Medicion(object):
                                                             sorted(self.excluidas.items())]
         lineas += ['Excluido por columna: ' + '; '.join('%s: %s' % (t, ', '.join(c))
                                                         for t, c in sorted(COLUMNAS_ENTRADA.items()))]
-        lineas += ['Sin clasificar: ' + (', '.join(sorted(self.sin_clasificar)) or 'ninguna'), '']
+        lineas += ['Sin clasificar: ' + (', '.join(sorted(self.sin_clasificar)) or 'ninguna')]
+        lineas += ['Aplicador: ' + ('omitido (%s)' % self.sin_aplicador if self.sin_aplicador else 'medido'), '']
         lineas += [B.formato(c) for c in self.todas]
         with open(DETALLE, 'w', encoding='utf-8') as fh:
             fh.write('\n'.join(lineas) + '\n')
@@ -327,9 +390,13 @@ class TestEspanolVisible(unittest.TestCase):
             self.assertEqual(codigos, esperados, escenario)
         for escenario, raiz in m.kits:
             m.salidas(escenario, raiz)
+        for escenario, codigo, esperado in m.aplicador():
+            self.assertEqual(codigo, esperado, escenario)
         m.fijos()
         m.informe()
         print('\n' + B.tabla(m.todas, AREAS) + '\n(detalle en %s)' % DETALLE)
+        if m.sin_aplicador and os.environ.get('CONFIGPARSER_CI_LOCAL'):
+            K.exigir_base()   # en ci_local el área aplicador no se omite
         if MAXIMO is not None:
             self.assertLessEqual(len(m.todas), MAXIMO, DETALLE)
             self.assertEqual(m.sin_clasificar, set(), DETALLE)

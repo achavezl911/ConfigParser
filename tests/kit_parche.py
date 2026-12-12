@@ -47,8 +47,10 @@ SUMAS = 'SHA256SUMS.txt'
 LEEME = 'PARCHE_A_MEDIAS_LEAME.txt'
 CLIENTE = ('config', 'entrada', 'salida')
 FUERA = CLIENTE + ('historial_parches', PARCHE, PARCHE_SIGUIENTE, LEEME)
-DANADA = 'incompleta o dañada'
-COMPUERTA = 'Hay un parche a medio aplicar o a medio revertir'
+DANADA = 'incomplete or damaged'
+DANADA_160 = 'incompleta o dañada'   # EN-D: la base 1.6.0 sigue en español
+LISTO, LISTO_160 = 'READY: this computer can process.', 'LISTO: este equipo puede procesar.'
+COMPUERTA = 'A patch is half-applied or half-reverted'
 PYTHON = {
     'python/python.exe': b'MZ python sintetico 3.15 (solo para las huellas)\r\n',
     'python/python315._pth': b'python315.zip\r\n.\r\n',
@@ -252,7 +254,7 @@ def historial(kit):
 
 def aplicar(accion, kit, casa=None, gancho=None, respuestas=None, argv=None):
     """El aplicador dentro del proceso (casa: la carpeta del parche o historial_parches/<destino>). (código, texto).
-    respuestas: {palabra pedida (REPARAR, SEGUIR): lo que «escribe» el cliente}; sin ella no hay respuesta, como sin
+    respuestas: {palabra pedida (REPAIR, CONTINUE): lo que «escribe» el cliente}; sin ella no hay respuesta, como sin
     consola. Cada pregunta queda en el texto, seguida de la respuesta. argv: en lugar de [accion, '--kit', kit]."""
     lineas = []
 

@@ -112,7 +112,7 @@ class TestEntradaYConfig(Base):
         code, out, err = self.correr()
         self.assertEqual(code, 1)
         self.assertTrue(os.path.isdir(self.entrada))
-        self.assertIn('No hay archivos', err)
+        self.assertIn('There are no files', err)
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
 
     def test_entrada_vacia_ignora_ocultos(self):
@@ -121,7 +121,7 @@ class TestEntradaYConfig(Base):
             open(os.path.join(self.entrada, n), 'w').close()
         code, _out, err = self.correr()
         self.assertEqual(code, 1)
-        self.assertIn('No hay archivos', err)
+        self.assertIn('There are no files', err)
 
     def test_deteccion_de_cada_archivo_de_config(self):
         cfg = os.path.join(self.raiz, 'config')
@@ -144,8 +144,8 @@ class TestEntradaYConfig(Base):
             self.assertIn(b, args)
         self.poner(*LIMPIAS)
         code, out, _ = self.correr()
-        self.assertIn('Configuración: zones_map.csv, networks_map.csv, ciclo.csv, logo.png, opciones.ini; '
-                      'seudonimización: no', out)
+        self.assertIn('Configuration: zones_map.csv, networks_map.csv, ciclo.csv, logo.png, opciones.ini; '
+                      'pseudonymization: no', out)
         self.assertIn(code, (0, 2))
         man = json.loads(_texto(os.path.join(self.corridas()[0], 'export', 'manifest.json')))
         self.assertEqual((man['arguments']['zones'], man['arguments']['networks']),
@@ -265,7 +265,7 @@ class TestCorrida(Base):
         self.assertEqual(code, 0)
         a, b = self.corridas()
         self.assertEqual(b, a + '_2')
-        self.assertIn('(reutilizada)', out)
+        self.assertIn('(reused)', out)
         self.assertEqual(self.mapa(a)[IP_COMUN], self.mapa(b)[IP_COMUN])
         with open(os.path.join(self.raiz, 'salida', O.LLAVE)) as fh:
             llave = fh.read()
@@ -328,7 +328,7 @@ class TestCorrida(Base):
         with mock.patch('motor.netcap.pipeline.write_zip', zip_interrumpido):
             code, out, err = self.correr()
         self.assertEqual(code, 1)
-        self.assertIn('Interrumpido', err)
+        self.assertIn('Interrumpido', err)   # el de Netcap (EN-E)
         self.assertNotIn('Traceback', out + err)
         s = self.corridas()[0]
         self.assertFalse(os.path.exists(os.path.join(s, 'export')))
@@ -359,7 +359,7 @@ class TestCorrida(Base):
         p = subprocess.run([sys.executable, os.path.join(self.raiz, 'procesar.py')], stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), timeout=600)
         self.assertEqual(p.returncode, 0, p.stderr.decode('utf-8', 'replace'))
-        self.assertNotIn(b'Presione Enter', p.stdout)
+        self.assertNotIn(b'Press Enter', p.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'motor', '__pycache__')))
         self.assertEqual(sorted(os.listdir(self.raiz)), ['config', 'entrada', 'motor', 'procesar.py', 'salida'])
 
@@ -368,7 +368,7 @@ class TestIpRealesPorDefecto(Base):
     """D20 (1.2.0): sin opciones.ini el paquete lleva las IP reales y lo avisa; con seudonimizar = si, ninguna IP
     real queda en el paquete, tampoco en el inventario de IP ni dentro de los .xlsx."""
 
-    AVISO_CONSOLA = 'seudonimización: no (el paquete lleva las direcciones IP reales)'
+    AVISO_CONSOLA = 'pseudonymization: no (the package has the real IP addresses)'
 
     def _inventario(self, s):
         return list(csv.DictReader(io.StringIO(_texto(os.path.join(s, 'export', 'tables', 'inventario_ip.csv'),
@@ -379,8 +379,8 @@ class TestIpRealesPorDefecto(Base):
         self.poner(ACP)
         code, out, err = self.correr()
         self.assertEqual(code, 0, out + err)
-        self.assertIn('Configuración: (ninguna); ' + self.AVISO_CONSOLA, out)
-        self.assertNotIn('Llave de seudónimos', out)
+        self.assertIn('Configuration: (none); ' + self.AVISO_CONSOLA, out)
+        self.assertNotIn('Pseudonym key', out)
         self.assertRegex(out, r'Inventario de IP: \d+ hosts y \d+ redes únicos \(\d+ filas\)')
         s = self.corridas()[0]
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', O.LLAVE)))
@@ -442,8 +442,8 @@ class TestIpRealesPorDefecto(Base):
             dt.datetime.now.return_value.strftime.return_value = '20990101_000000'
             code, out, err = self.correr()
         self.assertEqual(code, 0, out + err)
-        self.assertIn('seudonimización: sí', out)
-        self.assertIn('Llave de seudónimos', out)
+        self.assertIn('pseudonymization: yes', out)
+        self.assertIn('Pseudonym key', out)
         s = self.corridas()[-1]
         reales |= set(self.mapa(s))
         miembros = _miembros_zip(os.path.join(s, 'export.zip'))

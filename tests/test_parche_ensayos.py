@@ -14,7 +14,7 @@ import signal
 import unittest
 
 from tests import kit_parche as K
-from tests.kit_parche import BASE, DANADA, COMPUERTA, Corte, DESTINO, LEEME, SUMAS, cortar
+from tests.kit_parche import BASE, DANADA, DANADA_160, COMPUERTA, Corte, DESTINO, LEEME, LISTO_160, SUMAS, cortar
 import ap_comun   # noqa: E402  (kit_parche pone parche/aplicador/ en sys.path)
 import diagnostico
 import diagnostico_plantillas as DP
@@ -63,8 +63,9 @@ class Base(unittest.TestCase):
         for guion, codigo, salida in K.procesar_y_comprobar(kit):
             with self.subTest(corte=donde, guion=guion):
                 self.assertNotIn(DANADA, salida)
+                self.assertNotIn(DANADA_160, salida)
                 self.assertNotIn('Traceback', salida)
-                bien = codigo == 0 and (guion == 'procesar.py' or 'LISTO' in salida)
+                bien = codigo == 0 and (guion == 'procesar.py' or 'READY' in salida or LISTO_160 in salida)   # o la base
                 compuerta = codigo == 1 and COMPUERTA in salida
                 self.assertTrue(bien or compuerta, (codigo, salida[-400:]))
                 vistos.append('compuerta' if compuerta else 'correcta')
@@ -78,7 +79,7 @@ class TestEP1Aplicar(Base):
         antes = K.cliente(kit)
         texto = self.aplicado(kit)
         self.assertEqual(K.cliente(kit), antes)   # antes del paso 11, byte a byte
-        self.assertIn('Parche aplicado: ConfigParser %s.' % DESTINO, texto)
+        self.assertIn('Patch applied: ConfigParser %s.' % DESTINO, texto)
         self.assertIsNone(_diario(kit))
         self.assertFalse(os.path.exists(os.path.join(kit, LEEME)))
         self.assertEqual(sorted(os.listdir(K.historial(kit))), [
@@ -86,7 +87,7 @@ class TestEP1Aplicar(Base):
             'respaldo', 'revertir.sh'])
         codigo, salida = K.correr([os.path.join(kit, 'comprobar.py')])
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('LISTO', salida)
+        self.assertIn('READY', salida)
 
     def test_ep1_y_ep2_con_los_sh(self):
         """aplicar_parche.sh aplica y corre comprobar (paso 11); revertir.sh regresa y corre el comprobar base."""
@@ -94,16 +95,16 @@ class TestEP1Aplicar(Base):
         antes = K.cliente(kit)
         codigo, salida = K.correr(['sh', os.path.join(kit, K.PARCHE, 'aplicar_parche.sh')], cwd=kit)
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('Parche aplicado', salida)
-        self.assertIn('LISTO', salida)
+        self.assertIn('Patch applied', salida)
+        self.assertIn('READY', salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
         # después del paso 11 solo cambia salida/ (lo escribe comprobar); config/ y entrada/ siguen iguales
         self.assertEqual({r: d for r, d in K.cliente(kit).items() if not r.startswith('salida')},
                          {r: d for r, d in antes.items() if not r.startswith('salida')})
         codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'revertir.sh')])
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('Parche revertido: ConfigParser %s.' % BASE, salida)
-        self.assertIn('LISTO', salida)
+        self.assertIn('Patch reverted: ConfigParser %s.' % BASE, salida)
+        self.assertIn(LISTO_160, salida)   # comprobar.py de la base 1.6.0
         self.assertEqual(K.arbol(kit), P.arbol_base)
 
 
@@ -127,7 +128,7 @@ class TestEP2Revertir(Base):
         procesar, comprobar = K.procesar_y_comprobar(kit)
         self.assertIn(procesar[1], (0, 2), procesar[2])
         self.assertEqual(comprobar[1], 0, comprobar[2])
-        self.assertIn('LISTO', comprobar[2])
+        self.assertIn(LISTO_160, comprobar[2])   # la base 1.6.0
 
 
 class TestEP3Cortes(Base):
@@ -160,6 +161,7 @@ class TestEP3Cortes(Base):
                 self.assertEqual(K.arbol(otro), P.arbol_base)
                 self.assertIsNone(_diario(otro))
                 self.assertNotIn(DANADA, texto)
+                self.assertNotIn(DANADA_160, texto)
         self.assertEqual(vistos, {'compuerta', 'correcta'})
 
     def test_cortes_al_revertir(self):
@@ -197,7 +199,7 @@ sys.exit(aplicar.main(['aplicar', '--kit', %r]))
         self.assertEqual(self.assertCorridas(kit, 'sigkill'), ['compuerta', 'compuerta'])
         codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'continuar.sh')])
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('LISTO', salida)
+        self.assertIn('READY', salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
 
     def test_traza_nunca_en_consola(self):
@@ -216,7 +218,7 @@ sys.exit(aplicar.main(['aplicar', '--kit', %r]))
 ''' % (os.path.join(kit, K.PARCHE, 'aplicador'), kit))
         codigo, salida = K.correr([envoltura])
         self.assertEqual(codigo, 1, salida)
-        self.assertIn('ERROR [PAR-16]: El aplicador se detuvo (ValueError). Ejecute historial_parches\\1.6.1\\'
+        self.assertIn('ERROR [PAR-16]: The patch tool stopped (ValueError). Run historial_parches\\1.6.1\\'
                       'CONTINUAR.cmd', salida)
         self.assertNotIn('Traceback', salida)
         self.assertNotIn('sembrado', salida)
@@ -325,7 +327,7 @@ class TestFallas(Base):
         codigo, texto = K.aplicar('aplicar', kit)
         self.assertEqual(codigo, 1)
         self.assertSinCambio(kit, antes, texto, 'PAR-02')
-        self.assertIn('motor/orquestador.py: falta', texto)
+        self.assertIn('motor/orquestador.py: missing', texto)
 
     def test_verificacion_falla_y_revierte_par14(self):
         kit = self.kit()

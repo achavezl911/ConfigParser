@@ -36,25 +36,25 @@ _ESCALAR_ORDEN_BAJO = bytes(range(1, 33))   # cualquiera sirve: el ajuste lo vue
 LLAVES_DE_PRUEBA = (bytes.fromhex('de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f'),   # B
                     bytes.fromhex('8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a'))   # A
 
-ERROR_LINEA = NOMBRE + ', línea %d («%s»): %s'
-MOTIVO_FORMA = ('no es una llave pública age válida (age1 y 58 caracteres más, en minúsculas). Copie la línea '
-                'completa del archivo de la llave pública.')
-MOTIVO_PQ = ('llave post-cuántica: esta versión cifra solo para llaves X25519; genere la llave con «python '
-             'tools/llaves.py generar <archivo>» o «age-keygen -pq=false -o <archivo>», con <archivo> fuera de la '
-             'carpeta de ConfigParser y de cualquier carpeta sincronizada.')
-MOTIVO_PRIVADA = ('es una llave PRIVADA: no debe estar en este equipo. Bórrela de este archivo y de este equipo y '
-                  'ponga solo las llaves públicas (age1…).')
-MOTIVO_PRUEBA = ('es una llave de prueba pública: cualquiera puede abrir lo cifrado con ella. Use las llaves '
-                 'públicas del proyecto.')
-MOTIVO_ORDEN_BAJO = ('no es una llave pública utilizable (punto de orden bajo: lo cifrado no quedaría protegido). '
-                     'Genere la llave con «python tools/llaves.py generar <archivo>» o con age-keygen, con <archivo> '
-                     'fuera de la carpeta de ConfigParser y de cualquier carpeta sincronizada.')
-ERROR_LEER = 'No se pudo leer %s (%%s). Guárdelo como texto UTF-8, una llave pública por línea.' % NOMBRE
-ERROR_VACIO = ('%s no tiene ningún destinatario. Escriba las llaves públicas del proyecto (age1…), una por línea '
-               '(la del consultor responsable y, si la hay, la del cliente).' % NOMBRE)
-ERROR_DEMASIADOS = '%s tiene %%d destinatarios distintos; el máximo es %d. Deje solo los del proyecto.' % (
+ERROR_LINEA = NOMBRE + ', line %d ("%s"): %s'
+MOTIVO_FORMA = ('is not a valid age public key (age1 and 58 more characters, in lowercase). Copy the full line '
+                'from the public key file.')
+MOTIVO_PQ = ('post-quantum key: this version encrypts only to X25519 keys; generate the key with "python '
+             'tools/llaves.py generar <file>" or "age-keygen -pq=false -o <file>", with <file> outside the '
+             'ConfigParser folder and outside any synced folder.')
+MOTIVO_PRIVADA = ('is a PRIVATE key: it must not be on this computer. Delete it from this file and from this '
+                  'computer, and keep only the public keys (age1…).')
+MOTIVO_PRUEBA = ('is a public test key: anyone can open what is encrypted with it. Use the project public '
+                 'keys.')
+MOTIVO_ORDEN_BAJO = ('is not a usable public key (low-order point: what is encrypted would not be protected). '
+                     'Generate the key with "python tools/llaves.py generar <file>" or with age-keygen, with <file> '
+                     'outside the ConfigParser folder and outside any synced folder.')
+ERROR_LEER = 'Could not read %s (%%s). Save it as UTF-8 text, one public key per line.' % NOMBRE
+ERROR_VACIO = ('%s has no recipients. Write the project public keys (age1…), one per line (the one of the '
+               'consultant in charge and, if there is one, the client one).' % NOMBRE)
+ERROR_DEMASIADOS = '%s has %%d different recipients; the maximum is %d. Keep only the project ones.' % (
     NOMBRE, MAXIMO)
-AVISO_UNO = 'un solo destinatario: si se pierde su llave privada nadie podrá abrir la salida'
+AVISO_UNO = 'only one recipient: if its private key is lost, nobody can open the output'
 
 ERROR_DESTINATARIOS = 'cifrar: se necesitan de 1 a %d llaves públicas de 32 octetos.' % MAXIMO
 ERROR_AZAR = 'cifrar: la fuente de azar no devolvió los octetos pedidos.'

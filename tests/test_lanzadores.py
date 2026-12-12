@@ -30,8 +30,7 @@ for _p in (RAIZ, os.path.join(RAIZ, 'tools')):
 import armar_entrega as E  # noqa: E402
 from motor import orquestador as O  # noqa: E402
 
-MENSAJE = ('No se encontro Python 3.8 o posterior. Use el kit completo (carpeta python) o defina '
-           'CONFIGPARSER_PYTHON.')
+MENSAJE = 'Python 3.8 or later was not found. Use the full kit (python folder) or set CONFIGPARSER_PYTHON.'
 MUESTRA = os.path.join(HERE, 'netcap', 'samples', 'inputs', '01_ftd_lab-ftd-01.txt')
 CARPETA = 'con espacios (ñ) & co'
 VERSION_PY = sys.version.split()[0]
@@ -125,6 +124,19 @@ class TestA_Archivos(unittest.TestCase):
         self.assertIn('guion=procesar.py\n', texto)
         self.assertIn('exec "$py" "$aqui/$guion"', texto)   # D44: con el argumento comprobar, comprobar.py
         self.assertIn(MENSAJE, texto)
+
+    def test_a_pausa_en_ingles(self):
+        """EN-D: «pause» escribe su texto en el idioma de Windows; los .cmd escriben el suyo y usan «pause >nul»."""
+        for rel in (('procesar.cmd',), ('diagnostico.cmd',), ('parche', 'APLICAR_PARCHE.cmd')):
+            lineas = _leer(os.path.join(*rel)).decode('ascii').split('\r\n')
+            pausas = [i for i, ln in enumerate(lineas) if ln.strip().lower().startswith('pause')]
+            with self.subTest(lanzador='/'.join(rel)):
+                self.assertTrue(pausas)
+                for i in pausas:
+                    self.assertEqual((lineas[i - 1], lineas[i]),
+                                     ('echo Press any key to close this window.', 'pause >nul'))
+        for rel in (('procesar.sh',), ('diagnostico.sh',), ('parche', 'aplicar_parche.sh')):
+            self.assertIn("printf 'Press Enter to close...'", _leer(os.path.join(*rel)).decode('ascii'))
 
     def test_a_sin_rutas_absolutas(self):
         cmd = _leer('procesar.cmd').decode('ascii')
@@ -328,7 +340,7 @@ class TestG_Cabecera(unittest.TestCase):
     def test_g_python_viejo_remite_al_kit(self):
         texto = _leer('procesar.py').decode('utf-8')
         self.assertNotIn('python.org', texto)
-        self.assertIn('Ejecute procesar.cmd del kit', texto)
+        self.assertIn('Run procesar.cmd from the full kit', texto)
         self.assertIn('CONFIGPARSER_PYTHON', texto)
 
 

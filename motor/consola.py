@@ -11,7 +11,7 @@ import sys
 from . import netcap_parser as netcap
 
 CONSOLA = 'consola.txt'
-CONSOLA_ERROR = 'Aviso: no se pudo guardar local_only/%s (%%s).' % CONSOLA
+CONSOLA_ERROR = 'Warning: could not save local_only/%s (%%s).' % CONSOLA
 
 
 class _Duplicado(object):

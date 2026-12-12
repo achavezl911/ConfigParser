@@ -5,106 +5,113 @@ Catálogo propio: el aplicador no importa motor/, que reemplaza mientras corre. 
 motor/motivos.py (CATALOGO), porque el validador del diagnóstico usa un catálogo cerrado; una prueba fija que los dos
 son iguales. Un código nunca cambia de motivo: los nuevos se agregan al final y uno retirado no se reutiliza.
 
-Consola: «ERROR [PAR-nn]: <texto>» o, para los AVISOS, «Aviso [PAR-nn]: <texto>». Salida 0 si queda aplicado,
-revertido o «ya aplicado»; 1 si no hubo cambios o si quedó la compuerta.
+Consola: «ERROR [PAR-nn]: <texto>» o, para los AVISOS, «Warning [PAR-nn]: <texto>» (EN-D; antes «Aviso»).
+Salida 0 si queda aplicado, revertido o «ya aplicado»; 1 si no hubo cambios o si quedó la compuerta.
 """
 
 CATALOGO = (
-    ('PAR-01', 'Parche: no se encontró la carpeta del kit de ConfigParser (el parche va dentro del kit, o --kit).'),
-    ('PAR-02', 'Parche: la copia no coincide con ninguna versión que acepta el parche; sin cambios.'),
-    ('PAR-03', 'Parche: el Python del kit (python/ o python38/) está alterado o incompleto; sin cambios.'),
-    ('PAR-04', 'Parche (aviso): la versión destino ya estaba aplicada e íntegra; sin cambios.'),
-    ('PAR-05', 'Parche: no se puede escribir en la carpeta del kit; sin cambios.'),
-    ('PAR-06', 'Parche: espacio libre insuficiente en la unidad del kit; sin cambios.'),
-    ('PAR-07', 'Parche: la carpeta del parche está incompleta o dañada (aplicador, listas o carga); sin cambios.'),
-    ('PAR-08', 'Parche: la versión destino está instalada con archivos que no coinciden; sin cambios.'),
-    ('PAR-09', 'Parche: hay un parche a medias de otra versión; se termina con el CONTINUAR de ese parche.'),
-    ('PAR-10', 'Parche: el diario historial_parches/EN_CURSO.json no se puede leer o no corresponde al parche.'),
-    ('PAR-11', 'Parche: REVERTIR sin parche a medias y la versión instalada no es la destino de ese parche.'),
-    ('PAR-12', 'Parche: respaldo/ o estado_previo.json falta o no coincide con su huella; no se puede revertir.'),
-    ('PAR-13', 'Parche: nuevo/ falta o no coincide con su huella; no se puede avanzar (REVERTIR sí).'),
-    ('PAR-14', 'Parche: la verificación del producto falló al aplicar; se regresó al estado previo.'),
-    ('PAR-15', 'Parche: estado terminal; un archivo no deja avanzar ni regresar y queda la compuerta.'),
-    ('PAR-16', 'Parche: interrupción o error interno del aplicador; el diario dice cómo seguir.'),
-    ('PAR-17', 'Parche (aviso): CONTINUAR sin un parche a medias; no se hizo nada.'),
+    ('PAR-01', 'Patch: the ConfigParser kit folder was not found (the patch goes inside the kit, or --kit).'),
+    ('PAR-02', 'Patch: the copy does not match any version the patch accepts; nothing changed.'),
+    ('PAR-03', 'Patch: the kit Python (python/ or python38/) is altered or incomplete; nothing changed.'),
+    ('PAR-04', 'Patch (warning): the target version was already applied and intact; nothing changed.'),
+    ('PAR-05', 'Patch: cannot write to the kit folder; nothing changed.'),
+    ('PAR-06', 'Patch: not enough free space on the kit drive; nothing changed.'),
+    ('PAR-07', 'Patch: the patch folder is incomplete or damaged (patch tool, lists or payload); nothing changed.'),
+    ('PAR-08', 'Patch: the target version is installed with files that do not match; nothing changed.'),
+    ('PAR-09', 'Patch: a patch for another version is half-applied; finish it with that patch\'s CONTINUAR.'),
+    ('PAR-10', 'Patch: the journal historial_parches/EN_CURSO.json cannot be read or does not belong to the patch.'),
+    ('PAR-11', 'Patch: REVERTIR with no half-applied patch, and the installed version is not that patch\'s target.'),
+    ('PAR-12', 'Patch: respaldo/ or estado_previo.json is missing or does not match its SHA-256; cannot revert.'),
+    ('PAR-13', 'Patch: nuevo/ is missing or does not match its SHA-256; cannot move forward (REVERTIR can).'),
+    ('PAR-14', 'Patch: the product check failed while applying; the copy went back to its previous state.'),
+    ('PAR-15', 'Patch: terminal state; a file blocks moving forward and going back, and the gate stays.'),
+    ('PAR-16', 'Patch: interruption or internal error of the patch tool; the journal says how to go on.'),
+    ('PAR-17', 'Patch (warning): CONTINUAR with no half-applied patch; nothing was done.'),
     # 161-E2
-    ('PAR-18', 'Parche: la versión instalada es más nueva que la destino de este parche; sin cambios.'),
-    ('PAR-19', 'Parche: un archivo a cambiar es de solo lectura o está abierto por otro proceso; sin cambios.'),
-    ('PAR-20', 'Parche: un archivo siguió bloqueado después de los reintentos; el parche quedó a medias.'),
-    ('PAR-21', 'Parche: hay una corrida de ConfigParser en curso en esta copia; sin cambios.'),
-    ('PAR-22', 'Parche: puede haber una corrida en curso y no se confirmó por escrito que no la hay; sin cambios.'),
-    ('PAR-23', 'Parche: la carpeta del kit está en una ruta de red; sin cambios.'),
-    ('PAR-24', 'Parche (aviso): se revirtió una copia reparada; vuelven los archivos que no coincidían con la base.'),
+    ('PAR-18', 'Patch: the installed version is newer than this patch\'s target; nothing changed.'),
+    ('PAR-19', 'Patch: a file to change is read-only or open in another process; nothing changed.'),
+    ('PAR-20', 'Patch: a file stayed locked after the retries; the patch is half-applied.'),
+    ('PAR-21', 'Patch: a ConfigParser run is in progress in this copy; nothing changed.'),
+    ('PAR-22', 'Patch: a run may be in progress and nobody confirmed in writing that there is none; nothing changed.'),
+    ('PAR-23', 'Patch: the kit folder is on a network path; nothing changed.'),
+    ('PAR-24', 'Patch (warning): a repaired copy was reverted; the files that did not match the base come back.'),
 )
 DESCRIPCION = dict(CATALOGO)
 AVISOS = ('PAR-04', 'PAR-17', 'PAR-24')
 
 CONTINUAR = 'historial_parches\\%s\\CONTINUAR.cmd'
 REVERTIR = 'historial_parches\\%s\\REVERTIR.cmd'
-ENVIAR = ' Si no se resuelve, envíe historial_parches\\%s o dicte este código.'
+ENVIAR = ' If this does not solve it, send historial_parches\\%s or read out this code.'
 TEXTOS = {
-    'PAR-01': 'No se encontró la carpeta de ConfigParser: extraiga el zip del parche dentro de la carpeta del kit (o '
-              'indíquela con --kit <carpeta>). No se cambió nada.',
-    'PAR-02': 'La copia no coincide con ninguna versión que acepta este parche (la más cercana es la %s; no coinciden: '
-              '%s). No se cambió nada.',
-    'PAR-03': 'El Python del kit (%s) está alterado o incompleto: hace falta el kit completo (guía, "Reinstalar sin '
-              'perder datos"). No se cambió nada.',
-    'PAR-04': 'ConfigParser %s ya estaba aplicado y la copia está íntegra. No se cambió nada.',
-    'PAR-05': 'No se puede escribir en la carpeta de ConfigParser (%s). No se cambió nada.',
-    'PAR-06': 'Espacio libre insuficiente: hay %d MB y el parche necesita %d MB. No se cambió nada.',
-    'PAR-07': 'La carpeta del parche está incompleta o dañada (%s). Vuelva a extraer el zip del parche. No se cambió '
-              'nada.',
-    'PAR-08': 'ConfigParser %s está instalado, pero no coinciden: %s. No se cambió nada.',
-    'PAR-09': 'Hay un parche a medias de otra versión (%s). Ejecute ' + CONTINUAR + '. No se cambió nada.',
-    'PAR-10': 'El diario del parche (historial_parches\\EN_CURSO.json) no se puede leer o no corresponde a este '
-              'parche. No copie nada encima ni borre la carpeta.',
-    'PAR-11': 'La copia ya está en la %s: no hay nada que revertir. No se cambió nada.',
-    'PAR-12': 'No se puede revertir: el respaldo del parche falta o está dañado (%s). No se cambió nada en esta '
-              'ejecución.',
-    'PAR-13': 'No se puede terminar de aplicar: los archivos nuevos del parche faltan o están dañados (%s). Ejecute '
-              + REVERTIR + ' o el APLICAR_PARCHE.cmd del zip del parche.',
-    'PAR-14': 'La verificación de los archivos nuevos falló (%s): la copia regresó a ConfigParser %s, como estaba '
-              'antes del parche.',
-    'PAR-15': 'El parche no pudo avanzar ni regresar (%s). Queda la compuerta: no copie nada encima ni borre la '
-              'carpeta.',
-    'PAR-16': 'El aplicador se detuvo (%s).',
-    'PAR-17': 'No hay un parche a medias: no se hizo nada.',
-    'PAR-18': 'La versión instalada (ConfigParser %s) es más nueva que la de este parche (%s): %s No se cambió nada.',
-    'PAR-19': 'No se puede cambiar %s: es de solo lectura o está abierto por otro programa (%s). Cierre ConfigParser y '
-              'los programas que lo usen (editor, antivirus) y vuelva a ejecutar.',
-    'PAR-20': 'Un archivo siguió bloqueado después de %d intentos (%s): el parche quedó a medias. Cierre los programas '
-              'que lo usen (o espere al antivirus) y ejecute ' + CONTINUAR + ' o ' + REVERTIR + '. No copie nada '
-              'encima ni borre la carpeta.',
-    'PAR-21': 'Hay una corrida de ConfigParser en curso en esta carpeta (salida\\EN_USO.txt). Espere a que termine o '
-              'cierre su ventana y vuelva a ejecutar el parche. No se cambió nada.',
-    'PAR-22': 'No se confirmó que no haya una corrida en curso. Cuando no haya ninguna ventana de ConfigParser '
-              'abierta, vuelva a ejecutar el parche y escriba SEGUIR. No se cambió nada.',
-    'PAR-23': 'La carpeta de ConfigParser está en una ruta de red (\\\\...): copie el kit a un disco local y '
-              'aplique el parche allí. No se cambió nada.',
-    'PAR-24': 'La copia queda como estaba antes del parche, incluidos %d archivos que ya no coincidían con la %s.',
+    'PAR-01': 'The ConfigParser folder was not found: extract the patch zip inside the kit folder (or give the kit '
+              'folder with --kit). Nothing was changed.',
+    'PAR-02': 'The copy does not match any version this patch accepts (the closest is version %s; not matching: %s). '
+              'Nothing was changed.',
+    'PAR-03': 'The kit Python (%s) is altered or incomplete: the full kit is needed (field guide, "Reinstall without '
+              'losing data"). Nothing was changed.',
+    'PAR-04': 'ConfigParser %s was already applied and the copy is intact. Nothing was changed.',
+    'PAR-05': 'Cannot write to the ConfigParser folder (%s). Nothing was changed.',
+    'PAR-06': 'Not enough free space: there are %d MB and the patch needs %d MB. Nothing was changed.',
+    'PAR-07': 'The patch folder is incomplete or damaged (%s). Extract the patch zip again. Nothing was changed.',
+    'PAR-08': 'ConfigParser %s is installed, but these do not match: %s. Nothing was changed.',
+    'PAR-09': 'A patch for another version is half-applied (%s). Run ' + CONTINUAR + '. Nothing was changed.',
+    'PAR-10': 'The patch journal (historial_parches\\EN_CURSO.json) cannot be read or does not belong to this patch. '
+              'Do not copy anything over the folder or delete it.',
+    'PAR-11': 'The copy is already at version %s: there is nothing to revert. Nothing was changed.',
+    'PAR-12': 'Cannot revert: the patch backup is missing or damaged (%s). Nothing was changed this time.',
+    'PAR-13': 'Cannot finish applying: the new patch files are missing or damaged (%s). Run ' + REVERTIR + ' or the '
+              'APLICAR_PARCHE.cmd from the patch zip.',
+    'PAR-14': 'The check of the new files failed (%s): the copy went back to ConfigParser %s, as it was before the '
+              'patch.',
+    'PAR-15': 'The patch could not move forward or go back (%s). The gate stays: do not copy anything over the folder '
+              'or delete it.',
+    'PAR-16': 'The patch tool stopped (%s).',
+    'PAR-17': 'There is no half-applied patch: nothing was done.',
+    'PAR-18': 'The installed version (ConfigParser %s) is newer than this patch (%s): %s Nothing was changed.',
+    'PAR-19': 'Cannot change %s: it is read-only or open in another program (%s). Close ConfigParser and the programs '
+              'that use it (editor, antivirus) and run the patch again.',
+    'PAR-20': 'A file stayed locked after %d attempts (%s): the patch is half-applied. Close the programs that use it '
+              '(or wait for the antivirus) and run ' + CONTINUAR + ' or ' + REVERTIR + '. Do not copy anything over '
+              'the folder or delete it.',
+    'PAR-21': 'A ConfigParser run is in progress in this folder (salida\\EN_USO.txt). Wait for it to finish or close '
+              'its window, and run the patch again. Nothing was changed.',
+    'PAR-22': 'Nobody confirmed that no run is in progress. When no ConfigParser window is open, run the patch again '
+              'and type CONTINUE. Nothing was changed.',
+    'PAR-23': 'The ConfigParser folder is on a network path (\\\\...): copy the kit to a local disk and apply the '
+              'patch there. Nothing was changed.',
+    'PAR-24': 'The copy is back as it was before the patch, including the files that no longer matched the base: %d '
+              '(version %s).',
 }
-NO_COINCIDE_11 = ('La copia no coincide con la %s: ejecute APLICAR_PARCHE.cmd del zip y escriba REPARAR; después puede '
-                  'revertir. No se cambió nada.')   # AUD-09: PAR-11 sin ninguna versión que coincida
-SEGUIR = ' Ejecute ' + CONTINUAR + '. No copie nada encima ni borre la carpeta.'
-SIN_CAMBIOS = ' No se cambió nada.'
-OTRA_VEZ = ' Para repararla, vuelva a ejecutar el parche y escriba REPARAR.'
-YA_NO_APLICA = 'este parche ya no aplica.'
-ULTIMO = 'para regresar, use primero ' + REVERTIR + ', el del último parche.'
-ULTIMO_SIN_CARPETA = 'para regresar, use el REVERTIR del último parche (historial_parches).'
+NO_COINCIDE_11 = ('The copy does not match version %s: run APLICAR_PARCHE.cmd from the zip and type REPAIR; then you '
+                  'can revert. Nothing was changed.')   # AUD-09: PAR-11 sin ninguna versión que coincida
+SEGUIR = ' Run ' + CONTINUAR + '. Do not copy anything over the folder or delete it.'
+SIN_CAMBIOS = ' Nothing was changed.'
+OTRA_VEZ = ' To repair it, run the patch again and type REPAIR.'
+YA_NO_APLICA = 'this patch no longer applies.'
+ULTIMO = 'to go back, first use ' + REVERTIR + ', the one from the latest patch.'
+ULTIMO_SIN_CARPETA = 'to go back, use the REVERTIR of the latest patch (historial_parches).'
 
 # Textos de consola de las confirmaciones escritas (§3.1 y §3.2); la respuesta la pide ap_guardas.confirmar.
-OFRECE_BASE = ('La copia no coincide del todo con ConfigParser %s: %d archivos del producto no coinciden o faltan '
-               '(arriba). Se puede reparar: el parche deja la copia en ConfigParser %s y guarda los archivos distintos '
-               'en historial_parches\\%s\\respaldo (REVERTIR los repone).')
-OFRECE_DESTINO = ('ConfigParser %s está instalado, pero %d archivos no coinciden o faltan (arriba). Se puede reparar '
-                  'sin reinstalar: el parche los repone desde su zip y guarda los distintos en historial_parches\\%s.')
-CORRIDA_160 = ('La corrida más reciente de salida\\ no terminó (no tiene local_only\\consola.txt): puede haber una '
-               'corrida de ConfigParser en curso. Si no hay ninguna ventana de ConfigParser abierta, confírmelo.')
-CORRIDA_SIN_CANDADO = ('Hay una marca de corrida (salida\\EN_USO.txt) y este sistema de archivos no permite saber si '
-                       'sigue en curso. Si no hay ninguna ventana de ConfigParser abierta, confírmelo.')
-ESCRIBA = 'Escriba %s y presione Enter (otra respuesta cancela sin cambios): '
+# EN-D: las palabras son REPAIR y CONTINUE (antes REPARAR y SEGUIR); en el registro la pregunta sigue como
+# «REPARAR|corrida en curso» (plantillas, EN-G).
+OFRECE_BASE = ('The copy does not fully match ConfigParser %s: some product files do not match or are missing (%d, '
+               'listed above). It can be repaired: the patch brings the copy to ConfigParser %s and keeps the '
+               'different files in historial_parches\\%s\\respaldo (REVERTIR puts them back).')
+OFRECE_DESTINO = ('ConfigParser %s is installed, but some files do not match or are missing (%d, listed above). It '
+                  'can be repaired without reinstalling: the patch restores them from its zip and keeps the '
+                  'different ones in historial_parches\\%s.')
+CORRIDA_160 = ('The latest run in salida\\ did not finish (it has no local_only\\consola.txt): a ConfigParser run may '
+               'be in progress. If no ConfigParser window is open, confirm it.')
+CORRIDA_SIN_CANDADO = ('There is a run-in-progress marker (salida\\EN_USO.txt) and this file system cannot tell '
+                       'whether that run is still going. If no ConfigParser window is open, confirm it.')
+ESCRIBA = 'Type %s and press Enter (any other answer cancels with no changes): '
+PALABRA_REPARAR = 'REPAIR'     # EN-D: la palabra escrita que confirma REPARAR
+PALABRA_SEGUIR = 'CONTINUE'   # EN-D: la que confirma que no hay corrida en curso
+ACCIONES = {'aplicar': 'apply', 'continuar': 'continue', 'revertir': 'revert'}   # EN-D: para la consola
+FINES = {'aplicado': 'Patch applied: ConfigParser %s.', 'revertido': 'Patch reverted: ConfigParser %s.',
+         'reparado': 'Copy repaired: ConfigParser %s.'}
 
 
 def linea(codigo, texto):
-    """La línea de consola: «ERROR [PAR-nn]: …» o «Aviso [PAR-nn]: …»."""
-    return '%s [%s]: %s' % ('Aviso' if codigo in AVISOS else 'ERROR', codigo, texto)
+    """La línea de consola: «ERROR [PAR-nn]: …» o «Warning [PAR-nn]: …»."""
+    return '%s [%s]: %s' % ('Warning' if codigo in AVISOS else 'ERROR', codigo, texto)

@@ -55,32 +55,32 @@ LLAVE = 'llave_seudonimos.txt'
 
 # D45: salida cifrada
 CODIGO_CIFRADO = 4
-CIFRADO_NO = 'Cifrado: no (no hay config/%s)' % previa.DESTINATARIOS
-CIFRADO_SI = 'Cifrado: export.zip.age (%d %s)'
+CIFRADO_NO = 'Encryption: no (there is no config/%s)' % previa.DESTINATARIOS
+CIFRADO_SI = 'Encryption: export.zip.age (%d %s)'
 CIFRADO_SHA = 'SHA-256 (export.zip.age): %s'
-LLEVAR = ('Lleve solo export.zip.age, export.zip.age.sha256 y export.zip.sha256. export/ y export.zip quedan en claro '
-          'en este equipo para que el cliente los revise.')
-NO_CIFRADO = ('No se pudo cifrar la salida (%s); export.zip quedó en claro en %s. No lo lleve sin el acuerdo del '
-              'cliente.')
+LLEVAR = ('Take only export.zip.age, export.zip.age.sha256 and export.zip.sha256. export/ and export.zip stay '
+          'unencrypted on this computer so the client can review them.')
+NO_CIFRADO = ('The output could not be encrypted (%s); export.zip was left unencrypted in %s. Do not take it '
+              'without the client\'s agreement.')
 AVISOS_DESTINATARIOS = {cifrado.AVISO_UNO: 'PRE-11'}   # 161-C: código de cada aviso de previa.destinatarios
 
 # D47: cierre de sitio
 ESPERADOS = 'equipos_esperados.txt'
-ESPERADOS_ERROR = ('config/%s no se pudo leer (%%s). Guárdelo como texto UTF-8, con un nombre de equipo por línea, '
-                   'o bórrelo, y vuelva a ejecutar.' % ESPERADOS)
-CIERRE_TITULO = 'CIERRE DE SITIO'
-CIERRE_EQUIPOS = 'Equipos procesados: %d'
-CIERRE_FALTAN = 'Comandos de solo lectura que faltan: %d en %d %s (export/comandos_faltantes.txt)'
-CIERRE_NO_FALTAN = 'Comandos de solo lectura que faltan: 0'
-CIERRE_NO_EVALUADAS = 'Verificaciones no evaluadas: %d de %d'
-CIERRE_OMITIDOS = 'Archivos omitidos o con error: %d'
-CIERRE_SIN_CAPTURA = 'Equipos esperados sin captura (%d): %s'
-CIERRE_NO_ESPERADOS = 'Equipos capturados que no estaban en la lista (%d): %s'
-CIERRE_NINGUNO = 'ninguno'
-CIERRE_MAS = '… y %d más'
-CIERRE_ANTES = ('Antes de irse: recapture lo que falte, cópielo en entrada\\ y vuelva a ejecutar; cada corrida crea '
-                'una carpeta nueva.')
-CIERRE_ERROR = 'Aviso: no se pudo armar el cierre de sitio (%s); el paquete no cambia.'
+ESPERADOS_ERROR = ('config/%s could not be read (%%s). Save it as UTF-8 text, with one device name per line, or '
+                   'delete it, and run again.' % ESPERADOS)
+CIERRE_TITULO = 'SITE WRAP-UP'
+CIERRE_EQUIPOS = 'Devices processed: %d'
+CIERRE_FALTAN = 'Missing read-only commands: %d on %d %s (export/comandos_faltantes.txt)'
+CIERRE_NO_FALTAN = 'Missing read-only commands: 0'
+CIERRE_NO_EVALUADAS = 'Checks not evaluated: %d of %d'
+CIERRE_OMITIDOS = 'Files skipped or with errors: %d'
+CIERRE_SIN_CAPTURA = 'Expected devices without a capture (%d): %s'
+CIERRE_NO_ESPERADOS = 'Captured devices that were not on the list (%d): %s'
+CIERRE_NINGUNO = 'none'
+CIERRE_MAS = '… and %d more'
+CIERRE_ANTES = ('Before you leave: capture again what is missing, copy it to entrada\\ and run again; each run '
+                'creates a new folder.')
+CIERRE_ERROR = 'Warning: the site wrap-up could not be built (%s); the package does not change.'
 CIERRE_MAX = 30   # equipos (o archivos, o nombres) por lista; el resto, «… y N más»
 
 
@@ -118,7 +118,7 @@ def _envolver(funcion, raiz, comando, ultimo_error=True):
             # fuera de netcap.run_guarded no hay nada sin verificar en export/ (antes no existe; después ya se verificó)
             codigo = netcap._internal_error(exc, None, traza.error('COR-03', exc))
         except KeyboardInterrupt:
-            print('Interrumpido.', file=sys.stderr)
+            print('Interrupted.', file=sys.stderr)
             codigo = 1
     finally:
         traza.terminar(codigo)
@@ -132,10 +132,10 @@ def _correr(raiz, consola, traza):
     _inicio(raiz)
     entrada = os.path.join(raiz, 'entrada')
     n = contar_entradas(entrada)
-    print('Entradas: %s (%d archivos)' % (entrada, n))
+    print('Input: %s (%s)' % (entrada, _archivos(n)))
     if n == 0:
-        raise ErrorConfig('CFG-09', 'No hay archivos en %s. Copie ahí las salidas de los comandos (txt, log, docx, '
-                          'rtf, csv del FMC) y el PDF de la Access Control Policy, y vuelva a ejecutar procesar.py.'
+        raise ErrorConfig('CFG-09', 'There are no files in %s. Copy there the command outputs (txt, log, docx, '
+                          'rtf, csv from the FMC) and the Access Control Policy PDF, and run procesar.py again.'
                           % entrada)
     args, seudo, esperados = _config(raiz)
     destinatarios, en_uso = _previa(raiz, entrada, traza, True)
@@ -155,7 +155,7 @@ def _comprobar(raiz, consola, traza, autoprueba=None):
     if autoprueba is not None:
         autoprueba['traza'] = traza
     _cabecera()
-    print('Comprobación: verificación previa y una corrida con una captura sintética (no lee entrada/).')
+    print('Check: pre-check and one run with a synthetic capture (entrada/ is not read).')
     _inicio(raiz)
     args, seudo, _esperados = _config(raiz)
     destinatarios = _previa(raiz, None, traza)[0]
@@ -194,9 +194,9 @@ def _config(raiz):
     equipos esperados o None)."""
     args, usados, seudo = leer_config(os.path.join(raiz, 'config'))
     esperados = leer_esperados(os.path.join(raiz, 'config'))
-    print('Configuración: %s; seudonimización: %s' % (
-        ', '.join(usados) or '(ninguna)', 'sí (las direcciones IP van seudonimizadas)' if seudo
-        else 'no (el paquete lleva las direcciones IP reales)'))
+    print('Configuration: %s; pseudonymization: %s' % (
+        ', '.join(usados) or '(none)', 'yes (IP addresses are pseudonymized)' if seudo
+        else 'no (the package has the real IP addresses)'))
     return args, seudo, esperados
 
 
@@ -210,7 +210,7 @@ def _previa(raiz, entrada, traza, marcar=False):
     traza.previa(n)
     if n is None:
         print(previa.LINEA_SIN_SUMAS)
-    print(previa.LINEA_CORRECTA % ('no verificada' if n is None else '%d archivos' % n, libre))
+    print(previa.LINEA_CORRECTA % ('not checked' if n is None else _archivos(n), libre))
     return destinatarios, en_uso
 
 
@@ -254,8 +254,8 @@ def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, dest
         return codigo
     netcap.print_console_summary(run)
     if seudo and (llave_previa or persistir_llave):
-        print('Llave de seudónimos: %s (%s). No la envíe: con ella se revierten los seudónimos.'
-              % (llave, 'reutilizada' if llave_previa else 'nueva'))
+        print('Pseudonym key: %s (%s). Do not send it: it reverses the pseudonyms.'
+              % (llave, 'reused' if llave_previa else 'new'))
     if codigo in (0, 2):
         codigo = _cifrar(run, destinatarios, codigo, traza)
     if cierre and run.secret_scan.get('result') == 'ok':
@@ -276,7 +276,7 @@ def _cierre(run, esperados):
     print(CIERRE_EQUIPOS % len(t['devices']))
     faltan = collections.Counter(r['device_id'] for r in netcap.missing_command_rows(run, run.devices, t))
     if faltan:
-        print(CIERRE_FALTAN % (sum(faltan.values()), len(faltan), 'equipo' if len(faltan) == 1 else 'equipos'))
+        print(CIERRE_FALTAN % (sum(faltan.values()), len(faltan), 'device' if len(faltan) == 1 else 'devices'))
         for linea in _acotar(['  %s: %d' % (d, faltan[d]) for d in sorted(faltan)], '  '):
             print(linea)
     else:
@@ -302,6 +302,11 @@ def _cierre(run, esperados):
             for i, linea in enumerate(netcap.wrap_words(texto % (len(nombres), lista), 102)):
                 print(('  ' if i else '') + linea)
     print(CIERRE_ANTES)
+
+
+def _archivos(n):
+    """EN-D: «1 file» o «N files»."""
+    return '%d %s' % (n, 'file' if n == 1 else 'files')
 
 
 def _acotar(lineas, sangria):
@@ -339,11 +344,11 @@ def _cifrar(run, destinatarios, codigo, traza):
     except BaseException:
         _borrar((tmp, age, age + '.sha256'))
         raise
-    print(CIFRADO_SI % (len(llaves), 'destinatario' if len(llaves) == 1 else 'destinatarios'))
+    print(CIFRADO_SI % (len(llaves), 'recipient' if len(llaves) == 1 else 'recipients'))
     print(CIFRADO_SHA % sha)
     print(LLEVAR)
     for aviso in avisos:
-        print('Aviso [%s]: %s.' % (AVISOS_DESTINATARIOS[aviso], aviso))
+        print('Warning [%s]: %s.' % (AVISOS_DESTINATARIOS[aviso], aviso))
     return codigo
 
 
@@ -362,7 +367,7 @@ def contar_entradas(entrada):
         try:
             os.makedirs(entrada)
         except OSError:
-            raise ErrorConfig('CFG-10', 'No se pudo crear la carpeta %s.' % entrada)
+            raise ErrorConfig('CFG-10', 'The folder %s could not be created.' % entrada)
         return 0
     n = 0
     for root, dirs, files in os.walk(entrada):
@@ -405,7 +410,7 @@ def validar_mapa(carpeta, nombre):
     except netcap.FatalError as exc:
         raise ErrorConfig('CFG-07', traducir(str(exc)))
     except (OSError, UnicodeDecodeError, ValueError) as exc:
-        raise ErrorConfig('CFG-06', 'No se pudo leer un archivo de config/ (%s).' % type(exc).__name__)
+        raise ErrorConfig('CFG-06', 'A file in config/ could not be read (%s).' % type(exc).__name__)
 
 
 def leer_opciones(ini):
@@ -417,20 +422,20 @@ def leer_opciones(ini):
         with open(ini, 'r', encoding='utf-8-sig') as fh:
             cp.read_file(fh)
     except (configparser.Error, UnicodeDecodeError, OSError) as exc:
-        raise ErrorConfig('CFG-01', 'config/opciones.ini no es válido (%s).' % type(exc).__name__)
+        raise ErrorConfig('CFG-01', 'config/opciones.ini is not valid (%s).' % type(exc).__name__)
     otras = [s for s in cp.sections() if s != 'general']
     if otras:
-        raise ErrorConfig('CFG-02', 'config/opciones.ini: sección desconocida [%s]; solo se admite [general].'
+        raise ErrorConfig('CFG-02', 'config/opciones.ini: unknown section [%s]; only [general] is allowed.'
                           % otras[0])
     if cp.has_section('general'):
         for clave, valor in cp.items('general'):
             if clave not in OPCIONES:
-                raise ErrorConfig('CFG-03', 'config/opciones.ini: clave desconocida "%s" (válidas: %s).'
+                raise ErrorConfig('CFG-03', 'config/opciones.ini: unknown key "%s" (valid keys: %s).'
                                   % (clave, ', '.join(sorted(OPCIONES))))
             valor = valor.strip()
             if clave == 'seudonimizar':
                 if valor.lower() not in SI_NO:
-                    raise ErrorConfig('CFG-04', 'config/opciones.ini: seudonimizar debe ser "si" o "no".')
+                    raise ErrorConfig('CFG-04', 'config/opciones.ini: seudonimizar must be "si" or "no".')
                 seudo = SI_NO[valor.lower()]
             elif valor:
                 args.append('%s=%s' % (OPCIONES[clave], valor))   # '=' por si el valor empieza con '-'
@@ -449,7 +454,7 @@ def leer_esperados(carpeta):
         with open(netcap.fs_path(ruta), 'rb') as fh:
             datos = fh.read()
         if b'\x00' in datos:
-            raise ErrorConfig('CFG-05', ESPERADOS_ERROR % 'bytes NUL: no es texto UTF-8')
+            raise ErrorConfig('CFG-05', ESPERADOS_ERROR % 'NUL bytes: not UTF-8 text')
         texto = datos.decode('utf-8-sig')
     except (OSError, UnicodeDecodeError) as exc:
         raise ErrorConfig('CFG-05', ESPERADOS_ERROR % type(exc).__name__)
@@ -480,8 +485,8 @@ def validar_llave(path):
     except (OSError, UnicodeDecodeError):
         ok = None
     if not ok:
-        raise ErrorConfig('CFG-08', '%s no es una llave válida. Restáurela desde un respaldo o bórrela (se generará '
-                          'una nueva y las IP tendrán seudónimos distintos a los de corridas anteriores).' % path)
+        raise ErrorConfig('CFG-08', '%s is not a valid key. Restore it from a backup or delete it (a new one is '
+                          'created and the IP addresses get pseudonyms different from earlier runs).' % path)
 
 
 def traducir(msg):
@@ -514,6 +519,6 @@ def pausa():
     """Con doble clic la ventana no se cierra sola; sin consola interactiva no bloquea."""
     try:
         if sys.stdin is not None and sys.stdout is not None and sys.stdin.isatty() and sys.stdout.isatty():
-            input('Presione Enter para cerrar...')
+            input('Press Enter to close...')
     except (EOFError, KeyboardInterrupt, OSError, ValueError):
         pass

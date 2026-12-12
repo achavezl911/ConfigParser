@@ -7,7 +7,7 @@ Pasos, todos con el mismo intérprete (sys.executable):
   1. suite: python -m unittest discover -s tests -t .
   2. selftest: python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   3. entrega: tools/armar_entrega.py dos veces en carpetas temporales; los dos zips deben ser idénticos.
-  4. comprobar (D44): extrae la entrega en una ruta con espacios y acentos y corre comprobar.py: código 0, «LISTO»,
+  4. comprobar (D44): extrae la entrega en una ruta con espacios y acentos y corre comprobar.py: código 0, «READY»,
      un export.zip en salida/comprobacion_*/resultado/ y entrada/ vacía.
   5. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a entrada/ y corre
      procesar.py: código 0 o 2 y salida/<corrida>/export.zip con su .sha256 (que debe coincidir).
@@ -147,8 +147,8 @@ def paso_comprobar():
         problemas = []
         if codigo != 0:
             problemas.append('código %d' % codigo)
-        if not _ultima(salida, 'LISTO:'):
-            problemas.append('sin «LISTO»')
+        if not _ultima(salida, 'READY:'):   # EN-D: antes «LISTO:»
+            problemas.append('sin «READY»')
         if len(zips) != 1:
             problemas.append('%d export.zip' % len(zips))
         if not os.path.isdir(entrada) or os.listdir(entrada):
@@ -156,7 +156,7 @@ def paso_comprobar():
         if problemas:
             _mostrar('comprobar.py', salida)
             return False, '%s (en «%s»)' % ('; '.join(problemas), RUTA_RARA)
-        return True, 'código 0, «LISTO» y export.zip en «%s»' % RUTA_RARA
+        return True, 'código 0, «READY» y export.zip en «%s»' % RUTA_RARA
 
 
 def paso_procesar():
@@ -246,8 +246,8 @@ def paso_cifrado():
             problemas += _descifrar(identidad, ages[0], os.path.join(tmp, 'descifrado.zip'))
         if glob.glob(os.path.join(raiz, 'salida', '*', '*.tmp')):
             problemas.append('quedó un .tmp')
-        if not _ultima(salida, 'Cifrado: export.zip.age'):
-            problemas.append('sin la línea «Cifrado: export.zip.age»')
+        if not _ultima(salida, 'Encryption: export.zip.age'):   # EN-D
+            problemas.append('sin la línea «Encryption: export.zip.age»')
         if problemas:
             _mostrar('procesar.py (cifrado)', salida)
             return False, '%s (en «%s»)' % ('; '.join(problemas), RUTA_RARA)

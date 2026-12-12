@@ -24,19 +24,18 @@ MINIMO_MB = 200
 FACTOR_ENTRADA = 4
 
 # 161-B: el texto anterior mandaba copiar la carpeta encima, y eso hace perder la configuración
-COPIA_DANADA = ('La copia de ConfigParser está incompleta o dañada (%s). No copie nada encima ni borre la carpeta: '
-                'perdería su configuración. Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar sin perder '
-                'datos"')
-SIN_ESCRITURA = ('No se puede escribir en %s (%s). Copie la carpeta de ConfigParser a un disco local con permiso de '
-                 'escritura.')
-SIN_ESPACIO = 'Espacio libre insuficiente en %s: hay %d MB y se necesitan %d MB.'
-LINEA_SIN_SUMAS = 'Aviso [PRE-10]: integridad de la copia no verificada (falta %s).' % SUMAS   # 161-C
-LINEA_CORRECTA = 'Verificación previa: correcta (copia íntegra: %s; espacio libre: %d MB)'
-LISTO = 'LISTO: este equipo puede procesar.'
+COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or '
+                'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
+                'section "Reinstall without losing data"')
+SIN_ESCRITURA = ('Cannot write to %s (%s). Copy the ConfigParser folder to a local disk with write permission.')
+SIN_ESPACIO = 'Not enough free space on %s: there are %d MB and %d MB are needed.'
+LINEA_SIN_SUMAS = 'Warning [PRE-10]: copy integrity not checked (%s is missing).' % SUMAS   # 161-C
+LINEA_CORRECTA = 'Pre-check: passed (intact copy: %s; free space: %d MB)'
+LISTO = 'READY: this computer can process.'
 DESTINATARIOS = 'age_destinatarios.txt'
 EJEMPLO = 'age_destinatarios.ejemplo.txt'
-NOMBRE_PARECIDO = ('Hay un archivo de destinatarios con otro nombre (%s). Renómbrelo a age_destinatarios.txt (Windows '
-                   'puede ocultar la extensión .txt) y vuelva a ejecutar.')
+NOMBRE_PARECIDO = ('There is a recipients file with another name (%s). Rename it to age_destinatarios.txt (Windows '
+                   'may hide the .txt extension) and run again.')
 AUTOPRUEBA_FALLA = COPIA_DANADA
 
 # Captura sintética de comprobar.py: un equipo de laboratorio, rangos de documentación (RFC 5737), sin secretos.
@@ -145,7 +144,7 @@ def sha256(ruta):
 def escritura(salida):
     """Crea salida/ si falta; escribe, relee y borra un archivo de prueba (se borra aunque algo falle)."""
     prueba = os.path.join(salida, PRUEBA)
-    datos = b'ConfigParser: prueba de escritura\r\n' + os.urandom(16)
+    datos = b'ConfigParser: write test\r\n' + os.urandom(16)
     try:
         os.makedirs(salida, exist_ok=True)
         bien = False

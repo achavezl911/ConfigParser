@@ -11,7 +11,8 @@
 - Corrida en curso (EP9, §3.2): la sonda de la 1.6.1 sobre salida/EN_USO.txt (sin crearla, escribirla ni borrarla)
   y, si la versión instalada no toma la marca (1.6.0), la heurística de la carpeta de corrida más reciente. Nunca
   escribe en salida/ (D69).
-- Confirmación escrita (REPARAR y corrida en curso): la pide ctx.preguntar (la consola; inyectable en las pruebas) y
+- Confirmación escrita (REPARAR y corrida en curso; EN-D: se escribe REPAIR o CONTINUE):
+  la pide ctx.preguntar (la consola; inyectable en las pruebas) y
   queda en el registro («confirmación escrita»).
 
 Gancho de pruebas: punto 'sonda:<ruta>' antes de sondear cada archivo (una prueba simula «abierto por otro proceso»
@@ -204,7 +205,7 @@ def corrida(ctx, version, resultado='sin cambios'):
     texto = C.CORRIDA_SIN_CANDADO if viva is None else None
     if texto is None and version and TOMA_MARCA not in ctx.listas[version][1] and corrida_sin_terminar(ctx.kit):
         texto = C.CORRIDA_160
-    if texto and not confirmar(ctx, 'corrida en curso', texto, 'SEGUIR'):
+    if texto and not confirmar(ctx, 'corrida en curso', texto, C.PALABRA_SEGUIR):
         raise ErrorParche('PAR-22', C.TEXTOS['PAR-22'], resultado)
 
 

@@ -46,7 +46,7 @@ class TestCatalogo(unittest.TestCase):
         self.assertEqual(set(ap_codigos.TEXTOS), set(ap_codigos.DESCRIPCION))
         self.assertLessEqual(set(ap_codigos.AVISOS), set(ap_codigos.DESCRIPCION))
         self.assertEqual(ap_codigos.linea('PAR-02', 'x'), 'ERROR [PAR-02]: x')
-        self.assertEqual(ap_codigos.linea('PAR-04', 'x'), 'Aviso [PAR-04]: x')
+        self.assertEqual(ap_codigos.linea('PAR-04', 'x'), 'Warning [PAR-04]: x')
 
     def test_todo_codigo_literal_esta_en_el_catalogo(self):
         catalogo = {c for c, _ in motivos.CATALOGO}
@@ -153,11 +153,11 @@ print(json.dumps({'codigo': codigo, 'pausas': pausas, 'texto': texto,
                            stdin=subprocess.DEVNULL)
         datos = json.loads(r.stdout.decode('utf-8'))
         self.assertEqual(datos['codigo'], 1)
-        self.assertEqual(datos['pausas'], ['Presione Enter para cerrar...'])
+        self.assertEqual(datos['pausas'], ['Press Enter to close...'])
         self.assertEqual(datos['motor'], [])
-        self.assertEqual(datos['texto'], 'ERROR [PRE-07]: Hay un parche a medio aplicar o a medio revertir. Ejecute '
-                                         'historial_parches\\1.6.1\\CONTINUAR.cmd. No copie nada encima ni borre la '
-                                         'carpeta.\n')
+        self.assertEqual(datos['texto'], 'ERROR [PRE-07]: A patch is half-applied or half-reverted. Run '
+                                         'historial_parches\\1.6.1\\CONTINUAR.cmd. Do not copy anything over the '
+                                         'folder or delete it.\n')
         r = subprocess.run([sys.executable, guion], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            stdin=subprocess.DEVNULL)
         self.assertEqual(r.returncode, 1)
@@ -194,6 +194,14 @@ class TestLanzadores(unittest.TestCase):
                           'if not "%errorlevel%"=="0" exit /b %errorlevel%\r\n'
                           '"%CP_EXE%" %CP_ARG% "%CP_DIR%comprobar.py"'):
             self.assertIn(fragmento, texto)
+
+    def test_par01_igual_que_ap_codigos(self):
+        """EN-D: el texto de PAR-01 que repiten los lanzadores (sin kit no hay Python que corra el aplicador)."""
+        esperado = ap_codigos.linea('PAR-01', ap_codigos.TEXTOS['PAR-01'])
+        cmd = _leer('parche', 'APLICAR_PARCHE.cmd').decode('ascii')
+        sh = _leer('parche', 'aplicar_parche.sh').decode('ascii')
+        self.assertIn('>&2 echo %s\r\n' % esperado, cmd)
+        self.assertIn("echo '%s' >&2\n" % esperado, sh)
 
     def test_sh_busca_python_como_procesar_sh(self):
         sh = _leer('parche', 'aplicar_parche.sh').decode('ascii')

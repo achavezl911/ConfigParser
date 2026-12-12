@@ -27,7 +27,7 @@ import ap_reintentos as R   # noqa: E402
 
 P = None
 CAMBIA = 'motor/previa.py'   # cambia de la 1.6.0 a la 1.6.1
-SI, SEGUIR = {'REPARAR': ' reparar '}, {'SEGUIR': 'SEGUIR'}
+SI, SEGUIR = {'REPAIR': ' repair '}, {'CONTINUE': 'CONTINUE'}   # EN-D: antes REPARAR y SEGUIR
 RAIZ_USUARIO = hasattr(os, 'geteuid') and os.geteuid() == 0
 SIN_CHMOD = os.name == 'nt' or RAIZ_USUARIO
 POR_CHMOD = 'chmod no aplica (Windows o usuario root)'
@@ -83,6 +83,7 @@ class Base(unittest.TestCase):
         out = K.procesar_y_comprobar(kit)
         for _, _, s in out:
             self.assertNotIn(K.DANADA, s)
+            self.assertNotIn(K.DANADA_160, s)
             self.assertNotIn('Traceback', s)
         return ['compuerta' if c == 1 and K.COMPUERTA in s else 'correcta' if c == 0 else 'otra' for _, c, s in out]
 
@@ -94,13 +95,14 @@ class TestEP5Reparar(Base):
         _alterar(kit)
         os.remove(os.path.join(kit, 'motor', 'orquestador.py'))
         antes = K.arbol(kit)
-        for respuestas in (None, {'REPARAR': 'si'}, {'REPARAR': 'REPARAR ya'}):
+        for respuestas in (None, {'REPAIR': 'si'}, {'REPAIR': 'REPAIR ya'},
+                           {'REPAIR': 'REPARAR'}):   # EN-D: solo REPAIR
             res = K.aplicar('aplicar', kit, respuestas=respuestas)
             self.sin_cambio(kit, antes, res, 'PAR-02')
-            for esperado in (CAMBIA + ': no coincide', 'motor/orquestador.py: falta', 'Escriba REPARAR', C.OTRA_VEZ):
+            for esperado in (CAMBIA + ': does not match', 'motor/orquestador.py: missing', 'Type REPAIR', C.OTRA_VEZ):
                 self.assertIn(esperado, res[1])
         self.assertFalse(os.path.exists(K.historial(kit)))
-        self.assertEqual(self.registro(kit).count('confirmación escrita REPARAR · rechazada'), 3)
+        self.assertEqual(self.registro(kit).count('confirmación escrita REPARAR · rechazada'), 4)
 
     def test_con_reparar_como_ep1_y_revertir_con_aviso(self):
         kit = P.nuevo_kit()
@@ -109,7 +111,7 @@ class TestEP5Reparar(Base):
         antes, cliente, alterado = K.arbol(kit), K.cliente(kit), _leer(ap_comun.J(kit, CAMBIA))
         codigo, texto = K.aplicar('aplicar', kit, respuestas=SI)
         self.assertEqual(codigo, 0, texto)
-        self.assertIn('Copia reparada: ConfigParser %s.' % DESTINO, texto)
+        self.assertIn('Copy repaired: ConfigParser %s.' % DESTINO, texto)
         self.assertEqual((K.arbol(kit), K.cliente(kit)), (P.arbol_destino, cliente))
         self.assertEqual(_leer(ap_comun.J(K.historial(kit), 'respaldo/' + CAMBIA)), alterado)
         with open(os.path.join(K.historial(kit), 'estado_previo.json'), encoding='ascii') as fh:
@@ -120,8 +122,8 @@ class TestEP5Reparar(Base):
         cliente = K.cliente(kit)   # comprobar escribe en salida/
         codigo, texto = K.revertir(kit)
         self.assertEqual(codigo, 0, texto)
-        self.assertIn('Aviso [PAR-24]: La copia queda como estaba antes del parche, incluidos 2 archivos que ya no '
-                      'coincidían con la %s.' % BASE, texto)
+        self.assertIn('Warning [PAR-24]: The copy is back as it was before the patch, including the files that no '
+                      'longer matched the base: 2 (version %s).' % BASE, texto)
         self.assertEqual((K.arbol(kit), K.cliente(kit)), (antes, cliente))
         registro = self.registro(kit)
         for linea in ('confirmación escrita REPARAR · aceptada', 'fin · reparado · código 0',
@@ -141,7 +143,7 @@ class TestEP6Reparar(Base):
         self.sin_cambio(kit, antes, K.aplicar('aplicar', kit), 'PAR-08')
         codigo, texto = K.aplicar('aplicar', kit, respuestas=SI)
         self.assertEqual(codigo, 0, texto)
-        self.assertIn('ConfigParser %s está instalado, pero 2 archivos' % DESTINO, texto)
+        self.assertIn('ConfigParser %s is installed, but some files do not match or are missing (2, ' % DESTINO, texto)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
         self.assertEqual(_leer(os.path.join(K.historial(kit), 'estado_previo.json')), previo)   # se conserva
         self.assertIn(b'# alterado', _leer(ap_comun.J(K.historial(kit), 'aparte/' + CAMBIA)))
@@ -160,7 +162,7 @@ class TestEP6Reparar(Base):
         self.assertIn(b'# alterado', _leer(ap_comun.J(K.historial(kit), 'respaldo/' + CAMBIA)))
         codigo, texto = K.revertir(kit)
         self.assertEqual(codigo, 0, texto)
-        self.assertIn('Aviso [PAR-24]', texto)
+        self.assertIn('Warning [PAR-24]', texto)
         self.assertEqual(K.arbol(kit), antes)
 
     def test_solo_la_lista_y_continuar_no_repara(self):
@@ -170,10 +172,10 @@ class TestEP6Reparar(Base):
         antes = K.arbol(kit)
         res = K.continuar(kit)
         self.sin_cambio(kit, antes, res, 'PAR-08')
-        self.assertNotIn('Escriba', res[1])
+        self.assertNotIn('Type ', res[1])
         codigo, texto = K.aplicar('aplicar', kit, respuestas=SI)
         self.assertEqual(codigo, 0, texto)
-        self.assertIn(SUMAS + ': falta', texto)
+        self.assertIn(SUMAS + ': missing', texto)
         self.assertEqual(_leer(os.path.join(kit, SUMAS)), P.lista_destino)
 
 
@@ -188,7 +190,7 @@ class TestEP18Python(Base):
             res = K.aplicar('aplicar', kit, respuestas=SI)
             self.sin_cambio(kit, antes, res, 'PAR-03')
             self.assertIn(carpeta + '\\', res[1])
-            self.assertNotIn('Escriba', res[1])
+            self.assertNotIn('Type ', res[1])
         kit = P.nuevo_kit()
         self.aplicado(kit)
         _alterar(kit, 'python38/python.exe')
@@ -205,9 +207,9 @@ class TestEP16EP17Versiones(Base):
         antes = K.arbol(kit)
         res = K.aplicar('aplicar', kit, respuestas=SI)
         self.sin_cambio(kit, antes, res, 'PAR-18')
-        self.assertIn('ConfigParser %s) es más nueva que la de este parche (%s): %s' % (SIGUIENTE, DESTINO,
-                                                                                       C.YA_NO_APLICA), res[1])
-        self.assertNotIn('Escriba', res[1])
+        self.assertIn('ConfigParser %s) is newer than this patch (%s): %s' % (SIGUIENTE, DESTINO, C.YA_NO_APLICA),
+                      res[1])
+        self.assertNotIn('Type ', res[1])
 
     def test_version_declarada_anterior_no_repara(self):
         kit = P.nuevo_kit()
@@ -217,7 +219,7 @@ class TestEP16EP17Versiones(Base):
             fh.write(datos)
         res = K.aplicar('aplicar', kit, respuestas=SI)
         self.sin_cambio(kit, K.arbol(kit), res, 'PAR-02')
-        self.assertNotIn('Escriba', res[1])
+        self.assertNotIn('Type ', res[1])
 
     def test_ep17_revertir_viejo_y_diario_de_otro_parche(self):
         kit = P.nuevo_kit()
@@ -229,7 +231,8 @@ class TestEP16EP17Versiones(Base):
         antes = K.arbol(kit)
         res = K.revertir(kit)
         self.sin_cambio(kit, antes, res, 'PAR-18')
-        self.assertIn('use primero historial_parches\\%s\\REVERTIR.cmd, el del último parche' % SIGUIENTE, res[1])
+        self.assertIn('first use historial_parches\\%s\\REVERTIR.cmd, the one from the latest patch' % SIGUIENTE,
+                      res[1])
         self.sin_cambio(kit, antes, K.aplicar('aplicar', kit, respuestas=SI), 'PAR-18')
         hist2 = os.path.join(kit, 'historial_parches', SIGUIENTE)
         with self.assertRaises(Corte):
@@ -260,7 +263,7 @@ class TestEP8Bloqueos(Base):
             self._permisos(ap_comun.J(kit, rel), modo)
             res = K.aplicar('aplicar', kit)
             self.sin_cambio(kit, P.arbol_base, res, 'PAR-19')
-            self.assertIn('No se puede cambiar %s: es de solo lectura' % esperado, res[1])
+            self.assertIn('Cannot change %s: it is read-only' % esperado, res[1])
             self.assertFalse(os.path.exists(K.historial(kit)))
 
     def test_paso1_abierto_por_otro_proceso(self):
@@ -270,7 +273,7 @@ class TestEP8Bloqueos(Base):
         kit = P.nuevo_kit()
         res = K.aplicar('aplicar', kit, gancho=gancho)
         self.sin_cambio(kit, P.arbol_base, res, 'PAR-19')
-        self.assertIn('%s: es de solo lectura o está abierto por otro programa (PermissionError)' % CAMBIA, res[1])
+        self.assertIn('%s: it is read-only or open in another program (PermissionError)' % CAMBIA, res[1])
         self.aplicado(kit)
         self.sin_cambio(kit, P.arbol_destino, K.revertir(kit, gancho=gancho), 'PAR-19')
 
@@ -297,7 +300,7 @@ class TestEP8Bloqueos(Base):
                 kit = P.nuevo_kit()
                 codigo, texto = K.aplicar('aplicar', kit, gancho=K.bloquear(paso, rel))
                 self.assertEqual(codigo, 1, texto)
-                self.assertIn('ERROR [PAR-20]: Un archivo siguió bloqueado después de 5 intentos (%s)' % rel, texto)
+                self.assertIn('ERROR [PAR-20]: A file stayed locked after 5 attempts (%s)' % rel, texto)
                 self.assertIn('historial_parches\\%s\\CONTINUAR.cmd' % DESTINO, texto)
                 self.assertEqual(self.pausas, [2.0] * 4)
                 self.assertEqual(ap_comun.leer_diario(kit)['paso'], int(paso[4:]))
@@ -377,14 +380,16 @@ class TestEP9Corrida(Base):
         with mock.patch.object(G.os, 'lockf', side_effect=OSError(37, 'sin candados (simulado)')):
             res = K.aplicar('aplicar', kit)
             self.sin_cambio(kit, P.arbol_base, res, 'PAR-22')
-            self.assertIn('no permite saber si sigue en curso', res[1])
+            self.assertIn('cannot tell whether that run is still going', res[1])
             self.assertEqual(K.aplicar('aplicar', kit, respuestas=SEGUIR)[0], 0)
 
     def test_heuristica_de_la_160(self):
         kit = P.nuevo_kit()
         os.makedirs(os.path.join(kit, 'salida', '20261208_100000', 'local_only'))
         cliente = K.cliente(kit)
-        res = K.aplicar('aplicar', kit, respuestas={'SEGUIR': 'no'})
+        res = K.aplicar('aplicar', kit, respuestas={'CONTINUE': 'no'})
+        self.sin_cambio(kit, P.arbol_base, res, 'PAR-22')
+        res = K.aplicar('aplicar', kit, respuestas={'CONTINUE': 'SEGUIR'})   # EN-D: solo CONTINUE
         self.sin_cambio(kit, P.arbol_base, res, 'PAR-22')
         self.assertIn(C.CORRIDA_160, res[1])
         self.assertEqual(K.cliente(kit), cliente)
@@ -432,7 +437,7 @@ class TestEP10Extraccion(Base):
         casa = self._mover(kit, [K.PARCHE, K.PARCHE])
         codigo, salida = K.correr(['sh', os.path.join(casa, 'aplicar_parche.sh')])
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('LISTO', salida)
+        self.assertIn('READY', salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
 
     def test_desde_el_zip_o_demasiado_hondo(self):
@@ -445,8 +450,8 @@ class TestEP10Extraccion(Base):
         self.assertEqual((codigo, 'ERROR [PAR-01]: ' + C.TEXTOS['PAR-01']), (1, texto))
         codigo, salida = K.correr(['sh', os.path.join(casa, 'aplicar_parche.sh')])
         self.assertEqual(codigo, 1, salida)
-        self.assertIn('ERROR [PAR-01]: No se encontro la carpeta de ConfigParser: extraiga el zip del parche dentro '
-                      'de la carpeta del kit', salida)
+        self.assertIn('ERROR [PAR-01]: The ConfigParser folder was not found: extract the patch zip inside the kit '
+                      'folder', salida)
         self.assertEqual(sorted(os.walk(tmp)), antes)
         kit = P.nuevo_kit()
         casa = self._mover(kit, ['a', 'b', 'c', K.PARCHE])
@@ -462,7 +467,7 @@ class TestEP13Rutas(Base):
         kit = P.nuevo_kit(donde)
         codigo, salida = K.correr(['sh', os.path.join(kit, K.PARCHE, 'aplicar_parche.sh')], cwd=kit)
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('LISTO', salida)
+        self.assertIn('READY', salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
         codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'revertir.sh')])
         self.assertEqual(codigo, 0, salida)

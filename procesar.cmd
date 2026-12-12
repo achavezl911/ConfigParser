@@ -42,8 +42,9 @@ set "CP_EXE=python"
 set "CP_ARG="
 call :probar
 if "%errorlevel%"=="0" goto correr
->&2 echo No se encontro Python 3.8 o posterior. Use el kit completo (carpeta python) o defina CONFIGPARSER_PYTHON.
-pause
+>&2 echo Python 3.8 or later was not found. Use the full kit (python folder) or set CONFIGPARSER_PYTHON.
+echo Press any key to close this window.
+pause >nul
 exit /b 1
 
 :correr

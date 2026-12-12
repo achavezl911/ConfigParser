@@ -38,8 +38,8 @@ from motor import previa as P  # noqa: E402
 CARPETA = 'entrega (ñ) & co'
 MB = P.MB
 Uso = collections.namedtuple('Uso', 'total used free')
-LINEA = re.compile(r'^Verificación previa: correcta \(copia íntegra: (\d+ archivos|no verificada); '
-                   r'espacio libre: \d+ MB\)$', re.M)
+LINEA = re.compile(r'^Pre-check: passed \(intact copy: (\d+ files?|not checked); '
+                   r'free space: \d+ MB\)$', re.M)
 CORRIDA = re.compile(r'^\d{8}_\d{6}(_\d+)?$')
 AISLADO = [sys.executable, '-I', '-X', 'utf8']   # -X utf8 sí vale en modo aislado (PYTHONIOENCODING no)
 
@@ -101,7 +101,7 @@ class _ConEntrega(unittest.TestCase):
     def assert_listo(self, codigo, salida):
         self.assertEqual(codigo, 0, salida)
         self.assertEqual(salida.strip().splitlines()[-1], P.LISTO)
-        self.assertEqual(LINEA.findall(salida), ['%d archivos' % len(_sumas(self.raiz))])
+        self.assertEqual(LINEA.findall(salida), ['%d files' % len(_sumas(self.raiz))])
         zips = glob.glob(os.path.join(glob.escape(self.raiz), 'salida', 'comprobacion_*', 'resultado', 'export.zip'))
         self.assertEqual(len(zips), 1, salida)
         self.assertTrue(os.path.isfile(zips[0] + '.sha256'))
@@ -149,7 +149,7 @@ class TestB_CopiaDanada(_ConEntrega):
                 codigo, salida = _correr(AISLADO + [os.path.join(self.raiz, guion)], self.tmp)
                 self.assertEqual(codigo, 1, salida)
                 self.assertIn('ERROR [PRE-01]: ' + esperado, salida)
-                self.assertNotIn('Verificación previa: correcta', salida)
+                self.assertNotIn('Pre-check: passed', salida)
                 self.assertEqual(_corridas(self.raiz), [])
                 self.assertEqual(os.listdir(os.path.join(self.raiz, 'entrada')), [P.CAPTURA_NOMBRE])
 
@@ -219,7 +219,7 @@ class TestD_SinLista(_ConEntrega):
         codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 0, out + err)
         self.assertIn('\n%s\n' % P.LINEA_SIN_SUMAS, out)
-        self.assertEqual(LINEA.findall(out), ['no verificada'])
+        self.assertEqual(LINEA.findall(out), ['not checked'])
         self.assertEqual(len(glob.glob(os.path.join(glob.escape(self.raiz), 'salida', '*', 'export.zip'))), 1)
 
 
@@ -293,8 +293,8 @@ class TestF_Espacio(_Arbol):
                 if falla:
                     with self.assertRaises(P.ErrorConfig) as cm:
                         P.espacio(self.salida, 60 * MB)
-                    self.assertEqual(str(cm.exception), 'Espacio libre insuficiente en %s: hay 220 MB y se '
-                                     'necesitan 240 MB.' % P.unidad(self.salida))
+                    self.assertEqual(str(cm.exception), 'Not enough free space on %s: there are 220 MB and '
+                                     '240 MB are needed.' % P.unidad(self.salida))
                 else:
                     self.assertEqual(P.espacio(self.salida, 60 * MB), 240)
 
@@ -328,8 +328,8 @@ class TestG_Orden(unittest.TestCase):
         lineas = out.splitlines()
         i = [n for n, ln in enumerate(lineas) if LINEA.match(ln)]
         self.assertEqual(len(i), 1, out)
-        self.assertEqual(LINEA.match(lineas[i[0]]).group(1), '1 archivos')
-        self.assertTrue(lineas[i[0] - 1].startswith('Configuración: '))
+        self.assertEqual(LINEA.match(lineas[i[0]]).group(1), '1 file')
+        self.assertTrue(lineas[i[0] - 1].startswith('Configuration: '))
         self.assertTrue(lineas[i[0] + 1].startswith('netcap_parser '))   # después, la corrida
         self.assertEqual(len(_corridas(raiz)), 1)
 

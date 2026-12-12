@@ -13,24 +13,24 @@ import sys
 sys.dont_write_bytecode = True
 
 # El texto de PRE-01 (motor/previa.py, COPIA_DANADA % 'motor'): aquí motor/ puede no importarse.
-COPIA_DANADA = ('La copia de ConfigParser está incompleta o dañada (motor). No copie nada encima ni borre la '
-                'carpeta: perdería su configuración. Ejecute diagnostico.cmd y siga la guía, sección "Reinstalar '
-                'sin perder datos"')
+COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (motor). Do not copy anything over the folder or '
+                'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
+                'section "Reinstall without losing data"')
 
 
 def _pausa():
     try:
         if sys.stdin is not None and sys.stdout is not None and sys.stdin.isatty() and sys.stdout.isatty():
-            input('Presione Enter para cerrar...')
+            input('Press Enter to close...')
     except (EOFError, KeyboardInterrupt, OSError, ValueError):
         pass
 
 
 if __name__ == '__main__':
     if sys.version_info < (3, 8):
-        print('ConfigParser requiere Python 3.8 o posterior (versión actual: %s). Ejecute procesar.cmd del kit '
-              'completo (trae Python en la carpeta python) o defina CONFIGPARSER_PYTHON con la ruta de un Python 3.8 '
-              'o posterior.' % sys.version.split()[0])
+        print('ConfigParser needs Python 3.8 or later (current version: %s). Run procesar.cmd from the full kit (it '
+              'has Python in the python folder) or set CONFIGPARSER_PYTHON to the path of a Python 3.8 or later.'
+              % sys.version.split()[0])
         _pausa()
         sys.exit(1)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
