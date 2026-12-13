@@ -79,7 +79,7 @@ class _Base(_ConKit):
         lineas = txt.split('\r\n')
         self.assertEqual(lineas[-2], 'Omitted lines: %d' % omitidas)
         self.assertEqual(lineas.count('line omitted'), 0)
-        self.assertEqual('Package: unencrypted; review it before sending it' in lineas, claro)
+        self.assertEqual('Diagnostic file: unencrypted; review it before sending it' in lineas, claro)
         for ln in lineas[:-1]:
             self.assertIsNotNone(DP.plantilla_de(ln), ln)
 
@@ -151,19 +151,19 @@ class TestEG1_Fuga(_Base):
                                             'salida/ultimo_error.txt'])
         vieja = miembros['corridas/20261201_090000/diagnostico.txt'].split('\r\n')
         self.assertEqual(vieja, TRAZA_EDITADA[:4] + ['line omitted'] * len(EDITADAS) + TRAZA_EDITADA[4:] + [''])
-        self.assertIn('Runs: 20261201_090000 · %d lines · %d omitted · final code 2\r\n'
+        self.assertIn('Runs: 20261201_090000 · lines: %d · omitted: %d · final code 2\r\n'
                       % (len(TRAZA_EDITADA) + len(EDITADAS), len(EDITADAS)), txt)
-        self.assertRegex(txt, r'Runs: %s · [0-9]+ lines · 0 omitted · final code 2\r\n' % corrida)
-        self.assertIn('Runs: salida/ultimo_error.txt · 1 lines · 0 omitted\r\n', txt)
+        self.assertRegex(txt, r'Runs: %s · lines: [0-9]+ · omitted: 0 · final code 2\r\n' % corrida)
+        self.assertIn('Runs: salida/ultimo_error.txt · lines: 1 · omitted: 0\r\n', txt)
         self.assertIn('Configuration: opciones.ini · valid\r\n', txt)
         self.assertIn('Configuration: equipos_esperados.txt · valid\r\n', txt)
         self.assertIn('Configuration: age_destinatarios.txt · not valid [PRE-05]\r\n'
-                      'Configuration: age_destinatarios.txt · 2 keys\r\n'
-                      'Configuration: key 1 · ends in %s\r\n'
-                      'Configuration: key 2 · not valid [PRE-05]\r\n' % publica[-8:], txt)
+                      'Configuration: age_destinatarios.txt · public keys: 2\r\n'
+                      'Configuration: public key 1 · ends in %s\r\n'
+                      'Configuration: public key 2 · not valid [PRE-05]\r\n' % publica[-8:], txt)
         self.assertIn('Configuration: other files in config/: %d\r\n'
                       % (len(os.listdir(r('config'))) - 3), txt)
-        self.assertIn('Self-test: comprobar · code 1 [PRE-05]\r\n', txt)
+        self.assertIn('Check run: comprobar · code 1 [PRE-05]\r\n', txt)
         self.assertIn('Integrity: extra files py 1\r\n', txt)
         self.assertIn('%s_norte.txt' % MARCA, corr)   # los nombres, solo en local_only/correspondencia.txt
 
@@ -192,7 +192,7 @@ class TestEG5_ConfiguracionInvalida(_Base):
         self.assertEqual(estados['logo.png'], 'present')
         self.assertIn(estados['zones_map.csv'], ('CFG-06', 'CFG-07'))
         self.assertIn(estados['networks_map.csv'], ('CFG-06', 'CFG-07'))
-        self.assertRegex(txt, r'Self-test: comprobar · code 1 \[CFG-0[67]\]\r\n')
+        self.assertRegex(txt, r'Check run: comprobar · code 1 \[CFG-0[67]\]\r\n')
         self.assert_final(txt)
         self.assertEqual([d for d in os.listdir(r('salida')) if d.startswith('comprobacion_')], [])
 
@@ -207,7 +207,7 @@ class TestEG13_UltimoError(_Base):
         antes = (_leer('salida/ultimo_error.txt', self.raiz), os.stat(ruta).st_mtime)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('Self-test: comprobar · code 0', salida)
+        self.assertIn('Check run: comprobar · code 0', salida)
         self.assertEqual((_leer('salida/ultimo_error.txt', self.raiz), os.stat(ruta).st_mtime), antes)
         self.assertIn('Runs: last error [CFG-09]', salida)
         os.remove(ruta)
@@ -299,7 +299,7 @@ class TestResguardoEnElKit(_Base):
         out = io.StringIO()
         with mock.patch.object(DC, 'borrar_autoprueba', sin_marca), contextlib.redirect_stdout(out):
             self.assertEqual(DG.main(self.raiz), 0)
-        self.assertIn('Self-test: its folder in salida/ was not deleted (safeguard)', out.getvalue())
+        self.assertIn('Check run: its folder in salida/ was not deleted (safeguard)', out.getvalue())
         quedan = [n for n in os.listdir(self.ruta('salida')) if n.startswith('comprobacion_')]
         self.assertEqual(len(quedan), 1)
         self.assertTrue(os.path.isdir(self.ruta('salida/%s/resultado' % quedan[0])))
@@ -324,12 +324,12 @@ class TestCifrado(_Base):
         txt, miembros = self.paquete_age(llaves[1][0])
         self.assertEqual(sorted(miembros), ['diagnostico.txt'])
         self.sin_marcas([salida, txt] + list(miembros.values()))
-        self.assertIn('Package: encrypted for 2 recipients (diagnostico.zip.age); diagnostico.txt stays unencrypted\r\n',
+        self.assertIn('Diagnostic file: encrypted (diagnostico.zip.age) · recipients: 2; diagnostico.txt stays unencrypted\r\n',
                       txt)
         for i, (_, publica, _) in enumerate(llaves, 1):
-            self.assertIn('Configuration: key %d · ends in %s\r\n' % (i, publica[-8:]), txt)
+            self.assertIn('Configuration: public key %d · ends in %s\r\n' % (i, publica[-8:]), txt)
         self.assertIn('Configuration: age_destinatarios.txt · valid\r\n', txt)
-        self.assertIn('Self-test: comprobar · code 0\r\n', txt)
+        self.assertIn('Check run: comprobar · code 0\r\n', txt)
         self.assertTrue(salida.rstrip().endswith('(diagnostico.txt and diagnostico.zip.age)'), salida)
         self.assert_final(txt, claro=False)
         self.assertFalse(glob.glob(os.path.join(glob.escape(self.ruta('salida')), '**', 'diagnostico.zip'),
@@ -347,10 +347,10 @@ class TestCifrado(_Base):
             codigo, salida = self.correr_main()
         self.assertEqual(codigo, 0, salida)
         txt, miembros, _ = self.paquete()   # diagnostico.txt, diagnostico.zip y local_only: sin .age ni .tmp
-        self.assertIn('Package: could not be encrypted (ErrorVerificacion) [COR-01]\r\n'
-                      'Package: unencrypted; review it before sending it\r\nOmitted lines: 0\r\n', txt)
+        self.assertIn('Diagnostic file: could not be encrypted (ErrorVerificacion) [COR-01]\r\n'
+                      'Diagnostic file: unencrypted; review it before sending it\r\nOmitted lines: 0\r\n', txt)
         self.assertNotIn('encrypted for', txt)
-        self.assertIn('Self-test: comprobar · code 4 [COR-01]\r\n', txt)
+        self.assertIn('Check run: comprobar · code 4 [COR-01]\r\n', txt)
         self.assertTrue(salida.rstrip().endswith('(diagnostico.txt and diagnostico.zip)'), salida)
         self.assert_final(txt)
 
@@ -384,7 +384,7 @@ class TestEG12_ParteCompleta(_Base):
             self.assertEqual(DG.main(self.raiz), 0)
         txt = self.paquete()[0]
         self.assertIn('Runs: 20261201_090000 · not read (time budget used up)\r\n', txt)
-        self.assertIn('Self-test: not run (time budget of 0 s used up)\r\n', txt)
+        self.assertIn('Check run: not run (time budget of 0 s used up)\r\n', txt)
         self.assertEqual([n for n in os.listdir(self.ruta('salida')) if n.startswith('comprobacion_')], [])
         self.assert_final(txt)
 
@@ -398,7 +398,7 @@ class TestEG12_ParteCompleta(_Base):
         self.assertEqual(re.findall(r'Runs: ([0-9_]+) · ', txt),
                          ['20261202_090000', '20261201_090000_10', '20261201_090000_2'])
         self.assertIn('Runs: 20261202_090000 · no trace\r\n', txt)
-        self.assertIn('Runs: 20261201_090000_10 · 3 lines · 0 omitted · final code no final line\r\n', txt)
+        self.assertIn('Runs: 20261201_090000_10 · lines: 3 · omitted: 0 · final code no final line\r\n', txt)
         self.assert_final(txt)
 
 

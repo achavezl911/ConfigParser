@@ -338,8 +338,9 @@ class CheckEngine(CheckEngineV12):
         user = [v for v in views if v['category'] == 'user']
         logged = [v for v in user if (v['logging'] or {}).get('dc') == 'Yes' and
                   'Yes' in ((v['logging'] or {}).get('begin'), (v['logging'] or {}).get('end'))]
-        self.cover(did, 'FL-05', True, 'evaluated (%d rules with logging enabled; %d without logging enabled cannot '
-                   'be evaluated; events from %s)' % (len(logged), len(user) - len(logged), ', '.join(sorted(seen))))
+        self.cover(did, 'FL-05', True, 'evaluated (%d %s with logging enabled; %d without logging enabled cannot '
+                   'be evaluated; events from %s)' % (len(logged), 'rule' if len(logged) == 1 else 'rules',
+                                                     len(user) - len(logged), ', '.join(sorted(seen))))
         period = '%s – %s' % (first or '?', last or '?')
         for v in logged:
             if by_rule.get(v['name'], 0) == 0:
@@ -374,7 +375,7 @@ class CheckEngine(CheckEngineV12):
                 self.add('MG-01', 'high', did, e['value'], 'Telnet management permitted: "%s".' % e['value'], e['ref'])
             for ln in cfg['lines']:
                 if ln['vty'] and ln['transport'] and any(x in ('telnet', 'all') for x in ln['transport']):
-                    self.add('MG-01', 'high', did, ln['name'], 'Lines %s accept telnet (transport input %s).'
+                    self.add('MG-01', 'high', did, ln['name'], '%s accepts Telnet (transport input %s).'
                              % (ln['name'], ' '.join(ln['transport'])), ln['ref'])
             for e in cfg['edgeos_services']:
                 if e['svc'] == 'telnet':
@@ -385,7 +386,7 @@ class CheckEngine(CheckEngineV12):
                 for ln in cfg['lines']:
                     if ln['vty'] and not ln['transport'] and not cfg['telnet_access']:
                         self.add('MG-01', 'medium', did, ln['name'], 'Lines %s without transport input: on classic IOS '
-                                 'the default value may accept telnet (verify with show line).' % ln['name'],
+                                 'the default value may accept Telnet (verify with show line).' % ln['name'],
                                  ln['ref'], conf=CONF_INFERRED)
             ok = absent or len(self.findings) > n0
             self.cover(did, 'MG-01', ok, 'evaluated' if ok else no_ev('MG-01', partial))
@@ -410,7 +411,7 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'MG-02', True, 'evaluated')
             for ln in cfg['lines']:
                 if ln['vty'] and not ln['access_class'] and not (ln['transport'] == ['none']):
-                    self.add('MG-02', 'high', did, ln['name'], 'Lines %s without access-class.' % ln['name'], ln['ref'])
+                    self.add('MG-02', 'high', did, ln['name'], '%s without access-class.' % ln['name'], ln['ref'])
         elif edge and full:
             self.cover(did, 'MG-02', True, 'evaluated')
             local_fw = bool(cfg['edgeos_fw_local'])

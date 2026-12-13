@@ -1,9 +1,10 @@
 ConfigParser 1.6.1 - how to use it
 ==================================
 
-ConfigParser processes, on YOUR computer, the outputs of the commands we ask
-for and the FMC Access Control Policy PDF report, and leaves a single package
-(export.zip) for your security team to review before it is sent.
+ConfigParser processes, on YOUR computer, the outputs of the commands the
+project team asks for and the FMC Access Control Policy PDF report, and
+leaves a single package (export.zip) for your security team to review before
+it is sent.
 
 - It does not connect to any device or to the Internet.
 - It does not change, move or delete your files: it only writes to the
@@ -51,12 +52,12 @@ its package with your config\: copy your files to entrada\ and run procesar.
 procesar repeats the three checks every time, before processing; if one
 fails, it processes nothing (code 1).
 
-Before "READY" there must be the line of active encryption:
+Just above "READY" the console must show the encryption line:
 "Encryption: export.zip.age (1 recipient)" or
 "Encryption: export.zip.age (2 recipients)".
-If instead it says "Encryption: no (there is no config/age_destinatarios.txt)":
-config\age_destinatarios.txt (the recipients file) is missing or has another
-name. Stop: do not process and do not take anything; tell the lead
+If it says "Encryption: no (there is no config/age_destinatarios.txt)"
+instead, config\age_destinatarios.txt (the recipients file) is missing or has
+another name. Stop: do not process and do not take anything; tell the lead
 consultant.
 
 Each error carries a code to read out by phone, for example
@@ -70,8 +71,10 @@ The three most common messages and what to do:
   "Reinstall without losing data". The files in config\ are not checked: you
   can change them.
 - "ERROR [PRE-02]: Cannot write to <folder> (<type>)."
-  The folder is read-only (CD, network share, protected folder). Copy the
-  ConfigParser folder to a local disk where you can write.
+  The folder is read-only (CD, network share, protected folder). Move the
+  whole ConfigParser folder (cut and paste) to a local disk where you can
+  write; from a CD or other read-only media, copy the whole folder to a new,
+  empty folder.
 - "ERROR [PRE-03]: Not enough free space on <drive>: there are X MB and
   Y MB are needed."
   200 MB are needed, or 4 times the size of entrada\ if that is more. Free
@@ -119,14 +122,15 @@ HOW TO USE IT
    with. If reading takes a while, every 5 seconds it says
    "Processing file i of N".
 4. When it finishes, the window shows a summary and the "SITE WRAP-UP" block
-   (see "BEFORE YOU LEAVE"), and waits for you to press Enter.
+   (see "BEFORE YOU LEAVE"), and waits for you to close the window (Enter or
+   any key).
 
 
 CONFIGURATION WITH A SECRET FILTER
 ----------------------------------
 You can capture the configuration with a filter that only removes lines,
-for example the secret filter we recommend (comandos_faltantes.txt, the
-missing commands file, has the full command):
+for example the secret filter the project team recommends
+(comandos_faltantes.txt, the missing commands file, has the full command):
     show running-config | exclude password|passwd|secret|key|...
 It is reviewed as the full configuration minus what the filter removes. The
 checks that look for lines the filter removes (for example, SNMP communities
@@ -164,8 +168,9 @@ Each run creates a new folder; an earlier one is never overwritten:
   salida\<date_time>\export\            what is sent (review it first)
   salida\<date_time>\export.zip         the package
   salida\<date_time>\export.zip.sha256  its SHA-256
-  salida\<date_time>\local_only\        run log, pseudonym map and
-                                        consola.txt (what was shown on
+  salida\<date_time>\local_only\        run log, run trace
+                                        (diagnostico.txt), pseudonym map
+                                        and consola.txt (what was shown on
                                         screen): NOT sent
   salida\llave_seudonimos.txt           only with pseudonyms (pseudonym
                                         key): NOT sent
@@ -210,23 +215,24 @@ Before sending:
    review list.
 2. With encrypted output (the normal case), take and send only
    export.zip.age with export.zip.age.sha256 and export.zip.sha256 (the
-   SHA-256 the office uses to check what it decrypts); export.zip stays on
-   this computer. export.zip and export.zip.sha256 are taken only if there is
-   no encryption and with the client's agreement (see "ENCRYPTED OUTPUT").
+   SHA-256 the project team uses to check what it decrypts); export.zip stays
+   on this computer. export.zip and export.zip.sha256 are taken only if there
+   is no encryption and with the client's agreement (see "ENCRYPTED OUTPUT").
 
 What was shown on screen stays in salida\<date_time>\local_only\consola.txt
-(not sent). With code 3 there is no wrap-up block: see "IF THE CHECK FINDS A
-SECRET".
+(not sent). With code 3 there is no wrap-up block: see "IF THE SECRET CHECK
+FINDS A SECRET".
 
 
 ENCRYPTED OUTPUT
 ----------------
 If config\age_destinatarios.txt exists (one or two public keys, one per line:
-the lead consultant's always and the client's if they accept; see
+the lead consultant's always and the client's, if they provide one; see
 config\LEEME.txt and CONSTANCIA_CIFRADO.txt), each run that ends with code
 0 or 2 encrypts export.zip in age format (an open format; nothing to install)
-and leaves export.zip.age and export.zip.age.sha256. Before leaving it, it
-reads the encrypted file back and checks that it reproduces export.zip.
+and leaves export.zip.age and export.zip.age.sha256. Before it finishes, it
+reads the encrypted file back and checks that it decrypts to exactly
+export.zip.
 The client's computer only has public keys: export.zip.age is opened at the
 office, with one of the private keys.
 
@@ -250,16 +256,16 @@ If it could not encrypt, the console says "ERROR [COR-01]: The output could
 not be encrypted (<type>); export.zip was left unencrypted in <folder>. Do
 not take it without the client's agreement." and the code is 4: no
 half-written export.zip.age is left. Run procesar again (it creates a new
-folder) or, if it happens again, check with the office.
+folder) or, if it happens again, tell the project team.
 
 With config\age_destinatarios.txt, before the "SITE WRAP-UP" block the
 console must say "Encryption: export.zip.age (1 recipient)" or
 "Encryption: export.zip.age (2 recipients)", and
 "SHA-256 (export.zip.age): ...".
-If instead it says "Encryption: no (there is no config/age_destinatarios.txt)",
-the output was not encrypted: config\age_destinatarios.txt is missing or has
-another name. Stop: do not process and do not take anything; tell the lead
-consultant.
+If it says "Encryption: no (there is no config/age_destinatarios.txt)"
+instead, the output was not encrypted: config\age_destinatarios.txt is
+missing or has another name. Stop: do not process and do not take anything;
+tell the lead consultant.
 
 
 THE ACCESS CONTROL POLICY PDF
@@ -289,10 +295,11 @@ they are not used to decide whether another rule is shadowed. If a rule says
 
 IP ADDRESSES: REAL BY DEFAULT, PSEUDONYMS IF YOU ASK FOR THEM
 -------------------------------------------------------------
-By default the package carries the real IP addresses: we need them for the
-IP inventory. The console says so ("pseudonymization: no (the package has
-the real IP addresses)") and so do 00_LEEME_REVISION.md and reporte.html,
-so that whoever reviews the package knows it before approving the sending.
+By default the package carries the real IP addresses: the project team needs
+them for the IP inventory. The console says so ("pseudonymization: no (the
+package has the real IP addresses)") and so do 00_LEEME_REVISION.md and
+reporte.html, so that whoever reviews the package knows it before approving it
+for sending.
 
 If your organization cannot send the real IP addresses, turn on pseudonyms:
 in config\opciones.ini (run options) remove the ';' from the pseudonymize
@@ -306,15 +313,17 @@ the Excel workbooks. The first run saves salida\llave_seudonimos.txt (the
 pseudonym key) and later runs reuse it, so the same IP address gets the same
 pseudonym in every run.
 
-  NEVER send llave_seudonimos.txt or the local_only\ folder! With the key the
-  pseudonyms can be reverted and the real IP addresses recovered.
+  NEVER send llave_seudonimos.txt or the local_only\ folder! With the
+  pseudonym key the pseudonyms can be reverted and the real IP addresses
+  recovered.
 
-If you delete it, the next run with pseudonyms creates a new one and the
-pseudonyms change. Without pseudonyms, the key is neither created nor used
-(if it exists from an earlier run, it stays as it is).
+If you delete llave_seudonimos.txt, the next run with pseudonyms creates a
+new one and the pseudonyms change. Without pseudonyms, the pseudonym key is
+neither created nor used (if it exists from an earlier run, it stays as it
+is).
 
 The 1.6.0 option names (seudonimizar, organizacion, proyecto) no longer work:
-a run with one of them active stops with CFG-03, which names the new key.
+a run with one of them active stops with CFG-03, which names the new option.
 
 
 IF A FILE IS SKIPPED
@@ -329,7 +338,8 @@ below, the reason. The details of all files are in export\tables\files.csv
                        its prompt (device# show ...), or deliver the full
                        show tech-support output or the full configuration
                        backup. If you copied only part of the output, copy it
-                       from the command line. A .txt captured with a script
+                       again starting from the line with the command
+                       (device# show ...). A .txt captured with a script
                        without prompts is read in script mode when the
                        program recognizes the commands (see the field guide,
                        "Capturing with scripts").
@@ -351,15 +361,15 @@ below, the reason. The details of all files are in export\tables\files.csv
                        again.
   skipped_duplicate    "Same content as another input file": it was
                        processed once; nothing to do.
-  error                the file is too large or reading it failed: tell us
-                       the file name and the reason.
+  error                the file is too large or reading it failed: tell the
+                       project team the file name and the reason.
 
 A skipped file is never copied into the package. Fix the file and run
 procesar again (each run creates a new folder).
 
 
-IF THE CHECK FINDS A SECRET (CODE 3)
-------------------------------------
+IF THE SECRET CHECK FINDS A SECRET (CODE 3)
+-------------------------------------------
 Before building the package, ConfigParser searches everything it wrote for
 each secret it saw in the input. If it finds one, it deletes export\, does
 not create the package and ends with code 3. The console (and
@@ -376,8 +386,9 @@ If it then says "What to do":
      captures.
 
 If instead it says "Matches with no attributable input file" (or "more than
-... possible secrets in the source"): do not deliver anything and notify the
-project team with local_only\run.log.
+... possible secrets in the source"): Do not deliver anything. Tell the
+project team; they will ask you to read out the lines of local_only\run.log
+they need. Do not send the file.
 
 
 EXIT CODE (for automation)
@@ -392,8 +403,8 @@ EXIT CODE (for automation)
      there are files in salida\.
      "Could not write to the output folder": free up space or check the
      permissions of salida\
-  3  the check found a secret: the package was not created
-     (see "IF THE CHECK FINDS A SECRET")
+  3  the secret check found a secret: the package was not created
+     (see "IF THE SECRET CHECK FINDS A SECRET")
   4  the output could not be encrypted: export.zip was left unencrypted and
      there is no export.zip.age (see "ENCRYPTED OUTPUT")
 
@@ -402,8 +413,8 @@ IF SOMETHING FAILS: DIAGNOSTICO.CMD
 -----------------------------------
 Write down the code in brackets (for example PRE-02 or PAR-07) and, if it
 says "Internal ERROR", the reference [ref ...]: they are read out by phone.
-The last error stays in salida\ultimo_error.txt (code, command, version,
-date and reference; never the text).
+The last error stays in salida\ultimo_error.txt (code, program -procesar or
+comprobar-, version, date and reference; never the error message).
 
 Then run diagnostico.cmd (the diagnostic; double-click; on Linux:
 sh diagnostico.sh). It works even if the copy is damaged or a patch is
@@ -420,7 +431,7 @@ PATCHES
 -------
 ConfigParser changes may arrive as a patch:
 ConfigParser_parche_<version>_a_<version>.zip, with its PARCHE.txt, which
-explains step by step how to check its fingerprint and apply it. A patch
+explains step by step how to check its SHA-256 and apply it. A patch
 changes only the program: never config\, entrada\, salida\ or the python\
 folder.
 

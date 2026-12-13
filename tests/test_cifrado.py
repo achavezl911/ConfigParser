@@ -408,7 +408,7 @@ class TestArchivos(unittest.TestCase):
         with self.assertRaises(C.ErrorDestinatarios) as cm:
             C.leer_destinatarios(ruta)
         self.assertEqual(cm.exception.args[0], C.ERROR_VACIO)
-        for palabra in ('age1', 'one or two', 'responsible consultant', 'tools/llaves.py generar',
+        for palabra in ('age1', 'one or two', 'lead consultant', 'tools/llaves.py generar',
                         'age-keygen -pq=false'):   # EN-G: comentarios en inglés
             self.assertIn(palabra, texto)
         self.assertNotIn('put two', texto.lower())
@@ -424,7 +424,7 @@ class TestArchivos(unittest.TestCase):
                 self.assertIn(palabra, texto, rel)
         for motivo in (C.MOTIVO_PQ, C.MOTIVO_ORDEN_BAJO):
             self.assertIn('generar <', motivo)
-        self.assertIn('consultant in charge', C.ERROR_VACIO)
+        self.assertIn("lead consultant's", C.ERROR_VACIO)
         self.assertNotIn('ponga dos', C.ERROR_VACIO)
         self.assertIn('config/age_destinatarios.ejemplo.txt', E.archivos())
 

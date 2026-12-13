@@ -104,7 +104,7 @@ class TestPlantillas(unittest.TestCase):
         self.assertEqual(lineas, [p + 'start · version by fingerprint 1.6.0', p + 'step 6 · start',
                                   p + 'step 6 · motor/previa.py · replaced', p + 'Kit Python python38/ mismatch',
                                   p + 'step 6 · failure OSError [PAR-16]', 'line omitted',
-                                  p + 'end · gate active · code 1 [PAR-16]'])
+                                  p + 'end · locked · code 1 [PAR-16]'])
         DP.RUTAS.add('motor/previa.py')
         self.addCleanup(DP.RUTAS.discard, 'motor/previa.py')
         self.assertEqual(DP.validar(lineas, DP.PLANTILLAS_REGISTRO), (lineas, 0))

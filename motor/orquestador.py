@@ -137,7 +137,7 @@ def _correr(raiz, consola, traza):
     print('Input: %s (%s)' % (entrada, _archivos(n)))
     if n == 0:
         raise ErrorConfig('CFG-09', 'There are no files in %s. Copy there the command outputs (txt, log, docx, '
-                          'rtf, csv from the FMC) and the Access Control Policy PDF, and run procesar.py again.'
+                          'rtf, csv from the FMC) and the Access Control Policy PDF, and run procesar again.'
                           % entrada)
     args, seudo, esperados = _config(raiz)
     destinatarios, en_uso = _previa(raiz, entrada, traza, True)
@@ -433,8 +433,8 @@ def leer_opciones(ini):
         for clave, valor in cp.items('general'):
             if clave not in OPCIONES:   # EN-G: una clave de la 1.6.0 dice cuál es la nueva
                 ayuda = ('it is now ' + CLAVES_VIEJAS[clave]) if clave in CLAVES_VIEJAS else \
-                    'valid keys: ' + ', '.join(sorted(OPCIONES))
-                raise ErrorConfig('CFG-03', 'config/opciones.ini: unknown key %s: %s.' % (clave, ayuda))
+                    'valid options: ' + ', '.join(sorted(OPCIONES))
+                raise ErrorConfig('CFG-03', 'config/opciones.ini: unknown option %s: %s.' % (clave, ayuda))
             valor = valor.strip()
             if clave == 'pseudonymize':
                 if valor.lower() not in SI_NO:
@@ -488,7 +488,7 @@ def validar_llave(path):
     except (OSError, UnicodeDecodeError):
         ok = None
     if not ok:
-        raise ErrorConfig('CFG-08', '%s is not a valid key. Restore it from a backup or delete it (a new one is '
+        raise ErrorConfig('CFG-08', '%s is not a valid pseudonym key. Restore it from a backup or delete it (a new one is '
                           'created and the IP addresses get pseudonyms different from earlier runs).' % path)
 
 

@@ -5,6 +5,6 @@
     "finding_items": [{"check": "RT-03"}]
   },
   "rows": {
-    "checks_coverage": [{"device_id": "fwa", "check": "RT-03", "evaluated": "no", "reason~": "--zones"}]
+    "checks_coverage": [{"device_id": "fwa", "check": "RT-03", "evaluated": "no", "reason~": "config/zones_map.csv"}]
   }
 }

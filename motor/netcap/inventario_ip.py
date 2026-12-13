@@ -253,4 +253,6 @@ def inventario_resumen(tables):
 
 
 def inventario_linea(tables):
-    return 'IP inventory: %d unique hosts and %d unique networks (%d rows)' % inventario_resumen(tables)
+    h, m, k = inventario_resumen(tables)   # TX-29: singular y plural
+    return 'IP inventory: %d unique %s and %d unique %s (%d %s)' % (
+        h, 'host' if h == 1 else 'hosts', m, 'network' if m == 1 else 'networks', k, 'row' if k == 1 else 'rows')

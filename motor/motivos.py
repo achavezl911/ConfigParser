@@ -17,7 +17,7 @@ el mismo que el de aquí (PARCHE); está aquí porque el validador del diagnóst
 """
 
 CATALOGO = (
-    ('PRE-01', 'Incomplete or damaged copy: a product file is missing or does not match SHA256SUMS.txt, or the list '
+    ('PRE-01', 'Incomplete or damaged copy: a program file is missing or does not match SHA256SUMS.txt, or the list '
                'cannot be read.'),
     ('PRE-02', 'Cannot write to salida/ (write test, free-space check, run-in-progress marker or the synthetic '
                'capture of comprobar).'),
@@ -29,12 +29,12 @@ CATALOGO = (
     ('PRE-08', 'Another run is in progress in this folder (salida/EN_USO.txt is taken).'),
     ('CFG-01', 'config/opciones.ini cannot be read or is not a valid INI file.'),
     ('CFG-02', 'config/opciones.ini has an unknown section.'),
-    ('CFG-03', 'config/opciones.ini has an unknown key.'),
+    ('CFG-03', 'config/opciones.ini has an unknown option.'),
     ('CFG-04', 'config/opciones.ini: pseudonymize is not "yes" or "no".'),
     ('CFG-05', 'config/equipos_esperados.txt could not be read (unreadable, NUL bytes or not UTF-8).'),
     ('CFG-06', 'A map in config/ (zones_map.csv, networks_map.csv or ciclo.csv) could not be read.'),
     ('CFG-07', 'Netcap rejected a file in config/ or an option (FatalError; generic code).'),
-    ('CFG-08', 'salida/llave_seudonimos.txt is not a valid key.'),
+    ('CFG-08', 'salida/llave_seudonimos.txt is not a valid pseudonym key.'),
     ('CFG-09', 'There are no files in entrada/.'),
     ('CFG-10', 'The entrada/ folder could not be created.'),
     ('PRE-09', 'Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, '
@@ -58,8 +58,9 @@ CATALOGO = (
     ('PAR-11', 'Patch: REVERTIR with no half-applied patch, and the installed version is not that patch\'s target.'),
     ('PAR-12', 'Patch: respaldo/ or estado_previo.json is missing or does not match its SHA-256; cannot revert.'),
     ('PAR-13', 'Patch: nuevo/ is missing or does not match its SHA-256; cannot move forward (REVERTIR can).'),
-    ('PAR-14', 'Patch: the product check failed while applying; the copy went back to its previous state.'),
-    ('PAR-15', 'Patch: terminal state; a file blocks moving forward and going back, and the gate stays.'),
+    ('PAR-14', 'Patch: the check of the new program files failed while applying; the copy went back to its '
+               'previous state.'),
+    ('PAR-15', 'Patch: terminal state; a file blocks moving forward and going back, and ConfigParser stays locked.'),
     ('PAR-16', 'Patch: interruption or internal error of the patch tool; the journal says how to go on.'),
     ('PAR-17', 'Patch (warning): CONTINUAR with no half-applied patch; nothing was done.'),
     # 161-E2
@@ -67,9 +68,10 @@ CATALOGO = (
     ('PAR-19', 'Patch: a file to change is read-only or open in another process; nothing changed.'),
     ('PAR-20', 'Patch: a file stayed locked after the retries; the patch is half-applied.'),
     ('PAR-21', 'Patch: a ConfigParser run is in progress in this copy; nothing changed.'),
-    ('PAR-22', 'Patch: a run may be in progress and nobody confirmed in writing that there is none; nothing changed.'),
+    ('PAR-22', 'Patch: a run may be in progress and nobody typed CONTINUE to confirm that there is none; nothing changed.'),
     ('PAR-23', 'Patch: the kit folder is on a network path; nothing changed.'),
-    ('PAR-24', 'Patch (warning): a repaired copy was reverted; the files that did not match the base come back.'),
+    ('PAR-24', 'Patch (warning): a repaired copy was reverted: it is back as it was before the patch, including the files '
+               'that were different before the repair.'),
 )
 
 DESCRIPCION = dict(CATALOGO)

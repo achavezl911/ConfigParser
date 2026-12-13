@@ -197,7 +197,7 @@ def build_segmentation(run, devices, flows):
     return rows
 
 
-MG11 = ('MG-11', ('Device clock offset or not synchronized via NTP', 'synchronize the time with NTP', 'presence'))
+MG11 = ('MG-11', ('Device clock off or not synchronized via NTP', 'synchronize the time with NTP', 'presence'))
 
 
 # 1.5.0 (D27): reloj del equipo a UTC con su configuración (IOS, IOS-XE, ASA, NX-OS)

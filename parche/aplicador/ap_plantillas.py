@@ -32,7 +32,7 @@ HUECOS = {
     'estado_paso': 'start|done|retry|failure',
     'pregunta': 'REPAIR|run in progress', 'respuesta': 'accepted|rejected',
     'accion': 'verified|backed up|replaced|added|removed|kept aside|mismatch|missing',
-    'resultado': 'applied|reverted|already applied|repaired|no changes|gate active|terminal state',
+    'resultado': 'applied|reverted|already applied|repaired|no changes|locked|terminal state',
 }
 _P = '{fecha} · {sentido} {parche} · '
 PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fecha>.txt (todo); EN-G: en inglés
@@ -60,7 +60,7 @@ MOSTRAR = {
     'pregunta': {'REPARAR': 'REPAIR', 'corrida en curso': 'run in progress'},
     'respuesta': {'aceptada': 'accepted', 'rechazada': 'rejected'},
     'resultado': {'aplicado': 'applied', 'revertido': 'reverted', 'ya aplicado': 'already applied',
-                  'reparado': 'repaired', 'sin cambios': 'no changes', 'compuerta activa': 'gate active',
+                  'reparado': 'repaired', 'sin cambios': 'no changes', 'compuerta activa': 'locked',
                   'estado terminal': 'terminal state'},
 }
 _TEXTO = dict(PLANTILLAS_REGISTRO)

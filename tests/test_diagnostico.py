@@ -254,9 +254,9 @@ class TestValidador(unittest.TestCase):
                     self.assertFalse(DP.casa('<%s>' % v, plantilla))
 
     def test_casos_del_diseno(self):
-        self.assertIsNone(DP.plantilla_de('Internal diagnostics error [COR-03]: swplantanorte01'))
-        self.assertEqual(DP.plantilla_de('Internal diagnostics error [COR-03]: OSError'), 'error')
-        self.assertIsNone(DP.plantilla_de('Environment: Python external 10.1.2.3 · Linux · CPU 4'))
+        self.assertIsNone(DP.plantilla_de('Internal diagnostic error [COR-03]: swplantanorte01'))
+        self.assertEqual(DP.plantilla_de('Internal diagnostic error [COR-03]: OSError'), 'error')
+        self.assertIsNone(DP.plantilla_de('Environment: Python 10.1.2.3 (external) · Linux · CPU 4'))
         self.assertIsNone(DP.plantilla_de('Integrity: mismatch /home/u/ConfigParser/motor/previa.py'))
         self.assertEqual(DP.plantilla_de('Integrity: mismatch motor/previa.py'), 'ruta')
 
@@ -321,7 +321,7 @@ class _ConKit(unittest.TestCase):
         """Cada línea casa con una plantilla; «Líneas omitidas» da lo esperado (las propias, siempre 0)."""
         lineas = txt.split('\r\n')
         self.assertEqual(lineas[-1], '')
-        self.assertIn('Package: unencrypted; review it before sending it', lineas)
+        self.assertIn('Diagnostic file: unencrypted; review it before sending it', lineas)
         self.assertEqual(lineas[-2], 'Omitted lines: %d' % omitidas)
         self.assertEqual(lineas.count('line omitted'), 0)
 
@@ -397,7 +397,7 @@ class TestEG4_Alterado(_ConKit):
                 else:
                     _escribir(self.ruta('diagnostico_plantillas.py'), datos)
                 codigo, salida = self.diag()
-                self.assertEqual((codigo, salida), (1, 'Diagnostics [PRE-01]: diagnostico_plantillas.py is missing or '
+                self.assertEqual((codigo, salida), (1, 'Diagnostic [PRE-01]: diagnostico_plantillas.py is missing or '
                                                        'damaged; follow the field guide, section "Reinstall without losing data".\n'))
                 self.assertFalse(os.path.exists(self.ruta('salida')))
 
@@ -406,12 +406,12 @@ class TestEG7_Lanzadores(_ConKit):
 
     def comprobar(self, codigo, salida):
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('Environment: Python external %d.%d.%d · ' % tuple(sys.version_info[:3]), salida)
+        self.assertIn('Environment: Python %d.%d.%d (external) · ' % tuple(sys.version_info[:3]), salida)
         self.assertNotIn('Traceback', salida)
         txt = self.paquete()[0]
         self.assertIn('Integrity: version by fingerprint %s (SHA256SUMS.txt) · ' % E.version(), txt)
         self.assertIn('Mode: full, with the engine · intact copy\r\n', txt)
-        self.assertIn('Self-test: comprobar · code 0\r\n', txt)
+        self.assertIn('Check run: comprobar · code 0\r\n', txt)
         self.assert_valido(txt)
         self.assertEqual(sorted(os.listdir(self.ruta('salida'))), [os.path.basename(
             glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*'))[0])])
@@ -517,7 +517,7 @@ class TestEG11_SinMotor(_ConKit):
                     "def roto(*a, **k):\n    raise TypeError('%s')\n"
                     "json.loads = roto\nrunpy.run_path(sys.argv[1], run_name='__main__')" % MARCA)
         codigo, salida = _correr([sys.executable, '-I', '-c', codigo_c, self.ruta('diagnostico.py')], self.tmp)
-        self.assertEqual((codigo, salida), (1, 'Internal diagnostics error [COR-03]: TypeError\n'))
+        self.assertEqual((codigo, salida), (1, 'Internal diagnostic error [COR-03]: TypeError\n'))
 
 
 class TestEG12_Presupuesto(_ConKit):
@@ -540,8 +540,8 @@ class TestEG12_Presupuesto(_ConKit):
         codigo, salida, segundos = self.main(PRESUPUESTO_B=16 << 20)
         self.assertEqual(codigo, 0, salida)
         self.assertLess(segundos, 60)
-        self.assertIn('Input: 6 files · other 1, txt 5 · 512.0 MB', salida)
-        self.assertIn('Input: 6 files with no hash (time budget of 120 s or 16.0 MB)', salida)
+        self.assertIn('Input: files: 6 · other 1, txt 5 · 512.0 MB', salida)
+        self.assertIn('Input: files with no hash: 6 (time budget of 120 s or 16.0 MB)', salida)
         txt, _, corr = self.paquete()
         self.assertIn('Input: file 1 · other · 512.0 MB · no hash · other\r\n', txt)
         self.assertIn('Input: file 2 · txt · 12 B · no hash · text\r\n', txt)
@@ -554,8 +554,8 @@ class TestEG12_Presupuesto(_ConKit):
         codigo, salida, segundos = self.main(PRESUPUESTO_S=0, MAX_DETALLE=3)
         self.assertEqual(codigo, 0, salida)
         txt = self.paquete()[0]
-        self.assertIn('Input: 3 files with no hash (time budget of 0 s or 2.0 GB)\r\n', txt)
-        self.assertIn('Input: 1 files with no details\r\n', txt)
+        self.assertIn('Input: files with no hash: 3 (time budget of 0 s or 2.0 GB)\r\n', txt)
+        self.assertIn('Input: files with no details: 1\r\n', txt)
         self.assertEqual(txt.count('Input: file '), 3)
         self.assert_valido(txt)
 
@@ -594,11 +594,11 @@ class TestFuga(_ConKit):
         self.assert_valido(txt, omitidas=len(EDITADAS))
         self.assertEqual(miembros['historial_parches/registro.txt'].split('\r\n'),
                          REGISTRO[:2] + ['line omitted'] * 2 + [''])
-        self.assertIn('Patch log: registro.txt · 4 lines · 2 omitted\r\n', txt)
-        self.assertIn('Patch log: aplicacion_20261208_100000.txt · %d lines · 2 omitted\r\n' % (len(REGISTRO) + 2),
+        self.assertIn('Patch log: registro.txt · lines: 4 · omitted: 2\r\n', txt)
+        self.assertIn('Patch log: aplicacion_20261208_100000.txt · lines: %d · omitted: 2\r\n' % (len(REGISTRO) + 2),
                       txt)
         self.assertIn('Patch journal: unreadable [PRE-07]\r\n', txt)
-        self.assertIn('Integrity: 1 unreadable lists\r\n', txt)
+        self.assertIn('Integrity: unreadable lists: 1\r\n', txt)
         self.assertIn('Integrity: extra files other 1, py 1\r\n', txt)
         self.assertIn('Input: file 2 · txt · ', txt)
         self.assertIn('· ole\r\n', txt)
@@ -644,7 +644,7 @@ class TestListasDelAplicador(_ConKit):
         txt = self.sin_motor(motor=True)   # íntegra por la lista: intenta la parte completa; los módulos no son reales
         self.assertIn('Mode: standalone, without importing the engine · intact copy\r\n', txt)
         self.assertIn('Full: could not be read (ImportError)\r\n', txt)
-        self.assertRegex(txt, r'Integrity: version by fingerprint 1\.6\.1 \(patch tool list\) · [0-9]+ files\r\n'
+        self.assertRegex(txt, r'Integrity: version by fingerprint 1\.6\.1 \(patch tool list\) · files: [0-9]+\r\n'
                               r'Integrity: extra files none\r\n')
 
     def test_python_del_kit(self):

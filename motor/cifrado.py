@@ -50,8 +50,8 @@ MOTIVO_ORDEN_BAJO = ('is not a usable public key (low-order point: what is encry
                      'Generate the key with "python tools/llaves.py generar <file>" or with age-keygen, with <file> '
                      'outside the ConfigParser folder and outside any synced folder.')
 ERROR_LEER = 'Could not read %s (%%s). Save it as UTF-8 text, one public key per line.' % NOMBRE
-ERROR_VACIO = ('%s has no recipients. Write the project public keys (age1…), one per line (the one of the '
-               'consultant in charge and, if there is one, the client one).' % NOMBRE)
+ERROR_VACIO = ('%s has no recipients. Write the project public keys (age1…), one per line (the lead '
+               'consultant\'s and, if there is one, the client\'s).' % NOMBRE)
 ERROR_DEMASIADOS = '%s has %%d different recipients; the maximum is %d. Keep only the project ones.' % (
     NOMBRE, MAXIMO)
 AVISO_UNO = 'only one recipient: if its private key is lost, nobody can open the output'

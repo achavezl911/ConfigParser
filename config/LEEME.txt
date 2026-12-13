@@ -13,10 +13,10 @@ copy one with the exact name and edit it.
                        project      = project name for the cover
                        pseudonymize = yes | no   (default: no; the package
                                       carries the real IP addresses)
-                     An unknown key or an invalid value stops the run with a
-                     message (code 1). The 1.6.0 keys (organizacion,
-                     proyecto, seudonimizar) are no longer accepted: CFG-03
-                     names the new key.
+                     An unknown option or an invalid value stops the run
+                     with a message (code 1). The 1.6.0 options
+                     (organizacion, proyecto, seudonimizar) are no longer
+                     accepted: CFG-03 names the new option.
   zones_map.csv      Interface or zone -> domain (IT, OT, OT-DMZ, MGMT,
                      EXTERNAL). Columns: device,interface_or_zone,domain
                      (device = * for all devices).
@@ -35,7 +35,8 @@ copy one with the exact name and edit it.
   age_destinatarios.txt
                      age public keys (age1...) to encrypt the output
                      (recipients), one per line: one or two (the lead
-                     consultant's always; the client's if they accept;
+                     consultant's always; the client's, if they provide
+                     one;
                      at most 20). With only one, the console warns after
                      encrypting: that is expected if the client declined.
                      If it exists, each run leaves export.zip.age; see

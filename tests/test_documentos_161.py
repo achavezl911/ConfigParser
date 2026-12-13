@@ -60,6 +60,9 @@ CITAS = (
     ('ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged', 'The ConfigParser copy is incomplete or damaged'),
     ('Reinstall without losing data', 'section "Reinstall without losing data"'),
     ('ERROR [PRE-02]: Cannot write to <folder> (<type>).', 'Cannot write to %s (%s).'),
+    ('Move the whole ConfigParser folder (cut and paste) to a local disk where you can write; from a CD or other '
+     'read-only media, copy the whole folder to a new, empty folder.',
+     'Move the whole ConfigParser folder (cut and paste) to a local disk '),   # EN-J (TX-12)
     ('Not enough free space on <drive>: there are X MB and Y MB are needed.',
      'Not enough free space on %s: there are %d MB and %d MB are needed.'),
     ('ERROR [COR-01]: The output could not be encrypted', 'ERROR [COR-01]: '),
@@ -91,8 +94,11 @@ CITAS = (
     ('What to do', 'What to do: 1) move those files out of entrada\\ (all of them)'),
     ('Matches with no attributable input file', 'Matches with no attributable input file: %d. '),
     ('possible secrets in the source', 'possible secrets in the source'),
-    ('Do not deliver anything and notify the project team with local_only\\run.log.',
-     'Do not deliver anything and notify the project team with local_only\\run.log.'),
+    ('Do not deliver anything. Tell the project team; they will ask you to read out the lines of '
+     'local_only\\run.log they need. Do not send the file.',
+     'Do not deliver anything. Tell the project team; they will ask you to read out the lines of '),
+    ('they will ask you to read out the lines of local_only\\run.log they need. Do not send the file.',
+     'local_only\\run.log they need. Do not send the file.'),
     ('Could not write to the output folder', 'Could not write to the output folder (%s, errno %s).'),
     ('Internal ERROR', 'Internal ERROR: %s%s. %s'),
     ('Interrupted', 'Interrupted (%s). %s'),
@@ -162,7 +168,7 @@ class TestGuia(unittest.TestCase):
         si_falla = seccion(self.guia, '9. If something fails')
         for parte in ('diagnostico.cmd', 'What to send', 'salida\\ultimo_error.txt', '[ref …]', 'it is\n     not sent',
                       'Files are matched by\n     their SHA-256, not by their number',
-                      'the numbering of the diagnostic is not that of the trace'):
+                      'the file numbers in `diagnostico.txt` are not the ones used in each run\'s\n     trace'):
             self.assertIn(parte, si_falla)
         ultimo = seccion(self.guia, '10. Reinstall without losing data')
         for parte in ('**new folder**', '**Move** (cut and paste) `config\\`, `entrada\\` and `salida\\`',
@@ -174,7 +180,7 @@ class TestGuia(unittest.TestCase):
     def test_reinstalacion_de_esta_version(self):
         """§7 de DISENO_161_INGLES.md: cada paso, en el orden del diseño."""
         texto = plano(seccion(self.guia, '11. Installing this version in place of an earlier folder'))
-        pasos = ('outside OneDrive and outside network folders', 'Check the fingerprint of the zip against the one '
+        pasos = ('outside OneDrive and outside network folders', 'Check the SHA-256 of the zip against the one '
                  'read out by phone', 'Copy the captures to `entrada\\`', 'bring only `equipos_esperados.txt`, the '
                  'maps', '`ciclo.csv`', '**Do not bring `opciones.ini`:**', '`CFG-03` names the new one',
                  '`config\\age_destinatarios.txt`', 'Do not remove it', 'by double-clicking them, not `python '
@@ -189,12 +195,12 @@ class TestGuia(unittest.TestCase):
                       '`script_without_prompts`', 'script mode'):
             self.assertIn(parte, scripts)
         opciones = plano(seccion(self.guia, '13. Run options (`opciones.ini`)'))
-        for parte in ('never touches `config\\opciones.ini` (D69)', 'the run stops with `CFG-03`, which names the new '
-                      'key'):
+        for parte in ('never touches `config\\opciones.ini`:', 'the run stops with `CFG-03`, which names the new '
+                      'option'):
             self.assertIn(parte, opciones)
         plantilla = plano(leer('parche/PARCHE.plantilla.txt'))
         self.assertIn('This patch never touches config\\opciones.ini.', plantilla)
-        self.assertIn('the run stops with CFG-03, which names the new key', plantilla)
+        self.assertIn('the run stops with CFG-03, which names the new option', plantilla)
         self.assertIn('accept replacing them', plantilla)
 
     def test_par_19_vuelve_a_aplicar(self):

@@ -43,7 +43,7 @@ try:
 except Exception:   # copia dañada: sin plantillas no hay paquete; nunca una traza
     if __name__ != '__main__':
         raise
-    print('Diagnostics [PRE-01]: diagnostico_plantillas.py is missing or damaged; follow the field guide, section '
+    print('Diagnostic [PRE-01]: diagnostico_plantillas.py is missing or damaged; follow the field guide, section '
           '"Reinstall without losing data".')
     try:
         if sys.stdin.isatty() and sys.stdout.isatty():
@@ -305,7 +305,7 @@ def ambiente(raiz, ctx):
     salida = J(raiz, 'salida')
     libre = shutil.disk_usage(salida if os.path.isdir(salida) else raiz).free // (1 << 20)
     s = servicio(raiz)
-    lineas = [L('ambiente', py, '%d.%d.%d' % tuple(sys.version_info[:3]), sistema, os.cpu_count() or 0),
+    lineas = [L('ambiente', '%d.%d.%d' % tuple(sys.version_info[:3]), py, sistema, os.cpu_count() or 0),
               L('ambiente2', _codificacion(getattr(sys.stdout, 'encoding', None)), archivos, libre, len(raiz),
                 {None: 'no', RED: 'network'}.get(s, s))]
     return lineas + ([L('sincronizada')] if s else [])
@@ -478,7 +478,7 @@ def main(raiz=RAIZ):
                   L('diario', diario['parche'], SENTIDOS[diario['sentido']], diario['paso']))
     secciones = [('Patch log', registro), ('Environment', ambiente), ('In-use marker', marca)]
     if C:   # 161-D2: antes de la entrada, que usa lo que quede del presupuesto (EG12)
-        secciones += [('Configuration', C.configuracion), ('Runs', C.corridas), ('Self-test', C.autoprueba)]
+        secciones += [('Configuration', C.configuracion), ('Runs', C.corridas), ('Check run', C.autoprueba)]
     for nombre, funcion in secciones + [('Input', entrada)]:
         lineas += _seccion(nombre, funcion, raiz, ctx)
     lineas, propias = validar(lineas)

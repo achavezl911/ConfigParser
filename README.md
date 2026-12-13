@@ -36,12 +36,12 @@ both are kept in Spanish.
 
 | Engine | File | Version | What it does |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` (facade) and `motor/netcap/` | 1.9.1 | Text captures, Word, RTF, FMC event CSV and RANCID → secret redaction, tables, findings, Excel, HTML, `export.zip`, secret self-check; since 1.4.0 it also evaluates the ACP PDF policies; since 1.5.0, IP inventory; since 1.6.0, `show tech-support` by sections; since 1.8.0, filtered configuration, capture time reference and OSPF LSDB without duplicates; since 1.9.0, bounded names, write failures and damaged documents without bringing down the package; since 1.9.1, structure profile and script mode for captures without prompts |
+| Netcap | `motor/netcap_parser.py` (facade) and `motor/netcap/` | 1.9.1 | Text captures, Word, RTF, FMC event CSV and RANCID → secret redaction, tables, findings, Excel, HTML, `export.zip`, secret check; since 1.4.0 it also evaluates the ACP PDF policies; since 1.5.0, IP inventory; since 1.6.0, `show tech-support` by sections; since 1.8.0, filtered configuration, capture time reference and OSPF LSDB without duplicates; since 1.9.0, bounded names, write failures and damaged documents without bringing down the package; since 1.9.1, structure profile and script mode for captures without prompts |
 | ACP | `motor/fmc_acp.py` | 1.2.0 | FMC "Access Control Policy Report" PDF → Excel workbook of rules, objects, Variable Sets and configuration, with validation |
 
 `motor/orquestador.py` builds the run without flags and `motor/manejador_acp.py` connects the PDFs to Netcap's
 extension point: the Excel workbook of each ACP goes in `export/acp/`, covered by pseudonymization, the secret
-self-check, the manifest and `export.zip`.
+check, the manifest and `export.zip`.
 
 Since ConfigParser 1.1.0 (design: `docs/ARQUITECTURA.md` §13) the PDF rules are also evaluated: `motor/acp_politica.py`
 turns the parsed report into a normalized policy (zones, networks and ports resolved; what is not resolved is never
@@ -115,7 +115,7 @@ diagnostico.py/.cmd/.sh, diagnostico_plantillas.py
 motor/                 orchestrator, pre-check (previa.py), encryption (cifrado.py, cifrado_primitivas.py), reason
                        codes (motivos.py), trace (traza.py), ACP handler, ACP -> policy (acp_politica.py), engines
 motor/netcap/          Netcap package (modules by layers); motor/netcap_parser.py is its facade
-parche/                patch tool (aplicador/), gate (compuerta.py), launchers, bases and PARCHE.plantilla.txt
+parche/                patch tool (aplicador/), lock (compuerta.py), launchers, bases and PARCHE.plantilla.txt
 entrada/               the client leaves their files here (empty in the repository)
 config/                optional settings (see config/LEEME.txt); only opciones.ini and the examples are versioned
 salida/                one <YYYYMMDD_HHMMSS> folder per run and the pseudonym key (ignored by git)
@@ -154,9 +154,9 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
 - `tests/netcap/`: Netcap tests and self-test (synthetic lab samples and fixtures).
 - `tests/acp/`: ACP engine 1.2.0 and handler, on synthetic PDFs generated with htmldoc (`tests/acp/fixture/`);
   `test_acp_politica.py` (conversion) and `test_fase2.py` (v2 fixture: expected results per check, most recent
-  version, the CLI wins, "(disable)", FL-05, pseudonymization and self-check).
+  version, the CLI wins, "(disable)", FL-05, pseudonymization and secret check).
 - `tests/test_orquestador.py`: full flow (input, config, output, real IP addresses by default and warnings, persistent
-  key with `pseudonymize = yes`, exit codes, Ctrl+C, single package and self-check over `export/acp/`).
+  key with `pseudonymize = yes`, exit codes, Ctrl+C, single package and secret check over `export/acp/`).
 - `tests/test_inventario_ip.py`: `inventario_ip` table (extraction and exclusions, expected results on the samples, a
   synthetic IOS capture and the v2 ACP fixture).
 - `tests/netcap/test_show_tech.py`: `show tech-support` by sections on the synthetic fixtures of
@@ -196,7 +196,7 @@ Windows, Python 3.8 and the current one), with no secrets or artifacts.
 | 0 | Everything processed |
 | 2 | Finished with warnings (skipped files, commands without a parser, ACP with ERROR validation, etc.; the `tech_section` sections of a show tech do not count) |
 | 1 | Error: old Python, empty `entrada/`, invalid configuration, failed pre-check (damaged copy, no write access, no space, recipients, another run in progress, a half-applied patch), common write failure or full disk, internal error or interruption |
-| 3 | The self-check found a secret: there is no package; the console lists the input files involved and what to do (since 1.6.0, D46) |
+| 3 | The secret check found a secret: there is no package; the console lists the input files involved and what to do (since 1.6.0, D46) |
 | 4 | With `config/age_destinatarios.txt`: `export.zip.age` could not be encrypted or verified; `export.zip` stays unencrypted and there is no `.age` (since 1.6.0, D45) |
 
 Each error also carries a reason code (`motor/motivos.py`); the field guide has the table with what to do.

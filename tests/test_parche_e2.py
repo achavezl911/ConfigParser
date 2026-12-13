@@ -122,8 +122,8 @@ class TestEP5Reparar(Base):
         cliente = K.cliente(kit)   # comprobar escribe en salida/
         codigo, texto = K.revertir(kit)
         self.assertEqual(codigo, 0, texto)
-        self.assertIn('Warning [PAR-24]: The copy is back as it was before the patch, including the files that no '
-                      'longer matched the base: 2 (version %s).' % BASE, texto)
+        self.assertIn('Warning [PAR-24]: The copy is back as it was before the patch, including the files that were '
+                      'different before the repair: 2 (version %s).' % BASE, texto)
         self.assertEqual((K.arbol(kit), K.cliente(kit)), (antes, cliente))
         registro = self.registro(kit)
         for linea in ('typed confirmation REPAIR · accepted', 'end · repaired · code 0',

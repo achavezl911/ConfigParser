@@ -340,7 +340,7 @@ def acp_check_reason(dev, views, check):
     """Motivo de cobertura del equipo virtual (D14: cuántas reglas "(disable)"; el PDF no trae el estado)."""
     n = len(views)
     dis = sum(1 for v in views if v['acp']['disable'])
-    base = 'evaluated from the PDF (%d rules' % n
+    base = 'evaluated from the PDF (%d %s' % (n, 'rule' if n == 1 else 'rules')   # TX-29
     if dis:
         base += '; %d marked "(disable)" in their name, evaluated with informational severity: the PDF does not ' \
                 'show whether the rule is enabled' % dis

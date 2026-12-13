@@ -27,12 +27,12 @@ folder, creating the key folder first:
 
 ```
 Windows (Command Prompt):
-mkdir "%USERPROFILE%\configparser_keys"
-python tools\llaves.py generar "%USERPROFILE%\configparser_keys\<name>_configparser.txt"
+mkdir "%USERPROFILE%\llaves_configparser"
+python tools\llaves.py generar "%USERPROFILE%\llaves_configparser\<name>_configparser.txt"
 
 Linux or macOS:
-mkdir -p ~/configparser_keys
-python3 tools/llaves.py generar ~/configparser_keys/<name>_configparser.txt
+mkdir -p ~/llaves_configparser
+python3 tools/llaves.py generar ~/llaves_configparser/<name>_configparser.txt
 ```
 
 With age, the same path: `age-keygen -pq=false -o <path>`.

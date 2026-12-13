@@ -178,11 +178,11 @@ class TestEntradaYConfig(Base):
             with self.assertRaises(O.ErrorConfig) as cm:
                 O.leer_opciones(ini)
             self.assertEqual((cm.exception.codigo, str(cm.exception)),
-                             ('CFG-03', 'config/opciones.ini: unknown key %s: it is now %s.' % (vieja, nueva)))
+                             ('CFG-03', 'config/opciones.ini: unknown option %s: it is now %s.' % (vieja, nueva)))
         self.config('opciones.ini', '[general]\ncolor = azul\n')
         with self.assertRaises(O.ErrorConfig) as cm:
             O.leer_opciones(ini)
-        self.assertEqual(str(cm.exception), 'config/opciones.ini: unknown key color: valid keys: organization, '
+        self.assertEqual(str(cm.exception), 'config/opciones.ini: unknown option color: valid options: organization, '
                                             'project, pseudonymize.')
         for valor, codigo in (('si', 'CFG-04'), ('sí', 'CFG-04'), ('YES', None), ('no', None)):
             self.config('opciones.ini', '[general]\npseudonymize = %s\n' % valor)
@@ -829,6 +829,67 @@ class TestPausa(unittest.TestCase):
                     mock.patch.object(sys, 'stdin', tty), mock.patch.object(sys, 'stdout', tty):
                 O.pausa()
             inp.assert_called_once()
+
+
+class TestRevisionTextos(Base):
+    """EN-J: correcciones de la revisión de textos que tocan código (TX-01, TX-20, TX-29, TX-36)."""
+    MUESTRAS3 = ('01_ftd_lab-ftd-01.txt', '02_asa_lab-asa-01.txt', '03_iosxe_lab-core-01.txt')
+
+    def test_tx36_llave_de_160_da_los_mismos_seudonimos(self):
+        """La llave salida/llave_seudonimos.txt de una 1.6.0 (fixture hecho con main) se reutiliza tal cual."""
+        fix = os.path.join(HERE, 'fixtures_llave160')
+        self.poner(*self.MUESTRAS3)
+        self.seudonimizar()
+        os.makedirs(os.path.join(self.raiz, 'salida'))
+        shutil.copy(os.path.join(fix, 'llave_seudonimos.txt'), os.path.join(self.raiz, 'salida'))
+        code, out, _err = self.correr()
+        self.assertEqual(code, 0)
+        self.assertIn('(reused)', out)
+        with open(os.path.join(fix, 'pseudonym_map_160.csv'), encoding='utf-8-sig') as fh:
+            previo = dict(r for r in csv.reader(fh))
+        self.assertGreater(len(previo), 50)
+        self.assertEqual(self.mapa(self.corridas()[-1]), previo)
+
+    def test_tx01_tabla_contents(self):
+        """comandos_faltantes.txt por nombre exacto; raw_sanitized/ es salida cruda redactada; sin marcas internas."""
+        self.poner(*self.MUESTRAS3)
+        code, _out, _err = self.correr()
+        self.assertIn(code, (0, 2))
+        with open(os.path.join(self.corridas()[-1], 'export', '00_LEEME_REVISION.md'), encoding='utf-8') as fh:
+            texto = fh.read()
+        contenido = texto[texto.index('## Contents'):texto.index('## Approval')]
+        filas = [[c.strip() for c in ln.strip('|').split('|')] for ln in contenido.splitlines()
+                 if ln.startswith('| ') and not ln.startswith('| File ')]
+        desc = dict((f[0], f[2]) for f in filas)
+        self.assertEqual(desc['comandos_faltantes.txt'], 'list of the missing read-only commands')
+        crudos = [r for r in desc if r.startswith('raw_sanitized/')]
+        self.assertTrue(crudos)
+        for r in crudos:
+            self.assertEqual(desc[r], 'metadata of the redacted raw output' if r.endswith('.meta.json')
+                             else 'redacted raw output', r)
+        self.assertEqual([r for r, d in desc.items() if d == 'list of the missing read-only commands'],
+                         ['comandos_faltantes.txt'])
+        self.assertEqual([r for r, d in desc.items() if not d], [])   # TX-35: ninguna sin descripción
+        self.assertNotIn('phase 2', contenido)
+        self.assertNotIn('(1.5.0)', contenido)
+        self.assertIn('version, SHA-256 and result of the secret check', contenido)
+
+    def test_tx20_cobertura_fuera_de_diff(self):
+        """El motivo de cobertura cambió (sin --zones): checks_coverage no entra en --diff, LEGACY_VALUES no cambia."""
+        from motor.netcap import comparacion
+        self.assertNotIn('checks_coverage', [t for _c, t, _k, _f in comparacion.DIFF_KEYS])
+        self.assertNotIn('checks_coverage', comparacion.LEGACY_VALUES)
+
+    def test_tx29_singular(self):
+        from motor.netcap import inventario_ip
+        from motor.netcap.politicas import acp
+        tablas = {'inventario_ip': [{'ip': '10.0.0.1', 'prefix_len': '', 'tipo': 'host'},
+                                    {'ip': '10.0.0.0', 'prefix_len': '24', 'tipo': 'network'}]}
+        self.assertEqual(inventario_ip.inventario_linea(tablas),
+                         'IP inventory: 1 unique host and 1 unique network (2 rows)')
+        vista = {'acp': {'disable': False}}
+        self.assertEqual(acp.acp_check_reason(None, [vista], 'FW-01'), 'evaluated from the PDF (1 rule)')
+        self.assertEqual(acp.acp_check_reason(None, [vista, vista], 'FW-01'), 'evaluated from the PDF (2 rules)')
 
 
 if __name__ == '__main__':

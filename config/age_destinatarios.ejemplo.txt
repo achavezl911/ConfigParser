@@ -11,10 +11,10 @@
 # start with # are ignored. At most 20 keys.
 #
 # Comments: each one on its own line, starting with #. A comment at the end of
-# a key line (age1... # consultant) makes it be rejected.
+# a key line (age1... # consultant) makes the line invalid.
 #
-# Put one or two keys: the one of the responsible consultant, always, and the
-# client's if they delivered one. With only one, if its private key is lost
+# Put one or two keys: the lead consultant's, always, and the client's if they
+# delivered one. With only one, if its private key is lost
 # nobody will be able to open the output.
 #
 # Where the key is generated: each owner generates it on a computer of their
@@ -29,6 +29,5 @@
 #     %USERPROFILE%\llaves_configparser\<name>_configparser.txt
 # and on Linux or macOS
 #     ~/llaves_configparser/<name>_configparser.txt
-# Of what it generates,
-# only the age1... line goes here. The private key (AGE-SECRET-KEY-1...) stays
+# From the generated file, only the age1... line goes here. The private key (AGE-SECRET-KEY-1...) stays
 # with its owner: it is never copied here and never travels with the kit.

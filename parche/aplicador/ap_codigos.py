@@ -23,8 +23,9 @@ CATALOGO = (
     ('PAR-11', 'Patch: REVERTIR with no half-applied patch, and the installed version is not that patch\'s target.'),
     ('PAR-12', 'Patch: respaldo/ or estado_previo.json is missing or does not match its SHA-256; cannot revert.'),
     ('PAR-13', 'Patch: nuevo/ is missing or does not match its SHA-256; cannot move forward (REVERTIR can).'),
-    ('PAR-14', 'Patch: the product check failed while applying; the copy went back to its previous state.'),
-    ('PAR-15', 'Patch: terminal state; a file blocks moving forward and going back, and the gate stays.'),
+    ('PAR-14', 'Patch: the check of the new program files failed while applying; the copy went back to its '
+               'previous state.'),
+    ('PAR-15', 'Patch: terminal state; a file blocks moving forward and going back, and ConfigParser stays locked.'),
     ('PAR-16', 'Patch: interruption or internal error of the patch tool; the journal says how to go on.'),
     ('PAR-17', 'Patch (warning): CONTINUAR with no half-applied patch; nothing was done.'),
     # 161-E2
@@ -32,9 +33,10 @@ CATALOGO = (
     ('PAR-19', 'Patch: a file to change is read-only or open in another process; nothing changed.'),
     ('PAR-20', 'Patch: a file stayed locked after the retries; the patch is half-applied.'),
     ('PAR-21', 'Patch: a ConfigParser run is in progress in this copy; nothing changed.'),
-    ('PAR-22', 'Patch: a run may be in progress and nobody confirmed in writing that there is none; nothing changed.'),
+    ('PAR-22', 'Patch: a run may be in progress and nobody typed CONTINUE to confirm that there is none; nothing changed.'),
     ('PAR-23', 'Patch: the kit folder is on a network path; nothing changed.'),
-    ('PAR-24', 'Patch (warning): a repaired copy was reverted; the files that did not match the base come back.'),
+    ('PAR-24', 'Patch (warning): a repaired copy was reverted: it is back as it was before the patch, including the files '
+               'that were different before the repair.'),
 )
 DESCRIPCION = dict(CATALOGO)
 AVISOS = ('PAR-04', 'PAR-17', 'PAR-24')
@@ -63,8 +65,8 @@ TEXTOS = {
               'APLICAR_PARCHE.cmd from the patch zip.',
     'PAR-14': 'The check of the new files failed (%s): the copy went back to ConfigParser %s, as it was before the '
               'patch.',
-    'PAR-15': 'The patch could not move forward or go back (%s). The gate stays: do not copy anything over the folder '
-              'or delete it.',
+    'PAR-15': 'The patch could not move forward or go back (%s). ConfigParser stays locked (procesar and comprobar '
+              'will not run): do not copy anything over the folder or delete it.',
     'PAR-16': 'The patch tool stopped (%s).',
     'PAR-17': 'There is no half-applied patch: nothing was done.',
     'PAR-18': 'The installed version (ConfigParser %s) is newer than this patch (%s): %s Nothing was changed.',
@@ -77,10 +79,10 @@ TEXTOS = {
               'its window, and run the patch again. Nothing was changed.',
     'PAR-22': 'Nobody confirmed that no run is in progress. When no ConfigParser window is open, run the patch again '
               'and type CONTINUE. Nothing was changed.',
-    'PAR-23': 'The ConfigParser folder is on a network path (\\\\...): copy the kit to a local disk and apply the '
-              'patch there. Nothing was changed.',
-    'PAR-24': 'The copy is back as it was before the patch, including the files that no longer matched the base: %d '
-              '(version %s).',
+    'PAR-23': 'The ConfigParser folder is on a network path (\\\\...): move the whole folder (cut and paste) to a '
+              'local disk and apply the patch there. Nothing was changed.',
+    'PAR-24': 'The copy is back as it was before the patch, including the files that were different before the '
+              'repair: %d (version %s).',
 }
 NO_COINCIDE_11 = ('The copy does not match version %s: run APLICAR_PARCHE.cmd from the zip and type REPAIR; then you '
                   'can revert. Nothing was changed.')   # AUD-09: PAR-11 sin ninguna versión que coincida
@@ -94,7 +96,7 @@ ULTIMO_SIN_CARPETA = 'to go back, use the REVERTIR of the latest patch (historia
 # Textos de consola de las confirmaciones escritas (§3.1 y §3.2); la respuesta la pide ap_guardas.confirmar.
 # EN-D: las palabras son REPAIR y CONTINUE (antes REPARAR y SEGUIR); en el registro la pregunta sigue como
 # «REPARAR|corrida en curso» (plantillas, EN-G).
-OFRECE_BASE = ('The copy does not fully match ConfigParser %s: some product files do not match or are missing (%d, '
+OFRECE_BASE = ('The copy does not fully match ConfigParser %s: some program files do not match or are missing (%d, '
                'listed above). It can be repaired: the patch brings the copy to ConfigParser %s and keeps the '
                'different files in historial_parches\\%s\\respaldo (REVERTIR puts them back).')
 OFRECE_DESTINO = ('ConfigParser %s is installed, but some files do not match or are missing (%d, listed above). It '

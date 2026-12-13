@@ -24,17 +24,17 @@ What 1.6.1 brings
 Your options (config\opciones.ini)
   This patch never touches config\opciones.ini. The option names are now in English
   (organization, project, pseudonymize). If you had turned on a 1.6.0 option (seudonimizar,
-  organizacion, proyecto), the run stops with CFG-03, which names the new key: write the new
-  key in its place.
+  organizacion, proyecto), the run stops with CFG-03, which names the new option: write the
+  new option in its place.
 
 Before you start: where the folder is
   The ConfigParser folder must not be in OneDrive, Google Drive, Dropbox, iCloud or in a network
   folder. If it is, move it whole (cut and paste) to a local disk, for example C:\cp\, and apply
   the patch there. Never copy anything over the ConfigParser folder.
 
-1. Check the fingerprint of the zip
-  The fingerprint of the zip does not come inside the zip (a file cannot carry its own
-  fingerprint). It travels in the <zip>.sha256 file and the project team reads it out to you by
+1. Check the SHA-256 of the zip
+  The SHA-256 of the zip does not come inside the zip (a file cannot carry its own SHA-256).
+  It travels in the <zip>.sha256 file and the project team reads it out to you by
   phone. In the folder where the zip is, open a command window and run:
 
       certutil -hashfile <zip> SHA256
@@ -44,8 +44,8 @@ Before you start: where the folder is
           9f86d081884c7d65...b0f00a08  (there are 64; they are cut here)
     - Windows 7 and Server 2008 R2: 32 pairs separated by spaces, for example
           9f 86 d0 81 88 4c 7d 65 ... b0 f0 0a 08
-  Both forms are the same fingerprint: remove the spaces and compare it with the one the project
-  team reads out to you by phone. The example above is not the fingerprint of this zip. If it does
+  Both forms are the same value: remove the spaces and compare it with the one the project
+  team reads out to you by phone. The example above is not the SHA-256 of this zip. If it does
   not match, do not extract it and report it.
 
 2. Close ConfigParser
@@ -87,7 +87,7 @@ Going back to the earlier version (REVERTIR)
 Last resort: reinstall without losing data
   Only if the copy is damaged and neither this patch nor REVERTIR fixes it, or if the project team
   asks you to:
-  1. Extract the kit zip we delivered (keep it) into a NEW folder.
+  1. Extract the kit zip the project team delivered (keep it) into a NEW folder.
   2. Move (cut and paste) config\, entrada\ and salida\ from the old folder to the new folder.
      When Windows asks whether to replace the files of config\, accept replacing them. If you skip
      them, the new folder keeps the factory configuration and the old one is not lost: it is

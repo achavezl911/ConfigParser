@@ -157,6 +157,10 @@ def _output_desc(rel, tables, external=None):
             return '', 'Excel workbook of %s: %s' % (e['info'].name, '; '.join('%s: %s' % kv for kv in
                                                                       e['handler'].describir(e['carga'])))
     name = rel.split('/')[-1].rsplit('.', 1)[0]
+    if rel == 'comandos_faltantes.txt':   # 1.6.1 (TX-01): por nombre exacto, antes de la regla general de .txt
+        return '', 'list of the missing read-only commands'
+    if rel.startswith('raw_sanitized/'):
+        return '', ('metadata of the redacted raw output' if rel.endswith('.meta.json') else 'redacted raw output')
     if rel.startswith('tables/'):
         return len(tables.get(name, [])), TABLE_DESCRIPTIONS.get(name, '')
     if rel.startswith('reports/'):
@@ -172,8 +176,6 @@ def _output_desc(rel, tables, external=None):
         return '', 'Excel workbook with all the tables'
     if rel.endswith('.html'):
         return '', 'printable report'
-    if rel.endswith('.txt'):
-        return '', 'list of the missing read-only commands'
     return '', 'redacted raw output'
 
 
@@ -304,7 +306,7 @@ def write_outputs(run, opts, key, devices, tables):
     for rel in ('reporte.html', '00_LEEME_REVISION.md', 'manifest.json'):
         outputs_info.append({'path': rel, 'records': '', 'desc': {
             'reporte.html': 'printable report (letter)', '00_LEEME_REVISION.md': 'review guide',
-            'manifest.json': 'version, SHA-256 and result of the self-check'}[rel]})
+            'manifest.json': 'version, SHA-256 and result of the secret check'}[rel]})
     outputs_info.sort(key=lambda x: x['path'])
     run.secret_scan = {'result': 'pendiente'}
     # Bitácora local (solo conteos y nombres de archivo)

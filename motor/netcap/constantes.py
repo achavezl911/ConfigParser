@@ -137,8 +137,8 @@ CHECKS = collections.OrderedDict([
     ('ST-06', ('IPsec: configured peer with no established SA', 'review the tunnel', 'presence')),
     ('ST-07', ('Unstable BGP: dropped connections above the threshold or reset due to a message error',
                'review the stability of the link and the peer', 'presence')),
-    ('HA-01', ('Firewall pair with the secondary unit active or a manual last failover', 'validate the expected state of the pair',
-               'presence')),
+    ('HA-01', ('Firewall pair with the secondary unit active or whose last failover was manual',
+               'validate the expected state of the pair', 'presence')),
     ('HA-02', ('CARP in MASTER on all VIPs with pfsync without carrier or without a peer',
                'restore the high-availability pair', 'presence')),
     ('RT-01', ('Static route whose next-hop has no ARP entry on the same device', 'review the next-hop', 'presence')),
@@ -146,7 +146,7 @@ CHECKS = collections.OrderedDict([
                'presence')),
     ('RT-03', ('The same prefix is routed to different domains depending on the device',
                'review the addressing between domains', 'presence')),
-    ('MG-11', ('Device clock offset or not synchronized via NTP', 'synchronize the time with NTP', 'presence')),
+    ('MG-11', ('Device clock off or not synchronized via NTP', 'synchronize the time with NTP', 'presence')),
     # --- v1.2.1 (IDs libres: ver CHANGELOG) ---
     ('ST-08', ('Orphan IPsec configuration: L2L tunnel-group with no crypto map', 'remove or complete the configuration',
                'presence')),
@@ -304,7 +304,8 @@ SHEET_FINDINGS, SHEET_OCCURRENCES, SHEET_COVERAGE = 'Findings', 'Occurrences', '
 # 1.6.0 (D46): código 3 en sitio. Archivos de entrada implicados (sobre todas las coincidencias) y qué hacer; con una
 # coincidencia sin archivo atribuible (o con el desbordamiento de candidatos) solo el aviso, nunca «Qué hacer».
 SECRET_FILES_HEAD = 'Input files involved (%d):'
-SECRET_NOTIFY = 'Do not deliver anything and notify the project team with local_only\\run.log.'
+SECRET_NOTIFY = ('Do not deliver anything. Tell the project team; they will ask you to read out the lines of '
+                 'local_only\\run.log they need. Do not send the file.')
 SECRET_UNATTRIBUTED = 'Matches with no attributable input file: %d. ' + SECRET_NOTIFY
 SECRET_WHAT_TO_DO = ('What to do: 1) move those files out of entrada\\ (all of them); 2) run again: the package '
                      'will be created without them; 3) capture those commands again with the secret filter '

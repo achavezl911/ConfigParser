@@ -241,7 +241,7 @@ class TestArmarParche(unittest.TestCase):
         self.assertIn('What %s brings\n' % version, texto)   # EN-H: en inglés
         self.assertNotIn('provisional', texto)
         self.assertEqual([ln for ln in texto.splitlines() if len(ln) > 100], [])
-        pasos = ('1. Check the fingerprint', 'certutil -hashfile <zip> SHA256', '64 characters in a row',
+        pasos = ('1. Check the SHA-256', 'certutil -hashfile <zip> SHA256', '64 characters in a row',
                  '32 pairs separated by spaces', 'the project team reads it out to you by\n  phone',
                  '2. Close ConfigParser', '3. Extract the zip INSIDE the ConfigParser folder',
                  '4. Apply the patch', '<folder>\\APLICAR_PARCHE.cmd, with the same Windows user',

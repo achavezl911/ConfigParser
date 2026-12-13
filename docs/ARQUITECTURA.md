@@ -1145,8 +1145,8 @@ mismo salvo el punto 2 (no lee `entrada/`; el espacio necesario es 200 MB) y des
 
 ## 19. Decisiones D66–D85 (1.6.1)
 
-La 1.6.1 es el primer parche: aplicador de parches (D66–D76), diagnóstico (D77–D85) y la salida en inglés. Una
-línea por decisión; el código las cita por su número.
+La 1.6.1 se entrega como kit completo (reinstalación, §11 de la guía de campo) y trae el aplicador de parches
+(D66–D76), el diagnóstico (D77–D85) y la salida en inglés. Una línea por decisión; el código las cita por su número.
 
 | # | Decisión |
 |---|---|

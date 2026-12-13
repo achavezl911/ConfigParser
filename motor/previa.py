@@ -27,7 +27,9 @@ FACTOR_ENTRADA = 4
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or '
                 'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
                 'section "Reinstall without losing data"')
-SIN_ESCRITURA = ('Cannot write to %s (%s). Copy the ConfigParser folder to a local disk with write permission.')
+SIN_ESCRITURA = ('Cannot write to %s (%s). Move the whole ConfigParser folder (cut and paste) to a local disk '
+                 'where you can write; from a CD or other read-only media, copy the whole folder to a new, empty '
+                 'folder.')
 SIN_ESPACIO = 'Not enough free space on %s: there are %d MB and %d MB are needed.'
 LINEA_SIN_SUMAS = 'Warning [PRE-10]: copy integrity not checked (%s is missing).' % SUMAS   # 161-C
 LINEA_CORRECTA = 'Pre-check: passed (intact copy: %s; free space: %d MB)'

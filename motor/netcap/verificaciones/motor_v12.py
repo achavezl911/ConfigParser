@@ -629,7 +629,7 @@ class CheckEngineV12(object):
     def _rt03(self, devices):
         if not getattr(self.run.opts, 'zones', None):
             for d in devices:
-                self.cover(d.device_id, 'RT-03', False, 'requires --zones (defined domains)')
+                self.cover(d.device_id, 'RT-03', False, 'requires config/zones_map.csv (defined domains)')
             return
         where = collections.defaultdict(lambda: collections.defaultdict(list))
         owner = {}
