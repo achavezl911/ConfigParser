@@ -71,7 +71,7 @@ Before you start: where the folder is
   PAR-19 (a file is read-only or open) changes nothing: close what uses the file and run
   APLICAR_PARCHE.cmd again, not CONTINUAR.cmd.
   If it is not solved, send the project team the most recent
-  historial_parches\aplicacion_<date>.txt file or read out by phone the PAR-.. code the screen
+  historial_parches\aplicacion_<date_time>.txt file or read out by phone the PAR-.. code the screen
   shows.
 
 6. With "READY", delete the extracted folder

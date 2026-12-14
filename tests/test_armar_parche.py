@@ -246,7 +246,7 @@ class TestArmarParche(unittest.TestCase):
                  '2. Close ConfigParser', '3. Extract the zip INSIDE the ConfigParser folder',
                  '4. Apply the patch', '<folder>\\APLICAR_PARCHE.cmd, with the same Windows user',
                  '5. If something fails: do not delete or copy anything', 'PARCHE_A_MEDIAS_LEAME.txt',
-                 'historial_parches\\<target>\\CONTINUAR.cmd', 'historial_parches\\aplicacion_<date>.txt',
+                 'historial_parches\\<target>\\CONTINUAR.cmd', 'historial_parches\\aplicacion_<date_time>.txt',
                  'the PAR-', '6. With "READY", delete the extracted folder', 'Do not delete historial_parches\\',
                  'historial_parches\\<target>\\REVERTIR.cmd', 'Use it only if',
                  'Last resort', 'into a NEW folder', 'Move (cut and paste) config\\, entrada\\ and salida\\',

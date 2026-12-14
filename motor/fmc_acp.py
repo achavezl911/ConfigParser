@@ -2428,7 +2428,7 @@ def status_of(rep):
         return 'ERROR', ST_ERR, 'WITH ERRORS – review the "%s" sheet before using the data' % SHEET_VALIDATION
     if 'ADVERTENCIA' in levels:
         return 'ADVERTENCIA', ST_WARN, 'WITH WARNINGS – review the "%s" sheet' % SHEET_VALIDATION
-    return 'OK', ST_OK, 'CORRECT – extraction complete and verified'
+    return 'OK', ST_OK, 'OK – extraction complete and verified'
 
 
 _TRUNC_CHECK = 'Excel limit'

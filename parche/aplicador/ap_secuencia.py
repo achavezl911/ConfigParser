@@ -46,8 +46,8 @@ LEEME_TEXTO = (
     '            (Linux: sh historial_parches/%(d)s/continuar.sh)\r\n'
     'To go back to the previous version:  historial_parches\\%(d)s\\REVERTIR.cmd\r\n'
     '            (Linux: sh historial_parches/%(d)s/revertir.sh)\r\n\r\n'
-    'If this does not solve it, send the latest historial_parches\\aplicacion_<date>.txt or read out the PAR\r\n'
-    'code shown on the screen.\r\n')
+    'If this does not solve it, send the latest historial_parches\\aplicacion_<date_time>.txt or read out\r\n'
+    'the PAR code shown on the screen.\r\n')
 
 
 def _decir(texto):
@@ -298,7 +298,7 @@ def seguir(ctx, sentido, desde, previo, nuevo_obj):
     ctx.registro.sentido = sentido
     if desde <= 9:
         origen_fuente = fuente(ctx, sentido, objetivo)
-        ctx.decir('Steps %d to 9 of 11: changing the product. Do not close this window.' % desde)
+        ctx.decir('Steps %d to 9 of 11: changing the program files. Do not close this window.' % desde)
         try:
             llevar_a(ctx, sentido, objetivo, origen, origen_fuente, desde)
         except FuenteDanada as exc:
@@ -450,7 +450,7 @@ def reanudar(ctx, d):
 
 def ejecutar(ctx):
     cargar(ctx)
-    ctx.decir('ConfigParser: patch to version %s (%s).' % (ctx.destino, C.ACCIONES[ctx.accion]))
+    ctx.decir('ConfigParser patch for version %s: %s.' % (ctx.destino, C.ACCIONES[ctx.accion]))
     quitar_tmp_diario(ctx.kit)   # EN-I: el sobrante de un corte, antes de leer el diario
     d = leer_diario(ctx.kit)
     if d is False:

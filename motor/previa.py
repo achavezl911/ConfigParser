@@ -26,7 +26,7 @@ FACTOR_ENTRADA = 4
 # 161-B: el texto anterior mandaba copiar la carpeta encima, y eso hace perder la configuración
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or '
                 'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
-                'section "Reinstall without losing data"')
+                'section "Reinstall without losing data".')
 SIN_ESCRITURA = ('Cannot write to %s (%s). Move the whole ConfigParser folder (cut and paste) to a local disk '
                  'where you can write; from a CD or other read-only media, copy the whole folder to a new, empty '
                  'folder.')

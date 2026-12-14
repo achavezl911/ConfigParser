@@ -1,18 +1,18 @@
 # Encrypted output: keys, rehearsal and decryption
 
-Since 1.6.0 (D45), if `config/age_destinatarios.txt` (the recipients file) exists, the product encrypts `export.zip` in
-[age](https://age-encryption.org/v1) format (X25519 recipients) without an external program and leaves `export.zip.age`
-with its SHA-256 files. This document is the full procedure: who generates the keys, how the file is prepared, the
-rehearsal before the visit and how to decrypt back at the office.
+Since 1.6.0 (D45), if `config/age_destinatarios.txt` (the recipients file) exists, ConfigParser encrypts `export.zip`
+in [age](https://age-encryption.org/v1) format (X25519 recipients) without an external program and leaves
+`export.zip.age` with its SHA-256 files. This document is the full procedure: who generates the keys, how the file is
+prepared, the rehearsal before the visit and how to decrypt back at the office.
 
 ## 1. One or two keys
 
 Each output is encrypted for **one or two public keys**:
 
 - the project's **lead consultant's**, **always**, and
-- the **client's**, if they accept. They are told about the scheme and offered to generate their own pair; what they
-  decide (they delivered their public key or declined) is written down in `CONSTANCIA_CIFRADO.txt` (the encryption
-  record, in the delivery), signed by the client and the consultant.
+- the **client's**, if they provide one. They are told about the scheme and offered the option of generating their
+  own key pair; what they decide (they delivered their public key or declined) is written down in
+  `CONSTANCIA_CIFRADO.txt` (the encryption record, in the delivery), signed by the client and the consultant.
 
 With two keys, either of them can open the output with their own private key; if one loses theirs, the other still
 can. With only one, the console of `procesar` (and of `comprobar`), after "Encryption: export.zip.age (1 recipient)",
@@ -35,7 +35,7 @@ mkdir -p ~/llaves_configparser
 python3 tools/llaves.py generar ~/llaves_configparser/<name>_configparser.txt
 ```
 
-With age, the same path: `age-keygen -pq=false -o <path>`.
+With age, to the same path: `age-keygen -pq=false -o <path>`.
 
 - `<name>_configparser.txt` is the **private key** (`AGE-SECRET-KEY-1…`). `tools/llaves.py` creates it with mode 600
   where the system allows it and never overwrites an existing file.
@@ -51,8 +51,8 @@ Custody rules:
 1. Each owner delivers **only their public key**.
 2. Each private key is kept by **its owner** (with its backup). It **never travels** with the kit, is not sent by email
    or chat and **is never copied to the computer where processing happens**. If an `AGE-SECRET-KEY-1…` shows up in
-   `config/age_destinatarios.txt`, the product stops with code 1: delete it from that file and from that computer.
-3. Do not use the test keys of the documentation: the product rejects them.
+   `config/age_destinatarios.txt`, ConfigParser stops with code 1: delete it from that file and from that computer.
+3. Do not use the test keys of the documentation: ConfigParser rejects them.
 
 `tools/` is not in the delivery or in the field kit: the key and decryption tools are used on each owner's computer,
 never on the computer where processing happens. These office tools (`tools/llaves.py`, `tools/descifrar.py`) keep
@@ -61,7 +61,7 @@ their commands (`generar`, `publica`) and their messages in Spanish; the table i
 ## 3. Preparing `config/age_destinatarios.txt`
 
 A UTF-8 text file with **one or two public keys**, one per line; empty lines and lines that start with `#` are ignored.
-Each comment goes on its own line: a comment at the end of a key line (`age1… # consultant`) makes it be rejected.
+Each comment goes on its own line: a comment at the end of a key line (`age1… # consultant`) makes the line invalid.
 
 ```
 # lead consultant (always)
@@ -70,10 +70,10 @@ age1…
 age1…
 ```
 
-The name must be exact: without it, any other file in `config/` whose name contains `destinatarios` (case does not
-matter; e.g. `age-destinatarios.txt`, `destinatarios.txt` or `.txt.txt`), except the example, gives code 1 before
-processing. The real file is not committed to the repository and is not in the delivery; the example
-`config/age_destinatarios.ejemplo.txt` only has comments.
+The name must be exact. If `age_destinatarios.txt` is missing and `config/` has another file whose name contains
+`destinatarios` (case does not matter; e.g. `age-destinatarios.txt`, `destinatarios.txt` or `.txt.txt`), other than
+the example, the run stops with code 1 before processing. The real file is not committed to the repository and is
+not in the delivery; the example `config/age_destinatarios.ejemplo.txt` only has comments.
 
 ## 4. Key rehearsal (before the visit)
 
@@ -96,7 +96,7 @@ Processing is as usual. With the recipients file, the console says "Encryption: 
 only…". That SHA-256 is written down in `CONSTANCIA_CIFRADO.txt` with the `salida/<date_time>` folder of the last run.
 **Only** `export.zip.age`, `export.zip.age.sha256` and `export.zip.sha256` are taken; `export/` and `export.zip` stay
 unencrypted on the client's computer for the client to review. If encryption fails (code 4), `export.zip` stays
-unencrypted: it is not taken without the client's agreement.
+unencrypted: it is not taken without the client's written agreement.
 
 ## 6. Back at the office: check and decrypt
 
@@ -129,5 +129,5 @@ On the key owner's computer, with the three files in the same folder:
 
 ## 7. What it does not cover
 
-No passphrase, no SSH keys, no age plugins and no post-quantum keys. The format is standard age v1: what the product
+No passphrase, no SSH keys, no age plugins and no post-quantum keys. The format is standard age v1: what ConfigParser
 encrypts opens with `age -d`, and `tools/descifrar.py` opens what `age` encrypts for X25519 keys.

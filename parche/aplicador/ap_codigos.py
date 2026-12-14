@@ -31,7 +31,7 @@ CATALOGO = (
     # 161-E2
     ('PAR-18', 'Patch: the installed version is newer than this patch\'s target; nothing changed.'),
     ('PAR-19', 'Patch: a file to change is read-only or open in another process; nothing changed.'),
-    ('PAR-20', 'Patch: a file stayed locked after the retries; the patch is half-applied.'),
+    ('PAR-20', 'Patch: a file was still in use after the retries; the patch is half-applied.'),
     ('PAR-21', 'Patch: a ConfigParser run is in progress in this copy; nothing changed.'),
     ('PAR-22', 'Patch: a run may be in progress and nobody typed CONTINUE to confirm that there is none; nothing changed.'),
     ('PAR-23', 'Patch: the kit folder is on a network path; nothing changed.'),
@@ -43,7 +43,7 @@ AVISOS = ('PAR-04', 'PAR-17', 'PAR-24')
 
 CONTINUAR = 'historial_parches\\%s\\CONTINUAR.cmd'
 REVERTIR = 'historial_parches\\%s\\REVERTIR.cmd'
-ENVIAR = ' If this does not solve it, send historial_parches\\%s or read out this code.'
+ENVIAR = ' If this does not solve it, send historial_parches\\%s to the project team or read out this code.'
 TEXTOS = {
     'PAR-01': 'The ConfigParser folder was not found: extract the patch zip inside the kit folder (or give the kit '
               'folder with --kit). Nothing was changed.',
@@ -71,8 +71,9 @@ TEXTOS = {
     'PAR-17': 'There is no half-applied patch: nothing was done.',
     'PAR-18': 'The installed version (ConfigParser %s) is newer than this patch (%s): %s Nothing was changed.',
     'PAR-19': 'Cannot change %s: it is read-only or open in another program (%s). Close ConfigParser and the programs '
-              'that use it (editor, antivirus) and run the patch again.',
-    'PAR-20': 'A file stayed locked after %d attempts (%s): the patch is half-applied. Close the programs that use it '
+              'that use it (editor, antivirus). If the files are read-only, clear the attribute (Properties > clear '
+              '"Read-only", or attrib -R /S in the ConfigParser folder). Then run the patch again.',
+    'PAR-20': 'A file was still in use after %d attempts (%s): the patch is half-applied. Close the programs that use it '
               '(or wait for the antivirus) and run ' + CONTINUAR + ' or ' + REVERTIR + '. Do not copy anything over '
               'the folder or delete it.',
     'PAR-21': 'A ConfigParser run is in progress in this folder (salida\\EN_USO.txt). Wait for it to finish or close '

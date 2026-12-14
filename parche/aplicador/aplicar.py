@@ -41,8 +41,8 @@ try:
 except Exception:   # aplicador incompleto o dañado: nunca una traza
     if __name__ != '__main__':
         raise
-    print('ERROR [PAR-07]: the patch tool is incomplete or damaged. Nothing was done; extract the patch zip '
-          'again.')
+    print('ERROR [PAR-07]: The patch tool is incomplete or damaged. Extract the patch zip again. Nothing was '
+          'changed.')
     _pausa()
     sys.exit(1)
 
@@ -80,7 +80,7 @@ def main(argv=None, casa=None, decir=None, preguntar=None):
     try:
         return ap_secuencia.correr(args[0], kit, casa, decir, preguntar)
     except Exception:   # la última red: correr() ya no deja pasar ninguna
-        print('ERROR [PAR-16]: the patch tool stopped (internal error).')
+        print('ERROR [PAR-16]: The patch tool stopped (internal error).')
         return 1
 
 

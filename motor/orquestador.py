@@ -62,8 +62,9 @@ CIFRADO_SI = 'Encryption: export.zip.age (%d %s)'
 CIFRADO_SHA = 'SHA-256 (export.zip.age): %s'
 LLEVAR = ('Take only export.zip.age, export.zip.age.sha256 and export.zip.sha256. export/ and export.zip stay '
           'unencrypted on this computer so the client can review them.')
-NO_CIFRADO = ('The output could not be encrypted (%s); export.zip was left unencrypted in %s. Do not take it '
-              'without the client\'s agreement.')
+NO_CIFRADO = ('The output could not be encrypted (%s); export.zip was left unencrypted in %s. Run procesar '
+              'again; if it fails again, do not take export.zip without the client\'s written agreement.')
+UTF8 = 'Save it as UTF-8 text (Notepad: Save as > Encoding: UTF-8).'   # W-10: CFG-01 y CFG-06
 AVISOS_DESTINATARIOS = {cifrado.AVISO_UNO: 'PRE-11'}   # 161-C: código de cada aviso de previa.destinatarios
 
 # D47: cierre de sitio
@@ -412,7 +413,7 @@ def validar_mapa(carpeta, nombre):
     except netcap.FatalError as exc:
         raise ErrorConfig('CFG-07', traducir(str(exc)))
     except (OSError, UnicodeDecodeError, ValueError) as exc:
-        raise ErrorConfig('CFG-06', 'A file in config/ could not be read (%s).' % type(exc).__name__)
+        raise ErrorConfig('CFG-06', 'config/%s could not be read (%s). %s' % (nombre, type(exc).__name__, UTF8))
 
 
 def leer_opciones(ini):
@@ -424,7 +425,7 @@ def leer_opciones(ini):
         with open(ini, 'r', encoding='utf-8-sig') as fh:
             cp.read_file(fh)
     except (configparser.Error, UnicodeDecodeError, OSError) as exc:
-        raise ErrorConfig('CFG-01', 'config/opciones.ini is not valid (%s).' % type(exc).__name__)
+        raise ErrorConfig('CFG-01', 'config/opciones.ini is not valid (%s). %s' % (type(exc).__name__, UTF8))
     otras = [s for s in cp.sections() if s != 'general']
     if otras:
         raise ErrorConfig('CFG-02', 'config/opciones.ini: unknown section [%s]; only [general] is allowed.'

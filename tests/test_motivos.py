@@ -42,7 +42,7 @@ from tests.test_cifrado import generar  # noqa: E402
 CODIGO = re.compile(r'^(PRE|CFG|COR|PAR)-[0-9]{2}$')
 TEXTO_COPIA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or delete '
                'it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section '
-               '"Reinstall without losing data"')
+               '"Reinstall without losing data".')
 
 
 def _producto():
@@ -197,10 +197,10 @@ class TestTextos(unittest.TestCase):
         self.assertEqual(P.COPIA_DANADA, TEXTO_COPIA)
         self.assertEqual(P.AUTOPRUEBA_FALLA, TEXTO_COPIA)
         self.assertEqual(M.EN_CURSO, 'Another ConfigParser run is in progress in this folder. Wait for it to finish '
-                                     'or close its window, and run again')
+                                     'or close its window, and run again.')
         self.assertEqual(D.PARCHE_A_MEDIAS % (D.CONTINUAR % '1.6.1'),
                          'A patch is half-applied or half-reverted. Run '
-                         'historial_parches\\1.6.1\\CONTINUAR.cmd. Do not copy anything over the folder or delete it')
+                         'historial_parches\\1.6.1\\CONTINUAR.cmd. Do not copy anything over the folder or delete it.')
 
     def test_frase_vieja_fuera_de_motor(self):
         """«Vuelva a copiar la carpeta» mandaba copiar encima y perder la configuración: ya no está en motor/."""

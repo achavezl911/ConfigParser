@@ -207,11 +207,15 @@ def print_console_summary(run):
     if skipped and run.secret_scan.get('result') == 'ok':
         print('Details per file: export/tables/files.csv')
     print('Devices: %d' % len(t['devices']))
-    print('Commands: %s' % ', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)))
+    print('Commands: %s' % (', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)) or 'none'))   # W-13
     kl = collections.Counter(r['clasificacion'] for r in t['redactions'])
-    print('Redactions: %d secrets (%d certificate blocks kept; %d file references and %d fixed values '
-          'not redacted)' % (kl.get(CLASS_SECRET, 0), kl.get(CLASS_PUBLIC_BLOCK, 0), kl.get(CLASS_FILE_REF, 0),
-                              kl.get(CLASS_FIXED, 0)))
+    n_sec, n_cert, n_ref, n_fijo = (kl.get(c, 0) for c in (CLASS_SECRET, CLASS_PUBLIC_BLOCK, CLASS_FILE_REF,
+                                                           CLASS_FIXED))
+    print('Redactions: %d %s (%d %s kept; %d %s and %d %s not redacted)'   # EN-K: singular y plural
+          % (n_sec, 'secret' if n_sec == 1 else 'secrets', n_cert,
+             'certificate block' if n_cert == 1 else 'certificate blocks', n_ref,
+             'file reference' if n_ref == 1 else 'file references', n_fijo,
+             'fixed value' if n_fijo == 1 else 'fixed values'))
     print('Findings: %d (%s)' % (len(t['findings']), ', '.join('%s=%d' % (s, sev.get(s, 0)) for s in SEVERITIES)))
     print(inventario_linea(t))
     handlers = []

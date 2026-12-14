@@ -12,7 +12,10 @@ from ..redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, 
 from ..parsers.registro import PARSER_REGISTRY
 from ..inventario_ip import inventario_linea
 from .exportador import external_rows
+from ..politicas.acp import ACP_PLATFORM_SOURCE
 
+NO_VALIDADO = ' (parser not validated with real output)'   # TX-46: títulos de devices/*.md
+DESDE_ACP = ' (taken from the Access Control Policy PDF)'   # TX-55: equipo de un PDF de ACP sin comandos
 
 # =============================================================================
 # REPORTES (Markdown) Y DIAGRAMAS
@@ -102,7 +105,9 @@ def report_cobertura(run, tables, devices):
         cmds = [c for c in tables['commands'] if c['device_id'] == did]
         cnt = collections.Counter(c['status'] for c in cmds)
         lines += ['## %s (%s)' % (did, dev.platform), '',
-                  'Commands: ' + ', '.join('%s=%d' % (k, cnt[k]) for k in sorted(cnt)), '']
+                  'Commands: ' + (', '.join('%s=%d' % (k, cnt[k]) for k in sorted(cnt)) or 'none'
+                                  + (DESDE_ACP if dev.facts.get('platform_source') == ACP_PLATFORM_SOURCE else '')),
+                  '']
         for status, title in (('unparsed', 'No parser'), ('error', 'With error'), ('truncated', 'Truncated')):
             rows = [c for c in cmds if c['status'] == status]
             if rows:
@@ -271,13 +276,13 @@ def report_device(run, dev, tables):
                                                'dst_zones', 'dst_ports', 'log_dc', 'log_begin', 'log_end',
                                                'ips_policy', 'hits_acl', 'hits_policy', 'shadowed_by']),
         ('Management plane', 'mgmt_plane', ['item', 'value_sanitized', 'evaluated', 'evidence']),
-        ('VLAN (validated=no)', 'vlans', ['vlan', 'name', 'status', 'ports']),
-        ('Port-channels (validated=no)', 'port_channels', ['port_channel', 'protocol', 'status', 'members']),
-        ('VPN peers (validated=no)', 'vpn_peers', ['peer', 'local_address', 'kind', 'state', 'interface',
-                                                     'remote_networks', 'uptime']),
-        ('NTP (validated=no)', 'ntp_associations', ['server', 'reference', 'stratum', 'reach', 'status', 'synced']),
-        ('SPAN sessions (validated=no)', 'span_sessions', ['session', 'type', 'state', 'source', 'direction',
-                                                          'destination']),
+        ('VLAN' + NO_VALIDADO, 'vlans', ['vlan', 'name', 'status', 'ports']),
+        ('Port-channels' + NO_VALIDADO, 'port_channels', ['port_channel', 'protocol', 'status', 'members']),
+        ('VPN peers' + NO_VALIDADO, 'vpn_peers', ['peer', 'local_address', 'kind', 'state', 'interface',
+                                                'remote_networks', 'uptime']),
+        ('NTP' + NO_VALIDADO, 'ntp_associations', ['server', 'reference', 'stratum', 'reach', 'status', 'synced']),
+        ('SPAN sessions' + NO_VALIDADO, 'span_sessions', ['session', 'type', 'state', 'source', 'direction',
+                                                        'destination']),
     ]
     for title, name, cols in sections:
         r = rows(name)

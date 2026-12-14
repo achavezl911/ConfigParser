@@ -56,7 +56,8 @@ File and folder names stay in Spanish; each one is explained the first time it a
    OneDrive, Google Drive, Dropbox or similar folder: while processing, syncing would upload the captures and the
    unencrypted `export.zip` to the cloud. Not in a network folder either: there is no protection there against two
    runs at the same time. If the console says `Warning [PRE-09]`, move the whole folder (cut and paste) to a
-   local disk; never copy anything over it.
+   local disk; never copy anything over it. Keep the path short (a kit path longer than about 190 characters does not
+   work on Windows) and do not use `%` in folder names.
 2. `comprobar.cmd` (Linux: `sh comprobar.sh`). It must end with "READY: this computer can process.". If not, see §4
    **before capturing anything**. Just above "READY" the console must show the encryption line: "Encryption:
    export.zip.age (1 recipient)" or "Encryption: export.zip.age (2 recipients)". If it says "Encryption: no (there is
@@ -110,8 +111,9 @@ carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …
   local_only\run.log they need. Do not send the file.": do that.
 
 - **Code 4: the package was created but could not be encrypted.** The console says "ERROR [COR-01]: The output could
-  not be encrypted (…); export.zip was left unencrypted in …. Do not take it without the client's agreement." and then
-  the "SITE WRAP-UP" block follows. What to do: run again. If it persists: `export.zip` stays on the client's
+  not be encrypted (…); export.zip was left unencrypted in …. Run procesar again; if it fails again, do not take
+  export.zip without the client's written agreement." and then the "SITE WRAP-UP" block follows. What to do: run
+  again. If it persists: `export.zip` stays on the client's
   computer; it is not taken unencrypted without their written agreement. Alternatives, in this order: the client
   protects it with their approved tool, or sends it through their secure channel.
 
@@ -152,8 +154,9 @@ changes only the program: never `config\`, `entrada\`, `salida\` or the kit Pyth
    it bring the copy to the patch version, keeping the different files so you can go back.
 5. **If something fails, do not delete or copy anything:** follow the screen or §8. If `PAR-19` appears on the first
    application, nothing was changed: close what uses the file and run `APLICAR_PARCHE.cmd` again (not `CONTINUAR.cmd`).
-   If it is not solved, send `historial_parches\aplicacion_<date>.txt` (the most recent one; `historial_parches\` is
-   the patch history) or read out the `PAR-…` code (§14).
+   If the files are read-only, first clear the attribute (Properties > clear "Read-only", or `attrib -R /S` in the
+   ConfigParser folder). If it is not solved, send `historial_parches\aplicacion_<date_time>.txt` (the most recent
+   one; `historial_parches\` is the patch history) or read out the `PAR-…` code (§14).
 6. **With "READY"**, delete the extracted `ConfigParser_parche_…\` folder (and the zip, if you want).
    `historial_parches\` **is not deleted**: it keeps how to go back.
 
@@ -168,7 +171,7 @@ at the same time.
 
 ## 8. Half-applied patch: do not copy anything over it
 
-If a patch is cut off (the window was closed, the computer was shut down, a file stayed locked), the copy is
+If a patch is cut off (the window was closed, the computer was shut down, a file was in use), the copy is
 protected: `procesar` and `comprobar` end with `ERROR [PRE-07]` and say what to run, and `PARCHE_A_MEDIAS_LEAME.txt`
 (the half-applied patch README) appears in the kit folder.
 
@@ -176,7 +179,7 @@ protected: `procesar` and `comprobar` end with `ERROR [PRE-07]` and say what to 
    be lost.
 2. Run `historial_parches\<version>\CONTINUAR.cmd`: it finishes what the journal says
    (`historial_parches\EN_CURSO.json`). To go back to how it was, `historial_parches\<version>\REVERTIR.cmd`.
-3. A locked file during `CONTINUAR` or `REVERTIR` (`PAR-20`): close the programs that use it (editor, antivirus) and
+3. A file in use during `CONTINUAR` or `REVERTIR` (`PAR-20`): close the programs that use it (editor, antivirus) and
    run `CONTINUAR.cmd` again. `PAR-19` on the first application leaves nothing half-applied: §7, step 5.
 4. If it is not solved: §9.
 
@@ -201,7 +204,7 @@ protected: `procesar` and `comprobar` end with `ERROR [PRE-07]` and say what to 
    It never carries captures, passwords, device names or IP addresses. If it cannot write to `salida\`, it shows the
    summary with its codes on the console (code 1).
 4. **What to send** to the project team: `diagnostico.txt` and `diagnostico.zip.age` (or `diagnostico.zip`, with the
-   client's agreement) and, if it was a patch, `historial_parches\aplicacion_<date>.txt`. Never captures,
+   client's agreement) and, if it was a patch, `historial_parches\aplicacion_<date_time>.txt`. Never captures,
    `local_only\` or an unencrypted `export.zip`. If nothing can be sent: read out the code, the reference and the
    lines of `diagnostico.txt` that are asked for.
 
@@ -214,7 +217,8 @@ go back (`PAR-15`). **Never copy the kit over the folder:** `config\` (public ke
 First, repair with the latest patch: extract its zip inside the kit and run `APLICAR_PARCHE.cmd`; if the copy does not
 fully match, it offers `REPAIR`. If that is not possible, the last resort:
 
-1. Extract the kit zip (the client keeps it) into a **new folder**.
+1. Extract the kit zip (the client keeps it) into a **new folder** with a short path, for example
+   `C:\ConfigParser\`, and without `%` in folder names (§3, step 1).
 2. **Move** (cut and paste) `config\`, `entrada\` and `salida\` from the old folder to the new folder. When Windows asks
    whether to replace the files of `config\`, accept replacing them. If you skip them, the new folder keeps the
    factory configuration and the old one is not lost: it is still in the old folder.
@@ -229,8 +233,9 @@ not the kit, follow §11.
 To install 1.6.1 in place of an earlier folder: a 1.6.0 copy (in Spanish) or a folder that was not the kit (files
 copied by hand, a partial copy).
 
-1. Extract the **whole** kit zip into a new folder on a local disk, outside OneDrive and outside network folders. Do
-   not copy loose files.
+1. Extract the **whole** kit zip into a new folder on a local disk with a short path (for example
+   `C:\ConfigParser\`; a path longer than about 190 characters does not work on Windows), without `%` in folder
+   names, outside OneDrive and outside network folders. Do not copy loose files.
 2. Check the SHA-256 of the zip against the one read out by phone (§7, step 1, same command).
 3. Copy the captures to `entrada\` of the new folder.
 4. From `config\` of the old folder, bring only `equipos_esperados.txt`, the maps (`zones_map.csv`,
@@ -280,9 +285,9 @@ the cover of the report) and `pseudonymize = yes | no` (default `no`: the packag
 the `;` at the start of a line to turn it on. An unknown option or an invalid value stops the run (code 1, `CFG-02` to
 `CFG-04`). Details in `config\LEEME.txt`.
 
-A patch from 1.6.0 never touches `config\opciones.ini`: it keeps the Spanish options of 1.6.0. If the operator had
-turned one on (`seudonimizar`, `organizacion`, `proyecto`), the run stops with `CFG-03`, which names the new option;
-write the new option in its place.
+A patch never touches `config\opciones.ini`: if this folder came from 1.6.0, it keeps the Spanish options of 1.6.0. If
+the operator had turned one on (`seudonimizar`, `organizacion`, `proyecto`), the run stops with `CFG-03`, which names
+the new option; write the new option in its place.
 
 ## 14. Reason codes
 
@@ -329,13 +334,13 @@ column is the description of each code in the program.
 | PAR-11 | Patch: REVERTIR with no half-applied patch, and the installed version is not that patch's target. | If the copy is already at the earlier version, nothing. If it does not match: `APLICAR_PARCHE.cmd` from the zip, type `REPAIR` and then revert |
 | PAR-12 | Patch: respaldo/ or estado_previo.json is missing or does not match its SHA-256; cannot revert. | Do not copy anything over it; §9 |
 | PAR-13 | Patch: nuevo/ is missing or does not match its SHA-256; cannot move forward (REVERTIR can). | `REVERTIR.cmd`, or `APLICAR_PARCHE.cmd` from the patch zip |
-| PAR-14 | Patch: the check of the new program files failed while applying; the copy went back to its previous state. | Send `aplicacion_<date>.txt` (§9) |
+| PAR-14 | Patch: the check of the new program files failed while applying; the copy went back to its previous state. | Send `aplicacion_<date_time>.txt` (§9) |
 | PAR-15 | Patch: terminal state; a file blocks moving forward and going back, and ConfigParser stays locked. | Do not copy anything over it; §9 (§10 may be needed) |
 | PAR-16 | Patch: interruption or internal error of the patch tool; the journal says how to go on. | Follow the console or `PARCHE_A_MEDIAS_LEAME.txt` (§8) |
 | PAR-17 | Patch (warning): CONTINUAR with no half-applied patch; nothing was done. | Nothing |
 | PAR-18 | Patch: the installed version is newer than this patch's target; nothing changed. | Not needed; to go back, the `REVERTIR.cmd` of the latest patch |
 | PAR-19 | Patch: a file to change is read-only or open in another process; nothing changed. | Close ConfigParser and what uses the file (editor, antivirus); run `APLICAR_PARCHE.cmd` again, not `CONTINUAR.cmd` |
-| PAR-20 | Patch: a file stayed locked after the retries; the patch is half-applied. | Close what uses it; `CONTINUAR.cmd` or `REVERTIR.cmd` (§8) |
+| PAR-20 | Patch: a file was still in use after the retries; the patch is half-applied. | Close what uses it; `CONTINUAR.cmd` or `REVERTIR.cmd` (§8) |
 | PAR-21 | Patch: a ConfigParser run is in progress in this copy; nothing changed. | Wait for it to finish or close its window; apply again |
 | PAR-22 | Patch: a run may be in progress and nobody typed CONTINUE to confirm that there is none; nothing changed. | With no ConfigParser window open, apply again and type `CONTINUE` |
 | PAR-23 | Patch: the kit folder is on a network path; nothing changed. | Move the whole folder (cut and paste) to a local disk and apply there (§7) |

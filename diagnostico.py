@@ -151,6 +151,7 @@ def integridad(raiz, ctx):
             cache[rel] = sha256(J(raiz, *rel.split('/')))
         return cache[rel]
     if not candidatas:
+        ctx['sin_lista'] = True   # W-15: sin lista no se sabe si la copia está dañada
         return [L('sin_lista')] + [L('ilegibles', malas)] * (malas > 0)
     lineas, ref = [], {}
     for v, l, fuente in candidatas:
@@ -466,7 +467,8 @@ def main(raiz=RAIZ):
            'presupuesto': PRESUPUESTO_S, 'L': L, 'rutas': RUTAS, 'excepcion': nombre_excepcion}
     ctx['diario'] = diario = leer_diario(raiz)
     cuerpo = _seccion('Integrity', integridad, raiz, ctx)
-    modo = 'patch journal' if diario is not None else 'intact copy' if ctx['integra'] else 'damaged copy'
+    modo = ('patch journal' if diario is not None else 'intact copy' if ctx['integra']
+            else 'copy not checked' if ctx.get('sin_lista') else 'damaged copy')
     if modo == 'intact copy':
         cuerpo += _seccion('Full', _motor, raiz, ctx)
     C = ctx.get('C')

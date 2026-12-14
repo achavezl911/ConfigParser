@@ -300,7 +300,7 @@ class TestEP8Bloqueos(Base):
                 kit = P.nuevo_kit()
                 codigo, texto = K.aplicar('aplicar', kit, gancho=K.bloquear(paso, rel))
                 self.assertEqual(codigo, 1, texto)
-                self.assertIn('ERROR [PAR-20]: A file stayed locked after 5 attempts (%s)' % rel, texto)
+                self.assertIn('ERROR [PAR-20]: A file was still in use after 5 attempts (%s)' % rel, texto)
                 self.assertIn('historial_parches\\%s\\CONTINUAR.cmd' % DESTINO, texto)
                 self.assertEqual(self.pausas, [2.0] * 4)
                 self.assertEqual(ap_comun.leer_diario(kit)['paso'], int(paso[4:]))

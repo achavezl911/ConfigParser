@@ -67,7 +67,8 @@ CITAS = (
      'Not enough free space on %s: there are %d MB and %d MB are needed.'),
     ('ERROR [COR-01]: The output could not be encrypted', 'ERROR [COR-01]: '),
     ('export.zip was left unencrypted in', 'The output could not be encrypted (%s); export.zip was left unencrypted '
-                                           'in %s. Do not take it without the client\'s agreement.'),
+                                           'in %s. Run procesar again; if it fails again, do not '
+                                           'take export.zip without the client\'s written agreement.'),
     ('Processing file i of N', 'Processing file %d of %d'),
     ('SITE WRAP-UP', 'SITE WRAP-UP'),
     ('Devices processed: N', 'Devices processed: %d'),

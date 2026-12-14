@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 # El texto de PRE-01 (motor/previa.py, COPIA_DANADA % 'motor'): aquí motor/ puede no importarse.
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (motor). Do not copy anything over the folder or '
                 'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
-                'section "Reinstall without losing data"')
+                'section "Reinstall without losing data".')
 
 
 def _pausa():

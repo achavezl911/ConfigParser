@@ -98,7 +98,9 @@ HOW TO USE IT
    export.zip to the cloud. Not in a network folder either: there is no
    protection there against two runs at the same time. If it is already in
    one of those folders, move it whole (cut and paste) to a local disk; never
-   copy anything over it. Then run comprobar (see above).
+   copy anything over it. Keep the path short (a kit path longer than about
+   190 characters does not work on Windows) and do not use % in folder names.
+   Then run comprobar (see above).
    To install 1.6.1 in place of an earlier folder (1.6.0, or a folder that
    was not the kit), follow the field guide, section "Installing this
    version in place of an earlier folder".
@@ -217,7 +219,8 @@ Before sending:
    export.zip.age with export.zip.age.sha256 and export.zip.sha256 (the
    SHA-256 the project team uses to check what it decrypts); export.zip stays
    on this computer. export.zip and export.zip.sha256 are taken only if there
-   is no encryption and with the client's agreement (see "ENCRYPTED OUTPUT").
+   is no encryption and with the client's written agreement (see "ENCRYPTED
+   OUTPUT").
 
 What was shown on screen stays in salida\<date_time>\local_only\consola.txt
 (not sent). With code 3 there is no wrap-up block: see "IF THE SECRET CHECK
@@ -253,8 +256,9 @@ expected if the client declined to give their key (it is recorded in
 CONSTANCIA_CIFRADO.txt).
 
 If it could not encrypt, the console says "ERROR [COR-01]: The output could
-not be encrypted (<type>); export.zip was left unencrypted in <folder>. Do
-not take it without the client's agreement." and the code is 4: no
+not be encrypted (<type>); export.zip was left unencrypted in <folder>. Run
+procesar again; if it fails again, do not take export.zip without the
+client's written agreement." and the code is 4: no
 half-written export.zip.age is left. Run procesar again (it creates a new
 folder) or, if it happens again, tell the project team.
 

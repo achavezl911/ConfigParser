@@ -219,7 +219,7 @@ class TestValidador(unittest.TestCase):
         'codificacion': (['utf-8', 'cp850', 'other', 'none'], ['koi8-r', 'otra']),
         'servicio': (['no', 'OneDrive', 'network'], ['a network folder', '\\\\srv\\x', 'red']),
         'si_no': (['yes', 'no'], ['si', 'sí']),
-        'modo': (['intact copy', 'patch journal', 'damaged copy'], ['copy', 'copia íntegra']),
+        'modo': (['intact copy', 'patch journal', 'damaged copy', 'copy not checked'], ['copy', 'copia íntegra']),
         'fuente': (['SHA256SUMS.txt', 'patch tool list'], ['lista.txt', 'lista del aplicador']),
         'estado_ruta': (['in base', 'missing', 'mismatch'], ['otro', 'falta']),
         'seccion': (['Integrity', 'Input', 'Patch log'], ['swplantanorte01', 'Integridad']),
@@ -504,7 +504,7 @@ class TestEG11_SinMotor(_ConKit):
         os.remove(self.ruta('SHA256SUMS.txt'))
         txt = self.sin_motor()
         self.assertIn('Integrity: not checked; there is no SHA256SUMS.txt and no lists [PRE-10]\r\n', txt)
-        self.assertIn('Mode: standalone, without importing the engine · damaged copy\r\n', txt)
+        self.assertIn('Mode: standalone, without importing the engine · copy not checked\r\n', txt)   # W-15
 
     def test_copia_integra(self):
         txt = self.sin_motor(motor=True)

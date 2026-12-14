@@ -101,7 +101,7 @@ GLOSSARY = [
     ('LSDB', 'OSPF link-state database.'), ('NAT', 'Address translation.'),
     ('Occurrence', 'Each object that triggers a check; a finding groups those of one device.'),
     ('REDACTED', 'Secret value removed from the package; it is never written.'),
-    ('SA', 'IPsec security association.'), ('validated=no', 'Parser without a real sample in samples/.'),
+    ('SA', 'IPsec security association.'), ('validated=no', 'Parser not yet validated with real device output.'),
 ]
 # 1.4.0: solo se agregan si la corrida evaluó alguna política del PDF de la ACP
 ACP_GLOSSARY = [

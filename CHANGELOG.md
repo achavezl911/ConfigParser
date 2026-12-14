@@ -14,9 +14,9 @@ the operator, the client and the package reader see is in English; file and fold
   `comandos_faltantes.txt`), findings, coverage, table values, `raw_sanitized/`, `reporte.html`, the Excel workbook
   (sheets Cover, Summary, Findings, Coverage, Devices… Data dictionary), `00_LEEME_REVISION.md`, the manifest, the
   diagnostic, the trace, the patch log, `config\` and the documents (`LEEME.txt`, the field guide, the encryption
-  record, `PARCHE.txt`, this README). `--diff` against a 1.6.0 export translates the old values when reading.
-- **`opciones.ini` keys in English:** `organization`, `project`, `pseudonymize = yes | no`. A 1.6.0 key
-  (`organizacion`, `proyecto`, `seudonimizar`) stops the run with `CFG-03`, which names the new key. A patch never
+  record, `PARCHE.txt`, `README.md`). `--diff` against a 1.6.0 export translates the old values when reading.
+- **`opciones.ini` options in English:** `organization`, `project`, `pseudonymize = yes | no`. A 1.6.0 option
+  (`organizacion`, `proyecto`, `seudonimizar`) stops the run with `CFG-03`, which names the new option. A patch never
   touches `config\opciones.ini` (D69). `ciclo.csv` takes the new columns (`type,value,end_of_sale,end_of_support,note`)
   and still reads the 1.6.0 ones.
 - **`diagnostico.cmd`:** gathers what is needed to understand a failure, without captures, passwords, device names or
@@ -40,7 +40,7 @@ the operator, the client and the package reader see is in English; file and fold
   name comes from the configuration, `show version` or the file name. FTD content uses the CLISH family.
 
 **Audit fixes (1.6.1 audit, EN-A)**
-- C1 to C6 (AUD-01, 02, 03, 04, 08 and 09): `\\?\` paths in the patch tool, journal and wrap-up with retries (an
+- C1 to C6 (AUD-01, 02, 03, 04, 08 and 09): `\\?\` paths in the patch tool, journal and closing step with retries (an
   undeletable `nuevo/` no longer fails the patch), journal written before `PARCHE_A_MEDIAS_LEAME.txt` and cleared by
   `PAR-17`, two `PAR-11` texts and its guide row, the client's files in `config\` never counted as the product's,
   and `PRE-01` without a trace in `procesar` and `comprobar`.
@@ -53,8 +53,9 @@ the operator, the client and the package reader see is in English; file and fold
 
 **Documents (EN-H)**
 - **Field guide:** new sections "Installing this version in place of an earlier folder" (full zip on a local disk,
-  fingerprint, bring only `equipos_esperados.txt`, the maps and `ciclo.csv`, never `opciones.ini`, double-click the
-  launchers, keep `age_destinatarios.txt`), "Capturing with scripts" and "Run options (`opciones.ini`)"; the reason
+  SHA-256 of the zip, bring only `equipos_esperados.txt`, the maps, `ciclo.csv` and `logo.png`, plus
+  `salida\llave_seudonimos.txt` if pseudonyms were used; never `opciones.ini`, double-click the launchers, keep
+  `age_destinatarios.txt`), "Capturing with scripts" and "Run options (`opciones.ini`)"; the reason
   code table carries the descriptions of `motor/motivos.py` as they are.
 - **Quoted program texts:** every console text quoted in `LEEME.txt` and the field guide exists in the code
   (`tests/test_documentos_161.py`, closed list).

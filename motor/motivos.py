@@ -66,7 +66,7 @@ CATALOGO = (
     # 161-E2
     ('PAR-18', 'Patch: the installed version is newer than this patch\'s target; nothing changed.'),
     ('PAR-19', 'Patch: a file to change is read-only or open in another process; nothing changed.'),
-    ('PAR-20', 'Patch: a file stayed locked after the retries; the patch is half-applied.'),
+    ('PAR-20', 'Patch: a file was still in use after the retries; the patch is half-applied.'),
     ('PAR-21', 'Patch: a ConfigParser run is in progress in this copy; nothing changed.'),
     ('PAR-22', 'Patch: a run may be in progress and nobody typed CONTINUE to confirm that there is none; nothing changed.'),
     ('PAR-23', 'Patch: the kit folder is on a network path; nothing changed.'),

@@ -24,7 +24,7 @@ from .previa import SIN_ESCRITURA, ErrorConfig
 
 NOMBRE = 'EN_USO.txt'
 EN_CURSO = ('Another ConfigParser run is in progress in this folder. Wait for it to finish or close its window, '
-            'and run again')
+            'and run again.')
 CONTENIDO = 'ConfigParser %s\r\nRun in progress since %s (local time). It is deleted when the run ends.\r\n'
 INTENTOS = 3   # carreras con otra corrida que crea o suelta la marca a la vez; después, «en curso»
 _CANDADO = hasattr(os, 'lockf')

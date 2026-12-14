@@ -36,7 +36,7 @@ from motor import previa as P  # noqa: E402
 from motor import ubicacion as U  # noqa: E402
 
 AISLADO = [sys.executable, '-I', '-X', 'utf8']
-TEXTO = 'A patch is half-applied or half-reverted. Run %s. Do not copy anything over the folder or delete it'
+TEXTO = 'A patch is half-applied or half-reverted. Run %s. Do not copy anything over the folder or delete it.'
 GATE = 'ERROR [PRE-07]: ' + TEXTO + '\n'
 CON_DESTINO = 'historial_parches\\1.6.1\\CONTINUAR.cmd'
 SIN_DESTINO = 'CONTINUAR.cmd in the patch folder inside historial_parches'

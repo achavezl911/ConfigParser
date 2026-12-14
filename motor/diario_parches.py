@@ -16,7 +16,7 @@ from .previa import ErrorConfig
 DIARIO = ('historial_parches', 'EN_CURSO.json')
 MAXIMO = 64 * 1024
 PARCHE_A_MEDIAS = ('A patch is half-applied or half-reverted. Run %s. Do not copy anything over the folder or '
-                   'delete it')
+                   'delete it.')
 CONTINUAR = 'historial_parches\\%s\\CONTINUAR.cmd'
 SIN_DESTINO = 'CONTINUAR.cmd in the patch folder inside historial_parches'
 VERSION = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')

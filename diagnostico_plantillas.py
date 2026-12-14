@@ -46,7 +46,7 @@ HUECOS = {
     'estado_python': 'matches|mismatch|missing|no list|not present',
     'sistema': r'Windows [0-9]+\.[0-9]+\.[0-9]+|Linux|other',
     'codificacion': _alt(CODIFICACIONES + ('other', 'none')), 'servicio': _alt(SERVICIOS), 'si_no': 'yes|no',
-    'modo': 'patch journal|damaged copy|intact copy', 'fuente': 'SHA256SUMS.txt|patch tool list',
+    'modo': 'patch journal|damaged copy|copy not checked|intact copy', 'fuente': 'SHA256SUMS.txt|patch tool list',
     'estado_ruta': 'in base|missing|mismatch',
     'seccion': 'Integrity|Patch log|Environment|In-use marker|Input|Full|Configuration|Runs|Check run',
     'archivo_registro': r'registro\.txt|aplicacion_[0-9]{8}_[0-9]{6}\.txt',

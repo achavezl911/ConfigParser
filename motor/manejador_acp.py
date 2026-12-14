@@ -23,7 +23,7 @@ LINEAS_PORTADA = 3   # primeras líneas de la portada donde se busca el título
 # Mensaje fijo para todo PDF rechazado: nunca cita nada del PDF (ni su título).
 NO_ES_ACP = ('The PDF is not an FMC "Access Control Policy Report"; only that report is processed. Export it from '
              'the FMC without opening it or saving it again with another program.')
-HERRAMIENTA = 'ConfigParser %s (motor ACP %s)' % (__version__, fmc_acp.__version__)   # hoja Resumen
+HERRAMIENTA = 'ConfigParser %s (ACP engine %s)' % (__version__, fmc_acp.__version__)   # hoja Resumen
 
 
 class ManejadorACP(object):
