@@ -4,7 +4,7 @@
 Criterios (ARQUITECTURA_160.md §14), con zips falsos pequeños (un python.exe de texto y un LICENSE.txt) y un
 terceros.json temporal con sus huellas; el kit se arma sobre una copia del árbol con trampas (destinatarios, lista de
 equipos, tests/, tools/):
-  (a) estructura y SHA256SUMS.txt completos; la verificación previa pasa en el kit extraído (comprobar.py: «LISTO»);
+  (a) estructura y SHA256SUMS.txt completos; la verificación previa pasa en el kit extraído (comprobar.py: «READY»);
   (b) dos armados idénticos;
   (c) huella desconocida, zip de la otra carpeta o miembros con ruta absoluta o «..»: error y sin kit;
   (d) COMANDOS_CAPTURA.txt trae cada comando del catálogo, por plataforma y en su orden;
