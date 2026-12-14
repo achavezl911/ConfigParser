@@ -5,16 +5,19 @@ rem kit (en Windows 10 o posterior python\ y, si falta o no pasa la prueba,
 rem python38\; en uno anterior solo python38\); py -3 y python del sistema.
 rem Devuelve el codigo de procesar.py. Con el argumento comprobar corre
 rem comprobar.py (D44: lo usa comprobar.cmd).
+rem 1.6.1: sin el guion, PRE-01 (W-03); CONFIGPARSER_PYTHON que no sirve, un aviso (W-17).
 setlocal EnableExtensions DisableDelayedExpansion
 set "CP_DIR=%~dp0"
 set "CP_ARG="
 set "CP_GUION=procesar.py"
 if /i "%~1"=="comprobar" set "CP_GUION=comprobar.py"
+if not exist "%CP_DIR%%CP_GUION%" goto sin_guion
 
 if not defined CONFIGPARSER_PYTHON goto kit
 set "CP_EXE=%CONFIGPARSER_PYTHON:"=%"
 call :probar
 if "%errorlevel%"=="0" goto correr
+echo Warning: CONFIGPARSER_PYTHON does not point to Python 3.8 or later; using the kit's Python.
 
 :kit
 call :version_windows
@@ -43,6 +46,13 @@ set "CP_ARG="
 call :probar
 if "%errorlevel%"=="0" goto correr
 >&2 echo Python 3.8 or later was not found. Use the full kit (python folder) or set CONFIGPARSER_PYTHON.
+echo Press any key to close this window.
+pause >nul
+exit /b 1
+
+:sin_guion
+rem W-03: sin el guion (copia cortada, antivirus) el texto de PRE-01 de motor\previa.py y codigo 1
+>&2 echo ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%CP_GUION%). Do not copy anything over the folder or delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section "Reinstall without losing data".
 echo Press any key to close this window.
 pause >nul
 exit /b 1

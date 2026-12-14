@@ -14,6 +14,9 @@ Si la marca ya existe, una sonda que no la borra decide si hay otra corrida viva
   candado se comprueba que la ruta siga siendo ese archivo. Un sistema de archivos sin candados (otro error de
   lockf) no protege, igual que una carpeta de red (D85).
 Los candados de os.lockf son por proceso: si este proceso abre y cierra la marca por otro descriptor, lo pierde.
+
+W-06 (1.6.1): Marca.huerfana dice si se tomó una huérfana (la corrida anterior no terminó: ventana cerrada con la X o
+equipo apagado, sin limpieza de emergencia); el orquestador busca entonces su export/ sin verificar (PRE-12).
 """
 
 import datetime
@@ -38,9 +41,10 @@ class _EnCurso(Exception):
 class Marca(object):
     """La marca tomada por esta corrida."""
 
-    def __init__(self, ruta, fd):
+    def __init__(self, ruta, fd, huerfana=False):
         self.ruta = ruta
         self.fd = fd
+        self.huerfana = huerfana   # W-06: se tomó la marca de una corrida que no terminó
 
     def __enter__(self):
         return self
@@ -71,8 +75,8 @@ def tomar(salida):
     crear o escribir: PRE-02, con el texto de la escritura imposible."""
     ruta = os.path.join(salida, NOMBRE)
     try:
-        fd = _abrir(ruta)
-        marca = Marca(ruta, fd)
+        fd, huerfana = _abrir(ruta)
+        marca = Marca(ruta, fd, huerfana)
         try:
             ahora = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
             os.ftruncate(fd, 0)   # una huérfana reusada (Linux) trae el contenido de la corrida muerta
@@ -88,53 +92,57 @@ def tomar(salida):
 
 
 def _abrir(ruta):
-    """El descriptor de la marca, ya de esta corrida. _EnCurso si otra corrida viva la tiene."""
+    """(descriptor de la marca, ya de esta corrida; había una huérfana). _EnCurso si otra corrida viva la tiene."""
+    huerfana = False
     for _ in range(INTENTOS):
-        fd = _con_candado(ruta) if _CANDADO else _con_renombre(ruta)
+        fd, vieja = _con_candado(ruta) if _CANDADO else _con_renombre(ruta)
+        huerfana = huerfana or vieja
         if fd is not None:
-            return fd
+            return fd, huerfana
     raise _EnCurso()
 
 
 def _con_renombre(ruta):
-    """Sin os.lockf (Windows). None si hay que intentar de nuevo (la marca desapareció o se borró una huérfana)."""
+    """Sin os.lockf (Windows). (descriptor o None si hay que intentar de nuevo, se borró una huérfana)."""
     try:
-        return os.open(ruta, _BANDERAS | os.O_CREAT | os.O_EXCL, 0o644)
+        return os.open(ruta, _BANDERAS | os.O_CREAT | os.O_EXCL, 0o644), False
     except FileExistsError:
         pass
     try:
         os.replace(ruta, ruta)   # sonda: no cambia nada; falla si otro proceso la tiene abierta
         os.remove(ruta)          # huérfana: se borra y se toma en el próximo intento
     except FileNotFoundError:
-        pass
+        return None, False
     except PermissionError:
         raise _EnCurso()
-    return None
+    return None, True
 
 
 def _con_candado(ruta):
-    """Con os.lockf (Linux). None si la ruta cambió entre abrir y tomar el candado."""
+    """Con os.lockf (Linux). (descriptor o None si la ruta cambió entre abrir y tomar el candado, era huérfana)."""
+    vieja = False
     try:
         fd = os.open(ruta, _BANDERAS | os.O_CREAT | os.O_EXCL, 0o644)
     except FileExistsError:
         try:
             fd = os.open(ruta, _BANDERAS)   # sonda con el propio descriptor
         except FileNotFoundError:
-            return None
+            return None, False
+        vieja = True
     try:
         try:
             os.lockf(fd, os.F_TLOCK, 0)
         except (PermissionError, BlockingIOError):   # EACCES o EAGAIN: otra corrida tiene el candado
             raise _EnCurso()
         except OSError:
-            pass   # sistema de archivos sin candados: la marca existe, pero no protege
+            vieja = False   # sistema de archivos sin candados: la marca existe, pero no protege ni dice si es huérfana
         if _mismo(fd, ruta):
-            return fd
+            return fd, vieja
     except BaseException:
         os.close(fd)
         raise
     os.close(fd)
-    return None
+    return None, False
 
 
 def _mismo(fd, ruta):

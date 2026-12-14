@@ -41,6 +41,9 @@ CATALOGO = (
                'iCloud) or a network folder.'),
     ('PRE-10', 'Warning: there is no SHA256SUMS.txt; copy integrity was not checked.'),
     ('PRE-11', 'Warning: config/age_destinatarios.txt has only one recipient.'),
+    # W-06 (1.6.1): al tomar una marca huérfana (orquestador.corrida_cortada)
+    ('PRE-12', 'Warning: the previous run did not finish; its unverified export/ folder was deleted (or could not be '
+               'deleted).'),
     ('COR-01', 'The output could not be encrypted: export.zip was left unencrypted (code 4).'),
     ('COR-02', 'Netcap ended with a FatalError during the run (code 1).'),
     ('COR-03', 'Unexpected exception (code 1); the console shows the readable reference.'),
@@ -75,6 +78,6 @@ CATALOGO = (
 )
 
 DESCRIPCION = dict(CATALOGO)
-AVISOS = ('PRE-09', 'PRE-10', 'PRE-11')   # avisos de la previa: no son ErrorConfig
+AVISOS = ('PRE-09', 'PRE-10', 'PRE-11', 'PRE-12')   # avisos de la previa: no son ErrorConfig
 CORRIDA = ('COR-01', 'COR-02', 'COR-03')
 PARCHE = tuple(c for c, _ in CATALOGO if c.startswith('PAR-'))   # 161-E1: los escribe el aplicador, no el motor

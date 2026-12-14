@@ -232,12 +232,13 @@ class TestCodigos161C(unittest.TestCase):
             return fh.read().strip()
 
     def test_avisos_de_la_previa(self):
-        self.assertEqual(motivos.AVISOS, ('PRE-09', 'PRE-10', 'PRE-11'))
+        self.assertEqual(motivos.AVISOS, ('PRE-09', 'PRE-10', 'PRE-11', 'PRE-12'))
         self.assertEqual(motivos.CORRIDA, ('COR-01', 'COR-02', 'COR-03'))
         aviso = re.compile(r'^Warning \[(PRE-[0-9]{2})\]: \S')
         textos = [U.AVISO % 'OneDrive', P.LINEA_SIN_SUMAS] + ['Warning [%s]: %s.' % (c, a) for a, c in
                                                                sorted(O.AVISOS_DESTINATARIOS.items())]
-        self.assertEqual(sorted(aviso.match(t).group(1) for t in textos), list(motivos.AVISOS))
+        textos += [O.CORTADA % 'salida', O.CORTADA_QUEDA % 'salida']   # W-06
+        self.assertEqual(sorted(set(aviso.match(t).group(1) for t in textos)), list(motivos.AVISOS))
         # cada aviso que puede devolver previa.destinatarios (cifrado.AVISO_*) tiene su código
         self.assertEqual(set(O.AVISOS_DESTINATARIOS), {getattr(C, n) for n in dir(C) if n.startswith('AVISO')})
         # los tres en una corrida real: carpeta en OneDrive, sin SHA256SUMS.txt y un solo destinatario

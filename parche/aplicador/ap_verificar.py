@@ -17,12 +17,21 @@ MB = 1024 * 1024
 MARGEN = 20 * MB
 
 
+def huella_kit(ctx, r):
+    """W-08: la huella de un archivo del kit en el paso 1 (None si falta). Uno que otro programa tiene abierto sin
+    compartir es PAR-19 (en uso), no «missing» ni PAR-02 con la oferta de REPAIR."""
+    try:
+        return sha256(J(ctx.kit, r), tomado=True)
+    except PermissionError as exc:
+        raise ErrorParche('PAR-19', C.TEXTOS['PAR-19'] % (r, type(exc).__name__) + C.SIN_CAMBIOS)
+
+
 def comparar(ctx):
     """({versión: rutas del producto que no coinciden con ella}, huellas del disco). Una ruta de otra lista que esa
     versión no tiene debe faltar. La lista del disco no cuenta (§3.1)."""
     prods = {v: producto(l) for v, (_, l) in ctx.listas.items()}
     todas = set().union(*prods.values())
-    disco = {r: sha256(J(ctx.kit, r)) for r in todas}
+    disco = {r: huella_kit(ctx, r) for r in sorted(todas)}
     return {v: sorted(r for r in todas if disco[r] != p.get(r)) for v, p in prods.items()}, disco
 
 
@@ -85,10 +94,10 @@ def estado_actual(ctx, base):
     """Lo que el parche toca y cómo está: producto de base y destino, ejemplos y config/LEEME.txt solo si están
     intactos (D69) y la lista del disco. Nunca config/opciones.ini ni otros archivos del cliente."""
     lb, ld = ctx.listas[base][1], ctx.listas[ctx.destino][1]
-    previo = {r: sha256(J(ctx.kit, r)) for r in set(producto(lb)) | set(producto(ld))}
+    previo = {r: huella_kit(ctx, r) for r in sorted(set(producto(lb)) | set(producto(ld)))}
     for r in sorted(set(lb) | set(ld)):
         if CONFIG_NUESTRO.match(r) and lb.get(r) != ld.get(r):
-            actual = sha256(J(ctx.kit, r))
+            actual = huella_kit(ctx, r)
             if actual == lb.get(r):   # intacto (o falta y es nuevo en el destino)
                 previo[r] = actual
     previo[SUMAS] = sha256(J(ctx.kit, SUMAS))

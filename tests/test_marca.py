@@ -226,6 +226,87 @@ class TestTomar(_Base):
         m.soltar()
 
 
+class TestCorridaCortada(_Base):
+    """W-06 («Avisar y borrar»): con una marca huérfana (en Windows, la ventana cerrada con la X no llega a Python), el
+    export/ sin export.zip de la corrida que no terminó se borra, solo ese export/, y la consola y el run.log de la
+    corrida nueva lo dicen con PRE-12. Las corridas que terminaron (código 1 o 3: sin export/; 0, 2 o 4: con
+    export.zip) no se tocan."""
+
+    CORTADA, CODIGO_1, CODIGO_4 = '20261201_100000', '20261201_110000', '20261201_120000_2'
+
+    def archivos(self, nombre, *rels):
+        for rel in rels:
+            ruta = os.path.join(self.salida, nombre, *rel.split('/'))
+            os.makedirs(os.path.dirname(ruta), exist_ok=True)
+            with open(ruta, 'w', encoding='ascii') as fh:
+                fh.write('sintetico\n')
+
+    def existe(self, nombre, rel):
+        return os.path.exists(os.path.join(self.salida, nombre, *rel.split('/')))
+
+    def anteriores(self, cortada=True):
+        if cortada:
+            self.archivos(self.CORTADA, 'export/reports/resumen.md', 'export/manifest.json', 'local_only/run.log')
+        self.archivos(self.CODIGO_1, 'local_only/run.log', 'local_only/diagnostico.txt')
+        self.archivos(self.CODIGO_4, 'export/reports/resumen.md', 'export.zip', 'export.zip.sha256')
+        self.archivos('comprobacion_20261201_130000', 'resultado/export/reports/resumen.md')
+        return self.corridas()
+
+    def correr(self):
+        codigo, out, err = _orq(O.main, self.raiz)
+        self.assertEqual(codigo, 0, out + err)
+        return out, [ln for ln in (out + err).splitlines() if 'PRE-12' in ln]
+
+    def assert_terminadas_intactas(self):
+        for nombre, rel in ((self.CODIGO_1, 'local_only/run.log'), (self.CODIGO_1, 'local_only/diagnostico.txt'),
+                            (self.CODIGO_4, 'export/reports/resumen.md'), (self.CODIGO_4, 'export.zip'),
+                            (self.CODIGO_4, 'export.zip.sha256'),
+                            ('comprobacion_20261201_130000', 'resultado/export/reports/resumen.md')):
+            self.assertTrue(self.existe(nombre, rel), (nombre, rel))
+
+    def test_huerfana_con_export_incompleto(self):
+        for rama in (True, False) if M._CANDADO else (False,):
+            with self.subTest(candado=rama), mock.patch.object(M, '_CANDADO', rama):
+                shutil.rmtree(self.salida, True)
+                self.huerfana()
+                antes = self.anteriores()
+                out, lineas = self.correr()
+                linea = O.CORTADA % os.path.join('salida', self.CORTADA, 'export')
+                self.assertEqual(lineas, [linea])
+                self.assertFalse(self.existe(self.CORTADA, 'export'))
+                self.assertTrue(self.existe(self.CORTADA, 'local_only/run.log'))   # local_only/ queda
+                self.assert_terminadas_intactas()
+                nueva = [n for n in self.corridas() if n not in antes]
+                self.assertEqual(len(nueva), 1)
+                with open(os.path.join(self.salida, nueva[0], 'local_only', 'run.log'), encoding='utf-8') as fh:
+                    self.assertEqual(fh.read().splitlines()[-1], linea)
+                self.assertFalse(os.path.exists(self.marca))
+
+    def test_huerfana_sin_export_incompleto(self):
+        for rama in (True, False) if M._CANDADO else (False,):
+            with self.subTest(candado=rama), mock.patch.object(M, '_CANDADO', rama):
+                shutil.rmtree(self.salida, True)
+                self.huerfana()
+                self.anteriores(cortada=False)
+                self.assertEqual(self.correr()[1], [])
+                self.assert_terminadas_intactas()
+
+    def test_sin_huerfana_no_se_toca_nada(self):
+        """Sin marca huérfana nada dice que una corrida no terminó: el export/ suelto queda y no hay PRE-12."""
+        self.anteriores()
+        self.assertEqual(self.correr()[1], [])
+        self.assertTrue(self.existe(self.CORTADA, 'export/reports/resumen.md'))
+        self.assert_terminadas_intactas()
+
+    def test_no_se_pudo_borrar(self):
+        self.anteriores()
+        with mock.patch.object(O.shutil, 'rmtree'):   # como un archivo abierto por otro programa en Windows
+            lineas = O.corrida_cortada(self.salida)
+        self.assertEqual(lineas, [O.CORTADA_QUEDA % os.path.join('salida', self.CORTADA, 'export')])
+        self.assertTrue(lineas[0].endswith('Do not take anything from that folder.'))
+        self.assertTrue(self.existe(self.CORTADA, 'export/manifest.json'))
+
+
 class TestProcesos(_Base):
     """Procesos reales: dos a la vez, y uno muerto a media corrida."""
 

@@ -308,6 +308,7 @@ column is the description of each code in the program.
 | PRE-09 | Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, iCloud) or a network folder. | Move the whole folder (cut and paste) to a local disk; never copy over it |
 | PRE-10 | Warning: there is no SHA256SUMS.txt; copy integrity was not checked. | Use the folder of the delivered kit; if it is missing, report it |
 | PRE-11 | Warning: config/age_destinatarios.txt has only one recipient. | Expected if the client declined; if not, add their public key |
+| PRE-12 | Warning: the previous run did not finish; its unverified export/ folder was deleted (or could not be deleted). | Nothing to do: the run goes on. If it says the folder could not be deleted, do not take anything from it |
 | CFG-01 | config/opciones.ini cannot be read or is not a valid INI file. | Fix it or go back to the delivered one |
 | CFG-02 | config/opciones.ini has an unknown section. | Fix the section name the console gives |
 | CFG-03 | config/opciones.ini has an unknown option. | Fix or remove the option the console gives; a 1.6.0 option: write the new one it names (§13) |

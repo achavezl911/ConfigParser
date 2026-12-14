@@ -51,6 +51,20 @@ the operator, the client and the package reader see is in English; file and fold
   replacing is removed when the patch tool starts, before it reads the journal, and none is left after a good run.
   The code cites `docs/ARQUITECTURA.md` §19 (decisions D66–D85) instead of working design notes (AUD-07).
 
+**Windows fixes (Windows 11 test, EN-L)**
+- The trace and the diagnostic accept the standard library inside `pythonNN.zip` (the kit's Python):
+  `<python>/module` frames from `.pyc` files are written and validated without opening the zip as a folder.
+- The launchers check that their script exists (`ERROR [PRE-01]` with the damaged-copy text, code 1) and warn when
+  `CONFIGPARSER_PYTHON` does not point to Python 3.8 or later.
+- `\\?\` paths for the synthetic capture of `comprobar`, the write test and the diagnostic package; with a kit path
+  longer than 190 characters, `PRE-01`, `PRE-02` and the diagnostic say so and ask to move the folder to a short path.
+- `Warning [PRE-12]`: after a run that did not finish (window closed with the X), the next run deletes its unverified
+  `export\` (only that folder) and says so.
+- Short retries (5 × 1 s) when another program holds `export.zip` (SHA-256 and encryption); what the emergency
+  cleanup could not delete is named on the console. Patch tool: a file in use on step 1 is `PAR-19`, not "missing";
+  after `REVERTIR`, a line says the check that follows is run by the restored version; an unanswered `REPAIR`
+  question ends its line.
+
 **Documents (EN-H)**
 - **Field guide:** new sections "Installing this version in place of an earlier folder" (full zip on a local disk,
   SHA-256 of the zip, bring only `equipos_esperados.txt`, the maps, `ciclo.csv` and `logo.png`, plus

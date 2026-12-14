@@ -124,6 +124,8 @@ class TestEP5Reparar(Base):
         self.assertEqual(codigo, 0, texto)
         self.assertIn('Warning [PAR-24]: The copy is back as it was before the patch, including the files that were '
                       'different before the repair: 2 (version %s).' % BASE, texto)
+        # W-11: la última línea, antes del comprobar que corre el lanzador, dice de qué versión es
+        self.assertEqual(texto.splitlines()[-1], 'The check below is run by the restored version (%s).' % BASE)
         self.assertEqual((K.arbol(kit), K.cliente(kit)), (antes, cliente))
         registro = self.registro(kit)
         for linea in ('typed confirmation REPAIR · accepted', 'end · repaired · code 0',
@@ -276,6 +278,30 @@ class TestEP8Bloqueos(Base):
         self.assertIn('%s: it is read-only or open in another program (PermissionError)' % CAMBIA, res[1])
         self.aplicado(kit)
         self.sin_cambio(kit, P.arbol_destino, K.revertir(kit, gancho=gancho), 'PAR-19')
+
+    def test_paso1_huella_de_un_archivo_tomado(self):
+        """W-08: en Windows, un archivo abierto por otro programa sin compartir lectura da PermissionError al leerlo
+        para la huella: es PAR-19 (en uso), no «missing» con PAR-02 y la oferta de REPAIR. Se simula con open."""
+        kit = P.nuevo_kit()
+        tomado = ap_comun.J(kit, 'LEEME.txt')
+        real = open
+
+        def abrir(ruta, *a, **k):
+            if ruta == tomado:
+                raise PermissionError(13, 'abierto por otro proceso sin compartir (simulado)')
+            return real(ruta, *a, **k)
+        with mock.patch('ap_comun.open', side_effect=abrir, create=True):
+            res = K.aplicar('aplicar', kit, respuestas=SI)
+        self.sin_cambio(kit, P.arbol_base, res, 'PAR-19')
+        self.assertIn('Cannot change LEEME.txt: it is read-only or open in another program (PermissionError)', res[1])
+        for no in ('missing', 'Type REPAIR', '[PAR-02]'):
+            self.assertNotIn(no, res[1])
+        self.assertFalse(os.path.exists(K.historial(kit)))
+        self.aplicado(kit)   # suelto, aplica
+        codigo, texto = K.revertir(kit)
+        self.assertEqual(codigo, 0, texto)
+        self.assertEqual(texto.splitlines()[-2:], ['Patch reverted: ConfigParser %s.' % BASE,
+                                                   'The check below is run by the restored version (%s).' % BASE])
 
     def test_reintento_pasajero(self):
         veces = []

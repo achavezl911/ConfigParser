@@ -18,6 +18,11 @@ sys.dont_write_bytecode = True
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (motor). Do not copy anything over the folder or '
                 'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
                 'section "Reinstall without losing data".')
+# W-05: la frase de ruta larga de motor/previa.py (RUTA_LARGA y RUTA_LARGA_TEXTO): desde unos 212 caracteres de carpeta,
+# motor/ no se puede importar en Windows y esta es la única PRE-01 que se ve
+RUTA_LARGA = 190
+RUTA_LARGA_TEXTO = (' The ConfigParser folder path has %d characters and Windows cannot handle it: move the whole '
+                    'folder to a short path, for example C:\\ConfigParser\\, and run again.')
 
 
 def _pausa():
@@ -39,7 +44,9 @@ if __name__ == '__main__':
     try:
         from motor import orquestador
     except Exception:   # AUD-08: un módulo de motor/ falta o está dañado; nunca una traza ni una ruta
-        print('ERROR [PRE-01]: ' + COPIA_DANADA, file=sys.stderr)
+        n = len(os.path.dirname(os.path.abspath(__file__)))
+        print('ERROR [PRE-01]: ' + COPIA_DANADA + (RUTA_LARGA_TEXTO % n if os.name == 'nt' and n > RUTA_LARGA else ''),
+              file=sys.stderr)
         _pausa()
         sys.exit(1)
     sys.exit(orquestador.comprobar(os.path.dirname(os.path.abspath(__file__))))

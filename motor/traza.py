@@ -33,6 +33,7 @@ import os
 import re
 import shutil
 import sys
+import zipfile
 
 from . import __version__
 from . import fmc_acp
@@ -43,7 +44,7 @@ ARCHIVO = 'diagnostico.txt'
 ULTIMO = 'ultimo_error.txt'
 MB = 1024 * 1024
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STDLIB = os.path.dirname(os.path.abspath(shutil.__file__))
+STDLIB = os.path.dirname(os.path.abspath(shutil.__file__))   # W-02: en el Python embebible, …\pythonNN.zip
 PILA_MAX = 40        # marcos escritos: los PILA_PRIMEROS primeros y los últimos; los del medio se cuentan
 PILA_PRIMEROS = 10
 
@@ -159,11 +160,43 @@ def plantilla_de(linea, plantillas=PLANTILLAS):
 
 # --- pila normalizada, referencia y huella (D78) --------------------------------------------------------------------
 
+def miembros_stdlib():
+    """W-02: los nombres de STDLIB cuando es un zip (Python embebible: pythonNN.zip con .pyc); vacío si es una
+    carpeta o no se puede leer. Se lee una vez por ruta."""
+    if STDLIB not in _MIEMBROS:
+        miembros = frozenset()
+        if os.path.isfile(STDLIB):
+            try:
+                with zipfile.ZipFile(STDLIB) as zf:
+                    miembros = frozenset(zf.namelist())
+            except (OSError, zipfile.BadZipFile, ValueError):
+                pass
+        _MIEMBROS[STDLIB] = miembros
+    return _MIEMBROS[STDLIB]
+
+
+_MIEMBROS = {}
+
+
+def _sin_extension(rel):
+    """«json/decoder.py» o «json/decoder.pyc» -> «json/decoder» (W-02: el zip del embebible trae .pyc)."""
+    for ext in ('.pyc', '.py'):
+        if rel.endswith(ext):
+            return rel[:-len(ext)]
+    return rel
+
+
 def _ruta(archivo):
-    """Ruta de un marco: relativa al kit con «/», <python>/<módulo> o <otro>. Nunca absoluta."""
+    """Ruta de un marco: relativa al kit con «/», <python>/<módulo> o <otro>. Nunca absoluta. W-02: con la biblioteca
+    en pythonNN.zip, el marco trae la ruta dentro del zip (…\\python38.zip\\shutil.pyc) o el nombre relativo con el
+    que se compiló (shutil.py); los dos son <python>/shutil."""
     if archivo.startswith('<frozen ') and archivo.endswith('>'):
         return _modulo_python(archivo[8:-1].replace('.', '/'))
     try:
+        if not os.path.isabs(archivo):
+            rel = _sin_extension(archivo.replace('\\', '/'))
+            if miembros_stdlib() & {rel + '.py', rel + '.pyc'}:
+                return _modulo_python(rel)
         ruta = os.path.abspath(archivo)
     except (TypeError, ValueError):
         return OTRO
@@ -172,7 +205,7 @@ def _ruta(archivo):
         if os.path.normcase(ruta).startswith(prefijo):
             rel = ruta[len(prefijo):].replace(os.sep, '/')
             if es_python:
-                return _modulo_python(rel[:-3] if rel.endswith('.py') else rel)
+                return _modulo_python(_sin_extension(rel))
             partes = rel.split('/')
             if (rel.endswith('.py') and partes[0].lower() not in PYTHONS
                     and all(re.match(r'[A-Za-z0-9_]+\Z', p) for p in partes[:-1] + [partes[-1][:-3]])):

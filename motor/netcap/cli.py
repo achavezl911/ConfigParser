@@ -143,19 +143,27 @@ def _internal_error(exc, opts, referencia=None):
     return 1
 
 
+NOT_DELETED = 'Warning: %s could not be deleted (it is open in another program). Do not take it.'   # W-07
+
+
 def _emergency_cleanup(opts):
-    """Tras un error inesperado: nada sin verificar queda en export/ ni en export.zip."""
+    """Tras un error inesperado: nada sin verificar queda en export/ ni en export.zip. ConfigParser 1.6.1 (W-07): lo
+    que no se pudo borrar (otro programa lo tiene abierto) se dice en la consola, con su ruta."""
     if opts is None or not getattr(opts, 'output_prepared', False):
         return False
     out = opts.output
-    shutil.rmtree(fs_path(os.path.join(out, 'export')), ignore_errors=True)
+    export = os.path.join(out, 'export')
+    shutil.rmtree(fs_path(export), ignore_errors=True)
+    left = [export] if os.path.lexists(fs_path(export)) else []
     for name in ('export.zip', 'export.zip.sha256'):
         p = os.path.join(out, name)
         try:
             if os.path.isfile(fs_path(p)):
                 os.remove(fs_path(p))
         except OSError:
-            pass
+            left.append(p)
+    for p in left:
+        print(NOT_DELETED % p, file=sys.stderr)
     return True
 
 

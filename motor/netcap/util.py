@@ -27,6 +27,26 @@ def fs_path(path):
     return path
 
 
+# ConfigParser 1.6.1 (W-07): reintentos ante PermissionError, cuando otro programa (antivirus, respaldo) abre un archivo
+# recién creado sin compartirlo; como el aplicador de parches, RETRY_ATTEMPTS intentos con RETRY_SECONDS entre uno y
+# otro. Netcap no importa time: la pausa la da quien corre (Options.retry_wait); sin ella, un solo intento, como antes.
+RETRY_ATTEMPTS = 5
+RETRY_SECONDS = 1.0
+
+
+def with_retries(opts, function, *args):
+    """function(*args); ante PermissionError, otra vez tras opts.retry_wait(RETRY_SECONDS), hasta RETRY_ATTEMPTS."""
+    wait = getattr(opts, 'retry_wait', None)
+    attempts = RETRY_ATTEMPTS if wait is not None else 1
+    for attempt in range(1, attempts + 1):
+        try:
+            return function(*args)
+        except PermissionError:
+            if attempt == attempts:
+                raise
+            wait(RETRY_SECONDS)
+
+
 def sha256_file(path):
     """SHA-256 de un archivo, leído en bloques."""
     h = hashlib.sha256()

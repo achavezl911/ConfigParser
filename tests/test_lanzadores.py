@@ -29,8 +29,10 @@ for _p in (RAIZ, os.path.join(RAIZ, 'tools')):
 
 import armar_entrega as E  # noqa: E402
 from motor import orquestador as O  # noqa: E402
+from motor import previa as P  # noqa: E402
 
 MENSAJE = 'Python 3.8 or later was not found. Use the full kit (python folder) or set CONFIGPARSER_PYTHON.'
+AVISO_PY = "Warning: CONFIGPARSER_PYTHON does not point to Python 3.8 or later; using the kit's Python."   # W-17
 MUESTRA = os.path.join(HERE, 'netcap', 'samples', 'inputs', '01_ftd_lab-ftd-01.txt')
 CARPETA = 'con espacios (ñ) & co'
 VERSION_PY = sys.version.split()[0]
@@ -145,6 +147,30 @@ class TestA_Archivos(unittest.TestCase):
         self.assertIsNone(re.search(r'(^|[\s"\'=(<>|;:])/', sh, re.M))
 
 
+    def test_a_sin_guion_pre01_y_aviso(self):
+        """W-03 y W-17: el texto de PRE-01 de los lanzadores es el de motor/previa.py con el nombre del guion; la
+        comprobación va antes de buscar Python; la pausa de siempre y código 1 (en .sh sin pausa)."""
+        for rel in ('procesar.cmd', 'diagnostico.cmd'):
+            with self.subTest(lanzador=rel):
+                lineas = _leer(rel).decode('ascii').split('\r\n')
+                i = lineas.index('if not exist "%CP_DIR%%CP_GUION%" goto sin_guion')
+                self.assertLess(i, lineas.index('if not defined CONFIGPARSER_PYTHON goto kit'))
+                j = lineas.index(':sin_guion')
+                self.assertEqual(lineas[j + 2:j + 6], [
+                    '>&2 echo ERROR [PRE-01]: ' + P.COPIA_DANADA % '%CP_GUION%',
+                    'echo Press any key to close this window.', 'pause >nul', 'exit /b 1'])
+                k = lineas.index('if not defined CONFIGPARSER_PYTHON goto kit')
+                self.assertEqual(lineas[k + 4], 'echo ' + AVISO_PY)
+        self.assertNotIn('CP_GUION', _leer('comprobar.cmd').decode('ascii'))   # pasa por procesar.cmd
+        self.assertIn('"%~dp0procesar.cmd" comprobar', _leer('comprobar.cmd').decode('ascii'))
+        for rel in ('procesar.sh', 'diagnostico.sh'):
+            with self.subTest(lanzador=rel):
+                texto = _leer(rel).decode('ascii')
+                self.assertIn("    printf 'ERROR [PRE-01]: %s\\n' \"$guion\" >&2\n    exit 1\n" % P.COPIA_DANADA, texto)
+                self.assertLess(texto.index('if [ ! -f "$aqui/$guion" ]'), texto.index('CONFIGPARSER_PYTHON:-'))
+                self.assertIn('    echo "%s"\n' % AVISO_PY, texto)
+        self.assertIn('exec sh "$(dirname "$0")/procesar.sh" comprobar', _leer('comprobar.sh').decode('ascii'))
+
 class TestB_Entrega(unittest.TestCase):
     """(b) La entrega incluye los dos lanzadores tal cual; el .sh con modo 755 (zip de sistema Unix)."""
 
@@ -189,7 +215,16 @@ class TestCmd(_ConCarpeta):
         codigo, salida = self.cmd(env)
         self.assertEqual(codigo, 1, salida)
         self.assertIn(MENSAJE, salida)
+        self.assertIn(AVISO_PY, salida)   # W-17
         self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))   # el producto no corrió
+
+    def test_sin_guion(self):
+        """W-03: sin procesar.py, PRE-01 con su nombre, código 1 (no el 2 de Python) y el producto no corre."""
+        os.remove(os.path.join(self.carpeta, 'procesar.py'))
+        codigo, salida = self.cmd(dict(os.environ, CONFIGPARSER_PYTHON=sys.executable))
+        self.assertEqual(codigo, 1, salida)
+        self.assertEqual(salida.splitlines()[0], 'ERROR [PRE-01]: ' + P.COPIA_DANADA % 'procesar.py')
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))
 
     def test_kit_python_que_no_corre_pasa_a_python38(self):
         """python\\python.exe bloqueado (ejecución denegada): se usa python38\\ aunque no haya Python en PATH."""
@@ -302,8 +337,27 @@ class TestSh(_ConCarpeta):
                    CONFIGPARSER_PYTHON=os.path.join(self.tmp, 'no existe', 'python3'))
         codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
         self.assertEqual(codigo, 1, salida)
-        self.assertEqual(salida.strip(), MENSAJE)
+        self.assertEqual(salida.strip().splitlines(), [AVISO_PY, MENSAJE])   # W-17: la variable no sirve
         self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))   # el producto no corrió
+        # W-17: con un Python válido detrás, el aviso y el producto corre igual que hoy
+        env['PATH'] = self.bin('bin2', python=True)
+        codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
+        self.assertEqual(codigo, 1, salida)   # entrada/ vacía
+        self.assertEqual(salida.splitlines()[0], AVISO_PY)
+        self.assertIn('Python %s (' % VERSION_PY, salida)
+
+    def test_sin_guion(self):
+        """W-03: sin el guion, PRE-01 con su nombre y código 1 (no el 2 de Python), sin pausa; diagnostico.sh igual."""
+        env = dict(os.environ, CONFIGPARSER_PYTHON=sys.executable)
+        shutil.copy2(os.path.join(RAIZ, 'diagnostico.sh'), self.carpeta)
+        for args, guion in (([self.ruta, 'comprobar'], 'comprobar.py'), ([self.ruta], 'procesar.py'),
+                            ([os.path.join(self.carpeta, 'diagnostico.sh')], 'diagnostico.py')):
+            with self.subTest(guion=guion):
+                if os.path.exists(os.path.join(self.carpeta, guion)):
+                    os.remove(os.path.join(self.carpeta, guion))
+                codigo, salida = _correr([self.sh] + args, self.tmp, env)
+                self.assertEqual((codigo, salida), (1, 'ERROR [PRE-01]: %s\n' % (P.COPIA_DANADA % guion)))
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))
 
     def test_f_python3_de_37_se_descarta(self):
         falso = self.python3_falso()

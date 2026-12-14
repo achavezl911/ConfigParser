@@ -6,7 +6,7 @@ comprobar y diagnostico en una corrida correcta y un caso de cada código de sal
 del producto alterado, CFG-01 con opciones.ini inválido, todos los fixtures de muestra, la fuga simulada de
 tests/test_codigo3.py y la falla del cifrado simulada como en tests/test_cifrado_salida.py; los dos últimos, en
 proceso, porque hace falta un parche). Con tools/buscar_espanol.py revisa las áreas de AREAS, escribe el detalle en
-DETALLE e imprime la tabla de conteos por área.
+DETALLE (W-16: en una carpeta temporal propia) e imprime la tabla de conteos por área.
 
 EN-D: el área aplicador, con el kit sintético de tests/kit_parche.py (necesita la base 1.6.0 de la historia de git;
 sin ella el área se omite y el informe lo dice): la consola de un parche aplicado bien, de un error PAR (REVERTIR sin
@@ -71,7 +71,7 @@ from tests.test_codigo3 import VALOR, captura, deja_pasar  # noqa: E402
 from tests import kit_parche as K  # noqa: E402
 
 MAXIMO = 0   # EN-I: cualquier coincidencia falla
-DETALLE = os.path.join(tempfile.gettempdir(), 'espanol_visible.txt')
+DETALLE = 'espanol_visible.txt'   # W-16: en una carpeta temporal propia de cada corrida (se borra si la prueba pasa)
 AREAS = ('consola', 'motivos', 'lanzadores', 'aplicador', 'netcap', 'reporte', 'diagnóstico', 'configuración',
          'documentos')
 MUESTRAS = os.path.join(HERE, 'netcap', 'samples', 'inputs')
@@ -268,6 +268,7 @@ class Medicion(object):
 
     def __init__(self, base):
         self.base = base
+        self.detalle = os.path.join(base, DETALLE)   # test_informe lo cambia a su carpeta propia
         zpath = E.armar(os.path.join(base, 'dist'))[0]
         with zipfile.ZipFile(zpath) as zf:
             zf.extractall(os.path.join(base, 'limpio'))
@@ -482,7 +483,7 @@ class Medicion(object):
                                                                     self.identificadores[0])]
         lineas += ['Aplicador: ' + ('omitido (%s)' % self.sin_aplicador if self.sin_aplicador else 'medido'), '']
         lineas += [B.formato(c) for c in self.todas]
-        with open(DETALLE, 'w', encoding='utf-8') as fh:
+        with open(self.detalle, 'w', encoding='utf-8') as fh:
             fh.write('\n'.join(lineas) + '\n')
 
 
@@ -537,6 +538,8 @@ class TestEspanolVisible(unittest.TestCase):
         base = tempfile.mkdtemp(prefix='en_c_')
         self.addCleanup(shutil.rmtree, base, True)
         m = Medicion(base)
+        carpeta = tempfile.mkdtemp(prefix='espanol_visible_')
+        m.detalle = os.path.join(carpeta, DETALLE)
         for escenario, codigos, esperados in m.escenarios():
             self.assertEqual(codigos, esperados, escenario)
         for escenario, raiz in m.kits:
@@ -546,12 +549,13 @@ class TestEspanolVisible(unittest.TestCase):
         m.fijos()
         m.informe()
         print('\n' + B.tabla(m.todas, AREAS) + '\nValores EN-F3 (lista cerrada): %d' % len(m.f3) +
-              '\n(detalle en %s)' % DETALLE)
+              '\n(detalle en %s)' % m.detalle)
         if m.sin_aplicador and os.environ.get('CONFIGPARSER_CI_LOCAL'):
             K.exigir_base()   # en ci_local el área aplicador no se omite
         if MAXIMO is not None:
-            self.assertLessEqual(len(m.todas), MAXIMO, DETALLE)
-            self.assertEqual(m.sin_clasificar, set(), DETALLE)
+            self.assertLessEqual(len(m.todas), MAXIMO, m.detalle)
+            self.assertEqual(m.sin_clasificar, set(), m.detalle)
+        shutil.rmtree(carpeta, True)   # W-16: con la prueba en verde no queda nada en la carpeta temporal
 
 
 if __name__ == '__main__':

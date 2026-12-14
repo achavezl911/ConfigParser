@@ -29,6 +29,7 @@ import re
 import shutil
 import stat
 import sys
+import zipfile
 
 from . import cifrado
 from . import motivos
@@ -218,6 +219,11 @@ def excepciones():
 def _archivo(ruta, rutas, raiz):
     """El archivo de una ruta de la pila, del producto (en rutas) o de la biblioteca estándar; None si no vale."""
     if ruta.startswith('<python>/'):
+        miembros = traza.miembros_stdlib()
+        if miembros:   # W-02: Python embebible; el módulo es un miembro de pythonNN.zip (.py o .pyc), sin isfile
+            rel = ruta[9:]
+            return next(((traza.STDLIB, m) for m in (rel + '.py', rel + '.pyc', rel + '/__init__.py',
+                                                     rel + '/__init__.pyc') if m in miembros), None)
         base = J(traza.STDLIB, *ruta[9:].split('/'))
         return next((p for p in (base + '.py', J(base, '__init__.py')) if os.path.isfile(p)), None)
     return J(raiz, *ruta.split('/')) if ruta in rutas else None
@@ -227,11 +233,34 @@ def _definida(archivo, funcion):
     """La función (o clase) está definida en el archivo: se busca «def»/«class» con ese nombre."""
     if archivo not in _DEFINIDAS:
         try:
-            with open(archivo, encoding='utf-8', errors='replace') as fh:
-                _DEFINIDAS[archivo] = frozenset(_DEFINICION.findall(fh.read()))
-        except OSError:
+            if isinstance(archivo, tuple):   # W-02: (pythonNN.zip, miembro)
+                _DEFINIDAS[archivo] = _definidas_zip(*archivo)
+            else:
+                with open(archivo, encoding='utf-8', errors='replace') as fh:
+                    _DEFINIDAS[archivo] = frozenset(_DEFINICION.findall(fh.read()))
+        except (OSError, zipfile.BadZipFile, ValueError, EOFError, TypeError):
             _DEFINIDAS[archivo] = frozenset()
     return funcion in _DEFINIDAS[archivo]
+
+
+def _definidas_zip(zip_, miembro):
+    """W-02: los nombres definidos en un miembro del zip de la biblioteca: «def»/«class» del .py o, en un .pyc, los
+    nombres ASCII cortos que guarda (TYPE_SHORT_ASCII de marshal, con y sin FLAG_REF: tipo, largo y bytes). En un
+    .pyc el nombre de la función está siempre así; sin marshal (prohibido en el producto)."""
+    with zipfile.ZipFile(zip_) as zf:
+        datos = zf.read(miembro)
+    if not miembro.endswith('.pyc'):
+        return frozenset(_DEFINICION.findall(datos.decode('utf-8', 'replace')))
+    nombres = set()
+    for m in _CORTO.finditer(datos):   # con solapamiento: cada posición
+        i = m.start() + 2
+        nombre = datos[i:i + datos[i - 1]]
+        if re.match(br'[A-Za-z_][A-Za-z0-9_]*\Z', nombre):
+            nombres.add(nombre.decode('ascii'))
+    return frozenset(nombres)
+
+
+_CORTO = re.compile(b'(?=[\x5a\x7a\xda\xfa][\x01-\xff])')   # marshal: «Z» o «z» (|0x80) y el largo
 
 
 def _tipado(valores, rutas, raiz, tipos, modulos):

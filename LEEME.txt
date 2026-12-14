@@ -126,6 +126,10 @@ HOW TO USE IT
 4. When it finishes, the window shows a summary and the "SITE WRAP-UP" block
    (see "BEFORE YOU LEAVE"), and waits for you to close the window (Enter or
    any key).
+   If the window is closed with the X (or the computer turns off) while it
+   is processing, the next run says "Warning [PRE-12]: The previous run did
+   not finish" and deletes the unverified export folder of that run. If it
+   says that folder could not be deleted, do not take anything from it.
 
 
 CONFIGURATION WITH A SECRET FILTER

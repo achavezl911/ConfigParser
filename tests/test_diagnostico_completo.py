@@ -404,6 +404,60 @@ class TestEG12_ParteCompleta(_Base):
 
 # --- validador de trazas y códigos -----------------------------------------------------------------------------------
 
+class TestBibliotecaEnZip(unittest.TestCase):
+    """W-02: en el Python embebible del kit la biblioteca estándar está en pythonNN.zip, con .pyc. Se simula con un
+    zip propio importado por zipimport: la traza escribe <python>/módulo y el validador la acepta sin isfile."""
+
+    FUENTE = ('def zq_falla(x):\n    return 1 / x\n\n\nclass ZqClase(object):\n    def zq_metodo(self):\n'
+              '        return zq_falla(0)\n')
+    MODULOS = ('zqw02_mod', 'zqw02_paq', 'zqw02_fuente')
+
+    def setUp(self):
+        import py_compile
+        base = tempfile.mkdtemp(prefix='traza_w02_')
+        self.addCleanup(shutil.rmtree, base, True)
+        fuente = os.path.join(base, 'm.py')
+        _escribir(fuente, self.FUENTE)
+        self.zip = os.path.join(base, 'python315.zip')
+        with zipfile.ZipFile(self.zip, 'w') as zf:
+            # como el kit: .pyc compilado con el nombre relativo dentro del zip (y en Windows con «\»)
+            for miembro, nombre in (('zqw02_mod.pyc', 'zqw02_mod.py'),
+                                    ('zqw02_paq/__init__.pyc', 'zqw02_paq\\__init__.py')):
+                pyc = os.path.join(base, 'x.pyc')
+                py_compile.compile(fuente, pyc, dfile=nombre, doraise=True)
+                zf.write(pyc, miembro)
+            zf.writestr('zqw02_fuente.py', self.FUENTE)   # .py en el zip: el marco trae <zip>/zqw02_fuente.py
+        parche = mock.patch.object(TR, 'STDLIB', self.zip)
+        parche.start()
+        self.addCleanup(parche.stop)
+        self.addCleanup(DC._DEFINIDAS.clear)
+        sys.path.insert(0, self.zip)
+        self.addCleanup(sys.path.remove, self.zip)
+        for nombre in self.MODULOS:
+            self.addCleanup(sys.modules.pop, nombre, None)
+
+    def test_traza_y_validador(self):
+        import zipimport
+        for nombre, ruta in (('zqw02_mod', '<python>/zqw02_mod'), ('zqw02_paq', '<python>/zqw02_paq/__init__'),
+                             ('zqw02_fuente', '<python>/zqw02_fuente')):
+            with self.subTest(modulo=nombre):
+                modulo = __import__(nombre)
+                self.assertIsInstance(modulo.__loader__, zipimport.zipimporter)
+                try:
+                    modulo.ZqClase().zq_metodo()
+                except ZeroDivisionError as exc:
+                    lineas = TR.lineas_pila(TR.pila(exc))
+                self.assertEqual(lineas[-2:], ['        %s:zq_metodo:7' % ruta, '        %s:zq_falla:2' % ruta])
+                for linea in lineas:
+                    self.assertEqual(TR.plantilla_de(linea), 'PILA', linea)
+                buenas, omitidas, _ = DC.validar_traza(lineas[1:], TR.PLANTILLAS, set(), RAIZ)
+                self.assertEqual(omitidas, 0, buenas)
+                self.assertEqual(DC.validar_traza(['        %s:zq_inventada:2' % ruta], TR.PLANTILLAS, set(),
+                                                  RAIZ)[1], 1)
+        self.assertEqual(DC.validar_traza(['        <python>/zqw02_nada:zq_falla:2'], TR.PLANTILLAS, set(), RAIZ)[1], 1)
+        self.assertEqual(TR._ruta(os.path.join(self.zip, 'site-packages', 'x.pyc')), '<other>')
+
+
 class TestValidadorDeTrazas(unittest.TestCase):
 
     def setUp(self):

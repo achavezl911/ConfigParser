@@ -35,7 +35,8 @@ FACHADA = 'motor/netcap_parser.py'
 
 # Excepciones declaradas: {archivo: {módulo de nivel 0: motivo en una línea}}. Nunca un módulo de FORBIDDEN_MODULES.
 EXCEPCIONES = {
-    'motor/orquestador.py': {'configparser': 'lee config/opciones.ini'},
+    'motor/orquestador.py': {'configparser': 'lee config/opciones.ini',
+                             'time': 'pausa entre reintentos al leer export.zip (W-07)'},
     'motor/cifrado_primitivas.py': {'struct': 'empaqueta y desempaqueta enteros de las primitivas de cifrado'},
     'diagnostico.py': {'diagnostico_plantillas': 'sus plantillas y el validador, en la raíz y sin motor (161-D2)'},
     'motor/fmc_acp.py': {

@@ -32,6 +32,8 @@ CLIENTE = ('config', 'entrada', 'salida', HISTORIAL)   # fuera de la integridad
 PYTHONS = ('python', 'python38')
 PARCHE_EXTRAIDO = 'ConfigParser_parche_'   # 161-G: prefijo de la carpeta raíz del zip de un parche
 PRESUPUESTO_S, PRESUPUESTO_B = 120, 2 << 30   # EG12: hash de entrada/ hasta 120 s o 2 GB
+RUTA_LARGA = 190   # W-05: = motor/previa.py:RUTA_LARGA; más larga, Windows no maneja las rutas del kit (MAX_PATH)
+EN_WINDOWS = os.name == 'nt'
 MAX_DETALLE, BLOQUE = 2000, 1 << 20
 CLAVES = set('parche base destino sentido paso huella_objetivo'.split())   # parches §3.4
 V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
@@ -309,6 +311,7 @@ def ambiente(raiz, ctx):
     lineas = [L('ambiente', '%d.%d.%d' % tuple(sys.version_info[:3]), py, sistema, os.cpu_count() or 0),
               L('ambiente2', _codificacion(getattr(sys.stdout, 'encoding', None)), archivos, libre, len(raiz),
                 {None: 'no', RED: 'network'}.get(s, s))]
+    lineas += [L('ruta_larga', len(raiz))] if EN_WINDOWS and len(raiz) > RUTA_LARGA else []   # W-05
     return lineas + ([L('sincronizada')] if s else [])
 
 
@@ -416,10 +419,27 @@ def _zip(carpeta, txt, ctx):
             zf.writestr(arc, _crlf(contenido))
 
 
+# W-04: copia de motor/netcap/util.py:fs_path (aquí motor/ puede no importarse; una prueba fija que son iguales)
+def fs_path(path):
+    """Devuelve una ruta utilizable en Windows aunque supere 260 caracteres.
+
+    En Windows siempre usa la forma extendida (\\\\?\\): una carpeta corta puede contener archivos
+    cuya ruta completa sí pasa del límite (por ejemplo, carpetas sincronizadas con OneDrive).
+    """
+    if os.name == 'nt':
+        if path.startswith('\\\\?\\'):
+            return path
+        ap = os.path.abspath(path)
+        if ap.startswith('\\\\'):
+            return '\\\\?\\UNC\\' + ap[2:]
+        return '\\\\?\\' + ap
+    return path
+
+
 def escribir_paquete(raiz, sello, lineas, ctx):
     """(carpeta, líneas finales). D80: con ctx['llaves'] (161-D2), diagnostico.zip.age y sin zip en claro; si el
-    cifrado falla, en claro con aviso. Si algo falla, borra solo la carpeta que creó."""
-    salida = J(raiz, 'salida')
+    cifrado falla, en claro con aviso. Si algo falla, borra solo la carpeta que creó. W-04: todo bajo fs_path."""
+    salida = fs_path(J(raiz, 'salida'))
     os.makedirs(salida, exist_ok=True)
     for nombre in ['diagnostico_' + sello] + ['diagnostico_%s_%d' % (sello, i) for i in range(2, 10)]:
         carpeta = J(salida, nombre)

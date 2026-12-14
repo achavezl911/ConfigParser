@@ -32,6 +32,7 @@ import os
 import re
 import shutil
 import sys
+import time
 
 from . import __version__
 from . import cifrado
@@ -64,8 +65,18 @@ LLEVAR = ('Take only export.zip.age, export.zip.age.sha256 and export.zip.sha256
           'unencrypted on this computer so the client can review them.')
 NO_CIFRADO = ('The output could not be encrypted (%s); export.zip was left unencrypted in %s. Run procesar '
               'again; if it fails again, do not take export.zip without the client\'s written agreement.')
+REINTENTOS, PAUSA = 5, 1.0   # W-07: export.zip tomado por otro programa (antivirus); como el aplicador de parches
+DORMIR = time.sleep          # las pruebas lo cambian
 UTF8 = 'Save it as UTF-8 text (Notepad: Save as > Encoding: UTF-8).'   # W-10: CFG-01 y CFG-06
 AVISOS_DESTINATARIOS = {cifrado.AVISO_UNO: 'PRE-11'}   # 161-C: código de cada aviso de previa.destinatarios
+# W-06 (decidido: «Avisar y borrar»): la marca huérfana dice que la corrida anterior no terminó (en Windows, cerrar la
+# ventana con la X no llega a Python: no hay limpieza de emergencia). Su export/ sin export.zip no pasó la
+# verificación de secretos: se borra solo ese export/ (local_only/ y lo demás quedan) y se avisa con PRE-12.
+CORTADA = ('Warning [PRE-12]: The previous run did not finish (window closed or computer turned off); its unverified '
+           'export folder was deleted: %s.')
+CORTADA_QUEDA = ('Warning [PRE-12]: The previous run did not finish (window closed or computer turned off); its '
+                 'unverified export folder could not be deleted: %s. Do not take anything from that folder.')
+CORRIDA = re.compile(r'[0-9]{8}_[0-9]{6}(?:_[0-9]+)?\Z')   # nombres de carpeta_salida(base) sin prefijo
 
 # D47: cierre de sitio
 ESPERADOS = 'equipos_esperados.txt'
@@ -113,8 +124,9 @@ def _envolver(funcion, raiz, comando, ultimo_error=True):
     try:
         try:
             codigo = funcion(raiz, consola, traza)
-        except ErrorConfig as exc:
-            print('ERROR [%s]: %s' % (exc.codigo, exc), file=sys.stderr)
+        except ErrorConfig as exc:   # W-05: con la carpeta del kit muy larga, PRE-01 y PRE-02 lo dicen
+            fin = previa.ruta_larga(raiz) if exc.codigo in ('PRE-01', 'PRE-02') else ''
+            print('ERROR [%s]: %s%s' % (exc.codigo, exc, fin), file=sys.stderr)
             traza.error(exc.codigo)
             codigo = 1
         except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
@@ -144,10 +156,13 @@ def _correr(raiz, consola, traza):
     destinatarios, en_uso = _previa(raiz, entrada, traza, True)
     with en_uso:   # 161-B: se cierra y se borra al salir (cualquier código, excepción o Ctrl+C), antes de la pausa
         base = os.path.join(raiz, 'salida')
+        cortada = corrida_cortada(base) if en_uso.huerfana else []   # W-06, antes de crear la carpeta nueva
+        for linea in cortada:
+            print(linea)
         extra, llave_previa = _seudonimos(base, seudo)
         opts = _opciones(raiz, ['--input', entrada, '--output', carpeta_salida(base)] + args + extra)
         return _ejecutar(opts, base, seudo, llave_previa, traza, destinatarios=destinatarios, consola=consola,
-                         cierre=True, esperados=esperados)
+                         cierre=True, esperados=esperados, log=cortada)
 
 
 def _comprobar(raiz, consola, traza, autoprueba=None):
@@ -170,7 +185,7 @@ def _comprobar(raiz, consola, traza, autoprueba=None):
     previa.escribir_captura(entrada)
     if autoprueba is not None:   # 161-D2: la marca propia; diagnostico borra solo la carpeta que la tiene
         autoprueba['carpeta'] = carpeta
-        with open(os.path.join(carpeta, autoprueba['marca'][0]), 'x', encoding='ascii') as fh:
+        with open(netcap.fs_path(os.path.join(carpeta, autoprueba['marca'][0])), 'x', encoding='ascii') as fh:   # W-04
             fh.write(autoprueba['marca'][1])
     codigo = _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=False, destinatarios=destinatarios,
                        consola=consola)
@@ -239,16 +254,19 @@ def _opciones(raiz, args):
 
 
 def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, destinatarios=None, consola=None,
-              cierre=False, esperados=None):
+              cierre=False, esperados=None, log=()):
     """Corre Netcap. Sin llave previa, la generada se copia a salida/ (base) solo si persistir_llave. Con código 0
     o 2, el paso de cifrado (D45), que puede cambiarlo a 4. D47: la carpeta de la corrida es la de consola.txt;
-    con cierre y paquete (verificación de secretos OK), el bloque «CIERRE DE SITIO» al final."""
+    con cierre y paquete (verificación de secretos OK), el bloque «CIERRE DE SITIO» al final. W-06: las líneas de
+    log se agregan a local_only/run.log de la corrida, si Netcap lo escribió."""
     llave = os.path.join(base, LLAVE)
     if consola is not None:
         consola.carpeta = opts.output
     traza.entrada(opts.inputs)
     opts.observer = traza   # 161-C: observador de Netcap (Options.observer)
+    opts.retry_wait = lambda s: DORMIR(s)   # W-07: Netcap reintenta la huella de export.zip (sin time)
     run, codigo = netcap.run_guarded(opts)
+    _agregar_log(opts.output, log)
     if seudo and not llave_previa and persistir_llave:
         generada = os.path.join(opts.output, 'local_only', 'pseudonym_key.txt')
         if os.path.isfile(generada):
@@ -267,6 +285,39 @@ def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, dest
         except Exception as exc:   # el paquete ya está listo: un aviso de texto fijo, sin cambiar el código
             print(CIERRE_ERROR % type(exc).__name__, file=sys.stderr)
     return codigo
+
+
+def corrida_cortada(base):
+    """W-06: con una marca huérfana, cada salida/<corrida>/ (nombre de carpeta_salida) con export/ y sin export.zip
+    es de una corrida que no terminó: se borra solo su export/. Devuelve las líneas PRE-12 (ruta relativa al kit).
+    Una corrida que terminó (código 0, 2 o 4: export.zip; 1 o 3: sin export/) no se toca."""
+    try:
+        nombres = sorted(os.listdir(netcap.fs_path(base)))
+    except OSError:
+        return []
+    lineas = []
+    for nombre in nombres:
+        carpeta = os.path.join(base, nombre)
+        export = netcap.fs_path(os.path.join(carpeta, 'export'))
+        if (not CORRIDA.match(nombre) or os.path.islink(export) or not os.path.isdir(export)
+                or os.path.lexists(netcap.fs_path(os.path.join(carpeta, 'export.zip')))):
+            continue
+        shutil.rmtree(export, ignore_errors=True)
+        rel = os.path.join('salida', nombre, 'export')
+        lineas.append((CORTADA_QUEDA if os.path.lexists(export) else CORTADA) % rel)
+    return lineas
+
+
+def _agregar_log(carpeta, lineas):
+    """W-06: agrega lineas a local_only/run.log de la corrida (solo si existe); una falla no cambia la corrida."""
+    ruta = netcap.fs_path(os.path.join(carpeta, 'local_only', 'run.log'))
+    if not lineas or not os.path.isfile(ruta):
+        return
+    try:
+        with open(ruta, 'a', encoding='utf-8', newline='\n') as fh:
+            fh.writelines(linea + '\n' for linea in lineas)
+    except OSError:
+        pass
 
 
 def _cierre(run, esperados):
@@ -333,8 +384,15 @@ def _cifrar(run, destinatarios, codigo, traza):
     age = zip_ + '.age'
     tmp = age + '.tmp'
     try:
-        cifrado.verificar_archivo(netcap.fs_path(tmp), cifrado.cifrar_archivo(
-            netcap.fs_path(zip_), netcap.fs_path(tmp), llaves), run.zip_sha256)
+        for intento in range(1, REINTENTOS + 1):   # W-07: ante PermissionError (export.zip tomado), otra vez
+            try:
+                cifrado.verificar_archivo(netcap.fs_path(tmp), cifrado.cifrar_archivo(
+                    netcap.fs_path(zip_), netcap.fs_path(tmp), llaves), run.zip_sha256)
+                break
+            except PermissionError:
+                if intento == REINTENTOS:
+                    raise
+                DORMIR(PAUSA)
         os.replace(netcap.fs_path(tmp), netcap.fs_path(age))
         sha = netcap.sha256_file(age)
         with open(netcap.fs_path(age + '.sha256'), 'w', encoding='utf-8', newline='\n') as fh:

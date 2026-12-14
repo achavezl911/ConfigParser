@@ -84,8 +84,12 @@ def _escribir(ruta, datos):
 
 
 def _correr(args, cwd, env=None, timeout=300):
-    e = dict(os.environ, PYTHONIOENCODING='utf-8')
+    """W-01: el hijo de Python corre con -X utf8 (con -I no lee PYTHONIOENCODING y en Windows escribiría en la página
+    de la consola); su salida trae \r\n en Windows, así que se compara por líneas. W-16: sin __pycache__."""
+    e = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1')
     e.update(env or {})
+    if isinstance(args, list) and args[:1] == [sys.executable]:
+        args = args[:1] + ['-X', 'utf8'] + args[1:]
     r = subprocess.run(args, cwd=cwd, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
     return r.returncode, r.stdout.decode('utf-8', 'replace')
 
@@ -397,8 +401,9 @@ class TestEG4_Alterado(_ConKit):
                 else:
                     _escribir(self.ruta('diagnostico_plantillas.py'), datos)
                 codigo, salida = self.diag()
-                self.assertEqual((codigo, salida), (1, 'Diagnostic [PRE-01]: diagnostico_plantillas.py is missing or '
-                                                       'damaged; follow the field guide, section "Reinstall without losing data".\n'))
+                self.assertEqual((codigo, salida.splitlines()), (1, [
+                    'Diagnostic [PRE-01]: diagnostico_plantillas.py is missing or damaged; follow the field guide, '
+                    'section "Reinstall without losing data".']))
                 self.assertFalse(os.path.exists(self.ruta('salida')))
 
 
@@ -517,7 +522,7 @@ class TestEG11_SinMotor(_ConKit):
                     "def roto(*a, **k):\n    raise TypeError('%s')\n"
                     "json.loads = roto\nrunpy.run_path(sys.argv[1], run_name='__main__')" % MARCA)
         codigo, salida = _correr([sys.executable, '-I', '-c', codigo_c, self.ruta('diagnostico.py')], self.tmp)
-        self.assertEqual((codigo, salida), (1, 'Internal diagnostic error [COR-03]: TypeError\n'))
+        self.assertEqual((codigo, salida.splitlines()), (1, ['Internal diagnostic error [COR-03]: TypeError']))
 
 
 class TestEG12_Presupuesto(_ConKit):
@@ -545,7 +550,7 @@ class TestEG12_Presupuesto(_ConKit):
         txt, _, corr = self.paquete()
         self.assertIn('Input: file 1 · other · 512.0 MB · no hash · other\r\n', txt)
         self.assertIn('Input: file 2 · txt · 12 B · no hash · text\r\n', txt)
-        self.assertIn('1  --------  grande.bin\n', corr)
+        self.assertIn('1  --------  grande.bin', corr.splitlines())
         self.assert_valido(txt)
 
     def test_tiempo_agotado_y_detalle_acotado(self):

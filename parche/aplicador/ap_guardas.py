@@ -212,13 +212,25 @@ def corrida(ctx, version, resultado='sin cambios'):
 # --- confirmación escrita
 
 def preguntar_consola(texto):
-    """La respuesta escrita en la consola; None sin consola (nunca se confirma sola) o con Ctrl+C."""
+    """La respuesta escrita en la consola; None sin consola (nunca se confirma sola) o con Ctrl+C. W-18: si la pregunta
+    quedó sin respuesta (fin de entrada; en Windows, NUL cuenta como consola), un salto de línea antes de lo que
+    sigue."""
     try:
         if sys.stdin is None or not sys.stdin.isatty():
             return None
         return input(texto)
-    except (EOFError, KeyboardInterrupt, OSError, ValueError, UnicodeError):
+    except (EOFError, KeyboardInterrupt):
+        _salto()
         return None
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
+def _salto():
+    try:
+        print('', flush=True)
+    except (OSError, ValueError):
+        pass
 
 
 def confirmar(ctx, pregunta, texto, palabra):

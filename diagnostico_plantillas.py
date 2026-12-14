@@ -82,6 +82,8 @@ PLANTILLAS = (   # EN-G: en inglés
     ('ambiente2', 'Environment: console encoding {codificacion}, file encoding {codificacion} · free space in salida/: '
                   '{n} MB · kit path: {n} characters · synced: {servicio}'),
     ('sincronizada', 'Environment: the folder seems to be synced or on the network [PRE-09]'),
+    ('ruta_larga', 'Environment: the ConfigParser folder path has {n} characters and Windows cannot handle it: move '
+                   'the whole folder to a short path, for example C:\\ConfigParser\\, and run again'),   # W-05
     ('marca_no', 'In-use marker: there is no salida/EN_USO.txt'),
     ('marca', 'In-use marker: salida/EN_USO.txt from {n} min ago · read-only: {si_no} [PRE-08]'),
     ('cfg', 'Configuration: {archivo_config} · {estado_config}'),

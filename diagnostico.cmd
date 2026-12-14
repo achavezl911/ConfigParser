@@ -4,15 +4,18 @@ rem posterior como procesar.cmd (CONFIGPARSER_PYTHON; el del kit; py -3 y
 rem python del sistema) y corre diagnostico.py de esta misma carpeta. No
 rem llama a procesar.cmd: sirve aunque la copia este mezclada o danada.
 rem Devuelve el codigo de diagnostico.py.
+rem Sin el guion, PRE-01 (W-03); CONFIGPARSER_PYTHON que no sirve, un aviso (W-17).
 setlocal EnableExtensions DisableDelayedExpansion
 set "CP_DIR=%~dp0"
 set "CP_ARG="
 set "CP_GUION=diagnostico.py"
+if not exist "%CP_DIR%%CP_GUION%" goto sin_guion
 
 if not defined CONFIGPARSER_PYTHON goto kit
 set "CP_EXE=%CONFIGPARSER_PYTHON:"=%"
 call :probar
 if "%errorlevel%"=="0" goto correr
+echo Warning: CONFIGPARSER_PYTHON does not point to Python 3.8 or later; using the kit's Python.
 
 :kit
 call :version_windows
@@ -41,6 +44,13 @@ set "CP_ARG="
 call :probar
 if "%errorlevel%"=="0" goto correr
 >&2 echo Python 3.8 or later was not found. Use the full kit (python folder) or set CONFIGPARSER_PYTHON.
+echo Press any key to close this window.
+pause >nul
+exit /b 1
+
+:sin_guion
+rem W-03: sin el guion (copia cortada, antivirus) el texto de PRE-01 de motor\previa.py y codigo 1
+>&2 echo ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%CP_GUION%). Do not copy anything over the folder or delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section "Reinstall without losing data".
 echo Press any key to close this window.
 pause >nul
 exit /b 1

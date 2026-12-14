@@ -16,6 +16,7 @@ import os
 import shutil
 
 from . import cifrado
+from . import netcap_parser as netcap   # W-04: fs_path (\\?\ en Windows) para lo que escribe la previa
 
 SUMAS = 'SHA256SUMS.txt'
 PRUEBA = 'prueba_escritura.tmp'
@@ -31,6 +32,14 @@ SIN_ESCRITURA = ('Cannot write to %s (%s). Move the whole ConfigParser folder (c
                  'where you can write; from a CD or other read-only media, copy the whole folder to a new, empty '
                  'folder.')
 SIN_ESPACIO = 'Not enough free space on %s: there are %d MB and %d MB are needed.'
+# W-05: con la carpeta del kit de más de RUTA_LARGA caracteres, Windows no maneja las rutas de adentro (MAX_PATH, 260):
+# en Windows 11, 190 funciona; de 192 a 211 falla la captura de comprobar (PRE-02) y desde 212 la copia parece dañada
+# (PRE-01). PRE-01, PRE-02 y el diagnóstico agregan RUTA_LARGA_TEXTO (copias en procesar.py, comprobar.py y
+# diagnostico.py, que no importan motor/; una prueba fija que son iguales). Solo en Windows: en Linux no hay ese límite.
+RUTA_LARGA = 190
+RUTA_LARGA_TEXTO = (' The ConfigParser folder path has %d characters and Windows cannot handle it: move the whole '
+                    'folder to a short path, for example C:\\ConfigParser\\, and run again.')
+EN_WINDOWS = os.name == 'nt'
 LINEA_SIN_SUMAS = 'Warning [PRE-10]: copy integrity not checked (%s is missing).' % SUMAS   # 161-C
 LINEA_CORRECTA = 'Pre-check: passed (intact copy: %s; free space: %d MB)'
 LISTO = 'READY: this computer can process.'
@@ -93,6 +102,12 @@ class ErrorConfig(Exception):
         self.codigo = codigo
 
 
+def ruta_larga(raiz):
+    """W-05: RUTA_LARGA_TEXTO con el largo de la carpeta del kit si pasa de RUTA_LARGA (en Windows); si no, ''."""
+    n = len(os.path.abspath(raiz))
+    return RUTA_LARGA_TEXTO % n if EN_WINDOWS and n > RUTA_LARGA else ''
+
+
 def verificar(raiz, entrada):
     """Corre las tres comprobaciones en orden. Devuelve (archivos verificados o None sin SHA256SUMS.txt, MB libres).
 
@@ -145,10 +160,10 @@ def sha256(ruta):
 
 def escritura(salida):
     """Crea salida/ si falta; escribe, relee y borra un archivo de prueba (se borra aunque algo falle)."""
-    prueba = os.path.join(salida, PRUEBA)
+    prueba = netcap.fs_path(os.path.join(salida, PRUEBA))
     datos = b'ConfigParser: write test\r\n' + os.urandom(16)
     try:
-        os.makedirs(salida, exist_ok=True)
+        os.makedirs(netcap.fs_path(salida), exist_ok=True)
         bien = False
         try:
             with open(prueba, 'wb') as fh:
@@ -246,9 +261,9 @@ def destinatarios(raiz):
 
 def escribir_captura(carpeta):
     """Escribe la captura sintética en carpeta (la crea). Falla de escritura: ErrorConfig con su texto."""
-    try:
-        os.makedirs(carpeta)
-        with open(os.path.join(carpeta, CAPTURA_NOMBRE), 'w', encoding='ascii', newline='\n') as fh:
+    try:   # W-04: la ruta de la captura pasa de 260 caracteres con el kit en una carpeta de unos 190
+        os.makedirs(netcap.fs_path(carpeta))
+        with open(netcap.fs_path(os.path.join(carpeta, CAPTURA_NOMBRE)), 'w', encoding='ascii', newline='\n') as fh:
             fh.write(CAPTURA)
     except OSError as exc:
         raise ErrorConfig('PRE-02', SIN_ESCRITURA % (carpeta, type(exc).__name__))

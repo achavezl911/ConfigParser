@@ -113,6 +113,8 @@ PALABRA_SEGUIR = 'CONTINUE'   # EN-D: la que confirma que no hay corrida en curs
 ACCIONES = {'aplicar': 'apply', 'continuar': 'continue', 'revertir': 'revert'}   # EN-D: para la consola
 FINES = {'aplicado': 'Patch applied: ConfigParser %s.', 'revertido': 'Patch reverted: ConfigParser %s.',
          'reparado': 'Copy repaired: ConfigParser %s.'}
+# W-11: tras REVERTIR, el lanzador corre el comprobar de la versión restaurada (sus textos, otro idioma)
+COMPRUEBA_RESTAURADA = 'The check below is run by the restored version (%s).'
 
 
 def linea(codigo, texto):

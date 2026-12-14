@@ -57,6 +57,8 @@ CITAS = (
     ('Warning [PRE-11]: only one recipient: if its private key is lost, nobody can open the output.',
      'only one recipient: if its private key is lost, nobody can open the output'),
     ('Warning [PRE-09]', 'Warning [PRE-09]: '),
+    ('"Warning [PRE-12]: The previous run did not finish"',
+     'Warning [PRE-12]: The previous run did not finish'),   # W-06
     ('ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged', 'The ConfigParser copy is incomplete or damaged'),
     ('Reinstall without losing data', 'section "Reinstall without losing data"'),
     ('ERROR [PRE-02]: Cannot write to <folder> (<type>).', 'Cannot write to %s (%s).'),
@@ -216,7 +218,7 @@ class TestGuia(unittest.TestCase):
         filas = FILA.findall(seccion(self.guia, '14. Reason codes'))
         codigos = [c for c, _, _ in filas]
         self.assertEqual(sorted(codigos), sorted(c for c, _ in motivos.CATALOGO))   # cada uno, una sola vez
-        self.assertEqual(len(codigos), 48)
+        self.assertEqual(len(codigos), 49)   # W-06: PRE-12
         for codigo, que, hacer in filas:
             with self.subTest(codigo=codigo):
                 self.assertEqual(que.strip(), motivos.DESCRIPCION[codigo])   # EN-H: el texto del catálogo

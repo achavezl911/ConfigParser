@@ -68,13 +68,18 @@ def sha256_datos(datos):
     return hashlib.sha256(datos).hexdigest()
 
 
-def sha256(ruta):
-    """SHA-256 en hexadecimal, o None si falta, es una carpeta o no se puede leer."""
+def sha256(ruta, tomado=False):
+    """SHA-256 en hexadecimal, o None si falta, es una carpeta o no se puede leer. W-08: con tomado, un archivo que
+    existe y no se deja leer (PermissionError: en Windows, abierto por otro programa sin compartir) lanza el error."""
     h = hashlib.sha256()
     try:
         with open(ruta, 'rb') as fh:
             for bloque in iter(lambda: fh.read(BLOQUE), b''):
                 h.update(bloque)
+    except PermissionError:
+        if tomado and os.path.isfile(ruta):   # en Windows, abrir una carpeta también da PermissionError
+            raise
+        return None
     except OSError:
         return None
     return h.hexdigest()

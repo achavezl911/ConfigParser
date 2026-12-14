@@ -7,6 +7,7 @@ Ejecutar desde la raíz: python -m unittest tests.test_parche
 
 import ast
 import datetime
+import io
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from tests import kit_parche as K
 import ap_codigos   # noqa: E402  (kit_parche pone parche/aplicador/ en sys.path)
@@ -165,6 +167,30 @@ print(json.dumps({'codigo': codigo, 'pausas': pausas, 'texto': texto,
         self.assertEqual(r.returncode, 1)
         self.assertNotIn(b'Traceback', r.stdout)
         self.assertFalse(os.path.exists(os.path.join(tmp, '__pycache__')))
+
+
+class TestPreguntaSinRespuesta(unittest.TestCase):
+    """W-18: la pregunta escrita sin respuesta (fin de entrada; en Windows, NUL cuenta como consola) deja un salto de
+    línea: el error que sigue empieza en su propia línea."""
+
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    def test_fin_de_entrada(self):
+        import ap_guardas as G
+        salida = io.StringIO()
+        with mock.patch.object(sys, 'stdin', self.Tty('')), mock.patch.object(sys, 'stdout', salida):
+            self.assertIsNone(G.preguntar_consola('Type REPAIR and press Enter: '))
+            print('ERROR [PAR-02]: sintetico')
+        self.assertEqual(salida.getvalue(), 'Type REPAIR and press Enter: \nERROR [PAR-02]: sintetico\n')
+
+    def test_con_respuesta_sin_salto_extra(self):
+        import ap_guardas as G
+        salida = io.StringIO()
+        with mock.patch.object(sys, 'stdin', self.Tty('REPAIR\n')), mock.patch.object(sys, 'stdout', salida):
+            self.assertEqual(G.preguntar_consola('Type REPAIR: '), 'REPAIR')
+        self.assertEqual(salida.getvalue(), 'Type REPAIR: ')
 
 
 class TestLanzadores(unittest.TestCase):

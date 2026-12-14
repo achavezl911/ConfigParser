@@ -493,6 +493,8 @@ def correr(accion, kit, casa, decir=None, preguntar=None):
         ctx.decir(C.FINES[fin] % (ctx.base if fin == 'revertido' else ctx.destino))
         if ctx.aviso:
             ctx.decir(C.linea('PAR-24', ctx.aviso))
+        if fin == 'revertido':   # W-11: lo que sigue (el comprobar del lanzador) es de la versión restaurada
+            ctx.decir(C.COMPRUEBA_RESTAURADA % ctx.base)
         return 0
     resultado, codigo, texto = fin
     ctx.decir(C.linea(codigo, texto))
