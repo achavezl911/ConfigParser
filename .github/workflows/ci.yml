@@ -80,7 +80,7 @@ jobs:
             --python38 "$env:RUNNER_TEMP\zips\python-3.8.10-embed-amd64.zip" --destino "$env:RUNNER_TEMP\kit"
           if ($LASTEXITCODE -ne 0) { exit 1 }
       # AUD-13: con una identidad de prueba (fuera del kit y del repositorio) en config\age_destinatarios.txt; dos
-      # pasadas, python\ y python38\ (CONFIGPARSER_PYTHON); en cada una, «Cifrado: export.zip.age» en comprobar.cmd y
+      # pasadas, python\ y python38\ (CONFIGPARSER_PYTHON); en cada una, «Encryption: export.zip.age» en comprobar.cmd y
       # un único salida\*\export.zip.age que tools/descifrar.py abre y que es idéntico al export.zip de su carpeta.
       - name: Extraer en C:\kit prueba ñá\ y correr comprobar.cmd y procesar.cmd con cifrado (python\ y python38\)
         shell: pwsh
@@ -118,8 +118,8 @@ jobs:
               if (-not ($usado -like "*\$carpeta\python.exe)")) { exit 1 }
               if ($lanzador -eq 'comprobar.cmd') {
                 if ($codigo -ne 0) { exit 1 }
-                if (-not (($consola -join "`n").Contains('Cifrado: export.zip.age'))) {
-                  Write-Host 'comprobar.cmd: falta la línea «Cifrado: export.zip.age»'
+                if (-not (($consola -join "`n").Contains('Encryption: export.zip.age'))) {
+                  Write-Host 'comprobar.cmd: falta la línea «Encryption: export.zip.age»'
                   exit 1
                 }
                 continue
