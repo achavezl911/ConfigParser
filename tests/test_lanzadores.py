@@ -149,15 +149,20 @@ class TestA_Archivos(unittest.TestCase):
 
     def test_a_sin_guion_pre01_y_aviso(self):
         """W-03 y W-17: el texto de PRE-01 de los lanzadores es el de motor/previa.py con el nombre del guion; la
-        comprobación va antes de buscar Python; la pausa de siempre y código 1 (en .sh sin pausa)."""
+        comprobación va antes de buscar Python; la pausa de siempre y código 1 (en .sh sin pausa). EN-M: el de los
+        lanzadores del diagnóstico no manda a correr el diagnóstico (falta justo diagnostico.py)."""
+        self.assertNotIn('diagnostico', P.COPIA_DANADA_DIAG)
+        self.assertTrue(P.COPIA_DANADA_DIAG.endswith(
+            ' Follow the field guide, section "Reinstall without losing data".'))
         for rel in ('procesar.cmd', 'diagnostico.cmd'):
             with self.subTest(lanzador=rel):
                 lineas = _leer(rel).decode('ascii').split('\r\n')
                 i = lineas.index('if not exist "%CP_DIR%%CP_GUION%" goto sin_guion')
                 self.assertLess(i, lineas.index('if not defined CONFIGPARSER_PYTHON goto kit'))
                 j = lineas.index(':sin_guion')
+                texto = P.COPIA_DANADA_DIAG if rel == 'diagnostico.cmd' else P.COPIA_DANADA   # EN-M
                 self.assertEqual(lineas[j + 2:j + 6], [
-                    '>&2 echo ERROR [PRE-01]: ' + P.COPIA_DANADA % '%CP_GUION%',
+                    '>&2 echo ERROR [PRE-01]: ' + texto % '%CP_GUION%',
                     'echo Press any key to close this window.', 'pause >nul', 'exit /b 1'])
                 k = lineas.index('if not defined CONFIGPARSER_PYTHON goto kit')
                 self.assertEqual(lineas[k + 4], 'echo ' + AVISO_PY)
@@ -166,7 +171,8 @@ class TestA_Archivos(unittest.TestCase):
         for rel in ('procesar.sh', 'diagnostico.sh'):
             with self.subTest(lanzador=rel):
                 texto = _leer(rel).decode('ascii')
-                self.assertIn("    printf 'ERROR [PRE-01]: %s\\n' \"$guion\" >&2\n    exit 1\n" % P.COPIA_DANADA, texto)
+                danada = P.COPIA_DANADA_DIAG if rel == 'diagnostico.sh' else P.COPIA_DANADA   # EN-M
+                self.assertIn("    printf 'ERROR [PRE-01]: %s\\n' \"$guion\" >&2\n    exit 1\n" % danada, texto)
                 self.assertLess(texto.index('if [ ! -f "$aqui/$guion" ]'), texto.index('CONFIGPARSER_PYTHON:-'))
                 self.assertIn('    echo "%s"\n' % AVISO_PY, texto)
         self.assertIn('exec sh "$(dirname "$0")/procesar.sh" comprobar', _leer('comprobar.sh').decode('ascii'))
@@ -356,7 +362,8 @@ class TestSh(_ConCarpeta):
                 if os.path.exists(os.path.join(self.carpeta, guion)):
                     os.remove(os.path.join(self.carpeta, guion))
                 codigo, salida = _correr([self.sh] + args, self.tmp, env)
-                self.assertEqual((codigo, salida), (1, 'ERROR [PRE-01]: %s\n' % (P.COPIA_DANADA % guion)))
+                danada = P.COPIA_DANADA_DIAG if guion == 'diagnostico.py' else P.COPIA_DANADA   # EN-M
+                self.assertEqual((codigo, salida), (1, 'ERROR [PRE-01]: %s\n' % (danada % guion)))
         self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))
 
     def test_f_python3_de_37_se_descarta(self):

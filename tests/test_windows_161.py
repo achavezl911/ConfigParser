@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Arreglos para Windows del producto (1.6.1, EN-L; pruebas de Fable en Windows 11, W-04, W-05 y W-07).
 
-Corren en Linux simulando lo de Windows: el límite de ruta (W-05) con EN_WINDOWS y una carpeta honda; las rutas
+Corren en cualquier sistema simulando lo de Windows: el límite de ruta (W-05) con EN_WINDOWS fijado en los dos
+sentidos (EN-M) y una carpeta honda; las rutas
 \\\\?\\ (W-04) con un fs_path que manda la escritura a otra carpeta (si algo no pasa por fs_path, cae en la original);
 el archivo tomado por un antivirus (W-07) con PermissionError simulado. W-02 está en test_diagnostico_completo, W-03
 y W-17 en test_lanzadores, W-06 en test_marca y W-08, W-11 y W-18 en test_parche y test_parche_e2.
@@ -82,7 +83,8 @@ class TestRutaLarga(_Tmp):
 
     def test_ruta_larga(self):
         corta, larga = self.tmp, _honda(self.tmp, P.RUTA_LARGA + 1)
-        self.assertEqual(P.ruta_larga(larga), '')   # Linux: sin límite
+        with mock.patch.object(P, 'EN_WINDOWS', False):   # EN-M: fuera de Windows sin límite (sin suponer Linux)
+            self.assertEqual(P.ruta_larga(larga), '')
         with mock.patch.object(P, 'EN_WINDOWS', True):
             self.assertEqual(P.ruta_larga(corta), '')
             self.assertEqual(P.ruta_larga(_honda(self.tmp + 'b', P.RUTA_LARGA)), '')   # 190 justo: funciona
@@ -111,7 +113,8 @@ class TestRutaLarga(_Tmp):
             self.assertEqual(codigo, 1, out + err)
             self.assertTrue(err.startswith('ERROR [CFG-09]: '), err)
             self.assertNotIn(frase, err)
-        codigo, out, err = _orq(O.comprobar, raiz)   # sin Windows, nada
+        with mock.patch.object(P, 'EN_WINDOWS', False):   # sin Windows (simulado), nada
+            codigo, out, err = _orq(O.comprobar, raiz)
         self.assertNotIn('Windows cannot handle it', out + err)
 
     def test_pre01_sin_motor(self):
@@ -140,7 +143,8 @@ class TestRutaLarga(_Tmp):
         larga = [ln for ln in lineas if 'Windows cannot handle it' in ln]
         self.assertEqual(larga, [DG.L('ruta_larga', 200)])
         self.assertEqual(DG.validar(lineas)[1], 0)   # casa con su plantilla
-        self.assertFalse([ln for ln in DG.ambiente(raiz, ctx) if 'Windows cannot' in ln])   # Linux: sin la línea
+        with mock.patch.object(DG, 'EN_WINDOWS', False):   # EN-M: fuera de Windows (simulado), sin la línea
+            self.assertFalse([ln for ln in DG.ambiente(raiz, ctx) if 'Windows cannot' in ln])
 
 
 class TestRutasExtendidas(_Tmp):

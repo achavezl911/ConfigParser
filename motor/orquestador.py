@@ -288,24 +288,25 @@ def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, dest
 
 
 def corrida_cortada(base):
-    """W-06: con una marca huérfana, cada salida/<corrida>/ (nombre de carpeta_salida) con export/ y sin export.zip
-    es de una corrida que no terminó: se borra solo su export/. Devuelve las líneas PRE-12 (ruta relativa al kit).
-    Una corrida que terminó (código 0, 2 o 4: export.zip; 1 o 3: sin export/) no se toca."""
+    """W-06: con una marca huérfana, la corrida que se cortó es la más reciente de salida/ (nombre de carpeta_salida;
+    la limpieza corre antes de crear la carpeta nueva). Si tiene export/ y no export.zip, se borra solo su export/.
+    Devuelve las líneas PRE-12 (ruta relativa al kit). EN-M: las anteriores no se tocan aunque no tengan export.zip
+    (p. ej. el cliente lo borró), ni una corrida que terminó (código 0, 2 o 4: export.zip; 1 o 3: sin export/)."""
     try:
-        nombres = sorted(os.listdir(netcap.fs_path(base)))
+        nombres = [n for n in os.listdir(netcap.fs_path(base)) if CORRIDA.match(n)]
     except OSError:
         return []
-    lineas = []
-    for nombre in nombres:
-        carpeta = os.path.join(base, nombre)
-        export = netcap.fs_path(os.path.join(carpeta, 'export'))
-        if (not CORRIDA.match(nombre) or os.path.islink(export) or not os.path.isdir(export)
-                or os.path.lexists(netcap.fs_path(os.path.join(carpeta, 'export.zip')))):
-            continue
-        shutil.rmtree(export, ignore_errors=True)
-        rel = os.path.join('salida', nombre, 'export')
-        lineas.append((CORTADA_QUEDA if os.path.lexists(export) else CORTADA) % rel)
-    return lineas
+    if not nombres:
+        return []
+    nombre = max(nombres, key=lambda n: (n[:15], int(n[16:] or 1)))   # _10 va después de _2
+    carpeta = os.path.join(base, nombre)
+    export = netcap.fs_path(os.path.join(carpeta, 'export'))
+    if (os.path.islink(export) or not os.path.isdir(export)
+            or os.path.lexists(netcap.fs_path(os.path.join(carpeta, 'export.zip')))):
+        return []
+    shutil.rmtree(export, ignore_errors=True)
+    rel = os.path.join('salida', nombre, 'export')
+    return [(CORTADA_QUEDA if os.path.lexists(export) else CORTADA) % rel]
 
 
 def _agregar_log(carpeta, lineas):

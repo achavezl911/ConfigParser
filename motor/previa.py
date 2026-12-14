@@ -28,6 +28,8 @@ FACTOR_ENTRADA = 4
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or '
                 'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
                 'section "Reinstall without losing data".')
+# EN-M: el PRE-01 de diagnostico.cmd/.sh sin diagnostico.py no manda a correr el diagnóstico (es lo que falta)
+COPIA_DANADA_DIAG = COPIA_DANADA.replace('Run diagnostico.cmd and follow', 'Follow')
 SIN_ESCRITURA = ('Cannot write to %s (%s). Move the whole ConfigParser folder (cut and paste) to a local disk '
                  'where you can write; from a CD or other read-only media, copy the whole folder to a new, empty '
                  'folder.')

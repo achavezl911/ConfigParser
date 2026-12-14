@@ -50,7 +50,7 @@ exit /b 1
 
 :sin_guion
 rem W-03: sin el guion (copia cortada, antivirus) el texto de PRE-01 de motor\previa.py y codigo 1
->&2 echo ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%CP_GUION%). Do not copy anything over the folder or delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section "Reinstall without losing data".
+>&2 echo ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%CP_GUION%). Do not copy anything over the folder or delete it: you would lose your configuration. Follow the field guide, section "Reinstall without losing data".
 echo Press any key to close this window.
 pause >nul
 exit /b 1

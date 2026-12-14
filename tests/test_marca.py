@@ -228,11 +228,12 @@ class TestTomar(_Base):
 
 class TestCorridaCortada(_Base):
     """W-06 («Avisar y borrar»): con una marca huérfana (en Windows, la ventana cerrada con la X no llega a Python), el
-    export/ sin export.zip de la corrida que no terminó se borra, solo ese export/, y la consola y el run.log de la
-    corrida nueva lo dicen con PRE-12. Las corridas que terminaron (código 1 o 3: sin export/; 0, 2 o 4: con
-    export.zip) no se tocan."""
+    export/ sin export.zip de la corrida que no terminó (la más reciente) se borra, solo ese export/, y la consola y
+    el run.log de la corrida nueva lo dicen con PRE-12. Las corridas que terminaron (código 1 o 3: sin export/; 0, 2
+    o 4: con export.zip) no se tocan, ni las anteriores sin export.zip (EN-M)."""
 
-    CORTADA, CODIGO_1, CODIGO_4 = '20261201_100000', '20261201_110000', '20261201_120000_2'
+    CORTADA, CODIGO_1, CODIGO_4 = '20261201_120000_10', '20261201_110000', '20261201_120000_2'   # _10 tras _2
+    VIEJA = '20261201_100000'   # EN-M: anterior, con export/ y sin export.zip (el cliente lo borró)
 
     def archivos(self, nombre, *rels):
         for rel in rels:
@@ -290,6 +291,23 @@ class TestCorridaCortada(_Base):
                 self.anteriores(cortada=False)
                 self.assertEqual(self.correr()[1], [])
                 self.assert_terminadas_intactas()
+
+    def test_solo_la_mas_reciente(self):
+        """EN-M: dos carpetas con export/ y sin export.zip: solo se borra el export/ de la más reciente; la anterior y
+        la terminada (con export.zip) no se tocan. Si la más reciente terminó, no se borra nada."""
+        self.anteriores()
+        self.archivos(self.VIEJA, 'export/reports/resumen.md', 'local_only/run.log')
+        self.assertEqual(O.corrida_cortada(self.salida), [O.CORTADA % os.path.join('salida', self.CORTADA, 'export')])
+        self.assertFalse(self.existe(self.CORTADA, 'export'))
+        self.assertTrue(self.existe(self.VIEJA, 'export/reports/resumen.md'))
+        self.assert_terminadas_intactas()
+        self.archivos(self.CORTADA, 'export/manifest.json')
+        self.archivos('20261201_120001', 'export/reports/resumen.md', 'export.zip')   # la más reciente terminó
+        self.assertEqual(O.corrida_cortada(self.salida), [])
+        for nombre, rel in ((self.CORTADA, 'export/manifest.json'), (self.VIEJA, 'export/reports/resumen.md'),
+                            ('20261201_120001', 'export/reports/resumen.md'), ('20261201_120001', 'export.zip')):
+            self.assertTrue(self.existe(nombre, rel), (nombre, rel))
+        self.assert_terminadas_intactas()
 
     def test_sin_huerfana_no_se_toca_nada(self):
         """Sin marca huérfana nada dice que una corrida no terminó: el export/ suelto queda y no hay PRE-12."""

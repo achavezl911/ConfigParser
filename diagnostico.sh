@@ -7,7 +7,7 @@ aqui=$(dirname "$0")
 guion=diagnostico.py
 if [ ! -f "$aqui/$guion" ]; then
     # W-03: sin el guion (copia cortada, antivirus) el texto de PRE-01 de motor/previa.py y codigo 1
-    printf 'ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section "Reinstall without losing data".\n' "$guion" >&2
+    printf 'ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or delete it: you would lose your configuration. Follow the field guide, section "Reinstall without losing data".\n' "$guion" >&2
     exit 1
 fi
 prueba='import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)'

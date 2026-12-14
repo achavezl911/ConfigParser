@@ -167,14 +167,17 @@ class TestEstatico(unittest.TestCase):
         self.assertIsNone(re.search(r'[A-Za-z]:[\\/]|\\\\', cmd))
         quitar = 'if /i "%~1"=="comprobar" set "CP_GUION=comprobar.py"\r\n'
         cuerpo = lambda t: t[t.index('setlocal'):]   # noqa: E731
+        pre01 = ('Run diagnostico.cmd and follow', 'Follow')   # EN-M: sin diagnostico.py no manda a correrlo
         self.assertEqual(cuerpo(cmd), cuerpo(proc).replace(quitar, '').replace('CP_GUION=procesar.py',
-                                                                                 'CP_GUION=diagnostico.py'))
+                                                                                 'CP_GUION=diagnostico.py')
+                         .replace(*pre01))
         self.assertNotIn('procesar.py', cmd)
         sh, psh = _leer('diagnostico.sh').decode('ascii'), _leer('procesar.sh').decode('ascii')
         self.assertTrue(sh.startswith('#!/bin/sh\n'))
         self.assertNotIn('\r', sh)
         viejo = 'guion=procesar.py\nif [ "${1:-}" = comprobar ]; then\n    guion=comprobar.py\nfi\n'
-        self.assertEqual(sh[sh.index('aqui='):], psh[psh.index('aqui='):].replace(viejo, 'guion=diagnostico.py\n'))
+        self.assertEqual(sh[sh.index('aqui='):], psh[psh.index('aqui='):].replace(viejo, 'guion=diagnostico.py\n')
+                         .replace(*pre01))
 
     def test_entrega(self):
         tmp = tempfile.mkdtemp(prefix='diag_entrega_')
