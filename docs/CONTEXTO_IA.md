@@ -581,7 +581,7 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 10. Las tablas existentes no cambian entre versiones salvo decisión explícita: una versión nueva solo agrega
     tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
 11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
-12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPARAR`). Nunca
+12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPAIR`). Nunca
     escribe en `salida/` ni en `entrada/` ni en la configuración del cliente. Deja el estado previo para revertir.
     Ningún estado intermedio ejecuta código mezclado ni muestra el mensaje de copia dañada.
 
@@ -591,8 +591,6 @@ procesar (D44); una falla de escritura nunca deja nada sin verificar (D40). La 1
 (`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnostico.py`). La 3 habla de la
 corrida: el aplicador de parches escribe en la carpeta del kit (el programa e `historial_parches/`) y se rige por la
 12.
-Desde la 1.6.1 la palabra que se escribe para reparar es `REPAIR` (en la 12 queda `REPARAR`, el texto común con
-`ARQUITECTURA.md` §3).
 
 ---
 

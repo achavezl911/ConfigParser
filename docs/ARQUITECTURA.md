@@ -62,7 +62,7 @@ Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y e
 10. Las tablas existentes no cambian entre versiones salvo decisión explícita: una versión nueva solo agrega
     tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
 11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
-12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPARAR`). Nunca
+12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPAIR`). Nunca
     escribe en `salida/` ni en `entrada/` ni en la configuración del cliente. Deja el estado previo para revertir.
     Ningún estado intermedio ejecuta código mezclado ni muestra el mensaje de copia dañada.
 
