@@ -3,7 +3,7 @@
 History of the unified product. Each engine's history is in `docs/netcap/CHANGELOG.md` and `docs/acp/CAMBIOS.md`.
 Entries before 1.6.1 are kept in Spanish, as they were delivered.
 
-## 1.6.1 (2026-12-12)
+## 1.6.1 (2026-12-14)
 
 A full kit (not a patch over 1.6.0): `ConfigParser_v1.6.1.zip` and the field kit. Netcap 1.9.1; ACP 1.2.0. Everything
 the operator, the client and the package reader see is in English; file and folder names do not change (`entrada\`,
@@ -23,7 +23,7 @@ the operator, the client and the package reader see is in English; file and fold
   IP addresses, even with a damaged copy or a half-applied patch; `diagnostico.txt` and `diagnostico.zip.age` (or an
   unencrypted zip with a warning); input file names only in `local_only\correspondencia.txt`, which is not sent.
 - **Reason codes** to read out by phone (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …`; groups `PRE`, `CFG`, `COR` and
-  `PAR`, 48 codes in `motor/motivos.py`), the reference `[ref …]` of an internal error, `salida\ultimo_error.txt` and a
+  `PAR`, 49 codes in `motor/motivos.py`), the reference `[ref …]` of an internal error, `salida\ultimo_error.txt` and a
   technical trace per run in `local_only\`.
 - **Damaged copy:** the message no longer says to copy anything over the folder; it points to `diagnostico.cmd` and to
   the field guide, section "Reinstall without losing data".
@@ -58,12 +58,24 @@ the operator, the client and the package reader see is in English; file and fold
   `CONFIGPARSER_PYTHON` does not point to Python 3.8 or later.
 - `\\?\` paths for the synthetic capture of `comprobar`, the write test and the diagnostic package; with a kit path
   longer than 190 characters, `PRE-01`, `PRE-02` and the diagnostic say so and ask to move the folder to a short path.
-- `Warning [PRE-12]`: after a run that did not finish (window closed with the X), the next run deletes its unverified
-  `export\` (only that folder) and says so.
+- `Warning [PRE-12]`: after a run that did not finish (window closed with the X), the next run deletes the unverified
+  `export\` of the most recent run folder only (EN-M; older runs are never touched) and says so.
 - Short retries (5 × 1 s) when another program holds `export.zip` (SHA-256 and encryption); what the emergency
   cleanup could not delete is named on the console. Patch tool: a file in use on step 1 is `PAR-19`, not "missing";
   after `REVERTIR`, a line says the check that follows is run by the restored version; an unanswered `REPAIR`
   question ends its line.
+- EN-M: the `PRE-01` of the diagnostic launchers ends with "Follow the field guide, section "Reinstall without losing
+  data"." (it no longer tells to run `diagnostico.cmd` from `diagnostico.cmd`).
+
+**Text review (EN-K)**
+- Second review of every visible text: `written agreement` wording and `COR-01`; singular and plural in the
+  "Redactions" counts; `coverage.md` says "Commands: none (taken from the Access Control Policy PDF)" only for a
+  device that comes from an ACP PDF; `PAR-19` says how to clear "Read-only"; `CFG-01` and `CFG-06` end with the UTF-8
+  hint; `LEEME.txt` and the field guide ask for a short folder path without `%`.
+
+**CI (EN-N, EN-N2)**
+- The kit job of `.github/workflows/ci.yml` and `tests/test_ci.py` look for "Encryption: export.zip.age" (no longer
+  the Spanish text).
 
 **Documents (EN-H)**
 - **Field guide:** new sections "Installing this version in place of an earlier folder" (full zip on a local disk,
