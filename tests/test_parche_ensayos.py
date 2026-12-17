@@ -88,7 +88,7 @@ class TestEP1Aplicar(Base):
         self.assertIsNone(_diario(kit))
         self.assertFalse(os.path.exists(os.path.join(kit, LEEME)))
         self.assertEqual(sorted(os.listdir(K.historial(kit))), [
-            'CONTINUE.cmd', 'REVERT.cmd', 'applier', 'backup', 'continue.sh', 'estado_previo.json', 'listas',
+            'CONTINUE.cmd', 'REVERT.cmd', 'applier', 'backup', 'continue.sh', 'lists', 'previous_state.json',
             'revert.sh'])
         codigo, salida = K.correr([os.path.join(kit, 'check.py')])   # EN-P2 (R4): los nombres de la 1.6.0
         self.assertEqual(codigo, 1, salida)
@@ -140,7 +140,7 @@ class TestEP2Revertir(Base):
         self.aplicado(kit)
         codigo, texto = K.revertir(kit)
         self.assertEqual(codigo, 0, texto)
-        with open(os.path.join(K.historial(kit), 'estado_previo.json'), encoding='ascii') as fh:
+        with open(os.path.join(K.historial(kit), 'previous_state.json'), encoding='ascii') as fh:
             previo = json.load(fh)
         self.assertEqual(previo['base'], BASE)
         for rel, h in previo['archivos'].items():
@@ -365,7 +365,7 @@ class TestFallas(Base):
         self.assertEqual(codigo, 1)
         self.assertSinCambio(kit, P.arbol_base, texto, 'PAR-14')
         self.assertIsNone(_diario(kit))
-        with open(ap_comun.J(K.historial(kit), 'aparte/' + CAMBIA), 'rb') as fh:
+        with open(ap_comun.J(K.historial(kit), 'set_aside/' + CAMBIA), 'rb') as fh:
             self.assertEqual(fh.read(), b'otro contenido\n')
 
     def test_diario_de_otro_parche_o_ilegible(self):
@@ -421,7 +421,7 @@ class TestContratoDiagnostico(Base):
             K.aplicar('aplicar', kit, gancho=cortar('aplicar', 'paso6:'))
         d = diagnose.leer_diario(kit)
         self.assertEqual({k: d[k] for k in ('parche', 'sentido', 'paso')},
-                         {'parche': '%s_a_%s' % (BASE, DESTINO), 'sentido': 'aplicar', 'paso': 6})
+                         {'parche': '%s_to_%s' % (BASE, DESTINO), 'sentido': 'aplicar', 'paso': 6})
         listas, malas = diagnose.listas_aplicador(kit)
         self.assertEqual(([v for v, _ in listas], malas), ([DESTINO, BASE], 0))
         self.assertEqual(K.continuar(kit)[0], 0)

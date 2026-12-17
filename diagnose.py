@@ -101,12 +101,12 @@ def _dir(ruta):
 
 
 def listas_aplicador(raiz):
-    # patch_history/<destino>/listas/<versión>.txt: [(versión, lista)], la más nueva primero, e ilegibles
+    # patch_history/<destino>/lists/<versión>.txt: [(versión, lista)], la más nueva primero, e ilegibles
     base, out, malas = J(raiz, HISTORIAL), {}, 0
     for d in sorted((d for d in _dir(base) if V3.match(d)), key=_clave, reverse=True):
-        for n in sorted(_dir(J(base, d, 'listas'))):
+        for n in sorted(_dir(J(base, d, 'lists'))):
             if n.endswith('.txt') and V3.match(n[:-4]):
-                lista = leer_lista(J(base, d, 'listas', n))
+                lista = leer_lista(J(base, d, 'lists', n))
                 malas += lista is False
                 if lista:
                     out.setdefault(n[:-4], lista)
@@ -215,7 +215,7 @@ def leer_diario(raiz):
     except (OSError, ValueError, RecursionError):
         return False
     ok = isinstance(d, dict) and set(d) == CLAVES and all(type(d[k]) is (int if k == 'paso' else str) for k in d) \
-        and V3.match(d['base']) and V3.match(d['destino']) and d['parche'] == '%(base)s_a_%(destino)s' % d \
+        and V3.match(d['base']) and V3.match(d['destino']) and d['parche'] == '%(base)s_to_%(destino)s' % d \
         and d['sentido'] in ('aplicar', 'revertir') and 1 <= d['paso'] <= 11 \
         and re.match(r'[0-9a-fA-F]{64}\Z', d['huella_objetivo'])
     return d if ok else False

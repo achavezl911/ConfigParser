@@ -2,7 +2,7 @@
 """Lo común del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19).
 
 Huellas, listas (formato SHA256SUMS.txt, LF o CRLF), escritura atómica (temporal en la misma carpeta, fsync y
-os.replace), el diario patch_history/IN_PROGRESS.json y estado_previo.json. Solo biblioteca estándar: el aplicador
+os.replace), el diario patch_history/IN_PROGRESS.json y previous_state.json. Solo biblioteca estándar: el aplicador
 nunca importa motor/ ni nada de la raíz del kit (los reemplaza mientras corre), solo sus módulos hermanos por nombre.
 
 GANCHO es para las pruebas y vale None en uso real. Una prueba pone una función (sentido, punto) que simula un corte;
@@ -20,9 +20,10 @@ import stat
 SUMAS = 'SHA256SUMS.txt'
 HISTORIAL = 'patch_history'
 DIARIO = 'IN_PROGRESS.json'
-PREVIO = 'estado_previo.json'
+PREVIO = 'previous_state.json'   # EN-P4b: antes previous_state.json
 LEEME = 'PATCH_INCOMPLETE_README.txt'
 NUEVO, RESPALDO, APLICADOR = 'new', 'backup', 'applier'   # EN-P4: carpetas de la carpeta del parche y del historial
+APARTE, LISTAS, CARGA = 'set_aside', 'lists', 'payload'   # EN-P4b: antes aparte/, listas/ y carga/
 # EN-P4: los nombres de la 1.6.0 que el check nombra con CFG-11 (las rutas viejas de motor/previa.NOMBRES_VIEJOS,
 # que el aplicador no puede importar; una prueba fija que son iguales). El parche nunca los renombra (D69).
 NOMBRES_160 = ('config/opciones.ini', 'config/age_destinatarios.txt', 'config/equipos_esperados.txt',
@@ -33,6 +34,7 @@ PUNTOS = ('process.py', 'check.py', 'inventario.py',   # puntos de entrada (§3)
 KIT = ('process.py', 'procesar.py')   # EN-P1: el kit es la carpeta con uno de estos (1.6.1+, 1.6.0) y motor/
 PYTHONS = ('python', 'python38')
 TMP = '.patch_tmp'
+PARCHE = '%s_to_%s'   # EN-P4b: el valor «parche» del diario y del registro (antes %s_a_%s)
 MAXIMO = 64 * 1024
 CLAVES = ['base', 'destino', 'huella_objetivo', 'parche', 'paso', 'sentido']   # §3.4, en orden
 V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
@@ -239,13 +241,13 @@ def leer_diario(kit):
         return False
     ok = isinstance(d, dict) and sorted(d) == CLAVES and all(
         type(d[k]) is (int if k == 'paso' else str) for k in d) and V3.match(d['base']) and V3.match(d['destino']) \
-        and d['parche'] == '%(base)s_a_%(destino)s' % d and d['sentido'] in ('aplicar', 'revertir') \
+        and d['parche'] == PARCHE % (d['base'], d['destino']) and d['sentido'] in ('aplicar', 'revertir') \
         and 1 <= d['paso'] <= 11 and HEX.match(d['huella_objetivo'])
     return d if ok else False
 
 
 def escribir_diario(kit, base, destino, sentido, paso, huella_objetivo):
-    d = {'parche': '%s_a_%s' % (base, destino), 'base': base, 'destino': destino, 'sentido': sentido, 'paso': paso,
+    d = {'parche': PARCHE % (base, destino), 'base': base, 'destino': destino, 'sentido': sentido, 'paso': paso,
          'huella_objetivo': huella_objetivo}
     escribir(os.path.join(kit, HISTORIAL, DIARIO), json.dumps(d, sort_keys=True).encode('ascii'))
 
@@ -260,7 +262,7 @@ def quitar_diario(kit):
     quitar_tmp_diario(kit)
 
 
-# --- estado_previo.json: ruta y huella (o «ausente») de cada archivo que el parche toca, tal como estaban
+# --- previous_state.json: ruta y huella (o «ausente») de cada archivo que el parche toca, tal como estaban
 
 def escribir_previo(carpeta, base, destino, archivos):
     d = {'base': base, 'destino': destino, 'archivos': {r: x or AUSENTE for r, x in sorted(archivos.items())}}
@@ -269,7 +271,7 @@ def escribir_previo(carpeta, base, destino, archivos):
 
 def leer_previo(carpeta, destino, bases, permitidas):
     """(base, {ruta: huella o None}); None si falta o no es válido. permitidas: las rutas que el parche puede tocar
-    (un estado_previo.json alterado nunca hace borrar otra cosa)."""
+    (un previous_state.json alterado nunca hace borrar otra cosa)."""
     try:
         with open(os.path.join(carpeta, PREVIO), 'rb') as fh:
             d = json.loads(fh.read(1 << 22).decode('ascii'))

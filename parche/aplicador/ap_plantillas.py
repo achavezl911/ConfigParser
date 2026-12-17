@@ -23,7 +23,7 @@ _V3 = r'[0-9]+\.[0-9]+\.[0-9]+'
 HUECOS = {
     'fecha': '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}', 'n': '[0-9]+',
     'lista': _V3 + '|SHA256SUMS.txt|none',
-    'parche': _V3 + '_a_' + _V3, 'sentido': 'apply|revert', 'paso': '1[01]|[1-9]', 'salida': '[0-9]',
+    'parche': _V3 + '_to_' + _V3, 'sentido': 'apply|revert', 'paso': '1[01]|[1-9]', 'salida': '[0-9]',
     'codigo': '(?:PRE|CFG|COR|PAR)-[0-9]{2}',
     'ruta': r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*',
     'excepcion': r'[A-Za-z_][A-Za-z0-9_.]*',

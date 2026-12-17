@@ -114,7 +114,7 @@ class TestEP5Reparar(Base):
         self.assertIn('Copy repaired: ConfigParser %s.' % DESTINO, texto)
         self.assertEqual((K.arbol(kit), K.cliente(kit)), (P.arbol_destino, cliente))
         self.assertEqual(_leer(ap_comun.J(K.historial(kit), 'backup/' + CAMBIA)), alterado)
-        with open(os.path.join(K.historial(kit), 'estado_previo.json'), encoding='ascii') as fh:
+        with open(os.path.join(K.historial(kit), 'previous_state.json'), encoding='ascii') as fh:
             previo = json.load(fh)['archivos']
         self.assertEqual((previo[CAMBIA], previo['motor/orquestador.py']), (K.sha(alterado), 'ausente'))
         K.renombrar_160(kit)   # EN-P2 (R4): sin los nombres de la 1.6.0, como EP1
@@ -139,7 +139,7 @@ class TestEP6Reparar(Base):
     def test_destino_danado_con_historial(self):
         kit = P.nuevo_kit()
         self.aplicado(kit)
-        previo = _leer(os.path.join(K.historial(kit), 'estado_previo.json'))
+        previo = _leer(os.path.join(K.historial(kit), 'previous_state.json'))
         _alterar(kit)
         os.remove(os.path.join(kit, 'motor', 'marca.py'))
         antes = K.arbol(kit)
@@ -148,8 +148,8 @@ class TestEP6Reparar(Base):
         self.assertEqual(codigo, 0, texto)
         self.assertIn('ConfigParser %s is installed, but some files do not match or are missing (2, ' % DESTINO, texto)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
-        self.assertEqual(_leer(os.path.join(K.historial(kit), 'estado_previo.json')), previo)   # se conserva
-        self.assertIn(b'# alterado', _leer(ap_comun.J(K.historial(kit), 'aparte/' + CAMBIA)))
+        self.assertEqual(_leer(os.path.join(K.historial(kit), 'previous_state.json')), previo)   # se conserva
+        self.assertIn(b'# alterado', _leer(ap_comun.J(K.historial(kit), 'set_aside/' + CAMBIA)))
         codigo, texto = K.revertir(kit)
         self.assertEqual(codigo, 0, texto)
         self.assertNotIn('PAR-24', texto)

@@ -106,7 +106,7 @@ class TestPlantillas(unittest.TestCase):
         reg = ap_plantillas.Registro(hist, ahora=lambda: fijo)
         reg.archivo('motor/previa.py', 'reemplazado')   # antes de iniciar(): nada
         self.assertEqual(os.listdir(hist), [])
-        reg.iniciar('1.6.0_a_1.6.1', 'aplicar', {'motor/previa.py'})
+        reg.iniciar('1.6.0_to_1.6.1', 'aplicar', {'motor/previa.py'})
         reg.inicio('1.6.0')
         reg.en_paso(6, 'inicio')
         reg.archivo('motor/previa.py', 'reemplazado')
@@ -121,7 +121,7 @@ class TestPlantillas(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(hist)), ['apply_20261208_093000.txt', 'log.txt'])
         with open(os.path.join(hist, 'apply_20261208_093000.txt'), 'rb') as fh:
             lineas = fh.read().decode('utf-8').split('\r\n')[:-1]
-        p = '2026-12-08 09:30:00 · apply 1.6.0_a_1.6.1 · '
+        p = '2026-12-08 09:30:00 · apply 1.6.0_to_1.6.1 · '
         self.assertEqual(lineas, [p + 'start · version by fingerprint 1.6.0', p + 'step 6 · start',
                                   p + 'step 6 · motor/previa.py · replaced', p + 'Kit Python python38/ mismatch',
                                   p + 'step 6 · failure OSError [PAR-16]', 'line omitted',

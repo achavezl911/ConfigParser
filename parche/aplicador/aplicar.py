@@ -68,7 +68,7 @@ def kit_por_omision(casa):
 
 
 def main(argv=None, casa=None, decir=None, preguntar=None):
-    """casa: la carpeta del parche (o patch_history/<destino>/), la que tiene applier/ y listas/.
+    """casa: la carpeta del parche (o patch_history/<destino>/), la que tiene applier/ y lists/.
     preguntar: la confirmación escrita (la consola si es None; las pruebas la inyectan)."""
     args = sys.argv[1:] if argv is None else list(argv)
     casa = os.path.abspath(casa or os.path.dirname(AQUI))

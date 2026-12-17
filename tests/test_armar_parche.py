@@ -5,10 +5,10 @@ Sobre una copia de esta rama con una versión destino sintética (1.6.9) y lista
 sin la historia de git:
   - la lista base real parche/bases/1.6.0.txt tiene su huella (156 líneas CRLF); parche/bases/ guarda solo .txt;
   - dos armados dan el mismo zip byte a byte;
-  - una sola carpeta raíz y nada del producto fuera de carga/; lanzadores en CRLF y LF, con 755 en los .sh;
-    applier/ con la compuerta; carga/ = la entrega del árbol; listas/ = las bases y el destino;
+  - una sola carpeta raíz y nada del producto fuera de payload/; lanzadores en CRLF y LF, con 755 en los .sh;
+    applier/ con la compuerta; payload/ = la entrega del árbol; lists/ = las bases y el destino;
   - la lista destino es el SHA256SUMS.txt del kit completo (tools/armar_kit.py) con el mismo Python, byte a byte, y
-    LICENSES/ va en carga/;
+    LICENSES/ va en payload/;
   - D74: la huella del zip no va dentro del zip; PATCH.txt dice cómo calcularla con certutil (dos formatos);
   - rechazos (código 1, sin zip): destino no mayor que una base, bases con Python distinto, LICENSES/ sin zips,
     zips de otro Python, datos del cliente o llaves en el árbol;
@@ -152,8 +152,8 @@ class TestArmarParche(unittest.TestCase):
         rels = [n[len(RAIZ_ZIP) + 1:] for n in nombres]
         self.assertEqual(rels, self.rels)
         self.assertEqual(set(r.split('/')[0] for r in rels),
-                         {'APPLY_PATCH.cmd', 'apply_patch.sh', 'PATCH.txt', 'applier', 'carga', 'listas'})
-        fuera = [r for r in rels if not r.startswith('carga/')]
+                         {'APPLY_PATCH.cmd', 'apply_patch.sh', 'PATCH.txt', 'applier', 'lists', 'payload'})
+        fuera = [r for r in rels if not r.startswith('payload/')]
         self.assertEqual([r for r in fuera if r in self.entrega or r.split('/')[0] in
                           ('motor', 'config', 'python', 'python38', 'input', 'output', 'LICENSES', 'LICENCIAS')], [])
         for info in self.infos:
@@ -171,19 +171,19 @@ class TestArmarParche(unittest.TestCase):
         self.assertEqual(sorted(r[8:] for r in self.rels if r.startswith('applier/')), sorted(aplicador))
         self.assertEqual(self.leer('applier/compuerta.py'), leer(os.path.join(K.RAIZ, 'parche', 'compuerta.py')))
         self.assertEqual(self.leer('applier/ap_secuencia.py'), leer(os.path.join(K.APLICADOR, 'ap_secuencia.py')))
-        carga = dict((r[6:], self.leer(r)) for r in self.rels if r.startswith('carga/'))
+        carga = dict((r[8:], self.leer(r)) for r in self.rels if r.startswith('payload/'))
         self.assertEqual(carga, self.entrega)   # sin python/, python38/, input/, output/ ni SHA256SUMS.txt
         for rel in ('config/options.ini', 'config/README.txt', 'config/zones_map.example.csv', 'motor/__init__.py',
                     'CAPTURE_COMMANDS.txt', 'process.cmd'):
             self.assertIn(rel, carga)
         self.assertIn(b"__version__ = '%s'" % DESTINO.encode('ascii'), carga['motor/__init__.py'])
-        listas = sorted(r for r in self.rels if r.startswith('listas/'))
-        self.assertEqual(listas, ['listas/1.6.0.txt', 'listas/1.6.5.txt', 'listas/1.6.9.txt'])
+        listas = sorted(r for r in self.rels if r.startswith('lists/'))
+        self.assertEqual(listas, ['lists/1.6.0.txt', 'lists/1.6.5.txt', 'lists/1.6.9.txt'])
         for v, datos in self.bases.items():
-            self.assertEqual(self.leer('listas/%s.txt' % v), datos)
+            self.assertEqual(self.leer('lists/%s.txt' % v), datos)
 
     def test_d_lista_destino(self):
-        datos = self.leer('listas/%s.txt' % DESTINO)
+        datos = self.leer('lists/%s.txt' % DESTINO)
         self.assertEqual(datos.count(b'\n'), datos.count(b'\r\n'))
         lineas = AP.lineas(datos, DESTINO)
         self.assertEqual([r for r, _ in lineas], sorted(r for r, _ in lineas))
@@ -192,7 +192,7 @@ class TestArmarParche(unittest.TestCase):
         self.assertEqual(dict(lineas), esperado)
 
     def test_d_lista_destino_igual_al_kit_completo_con_licencias(self):
-        """Con los zips de Python: la lista destino = SHA256SUMS.txt de armar_kit, byte a byte; LICENSES/ en carga/."""
+        """Con los zips de Python: la lista destino = SHA256SUMS.txt de armar_kit, byte a byte; LICENSES/ en payload/."""
         zdir = os.path.join(self.tmp, 'zips')
         py, py38, terceros = K.zips_python(zdir)
         _, _, rels = AK.armar(py, py38, os.path.join(self.tmp, 'kit'), terceros)
@@ -204,18 +204,18 @@ class TestArmarParche(unittest.TestCase):
         destino = os.path.join(self.tmp, 'd_kit')
         zpath, _, prels = AP.armar(bases, destino, py, py38, terceros)
         datos = leer_zip(zpath)[2]
-        self.assertEqual(datos['%s/listas/%s.txt' % (RAIZ_ZIP, DESTINO)], sumas)
+        self.assertEqual(datos['%s/lists/%s.txt' % (RAIZ_ZIP, DESTINO)], sumas)
         licencias = [r for r in rels if r.startswith('LICENSES/')]
         self.assertEqual(len(licencias), 2)
         for r in licencias:
-            self.assertEqual(datos['%s/carga/%s' % (RAIZ_ZIP, r)], kit['ConfigParser_v%s/%s' % (DESTINO, r)])
-        self.assertFalse([r for r in prels if r.startswith(('carga/python', 'carga/SHA256SUMS'))])
+            self.assertEqual(datos['%s/payload/%s' % (RAIZ_ZIP, r)], kit['ConfigParser_v%s/%s' % (DESTINO, r)])
+        self.assertFalse([r for r in prels if r.startswith(('payload/python', 'payload/SHA256SUMS'))])
         # EN-P1: una base como la 1.6.0, con LICENCIAS/: la misma lista destino (LICENSES/) y la misma carga
         vieja = escribir_bases(os.path.join(self.tmp, 'bases_160'),
                                {'1.6.0': sin_producto.replace(b'  LICENSES/', b'  LICENCIAS/') + lista({}, ('a.py',))})
         self.assertIn(b'  LICENCIAS/', leer(os.path.join(vieja, '1.6.0.txt')))
         zvieja = AP.armar(vieja, os.path.join(self.tmp, 'd_kit_160'), py, py38, terceros)[0]
-        base_160 = '%s/listas/1.6.0.txt' % RAIZ_ZIP   # la lista base va tal cual; lo demás, igual
+        base_160 = '%s/lists/1.6.0.txt' % RAIZ_ZIP   # la lista base va tal cual; lo demás, igual
         self.assertEqual({r: d for r, d in leer_zip(zvieja)[2].items() if r != base_160},
                          {r: d for r, d in datos.items() if r != base_160})
         otra = escribir_bases(os.path.join(self.tmp, 'bases_otra'), {'1.6.0': sumas.replace(b'Lib/', b'lib/')})

@@ -13,8 +13,8 @@ lo que no se puede leer sale como código de motivo, tipo de excepción o «line
   últimos 8 caracteres de cada llave válida (cifrado.llave_publica); de una línea no válida, solo el código. EN-P2:
   los nombres de la 1.6.0 que se encuentren (previa.nombres_viejos, CFG-11), uno por línea, sin detenerse.
 - corridas: local_only/trace.txt de las CORRIDAS corridas más recientes (carpetas <AAAAMMDD_HHMMSS>[_n] de
-  output/; nunca check_* ni diagnose_*) con su código final, y output/last_error.txt. Se validan línea
-  por línea con las plantillas de traza.py y huecos tipados (validar_traza).
+  output/; nunca check_* ni diagnose_*; en el zip, bajo RUNS/) con su código final, y output/last_error.txt. Se
+  validan línea por línea con las plantillas de traza.py y huecos tipados (validar_traza).
 - autoprueba: orquestador.comprobar(raiz, ultimo_error=False) con la consola apartada (sus textos no salen); solo su
   código de salida y su código de motivo. Después borra su carpeta, con resguardo (borrar_autoprueba).
 - cifrar_zip (D80): diagnostic.zip -> diagnostic.zip.age, verificado de ida y vuelta; luego borra el zip en claro.
@@ -46,6 +46,7 @@ LLAVE = 'output/' + orquestador.LLAVE
 CODIGO_LLAVE = 'PRE-05'   # una línea de age_recipients.txt que no es una llave válida
 LLAVES_MAX, LLAVES_BYTES = 30, 1 << 20   # llaves con detalle y bytes leídos del archivo
 CORRIDAS = 3
+RUNS = 'runs'   # EN-P4b: carpeta de las trazas en el zip del diagnóstico (antes corridas/)
 CORRIDA = re.compile(r'([0-9]{8}_[0-9]{6})(?:_([0-9]+))?\Z')
 TRAZA_MAX = 4 << 20   # de una traza más grande se leen los últimos TRAZA_MAX bytes
 MARCA = 'diagnose_selftest.txt'
@@ -150,7 +151,7 @@ def corridas(raiz, ctx):
         elif not os.path.isfile(ruta):
             lineas.append(L('corrida_sin_traza', nombre))
         else:
-            buenas, omitidas, nombres, recortada = _copiar(ruta, 'corridas/%s/%s' % (nombre, traza.ARCHIVO),
+            buenas, omitidas, nombres, recortada = _copiar(ruta, '%s/%s/%s' % (RUNS, nombre, traza.ARCHIVO),
                                                            traza.PLANTILLAS, raiz, ctx)
             finales = [b for b, n in zip(buenas, nombres) if n and n.startswith('FIN_') and n != 'FIN_ARCHIVO']
             final = re.search(r' end: code (-?[0-9]+|unknown)', finales[-1]).group(1) if finales \

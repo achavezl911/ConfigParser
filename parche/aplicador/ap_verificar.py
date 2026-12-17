@@ -105,7 +105,7 @@ def estado_actual(ctx, base):
 
 
 def objetivo_aplicar(ctx, previo):
-    """La lista del destino sobre las rutas que el parche toca (las de estado_previo.json)."""
+    """La lista del destino sobre las rutas que el parche toca (las de previous_state.json)."""
     datos, ld = ctx.listas[ctx.destino]
     obj = {r: ld.get(r) for r in previo if r != SUMAS}
     obj[SUMAS] = sha256_datos(datos)

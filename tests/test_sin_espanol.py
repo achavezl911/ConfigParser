@@ -500,7 +500,7 @@ class TestHerramienta(unittest.TestCase):
         texto = ('Copy the captures to input\\ and run process.cmd.\n'
                  'Open output\\20261211_101500\\export\\report.html; the package is export.zip.age.\n'
                  'Check config/equipos_esperados.txt, config\\opciones.ini and LEEME.txt.\n'
-                 'If a patch stops halfway, run patch_history\\1.6.0_a_1.6.1\\CONTINUE.cmd.\n'
+                 'If a patch stops halfway, run patch_history\\1.6.0_to_1.6.1\\CONTINUE.cmd.\n'
                  'SHA-256 73106ac5571ebecca40202af966de7b7f2a10bc6 · ERROR [PRE-01] · Warning [PRE-09]\n')
         self.assertEqual(B.buscar(texto, 'x', 'prueba'), [])
 
@@ -523,7 +523,7 @@ class TestHerramienta(unittest.TestCase):
         pila = TR.PILA.format(ruta='motor/cifrado.py', funcion='verificar_archivo', linea=265)
         reg = DP.PLANTILLAS_REGISTRO[[n for n, _p in DP.PLANTILLAS_REGISTRO].index('archivo')][1]
         reg = reg.replace('{fecha}', '2026-12-12 10:00:00').replace('{sentido}', 'apply').replace(
-            '{parche}', '1.6.0_a_1.6.1').replace('{paso}', '5').replace('{ruta}', 'motor/netcap/corrida.py').replace(
+            '{parche}', '1.6.0_to_1.6.1').replace('{paso}', '5').replace('{ruta}', 'motor/netcap/corrida.py').replace(
             '{accion}', 'replaced')
         cuenta = [0]
         pares = sin_identificadores([(1, pila), (2, reg), (3, 'motor/netcap/corrida.py de la corrida')], cuenta)

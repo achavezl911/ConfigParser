@@ -19,10 +19,11 @@ the operator, the client and the package reader see is in English; file and fold
   `reports\summary.md`, `findings.md`, `coverage.md`, `flows.md`, `segmentation.md`, `tables\changes.csv` and
   `tables\ip_inventory.csv`; `--diff` still reads a package with the old names.
 - **Patch names in English (EN-P4):** `ConfigParser_patch_<base>_to_<target>.zip` with `APPLY_PATCH.cmd`,
-  `apply_patch.sh`, `PATCH.txt` and `applier\`; `patch_history\` with `IN_PROGRESS.json`, `log.txt`,
-  `apply_<date_time>.txt`, `CONTINUE.cmd`, `REVERT.cmd`, `backup\` and `new\`; `PATCH_INCOMPLETE_README.txt`. A
-  patch from 1.6.0 ends with `CFG-11` until the operator renames what `config\` still has (D69); after
-  "Patch applied" the console says so.
+  `apply_patch.sh`, `PATCH.txt`, `applier\`, `lists\` and `payload\`; `patch_history\` with `IN_PROGRESS.json`,
+  `log.txt`, `apply_<date_time>.txt`, `CONTINUE.cmd`, `REVERT.cmd`, `backup\`, `new\`, `set_aside\` and
+  `previous_state.json`; `PATCH_INCOMPLETE_README.txt`. The journal and the logs name the patch
+  `<base>_to_<target>`; the diagnostic zip keeps the run traces in `runs\`. A patch from 1.6.0 ends with
+  `CFG-11` until the operator renames what `config\` still has (D69); after "Patch applied" the console says so.
 - **`opciones.ini` options in English:** `organization`, `project`, `pseudonymize = yes | no`. A 1.6.0 option
   (`organizacion`, `proyecto`, `seudonimizar`) stops the run with `CFG-03`, which names the new option. A patch never
   touches `config\opciones.ini` (D69). `ciclo.csv` takes the new columns (`type,value,end_of_sale,end_of_support,note`)

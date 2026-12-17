@@ -8,15 +8,15 @@ Uso:  python tools/armar_parche.py [--bases <carpeta>] [--python <zip>] [--pytho
 - Versiones: el destino es el __version__ de motor/__init__.py del árbol; las bases, las listas <versión>.txt de
   parche/bases/ (o de --bases). <base> es la más antigua. No arma si el destino no es mayor que cada base.
 - Una sola carpeta raíz ConfigParser_patch_<base>_to_<destino>/ con APPLY_PATCH.cmd (CRLF), apply_patch.sh (LF,
-  modo 755), PATCH.txt (de parche/PARCHE.plantilla.txt), applier/ (parche/aplicador/*.py y la compuerta), carga/
+  modo 755), PATCH.txt (de parche/PARCHE.plantilla.txt), applier/ (parche/aplicador/*.py y la compuerta), payload/
   (el producto destino completo, como en el kit completo: sin python/, python38/, input/, output/ ni
-  SHA256SUMS.txt; con config/README.txt, options.ini y los ejemplos) y listas/ (<base>.txt de cada base y
+  SHA256SUMS.txt; con config/README.txt, options.ini y los ejemplos) y lists/ (<base>.txt de cada base y
   <destino>.txt).
 - La lista destino es el SHA256SUMS.txt que tendría el kit completo destino (tools/armar_kit.py) con el mismo Python:
   las líneas del producto y de config/ se calculan del árbol (armar_entrega.contenido(), mismo formato y orden);
   las de Python (python/, python38/ y LICENSES/, que sale de los zips de Python) se toman de la base, porque el
   parche no cambia Python. Si las bases difieren en Python, no arma.
-- LICENSES/ es producto para el aplicador (va en carga/): si las bases la listan, hacen falta --python y --python38
+- LICENSES/ es producto para el aplicador (va en payload/): si las bases la listan, hacen falta --python y --python38
   (los zips del kit base, admitidos por terceros.json como en armar_kit.py), y sus líneas deben ser las de la base.
 - D74: la huella del zip no va dentro del zip; PATCH.txt dice cómo calcularla (certutil) y viaja en el .sha256.
 - Sin secretos: rechaza el árbol con config/age_recipients.txt, algo en input/ (salvo .gitkeep vacío) o en
@@ -41,6 +41,7 @@ LICENCIAS_160 = 'LICENCIAS/'   # EN-P1: el nombre de LICENSES/ en la 1.6.0 (su l
 NOMBRE = 'ConfigParser_patch_%s_to_%s'   # EN-P4: antes ConfigParser_parche_%s_a_%s
 PLANTILLA = 'parche/PARCHE.plantilla.txt'   # EN-P4: en el zip, PATCH.txt
 APLICADOR = 'applier/'   # EN-P4: parche/aplicador/ del repositorio va al zip como applier/
+CARGA, LISTAS = 'payload/', 'lists/'   # EN-P4b: antes carga/ y listas/
 HUECOS = ('<bases>', '<target>', '<zip>', '<folder>', '<names>')   # EN-H: en inglés, como la plantilla
 INGLES = (1, 6, 1)   # EN-P4: la primera versión con los nombres de archivos y carpetas en inglés
 NOMBRES_IGUALES = 'File and folder names do not change.'
@@ -61,11 +62,11 @@ VERSION_MAL = 'La versión del árbol (%s) no es de la forma d.d.d.'
 NO_MAYOR = 'El destino %s no es mayor que la base %s: no se arma.'
 OTRO_PYTHON = ('Las bases difieren en Python (%s): no se arma; un cambio de Python va con un kit completo (D66).')
 FALTAN_ZIPS = ('Las bases listan LICENSES/ (%s): indique --python y --python38 con los zips del kit base para '
-               'llevarla en carga/.')
+               'llevarla en payload/.')
 ZIPS_OTROS = 'Los zips de Python no son los de la base (%s): no se arma.'
 SECRETO = 'El árbol tiene %s (%s): no se arma un parche con datos del cliente ni llaves.'
 ARBOL_MAL = 'El árbol no trae %s.'
-FUERA_MAL = 'La entrega del árbol trae %s, que no va en carga/.'
+FUERA_MAL = 'La entrega del árbol trae %s, que no va en payload/.'
 PLANTILLA_MAL = 'La plantilla %s no tiene el hueco %s.'
 
 
@@ -143,7 +144,7 @@ def python_de_las_bases(bases):
 
 
 def licencias(python_base, python, python38, terceros):
-    """[(ruta, bytes)] de LICENSES/ para carga/, de los zips de Python (armar_kit), que deben dar exactamente las
+    """[(ruta, bytes)] de LICENSES/ para payload/, de los zips de Python (armar_kit), que deben dar exactamente las
     líneas de Python de la base. Sin zips: [] si la base no lista LICENSES/."""
     if python is None and python38 is None:
         faltan = sorted(r for r in python_base if r.startswith('LICENSES/'))
@@ -246,9 +247,9 @@ def contenido(bases, python=None, python38=None, terceros=K.TERCEROS):
         raise ErrorParche(ARBOL_MAL % 'parche/aplicador/')
     datos += [(APLICADOR + n, _leer('parche/aplicador/' + n)) for n in aplicador]
     datos.append((APLICADOR + 'compuerta.py', _leer('parche/compuerta.py')))
-    datos += [('carga/' + r, d) for r, d in producto]
-    datos += [('listas/%s.txt' % v, bases[v]) for v in orden]
-    datos.append(('listas/%s.txt' % destino, lista))
+    datos += [(CARGA + r, d) for r, d in producto]
+    datos += [(LISTAS + '%s.txt' % v, bases[v]) for v in orden]
+    datos.append((LISTAS + '%s.txt' % destino, lista))
     revisar_secretos(datos)
     return carpeta, sorted(datos)
 
@@ -297,7 +298,7 @@ def main(argv=None):
         print('ERROR: %s' % exc, file=sys.stderr)
         return 1
     print('Parche: %s (%d archivos)' % (zpath, len(rels)))
-    for carpeta in (APLICADOR, 'carga/', 'listas/'):
+    for carpeta in (APLICADOR, CARGA, LISTAS):
         print('  %s: %d archivos' % (carpeta, sum(1 for r in rels if r.startswith(carpeta))))
     print('SHA-256: %s' % zsha)
     print('La huella no va dentro del zip (D74): viaja en %s.sha256 y se dicta por teléfono.'

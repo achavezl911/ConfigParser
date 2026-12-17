@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """La secuencia del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19).
 
-Pasos 1 (verifica sin cambiar nada), 2 (new/, backup/ y estado_previo.json, verificados), 3 (herramientas y
+Pasos 1 (verifica sin cambiar nada), 2 (new/, backup/ y previous_state.json, verificados), 3 (herramientas y
 diario) y 10 (cierre); los pasos 4 a 9 son ap_llevar.llevar_a(objetivo, fuente). Acciones:
   aplicar    APPLY_PATCH: con un diario de este parche, reanuda según su sentido.
   continuar  CONTINUE: termina lo que dice el diario.
@@ -14,11 +14,11 @@ busca aplicar.py (hasta 3 niveles arriba).
 Carpeta del parche (la arma 161-F; las pruebas, en un temporal):
   APPLY_PATCH.cmd, apply_patch.sh   lanzadores (eligen la acción y el kit por su nombre)
   applier/                                estos módulos, aplicar.py y compuerta.py (plantilla con <destino>)
-  listas/<versión>.txt                    el SHA256SUMS.txt completo (producto, Python y config/) de cada versión que
+  lists/<versión>.txt                     el SHA256SUMS.txt completo (producto, Python y config/) de cada versión que
                                           acepta como base y del destino, que es la más nueva
-  carga/                                  el producto destino completo, sin Python ni SHA256SUMS.txt
+  payload/                                el producto destino completo, sin Python ni SHA256SUMS.txt
 patch_history/<destino>/ (paso 3) tiene la misma forma, con CONTINUE.cmd, REVERT.cmd, continue.sh y
-revert.sh (copias de los lanzadores), new/ en lugar de carga/, backup/, estado_previo.json y aparte/.
+revert.sh (copias de los lanzadores), new/ en lugar de payload/, backup/, previous_state.json y set_aside/.
 Nunca escribe en output/, input/ ni en los archivos del cliente en config/ (D69).
 """
 
@@ -27,11 +27,11 @@ import os
 import ap_codigos as C
 import ap_guardas as G
 import ap_reparar as REP
-from ap_comun import (APLICADOR, CONFIG_NUESTRO, HISTORIAL, KIT, LEEME, NUEVO, PREVIO, PUNTOS, RESPALDO, SUMAS, V3,
-                      ErrorParche, FuenteDanada, J, barrer_temporales, borrar_carpeta, clave, copiar_verificado,
-                      escribir, escribir_previo, gancho, huella, leer, leer_diario, leer_previo, nombres_160,
-                      parsear_lista, producto, quitar, quitar_diario, quitar_tmp_diario, sha256, sha256_datos,
-                      verificar_fuente)
+from ap_comun import (APLICADOR, CARGA, CONFIG_NUESTRO, HISTORIAL, KIT, LEEME, LISTAS, NUEVO, PARCHE, PREVIO, PUNTOS,
+                      RESPALDO, SUMAS, V3, ErrorParche, FuenteDanada, J, barrer_temporales, borrar_carpeta, clave,
+                      copiar_verificado, escribir, escribir_previo, gancho, huella, leer, leer_diario, leer_previo,
+                      nombres_160, parsear_lista, producto, quitar, quitar_diario, quitar_tmp_diario, sha256,
+                      sha256_datos, verificar_fuente)
 from ap_llevar import FallaVerificacion, corta, llevar_a
 from ap_plantillas import Registro, nombre_excepcion
 from ap_reintentos import INTENTOS, RUTA_DIARIO, Bloqueado, diario, reintentar
@@ -107,16 +107,16 @@ def cargar(ctx):
     if not (any(os.path.isfile(os.path.join(ctx.kit, g)) for g in KIT)
             and os.path.isdir(os.path.join(ctx.kit, 'motor'))):
         raise ErrorParche('PAR-01', C.TEXTOS['PAR-01'])
-    carpeta = os.path.join(ctx.casa, 'listas')
+    carpeta = os.path.join(ctx.casa, LISTAS)
     try:
         for n in sorted(os.listdir(carpeta)):
             if n.endswith('.txt') and V3.match(n[:-4]):
                 datos = leer(os.path.join(carpeta, n))
                 ctx.listas[n[:-4]] = (datos, parsear_lista(datos))
     except (OSError, ValueError):
-        raise _danado('listas')
+        raise _danado(LISTAS)
     if not ctx.listas:
-        raise _danado('listas')
+        raise _danado(LISTAS)
     versiones = sorted(ctx.listas, key=clave)
     ctx.destino, ctx.bases = versiones[-1], versiones[:-1]
     ctx.carpeta = os.path.join(ctx.hist, ctx.destino)
@@ -134,7 +134,7 @@ def cargar(ctx):
         for nombre, _ in LANZADORES:
             if not os.path.isfile(os.path.join(ctx.casa, nombre)):
                 raise _danado(nombre)
-        carga = os.path.join(ctx.casa, 'carga')
+        carga = os.path.join(ctx.casa, CARGA)
         ctx.carga = carga if os.path.isdir(carga) else None
     rutas, ctx.permitidas = set(), {SUMAS}
     for _, lista in ctx.listas.values():
@@ -145,7 +145,7 @@ def cargar(ctx):
 
 
 def _parche(base, destino):
-    return '%s_a_%s' % (base, destino)
+    return PARCHE % (base, destino)
 
 
 def _base(ctx, base):
@@ -174,8 +174,8 @@ def preparar_nuevo(ctx, nuevo_obj):
 
 
 def preparar(ctx, previo, nuevo_obj, conservar=False):
-    """Paso 2 al aplicar: backup/ (lo que el parche toca, tal como estaba), new/ y estado_previo.json.
-    conservar (REPARAR en el destino): estado_previo.json y backup/ de la aplicación anterior se quedan."""
+    """Paso 2 al aplicar: backup/ (lo que el parche toca, tal como estaba), new/ y previous_state.json.
+    conservar (REPARAR en el destino): previous_state.json y backup/ de la aplicación anterior se quedan."""
     ctx.paso = 2
     ctx.registro.en_paso(2, 'inicio')
     ctx.decir('Step 2 of 11: backup and new files.')
@@ -195,7 +195,7 @@ def preparar(ctx, previo, nuevo_obj, conservar=False):
     try:
         preparar_nuevo(ctx, nuevo_obj)
     except FuenteDanada:
-        raise _danado('carga')
+        raise _danado(CARGA)
     malas = verificar_fuente(previo, respaldo)
     if malas:
         raise ErrorParche('PAR-12', C.TEXTOS['PAR-12'] % malas[0])
@@ -232,7 +232,7 @@ def herramientas(ctx, sentido, h_obj):
     gancho(sentido, 'paso3')
     if not ctx.desde_historial:
         _copiar_carpeta(os.path.join(ctx.casa, APLICADOR), os.path.join(ctx.carpeta, APLICADOR), '.py')
-        _copiar_carpeta(os.path.join(ctx.casa, 'listas'), os.path.join(ctx.carpeta, 'listas'), '.txt')
+        _copiar_carpeta(os.path.join(ctx.casa, LISTAS), os.path.join(ctx.carpeta, LISTAS), '.txt')
         for origen, copias in LANZADORES:
             datos = leer(os.path.join(ctx.casa, origen))
             for c in copias:
@@ -364,7 +364,7 @@ def aplicar(ctx):
         revisar_python(ctx, base)
         ctx.decir('Step 1 of 11: installed version by fingerprint: ConfigParser %s; kit Python intact.' % base)
     if ctx.carga is None:
-        raise _danado('carga')
+        raise _danado(CARGA)
     previo = previo or estado_actual(ctx, base)
     nuevo_obj = objetivo_aplicar(ctx, previo)
     malas = sorted(r for r, x in nuevo_obj.items() if x and r != SUMAS and sha256(J(ctx.carga, r)) != x)

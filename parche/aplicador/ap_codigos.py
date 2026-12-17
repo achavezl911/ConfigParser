@@ -21,7 +21,7 @@ CATALOGO = (
     ('PAR-09', 'Patch: a patch for another version is half-applied; finish it with that patch\'s CONTINUE.cmd.'),
     ('PAR-10', 'Patch: the journal patch_history/IN_PROGRESS.json cannot be read or does not belong to the patch.'),
     ('PAR-11', 'Patch: REVERT.cmd with no half-applied patch, and the installed version is not that patch\'s target.'),
-    ('PAR-12', 'Patch: backup/ or estado_previo.json is missing or does not match its SHA-256; cannot revert.'),
+    ('PAR-12', 'Patch: backup/ or previous_state.json is missing or does not match its SHA-256; cannot revert.'),
     ('PAR-13', 'Patch: new/ is missing or does not match its SHA-256; cannot move forward (REVERT.cmd can).'),
     ('PAR-14', 'Patch: the check of the new program files failed while applying; the copy went back to its '
                'previous state.'),

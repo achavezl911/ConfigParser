@@ -8,10 +8,10 @@ Cuando ninguna versión coincide del todo (APPLY_PATCH sin diario), ofrecer():
   consola, todos en el registro) y ofrece REPARAR. Sin la palabra escrita: código 1 sin cambios (PAR-02, o PAR-08 si
   la más cercana es la destino).
   - Producto alterado en la base: sigue igual que EP1; los archivos raros quedan en backup/ y en
-    estado_previo.json. REVERT los repone y avisa (PAR-24, raros()).
+    previous_state.json. REVERT los repone y avisa (PAR-24, raros()).
   - Destino con diferencias (también si solo difiere la lista del disco): si patch_history/<destino>/ tiene un
-    estado_previo.json válido con su backup/ íntegro, se conservan (REVERT sigue llevando a la base) y los
-    archivos distintos van a aparte/; si no, el estado actual es el previo, sobre la base más nueva que acepta.
+    previous_state.json válido con su backup/ íntegro, se conservan (REVERT sigue llevando a la base) y los
+    archivos distintos van a set_aside/; si no, el estado actual es el previo, sobre la base más nueva que acepta.
 No se ofrece sin carga (desde patch_history/) ni con una versión declarada anterior a todas las bases.
 """
 
@@ -53,7 +53,7 @@ def listar(ctx, vers, disco, cercana):
 
 def ofrecer(ctx, vers, disco):
     """(base, previo o None, conservar) para seguir igual que EP1 si el cliente escribe REPARAR; si no, ErrorParche
-    sin cambios. previo None: se toma del disco (estado_actual). conservar: estado_previo.json y backup/ de una
+    sin cambios. previo None: se toma del disco (estado_actual). conservar: previous_state.json y backup/ de una
     aplicación anterior de este parche se quedan como están."""
     ctx.registro.inicio('ninguna')
     mas_nueva(ctx)
@@ -81,6 +81,6 @@ def ofrecer(ctx, vers, disco):
 
 
 def raros(ctx, previo):
-    """§3.1: cuántos archivos del producto de estado_previo.json no coincidían con su base (copia reparada)."""
+    """§3.1: cuántos archivos del producto de previous_state.json no coincidían con su base (copia reparada)."""
     pb = producto(ctx.listas[ctx.base][1])
     return sum(1 for r, x in previo.items() if r != SUMAS and r.split('/')[0] != 'config' and x != pb.get(r))

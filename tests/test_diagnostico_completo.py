@@ -146,10 +146,9 @@ class TestEG1_Fuga(_Base):
         self.assert_final(txt, omitidas=len(EDITADAS))
         corrida = sorted(d for d in os.listdir(r('output')) if re.match(r'2026[0-9]{4}_[0-9]{6}\Z', d)
                          and d != '20261201_090000')[0]
-        self.assertEqual(sorted(miembros), ['corridas/20261201_090000/trace.txt',
-                                            'corridas/%s/trace.txt' % corrida, 'diagnostic.txt',
-                                            'output/last_error.txt'])
-        vieja = miembros['corridas/20261201_090000/trace.txt'].split('\r\n')
+        self.assertEqual(sorted(miembros), ['diagnostic.txt', 'output/last_error.txt',
+                                            'runs/20261201_090000/trace.txt', 'runs/%s/trace.txt' % corrida])
+        vieja = miembros['runs/20261201_090000/trace.txt'].split('\r\n')
         self.assertEqual(vieja, TRAZA_EDITADA[:4] + ['line omitted'] * len(EDITADAS) + TRAZA_EDITADA[4:] + [''])
         self.assertIn('Runs: 20261201_090000 · lines: %d · omitted: %d · final code 2\r\n'
                       % (len(TRAZA_EDITADA) + len(EDITADAS), len(EDITADAS)), txt)

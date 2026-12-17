@@ -43,7 +43,7 @@ _C = r'%s|(?:%s) [0-9]+(?:, (?:%s) [0-9]+)*'
 HUECOS = {
     'fecha': '[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}', 'n': '[0-9]+', 'version': _V + '|unknown',
     'lista': _V3 + '|SHA256SUMS.txt|none',
-    'parche': _V3 + '_a_' + _V3, 'sentido': 'apply|revert', 'paso': '1[01]|[1-9]', 'salida': '[0-9]',
+    'parche': _V3 + '_to_' + _V3, 'sentido': 'apply|revert', 'paso': '1[01]|[1-9]', 'salida': '[0-9]',
     'sha8': '[0-9a-f]{8}|no hash', 'codigo': '(?:PRE|CFG|COR|PAR)-[0-9]{2}', 'extension': _E,
     'tamano': r'[0-9]+(?:\.[0-9])? (?:B|KB|MB|GB)', 'ruta': r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*',
     'excepcion': r'[A-Za-z_][A-Za-z0-9_.]*',

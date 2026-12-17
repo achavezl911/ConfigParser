@@ -8,10 +8,10 @@
   3. Cada zip se extrae dentro del kit y se aplica con apply_patch.sh (paso 11 incluido: comprobar da READY).
   4. EP12: el kit parchado es idéntico al kit completo destino que arma tools/armar_kit.py de la rama con el mismo
      Python, fuera de config/, input/, output/, patch_history/ y la carpeta extraída del parche, incluida la
-     lista (SHA256SUMS.txt) byte a byte, que es también listas/<destino>.txt del parche.
+     lista (SHA256SUMS.txt) byte a byte, que es también lists/<destino>.txt del parche.
      EP15: 1.6.0 → 1.6.5 → 1.6.9 (dos parches) da el mismo árbol que 1.6.0 → 1.6.9 con el parche que acepta las
      dos bases (y que el kit completo 1.6.9).
-  5. 161-G, armado real: con la versión del árbol (1.6.1), armar_parche.py arma 1.6.0_a_1.6.1 de una copia de la rama
+  5. 161-G, armado real: con la versión del árbol (1.6.1), armar_parche.py arma 1.6.0_to_1.6.1 de una copia de la rama
      (lista base del kit 1.6.0 de git, con los zips sintéticos); aplicado, el kit queda igual al kit completo 1.6.1.
 Sin la historia de git se omite con su motivo; con CONFIGPARSER_CI_LOCAL=1 (tools/ci_local.py) falla en lugar de
 omitirse. Corre con el Python de la suite (3.13 y 3.8, EP14); en Linux comprueba el bit de ejecución de los .sh.
@@ -113,7 +113,7 @@ class TestInvariante(unittest.TestCase):
         cls.parche_a = herramienta(intermedia, 'armar_parche.py', ['--bases', bases] + cls.python,
                                    os.path.join(t, 'pa'))
         with zipfile.ZipFile(cls.parche_a) as zf:
-            lista_intermedia = zf.read('ConfigParser_patch_%s_to_%s/listas/%s.txt' % (K.BASE, INTERMEDIA, INTERMEDIA))
+            lista_intermedia = zf.read('ConfigParser_patch_%s_to_%s/lists/%s.txt' % (K.BASE, INTERMEDIA, INTERMEDIA))
         K.escribir_arbol(bases + '_y_165', {K.BASE + '.txt': lista_base, INTERMEDIA + '.txt': lista_intermedia})
         cls.parche_b = herramienta(final, 'armar_parche.py', ['--bases', bases + '_y_165'] + cls.python,
                                    os.path.join(t, 'pb'))
@@ -148,7 +148,7 @@ class TestInvariante(unittest.TestCase):
 
     def test_ep12_parchado_igual_al_kit_completo(self):
         with zipfile.ZipFile(self.parche) as zf:
-            lista = zf.read('ConfigParser_patch_%s_to_%s/listas/%s.txt' % (K.BASE, FINAL, FINAL))
+            lista = zf.read('ConfigParser_patch_%s_to_%s/lists/%s.txt' % (K.BASE, FINAL, FINAL))
             modos = dict((i.filename.split('/', 1)[1], i.external_attr >> 16) for i in zf.infolist())
         self.assertEqual(lista, self.lista_final)
         self.assertEqual(modos['apply_patch.sh'] & 0o777, 0o755)
@@ -184,7 +184,7 @@ class TestInvariante(unittest.TestCase):
                            os.path.join(self.tmp, 'kit_real_x'))
         lista = leer(os.path.join(completo, K.SUMAS))
         with zipfile.ZipFile(zpath) as zf:
-            self.assertEqual(zf.read('%s/listas/%s.txt' % (K.PARCHE, version)), lista)
+            self.assertEqual(zf.read('%s/lists/%s.txt' % (K.PARCHE, version)), lista)
             texto = zf.read(K.PARCHE + '/PATCH.txt').decode('utf-8')
         self.assertIn('ConfigParser: patch from %s to %s\r\n' % (K.BASE, version), texto)
         self.assertIn('What %s brings\r\n' % version, texto)

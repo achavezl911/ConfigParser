@@ -47,27 +47,27 @@ from motor import ubicacion as U  # noqa: E402
 from tests.netcap.test_netcap_parser import ALLOWED_MODULES  # noqa: E402
 
 MARCA = 'MARCAFUGA'
-DIARIO = {'parche': '1.6.0_a_1.6.1', 'base': '1.6.0', 'destino': '1.6.1', 'sentido': 'aplicar', 'paso': 6,
+DIARIO = {'parche': '1.6.0_to_1.6.1', 'base': '1.6.0', 'destino': '1.6.1', 'sentido': 'aplicar', 'paso': 6,
           'huella_objetivo': 'ab' * 32}
 MODULOS = ("import sys, json; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import diagnose; "
            "c = diagnose.main(sys.argv[1]); print('MOTOR=' + json.dumps(sorted(m for m in sys.modules "
            "if m == 'motor' or m.startswith('motor.')))); sys.exit(c)")
 REGISTRO = [
-    '2026-12-08 10:00:00 · apply 1.6.0_a_1.6.1 · start · version by fingerprint 1.6.0',
-    '2026-12-08 10:00:01 · apply 1.6.0_a_1.6.1 · step 6 · done',
-    '2026-12-08 10:00:01 · apply 1.6.0_a_1.6.1 · step 6 · motor/previa.py · replaced',
-    '2026-12-08 10:00:02 · apply 1.6.0_a_1.6.1 · in base 0 · in target 85 · missing 0 · other 0',
-    '2026-12-08 10:00:02 · apply 1.6.0_a_1.6.1 · Kit Python python/ matches',
-    '2026-12-08 10:00:02 · apply 1.6.0_a_1.6.1 · typed confirmation REPAIR · accepted',
-    '2026-12-08 10:00:03 · revert 1.6.0_a_1.6.1 · step 7 · failure PermissionError [PAR-03]',
-    '2026-12-08 10:00:03 · apply 1.6.0_a_1.6.1 · step 10 · new/ left undeleted (OSError)',
-    '2026-12-08 10:00:04 · apply 1.6.0_a_1.6.1 · end · applied · code 0',
-    '2026-12-08 10:00:04 · apply 1.6.0_a_1.6.1 · end · no changes · code 1 [PAR-02]',
+    '2026-12-08 10:00:00 · apply 1.6.0_to_1.6.1 · start · version by fingerprint 1.6.0',
+    '2026-12-08 10:00:01 · apply 1.6.0_to_1.6.1 · step 6 · done',
+    '2026-12-08 10:00:01 · apply 1.6.0_to_1.6.1 · step 6 · motor/previa.py · replaced',
+    '2026-12-08 10:00:02 · apply 1.6.0_to_1.6.1 · in base 0 · in target 85 · missing 0 · other 0',
+    '2026-12-08 10:00:02 · apply 1.6.0_to_1.6.1 · Kit Python python/ matches',
+    '2026-12-08 10:00:02 · apply 1.6.0_to_1.6.1 · typed confirmation REPAIR · accepted',
+    '2026-12-08 10:00:03 · revert 1.6.0_to_1.6.1 · step 7 · failure PermissionError [PAR-03]',
+    '2026-12-08 10:00:03 · apply 1.6.0_to_1.6.1 · step 10 · new/ left undeleted (OSError)',
+    '2026-12-08 10:00:04 · apply 1.6.0_to_1.6.1 · end · applied · code 0',
+    '2026-12-08 10:00:04 · apply 1.6.0_to_1.6.1 · end · no changes · code 1 [PAR-02]',
 ]
 EDITADAS = [   # el registro editado a mano: ninguna casa
-    '2026-12-08 10:00:01 · apply 1.6.0_a_1.6.1 · step 6 · C:/Users/%s/motor/previa.py · replaced' % MARCA,
-    '2026-12-08 10:00:03 · apply 1.6.0_a_1.6.1 · step 7 · failure %s [PAR-03]' % MARCA,
-    '2026-12-08 10:00:00 · apply 1.6.0_a_10.1.2.3 · start · version by fingerprint 1.6.0',
+    '2026-12-08 10:00:01 · apply 1.6.0_to_1.6.1 · step 6 · C:/Users/%s/motor/previa.py · replaced' % MARCA,
+    '2026-12-08 10:00:03 · apply 1.6.0_to_1.6.1 · step 7 · failure %s [PAR-03]' % MARCA,
+    '2026-12-08 10:00:00 · apply 1.6.0_to_10.1.2.3 · start · version by fingerprint 1.6.0',
     'nota a mano: equipo %s 10.1.2.3' % MARCA,
 ]
 
@@ -126,7 +126,7 @@ class TestEstatico(unittest.TestCase):
         self.assertEqual(DP.CODIFICACIONES, T.CODIFICACIONES)
         self.assertEqual(DP.SERVICIOS, T.SERVICIOS)
 
-    def test_aviso_d85_igual_a_ubicacion(self):
+    def test_aviso_d85_igual_to_ubicacion(self):
         self.assertEqual((DG.VARIABLES, DG.COMPONENTES, DG.RED), (U.VARIABLES, U.COMPONENTES, U.RED))
         tmp = tempfile.mkdtemp(prefix='d85_')
         self.addCleanup(shutil.rmtree, tmp, True)
@@ -203,7 +203,7 @@ class TestValidador(unittest.TestCase):
         'n': (['0', '123'], ['1.5', '-1', '10.1.2.3', 'swplantanorte01']),
         'version': (['1.6', '3.8.20', 'unknown'], ['10.1.2.3', '1', 'v1.6', 'desconocida']),
         'lista': (['1.6.1', 'SHA256SUMS.txt', 'none'], ['1.6', '10.1.2.3', 'otra.txt', 'ninguna']),
-        'parche': (['1.6.0_a_1.6.1'], ['1.6_a_1.6.1', '1.6.0_a_10.1.2.3']),
+        'parche': (['1.6.0_to_1.6.1'], ['1.6_to_1.6.1', '1.6.0_to_10.1.2.3']),
         'sentido': (['apply', 'revert'], ['otro', 'aplicar']),
         'paso': (['1', '9', '11'], ['0', '12', '1.5']),
         'salida': (['0', '4'], ['10', '-1']),
@@ -390,7 +390,7 @@ class TestEG4_Alterado(_ConKit):
         aqui, todo = 'ConfigParser_patch_1.6.0_to_1.6.1', 'ConfigParser_patch_1.6.1_to_1.6.2'
         _escribir(self.ruta(aqui + '/PATCH.txt'), b'parche sintetico\r\n')
         _escribir(self.ruta(aqui + '/applier/aplicar.py'), b'# sintetico\n')
-        _escribir(self.ruta(aqui + '/carga/motor/previa.py'), b'# sintetico\n')
+        _escribir(self.ruta(aqui + '/payload/motor/previa.py'), b'# sintetico\n')
         _escribir(self.ruta('%s/%s/APPLY_PATCH.cmd' % (todo, todo)), b'@echo off\r\n')
         _escribir(self.ruta('suelto.py'), b'# sobrante\n')
         codigo, salida = self.diag()
@@ -452,7 +452,7 @@ class TestEG10_SinEscritura(_ConKit):
         self.assertEqual(codigo, 1, salida)
         lineas = salida.splitlines()
         self.assertEqual(lineas[-1], 'No package [PRE-02]: could not write to output/; copy this summary')
-        self.assertIn('Patch journal: patch 1.6.0_a_1.6.1 · direction apply · step 6 [PRE-07]', lineas)
+        self.assertIn('Patch journal: patch 1.6.0_to_1.6.1 · direction apply · step 6 [PRE-07]', lineas)
         self.assertNotIn('Traceback', salida)
         for ln in lineas:
             self.assertTrue(DP.plantilla_de(ln), ln)
@@ -489,11 +489,11 @@ class TestEG11_SinMotor(_ConKit):
         _escribir(self.ruta('patch_history/IN_PROGRESS.json'), json.dumps(DIARIO))
         txt = self.sin_motor()
         self.assertIn('Mode: standalone, without importing the engine · patch journal\r\n', txt)
-        self.assertIn('Patch journal: patch 1.6.0_a_1.6.1 · direction apply · step 6 [PRE-07]\r\n', txt)
+        self.assertIn('Patch journal: patch 1.6.0_to_1.6.1 · direction apply · step 6 [PRE-07]\r\n', txt)
         self.assertNotIn('Parte completa', txt)
 
     def test_diario_ilegible(self):
-        for malo in (dict(DIARIO, paso=True), dict(DIARIO, paso=12), dict(DIARIO, parche='1.6.0_a_1.6.2'),
+        for malo in (dict(DIARIO, paso=True), dict(DIARIO, paso=12), dict(DIARIO, parche='1.6.0_to_1.6.2'),
                      dict(DIARIO, sentido='otro'), dict(DIARIO, huella_objetivo='ab'), dict(DIARIO, extra=1),
                      dict(DIARIO, base='1.6')):
             with self.subTest(diario=malo):
@@ -588,8 +588,8 @@ class TestFuga(_ConKit):
         _escribir(r('patch_history/log.txt'), '\r\n'.join(REGISTRO[:2] + EDITADAS[:2]) + '\r\n')
         _escribir(r('patch_history/apply_20261208_100000.txt'), '\n'.join(REGISTRO + EDITADAS[2:]) + '\n')
         _escribir(r('patch_history/apply_%s.txt' % MARCA), MARCA)
-        _escribir(r('patch_history/1.6.1/listas/%s.txt' % MARCA), MARCA)
-        _escribir(r('patch_history/1.6.1/listas/1.6.0.txt'), '%s  motor/%s.py\n' % ('0' * 64, MARCA) + '@\n')
+        _escribir(r('patch_history/1.6.1/lists/%s.txt' % MARCA), MARCA)
+        _escribir(r('patch_history/1.6.1/lists/1.6.0.txt'), '%s  motor/%s.py\n' % ('0' * 64, MARCA) + '@\n')
         codigo, salida = self.diag({'USERNAME': MARCA, 'COMPUTERNAME': MARCA, 'USER': MARCA})
         self.assertEqual(codigo, 0, salida)
         txt, miembros, corr = self.paquete()
@@ -620,15 +620,15 @@ class TestFuga(_ConKit):
 
 
 class TestListasDelAplicador(_ConKit):
-    """Diario y listas de patch_history/1.6.1/listas/ (DISENO_PARCHES_161.md §3.4), con SHA256SUMS.txt retirada."""
+    """Diario y listas de patch_history/1.6.1/lists/ (DISENO_PARCHES_161.md §3.4), con SHA256SUMS.txt retirada."""
 
     def preparar(self):
         with open(self.ruta('SHA256SUMS.txt'), 'rb') as fh:
             base = fh.read()
         os.remove(self.ruta('SHA256SUMS.txt'))
         nuevo = {'motor/previa.py': b'# previa 1.6.1\n', 'motor/marca.py': b'# marca 1.6.1\n'}
-        _escribir(self.ruta('patch_history/1.6.1/listas/1.6.0.txt'), base.replace(b'\r\n', b'\n'))
-        _escribir(self.ruta('patch_history/1.6.1/listas/1.6.1.txt'), self.lista_destino(base, nuevo))
+        _escribir(self.ruta('patch_history/1.6.1/lists/1.6.0.txt'), base.replace(b'\r\n', b'\n'))
+        _escribir(self.ruta('patch_history/1.6.1/lists/1.6.1.txt'), self.lista_destino(base, nuevo))
         return nuevo
 
     @staticmethod

@@ -337,7 +337,7 @@ column is the description of each code in the program.
 | PAR-09 | Patch: a patch for another version is half-applied; finish it with that patch's CONTINUE.cmd. | The `CONTINUE.cmd` the console names |
 | PAR-10 | Patch: the journal patch_history/IN_PROGRESS.json cannot be read or does not belong to the patch. | Do not copy anything over it; `diagnose.cmd` and §9 |
 | PAR-11 | Patch: REVERT.cmd with no half-applied patch, and the installed version is not that patch's target. | If the copy is already at the earlier version, nothing. If it does not match: `APPLY_PATCH.cmd` from the zip, type `REPAIR` and then revert |
-| PAR-12 | Patch: backup/ or estado_previo.json is missing or does not match its SHA-256; cannot revert. | Do not copy anything over it; §9 |
+| PAR-12 | Patch: backup/ or previous_state.json is missing or does not match its SHA-256; cannot revert. | Do not copy anything over it; §9 |
 | PAR-13 | Patch: new/ is missing or does not match its SHA-256; cannot move forward (REVERT.cmd can). | `REVERT.cmd`, or `APPLY_PATCH.cmd` from the patch zip |
 | PAR-14 | Patch: the check of the new program files failed while applying; the copy went back to its previous state. | Send `apply_<date_time>.txt` (§9) |
 | PAR-15 | Patch: terminal state; a file blocks moving forward and going back, and ConfigParser stays locked. | Do not copy anything over it; §9 (§10 may be needed) |

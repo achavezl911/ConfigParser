@@ -149,7 +149,7 @@ def escribir_arbol(raiz, archivos):
 
 
 def armar_parche(kit, listas, carga, nombre=PARCHE):
-    """La carpeta del parche dentro del kit: lanzadores y aplicador del repositorio, listas/ y carga/."""
+    """La carpeta del parche dentro del kit: lanzadores y aplicador del repositorio, lists/ y payload/."""
     casa = os.path.join(kit, nombre)
     for n in ('APPLY_PATCH.cmd', 'apply_patch.sh'):
         os.makedirs(casa, exist_ok=True)
@@ -159,8 +159,8 @@ def armar_parche(kit, listas, carga, nombre=PARCHE):
         if n.endswith('.py'):
             shutil.copy2(os.path.join(APLICADOR, n), os.path.join(casa, 'applier', n))
     shutil.copy2(os.path.join(RAIZ, 'parche', 'compuerta.py'), os.path.join(casa, 'applier', 'compuerta.py'))
-    escribir_arbol(os.path.join(casa, 'listas'), {v + '.txt': d for v, d in listas.items()})
-    escribir_arbol(os.path.join(casa, 'carga'), {r: d for r, d in carga.items()
+    escribir_arbol(os.path.join(casa, 'lists'), {v + '.txt': d for v, d in listas.items()})
+    escribir_arbol(os.path.join(casa, 'payload'), {r: d for r, d in carga.items()
                                                  if r.split('/')[0] not in ('python', 'python38') and r != SUMAS})
     return casa
 
