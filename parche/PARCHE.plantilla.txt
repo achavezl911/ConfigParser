@@ -8,7 +8,7 @@ This patch renames procesar.cmd to process.cmd and comprobar.cmd to check.cmd.
 
 What 1.6.1 brings
   - Everything you see is in English: console, report, Excel workbook, diagnostic and documents.
-    File and folder names do not change.
+    <names>
   - diagnose.cmd: if something fails, it gathers in output\ what the project team needs to
     understand the failure, without captures, passwords, device names or IP addresses. It works
     even if the copy is damaged.
@@ -58,8 +58,8 @@ Before you start: where the folder is
   <folder>\ appears inside it.
 
 4. Apply the patch
-  Double-click <folder>\APLICAR_PARCHE.cmd, with the same Windows user that runs ConfigParser.
-  (Linux: sh <folder>/aplicar_parche.sh.)
+  Double-click <folder>\APPLY_PATCH.cmd, with the same Windows user that runs ConfigParser.
+  (Linux: sh <folder>/apply_patch.sh.)
   The patch checks the copy, changes the program and at the end runs check. It must end with
   "READY: this computer can process."
   If the copy does not fully match the expected version, it lists the different files and offers
@@ -67,27 +67,27 @@ Before you start: where the folder is
   you can go back. Any other answer cancels with no changes.
 
 5. If something fails: do not delete or copy anything
-  Follow what the screen says. If the patch was left half-applied, PARCHE_A_MEDIAS_LEAME.txt (the
+  Follow what the screen says. If the patch was left half-applied, PATCH_INCOMPLETE_README.txt (the
   half-applied patch README) appears in the ConfigParser folder and says what to run
-  (historial_parches\<target>\CONTINUAR.cmd; historial_parches\ is the patch history).
+  (patch_history\<target>\CONTINUE.cmd; patch_history\ is the patch history).
   PAR-19 (a file is read-only or open) changes nothing: close what uses the file and run
-  APLICAR_PARCHE.cmd again, not CONTINUAR.cmd.
+  APPLY_PATCH.cmd again, not CONTINUE.cmd.
   If it is not solved, send the project team the most recent
-  historial_parches\aplicacion_<date_time>.txt file or read out by phone the PAR-.. code the screen
+  patch_history\apply_<date_time>.txt file or read out by phone the PAR-.. code the screen
   shows.
 
 6. With "READY", delete the extracted folder
-  Delete <folder>\ (and the zip, if you want). Do not delete historial_parches\: it keeps how to
+  Delete <folder>\ (and the zip, if you want). Do not delete patch_history\: it keeps how to
   go back.
 
-Going back to the earlier version (REVERTIR)
-  historial_parches\<target>\REVERTIR.cmd leaves the program as it was before the patch; your
+Going back to the earlier version (REVERT)
+  patch_history\<target>\REVERT.cmd leaves the program as it was before the patch; your
   configuration, input\ and output\ are not touched. Use it only if after the patch process or
   check fail where they used to work, or if the project team asks you to. If you applied
   several patches, revert the latest one first.
 
 Last resort: reinstall without losing data
-  Only if the copy is damaged and neither this patch nor REVERTIR fixes it, or if the project team
+  Only if the copy is damaged and neither this patch nor REVERT.cmd fixes it, or if the project team
   asks you to:
   1. Extract the kit zip the project team delivered (keep it) into a NEW folder.
   2. Move (cut and paste) config\, input\ and output\ from the old folder to the new folder.

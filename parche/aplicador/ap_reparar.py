@@ -1,22 +1,22 @@
 # -*- coding: utf-8 -*-
 """REPARAR (1.6.1, 161-E2; docs/ARQUITECTURA.md §19).
 
-Cuando ninguna versión coincide del todo (APLICAR_PARCHE sin diario), ofrecer():
+Cuando ninguna versión coincide del todo (APPLY_PATCH sin diario), ofrecer():
 - guardas: versión declarada más nueva que la destino (PAR-18) y Python del kit alterado (PAR-03, EP18): nunca
   REPARAR;
 - lista los archivos del producto que no coinciden con la versión más cercana (rutas nuestras; hasta LISTA en
   consola, todos en el registro) y ofrece REPARAR. Sin la palabra escrita: código 1 sin cambios (PAR-02, o PAR-08 si
   la más cercana es la destino).
-  - Producto alterado en la base: sigue igual que EP1; los archivos raros quedan en respaldo/ y en
-    estado_previo.json. REVERTIR los repone y avisa (PAR-24, raros()).
-  - Destino con diferencias (también si solo difiere la lista del disco): si historial_parches/<destino>/ tiene un
-    estado_previo.json válido con su respaldo/ íntegro, se conservan (REVERTIR sigue llevando a la base) y los
+  - Producto alterado en la base: sigue igual que EP1; los archivos raros quedan en backup/ y en
+    estado_previo.json. REVERT los repone y avisa (PAR-24, raros()).
+  - Destino con diferencias (también si solo difiere la lista del disco): si patch_history/<destino>/ tiene un
+    estado_previo.json válido con su backup/ íntegro, se conservan (REVERT sigue llevando a la base) y los
     archivos distintos van a aparte/; si no, el estado actual es el previo, sobre la base más nueva que acepta.
-No se ofrece sin carga (desde historial_parches/) ni con una versión declarada anterior a todas las bases.
+No se ofrece sin carga (desde patch_history/) ni con una versión declarada anterior a todas las bases.
 """
 
 import ap_codigos as C
-from ap_comun import SUMAS, ErrorParche, J, clave, leer_previo, producto, sha256, verificar_fuente
+from ap_comun import RESPALDO, SUMAS, ErrorParche, J, clave, leer_previo, producto, sha256, verificar_fuente
 from ap_guardas import confirmar, mas_nueva, version_declarada
 from ap_llevar import corta
 from ap_verificar import revisar_python
@@ -53,7 +53,7 @@ def listar(ctx, vers, disco, cercana):
 
 def ofrecer(ctx, vers, disco):
     """(base, previo o None, conservar) para seguir igual que EP1 si el cliente escribe REPARAR; si no, ErrorParche
-    sin cambios. previo None: se toma del disco (estado_actual). conservar: estado_previo.json y respaldo/ de una
+    sin cambios. previo None: se toma del disco (estado_actual). conservar: estado_previo.json y backup/ de una
     aplicación anterior de este parche se quedan como están."""
     ctx.registro.inicio('ninguna')
     mas_nueva(ctx)
@@ -75,7 +75,7 @@ def ofrecer(ctx, vers, disco):
     if cercana != ctx.destino:
         return cercana, None, False
     leido = leer_previo(ctx.carpeta, ctx.destino, ctx.bases, ctx.permitidas)
-    if leido and not verificar_fuente(leido[1], J(ctx.carpeta, 'respaldo')):
+    if leido and not verificar_fuente(leido[1], J(ctx.carpeta, RESPALDO)):
         return leido[0], leido[1], True
     return ctx.bases[-1], None, False
 

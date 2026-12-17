@@ -1,23 +1,23 @@
 @echo off
 rem ConfigParser: aplicador de parches (1.6.1, 161-E1 y 161-E2; docs/ARQUITECTURA.md, seccion 19, D68).
-rem El mismo archivo es APLICAR_PARCHE.cmd (en la carpeta del parche, dentro
-rem del kit) y, copiado en historial_parches\<destino>\, CONTINUAR.cmd y
-rem REVERTIR.cmd: la accion sale de su nombre. El kit (process.py, o procesar.py
+rem El mismo archivo es APPLY_PATCH.cmd (en la carpeta del parche, dentro
+rem del kit) y, copiado en patch_history\<destino>\, CONTINUE.cmd y
+rem REVERT.cmd: la accion sale de su nombre. El kit (process.py, o procesar.py
 rem en la 1.6.0, y motor\)
 rem se busca subiendo hasta 3 niveles: "Extraer aqui" (kit\<parche>\),
-rem "Extraer todo" (kit\<parche>\<parche>\) e historial_parches\<destino>\.
+rem "Extraer todo" (kit\<parche>\<parche>\) y patch_history\<destino>\.
 rem Sin kit arriba (el zip abierto en una carpeta temporal) no corre nada.
 rem Busca Python como process.cmd (CONFIGPARSER_PYTHON; el del kit: python\ en
 rem Windows 10 o posterior y python38\; py -3 y python del sistema), corre
-rem aplicador\aplicar.py y, si termina con 0, corre check.py del kit
+rem applier\aplicar.py y, si termina con 0, corre check.py del kit
 rem (comprobar.py si el kit quedo en la 1.6.0)
 rem (paso 11). Todas las rutas van entre comillas (espacios, parentesis, &).
-rem Uso: APLICAR_PARCHE.cmd [--kit <carpeta del kit>]
+rem Uso: APPLY_PATCH.cmd [--kit <carpeta del kit>]
 setlocal EnableExtensions DisableDelayedExpansion
 set "CP_AQUI=%~dp0"
 set "CP_ACCION=aplicar"
-if /i "%~n0"=="CONTINUAR" set "CP_ACCION=continuar"
-if /i "%~n0"=="REVERTIR" set "CP_ACCION=revertir"
+if /i "%~n0"=="CONTINUE" set "CP_ACCION=continuar"
+if /i "%~n0"=="REVERT" set "CP_ACCION=revertir"
 set "CP_KIT="
 if /i "%~1"=="--kit" set "CP_KIT=%~2"
 if defined CP_KIT goto con_kit
@@ -69,7 +69,7 @@ pause >nul
 exit /b 1
 
 :correr
-"%CP_EXE%" %CP_ARG% "%CP_AQUI%aplicador\aplicar.py" %CP_ACCION% --kit "%CP_DIR%."
+"%CP_EXE%" %CP_ARG% "%CP_AQUI%applier\aplicar.py" %CP_ACCION% --kit "%CP_DIR%."
 if not "%errorlevel%"=="0" exit /b %errorlevel%
 set "CP_GUION=check.py"
 if not exist "%CP_DIR%check.py" set "CP_GUION=comprobar.py"

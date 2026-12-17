@@ -2,7 +2,7 @@
 """Correcciones de la auditoría de la 1.6.1 (EN-A): AUD-01, 02, 03, 04, 08 y 09.
 
 C1 (AUD-01) rutas con el prefijo \\\\?\\ en desde_historial; C2 (AUD-02) reintentos del diario y del cierre; C3
-(AUD-03) sin PARCHE_A_MEDIAS_LEAME.txt huérfano; C4 (AUD-09) los dos textos de PAR-11; C5 (AUD-04) el diagnóstico no
+(AUD-03) sin PATCH_INCOMPLETE_README.txt huérfano; C4 (AUD-09) los dos textos de PAR-11; C5 (AUD-04) el diagnóstico no
 saca rutas del cliente de una lista editada; C6 (AUD-08) procesar y comprobar dan PRE-01 sin traza si falta un módulo
 de motor/. Todo con kits sintéticos (tests/kit_parche.py).
 """
@@ -24,8 +24,8 @@ import ap_secuencia as S   # noqa: E402
 from motor import previa   # noqa: E402
 
 P = None
-DIARIO = os.path.join('historial_parches', 'EN_CURSO.json')
-NUEVO = os.sep + os.path.join('historial_parches', DESTINO, 'nuevo')
+DIARIO = os.path.join('patch_history', 'IN_PROGRESS.json')
+NUEVO = os.sep + os.path.join('patch_history', DESTINO, 'new')
 
 
 def setUpModule():
@@ -54,7 +54,7 @@ def _reemplazo_que_falla(fallas):
 
 
 def _nuevo_imborrable():
-    """shutil.rmtree no borra historial_parches/<destino>/nuevo/ (otro proceso lo tiene tomado)."""
+    """shutil.rmtree no borra patch_history/<destino>/new/ (otro proceso lo tiene tomado)."""
     real = shutil.rmtree
 
     def falso(ruta, *args, **kw):
@@ -89,17 +89,17 @@ class Base(unittest.TestCase):
 
 
 class TestC1RutaExtendida(unittest.TestCase):
-    """AUD-01: desde historial_parches/<destino>/, casa lleva \\\\?\\ y la carpeta calculada desde el kit no."""
+    """AUD-01: desde patch_history/<destino>/, casa lleva \\\\?\\ y la carpeta calculada desde el kit no."""
 
     def casos(self, largo):
         kit = 'C:\\' + 'k' * (largo - 3)
         self.assertEqual(len(kit), largo)
-        casa = G.extendida(kit + '\\historial_parches\\' + DESTINO, nt=True)
-        carpeta = ntpath.join(G.extendida(kit, nt=True), 'historial_parches', DESTINO)
+        casa = G.extendida(kit + '\\patch_history\\' + DESTINO, nt=True)
+        carpeta = ntpath.join(G.extendida(kit, nt=True), 'patch_history', DESTINO)
         return casa, carpeta
 
-    def test_kit_de_130_caracteres(self):
-        casa, carpeta = self.casos(130)
+    def test_kit_de_134_caracteres(self):   # EN-P4: patch_history es 4 más corto que historial_parches (antes 130)
+        casa, carpeta = self.casos(134)
         self.assertTrue(casa.startswith('\\\\?\\'))
         self.assertFalse(carpeta.startswith('\\\\?\\'))
         self.assertNotEqual(ntpath.normcase(ntpath.realpath(casa)), ntpath.normcase(ntpath.realpath(carpeta)))
@@ -123,7 +123,7 @@ class TestC1RutaExtendida(unittest.TestCase):
 class TestC2Reintentos(Base):
 
     def test_una_falla_del_diario_se_reintenta(self):
-        """x1.py: una sola falla de os.replace sobre EN_CURSO.json al empezar el paso 6 (antes, PAR-16)."""
+        """x1.py: una sola falla de os.replace sobre IN_PROGRESS.json al empezar el paso 6 (antes, PAR-16)."""
         kit = P.nuevo_kit()
         with _reemplazo_que_falla({4}):
             res = K.aplicar('aplicar', kit)
@@ -137,7 +137,7 @@ class TestC2Reintentos(Base):
             res = K.aplicar('aplicar', kit)
         self.assertEqual(res[0], 1, res[1])
         self.assertIn('ERROR [PAR-20]', res[1])
-        self.assertIn('historial_parches/EN_CURSO.json', res[1])
+        self.assertIn('patch_history/IN_PROGRESS.json', res[1])
         self.assertEqual(len(self.pausas), R.INTENTOS - 1)
         d = ap_comun.leer_diario(kit)
         self.assertEqual((d['sentido'], d['paso']), ('aplicar', 5))
@@ -157,21 +157,21 @@ class TestC2Reintentos(Base):
 
     def test_nuevo_imborrable_cierra_con_codigo_0(self):
         kit = P.nuevo_kit()
-        nuevo = os.path.join(K.historial(kit), 'nuevo')
+        nuevo = os.path.join(K.historial(kit), 'new')
         with _nuevo_imborrable():
             res = K.aplicar('aplicar', kit)
         self.ok(res, P.arbol_destino, kit)
         self.assertTrue(os.path.isdir(nuevo))
         self.assertEqual(len(self.pausas), R.INTENTOS - 1)
         texto = self.registro_valido(kit)
-        self.assertIn('step 10 · nuevo/ left undeleted (OSError)', texto)
+        self.assertIn('step 10 · new/ left undeleted (OSError)', texto)
         self.assertIn('end · applied · code 0', texto)
         K.renombrar_160(kit)   # EN-P1 y EN-P2: lo que pide CFG-11, como en la reinstalación
         self.assertEqual([g for g, c, _ in K.procesar_y_comprobar(kit) if c != 0], [])
-        # REVERTIR con nuevo/ sobrante: lo borra en su cierre
+        # REVERT con new/ sobrante: lo borra en su cierre
         self.ok(K.revertir(kit), P.arbol_base, kit)
         self.assertFalse(os.path.exists(nuevo))
-        # APLICAR con un nuevo/ sobrante y dañado: el paso 2 lo rehace antes de usarlo
+        # APLICAR con un new/ sobrante y dañado: el paso 2 lo rehace antes de usarlo
         shutil.copytree(os.path.join(P.kit_destino, 'motor'), os.path.join(nuevo, 'motor'))
         with open(os.path.join(nuevo, 'motor', 'previa.py'), 'ab') as fh:
             fh.write(b'# sobrante danado (sintetico)\n')
@@ -189,7 +189,7 @@ class TestC3SinLeemeHuerfano(Base):
         with _reemplazo_que_falla(set(range(1, 99))):
             res = K.aplicar('aplicar', kit)
         self.assertEqual(res[0], 1, res[1])
-        self.assertIn('ERROR [PAR-19]: Cannot change historial_parches/EN_CURSO.json', res[1])
+        self.assertIn('ERROR [PAR-19]: Cannot change patch_history/IN_PROGRESS.json', res[1])
         self.assertIn(C.SIN_CAMBIOS.strip(), res[1])
         self.assertEqual(K.arbol(kit), P.arbol_base)
         self.assertIsNone(ap_comun.leer_diario(kit))
@@ -211,14 +211,14 @@ class TestC3SinLeemeHuerfano(Base):
 
 def _temporales(kit):
     return sorted(os.path.relpath(r, kit).replace(os.sep, '/') for r in
-                  glob.glob(os.path.join(kit, 'historial_parches', '**', '*' + ap_comun.TMP), recursive=True))
+                  glob.glob(os.path.join(kit, 'patch_history', '**', '*' + ap_comun.TMP), recursive=True))
 
 
 class TestX4TemporalDelDiario(Base):
-    """EN-I (guion x4): EN_CURSO.json.parche_tmp, el sobrante de un corte entre la escritura del diario y su
+    """EN-I (guion x4): IN_PROGRESS.json.patch_tmp, el sobrante de un corte entre la escritura del diario y su
     reemplazo, se borra al empezar (antes de leer el diario) y no queda ninguno al terminar bien."""
 
-    TMP = DIARIO.replace(os.sep, '/') + '.parche_tmp'
+    TMP = DIARIO.replace(os.sep, '/') + '.patch_tmp'
 
     def test_corte_entre_escritura_y_reemplazo(self):
         kit = P.nuevo_kit()

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Registro del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19, D76).
 
-historial_parches/registro.txt (inicio y fin de cada ejecución) y historial_parches/aplicacion_<AAAAMMDD_HHMMSS>.txt
+patch_history/log.txt (inicio y fin de cada ejecución) y patch_history/apply_<AAAAMMDD_HHMMSS>.txt
 (todo) se escriben solo con PLANTILLAS_REGISTRO, cuyos huecos son tipados (HUECOS). Es una copia de las de
 diagnose_templates.py, que el aplicador no puede importar (no existe en la 1.6.0 y es de la raíz del kit); una
 prueba fija que son iguales, igual que EXCEPCIONES (que ya incluye las propias del aplicador). Toda línea se valida
@@ -35,7 +35,7 @@ HUECOS = {
     'resultado': 'applied|reverted|already applied|repaired|no changes|locked|terminal state',
 }
 _P = '{fecha} · {sentido} {parche} · '
-PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fecha>.txt (todo); EN-G: en inglés
+PLANTILLAS_REGISTRO = (   # 161-E: log.txt (inicio y fin) y apply_<fecha>.txt (todo); EN-G: en inglés
     ('inicio', _P + 'start · version by fingerprint {lista}'),
     ('paso', _P + 'step {paso} · {estado_paso}'),
     ('archivo', _P + 'step {paso} · {ruta} · {accion}'),
@@ -43,7 +43,7 @@ PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fec
     ('python', _P + 'Kit Python {carpeta_python} {estado_python}'),
     ('confirmacion', _P + 'typed confirmation {pregunta} · {respuesta}'),
     ('falla', _P + 'step {paso} · failure {excepcion} [{codigo}]'),
-    ('sin_borrar', _P + 'step {paso} · nuevo/ left undeleted ({excepcion})'),   # AUD-02: el cierre sigue
+    ('sin_borrar', _P + 'step {paso} · new/ left undeleted ({excepcion})'),   # AUD-02: el cierre sigue
     ('fin', _P + 'end · {resultado} · code {salida}'),
     ('fin_motivo', _P + 'end · {resultado} · code {salida} [{codigo}]'),
     ('omitida', 'line omitted'),
@@ -103,13 +103,13 @@ def nombre_excepcion(exc):
 
 
 class Registro(object):
-    """Escribe en historial_parches/ solo después de iniciar() (kit y listas válidos). Una falla de escritura no
+    """Escribe en patch_history/ solo después de iniciar() (kit y listas válidos). Una falla de escritura no
     detiene el parche: el registro se apaga."""
 
     def __init__(self, hist, ahora=None):
         self.hist = hist
         self.ahora = ahora or datetime.datetime.now
-        self.nombre = 'aplicacion_%s.txt' % self.ahora().strftime('%Y%m%d_%H%M%S')
+        self.nombre = 'apply_%s.txt' % self.ahora().strftime('%Y%m%d_%H%M%S')
         self.activo = False
         self.cerrado = False
         self.rutas = frozenset()
@@ -130,7 +130,7 @@ class Registro(object):
             texto = OMITIDA
         try:
             os.makedirs(self.hist, exist_ok=True)
-            for n in [self.nombre] + ['registro.txt'] * en_registro:
+            for n in [self.nombre] + ['log.txt'] * en_registro:
                 with open(os.path.join(self.hist, n), 'ab') as fh:
                     fh.write((texto + '\r\n').encode('utf-8'))
         except OSError:
@@ -161,7 +161,7 @@ class Registro(object):
         self._escribir('falla', (self.paso, nombre_excepcion(exc), codigo))
 
     def sin_borrar(self, exc):
-        """AUD-02: historial_parches/<destino>/nuevo/ no se dejó borrar en el cierre; se queda y el cierre sigue."""
+        """AUD-02: patch_history/<destino>/new/ no se dejó borrar en el cierre; se queda y el cierre sigue."""
         self._escribir('sin_borrar', (self.paso, nombre_excepcion(exc)))
 
     def fin(self, resultado, salida, codigo=None):

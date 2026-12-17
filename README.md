@@ -25,8 +25,8 @@ outside synced folders): [`docs/CIFRADO.md`](docs/CIFRADO.md).
 
 If something fails, `diagnose.cmd` / `sh diagnose.sh` (`diagnose.py`) leaves in `output/diagnose_<date_time>/`
 a summary with reason codes (`PRE-…`, `CFG-…`, `COR-…`, `PAR-…`) and no captures, passwords, device names or IP
-addresses. Product changes after 1.6.1 arrive as patches built from `parche/` (`APLICAR_PARCHE.cmd`, with
-`REVERTIR.cmd` and `CONTINUAR.cmd` in `historial_parches/`, the patch history).
+addresses. Product changes after 1.6.1 arrive as patches built from `parche/` (`APPLY_PATCH.cmd`, with
+`REVERT.cmd` and `CONTINUE.cmd` in `patch_history/`, the patch history).
 
 The client guide is [`README.txt`](README.txt). The design (contract) is in [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
 A summary for AI agents (what the tool does and how it is built) is in [`docs/CONTEXTO_IA.md`](docs/CONTEXTO_IA.md);
@@ -124,7 +124,7 @@ tests/                 tests (netcap/, acp/, test_orquestador.py, test_inventari
                        battery per 1.6.0 and 1.6.1 decision)
 tools/armar_entrega.py builds dist/ConfigParser_v<version>.zip and SHA256SUMS.txt
 tools/armar_kit.py     builds the field kit (delivery + embeddable Pythons from tools/terceros.json); not published
-tools/armar_parche.py  builds ConfigParser_parche_<base>_a_<target>.zip
+tools/armar_parche.py  builds ConfigParser_patch_<base>_to_<target>.zip
 tools/ci_local.py      local and CI check (suite, selftest, reproducible delivery, run from the delivery)
 tools/llaves.py        office: generates the age key pair (not in the delivery)
 tools/descifrar.py     office: opens export.zip.age and checks export.zip.sha256 (not in the delivery)

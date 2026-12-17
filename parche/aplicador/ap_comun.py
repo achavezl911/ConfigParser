@@ -2,7 +2,7 @@
 """Lo común del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19).
 
 Huellas, listas (formato SHA256SUMS.txt, LF o CRLF), escritura atómica (temporal en la misma carpeta, fsync y
-os.replace), el diario historial_parches/EN_CURSO.json y estado_previo.json. Solo biblioteca estándar: el aplicador
+os.replace), el diario patch_history/IN_PROGRESS.json y estado_previo.json. Solo biblioteca estándar: el aplicador
 nunca importa motor/ ni nada de la raíz del kit (los reemplaza mientras corre), solo sus módulos hermanos por nombre.
 
 GANCHO es para las pruebas y vale None en uso real. Una prueba pone una función (sentido, punto) que simula un corte;
@@ -18,16 +18,21 @@ import shutil
 import stat
 
 SUMAS = 'SHA256SUMS.txt'
-HISTORIAL = 'historial_parches'
-DIARIO = 'EN_CURSO.json'
+HISTORIAL = 'patch_history'
+DIARIO = 'IN_PROGRESS.json'
 PREVIO = 'estado_previo.json'
-LEEME = 'PARCHE_A_MEDIAS_LEAME.txt'
-REGISTRO = 'registro.txt'
+LEEME = 'PATCH_INCOMPLETE_README.txt'
+NUEVO, RESPALDO, APLICADOR = 'new', 'backup', 'applier'   # EN-P4: carpetas de la carpeta del parche y del historial
+# EN-P4: los nombres de la 1.6.0 que el check nombra con CFG-11 (las rutas viejas de motor/previa.NOMBRES_VIEJOS,
+# que el aplicador no puede importar; una prueba fija que son iguales). El parche nunca los renombra (D69).
+NOMBRES_160 = ('config/opciones.ini', 'config/age_destinatarios.txt', 'config/equipos_esperados.txt',
+               'config/ciclo.csv', 'entrada/', 'salida/', 'output/llave_seudonimos.txt')
+REGISTRO = 'log.txt'
 PUNTOS = ('process.py', 'check.py', 'inventario.py',   # puntos de entrada (§3): llevan la compuerta
           'procesar.py', 'comprobar.py')   # EN-P1: los de la 1.6.0, que un parche quita o restaura
 KIT = ('process.py', 'procesar.py')   # EN-P1: el kit es la carpeta con uno de estos (1.6.1+, 1.6.0) y motor/
 PYTHONS = ('python', 'python38')
-TMP = '.parche_tmp'
+TMP = '.patch_tmp'
 MAXIMO = 64 * 1024
 CLAVES = ['base', 'destino', 'huella_objetivo', 'parche', 'paso', 'sentido']   # §3.4, en orden
 V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
@@ -50,7 +55,7 @@ class ErrorParche(Exception):
 
 
 class FuenteDanada(Exception):
-    """Un archivo de nuevo/ o respaldo/ (o de la carga) no coincide con su huella al usarlo (EP4)."""
+    """Un archivo de new/ o backup/ (o de la carga) no coincide con su huella al usarlo (EP4)."""
 
 
 def gancho(sentido, punto):
@@ -86,6 +91,15 @@ def sha256(ruta, tomado=False):
     except OSError:
         return None
     return h.hexdigest()
+
+
+def nombres_160(kit):
+    """EN-P4: ¿queda algún nombre de la 1.6.0 (como previa.nombres_viejos: las carpetas, solo si son carpetas)?"""
+    for rel in NOMBRES_160:
+        ruta = J(kit, rel.rstrip('/'))
+        if os.path.isdir(ruta) if rel.endswith('/') else os.path.lexists(ruta):
+            return True
+    return False
 
 
 def leer(ruta):
@@ -270,7 +284,7 @@ def leer_previo(carpeta, destino, bases, permitidas):
 
 
 def verificar_fuente(objetivo, fuente):
-    """Las rutas del objetivo cuya copia en fuente (nuevo/ o respaldo/) falta o no coincide con su huella (EP4)."""
+    """Las rutas del objetivo cuya copia en fuente (new/ o backup/) falta o no coincide con su huella (EP4)."""
     return sorted(r for r, x in objetivo.items() if x and sha256(J(fuente, r)) != x)
 
 

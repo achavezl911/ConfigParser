@@ -1,24 +1,24 @@
 # -*- coding: utf-8 -*-
 """La secuencia del aplicador de parches (1.6.1, 161-E1; docs/ARQUITECTURA.md §19).
 
-Pasos 1 (verifica sin cambiar nada), 2 (nuevo/, respaldo/ y estado_previo.json, verificados), 3 (herramientas y
+Pasos 1 (verifica sin cambiar nada), 2 (new/, backup/ y estado_previo.json, verificados), 3 (herramientas y
 diario) y 10 (cierre); los pasos 4 a 9 son ap_llevar.llevar_a(objetivo, fuente). Acciones:
-  aplicar    APLICAR_PARCHE: con un diario de este parche, reanuda según su sentido.
-  continuar  CONTINUAR: termina lo que dice el diario.
-  revertir   REVERTIR: guarda de inicio de §3.3 (sin diario, solo si el producto es el destino); con el diario en
+  aplicar    APPLY_PATCH: con un diario de este parche, reanuda según su sentido.
+  continuar  CONTINUE: termina lo que dice el diario.
+  revertir   REVERT: guarda de inicio de §3.3 (sin diario, solo si el producto es el destino); con el diario en
              sentido «aplicar», cambia el sentido y sigue.
 161-E2: REPARAR (ap_reparar), guardas de versión más nueva, archivos bloqueados y corrida en curso en el paso 1
 (ap_guardas), reintentos y estado terminal después del paso 1 (ap_reintentos), ruta de red y ruta larga; el kit lo
 busca aplicar.py (hasta 3 niveles arriba).
 
 Carpeta del parche (la arma 161-F; las pruebas, en un temporal):
-  APLICAR_PARCHE.cmd, aplicar_parche.sh   lanzadores (eligen la acción y el kit por su nombre)
-  aplicador/                              estos módulos, aplicar.py y compuerta.py (plantilla con <destino>)
+  APPLY_PATCH.cmd, apply_patch.sh   lanzadores (eligen la acción y el kit por su nombre)
+  applier/                                estos módulos, aplicar.py y compuerta.py (plantilla con <destino>)
   listas/<versión>.txt                    el SHA256SUMS.txt completo (producto, Python y config/) de cada versión que
                                           acepta como base y del destino, que es la más nueva
   carga/                                  el producto destino completo, sin Python ni SHA256SUMS.txt
-historial_parches/<destino>/ (paso 3) tiene la misma forma, con CONTINUAR.cmd, REVERTIR.cmd, continuar.sh y
-revertir.sh (copias de los lanzadores), nuevo/ en lugar de carga/, respaldo/, estado_previo.json y aparte/.
+patch_history/<destino>/ (paso 3) tiene la misma forma, con CONTINUE.cmd, REVERT.cmd, continue.sh y
+revert.sh (copias de los lanzadores), new/ en lugar de carga/, backup/, estado_previo.json y aparte/.
 Nunca escribe en output/, input/ ni en los archivos del cliente en config/ (D69).
 """
 
@@ -27,26 +27,27 @@ import os
 import ap_codigos as C
 import ap_guardas as G
 import ap_reparar as REP
-from ap_comun import (CONFIG_NUESTRO, HISTORIAL, KIT, LEEME, PREVIO, PUNTOS, SUMAS, V3, ErrorParche, FuenteDanada, J,
-                      barrer_temporales, borrar_carpeta, clave, copiar_verificado, escribir, escribir_previo, gancho,
-                      huella, leer, leer_diario, leer_previo, parsear_lista, producto, quitar, quitar_diario,
-                      quitar_tmp_diario, sha256, sha256_datos, verificar_fuente)
+from ap_comun import (APLICADOR, CONFIG_NUESTRO, HISTORIAL, KIT, LEEME, NUEVO, PREVIO, PUNTOS, RESPALDO, SUMAS, V3,
+                      ErrorParche, FuenteDanada, J, barrer_temporales, borrar_carpeta, clave, copiar_verificado,
+                      escribir, escribir_previo, gancho, huella, leer, leer_diario, leer_previo, nombres_160,
+                      parsear_lista, producto, quitar, quitar_diario, quitar_tmp_diario, sha256, sha256_datos,
+                      verificar_fuente)
 from ap_llevar import FallaVerificacion, corta, llevar_a
 from ap_plantillas import Registro, nombre_excepcion
 from ap_reintentos import INTENTOS, RUTA_DIARIO, Bloqueado, diario, reintentar
 from ap_verificar import (comparar, estado_actual, objetivo_aplicar, revisar_python, verificar_escritura,
                           verificar_espacio)
 
-LANZADORES = (('APLICAR_PARCHE.cmd', ('CONTINUAR.cmd', 'REVERTIR.cmd')),
-              ('aplicar_parche.sh', ('continuar.sh', 'revertir.sh')))
+LANZADORES = (('APPLY_PATCH.cmd', ('CONTINUE.cmd', 'REVERT.cmd')),
+              ('apply_patch.sh', ('continue.sh', 'revert.sh')))
 LEEME_TEXTO = (
     'ConfigParser: a patch is half-applied or half-reverted (version %(d)s).\r\n\r\n'
     'Do not copy anything over the folder or delete it: you would lose your configuration.\r\n\r\n'
-    'To finish:  historial_parches\\%(d)s\\CONTINUAR.cmd\r\n'
-    '            (Linux: sh historial_parches/%(d)s/continuar.sh)\r\n'
-    'To go back to the previous version:  historial_parches\\%(d)s\\REVERTIR.cmd\r\n'
-    '            (Linux: sh historial_parches/%(d)s/revertir.sh)\r\n\r\n'
-    'If this does not solve it, send the latest historial_parches\\aplicacion_<date_time>.txt or read out\r\n'
+    'To finish:  patch_history\\%(d)s\\CONTINUE.cmd\r\n'
+    '            (Linux: sh patch_history/%(d)s/continue.sh)\r\n'
+    'To go back to the previous version:  patch_history\\%(d)s\\REVERT.cmd\r\n'
+    '            (Linux: sh patch_history/%(d)s/revert.sh)\r\n\r\n'
+    'If this does not solve it, send the latest patch_history\\apply_<date_time>.txt or read out\r\n'
     'the PAR code shown on the screen.\r\n')
 
 
@@ -121,7 +122,7 @@ def cargar(ctx):
     ctx.carpeta = os.path.join(ctx.hist, ctx.destino)
     ctx.desde_historial = _misma(ctx.casa, ctx.carpeta)
     try:
-        plantilla = leer(os.path.join(ctx.casa, 'aplicador', 'compuerta.py'))
+        plantilla = leer(os.path.join(ctx.casa, APLICADOR, 'compuerta.py'))
         plantilla.decode('ascii')
         if plantilla.count(b'<destino>') != 1:
             raise ValueError('plantilla')
@@ -162,7 +163,7 @@ def _previo(ctx, resultado):
 # --- pasos 2, 3 y 10
 
 def preparar_nuevo(ctx, nuevo_obj):
-    nuevo = J(ctx.carpeta, 'nuevo')
+    nuevo = J(ctx.carpeta, NUEVO)
     for r, x in sorted(nuevo_obj.items()):
         if not x or sha256(J(nuevo, r)) == x:
             continue
@@ -173,13 +174,13 @@ def preparar_nuevo(ctx, nuevo_obj):
 
 
 def preparar(ctx, previo, nuevo_obj, conservar=False):
-    """Paso 2 al aplicar: respaldo/ (lo que el parche toca, tal como estaba), nuevo/ y estado_previo.json.
-    conservar (REPARAR en el destino): estado_previo.json y respaldo/ de la aplicación anterior se quedan."""
+    """Paso 2 al aplicar: backup/ (lo que el parche toca, tal como estaba), new/ y estado_previo.json.
+    conservar (REPARAR en el destino): estado_previo.json y backup/ de la aplicación anterior se quedan."""
     ctx.paso = 2
     ctx.registro.en_paso(2, 'inicio')
     ctx.decir('Step 2 of 11: backup and new files.')
     gancho('aplicar', 'paso2')
-    respaldo, nuevo = J(ctx.carpeta, 'respaldo'), J(ctx.carpeta, 'nuevo')
+    respaldo, nuevo = J(ctx.carpeta, RESPALDO), J(ctx.carpeta, NUEVO)
     if not conservar:
         quitar(os.path.join(ctx.carpeta, PREVIO))
         borrar_carpeta(respaldo)
@@ -190,7 +191,7 @@ def preparar(ctx, previo, nuevo_obj, conservar=False):
                 copiar_verificado(J(ctx.kit, r), J(respaldo, r), x)
                 ctx.registro.archivo(r, 'respaldado')
     except FuenteDanada:
-        raise ErrorParche('PAR-12', C.TEXTOS['PAR-12'] % 'respaldo')
+        raise ErrorParche('PAR-12', C.TEXTOS['PAR-12'] % RESPALDO)
     try:
         preparar_nuevo(ctx, nuevo_obj)
     except FuenteDanada:
@@ -223,14 +224,14 @@ def _bloqueado(ctx, exc):
 
 
 def herramientas(ctx, sentido, h_obj):
-    """Paso 3: aplicador, compuerta, lanzadores, listas, el diario y, al final, PARCHE_A_MEDIAS_LEAME.txt (AUD-03:
+    """Paso 3: aplicador, compuerta, lanzadores, listas, el diario y, al final, PATCH_INCOMPLETE_README.txt (AUD-03:
     sin diario no hay LEEME). Si el diario no se deja escribir, PAR-19 sin cambios en el producto."""
     ctx.paso = 3
     ctx.registro.en_paso(3, 'inicio')
-    ctx.decir('Step 3 of 11: tools to continue or revert (historial_parches\\%s).' % ctx.destino)
+    ctx.decir('Step 3 of 11: tools to continue or revert (patch_history\\%s).' % ctx.destino)
     gancho(sentido, 'paso3')
     if not ctx.desde_historial:
-        _copiar_carpeta(os.path.join(ctx.casa, 'aplicador'), os.path.join(ctx.carpeta, 'aplicador'), '.py')
+        _copiar_carpeta(os.path.join(ctx.casa, APLICADOR), os.path.join(ctx.carpeta, APLICADOR), '.py')
         _copiar_carpeta(os.path.join(ctx.casa, 'listas'), os.path.join(ctx.carpeta, 'listas'), '.txt')
         for origen, copias in LANZADORES:
             datos = leer(os.path.join(ctx.casa, origen))
@@ -246,8 +247,8 @@ def herramientas(ctx, sentido, h_obj):
 
 
 def cierre(ctx, sentido, h_obj, resultado, salida, codigo=None):
-    """Paso 10: borra PARCHE_A_MEDIAS_LEAME.txt y nuevo/, borra el diario y anota el fin en registro.txt. AUD-02: con
-    reintentos; un nuevo/ que no se deja borrar se queda (lo limpia el paso 2 de la próxima aplicación y el cierre
+    """Paso 10: borra PATCH_INCOMPLETE_README.txt y new/, borra el diario y anota el fin en log.txt. AUD-02: con
+    reintentos; un new/ que no se deja borrar se queda (lo limpia el paso 2 de la próxima aplicación y el cierre
     de la próxima reversión) y el cierre sigue."""
     try:
         diario(ctx, sentido, 10, h_obj)
@@ -255,9 +256,9 @@ def cierre(ctx, sentido, h_obj, resultado, salida, codigo=None):
         ctx.decir('Step 10 of 11: closing.')
         gancho(sentido, 'paso10')
         reintentar(ctx, sentido, LEEME, lambda: quitar(os.path.join(ctx.kit, LEEME)))
-        nuevo = J(ctx.carpeta, 'nuevo')
+        nuevo = J(ctx.carpeta, NUEVO)
         try:
-            reintentar(ctx, sentido, '%s/%s/nuevo' % (HISTORIAL, ctx.destino), lambda: borrar_carpeta(nuevo))
+            reintentar(ctx, sentido, '%s/%s/%s' % (HISTORIAL, ctx.destino, NUEVO), lambda: borrar_carpeta(nuevo))
         except Bloqueado as exc:
             ctx.registro.sin_borrar(exc.causa)
         barrer_temporales(ctx.kit, ctx.permitidas | set(PUNTOS) | {LEEME})
@@ -271,10 +272,10 @@ def cierre(ctx, sentido, h_obj, resultado, salida, codigo=None):
 # --- pasos 4 a 9 y su fuente
 
 def fuente(ctx, sentido, objetivo, resultado='compuerta activa'):
-    """nuevo/ o respaldo/, verificados por huella antes de usarlos (EP4). Desde la carpeta del parche, nuevo/ se
-    rehace con la carga; desde historial_parches/ no se puede avanzar con nuevo/ dañado."""
+    """new/ o backup/, verificados por huella antes de usarlos (EP4). Desde la carpeta del parche, new/ se
+    rehace con la carga; desde patch_history/ no se puede avanzar con new/ dañado."""
     if sentido == 'aplicar':
-        nuevo = J(ctx.carpeta, 'nuevo')
+        nuevo = J(ctx.carpeta, NUEVO)
         malas = verificar_fuente(objetivo, nuevo)
         if malas and ctx.carga:
             try:
@@ -285,7 +286,7 @@ def fuente(ctx, sentido, objetivo, resultado='compuerta activa'):
         if malas:
             raise ErrorParche('PAR-13', C.TEXTOS['PAR-13'] % (corta(malas), ctx.destino), resultado)
         return nuevo
-    respaldo = J(ctx.carpeta, 'respaldo')
+    respaldo = J(ctx.carpeta, RESPALDO)
     malas = verificar_fuente(objetivo, respaldo)
     if malas:
         raise ErrorParche('PAR-12', C.TEXTOS['PAR-12'] % corta(malas), resultado)
@@ -387,7 +388,7 @@ def revertir(ctx):
         _base(ctx, leido[0])
     ctx.registro.inicio('ninguna' if vers[ctx.destino] else ctx.destino)
     if vers[ctx.destino]:
-        G.mas_nueva(ctx)   # EP17: señala el REVERTIR del último parche
+        G.mas_nueva(ctx)   # EP17: señala el REVERT.cmd del último parche
         base = next((v for v in reversed(ctx.bases) if not vers[v]), None)   # AUD-09: los dos casos de PAR-11
         raise ErrorParche('PAR-11', C.TEXTOS['PAR-11'] % base if base else C.NO_COINCIDE_11 % ctx.destino)
     revisar_python(ctx, ctx.destino)
@@ -408,8 +409,8 @@ def revertir(ctx):
 
 
 def continuar(ctx):
-    """CONTINUAR sin diario: «ya aplicado» si el destino está íntegro; si no, aviso y nada más. AUD-03: sin diario,
-    un PARCHE_A_MEDIAS_LEAME.txt es huérfano y se borra."""
+    """CONTINUE sin diario: «ya aplicado» si el destino está íntegro; si no, aviso y nada más. AUD-03: sin diario,
+    un PATCH_INCOMPLETE_README.txt es huérfano y se borra."""
     vers, _ = comparar(ctx)
     if not vers[ctx.destino]:
         return ya_aplicado(ctx)
@@ -422,8 +423,8 @@ def continuar(ctx):
 
 
 def reanudar(ctx, d):
-    """Con el diario de este parche: termina lo que dice (CONTINUAR, o APLICAR_PARCHE); REVERTIR con el diario en
-    sentido «aplicar» verifica respaldo/, cambia el sentido (diario reescrito con fsync) y sigue."""
+    """Con el diario de este parche: termina lo que dice (CONTINUE, o APPLY_PATCH); REVERT con el diario en
+    sentido «aplicar» verifica backup/, cambia el sentido (diario reescrito con fsync) y sigue."""
     _base(ctx, d['base'])
     ctx.registro.sentido = d['sentido']
     ctx.registro.inicio('ninguna')
@@ -494,6 +495,8 @@ def correr(accion, kit, casa, decir=None, preguntar=None):
         ctx.decir(C.FINES[fin] % (ctx.base if fin == 'revertido' else ctx.destino))
         if ctx.aviso:
             ctx.decir(C.linea('PAR-24', ctx.aviso))
+        if fin != 'revertido' and nombres_160(ctx.kit):   # EN-P4: el check que sigue da CFG-11
+            ctx.decir(C.FALTA_RENOMBRAR)
         if fin == 'revertido':   # W-11: lo que sigue (el comprobar del lanzador) es de la versión restaurada
             ctx.decir(C.COMPRUEBA_RESTAURADA % ctx.base)
         return 0

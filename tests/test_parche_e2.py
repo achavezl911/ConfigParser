@@ -113,7 +113,7 @@ class TestEP5Reparar(Base):
         self.assertEqual(codigo, 0, texto)
         self.assertIn('Copy repaired: ConfigParser %s.' % DESTINO, texto)
         self.assertEqual((K.arbol(kit), K.cliente(kit)), (P.arbol_destino, cliente))
-        self.assertEqual(_leer(ap_comun.J(K.historial(kit), 'respaldo/' + CAMBIA)), alterado)
+        self.assertEqual(_leer(ap_comun.J(K.historial(kit), 'backup/' + CAMBIA)), alterado)
         with open(os.path.join(K.historial(kit), 'estado_previo.json'), encoding='ascii') as fh:
             previo = json.load(fh)['archivos']
         self.assertEqual((previo[CAMBIA], previo['motor/orquestador.py']), (K.sha(alterado), 'ausente'))
@@ -162,7 +162,7 @@ class TestEP6Reparar(Base):
         codigo, texto = K.aplicar('aplicar', kit, respuestas=SI)
         self.assertEqual(codigo, 0, texto)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
-        self.assertIn(b'# alterado', _leer(ap_comun.J(K.historial(kit), 'respaldo/' + CAMBIA)))
+        self.assertIn(b'# alterado', _leer(ap_comun.J(K.historial(kit), 'backup/' + CAMBIA)))
         codigo, texto = K.revertir(kit)
         self.assertEqual(codigo, 0, texto)
         self.assertIn('Warning [PAR-24]', texto)
@@ -234,17 +234,17 @@ class TestEP16EP17Versiones(Base):
         antes = K.arbol(kit)
         res = K.revertir(kit)
         self.sin_cambio(kit, antes, res, 'PAR-18')
-        self.assertIn('first use historial_parches\\%s\\REVERTIR.cmd, the one from the latest patch' % SIGUIENTE,
+        self.assertIn('first use patch_history\\%s\\REVERT.cmd, the one from the latest patch' % SIGUIENTE,
                       res[1])
         self.sin_cambio(kit, antes, K.aplicar('aplicar', kit, respuestas=SI), 'PAR-18')
-        hist2 = os.path.join(kit, 'historial_parches', SIGUIENTE)
+        hist2 = os.path.join(kit, 'patch_history', SIGUIENTE)
         with self.assertRaises(Corte):
             K.aplicar('revertir', kit, hist2, gancho=cortar('revertir', 'paso6:'))
         medio = K.arbol(kit)
         for res in (K.revertir(kit), K.continuar(kit), K.aplicar('aplicar', kit)):
             self.assertEqual(res[0], 1, res[1])
             self.assertIn('[PAR-09]', res[1])
-            self.assertIn('historial_parches\\%s\\CONTINUAR.cmd' % SIGUIENTE, res[1])
+            self.assertIn('patch_history\\%s\\CONTINUE.cmd' % SIGUIENTE, res[1])
             self.assertEqual(K.arbol(kit), medio)
         self.assertEqual(K.aplicar('continuar', kit, hist2)[0], 0)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
@@ -330,7 +330,7 @@ class TestEP8Bloqueos(Base):
                 codigo, texto = K.aplicar('aplicar', kit, gancho=K.bloquear(paso, rel))
                 self.assertEqual(codigo, 1, texto)
                 self.assertIn('ERROR [PAR-20]: A file was still in use after 5 attempts (%s)' % rel, texto)
-                self.assertIn('historial_parches\\%s\\CONTINUAR.cmd' % DESTINO, texto)
+                self.assertIn('patch_history\\%s\\CONTINUE.cmd' % DESTINO, texto)
                 self.assertEqual(self.pausas, [2.0] * 4)
                 self.assertEqual(ap_comun.leer_diario(kit)['paso'], int(paso[4:]))
                 self.assertIn('end · terminal state · code 1 [PAR-20]', self.registro(kit))
@@ -466,7 +466,7 @@ class TestEP10Extraccion(Base):
         self.assertEqual(K.arbol(kit), P.arbol_base)
         kit = P.nuevo_kit()
         casa = self._mover(kit, [K.PARCHE, K.PARCHE])
-        codigo, salida = K.correr(['sh', os.path.join(casa, 'aplicar_parche.sh')])
+        codigo, salida = K.correr(['sh', os.path.join(casa, 'apply_patch.sh')])
         self.assertEqual(codigo, 1, salida)   # EN-P2 (R4): aplicado; el check final da CFG-11 (nombres de la 1.6.0)
         self.assertIn('Patch applied', salida)
         self.assertIn(K.CFG11, salida)
@@ -480,7 +480,7 @@ class TestEP10Extraccion(Base):
         antes = sorted(os.walk(tmp))
         codigo, texto = K.aplicar(None, tmp, casa, argv=['aplicar'])
         self.assertEqual((codigo, 'ERROR [PAR-01]: ' + C.TEXTOS['PAR-01']), (1, texto))
-        codigo, salida = K.correr(['sh', os.path.join(casa, 'aplicar_parche.sh')])
+        codigo, salida = K.correr(['sh', os.path.join(casa, 'apply_patch.sh')])
         self.assertEqual(codigo, 1, salida)
         self.assertIn('ERROR [PAR-01]: The ConfigParser folder was not found: extract the patch zip inside the kit '
                       'folder', salida)
@@ -497,12 +497,12 @@ class TestEP13Rutas(Base):
         donde = os.path.join(P.tmp, nombre + 'x' * max(1, 205 - len(os.path.join(P.tmp, nombre))))
         self.assertGreater(len(donde), 200)
         kit = P.nuevo_kit(donde)
-        codigo, salida = K.correr(['sh', os.path.join(kit, K.PARCHE, 'aplicar_parche.sh')], cwd=kit)
+        codigo, salida = K.correr(['sh', os.path.join(kit, K.PARCHE, 'apply_patch.sh')], cwd=kit)
         self.assertEqual(codigo, 1, salida)   # EN-P2 (R4): aplicado; el check final da CFG-11 (nombres de la 1.6.0)
         self.assertIn('Patch applied', salida)
         self.assertIn(K.CFG11, salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
-        codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'revertir.sh')])
+        codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'revert.sh')])
         self.assertEqual(codigo, 0, salida)
         self.assertEqual(K.arbol(kit), P.arbol_base)
 
@@ -513,7 +513,7 @@ class TestEP13Rutas(Base):
         self.addCleanup(os.chmod, kit, 0o755)
         self.sin_cambio(kit, P.arbol_base, K.aplicar('aplicar', kit), 'PAR-05')
         os.chmod(kit, 0o755)
-        hist = os.path.join(kit, 'historial_parches')
+        hist = os.path.join(kit, 'patch_history')
         os.makedirs(hist)
         os.chmod(hist, 0o555)
         self.addCleanup(os.chmod, hist, 0o755)
@@ -527,7 +527,7 @@ class TestEP13Rutas(Base):
             self.assertEqual((res[0], 'ERROR [PAR-23]: ' + C.TEXTOS['PAR-23']), (1, res[1]))
         with mock.patch.object(G, '_real', lambda r: '\\\\servidor\\recurso\\ConfigParser'):
             self.sin_cambio(kit, P.arbol_base, K.aplicar('aplicar', kit), 'PAR-23')
-        self.assertFalse(os.path.exists(os.path.join(kit, 'historial_parches')))
+        self.assertFalse(os.path.exists(os.path.join(kit, 'patch_history')))
         self.assertFalse(G.es_red('\\\\?\\C:\\ConfigParser'))
         self.assertTrue(G.es_red('\\\\?\\UNC\\servidor\\recurso'))
         largo = 'C:\\' + 'x' * 200
@@ -541,12 +541,12 @@ class TestEP13Rutas(Base):
             for c in comillas:
                 linea = ''.join(p for i, p in enumerate(linea.split(c)) if i % 2 == 0)
             return linea
-        cmd = _leer(os.path.join(K.RAIZ, 'parche', 'APLICAR_PARCHE.cmd')).decode('ascii').split('\r\n')
+        cmd = _leer(os.path.join(K.RAIZ, 'parche', 'APPLY_PATCH.cmd')).decode('ascii').split('\r\n')
         for ln in cmd:
             if not ln.lower().startswith('rem '):
                 for token in ('%CP_DIR%', '%CP_AQUI%', '%CP_KIT%', '%CP_EXE%', '%~dp0', '%%~fk', '%~2'):
                     self.assertNotIn(token, fuera(ln), ln)
-        sh = _leer(os.path.join(K.RAIZ, 'parche', 'aplicar_parche.sh')).decode('ascii').split('\n')
+        sh = _leer(os.path.join(K.RAIZ, 'parche', 'apply_patch.sh')).decode('ascii').split('\n')
         for ln in sh:
             if not ln.lstrip().startswith('#'):
                 for token in ('$aqui', '$kit', '$d', '$py', '$0', '$2'):

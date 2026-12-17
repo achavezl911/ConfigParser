@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 """Aplicador de parches de ConfigParser: punto de entrada (1.6.1, 161-E1 y 161-E2; docs/ARQUITECTURA.md §19, D68).
 
-Lo corren APLICAR_PARCHE.cmd, CONTINUAR.cmd y REVERTIR.cmd (o sus .sh) con el Python del kit:
-    python aplicador/aplicar.py aplicar|continuar|revertir [--kit <carpeta del kit>]
+Lo corren APPLY_PATCH.cmd, CONTINUE.cmd y REVERT.cmd (o sus .sh) con el Python del kit:
+    python applier/aplicar.py aplicar|continuar|revertir [--kit <carpeta del kit>]
 Sin --kit, busca el kit (process.py, o procesar.py en la 1.6.0, y motor/) subiendo hasta 3 niveles desde la carpeta
-del parche: «Extraer aquí» (kit/<parche>/), «Extraer todo» (kit/<parche>/<parche>/) y historial_parches/<destino>/.
+del parche: «Extraer aquí» (kit/<parche>/), «Extraer todo» (kit/<parche>/<parche>/) y patch_history/<destino>/.
 Sin kit arriba (el zip abierto en una carpeta temporal): PAR-01, extraer el zip dentro de la carpeta del kit, sin
 escribir nada.
 Salida 0: aplicado, revertido o ya aplicado; 1: sin cambios o compuerta activa. Nunca una traza (garantía 5).
@@ -32,7 +32,7 @@ def _pausa():
 
 
 if sys.version_info < (3, 8) and __name__ == '__main__':
-    print('The ConfigParser patch needs Python 3.8 or later (current version: %s). Run APLICAR_PARCHE.cmd, '
+    print('The ConfigParser patch needs Python 3.8 or later (current version: %s). Run APPLY_PATCH.cmd, '
           'which uses the kit Python.' % sys.version.split()[0])
     _pausa()
     sys.exit(1)
@@ -68,7 +68,7 @@ def kit_por_omision(casa):
 
 
 def main(argv=None, casa=None, decir=None, preguntar=None):
-    """casa: la carpeta del parche (o historial_parches/<destino>/), la que tiene aplicador/ y listas/.
+    """casa: la carpeta del parche (o patch_history/<destino>/), la que tiene applier/ y listas/.
     preguntar: la confirmación escrita (la consola si es None; las pruebas la inyectan)."""
     args = sys.argv[1:] if argv is None else list(argv)
     casa = os.path.abspath(casa or os.path.dirname(AQUI))

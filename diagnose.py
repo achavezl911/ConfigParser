@@ -27,18 +27,18 @@ RAIZ = os.path.dirname(os.path.abspath(__file__))
 if RAIZ not in sys.path:
     sys.path.insert(0, RAIZ)   # con -I no está: diagnose_templates.py y, con la copia íntegra, motor/
 SUMAS = 'SHA256SUMS.txt'
-HISTORIAL = 'historial_parches'
+HISTORIAL = 'patch_history'
 CLIENTE = ('config', 'input', 'output', HISTORIAL,   # fuera de la integridad
            'entrada', 'salida')   # EN-P1: las de la 1.6.0, que un parche deja en la carpeta del cliente
 PYTHONS = ('python', 'python38')
-PARCHE_EXTRAIDO = 'ConfigParser_parche_'   # 161-G: prefijo de la carpeta raíz del zip de un parche
+PARCHE_EXTRAIDO = 'ConfigParser_patch_'   # 161-G: prefijo de la carpeta raíz del zip de un parche
 PRESUPUESTO_S, PRESUPUESTO_B = 120, 2 << 30   # EG12: hash de input/ hasta 120 s o 2 GB
 RUTA_LARGA = 190   # W-05: = motor/previa.py:RUTA_LARGA; más larga, Windows no maneja las rutas del kit (MAX_PATH)
 EN_WINDOWS = os.name == 'nt'
 MAX_DETALLE, BLOQUE = 2000, 1 << 20
 CLAVES = set('parche base destino sentido paso huella_objetivo'.split())   # parches §3.4
 V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
-BITACORA = re.compile(r'aplicacion_[0-9]{8}_[0-9]{6}\.txt\Z')
+BITACORA = re.compile(r'apply_[0-9]{8}_[0-9]{6}\.txt\Z')
 
 try:
     from diagnose_templates import (CODIFICACIONES, EXT_KIT, EXTENSIONES, PLANTILLAS_REGISTRO, RUTAS, SENTIDOS,
@@ -101,7 +101,7 @@ def _dir(ruta):
 
 
 def listas_aplicador(raiz):
-    # historial_parches/<destino>/listas/<versión>.txt: [(versión, lista)], la más nueva primero, e ilegibles
+    # patch_history/<destino>/listas/<versión>.txt: [(versión, lista)], la más nueva primero, e ilegibles
     base, out, malas = J(raiz, HISTORIAL), {}, 0
     for d in sorted((d for d in _dir(base) if V3.match(d)), key=_clave, reverse=True):
         for n in sorted(_dir(J(base, d, 'listas'))):
@@ -124,7 +124,7 @@ def version_declarada(raiz, rel):
 
 
 def _propias(lista):
-    """Sin config/, input/, output/ ni historial_parches/ (AUD-04: una lista editada a mano no saca rutas del
+    """Sin config/, input/, output/ ni patch_history/ (AUD-04: una lista editada a mano no saca rutas del
     cliente al paquete)."""
     return {r: x for r, x in lista.items() if r.split('/')[0] not in CLIENTE}
 
@@ -205,7 +205,7 @@ def integridad(raiz, ctx):
 
 def leer_diario(raiz):
     """Validado campo por campo; None si no hay; False si es ilegible."""
-    ruta = J(raiz, HISTORIAL, 'EN_CURSO.json')
+    ruta = J(raiz, HISTORIAL, 'IN_PROGRESS.json')
     if not os.path.lexists(ruta):
         return None
     try:
@@ -222,10 +222,10 @@ def leer_diario(raiz):
 
 
 def registro(raiz, ctx):
-    """registro.txt y las 3 últimas aplicacion_<fecha>.txt van validadas al zip."""
+    """log.txt y las 3 últimas apply_<fecha>.txt van validadas al zip."""
     base, lineas = J(raiz, HISTORIAL), []
     nombres = _dir(base)
-    for n in ['registro.txt'] * ('registro.txt' in nombres) + sorted(x for x in nombres if BITACORA.match(x))[-3:]:
+    for n in ['log.txt'] * ('log.txt' in nombres) + sorted(x for x in nombres if BITACORA.match(x))[-3:]:
         with open(J(base, n), 'rb') as fh:   # hasta 1 MB; un byte inválido no casa con nada
             crudas = fh.read(1 << 20).split(b'\n')
         buenas, omitidas = validar([c.rstrip(b'\r').decode('utf-8', 'replace') for c in crudas if c.strip()],

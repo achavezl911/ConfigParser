@@ -8,7 +8,7 @@ pasos 5 a 7; en el 8 y el 9, los puntos de entrada reales del objetivo ya verifi
 seguir. Es el único módulo del aplicador que importa time (excepción declarada en tests/test_modulos.py: «pausa
 entre reintentos»). DORMIR y PAUSA se cambian en las pruebas.
 
-AUD-02: el diario (historial_parches/EN_CURSO.json, el archivo que más se reemplaza) y el cierre también pasan por
+AUD-02: el diario (patch_history/IN_PROGRESS.json, el archivo que más se reemplaza) y el cierre también pasan por
 aquí (diario()).
 
 Gancho de pruebas: punto 'intento:<ruta>' antes de cada intento (una prueba simula el bloqueo con PermissionError).

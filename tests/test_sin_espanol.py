@@ -10,9 +10,9 @@ DETALLE (W-16: en una carpeta temporal propia) e imprime la tabla de conteos por
 
 EN-D: el área aplicador, con el kit sintético de tests/kit_parche.py (necesita la base 1.6.0 de la historia de git;
 sin ella el área se omite y el informe lo dice): la consola de un parche aplicado bien, de un error PAR (REVERTIR sin
-nada que revertir, PAR-11), de la oferta de REPAIR rechazada y del uso sin argumentos; PARCHE_A_MEDIAS_LEAME.txt (lo
+nada que revertir, PAR-11), de la oferta de REPAIR rechazada y del uso sin argumentos; PATCH_INCOMPLETE_README.txt (lo
 que el aplicador escribe para el operador) y las constantes de texto de ap_codigos (TEXTOS sigue en motivos). El
-registro (historial_parches/registro.txt y aplicacion_<fecha>.txt) se mide en diagnóstico: sus plantillas son las de
+registro (patch_history/log.txt y apply_<fecha>.txt) se mide en diagnóstico: sus plantillas son las de
 diagnose_templates.PLANTILLAS_REGISTRO (ap_plantillas.py, EN-G).
 
 EN-F1: los textos fijos que el programa escribe dentro de una columna excluida (COLUMNAS_ENTRADA) no se ven al revisar
@@ -81,7 +81,7 @@ ACP_PDF = tuple(os.path.join(HERE, 'acp', 'fixture', 'v2', n) for n in ('acp_pla
 RENOMBRAR = {'25_v123_lab-sw-42_copia.txt': '25_v123_lab-sw-42_dup.txt'}
 
 LANZADORES = ('process.cmd', 'process.sh', 'check.cmd', 'check.sh', 'diagnose.cmd', 'diagnose.sh',
-              'parche/APLICAR_PARCHE.cmd', 'parche/aplicar_parche.sh')
+              'parche/APPLY_PATCH.cmd', 'parche/apply_patch.sh')
 DOCUMENTOS = ('README.txt', 'docs/GUIA_CAMPO.md', 'docs/CIFRADO.md', 'docs/CONSTANCIA_CIFRADO.txt',
               'parche/PARCHE.plantilla.txt', 'README.md')
 DOCUMENTOS_KIT = ('CAPTURE_COMMANDS.txt',)   # generado al armar la entrega (de COMMAND_CATALOG)
@@ -403,10 +403,10 @@ class Medicion(object):
         codigo, texto = K.aplicar(accion, kit, **kw)
         self.codigos.append(('aplicador', escenario, codigo))
         self.agregar(B.textos_lineas(texto), 'aplicador', 'aplicador/%s:consola' % escenario)
-        hist = os.path.join(kit, 'historial_parches')
+        hist = os.path.join(kit, 'patch_history')
         for n in sorted(os.listdir(hist)) if registro and os.path.isdir(hist) else []:
             if n.endswith('.txt'):
-                origen = 'aplicador/%s:historial_parches/%s' % (escenario, re.sub(r'\d{8}_\d{6}', '<fecha>', n))
+                origen = 'aplicador/%s:patch_history/%s' % (escenario, re.sub(r'\d{8}_\d{6}', '<fecha>', n))
                 self.agregar(sin_identificadores(B.textos_lineas(_leer(os.path.join(hist, n))), self.identificadores),
                              'diagnóstico', origen)
         return escenario, codigo, esperado
@@ -500,7 +500,7 @@ class TestHerramienta(unittest.TestCase):
         texto = ('Copy the captures to input\\ and run process.cmd.\n'
                  'Open output\\20261211_101500\\export\\report.html; the package is export.zip.age.\n'
                  'Check config/equipos_esperados.txt, config\\opciones.ini and LEEME.txt.\n'
-                 'If a patch stops halfway, run historial_parches\\1.6.0_a_1.6.1\\CONTINUAR.cmd.\n'
+                 'If a patch stops halfway, run patch_history\\1.6.0_a_1.6.1\\CONTINUE.cmd.\n'
                  'SHA-256 73106ac5571ebecca40202af966de7b7f2a10bc6 · ERROR [PRE-01] · Warning [PRE-09]\n')
         self.assertEqual(B.buscar(texto, 'x', 'prueba'), [])
 

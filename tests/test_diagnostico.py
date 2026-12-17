@@ -60,7 +60,7 @@ REGISTRO = [
     '2026-12-08 10:00:02 · apply 1.6.0_a_1.6.1 · Kit Python python/ matches',
     '2026-12-08 10:00:02 · apply 1.6.0_a_1.6.1 · typed confirmation REPAIR · accepted',
     '2026-12-08 10:00:03 · revert 1.6.0_a_1.6.1 · step 7 · failure PermissionError [PAR-03]',
-    '2026-12-08 10:00:03 · apply 1.6.0_a_1.6.1 · step 10 · nuevo/ left undeleted (OSError)',
+    '2026-12-08 10:00:03 · apply 1.6.0_a_1.6.1 · step 10 · new/ left undeleted (OSError)',
     '2026-12-08 10:00:04 · apply 1.6.0_a_1.6.1 · end · applied · code 0',
     '2026-12-08 10:00:04 · apply 1.6.0_a_1.6.1 · end · no changes · code 1 [PAR-02]',
 ]
@@ -230,7 +230,7 @@ class TestValidador(unittest.TestCase):
         'fuente': (['SHA256SUMS.txt', 'patch tool list'], ['lista.txt', 'lista del aplicador']),
         'estado_ruta': (['in base', 'missing', 'mismatch'], ['otro', 'falta']),
         'seccion': (['Integrity', 'Input', 'Patch log'], ['swplantanorte01', 'Integridad']),
-        'archivo_registro': (['registro.txt', 'aplicacion_20261208_101010.txt'], ['aplicacion_swplantanorte01.txt']),
+        'archivo_registro': (['log.txt', 'apply_20261208_101010.txt'], ['apply_swplantanorte01.txt']),
         'carpeta': (['diagnose_20261208_101010', 'diagnose_20261208_101010_2'],
                     ['diagnose_x', 'diagnostico_20261208_101010']),
         'estado_paso': (['start', 'failure'], ['roto', 'inicio']),
@@ -387,11 +387,11 @@ class TestEG4_Alterado(_ConKit):
         self.assertIn('Integrity: extra files none\r\n', txt)
         self.assertNotIn('carpeta de parche', txt)
         shutil.rmtree(self.ruta('output'))
-        aqui, todo = 'ConfigParser_parche_1.6.0_a_1.6.1', 'ConfigParser_parche_1.6.1_a_1.6.2'
-        _escribir(self.ruta(aqui + '/PARCHE.txt'), b'parche sintetico\r\n')
-        _escribir(self.ruta(aqui + '/aplicador/aplicar.py'), b'# sintetico\n')
+        aqui, todo = 'ConfigParser_patch_1.6.0_to_1.6.1', 'ConfigParser_patch_1.6.1_to_1.6.2'
+        _escribir(self.ruta(aqui + '/PATCH.txt'), b'parche sintetico\r\n')
+        _escribir(self.ruta(aqui + '/applier/aplicar.py'), b'# sintetico\n')
         _escribir(self.ruta(aqui + '/carga/motor/previa.py'), b'# sintetico\n')
-        _escribir(self.ruta('%s/%s/APLICAR_PARCHE.cmd' % (todo, todo)), b'@echo off\r\n')
+        _escribir(self.ruta('%s/%s/APPLY_PATCH.cmd' % (todo, todo)), b'@echo off\r\n')
         _escribir(self.ruta('suelto.py'), b'# sobrante\n')
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
@@ -446,7 +446,7 @@ class TestEG10_SinEscritura(_ConKit):
 
     def setUp(self):
         super().setUp()
-        _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
+        _escribir(self.ruta('patch_history/IN_PROGRESS.json'), json.dumps(DIARIO))
 
     def comprobar(self, codigo, salida):
         self.assertEqual(codigo, 1, salida)
@@ -486,7 +486,7 @@ class TestEG10_SinEscritura(_ConKit):
 class TestEG11_SinMotor(_ConKit):
 
     def test_con_diario(self):
-        _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
+        _escribir(self.ruta('patch_history/IN_PROGRESS.json'), json.dumps(DIARIO))
         txt = self.sin_motor()
         self.assertIn('Mode: standalone, without importing the engine · patch journal\r\n', txt)
         self.assertIn('Patch journal: patch 1.6.0_a_1.6.1 · direction apply · step 6 [PRE-07]\r\n', txt)
@@ -497,10 +497,10 @@ class TestEG11_SinMotor(_ConKit):
                      dict(DIARIO, sentido='otro'), dict(DIARIO, huella_objetivo='ab'), dict(DIARIO, extra=1),
                      dict(DIARIO, base='1.6')):
             with self.subTest(diario=malo):
-                _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(malo))
+                _escribir(self.ruta('patch_history/IN_PROGRESS.json'), json.dumps(malo))
                 self.assertIs(DG.leer_diario(self.raiz), False)
         for crudo in (b'{', b'\xff\xfe', b'[]', b' ' * 70000 + b'{}'):
-            _escribir(self.ruta('historial_parches/EN_CURSO.json'), crudo)
+            _escribir(self.ruta('patch_history/IN_PROGRESS.json'), crudo)
             self.assertIs(DG.leer_diario(self.raiz), False)
         txt = self.sin_motor()
         self.assertIn('Patch journal: unreadable [PRE-07]\r\n', txt)
@@ -524,7 +524,7 @@ class TestEG11_SinMotor(_ConKit):
         self.assertNotIn('autónomo', txt)
 
     def test_error_interno_sin_traza(self):
-        _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
+        _escribir(self.ruta('patch_history/IN_PROGRESS.json'), json.dumps(DIARIO))
         codigo_c = ("import json, runpy, sys; sys.dont_write_bytecode = True\n"
                     "def roto(*a, **k):\n    raise TypeError('%s')\n"
                     "json.loads = roto\nrunpy.run_path(sys.argv[1], run_name='__main__')" % MARCA)
@@ -584,17 +584,17 @@ class TestFuga(_ConKit):
         _escribir(r('input/b.docx'), b'PK\x03\x04' + MARCA.encode())
         _escribir(r('motor/%s_sobrante.py' % MARCA), '# %s\n' % MARCA)
         _escribir(r('%s.docx' % MARCA), MARCA)
-        _escribir(r('historial_parches/EN_CURSO.json'), json.dumps(dict(DIARIO, nota=MARCA)))
-        _escribir(r('historial_parches/registro.txt'), '\r\n'.join(REGISTRO[:2] + EDITADAS[:2]) + '\r\n')
-        _escribir(r('historial_parches/aplicacion_20261208_100000.txt'), '\n'.join(REGISTRO + EDITADAS[2:]) + '\n')
-        _escribir(r('historial_parches/aplicacion_%s.txt' % MARCA), MARCA)
-        _escribir(r('historial_parches/1.6.1/listas/%s.txt' % MARCA), MARCA)
-        _escribir(r('historial_parches/1.6.1/listas/1.6.0.txt'), '%s  motor/%s.py\n' % ('0' * 64, MARCA) + '@\n')
+        _escribir(r('patch_history/IN_PROGRESS.json'), json.dumps(dict(DIARIO, nota=MARCA)))
+        _escribir(r('patch_history/log.txt'), '\r\n'.join(REGISTRO[:2] + EDITADAS[:2]) + '\r\n')
+        _escribir(r('patch_history/apply_20261208_100000.txt'), '\n'.join(REGISTRO + EDITADAS[2:]) + '\n')
+        _escribir(r('patch_history/apply_%s.txt' % MARCA), MARCA)
+        _escribir(r('patch_history/1.6.1/listas/%s.txt' % MARCA), MARCA)
+        _escribir(r('patch_history/1.6.1/listas/1.6.0.txt'), '%s  motor/%s.py\n' % ('0' * 64, MARCA) + '@\n')
         codigo, salida = self.diag({'USERNAME': MARCA, 'COMPUTERNAME': MARCA, 'USER': MARCA})
         self.assertEqual(codigo, 0, salida)
         txt, miembros, corr = self.paquete()
-        self.assertEqual(sorted(miembros), ['diagnostic.txt', 'historial_parches/aplicacion_20261208_100000.txt',
-                                            'historial_parches/registro.txt'])
+        self.assertEqual(sorted(miembros), ['diagnostic.txt', 'patch_history/apply_20261208_100000.txt',
+                                            'patch_history/log.txt'])
         for texto in [salida, txt] + list(miembros) + list(miembros.values()):
             self.assertNotIn(MARCA.lower(), texto.lower())
             self.assertNotIn('swplantanorte01', texto)
@@ -604,10 +604,10 @@ class TestFuga(_ConKit):
                   'rb') as fh:
             self.assertNotIn(MARCA.encode(), fh.read())
         self.assert_valido(txt, omitidas=len(EDITADAS))
-        self.assertEqual(miembros['historial_parches/registro.txt'].split('\r\n'),
+        self.assertEqual(miembros['patch_history/log.txt'].split('\r\n'),
                          REGISTRO[:2] + ['line omitted'] * 2 + [''])
-        self.assertIn('Patch log: registro.txt · lines: 4 · omitted: 2\r\n', txt)
-        self.assertIn('Patch log: aplicacion_20261208_100000.txt · lines: %d · omitted: 2\r\n' % (len(REGISTRO) + 2),
+        self.assertIn('Patch log: log.txt · lines: 4 · omitted: 2\r\n', txt)
+        self.assertIn('Patch log: apply_20261208_100000.txt · lines: %d · omitted: 2\r\n' % (len(REGISTRO) + 2),
                       txt)
         self.assertIn('Patch journal: unreadable [PRE-07]\r\n', txt)
         self.assertIn('Integrity: unreadable lists: 1\r\n', txt)
@@ -620,15 +620,15 @@ class TestFuga(_ConKit):
 
 
 class TestListasDelAplicador(_ConKit):
-    """Diario y listas de historial_parches/1.6.1/listas/ (DISENO_PARCHES_161.md §3.4), con SHA256SUMS.txt retirada."""
+    """Diario y listas de patch_history/1.6.1/listas/ (DISENO_PARCHES_161.md §3.4), con SHA256SUMS.txt retirada."""
 
     def preparar(self):
         with open(self.ruta('SHA256SUMS.txt'), 'rb') as fh:
             base = fh.read()
         os.remove(self.ruta('SHA256SUMS.txt'))
         nuevo = {'motor/previa.py': b'# previa 1.6.1\n', 'motor/marca.py': b'# marca 1.6.1\n'}
-        _escribir(self.ruta('historial_parches/1.6.1/listas/1.6.0.txt'), base.replace(b'\r\n', b'\n'))
-        _escribir(self.ruta('historial_parches/1.6.1/listas/1.6.1.txt'), self.lista_destino(base, nuevo))
+        _escribir(self.ruta('patch_history/1.6.1/listas/1.6.0.txt'), base.replace(b'\r\n', b'\n'))
+        _escribir(self.ruta('patch_history/1.6.1/listas/1.6.1.txt'), self.lista_destino(base, nuevo))
         return nuevo
 
     @staticmethod
@@ -643,7 +643,7 @@ class TestListasDelAplicador(_ConKit):
     def test_mezcla(self):
         nuevo = self.preparar()
         _escribir(self.ruta('motor/previa.py'), nuevo['motor/previa.py'])   # en destino; marca.py sigue en base
-        _escribir(self.ruta('historial_parches/EN_CURSO.json'), json.dumps(DIARIO))
+        _escribir(self.ruta('patch_history/IN_PROGRESS.json'), json.dumps(DIARIO))
         txt = self.sin_motor()
         self.assertRegex(txt, r'Integrity: version by fingerprint none · base 1\.6\.0 · target 1\.6\.1 · in base 1 · '
                               r'in target 1 · in both [0-9]+ · missing 0 · other 0 \[PRE-01\]\r\n'

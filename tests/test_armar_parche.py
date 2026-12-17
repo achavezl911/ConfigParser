@@ -6,10 +6,10 @@ sin la historia de git:
   - la lista base real parche/bases/1.6.0.txt tiene su huella (156 líneas CRLF); parche/bases/ guarda solo .txt;
   - dos armados dan el mismo zip byte a byte;
   - una sola carpeta raíz y nada del producto fuera de carga/; lanzadores en CRLF y LF, con 755 en los .sh;
-    aplicador/ con la compuerta; carga/ = la entrega del árbol; listas/ = las bases y el destino;
+    applier/ con la compuerta; carga/ = la entrega del árbol; listas/ = las bases y el destino;
   - la lista destino es el SHA256SUMS.txt del kit completo (tools/armar_kit.py) con el mismo Python, byte a byte, y
     LICENSES/ va en carga/;
-  - D74: la huella del zip no va dentro del zip; PARCHE.txt dice cómo calcularla con certutil (dos formatos);
+  - D74: la huella del zip no va dentro del zip; PATCH.txt dice cómo calcularla con certutil (dos formatos);
   - rechazos (código 1, sin zip): destino no mayor que una base, bases con Python distinto, LICENSES/ sin zips,
     zips de otro Python, datos del cliente o llaves en el árbol;
   - D75: armar_parche.py y lo que importa, sin subprocess, ctypes ni red.
@@ -40,7 +40,7 @@ import armar_parche as AP  # noqa: E402
 
 HUELLA_BASE = '02a2ff9377ad11257325422fdddbd7f7c00078263544322016ec951d87f32605'
 DESTINO = '1.6.9'
-RAIZ_ZIP = 'ConfigParser_parche_1.6.0_a_%s' % DESTINO
+RAIZ_ZIP = 'ConfigParser_patch_1.6.0_to_%s' % DESTINO
 PYTHON = {'python/python.exe': 'a' * 64, 'python/python315._pth': 'b' * 64, 'python38/python.exe': 'c' * 64}
 
 
@@ -152,7 +152,7 @@ class TestArmarParche(unittest.TestCase):
         rels = [n[len(RAIZ_ZIP) + 1:] for n in nombres]
         self.assertEqual(rels, self.rels)
         self.assertEqual(set(r.split('/')[0] for r in rels),
-                         {'APLICAR_PARCHE.cmd', 'aplicar_parche.sh', 'PARCHE.txt', 'aplicador', 'carga', 'listas'})
+                         {'APPLY_PATCH.cmd', 'apply_patch.sh', 'PATCH.txt', 'applier', 'carga', 'listas'})
         fuera = [r for r in rels if not r.startswith('carga/')]
         self.assertEqual([r for r in fuera if r in self.entrega or r.split('/')[0] in
                           ('motor', 'config', 'python', 'python38', 'input', 'output', 'LICENSES', 'LICENCIAS')], [])
@@ -163,14 +163,14 @@ class TestArmarParche(unittest.TestCase):
                 self.assertEqual(info.external_attr >> 16, 0o100755 if info.filename.endswith('.sh') else 0o100644)
 
     def test_c_lanzadores_aplicador_carga_y_listas(self):
-        cmd, sh = self.leer('APLICAR_PARCHE.cmd'), self.leer('aplicar_parche.sh')
+        cmd, sh = self.leer('APPLY_PATCH.cmd'), self.leer('apply_patch.sh')
         self.assertEqual(cmd.count(b'\n'), cmd.count(b'\r\n'))
         self.assertNotIn(b'\r', sh)
-        self.assertEqual(sh, AP._texto(leer(os.path.join(K.RAIZ, 'parche', 'aplicar_parche.sh')), b'\n'))
+        self.assertEqual(sh, AP._texto(leer(os.path.join(K.RAIZ, 'parche', 'apply_patch.sh')), b'\n'))
         aplicador = sorted(n for n in os.listdir(K.APLICADOR) if n.endswith('.py')) + ['compuerta.py']
-        self.assertEqual(sorted(r[10:] for r in self.rels if r.startswith('aplicador/')), sorted(aplicador))
-        self.assertEqual(self.leer('aplicador/compuerta.py'), leer(os.path.join(K.RAIZ, 'parche', 'compuerta.py')))
-        self.assertEqual(self.leer('aplicador/ap_secuencia.py'), leer(os.path.join(K.APLICADOR, 'ap_secuencia.py')))
+        self.assertEqual(sorted(r[8:] for r in self.rels if r.startswith('applier/')), sorted(aplicador))
+        self.assertEqual(self.leer('applier/compuerta.py'), leer(os.path.join(K.RAIZ, 'parche', 'compuerta.py')))
+        self.assertEqual(self.leer('applier/ap_secuencia.py'), leer(os.path.join(K.APLICADOR, 'ap_secuencia.py')))
         carga = dict((r[6:], self.leer(r)) for r in self.rels if r.startswith('carga/'))
         self.assertEqual(carga, self.entrega)   # sin python/, python38/, input/, output/ ni SHA256SUMS.txt
         for rel in ('config/options.ini', 'config/README.txt', 'config/zones_map.example.csv', 'motor/__init__.py',
@@ -225,19 +225,30 @@ class TestArmarParche(unittest.TestCase):
     def test_e_huella_fuera_del_zip_y_parche_txt(self):
         for nombre, datos in self.datos.items():
             self.assertNotIn(self.zsha.encode('ascii'), datos, nombre)
-        texto = self.leer('PARCHE.txt')
+        texto = self.leer('PATCH.txt')
         self.assertEqual(texto.count(b'\n'), texto.count(b'\r\n'))
         texto = texto.decode('utf-8')
         for parte in ('1.6.0 or 1.6.5 to 1.6.9', 'certutil -hashfile %s.zip SHA256' % RAIZ_ZIP,
                       '%s.zip.sha256' % RAIZ_ZIP,
                       '64 characters in a row', '32 pairs separated by spaces', 'by phone',
-                      '%s\\APLICAR_PARCHE.cmd' % RAIZ_ZIP):
+                      '%s\\APPLY_PATCH.cmd' % RAIZ_ZIP):
             self.assertIn(parte, texto)
         for hueco in AP.HUECOS:
             self.assertNotIn(hueco, texto)
+        self.assertIn(('    ' + AP.NOMBRES_MEZCLA + '\n').replace('\n', '\r\n'), texto)   # EN-P4: bases 1.6.0 y 1.6.5
+
+    def test_e_nombres_segun_las_bases(self):
+        """EN-P4: desde la 1.6.0 los nombres pasan a inglés (CFG-11, config\\ no se toca); entre 1.6.1+ no cambian."""
+        self.assertEqual(AP.nombres(['1.6.0']), AP.NOMBRES_DESDE_160)
+        self.assertEqual(AP.nombres(['1.6.1', '1.6.5']), 'File and folder names do not change.')
+        self.assertEqual(AP.nombres(['1.6.0', '1.6.5']), AP.NOMBRES_MEZCLA)
+        for parte in ('now in English', 'never touches config\\', 'CFG-11'):
+            self.assertIn(parte, AP.NOMBRES_DESDE_160)
+        self.assertNotIn('do not change', AP.NOMBRES_DESDE_160)
+        self.assertTrue(all(len(ln) <= 100 for ln in ('    ' + AP.NOMBRES_MEZCLA).splitlines()))
 
     def test_e_parche_txt_final(self):
-        """161-G: PARCHE.txt final (DISENO_PARCHES_161.md §2, §4 y D74; D85), en UTF-8 sin BOM como README.txt y
+        """161-G: PATCH.txt final (DISENO_PARCHES_161.md §2, §4 y D74; D85), en UTF-8 sin BOM como README.txt y
         FIELD_GUIDE.txt. Habla de la versión del árbol y lo que dice de los lanzadores es cierto para cada base."""
         plantilla = leer(os.path.join(K.RAIZ, *AP.PLANTILLA.split('/')))
         for datos in (plantilla, leer(os.path.join(K.RAIZ, 'README.txt')), self.entrega['FIELD_GUIDE.txt']):
@@ -252,11 +263,11 @@ class TestArmarParche(unittest.TestCase):
         pasos = ('1. Check the SHA-256', 'certutil -hashfile <zip> SHA256', '64 characters in a row',
                  '32 pairs separated by spaces', 'the project team reads it out to you by\n  phone',
                  '2. Close ConfigParser', '3. Extract the zip INSIDE the ConfigParser folder',
-                 '4. Apply the patch', '<folder>\\APLICAR_PARCHE.cmd, with the same Windows user',
-                 '5. If something fails: do not delete or copy anything', 'PARCHE_A_MEDIAS_LEAME.txt',
-                 'historial_parches\\<target>\\CONTINUAR.cmd', 'historial_parches\\aplicacion_<date_time>.txt',
-                 'the PAR-', '6. With "READY", delete the extracted folder', 'Do not delete historial_parches\\',
-                 'historial_parches\\<target>\\REVERTIR.cmd', 'Use it only if',
+                 '4. Apply the patch', '<folder>\\APPLY_PATCH.cmd, with the same Windows user',
+                 '5. If something fails: do not delete or copy anything', 'PATCH_INCOMPLETE_README.txt',
+                 'patch_history\\<target>\\CONTINUE.cmd', 'patch_history\\apply_<date_time>.txt',
+                 'the PAR-', '6. With "READY", delete the extracted folder', 'Do not delete patch_history\\',
+                 'patch_history\\<target>\\REVERT.cmd', 'Use it only if',
                  'Last resort', 'into a NEW folder', 'Move (cut and paste) config\\, input\\ and output\\',
                  'Do not delete the old folder until check says "READY"',
                  'OneDrive, Google Drive, Dropbox, iCloud or in a network\n  folder',

@@ -18,16 +18,16 @@ CATALOGO = (
     ('PAR-06', 'Patch: not enough free space on the kit drive; nothing changed.'),
     ('PAR-07', 'Patch: the patch folder is incomplete or damaged (patch tool, lists or payload); nothing changed.'),
     ('PAR-08', 'Patch: the target version is installed with files that do not match; nothing changed.'),
-    ('PAR-09', 'Patch: a patch for another version is half-applied; finish it with that patch\'s CONTINUAR.'),
-    ('PAR-10', 'Patch: the journal historial_parches/EN_CURSO.json cannot be read or does not belong to the patch.'),
-    ('PAR-11', 'Patch: REVERTIR with no half-applied patch, and the installed version is not that patch\'s target.'),
-    ('PAR-12', 'Patch: respaldo/ or estado_previo.json is missing or does not match its SHA-256; cannot revert.'),
-    ('PAR-13', 'Patch: nuevo/ is missing or does not match its SHA-256; cannot move forward (REVERTIR can).'),
+    ('PAR-09', 'Patch: a patch for another version is half-applied; finish it with that patch\'s CONTINUE.cmd.'),
+    ('PAR-10', 'Patch: the journal patch_history/IN_PROGRESS.json cannot be read or does not belong to the patch.'),
+    ('PAR-11', 'Patch: REVERT.cmd with no half-applied patch, and the installed version is not that patch\'s target.'),
+    ('PAR-12', 'Patch: backup/ or estado_previo.json is missing or does not match its SHA-256; cannot revert.'),
+    ('PAR-13', 'Patch: new/ is missing or does not match its SHA-256; cannot move forward (REVERT.cmd can).'),
     ('PAR-14', 'Patch: the check of the new program files failed while applying; the copy went back to its '
                'previous state.'),
     ('PAR-15', 'Patch: terminal state; a file blocks moving forward and going back, and ConfigParser stays locked.'),
     ('PAR-16', 'Patch: interruption or internal error of the patch tool; the journal says how to go on.'),
-    ('PAR-17', 'Patch (warning): CONTINUAR with no half-applied patch; nothing was done.'),
+    ('PAR-17', 'Patch (warning): CONTINUE.cmd with no half-applied patch; nothing was done.'),
     # 161-E2
     ('PAR-18', 'Patch: the installed version is newer than this patch\'s target; nothing changed.'),
     ('PAR-19', 'Patch: a file to change is read-only or open in another process; nothing changed.'),
@@ -41,9 +41,9 @@ CATALOGO = (
 DESCRIPCION = dict(CATALOGO)
 AVISOS = ('PAR-04', 'PAR-17', 'PAR-24')
 
-CONTINUAR = 'historial_parches\\%s\\CONTINUAR.cmd'
-REVERTIR = 'historial_parches\\%s\\REVERTIR.cmd'
-ENVIAR = ' If this does not solve it, send historial_parches\\%s to the project team or read out this code.'
+CONTINUAR = 'patch_history\\%s\\CONTINUE.cmd'
+REVERTIR = 'patch_history\\%s\\REVERT.cmd'
+ENVIAR = ' If this does not solve it, send patch_history\\%s to the project team or read out this code.'
 TEXTOS = {
     'PAR-01': 'The ConfigParser folder was not found: extract the patch zip inside the kit folder (or give the kit '
               'folder with --kit). Nothing was changed.',
@@ -57,12 +57,12 @@ TEXTOS = {
     'PAR-07': 'The patch folder is incomplete or damaged (%s). Extract the patch zip again. Nothing was changed.',
     'PAR-08': 'ConfigParser %s is installed, but these do not match: %s. Nothing was changed.',
     'PAR-09': 'A patch for another version is half-applied (%s). Run ' + CONTINUAR + '. Nothing was changed.',
-    'PAR-10': 'The patch journal (historial_parches\\EN_CURSO.json) cannot be read or does not belong to this patch. '
+    'PAR-10': 'The patch journal (patch_history\\IN_PROGRESS.json) cannot be read or does not belong to this patch. '
               'Do not copy anything over the folder or delete it.',
     'PAR-11': 'The copy is already at version %s: there is nothing to revert. Nothing was changed.',
     'PAR-12': 'Cannot revert: the patch backup is missing or damaged (%s). Nothing was changed this time.',
     'PAR-13': 'Cannot finish applying: the new patch files are missing or damaged (%s). Run ' + REVERTIR + ' or the '
-              'APLICAR_PARCHE.cmd from the patch zip.',
+              'APPLY_PATCH.cmd from the patch zip.',
     'PAR-14': 'The check of the new files failed (%s): the copy went back to ConfigParser %s, as it was before the '
               'patch.',
     'PAR-15': 'The patch could not move forward or go back (%s). ConfigParser stays locked (process and check '
@@ -85,24 +85,24 @@ TEXTOS = {
     'PAR-24': 'The copy is back as it was before the patch, including the files that were different before the '
               'repair: %d (version %s).',
 }
-NO_COINCIDE_11 = ('The copy does not match version %s: run APLICAR_PARCHE.cmd from the zip and type REPAIR; then you '
+NO_COINCIDE_11 = ('The copy does not match version %s: run APPLY_PATCH.cmd from the zip and type REPAIR; then you '
                   'can revert. Nothing was changed.')   # AUD-09: PAR-11 sin ninguna versión que coincida
 SEGUIR = ' Run ' + CONTINUAR + '. Do not copy anything over the folder or delete it.'
 SIN_CAMBIOS = ' Nothing was changed.'
 OTRA_VEZ = ' To repair it, run the patch again and type REPAIR.'
 YA_NO_APLICA = 'this patch no longer applies.'
 ULTIMO = 'to go back, first use ' + REVERTIR + ', the one from the latest patch.'
-ULTIMO_SIN_CARPETA = 'to go back, use the REVERTIR of the latest patch (historial_parches).'
+ULTIMO_SIN_CARPETA = 'to go back, use the REVERT.cmd of the latest patch (patch_history).'
 
 # Textos de consola de las confirmaciones escritas (§3.1 y §3.2); la respuesta la pide ap_guardas.confirmar.
 # EN-D: las palabras son REPAIR y CONTINUE (antes REPARAR y SEGUIR); en el registro la pregunta sigue como
 # «REPARAR|corrida en curso» (plantillas, EN-G).
 OFRECE_BASE = ('The copy does not fully match ConfigParser %s: some program files do not match or are missing (%d, '
                'listed above). It can be repaired: the patch brings the copy to ConfigParser %s and keeps the '
-               'different files in historial_parches\\%s\\respaldo (REVERTIR puts them back).')
+               'different files in patch_history\\%s\\backup (REVERT.cmd puts them back).')
 OFRECE_DESTINO = ('ConfigParser %s is installed, but some files do not match or are missing (%d, listed above). It '
                   'can be repaired without reinstalling: the patch restores them from its zip and keeps the '
-                  'different ones in historial_parches\\%s.')
+                  'different ones in patch_history\\%s.')
 CORRIDA_160 = ('The latest run in salida\\ did not finish (it has no local_only\\consola.txt): a ConfigParser run may '
                'be in progress. If no ConfigParser window is open, confirm it.')
 CORRIDA_SIN_CANDADO = ('There is a run-in-progress marker (output\\IN_USE.txt) and this file system cannot tell '
@@ -113,8 +113,12 @@ PALABRA_SEGUIR = 'CONTINUE'   # EN-D: la que confirma que no hay corrida en curs
 ACCIONES = {'aplicar': 'apply', 'continuar': 'continue', 'revertir': 'revert'}   # EN-D: para la consola
 FINES = {'aplicado': 'Patch applied: ConfigParser %s.', 'revertido': 'Patch reverted: ConfigParser %s.',
          'reparado': 'Copy repaired: ConfigParser %s.'}
-# W-11: tras REVERTIR, el lanzador corre el comprobar de la versión restaurada (sus textos, otro idioma)
+# W-11: tras REVERT, el lanzador corre el comprobar de la versión restaurada (sus textos, otro idioma)
 COMPRUEBA_RESTAURADA = 'The check below is run by the restored version (%s).'
+# EN-P4: aplicado sobre una copia con nombres de la 1.6.0; el check del paso 11 termina con CFG-11 (código 1)
+FALTA_RENOMBRAR = ('The patch is applied and complete. Some of your files or folders still have their 1.6.0 '
+                   'names (the patch never renames them): the check below stops with CFG-11 and lists each one '
+                   'with its new name. That is not a patch failure: rename them and run check.cmd again.')
 
 
 def linea(codigo, texto):

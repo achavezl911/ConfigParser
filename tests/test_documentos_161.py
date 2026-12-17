@@ -118,7 +118,7 @@ CITAS = (
     ('`CONTINUE`', 'CONTINUE'),
 )
 LANZADORES = ('process.cmd', 'process.sh', 'check.cmd', 'check.sh', 'diagnose.cmd', 'diagnose.sh',
-              'parche/APLICAR_PARCHE.cmd', 'parche/aplicar_parche.sh')
+              'parche/APPLY_PATCH.cmd', 'parche/apply_patch.sh')
 
 
 def leer(rel):
@@ -210,12 +210,12 @@ class TestGuia(unittest.TestCase):
         self.assertIn('accept replacing them', plantilla)
 
     def test_par_19_vuelve_a_aplicar(self):
-        """AUD-10 (a): PAR-19 en la primera aplicación no deja nada a medias: APLICAR_PARCHE.cmd, no CONTINUAR.cmd."""
+        """AUD-10 (a): PAR-19 en la primera aplicación no deja nada a medias: APPLY_PATCH.cmd, no CONTINUE.cmd."""
         fila = [ln for ln in self.guia.split('\n') if ln.startswith('| PAR-19 |')][0]
-        self.assertIn('run `APLICAR_PARCHE.cmd` again, not `CONTINUAR.cmd`', fila)
-        self.assertIn('run `APLICAR_PARCHE.cmd` again (not `CONTINUAR.cmd`)', plano(seccion(self.guia,
+        self.assertIn('run `APPLY_PATCH.cmd` again, not `CONTINUE.cmd`', fila)
+        self.assertIn('run `APPLY_PATCH.cmd` again (not `CONTINUE.cmd`)', plano(seccion(self.guia,
                                                                                           '7. Applying a patch')))
-        self.assertIn('APLICAR_PARCHE.cmd again, not CONTINUAR.cmd', plano(leer('parche/PARCHE.plantilla.txt')))
+        self.assertIn('APPLY_PATCH.cmd again, not CONTINUE.cmd', plano(leer('parche/PARCHE.plantilla.txt')))
 
     def test_tabla_con_todos_los_codigos_del_catalogo(self):
         filas = FILA.findall(seccion(self.guia, '14. Reason codes'))
@@ -240,7 +240,7 @@ class TestCitas(unittest.TestCase):
     def test_readme_cita_diagnose_y_parche(self):
         """AUD-10 (c)."""
         readme = leer('README.md')
-        for parte in ('diagnose.cmd', 'diagnose.py', 'parche/', 'APLICAR_PARCHE.cmd'):
+        for parte in ('diagnose.cmd', 'diagnose.py', 'parche/', 'APPLY_PATCH.cmd'):
             self.assertIn(parte, readme)
 
 

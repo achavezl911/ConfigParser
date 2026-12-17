@@ -138,7 +138,7 @@ from a console; if the computer's protection blocks `python.exe`, ask the client
 
 ## 7. Applying a patch
 
-ConfigParser changes may arrive as a patch: `ConfigParser_parche_<base>_a_<target>.zip`, with its `PARCHE.txt`. It
+ConfigParser changes may arrive as a patch: `ConfigParser_patch_<base>_to_<target>.zip`, with its `PATCH.txt`. It
 changes only the program: never `config\`, `input\`, `output\` or the kit Python. It never touches the options
 file either (§13).
 
@@ -148,20 +148,20 @@ file either (§13).
    extract it and report it.
 2. **Close** all ConfigParser windows (`process`, `check`, `diagnose`).
 3. **Extract** the zip **inside** the kit folder (the one with `process.cmd`), with "Extract here" or "Extract all".
-   The `ConfigParser_parche_…\` folder appears.
-4. **Double-click** `ConfigParser_parche_…\APLICAR_PARCHE.cmd`, with the same Windows user that runs ConfigParser
-   (Linux: `sh aplicar_parche.sh`). It checks the copy, changes the program and at the end runs `check`: it must
+   The `ConfigParser_patch_…\` folder appears.
+4. **Double-click** `ConfigParser_patch_…\APPLY_PATCH.cmd`, with the same Windows user that runs ConfigParser
+   (Linux: `sh apply_patch.sh`). It checks the copy, changes the program and at the end runs `check`: it must
    end with "READY". If the copy does not fully match, it lists the files and offers `REPAIR`; only if you type it does
    it bring the copy to the patch version, keeping the different files so you can go back.
 5. **If something fails, do not delete or copy anything:** follow the screen or §8. If `PAR-19` appears on the first
-   application, nothing was changed: close what uses the file and run `APLICAR_PARCHE.cmd` again (not `CONTINUAR.cmd`).
+   application, nothing was changed: close what uses the file and run `APPLY_PATCH.cmd` again (not `CONTINUE.cmd`).
    If the files are read-only, first clear the attribute (Properties > clear "Read-only", or `attrib -R /S` in the
-   ConfigParser folder). If it is not solved, send `historial_parches\aplicacion_<date_time>.txt` (the most recent
-   one; `historial_parches\` is the patch history) or read out the `PAR-…` code (§14).
-6. **With "READY"**, delete the extracted `ConfigParser_parche_…\` folder (and the zip, if you want).
-   `historial_parches\` **is not deleted**: it keeps how to go back.
+   ConfigParser folder). If it is not solved, send `patch_history\apply_<date_time>.txt` (the most recent
+   one; `patch_history\` is the patch history) or read out the `PAR-…` code (§14).
+6. **With "READY"**, delete the extracted `ConfigParser_patch_…\` folder (and the zip, if you want).
+   `patch_history\` **is not deleted**: it keeps how to go back.
 
-**Going back (`REVERTIR`).** `historial_parches\<version>\REVERTIR.cmd` leaves the program as it was before the patch;
+**Going back (`REVERT`).** `patch_history\<version>\REVERT.cmd` leaves the program as it was before the patch;
 `config\`, `input\` and `output\` are not touched. Only if after the patch `process` or `check` fail where they
 used to work, or if the project team asks for it. With several patches, the latest one first.
 
@@ -173,15 +173,15 @@ at the same time.
 ## 8. Half-applied patch: do not copy anything over it
 
 If a patch is cut off (the window was closed, the computer was shut down, a file was in use), the copy is
-protected: `process` and `check` end with `ERROR [PRE-07]` and say what to run, and `PARCHE_A_MEDIAS_LEAME.txt`
+protected: `process` and `check` end with `ERROR [PRE-07]` and say what to run, and `PATCH_INCOMPLETE_README.txt`
 (the half-applied patch README) appears in the kit folder.
 
 1. **Do not copy anything over the folder or delete it:** the configuration and what the patch kept to go back would
    be lost.
-2. Run `historial_parches\<version>\CONTINUAR.cmd`: it finishes what the journal says
-   (`historial_parches\EN_CURSO.json`). To go back to how it was, `historial_parches\<version>\REVERTIR.cmd`.
-3. A file in use during `CONTINUAR` or `REVERTIR` (`PAR-20`): close the programs that use it (editor, antivirus) and
-   run `CONTINUAR.cmd` again. `PAR-19` on the first application leaves nothing half-applied: §7, step 5.
+2. Run `patch_history\<version>\CONTINUE.cmd`: it finishes what the journal says
+   (`patch_history\IN_PROGRESS.json`). To go back to how it was, `patch_history\<version>\REVERT.cmd`.
+3. A file in use during `CONTINUE.cmd` or `REVERT.cmd` (`PAR-20`): close the programs that use it (editor, antivirus) and
+   run `CONTINUE.cmd` again. `PAR-19` on the first application leaves nothing half-applied: §7, step 5.
 4. If it is not solved: §9.
 
 ## 9. If something fails
@@ -205,7 +205,7 @@ protected: `process` and `check` end with `ERROR [PRE-07]` and say what to run, 
    It never carries captures, passwords, device names or IP addresses. If it cannot write to `output\`, it shows the
    summary with its codes on the console (code 1).
 4. **What to send** to the project team: `diagnostic.txt` and `diagnostic.zip.age` (or `diagnostic.zip`, with the
-   client's agreement) and, if it was a patch, `historial_parches\aplicacion_<date_time>.txt`. Never captures,
+   client's agreement) and, if it was a patch, `patch_history\apply_<date_time>.txt`. Never captures,
    `local_only\` or an unencrypted `export.zip`. If nothing can be sent: read out the code, the reference and the
    lines of `diagnostic.txt` that are asked for.
 
@@ -215,7 +215,7 @@ When the copy is damaged (`PRE-01`, `PRE-04`), the kit Python is altered (`PAR-0
 go back (`PAR-15`). **Never copy the kit over the folder:** `config\` (public keys, expected devices, maps) and
 `output\` would be lost.
 
-First, repair with the latest patch: extract its zip inside the kit and run `APLICAR_PARCHE.cmd`; if the copy does not
+First, repair with the latest patch: extract its zip inside the kit and run `APPLY_PATCH.cmd`; if the copy does not
 fully match, it offers `REPAIR`. If that is not possible, the last resort:
 
 1. Extract the kit zip (the client keeps it) into a **new folder** with a short path, for example
@@ -306,7 +306,7 @@ column is the description of each code in the program.
 | PRE-04 | The encryption self-test failed (damaged copy). | Like `PRE-01` |
 | PRE-05 | config/age_recipients.txt could not be read or is not valid. | Fix the line the console names (one `age1…` public key per line) and check again |
 | PRE-06 | There is a recipients file with another name in config/. | Rename it to `age_recipients.txt` (Windows hides the `.txt`) |
-| PRE-07 | A patch is half-applied or half-reverted (historial_parches/EN_CURSO.json). | §8: the `CONTINUAR.cmd` the console names |
+| PRE-07 | A patch is half-applied or half-reverted (patch_history/IN_PROGRESS.json). | §8: the `CONTINUE.cmd` the console names |
 | PRE-08 | Another run is in progress in this folder (output/IN_USE.txt is taken). | Wait for it to finish or close its window; run again |
 | PRE-09 | Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, iCloud) or a network folder. | Move the whole folder (cut and paste) to a local disk; never copy over it |
 | PRE-10 | Warning: there is no SHA256SUMS.txt; copy integrity was not checked. | Use the folder of the delivered kit; if it is missing, report it |
@@ -334,18 +334,18 @@ column is the description of each code in the program.
 | PAR-06 | Patch: not enough free space on the kit drive; nothing changed. | Free up space and apply again |
 | PAR-07 | Patch: the patch folder is incomplete or damaged (patch tool, lists or payload); nothing changed. | Delete the extracted folder, check the SHA-256 of the zip and extract again |
 | PAR-08 | Patch: the target version is installed with files that do not match; nothing changed. | Apply again and type `REPAIR` if it is offered |
-| PAR-09 | Patch: a patch for another version is half-applied; finish it with that patch's CONTINUAR. | The `CONTINUAR.cmd` the console names |
-| PAR-10 | Patch: the journal historial_parches/EN_CURSO.json cannot be read or does not belong to the patch. | Do not copy anything over it; `diagnose.cmd` and §9 |
-| PAR-11 | Patch: REVERTIR with no half-applied patch, and the installed version is not that patch's target. | If the copy is already at the earlier version, nothing. If it does not match: `APLICAR_PARCHE.cmd` from the zip, type `REPAIR` and then revert |
-| PAR-12 | Patch: respaldo/ or estado_previo.json is missing or does not match its SHA-256; cannot revert. | Do not copy anything over it; §9 |
-| PAR-13 | Patch: nuevo/ is missing or does not match its SHA-256; cannot move forward (REVERTIR can). | `REVERTIR.cmd`, or `APLICAR_PARCHE.cmd` from the patch zip |
-| PAR-14 | Patch: the check of the new program files failed while applying; the copy went back to its previous state. | Send `aplicacion_<date_time>.txt` (§9) |
+| PAR-09 | Patch: a patch for another version is half-applied; finish it with that patch's CONTINUE.cmd. | The `CONTINUE.cmd` the console names |
+| PAR-10 | Patch: the journal patch_history/IN_PROGRESS.json cannot be read or does not belong to the patch. | Do not copy anything over it; `diagnose.cmd` and §9 |
+| PAR-11 | Patch: REVERT.cmd with no half-applied patch, and the installed version is not that patch's target. | If the copy is already at the earlier version, nothing. If it does not match: `APPLY_PATCH.cmd` from the zip, type `REPAIR` and then revert |
+| PAR-12 | Patch: backup/ or estado_previo.json is missing or does not match its SHA-256; cannot revert. | Do not copy anything over it; §9 |
+| PAR-13 | Patch: new/ is missing or does not match its SHA-256; cannot move forward (REVERT.cmd can). | `REVERT.cmd`, or `APPLY_PATCH.cmd` from the patch zip |
+| PAR-14 | Patch: the check of the new program files failed while applying; the copy went back to its previous state. | Send `apply_<date_time>.txt` (§9) |
 | PAR-15 | Patch: terminal state; a file blocks moving forward and going back, and ConfigParser stays locked. | Do not copy anything over it; §9 (§10 may be needed) |
-| PAR-16 | Patch: interruption or internal error of the patch tool; the journal says how to go on. | Follow the console or `PARCHE_A_MEDIAS_LEAME.txt` (§8) |
-| PAR-17 | Patch (warning): CONTINUAR with no half-applied patch; nothing was done. | Nothing |
-| PAR-18 | Patch: the installed version is newer than this patch's target; nothing changed. | Not needed; to go back, the `REVERTIR.cmd` of the latest patch |
-| PAR-19 | Patch: a file to change is read-only or open in another process; nothing changed. | Close ConfigParser and what uses the file (editor, antivirus); run `APLICAR_PARCHE.cmd` again, not `CONTINUAR.cmd` |
-| PAR-20 | Patch: a file was still in use after the retries; the patch is half-applied. | Close what uses it; `CONTINUAR.cmd` or `REVERTIR.cmd` (§8) |
+| PAR-16 | Patch: interruption or internal error of the patch tool; the journal says how to go on. | Follow the console or `PATCH_INCOMPLETE_README.txt` (§8) |
+| PAR-17 | Patch (warning): CONTINUE.cmd with no half-applied patch; nothing was done. | Nothing |
+| PAR-18 | Patch: the installed version is newer than this patch's target; nothing changed. | Not needed; to go back, the `REVERT.cmd` of the latest patch |
+| PAR-19 | Patch: a file to change is read-only or open in another process; nothing changed. | Close ConfigParser and what uses the file (editor, antivirus); run `APPLY_PATCH.cmd` again, not `CONTINUE.cmd` |
+| PAR-20 | Patch: a file was still in use after the retries; the patch is half-applied. | Close what uses it; `CONTINUE.cmd` or `REVERT.cmd` (§8) |
 | PAR-21 | Patch: a ConfigParser run is in progress in this copy; nothing changed. | Wait for it to finish or close its window; apply again |
 | PAR-22 | Patch: a run may be in progress and nobody typed CONTINUE to confirm that there is none; nothing changed. | With no ConfigParser window open, apply again and type `CONTINUE` |
 | PAR-23 | Patch: the kit folder is on a network path; nothing changed. | Move the whole folder (cut and paste) to a local disk and apply there (§7) |

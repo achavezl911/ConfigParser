@@ -3,7 +3,7 @@
 
 Versión por huella: el producto (sin config/ ni Python) y python/ y python38/ contra las listas propias del aplicador,
 nunca contra la lista del disco (que falte o esté en LF no importa). Escritura en el kit y espacio. Lo que el parche
-toca (estado_actual) y el objetivo de aplicar (objetivo_aplicar). 161-E2: la escritura también en historial_parches/
+toca (estado_actual) y el objetivo de aplicar (objetivo_aplicar). 161-E2: la escritura también en patch_history/
 (y su carpeta del destino) si ya existen; REPARAR, guardas, bloqueos y corrida en curso están en ap_reparar y ap_guardas.
 """
 
@@ -55,7 +55,7 @@ def revisar_python(ctx, version):
 
 
 def verificar_escritura(ctx):
-    """La carpeta del kit y, si ya existen, historial_parches/ y su carpeta del destino (EP13: sin permiso, PAR-05)."""
+    """La carpeta del kit y, si ya existen, patch_history/ y su carpeta del destino (EP13: sin permiso, PAR-05)."""
     for carpeta in (ctx.kit, os.path.join(ctx.kit, HISTORIAL), ctx.carpeta):
         if carpeta != ctx.kit and not os.path.isdir(carpeta):
             continue

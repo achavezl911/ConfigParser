@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """Arma el parche (1.6.1, 161-F; docs/ARQUITECTURA.md §19, D67, D68, D74 y D75):
-ConfigParser_parche_<base>_a_<destino>.zip y su .sha256. Solo biblioteca estándar; no descarga nada.
+ConfigParser_patch_<base>_to_<destino>.zip y su .sha256. Solo biblioteca estándar; no descarga nada.
 
 Uso:  python tools/armar_parche.py [--bases <carpeta>] [--python <zip>] [--python38 <zip>] [--terceros <json>]
                                    [--destino <carpeta>]
 
 - Versiones: el destino es el __version__ de motor/__init__.py del árbol; las bases, las listas <versión>.txt de
   parche/bases/ (o de --bases). <base> es la más antigua. No arma si el destino no es mayor que cada base.
-- Una sola carpeta raíz ConfigParser_parche_<base>_a_<destino>/ con APLICAR_PARCHE.cmd (CRLF), aplicar_parche.sh (LF,
-  modo 755), PARCHE.txt (de parche/PARCHE.plantilla.txt), aplicador/ (parche/aplicador/*.py y la compuerta), carga/
+- Una sola carpeta raíz ConfigParser_patch_<base>_to_<destino>/ con APPLY_PATCH.cmd (CRLF), apply_patch.sh (LF,
+  modo 755), PATCH.txt (de parche/PARCHE.plantilla.txt), applier/ (parche/aplicador/*.py y la compuerta), carga/
   (el producto destino completo, como en el kit completo: sin python/, python38/, input/, output/ ni
   SHA256SUMS.txt; con config/README.txt, options.ini y los ejemplos) y listas/ (<base>.txt de cada base y
   <destino>.txt).
@@ -18,7 +18,7 @@ Uso:  python tools/armar_parche.py [--bases <carpeta>] [--python <zip>] [--pytho
   parche no cambia Python. Si las bases difieren en Python, no arma.
 - LICENSES/ es producto para el aplicador (va en carga/): si las bases la listan, hacen falta --python y --python38
   (los zips del kit base, admitidos por terceros.json como en armar_kit.py), y sus líneas deben ser las de la base.
-- D74: la huella del zip no va dentro del zip; PARCHE.txt dice cómo calcularla (certutil) y viaja en el .sha256.
+- D74: la huella del zip no va dentro del zip; PATCH.txt dice cómo calcularla (certutil) y viaja en el .sha256.
 - Sin secretos: rechaza el árbol con config/age_recipients.txt, algo en input/ (salvo .gitkeep vacío) o en
   output/, o una llave privada (en la raíz, en config/ o en lo que se empaqueta).
 - Reproducible: orden, fecha y permisos fijos (con un mismo intérprete). Todo se comprueba antes de escribir: ante
@@ -38,10 +38,18 @@ V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
 LINEA = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)\Z')
 PYTHON = ('python/', 'python38/', 'LICENSES/')   # lo que sale de los zips de Python (armar_kit)
 LICENCIAS_160 = 'LICENCIAS/'   # EN-P1: el nombre de LICENSES/ en la 1.6.0 (su lista base)
-NOMBRE = 'ConfigParser_parche_%s_a_%s'
-PLANTILLA = 'parche/PARCHE.plantilla.txt'
-HUECOS = ('<bases>', '<target>', '<zip>', '<folder>')   # EN-H: en inglés, como la plantilla
-LANZADORES = (('APLICAR_PARCHE.cmd', b'\r\n'), ('aplicar_parche.sh', b'\n'))
+NOMBRE = 'ConfigParser_patch_%s_to_%s'   # EN-P4: antes ConfigParser_parche_%s_a_%s
+PLANTILLA = 'parche/PARCHE.plantilla.txt'   # EN-P4: en el zip, PATCH.txt
+APLICADOR = 'applier/'   # EN-P4: parche/aplicador/ del repositorio va al zip como applier/
+HUECOS = ('<bases>', '<target>', '<zip>', '<folder>', '<names>')   # EN-H: en inglés, como la plantilla
+INGLES = (1, 6, 1)   # EN-P4: la primera versión con los nombres de archivos y carpetas en inglés
+NOMBRES_IGUALES = 'File and folder names do not change.'
+NOMBRES_DESDE_160 = ('File and folder names are now in English too (for example process.cmd,\n'
+                     '    check.cmd and output\\). The patch never touches config\\: until you rename\n'
+                     '    what is left, check stops with CFG-11, which names each file or folder to rename.')
+NOMBRES_MEZCLA = ('From 1.6.0: ' + NOMBRES_DESDE_160[0].lower() + NOMBRES_DESDE_160[1:] +
+                  '\n    From 1.6.1 or later: file and folder names do not change.')
+LANZADORES = (('APPLY_PATCH.cmd', b'\r\n'), ('apply_patch.sh', b'\n'))
 FUERA_DE_CARGA = ('python', 'python38', 'input', 'output', E.SUMAS)
 LLAVE = re.compile(rb'AGE-SECRET-KEY-1[0-9A-Z]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
 NOMBRE_LLAVE = re.compile(r'(?i).*identidad.*|.*\.age\Z')
@@ -193,13 +201,22 @@ def _texto(datos, fin):
     return datos.replace(b'\r\n', b'\n').replace(b'\n', fin)
 
 
+def nombres(bases):
+    """EN-P4: la línea de PATCH.txt sobre los nombres: desde la 1.6.0 pasan a inglés (config\\ no se toca, D69; lo
+    que falte renombrar lo nombra CFG-11); entre versiones 1.6.1 o posteriores no cambian."""
+    viejas = [v for v in bases if clave(v) < INGLES]
+    if not viejas:
+        return NOMBRES_IGUALES
+    return NOMBRES_DESDE_160 if len(viejas) == len(bases) else NOMBRES_MEZCLA
+
+
 def parche_txt(bases, destino, zip_nombre, carpeta):
     plantilla = _leer(PLANTILLA).decode('utf-8')
     for hueco in HUECOS:
         if hueco not in plantilla:
             raise ErrorParche(PLANTILLA_MAL % (PLANTILLA, hueco))
     texto_bases = bases[0] if len(bases) == 1 else '%s or %s' % (', '.join(bases[:-1]), bases[-1])
-    for hueco, valor in zip(HUECOS, (texto_bases, destino, zip_nombre, carpeta)):
+    for hueco, valor in zip(HUECOS, (texto_bases, destino, zip_nombre, carpeta, nombres(bases))):
         plantilla = plantilla.replace(hueco, valor)
     return _texto(plantilla.encode('utf-8'), b'\r\n')
 
@@ -222,13 +239,13 @@ def contenido(bases, python=None, python38=None, terceros=K.TERCEROS):
     producto += licencias(python_base, python, python38, terceros)
     carpeta = NOMBRE % (orden[0], destino)
     datos = [(n, _texto(_leer('parche/' + n), fin)) for n, fin in LANZADORES]
-    datos.append(('PARCHE.txt', parche_txt(orden, destino, carpeta + '.zip', carpeta)))
+    datos.append(('PATCH.txt', parche_txt(orden, destino, carpeta + '.zip', carpeta)))
     try:
         aplicador = sorted(n for n in os.listdir(_ruta('parche/aplicador')) if n.endswith('.py'))
     except OSError:
         raise ErrorParche(ARBOL_MAL % 'parche/aplicador/')
-    datos += [('aplicador/' + n, _leer('parche/aplicador/' + n)) for n in aplicador]
-    datos.append(('aplicador/compuerta.py', _leer('parche/compuerta.py')))
+    datos += [(APLICADOR + n, _leer('parche/aplicador/' + n)) for n in aplicador]
+    datos.append((APLICADOR + 'compuerta.py', _leer('parche/compuerta.py')))
     datos += [('carga/' + r, d) for r, d in producto]
     datos += [('listas/%s.txt' % v, bases[v]) for v in orden]
     datos.append(('listas/%s.txt' % destino, lista))
@@ -280,7 +297,7 @@ def main(argv=None):
         print('ERROR: %s' % exc, file=sys.stderr)
         return 1
     print('Parche: %s (%d archivos)' % (zpath, len(rels)))
-    for carpeta in ('aplicador/', 'carga/', 'listas/'):
+    for carpeta in (APLICADOR, 'carga/', 'listas/'):
         print('  %s: %d archivos' % (carpeta, sum(1 for r in rels if r.startswith(carpeta))))
     print('SHA-256: %s' % zsha)
     print('La huella no va dentro del zip (D74): viaja en %s.sha256 y se dicta por teléfono.'

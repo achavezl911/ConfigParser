@@ -129,7 +129,7 @@ class TestA_Archivos(unittest.TestCase):
 
     def test_a_pausa_en_ingles(self):
         """EN-D: «pause» escribe su texto en el idioma de Windows; los .cmd escriben el suyo y usan «pause >nul»."""
-        for rel in (('process.cmd',), ('diagnose.cmd',), ('parche', 'APLICAR_PARCHE.cmd')):
+        for rel in (('process.cmd',), ('diagnose.cmd',), ('parche', 'APPLY_PATCH.cmd')):
             lineas = _leer(os.path.join(*rel)).decode('ascii').split('\r\n')
             pausas = [i for i, ln in enumerate(lineas) if ln.strip().lower().startswith('pause')]
             with self.subTest(lanzador='/'.join(rel)):
@@ -137,7 +137,7 @@ class TestA_Archivos(unittest.TestCase):
                 for i in pausas:
                     self.assertEqual((lineas[i - 1], lineas[i]),
                                      ('echo Press any key to close this window.', 'pause >nul'))
-        for rel in (('process.sh',), ('diagnose.sh',), ('parche', 'aplicar_parche.sh')):
+        for rel in (('process.sh',), ('diagnose.sh',), ('parche', 'apply_patch.sh')):
             self.assertIn("printf 'Press Enter to close...'", _leer(os.path.join(*rel)).decode('ascii'))
 
     def test_a_sin_rutas_absolutas(self):

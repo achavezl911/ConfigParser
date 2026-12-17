@@ -55,7 +55,7 @@ HUECOS = {
     'modo': 'patch journal|damaged copy|copy not checked|intact copy', 'fuente': 'SHA256SUMS.txt|patch tool list',
     'estado_ruta': 'in base|missing|mismatch',
     'seccion': 'Integrity|Patch log|Environment|In-use marker|Input|Full|Configuration|Runs|Check run',
-    'archivo_registro': r'registro\.txt|aplicacion_[0-9]{8}_[0-9]{6}\.txt',
+    'archivo_registro': r'log\.txt|apply_[0-9]{8}_[0-9]{6}\.txt',
     'carpeta': 'diagnose_[0-9]{8}_[0-9]{6}(?:_[2-9])?', 'estado_paso': 'start|done|retry|failure',
     'pregunta': 'REPAIR|run in progress', 'respuesta': 'accepted|rejected',
     'accion': 'verified|backed up|replaced|added|removed|kept aside|mismatch|missing',
@@ -133,7 +133,7 @@ PLANTILLAS = (   # EN-G: en inglés
     ('error', 'Internal diagnostic error [COR-03]: {excepcion}'),
 )
 _P = '{fecha} · {sentido} {parche} · '
-PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fecha>.txt (todo); EN-G: en inglés
+PLANTILLAS_REGISTRO = (   # 161-E: log.txt (inicio y fin) y apply_<fecha>.txt (todo); EN-G: en inglés
     ('inicio', _P + 'start · version by fingerprint {lista}'),
     ('paso', _P + 'step {paso} · {estado_paso}'),
     ('archivo', _P + 'step {paso} · {ruta} · {accion}'),
@@ -141,12 +141,12 @@ PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fec
     ('python', _P + 'Kit Python {carpeta_python} {estado_python}'),
     ('confirmacion', _P + 'typed confirmation {pregunta} · {respuesta}'),
     ('falla', _P + 'step {paso} · failure {excepcion} [{codigo}]'),
-    ('sin_borrar', _P + 'step {paso} · nuevo/ left undeleted ({excepcion})'),   # AUD-02: el cierre sigue
+    ('sin_borrar', _P + 'step {paso} · new/ left undeleted ({excepcion})'),   # AUD-02: el cierre sigue
     ('fin', _P + 'end · {resultado} · code {salida}'),
     ('fin_motivo', _P + 'end · {resultado} · code {salida} [{codigo}]'),
     ('omitida', 'line omitted'),
 )
-# EN-G: los valores del diario (EN_CURSO.json) se quedan en el archivo y se muestran en inglés
+# EN-G: los valores del diario (IN_PROGRESS.json) se quedan en el archivo y se muestran en inglés
 SENTIDOS = {'aplicar': 'apply', 'revertir': 'revert'}
 RUTAS = set()   # rutas del producto (SHA256SUMS.txt y listas del aplicador); diagnose.py la llena
 _EXPRESIONES = {}

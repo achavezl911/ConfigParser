@@ -60,6 +60,25 @@ class TestCatalogo(unittest.TestCase):
                             self.assertEqual(set(CODIGO_RE.findall(fh.read())) - catalogo, set())
 
 
+class TestNombres160(unittest.TestCase):
+    """EN-P4: los nombres de la 1.6.0 que el aplicador mira para su aviso son los de CFG-11."""
+
+    def test_iguales_a_los_de_la_previa(self):
+        from motor import previa
+        self.assertEqual(ap_comun.NOMBRES_160, tuple(v for v, _, _ in previa.NOMBRES_VIEJOS))
+
+    def test_nombres_160(self):
+        with tempfile.TemporaryDirectory() as kit:
+            self.assertFalse(ap_comun.nombres_160(kit))
+            with open(os.path.join(kit, 'salida'), 'wb'):   # un archivo, no la carpeta
+                pass
+            self.assertFalse(ap_comun.nombres_160(kit))
+            os.makedirs(os.path.join(kit, 'config'))
+            with open(os.path.join(kit, 'config', 'opciones.ini'), 'wb'):
+                pass
+            self.assertTrue(ap_comun.nombres_160(kit))
+
+
 class TestPlantillas(unittest.TestCase):
 
     def test_copia_igual_a_la_del_diagnostico(self):
@@ -99,8 +118,8 @@ class TestPlantillas(unittest.TestCase):
         self.assertEqual(ap_plantillas.mostrar('ruta', 'motor/aplicado.py'), 'motor/aplicado.py')   # solo su hueco
         reg.fin('compuerta activa', 1, 'PAR-16')
         reg.fin('aplicado', 0)   # una sola línea de fin
-        self.assertEqual(sorted(os.listdir(hist)), ['aplicacion_20261208_093000.txt', 'registro.txt'])
-        with open(os.path.join(hist, 'aplicacion_20261208_093000.txt'), 'rb') as fh:
+        self.assertEqual(sorted(os.listdir(hist)), ['apply_20261208_093000.txt', 'log.txt'])
+        with open(os.path.join(hist, 'apply_20261208_093000.txt'), 'rb') as fh:
             lineas = fh.read().decode('utf-8').split('\r\n')[:-1]
         p = '2026-12-08 09:30:00 · apply 1.6.0_a_1.6.1 · '
         self.assertEqual(lineas, [p + 'start · version by fingerprint 1.6.0', p + 'step 6 · start',
@@ -110,7 +129,7 @@ class TestPlantillas(unittest.TestCase):
         DP.RUTAS.add('motor/previa.py')
         self.addCleanup(DP.RUTAS.discard, 'motor/previa.py')
         self.assertEqual(DP.validar(lineas, DP.PLANTILLAS_REGISTRO), (lineas, 0))
-        with open(os.path.join(hist, 'registro.txt'), 'rb') as fh:
+        with open(os.path.join(hist, 'log.txt'), 'rb') as fh:
             self.assertEqual(fh.read().decode('utf-8').split('\r\n')[:-1], [lineas[0], lineas[-1]])
 
 
@@ -160,7 +179,7 @@ print(json.dumps({'codigo': codigo, 'pausas': pausas, 'texto': texto,
         self.assertEqual(datos['pausas'], ['Press Enter to close...'])
         self.assertEqual(datos['motor'], [])
         self.assertEqual(datos['texto'], 'ERROR [PRE-07]: A patch is half-applied or half-reverted. Run '
-                                         'historial_parches\\1.6.1\\CONTINUAR.cmd. Do not copy anything over the '
+                                         'patch_history\\1.6.1\\CONTINUE.cmd. Do not copy anything over the '
                                          'folder or delete it.\n')
         r = subprocess.run([sys.executable, guion], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            stdin=subprocess.DEVNULL)
@@ -208,7 +227,7 @@ class TestLanzadores(unittest.TestCase):
         return out
 
     def test_cmd_busca_python_como_procesar_cmd(self):
-        cmd, proc = _leer('parche', 'APLICAR_PARCHE.cmd'), _leer('process.cmd')
+        cmd, proc = _leer('parche', 'APPLY_PATCH.cmd'), _leer('process.cmd')
         cmd.decode('ascii')
         self.assertEqual(cmd.count(b'\n'), cmd.count(b'\r\n'))
         a, b = self._bloques(cmd.decode('ascii')), self._bloques(proc.decode('ascii'))
@@ -216,9 +235,9 @@ class TestLanzadores(unittest.TestCase):
             with self.subTest(etiqueta=etiqueta):
                 self.assertEqual(a[etiqueta], b[etiqueta])
         texto = cmd.decode('ascii')
-        for fragmento in ('if /i "%~n0"=="CONTINUAR" set "CP_ACCION=continuar"',
-                          'if /i "%~n0"=="REVERTIR" set "CP_ACCION=revertir"',
-                          '"%CP_EXE%" %CP_ARG% "%CP_AQUI%aplicador\\aplicar.py" %CP_ACCION% --kit "%CP_DIR%."\r\n'
+        for fragmento in ('if /i "%~n0"=="CONTINUE" set "CP_ACCION=continuar"',
+                          'if /i "%~n0"=="REVERT" set "CP_ACCION=revertir"',
+                          '"%CP_EXE%" %CP_ARG% "%CP_AQUI%applier\\aplicar.py" %CP_ACCION% --kit "%CP_DIR%."\r\n'
                           'if not "%errorlevel%"=="0" exit /b %errorlevel%\r\n'
                           'set "CP_GUION=check.py"\r\n'   # EN-P1: comprobar.py si el kit quedó en la 1.6.0
                           'if not exist "%CP_DIR%check.py" set "CP_GUION=comprobar.py"\r\n'
@@ -228,24 +247,24 @@ class TestLanzadores(unittest.TestCase):
     def test_par01_igual_que_ap_codigos(self):
         """EN-D: el texto de PAR-01 que repiten los lanzadores (sin kit no hay Python que corra el aplicador)."""
         esperado = ap_codigos.linea('PAR-01', ap_codigos.TEXTOS['PAR-01'])
-        cmd = _leer('parche', 'APLICAR_PARCHE.cmd').decode('ascii')
-        sh = _leer('parche', 'aplicar_parche.sh').decode('ascii')
+        cmd = _leer('parche', 'APPLY_PATCH.cmd').decode('ascii')
+        sh = _leer('parche', 'apply_patch.sh').decode('ascii')
         self.assertIn('>&2 echo %s\r\n' % esperado, cmd)
         self.assertIn("echo '%s' >&2\n" % esperado, sh)
 
     def test_sh_busca_python_como_procesar_sh(self):
-        sh = _leer('parche', 'aplicar_parche.sh').decode('ascii')
+        sh = _leer('parche', 'apply_patch.sh').decode('ascii')
         proc = _leer('process.sh').decode('ascii')
         bucle = 'for py in "${CONFIGPARSER_PYTHON:-}" python3 python; do'
         self.assertIn(bucle, sh)
         self.assertIn(bucle, proc)
-        self.assertIn('"$py" "$aqui/aplicador/aplicar.py" "$accion" --kit "$kit" || exit $?\n'
+        self.assertIn('"$py" "$aqui/applier/aplicar.py" "$accion" --kit "$kit" || exit $?\n'
                       '        guion=check.py\n'
                       '        [ -f "$kit/$guion" ] || guion=comprobar.py   # el kit quedo en la 1.6.0\n'
                       '        exec "$py" "$kit/$guion"', sh)
         self.assertNotIn('\r', sh)
         if os.name == 'posix':
-            self.assertTrue(os.access(os.path.join(PARCHE, 'aplicar_parche.sh'), os.X_OK))
+            self.assertTrue(os.access(os.path.join(PARCHE, 'apply_patch.sh'), os.X_OK))
 
 
 class TestSinKit(unittest.TestCase):
@@ -256,12 +275,12 @@ class TestSinKit(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def test_sin_kit_par01(self):
-        casa = os.path.join(self.tmp, 'ConfigParser_parche_x')
+        casa = os.path.join(self.tmp, 'ConfigParser_patch_x')
         os.makedirs(casa)
         codigo, texto = K.aplicar('aplicar', self.tmp, casa)
         self.assertEqual(codigo, 1)
         self.assertIn('ERROR [PAR-01]', texto)
-        self.assertEqual(os.listdir(self.tmp), ['ConfigParser_parche_x'])
+        self.assertEqual(os.listdir(self.tmp), ['ConfigParser_patch_x'])
 
     def test_sin_listas_par07(self):
         kit = os.path.join(self.tmp, 'kit')
@@ -281,12 +300,12 @@ class TestSinKit(unittest.TestCase):
         kit = os.path.join(self.tmp, 'kit')
         K.escribir_arbol(kit, {'process.py': b'', 'motor/__init__.py': b''})
         casa = K.armar_parche(kit, {}, {})
-        os.remove(os.path.join(casa, 'aplicador', 'ap_llevar.py'))
-        codigo, salida = K.correr([os.path.join(casa, 'aplicador', 'aplicar.py'), 'aplicar'])
+        os.remove(os.path.join(casa, 'applier', 'ap_llevar.py'))
+        codigo, salida = K.correr([os.path.join(casa, 'applier', 'aplicar.py'), 'aplicar'])
         self.assertEqual(codigo, 1)
         self.assertIn('ERROR [PAR-07]', salida)
         self.assertNotIn('Traceback', salida)
-        self.assertFalse(os.path.exists(os.path.join(casa, 'aplicador', '__pycache__')))
+        self.assertFalse(os.path.exists(os.path.join(casa, 'applier', '__pycache__')))
 
 
 if __name__ == '__main__':

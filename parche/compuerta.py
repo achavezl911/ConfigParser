@@ -11,7 +11,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-TEXTO = ('ERROR [PRE-07]: A patch is half-applied or half-reverted. Run historial_parches\\<destino>\\CONTINUAR.cmd. '
+TEXTO = ('ERROR [PRE-07]: A patch is half-applied or half-reverted. Run patch_history\\<destino>\\CONTINUE.cmd. '
          'Do not copy anything over the folder or delete it.')
 
 

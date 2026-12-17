@@ -439,17 +439,17 @@ Send diagnostic.txt and the zip to the project team.
 PATCHES
 -------
 ConfigParser changes may arrive as a patch:
-ConfigParser_parche_<version>_a_<version>.zip, with its PARCHE.txt, which
+ConfigParser_patch_<version>_to_<version>.zip, with its PATCH.txt, which
 explains step by step how to check its SHA-256 and apply it. A patch
 changes only the program: never config\, input\, output\ or the python\
 folder.
 
-Each patch leaves in the historial_parches\ folder (patch history) its log
-and what is needed to go back (REVERTIR.cmd) or to finish it if it is cut
-off (CONTINUAR.cmd). Do not delete historial_parches\.
+Each patch leaves in the patch_history\ folder (patch history) its log
+and what is needed to go back (REVERT.cmd) or to finish it if it is cut
+off (CONTINUE.cmd). Do not delete patch_history\.
 
 If a patch was left half-applied, process and check do not run
-(ERROR [PRE-07]) and say what to run; PARCHE_A_MEDIAS_LEAME.txt (the
+(ERROR [PRE-07]) and say what to run; PATCH_INCOMPLETE_README.txt (the
 half-applied patch README) appears in the folder. Do not copy anything over
 the folder or delete it: follow that file.
 

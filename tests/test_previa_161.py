@@ -4,7 +4,7 @@
 
 - Aviso: una línea de texto fijo que nombra el servicio, nunca la ruta; con aviso y sin aviso el código es el mismo.
   Se prueba con variables y carpetas temporales; la red, con os.path.realpath simulado.
-- Diario: con historial_parches/EN_CURSO.json, procesar y comprobar dan código 1 (PRE-07) con el texto de la
+- Diario: con patch_history/IN_PROGRESS.json, procesar y comprobar dan código 1 (PRE-07) con el texto de la
   compuerta, antes de leer config/ y de comprobar la copia; si el diario no es válido, el texto sin versión.
 - Sin SHA256SUMS.txt la previa sigue (regresión: el aplicador de parches retira la lista antes de la compuerta).
 
@@ -38,8 +38,8 @@ from motor import ubicacion as U  # noqa: E402
 AISLADO = [sys.executable, '-I', '-X', 'utf8']
 TEXTO = 'A patch is half-applied or half-reverted. Run %s. Do not copy anything over the folder or delete it.'
 GATE = 'ERROR [PRE-07]: ' + TEXTO + '\n'
-CON_DESTINO = 'historial_parches\\1.6.1\\CONTINUAR.cmd'
-SIN_DESTINO = 'CONTINUAR.cmd in the patch folder inside historial_parches'
+CON_DESTINO = 'patch_history\\1.6.1\\CONTINUE.cmd'
+SIN_DESTINO = 'CONTINUE.cmd in the patch folder inside patch_history'
 
 
 def _orq(funcion, raiz):
@@ -163,7 +163,7 @@ class TestDiario(unittest.TestCase):
     def setUp(self):
         self.raiz = _arbol(tempfile.mkdtemp(prefix='diario_'))
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        self.ruta = os.path.join(self.raiz, 'historial_parches', 'EN_CURSO.json')
+        self.ruta = os.path.join(self.raiz, 'patch_history', 'IN_PROGRESS.json')
         # una copia que la previa daría por dañada (PRE-01) y un options.ini inválido: el diario va antes
         with open(os.path.join(self.raiz, P.SUMAS), 'w', encoding='ascii') as fh:
             fh.write('%s  motor/no_existe.py\r\n' % ('0' * 64))
@@ -218,7 +218,7 @@ class TestDiario(unittest.TestCase):
                 self.assertEqual(str(cm.exception), TEXTO % CON_DESTINO)
 
     def test_sin_diario(self):
-        os.makedirs(os.path.dirname(self.ruta))   # historial_parches/ sin diario: nada que decir
+        os.makedirs(os.path.dirname(self.ruta))   # patch_history/ sin diario: nada que decir
         self.assertIsNone(D.revisar(self.raiz))
 
 

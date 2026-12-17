@@ -1,11 +1,11 @@
 #!/bin/sh
 # ConfigParser: aplicador de parches para Linux (1.6.1, 161-E1 y 161-E2; docs/ARQUITECTURA.md, seccion 19, D68).
-# El mismo archivo es aplicar_parche.sh (en la carpeta del parche, dentro del kit) y, copiado en
-# historial_parches/<destino>/, continuar.sh y revertir.sh: la accion sale de su nombre. El kit (process.py, o
-# procesar.py en la 1.6.0, y motor/) se busca subiendo hasta 3 niveles ("Extraer aqui", "Extraer todo" e
-# historial_parches/<destino>/); sin kit arriba no corre nada. Busca Python como process.sh (CONFIGPARSER_PYTHON,
-# python3, python), corre aplicador/aplicar.py y, si termina con 0, corre check.py del kit (comprobar.py si quedo
-# en la 1.6.0; paso 11). Todas las rutas van entre comillas. Uso: sh aplicar_parche.sh [--kit <carpeta del kit>]
+# El mismo archivo es apply_patch.sh (en la carpeta del parche, dentro del kit) y, copiado en
+# patch_history/<destino>/, continue.sh y revert.sh: la accion sale de su nombre. El kit (process.py, o
+# procesar.py en la 1.6.0, y motor/) se busca subiendo hasta 3 niveles ("Extraer aqui", "Extraer todo" y
+# patch_history/<destino>/); sin kit arriba no corre nada. Busca Python como process.sh (CONFIGPARSER_PYTHON,
+# python3, python), corre applier/aplicar.py y, si termina con 0, corre check.py del kit (comprobar.py si quedo
+# en la 1.6.0; paso 11). Todas las rutas van entre comillas. Uso: sh apply_patch.sh [--kit <carpeta del kit>]
 pausa() {
     if [ -t 0 ] && [ -t 1 ]; then
         printf 'Press Enter to close...'
@@ -14,8 +14,8 @@ pausa() {
 }
 aqui=$(dirname "$0")
 case $(basename "$0") in
-    continuar.sh|CONTINUAR.sh) accion=continuar ;;
-    revertir.sh|REVERTIR.sh) accion=revertir ;;
+    continue.sh|CONTINUE.sh) accion=continuar ;;
+    revert.sh|REVERT.sh) accion=revertir ;;
     *) accion=aplicar ;;
 esac
 kit=
@@ -37,7 +37,7 @@ fi
 for py in "${CONFIGPARSER_PYTHON:-}" python3 python; do
     [ -n "$py" ] || continue
     if "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
-        "$py" "$aqui/aplicador/aplicar.py" "$accion" --kit "$kit" || exit $?
+        "$py" "$aqui/applier/aplicar.py" "$accion" --kit "$kit" || exit $?
         guion=check.py
         [ -f "$kit/$guion" ] || guion=comprobar.py   # el kit quedo en la 1.6.0
         exec "$py" "$kit/$guion"

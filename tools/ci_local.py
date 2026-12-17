@@ -17,7 +17,7 @@ Pasos, todos con el mismo intérprete (sys.executable):
      con «age-encryption.org/v1», con su .sha256 (que debe coincidir) y sin .tmp; tools/descifrar.py lo abre con
      la identidad, comprueba export.zip.sha256 y lo descifrado es igual a export.zip.
   7. parche (161-F, EP12 y EP15): tests/test_parche_invariante.py, sin omitir: kit base sintético de b714045, parche
-     de tools/armar_parche.py aplicado con aplicar_parche.sh, igual al kit completo destino; y la cadena.
+     de tools/armar_parche.py aplicado con apply_patch.sh, igual al kit completo destino; y la cadena.
 
 Cada paso es una función que devuelve (bien, detalle); un paso que falla no impide correr los demás. Las carpetas
 temporales se borran al terminar. Imprime un resumen «paso: OK/FALLA» y devuelve 0 solo si todos pasan.

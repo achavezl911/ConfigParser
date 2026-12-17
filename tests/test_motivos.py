@@ -200,7 +200,7 @@ class TestTextos(unittest.TestCase):
                                      'or close its window, and run again.')
         self.assertEqual(D.PARCHE_A_MEDIAS % (D.CONTINUAR % '1.6.1'),
                          'A patch is half-applied or half-reverted. Run '
-                         'historial_parches\\1.6.1\\CONTINUAR.cmd. Do not copy anything over the folder or delete it.')
+                         'patch_history\\1.6.1\\CONTINUE.cmd. Do not copy anything over the folder or delete it.')
 
     def test_frase_vieja_fuera_de_motor(self):
         """«Vuelva a copiar la carpeta» mandaba copiar encima y perder la configuración: ya no está en motor/."""

@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """El motor del aplicador: llevar_a(objetivo, fuente), pasos 4 a 9 de la secuencia (1.6.1, 161-E1; D71, D72, §3).
 
-Aplicar: objetivo = la lista del destino (sobre las rutas de estado_previo.json) y fuente = nuevo/. Revertir:
-objetivo = estado_previo.json y fuente = respaldo/. Al empezar cada paso se reescribe el diario (sentido, paso y
+Aplicar: objetivo = la lista del destino (sobre las rutas de estado_previo.json) y fuente = new/. Revertir:
+objetivo = estado_previo.json y fuente = backup/. Al empezar cada paso se reescribe el diario (sentido, paso y
 huella del objetivo); un corte se reanuda desde el paso anotado, porque cada paso se puede repetir.
 
-  4  retira la lista del disco (al aplicar ya está en respaldo/)
+  4  retira la lista del disco (al aplicar ya está en backup/)
   5  compuerta en cada punto de entrada, de uno en uno
   6  reemplaza, agrega y quita archivos del producto; uno «otro» (ni del origen ni del objetivo) se guarda aparte
   7  verifica el producto contra el objetivo, con la compuerta puesta (FallaVerificacion si no coincide)
@@ -35,7 +35,7 @@ def corta(rutas):
 
 
 def _aparte(ctx, rel, actual, origen, objetivo):
-    """Un archivo «otro» se guarda en historial_parches/<destino>/aparte/ antes de reemplazarlo (§3.3)."""
+    """Un archivo «otro» se guarda en patch_history/<destino>/aparte/ antes de reemplazarlo (§3.3)."""
     if actual is None or actual in (origen.get(rel), objetivo.get(rel), ctx.h_compuerta):
         return
     escribir(J(ctx.carpeta, 'aparte/' + rel), leer(J(ctx.kit, rel)))

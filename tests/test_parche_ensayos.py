@@ -15,7 +15,8 @@ import unittest
 
 from tests import kit_parche as K
 from tests.kit_parche import BASE, DANADA, DANADA_160, COMPUERTA, Corte, DESTINO, LEEME, LISTO_160, SUMAS, cortar
-import ap_comun   # noqa: E402  (kit_parche pone parche/aplicador/ en sys.path)
+import ap_codigos   # noqa: E402  (kit_parche pone parche/aplicador/ en sys.path)
+import ap_comun   # noqa: E402
 import diagnose
 import diagnose_templates as DP
 
@@ -82,11 +83,13 @@ class TestEP1Aplicar(Base):
         self.assertEqual(K.cliente(kit), antes)   # antes del paso 11, byte a byte
         self.assertEqual(K.config_nuestro(kit), K.config_nuestro(P.destino))   # EN-G: lo nuestro de config/ (D69)
         self.assertIn('Patch applied: ConfigParser %s.' % DESTINO, texto)
+        # EN-P4: con los nombres de la 1.6.0, dice que quedó aplicado y que el CFG-11 que sigue no es una falla
+        self.assertIn('Patch applied: ConfigParser %s.\n%s' % (DESTINO, ap_codigos.FALTA_RENOMBRAR), texto)
         self.assertIsNone(_diario(kit))
         self.assertFalse(os.path.exists(os.path.join(kit, LEEME)))
         self.assertEqual(sorted(os.listdir(K.historial(kit))), [
-            'CONTINUAR.cmd', 'REVERTIR.cmd', 'aplicador', 'continuar.sh', 'estado_previo.json', 'listas',
-            'respaldo', 'revertir.sh'])
+            'CONTINUE.cmd', 'REVERT.cmd', 'applier', 'backup', 'continue.sh', 'estado_previo.json', 'listas',
+            'revert.sh'])
         codigo, salida = K.correr([os.path.join(kit, 'check.py')])   # EN-P2 (R4): los nombres de la 1.6.0
         self.assertEqual(codigo, 1, salida)
         for viejo in ('config\\opciones.ini', 'config\\equipos_esperados.txt', 'entrada\\', 'salida\\'):
@@ -98,20 +101,31 @@ class TestEP1Aplicar(Base):
         self.assertEqual(codigo, 0, salida)
         self.assertIn('READY', salida)
 
+    def test_ep1_sin_nombres_160_no_avisa(self):
+        """EN-P4: renombrado antes de aplicar, no hay aviso de renombrar y el check queda listo."""
+        kit = self.kit()
+        K.renombrar_160(kit)
+        texto = self.aplicado(kit)
+        self.assertIn('Patch applied: ConfigParser %s.' % DESTINO, texto)
+        self.assertNotIn(ap_codigos.FALTA_RENOMBRAR, texto)
+        codigo, salida = K.correr([os.path.join(kit, 'check.py')])
+        self.assertEqual(codigo, 0, salida)
+
     def test_ep1_y_ep2_con_los_sh(self):
-        """aplicar_parche.sh aplica y corre comprobar (paso 11; EN-P2: CFG-11 por los nombres de la 1.6.0);
-        revertir.sh regresa y corre el comprobar base."""
+        """apply_patch.sh aplica y corre comprobar (paso 11; EN-P2: CFG-11 por los nombres de la 1.6.0);
+        revert.sh regresa y corre el comprobar base."""
         kit = self.kit()
         antes = K.cliente(kit)
-        codigo, salida = K.correr(['sh', os.path.join(kit, K.PARCHE, 'aplicar_parche.sh')], cwd=kit)
+        codigo, salida = K.correr(['sh', os.path.join(kit, K.PARCHE, 'apply_patch.sh')], cwd=kit)
         self.assertEqual(codigo, 1, salida)
         self.assertIn('Patch applied', salida)
         self.assertIn(K.CFG11, salida)
+        self.assertLess(salida.index(ap_codigos.FALTA_RENOMBRAR), salida.index(K.CFG11))   # EN-P4
         self.assertEqual(K.arbol(kit), P.arbol_destino)
         # después del paso 11 solo cambia output/ (lo escribe comprobar); config/ y input/ siguen iguales
         self.assertEqual({r: d for r, d in K.cliente(kit).items() if not r.startswith('output')},
                          {r: d for r, d in antes.items() if not r.startswith('output')})
-        codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'revertir.sh')])
+        codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'revert.sh')])
         self.assertEqual(codigo, 0, salida)
         self.assertIn('Patch reverted: ConfigParser %s.' % BASE, salida)
         self.assertIn(LISTO_160, salida)   # check.py de la base 1.6.0
@@ -135,7 +149,7 @@ class TestEP2Revertir(Base):
         self.assertEqual(K.arbol(kit), P.arbol_base)
         self.assertEqual(K.cliente(kit), antes)
         self.assertEqual(K.config_nuestro(kit), K.config_nuestro(P.base))   # EN-G: vuelve lo de la base (D69)
-        self.assertTrue(os.path.isdir(os.path.join(kit, 'historial_parches')))
+        self.assertTrue(os.path.isdir(os.path.join(kit, 'patch_history')))
         procesar, comprobar = K.procesar_y_comprobar(kit)
         self.assertIn(procesar[1], (0, 2), procesar[2])
         self.assertEqual(comprobar[1], 0, comprobar[2])
@@ -203,12 +217,12 @@ def gancho(sentido, punto):
         os.kill(os.getpid(), signal.SIGKILL)
 ap_comun.GANCHO = gancho
 sys.exit(aplicar.main(['aplicar', '--kit', %r]))
-''' % (os.path.join(casa, 'aplicador'), kit))
+''' % (os.path.join(casa, 'applier'), kit))
         codigo, salida = K.correr([envoltura])
         self.assertEqual(codigo, -signal.SIGKILL, salida)
         self.assertEqual((_diario(kit)['sentido'], _diario(kit)['paso']), ('aplicar', 6))
         self.assertEqual(self.assertCorridas(kit, 'sigkill'), ['compuerta'] * 4)   # EN-P1: los de la 1.6.1 y la 1.6.0
-        codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'continuar.sh')])
+        codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'continue.sh')])
         self.assertEqual(codigo, 1, salida)   # EN-P2 (R4): el check final da CFG-11 (nombres de la 1.6.0)
         self.assertIn(K.CFG11, salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
@@ -226,11 +240,11 @@ def gancho(sentido, punto):
         raise ValueError('sembrado')
 ap_comun.GANCHO = gancho
 sys.exit(aplicar.main(['aplicar', '--kit', %r]))
-''' % (os.path.join(kit, K.PARCHE, 'aplicador'), kit))
+''' % (os.path.join(kit, K.PARCHE, 'applier'), kit))
         codigo, salida = K.correr([envoltura])
         self.assertEqual(codigo, 1, salida)
-        self.assertIn('ERROR [PAR-16]: The patch tool stopped (ValueError). Run historial_parches\\1.6.1\\'
-                      'CONTINUAR.cmd', salida)
+        self.assertIn('ERROR [PAR-16]: The patch tool stopped (ValueError). Run patch_history\\1.6.1\\'
+                      'CONTINUE.cmd', salida)
         self.assertNotIn('Traceback', salida)
         self.assertNotIn('sembrado', salida)
         self.assertEqual(K.continuar(kit)[0], 0)
@@ -243,15 +257,15 @@ class TestEP4Truncados(Base):
         kit = self.kit()
         with self.assertRaises(Corte):
             K.aplicar('aplicar', kit, gancho=cortar('aplicar', 'paso5'))
-        nuevo = ap_comun.J(K.historial(kit), 'nuevo/' + CAMBIA)
+        nuevo = ap_comun.J(K.historial(kit), 'new/' + CAMBIA)
         with open(nuevo, 'r+b') as fh:
             fh.truncate(100)
         antes = K.arbol(kit)
-        codigo, texto = K.continuar(kit)   # desde historial_parches/: no hay carga para rehacer nuevo/
+        codigo, texto = K.continuar(kit)   # desde patch_history/: no hay carga para rehacer new/
         self.assertEqual(codigo, 1)
         self.assertSinCambio(kit, antes, texto, 'PAR-13')
         self.assertIn('previa.py', texto)
-        codigo, texto = K.aplicar('aplicar', kit)   # desde la carpeta del parche: rehace nuevo/ con la carga
+        codigo, texto = K.aplicar('aplicar', kit)   # desde la carpeta del parche: rehace new/ con la carga
         self.assertEqual(codigo, 0, texto)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
 
@@ -259,7 +273,7 @@ class TestEP4Truncados(Base):
         kit = self.kit()
         with self.assertRaises(Corte):
             K.aplicar('aplicar', kit, gancho=cortar('aplicar', 'paso6:'))
-        with open(ap_comun.J(K.historial(kit), 'respaldo/' + CAMBIA), 'r+b') as fh:
+        with open(ap_comun.J(K.historial(kit), 'backup/' + CAMBIA), 'r+b') as fh:
             fh.truncate(100)
         antes = K.arbol(kit)
         codigo, texto = K.revertir(kit)
@@ -356,13 +370,13 @@ class TestFallas(Base):
 
     def test_diario_de_otro_parche_o_ilegible(self):
         kit = self.kit()
-        os.makedirs(os.path.join(kit, 'historial_parches'))
+        os.makedirs(os.path.join(kit, 'patch_history'))
         ap_comun.escribir_diario(kit, '1.6.1', '1.7.0', 'aplicar', 6, '0' * 64)
         codigo, texto = K.aplicar('aplicar', kit)
         self.assertEqual(codigo, 1)
         self.assertSinCambio(kit, P.arbol_base, texto, 'PAR-09')
-        self.assertIn('historial_parches\\1.7.0\\CONTINUAR.cmd', texto)
-        with open(os.path.join(kit, 'historial_parches', 'EN_CURSO.json'), 'wb') as fh:
+        self.assertIn('patch_history\\1.7.0\\CONTINUE.cmd', texto)
+        with open(os.path.join(kit, 'patch_history', 'IN_PROGRESS.json'), 'wb') as fh:
             fh.write(b'{no es json')
         codigo, texto = K.aplicar('aplicar', kit)
         self.assertEqual(codigo, 1)
@@ -413,7 +427,7 @@ class TestContratoDiagnostico(Base):
         self.assertEqual(K.continuar(kit)[0], 0)
         self.assertEqual(K.revertir(kit)[0], 0)
         self.assertEqual(K.revertir(kit)[0], 1)   # PAR-11: una línea de fin con código
-        hist = os.path.join(kit, 'historial_parches')
+        hist = os.path.join(kit, 'patch_history')
         rutas = set()
         for _, lista in listas:
             rutas.update(r for r in lista if r.split('/')[0] != 'config')
@@ -421,7 +435,7 @@ class TestContratoDiagnostico(Base):
         DP.RUTAS.update(nuevas)
         self.addCleanup(DP.RUTAS.difference_update, nuevas)
         nombres = sorted(n for n in os.listdir(hist) if n.endswith('.txt'))
-        self.assertEqual(nombres[-1], 'registro.txt')
+        self.assertEqual(nombres[-1], 'log.txt')
         self.assertGreaterEqual(len(nombres), 2)
         for n in nombres:
             with open(os.path.join(hist, n), 'rb') as fh:
@@ -432,7 +446,7 @@ class TestContratoDiagnostico(Base):
                 for prohibido in (kit, os.path.expanduser('~'), 'lab-sw', 'opciones.ini', 'options.ini',
                                   'equipos_esperados', 'output/', 'input/'):
                     self.assertNotIn(prohibido, texto)
-        with open(os.path.join(hist, 'registro.txt'), encoding='utf-8') as fh:
+        with open(os.path.join(hist, 'log.txt'), encoding='utf-8') as fh:
             fines = [ln.split(' · end · ')[1] for ln in fh.read().splitlines() if ' · end · ' in ln]
         self.assertEqual(fines[-3:], ['applied · code 0', 'reverted · code 0',
                                       'no changes · code 1 [PAR-11]'])

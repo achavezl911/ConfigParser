@@ -9,7 +9,7 @@
 - SHA256SUMS.txt como lo arma la entrega (CRLF, en orden), con las líneas de Python como el kit completo.
 - La carpeta del parche se arma como la armará 161-F (ap_secuencia.py describe su forma).
 - 161-E2: una versión destino+1 sintética (SIGUIENTE: el destino con __version__ = '1.6.2') y su parche, para las
-  guardas de versión más nueva (EP16, EP17); kits instalados completos (sin historial_parches/) de cualquier versión.
+  guardas de versión más nueva (EP16, EP17); kits instalados completos (sin patch_history/) de cualquier versión.
 - 161-F: zips de Python sintéticos con su terceros.json (zips_python) y copias de la rama con una versión sintética
   (copiar_rama), para tools/armar_kit.py y tools/armar_parche.py.
 
@@ -42,17 +42,17 @@ import aplicar as ap_aplicar   # noqa: E402
 
 COMMIT_BASE = 'b714045'
 BASE, DESTINO, SIGUIENTE = '1.6.0', '1.6.1', '1.6.2'
-PARCHE = 'ConfigParser_parche_%s_a_%s' % (BASE, DESTINO)
-PARCHE_SIGUIENTE = 'ConfigParser_parche_%s_a_%s' % (DESTINO, SIGUIENTE)
+PARCHE = 'ConfigParser_patch_%s_to_%s' % (BASE, DESTINO)
+PARCHE_SIGUIENTE = 'ConfigParser_patch_%s_to_%s' % (DESTINO, SIGUIENTE)
 SUMAS = 'SHA256SUMS.txt'
-LEEME = 'PARCHE_A_MEDIAS_LEAME.txt'
+LEEME = 'PATCH_INCOMPLETE_README.txt'
 CLIENTE = ('config', 'entrada', 'salida', 'input', 'output')   # EN-P1: los de la 1.6.0 y los de la 1.6.1
 CARPETAS = {'procesar.py': ('entrada', 'salida'), 'process.py': ('input', 'output')}   # entrada y salida por versión
 # EN-P2: lo del cliente con los nombres de cada versión (opciones, equipos esperados y copia de la consola)
 NOMBRES_CLIENTE = {'procesar.py': ('opciones.ini', 'equipos_esperados.txt', 'consola.txt'),
                    'process.py': ('options.ini', 'expected_devices.txt', 'console.txt')}
 GUIONES = ('process.py', 'check.py', 'procesar.py', 'comprobar.py')   # EN-P1: puntos de entrada de las dos
-FUERA = CLIENTE + ('historial_parches', PARCHE, PARCHE_SIGUIENTE, LEEME)
+FUERA = CLIENTE + ('patch_history', PARCHE, PARCHE_SIGUIENTE, LEEME)
 DANADA = 'incomplete or damaged'
 DANADA_160 = 'incompleta o dañada'   # EN-D: la base 1.6.0 sigue en español
 LISTO, LISTO_160 = 'READY: this computer can process.', 'LISTO: este equipo puede procesar.'
@@ -151,14 +151,14 @@ def escribir_arbol(raiz, archivos):
 def armar_parche(kit, listas, carga, nombre=PARCHE):
     """La carpeta del parche dentro del kit: lanzadores y aplicador del repositorio, listas/ y carga/."""
     casa = os.path.join(kit, nombre)
-    for n in ('APLICAR_PARCHE.cmd', 'aplicar_parche.sh'):
+    for n in ('APPLY_PATCH.cmd', 'apply_patch.sh'):
         os.makedirs(casa, exist_ok=True)
         shutil.copy2(os.path.join(RAIZ, 'parche', n), os.path.join(casa, n))
-    os.makedirs(os.path.join(casa, 'aplicador'))
+    os.makedirs(os.path.join(casa, 'applier'))
     for n in os.listdir(APLICADOR):
         if n.endswith('.py'):
-            shutil.copy2(os.path.join(APLICADOR, n), os.path.join(casa, 'aplicador', n))
-    shutil.copy2(os.path.join(RAIZ, 'parche', 'compuerta.py'), os.path.join(casa, 'aplicador', 'compuerta.py'))
+            shutil.copy2(os.path.join(APLICADOR, n), os.path.join(casa, 'applier', n))
+    shutil.copy2(os.path.join(RAIZ, 'parche', 'compuerta.py'), os.path.join(casa, 'applier', 'compuerta.py'))
     escribir_arbol(os.path.join(casa, 'listas'), {v + '.txt': d for v, d in listas.items()})
     escribir_arbol(os.path.join(casa, 'carga'), {r: d for r, d in carga.items()
                                                  if r.split('/')[0] not in ('python', 'python38') and r != SUMAS})
@@ -213,7 +213,7 @@ class Plantilla(object):
         return kit
 
     def kit_instalado(self, archivos, lista):
-        """Un kit instalado completo, sin historial_parches/, con lo del cliente y la carpeta del parche."""
+        """Un kit instalado completo, sin patch_history/, con lo del cliente y la carpeta del parche."""
         self.n += 1
         kit = os.path.join(self.tmp, 'k%03d' % self.n)
         self.escribir_kit(kit, archivos, lista, cliente=True)
@@ -230,8 +230,8 @@ class Plantilla(object):
 
 
 def arbol(kit):
-    """{ruta: huella} de lo nuestro: todo menos config/, input/, output/, historial_parches/, la carpeta del parche
-    y PARCHE_A_MEDIAS_LEAME.txt (incluye python/ y SHA256SUMS.txt; un temporal olvidado se nota)."""
+    """{ruta: huella} de lo nuestro: todo menos config/, input/, output/, patch_history/, la carpeta del parche
+    y PATCH_INCOMPLETE_README.txt (incluye python/ y SHA256SUMS.txt; un temporal olvidado se nota)."""
     out = {}
     for base, dirs, nombres in os.walk(kit):
         rel = os.path.relpath(base, kit).replace(os.sep, '/')
@@ -270,11 +270,11 @@ def config_nuestro(arbol_o_kit):
 
 
 def historial(kit):
-    return os.path.join(kit, 'historial_parches', DESTINO)
+    return os.path.join(kit, 'patch_history', DESTINO)
 
 
 def aplicar(accion, kit, casa=None, gancho=None, respuestas=None, argv=None):
-    """El aplicador dentro del proceso (casa: la carpeta del parche o historial_parches/<destino>). (código, texto).
+    """El aplicador dentro del proceso (casa: la carpeta del parche o patch_history/<destino>). (código, texto).
     respuestas: {palabra pedida (REPAIR, CONTINUE): lo que «escribe» el cliente}; sin ella no hay respuesta, como sin
     consola. Cada pregunta queda en el texto, seguida de la respuesta. argv: en lugar de [accion, '--kit', kit]."""
     lineas = []
@@ -419,7 +419,7 @@ def copiar_rama(destino, version, extra=None):
 
 
 def registro(kit, listas):
-    """161-E2: (todo el texto de historial_parches/*.txt, líneas que no validan con las plantillas del diagnóstico).
+    """161-E2: (todo el texto de patch_history/*.txt, líneas que no validan con las plantillas del diagnóstico).
     Las rutas válidas son las del producto de listas (se agregan a DP.RUTAS solo mientras se valida)."""
     rutas = set()
     for lista in listas:
@@ -428,7 +428,7 @@ def registro(kit, listas):
     DP.RUTAS.update(nuevas)
     textos, malas = [], []
     try:
-        hist = os.path.join(kit, 'historial_parches')
+        hist = os.path.join(kit, 'patch_history')
         for n in sorted(os.listdir(hist)):
             if n.endswith('.txt'):
                 with open(os.path.join(hist, n), 'rb') as fh:

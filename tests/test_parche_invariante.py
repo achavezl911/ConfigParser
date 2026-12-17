@@ -5,9 +5,9 @@
      zips de Python sintéticos (y su terceros.json).
   2. Parches armados con tools/armar_parche.py de copias de esta rama con una versión destino sintética mayor
      (1.6.5 con un módulo de más, y 1.6.9), con las listas del kit base (y de la 1.6.5) y los mismos zips.
-  3. Cada zip se extrae dentro del kit y se aplica con aplicar_parche.sh (paso 11 incluido: comprobar da READY).
+  3. Cada zip se extrae dentro del kit y se aplica con apply_patch.sh (paso 11 incluido: comprobar da READY).
   4. EP12: el kit parchado es idéntico al kit completo destino que arma tools/armar_kit.py de la rama con el mismo
-     Python, fuera de config/, input/, output/, historial_parches/ y la carpeta extraída del parche, incluida la
+     Python, fuera de config/, input/, output/, patch_history/ y la carpeta extraída del parche, incluida la
      lista (SHA256SUMS.txt) byte a byte, que es también listas/<destino>.txt del parche.
      EP15: 1.6.0 → 1.6.5 → 1.6.9 (dos parches) da el mismo árbol que 1.6.0 → 1.6.9 con el parche que acepta las
      dos bases (y que el kit completo 1.6.9).
@@ -33,7 +33,7 @@ from tests import kit_parche as K
 
 INTERMEDIA, FINAL = '1.6.5', '1.6.9'
 SOBRA = 'motor/_cadena_intermedia.py'   # solo en la 1.6.5: la 1.6.9 lo quita
-EXCLUIDAS = ('config', 'input', 'output', 'historial_parches')
+EXCLUIDAS = ('config', 'input', 'output', 'patch_history')
 
 
 def herramienta(codigo, nombre, argv, salida):
@@ -64,12 +64,12 @@ def leer(ruta):
 
 def arbol(kit):
     """{ruta: huella} del kit fuera de EXCLUIDAS y de las carpetas de parche extraídas (incluye SHA256SUMS.txt,
-    python/, python38/ y LICENSES/; un temporal o un PARCHE_A_MEDIAS_LEAME.txt olvidados se notan)."""
+    python/, python38/ y LICENSES/; un temporal o un PATCH_INCOMPLETE_README.txt olvidados se notan)."""
     out = {}
     for base, dirs, nombres in os.walk(kit):
         rel = os.path.relpath(base, kit).replace(os.sep, '/')
         if rel == '.':
-            dirs[:] = [d for d in dirs if d not in EXCLUIDAS and not d.startswith('ConfigParser_parche_')]
+            dirs[:] = [d for d in dirs if d not in EXCLUIDAS and not d.startswith('ConfigParser_patch_')]
         for n in nombres:
             r = n if rel == '.' else rel + '/' + n
             out[r] = K.sha(leer(os.path.join(base, n)))
@@ -113,7 +113,7 @@ class TestInvariante(unittest.TestCase):
         cls.parche_a = herramienta(intermedia, 'armar_parche.py', ['--bases', bases] + cls.python,
                                    os.path.join(t, 'pa'))
         with zipfile.ZipFile(cls.parche_a) as zf:
-            lista_intermedia = zf.read('ConfigParser_parche_%s_a_%s/listas/%s.txt' % (K.BASE, INTERMEDIA, INTERMEDIA))
+            lista_intermedia = zf.read('ConfigParser_patch_%s_to_%s/listas/%s.txt' % (K.BASE, INTERMEDIA, INTERMEDIA))
         K.escribir_arbol(bases + '_y_165', {K.BASE + '.txt': lista_base, INTERMEDIA + '.txt': lista_intermedia})
         cls.parche_b = herramienta(final, 'armar_parche.py', ['--bases', bases + '_y_165'] + cls.python,
                                    os.path.join(t, 'pb'))
@@ -129,12 +129,12 @@ class TestInvariante(unittest.TestCase):
     def aplicar(self, kit, zpath, version):
         casa = extraer(zpath, kit)   # «Extraer aquí» dentro del kit: una sola carpeta raíz
         self.assertEqual(os.path.dirname(casa), kit)
-        codigo, salida = K.correr(['sh', os.path.join(casa, 'aplicar_parche.sh')])
+        codigo, salida = K.correr(['sh', os.path.join(casa, 'apply_patch.sh')])
         self.assertEqual(codigo, 1, salida)   # EN-P2 (R4): aplicado; el check final da CFG-11 (nombres de la 1.6.0)
         self.assertIn('Patch applied', salida)
         self.assertIn(K.CFG11, salida)
         self.assertIn("__version__ = '%s'" % version, leer(os.path.join(kit, 'motor', '__init__.py')).decode('utf-8'))
-        self.assertFalse(os.path.exists(os.path.join(kit, 'historial_parches', 'EN_CURSO.json')))
+        self.assertFalse(os.path.exists(os.path.join(kit, 'patch_history', 'IN_PROGRESS.json')))
 
     def assertIgualAlFinal(self, kit):
         actual = arbol(kit)
@@ -148,10 +148,10 @@ class TestInvariante(unittest.TestCase):
 
     def test_ep12_parchado_igual_al_kit_completo(self):
         with zipfile.ZipFile(self.parche) as zf:
-            lista = zf.read('ConfigParser_parche_%s_a_%s/listas/%s.txt' % (K.BASE, FINAL, FINAL))
+            lista = zf.read('ConfigParser_patch_%s_to_%s/listas/%s.txt' % (K.BASE, FINAL, FINAL))
             modos = dict((i.filename.split('/', 1)[1], i.external_attr >> 16) for i in zf.infolist())
         self.assertEqual(lista, self.lista_final)
-        self.assertEqual(modos['aplicar_parche.sh'] & 0o777, 0o755)
+        self.assertEqual(modos['apply_patch.sh'] & 0o777, 0o755)
         kit = self.kit('ep12')
         opciones = leer(os.path.join(kit, 'config', 'opciones.ini')) + b'; ajuste del cliente (sintetico)\r\n'
         K.escribir_arbol(kit, {'config/opciones.ini': opciones})   # la base 1.6.0: el nombre de la 1.6.0
@@ -185,7 +185,7 @@ class TestInvariante(unittest.TestCase):
         lista = leer(os.path.join(completo, K.SUMAS))
         with zipfile.ZipFile(zpath) as zf:
             self.assertEqual(zf.read('%s/listas/%s.txt' % (K.PARCHE, version)), lista)
-            texto = zf.read(K.PARCHE + '/PARCHE.txt').decode('utf-8')
+            texto = zf.read(K.PARCHE + '/PATCH.txt').decode('utf-8')
         self.assertIn('ConfigParser: patch from %s to %s\r\n' % (K.BASE, version), texto)
         self.assertIn('What %s brings\r\n' % version, texto)
         kit = self.kit('real')

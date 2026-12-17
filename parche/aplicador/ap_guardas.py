@@ -74,11 +74,11 @@ def version_declarada(kit):
 
 
 def ultimo_parche(kit, declarada, destino):
-    """La carpeta del último parche en historial_parches/ (la de la versión declarada o la más nueva que destino)."""
+    """La carpeta del último parche en patch_history/ (la de la versión declarada o la más nueva que destino)."""
     hist = os.path.join(kit, HISTORIAL)
     try:
         nombres = [n for n in os.listdir(hist) if V3.match(n) and clave(n) > clave(destino)
-                   and os.path.isfile(os.path.join(hist, n, 'REVERTIR.cmd'))]
+                   and os.path.isfile(os.path.join(hist, n, 'REVERT.cmd'))]
     except OSError:
         return None
     if declarada in nombres:
@@ -87,7 +87,7 @@ def ultimo_parche(kit, declarada, destino):
 
 
 def mas_nueva(ctx):
-    """PAR-18 sin cambios si la versión declarada es más nueva que la destino; REVERTIR señala el del último
+    """PAR-18 sin cambios si la versión declarada es más nueva que la destino; REVERT.cmd señala el del último
     parche."""
     v = version_declarada(ctx.kit)
     if not v or clave(v) <= clave(ctx.destino):
@@ -111,7 +111,7 @@ def _sondear(ruta):
 def bloqueos(ctx, sentido, objetivo, resultado='sin cambios', puntos=True):
     """Lo que el parche va a cambiar hacia objetivo se deja renombrar y abrir en r+b, y su carpeta (la más cercana
     que exista) admite escritura. puntos: los puntos de entrada cuentan aunque coincidan (el paso 5 les pone la
-    compuerta). PAR-19 con la ruta nuestra; con un diario, la compuerta sigue y se indica CONTINUAR."""
+    compuerta). PAR-19 con la ruta nuestra; con un diario, la compuerta sigue y se indica CONTINUE.cmd."""
     fin = C.SIN_CAMBIOS if resultado == 'sin cambios' else C.SEGUIR % ctx.destino
     carpetas = set()
     for r, x in sorted(objetivo.items()):
