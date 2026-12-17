@@ -7,16 +7,17 @@ validar); lo que copia del disco va a ctx['zip'], ya validado. Nunca textos de E
 configuración, nombres de archivo del cliente ni rutas absolutas. Ninguna sección lanza por un archivo del cliente:
 lo que no se puede leer sale como código de motivo, tipo de excepción o «line omitted».
 
-- configuracion: cada archivo conocido de config/ (y output/llave_seudonimos.txt) con su código de motivo, de las
+- configuracion: cada archivo conocido de config/ (y output/pseudonym_key.txt) con su código de motivo, de las
   funciones del producto (orquestador.validar_mapa, leer_opciones, leer_esperados y validar_llave;
-  previa.destinatarios). Los demás archivos de config/ se cuentan. De age_destinatarios.txt: cuántas llaves y los
-  últimos 8 caracteres de cada llave válida (cifrado.llave_publica); de una línea no válida, solo el código.
-- corridas: local_only/diagnostico.txt de las CORRIDAS corridas más recientes (carpetas <AAAAMMDD_HHMMSS>[_n] de
-  output/; nunca comprobacion_* ni diagnostico_*) con su código final, y output/ultimo_error.txt. Se validan línea
+  previa.destinatarios). Los demás archivos de config/ se cuentan. De age_recipients.txt: cuántas llaves y los
+  últimos 8 caracteres de cada llave válida (cifrado.llave_publica); de una línea no válida, solo el código. EN-P2:
+  los nombres de la 1.6.0 que se encuentren (previa.nombres_viejos, CFG-11), uno por línea, sin detenerse.
+- corridas: local_only/trace.txt de las CORRIDAS corridas más recientes (carpetas <AAAAMMDD_HHMMSS>[_n] de
+  output/; nunca check_* ni diagnose_*) con su código final, y output/last_error.txt. Se validan línea
   por línea con las plantillas de traza.py y huecos tipados (validar_traza).
 - autoprueba: orquestador.comprobar(raiz, ultimo_error=False) con la consola apartada (sus textos no salen); solo su
   código de salida y su código de motivo. Después borra su carpeta, con resguardo (borrar_autoprueba).
-- cifrar_zip (D80): diagnostico.zip -> diagnostico.zip.age, verificado de ida y vuelta; luego borra el zip en claro.
+- cifrar_zip (D80): diagnostic.zip -> diagnostic.zip.age, verificado de ida y vuelta; luego borra el zip en claro.
 
 Tiempo (EG12): corridas y autoprueba miran el mismo presupuesto que la entrada (ctx['inicio'], ctx['presupuesto']).
 """
@@ -39,16 +40,16 @@ from . import traza
 from .previa import ErrorConfig
 
 J = os.path.join
-CONFIG = tuple(n for n, _ in orquestador.CONFIG_ARCHIVOS) + ('opciones.ini', previa.DESTINATARIOS,
+CONFIG = tuple(n for n, _ in orquestador.CONFIG_ARCHIVOS) + ('options.ini', previa.DESTINATARIOS,
                                                              orquestador.ESPERADOS)
 LLAVE = 'output/' + orquestador.LLAVE
-CODIGO_LLAVE = 'PRE-05'   # una línea de age_destinatarios.txt que no es una llave válida
+CODIGO_LLAVE = 'PRE-05'   # una línea de age_recipients.txt que no es una llave válida
 LLAVES_MAX, LLAVES_BYTES = 30, 1 << 20   # llaves con detalle y bytes leídos del archivo
 CORRIDAS = 3
 CORRIDA = re.compile(r'([0-9]{8}_[0-9]{6})(?:_([0-9]+))?\Z')
 TRAZA_MAX = 4 << 20   # de una traza más grande se leen los últimos TRAZA_MAX bytes
-MARCA = 'diagnostico_autoprueba.txt'
-COMPROBACION = re.compile(r'comprobacion_[0-9]{8}_[0-9]{6}(?:_[0-9]+)?\Z')
+MARCA = 'diagnose_selftest.txt'
+COMPROBACION = re.compile(r'check_[0-9]{8}_[0-9]{6}(?:_[0-9]+)?\Z')
 ESPECIALES = frozenset(['<module>', '<lambda>', '<listcomp>', '<dictcomp>', '<setcomp>', '<genexpr>', 'unknown'])
 PRODUCTO = ('motor', 'netcap')
 _DEFINICION = re.compile(r'^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+([A-Za-z_][A-Za-z0-9_]*)', re.M)
@@ -63,8 +64,8 @@ def _agotado(ctx):
 def configuracion(raiz, ctx):
     L, carpeta = ctx['L'], J(raiz, 'config')
     validadores = {'zones_map.csv': orquestador.validar_mapa, 'networks_map.csv': orquestador.validar_mapa,
-                   'ciclo.csv': orquestador.validar_mapa, 'logo.png': None,
-                   'opciones.ini': lambda c, n: orquestador.leer_opciones(J(c, n)),
+                   'lifecycle.csv': orquestador.validar_mapa, 'logo.png': None,
+                   'options.ini': lambda c, n: orquestador.leer_opciones(J(c, n)),
                    orquestador.ESPERADOS: lambda c, n: orquestador.leer_esperados(c)}
     lineas = []
     for nombre in CONFIG:
@@ -77,8 +78,10 @@ def configuracion(raiz, ctx):
         lineas.append(_estado(ctx, nombre, presente, validar and (lambda v=validar, n=nombre: v(carpeta, n))))
     llave = J(raiz, 'output', orquestador.LLAVE)
     lineas.append(_estado(ctx, LLAVE, os.path.isfile(llave), lambda: orquestador.validar_llave(llave)))
-    otros = [n for n in os.listdir(carpeta) if n not in CONFIG] if os.path.isdir(carpeta) else []
-    return lineas + [L('cfg_otros', len(otros))]
+    viejos = previa.nombres_viejos(raiz)   # EN-P2 (R4): process y check se detienen (CFG-11); aquí solo se listan
+    nuestros = CONFIG + tuple(v[len('config/'):] for v, _, _ in viejos if v.startswith('config/'))
+    otros = [n for n in os.listdir(carpeta) if n not in nuestros] if os.path.isdir(carpeta) else []
+    return lineas + [L('cfg_otros', len(otros))] + [L('cfg_viejo', v, n) for v, n, _ in viejos]
 
 
 def _estado(ctx, nombre, presente, validar):
@@ -328,7 +331,7 @@ def _enlace(ruta):
 
 
 def borrar_autoprueba(salida, carpeta, marca):
-    """Borra la carpeta de la autoprueba solo si es hija directa de output/ con nombre comprobacion_<fecha>, no es
+    """Borra la carpeta de la autoprueba solo si es hija directa de output/ con nombre check_<fecha>, no es
     un enlace ni tiene enlaces dentro y guarda la marca propia de este proceso (marca: (nombre, texto)). True si la
     borró; ante cualquier duda, no borra nada."""
     try:

@@ -63,7 +63,7 @@ class _Arbol(unittest.TestCase):
         self.archivo = os.path.join(self.raiz, 'config', PR.DESTINATARIOS)
 
     def destinatarios(self, n):
-        """Escribe config/age_destinatarios.txt con n llaves generadas (y comentarios); devuelve las llaves."""
+        """Escribe config/age_recipients.txt con n llaves generadas (y comentarios); devuelve las llaves."""
         llaves = [generar() for _ in range(n)]
         _escribir(self.archivo, '# destinatarios sintéticos\n\n' + ''.join(d + '\n' for _, d, _ in llaves))
         return llaves
@@ -73,8 +73,8 @@ class _Arbol(unittest.TestCase):
         carpetas = [c for c in glob.glob(os.path.join(glob.escape(self.raiz), 'output', '*')) if os.path.isdir(c)]
         self.assertEqual(len(carpetas), 1, carpetas)
         carpeta = carpetas[0]
-        if os.path.basename(carpeta).startswith('comprobacion_'):
-            carpeta = os.path.join(carpeta, 'resultado')
+        if os.path.basename(carpeta).startswith('check_'):
+            carpeta = os.path.join(carpeta, 'result')
         return carpeta, sorted(os.listdir(carpeta))
 
     def assert_zip_intacto(self, carpeta, out):
@@ -119,7 +119,7 @@ class _Arbol(unittest.TestCase):
                 consola += out + err
                 self.assertEqual(codigo, 1, out + err)
                 self.assertEqual(err, 'ERROR [%s]: %s\n' % (motivo, mensaje))
-                # previa la crea; 161-C: con output/ultimo_error.txt y el código, nada más
+                # previa la crea; 161-C: con output/last_error.txt y el código, nada más
                 self.assertEqual(os.listdir(os.path.join(self.raiz, 'output')), [TR.ULTIMO])
                 with open(os.path.join(self.raiz, 'output', TR.ULTIMO), encoding='utf-8') as fh:
                     self.assertTrue(fh.read().startswith('error %s · ' % motivo))
@@ -128,7 +128,7 @@ class _Arbol(unittest.TestCase):
 
 
 class TestC_SinDestinatarios(_Arbol):
-    """(c) Sin config/age_destinatarios.txt: la salida es la de antes y la consola dice «Cifrado: no»."""
+    """(c) Sin config/age_recipients.txt: la salida es la de antes y la consola dice «Cifrado: no»."""
 
     def test_c_sin_archivo(self):
         codigo, out, err = _orq(O.main, self.raiz)
@@ -137,7 +137,7 @@ class TestC_SinDestinatarios(_Arbol):
         self.assertEqual(nombres, ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
         self.assert_zip_intacto(carpeta, out)
         lineas = _antes_del_cierre(out)
-        self.assertEqual(lineas[-1], 'Encryption: no (there is no config/age_destinatarios.txt)')
+        self.assertEqual(lineas[-1], 'Encryption: no (there is no config/age_recipients.txt)')
         self.assertEqual(lineas[-2], 'Read export/00_LEEME_REVISION.md before sending')
         self.assertEqual(sum(1 for ln in lineas if 'Encryption' in ln or '.age' in ln), 1)
         self.assertIn('Configuration: (none); ', out)
@@ -173,7 +173,7 @@ class TestD_ConDestinatarios(_Arbol):
         llaves = self.destinatarios(2)
         out, _, carpeta = self.assert_cifrado(0, llaves, funcion=O.comprobar)
         self.assertEqual(out.splitlines()[-1], PR.LISTO)
-        self.assertTrue(os.path.basename(os.path.dirname(carpeta)).startswith('comprobacion_'))
+        self.assertTrue(os.path.basename(os.path.dirname(carpeta)).startswith('check_'))
 
 
 class TestE_Codigo2(_Arbol):
@@ -255,7 +255,7 @@ class TestF_ReglasDelArchivo(_Arbol):
         for funcion in (O.main, O.comprobar):
             codigo, out, err = _orq(funcion, self.raiz)
             self.assertEqual(codigo, 1, out + err)
-            self.assertTrue(err.startswith('ERROR [PRE-05]: Could not read config/age_destinatarios.txt ('), err)
+            self.assertTrue(err.startswith('ERROR [PRE-05]: Could not read config/age_recipients.txt ('), err)
 
     def test_f_autoprueba_falla(self):
         _escribir(self.archivo, generar()[1] + '\n')
@@ -279,23 +279,24 @@ class TestF_ReglasDelArchivo(_Arbol):
 
 
 class TestF_NombreCasiIgual(_Arbol):
-    """(f) Sin el nombre exacto, otro archivo de config/ cuyo nombre contiene «destinatarios» (sin distinguir
-    mayúsculas) y no es el ejemplo: código 1 antes de procesar, en procesar y en comprobar (corrección N2: antes solo
-    los que empezaban por age_destinatarios). Con el nombre exacto, los demás no cuentan."""
+    """(f) Sin el nombre exacto, otro archivo de config/ cuyo nombre contiene «recipients» o «destinatarios» (sin
+    distinguir mayúsculas) y no es el ejemplo: código 1 antes de procesar, en procesar y en comprobar (corrección N2:
+    antes solo los que empezaban por age_destinatarios). Con el nombre exacto, los demás no cuentan. EN-P2: el nombre
+    de la 1.6.0 da CFG-11 (tests/test_nombres_160.py)."""
 
     def otro(self, nombre, contenido=None):
         _escribir(os.path.join(self.raiz, 'config', nombre), generar()[1] + '\n' if contenido is None else contenido)
 
     def test_f_texto_fijo(self):
         self.assertEqual(PR.NOMBRE_PARECIDO % 'x', 'There is a recipients file with another name (x). Rename it to '
-                         'age_destinatarios.txt (Windows may hide the .txt extension) and run again.')
+                         'age_recipients.txt (Windows may hide the .txt extension) and run again.')
 
     def ejemplo(self):
         self.otro(PR.EJEMPLO, _leer(os.path.join(RAIZ, 'config', PR.EJEMPLO)))
 
     def test_f_nombre_casi_igual(self):
         self.ejemplo()
-        for nombre in ('age_destinatarios.txt.txt', 'Age_Destinatarios.TXT', 'AGE_DESTINATARIOS - copia.txt'):
+        for nombre in ('age_recipients.txt.txt', 'Age_Destinatarios.TXT', 'AGE_DESTINATARIOS - copia.txt'):
             with self.subTest(nombre=nombre):
                 self.otro(nombre)
                 if not os.path.exists(self.archivo):   # en Windows, Age_Destinatarios.TXT es el nombre exacto
@@ -306,7 +307,8 @@ class TestF_NombreCasiIgual(_Arbol):
         """N2 (AUD-02b): con guion, sin «age_», con espacio o con mayúsculas y .txt.txt; el texto lleva ese nombre."""
         self.ejemplo()
         for nombre in ('age-destinatarios.txt', 'destinatarios.txt', 'Age_Destinatarios.txt.txt',
-                       'age destinatarios.txt'):
+                       'age destinatarios.txt', 'age-recipients.txt', 'recipients.txt',   # EN-P2: el nombre nuevo
+                       'Age_Recipients.txt.txt'):
             with self.subTest(nombre=nombre):
                 self.otro(nombre)
                 self.assertFalse(os.path.exists(self.archivo))
@@ -317,12 +319,12 @@ class TestF_NombreCasiIgual(_Arbol):
         self.ejemplo()
         codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 0, out + err)
-        self.assertEqual(_antes_del_cierre(out)[-1], 'Encryption: no (there is no config/age_destinatarios.txt)')
+        self.assertEqual(_antes_del_cierre(out)[-1], 'Encryption: no (there is no config/age_recipients.txt)')
         self.assertEqual(self.corrida()[1], ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
 
     def test_f_exacto_y_casi_igual(self):
         llaves = self.destinatarios(2)
-        self.otro('age_destinatarios.txt.txt')
+        self.otro('age_recipients.txt.txt')
         self.assert_cifrado(0, llaves)
 
 

@@ -2,13 +2,15 @@
 """Verificación previa (1.6.0, D44): lo que puede fallar se comprueba antes de procesar.
 
 Comprobaciones, en orden (verificar): copia íntegra contra SHA256SUMS.txt, escritura en output/ y espacio libre.
-Después, si hay config/age_destinatarios.txt (D45, destinatarios): autoprueba del cifrado y lectura de las llaves.
+Después, si hay config/age_recipients.txt (D45, destinatarios): autoprueba del cifrado y lectura de las llaves.
 Cada falla lanza ErrorConfig con un texto fijo (código 1 y nada procesado). No imprime nada: devuelve los datos
 de la línea de consola. También escribe la captura sintética de check.py (escribir_captura).
 
 1.6.1 (161-B): cada ErrorConfig lleva su código de motivo (motivos.py). Antes, el diario de parches
 (diario_parches.py, D73). La previa sigue tolerando que falte SHA256SUMS.txt: el aplicador de parches depende de eso.
 161-C: sin SHA256SUMS.txt, el aviso PRE-10.
+EN-P2 (R4): los nombres de la 1.6.0 en config/, entrada/, salida/ y output/ (nombres_viejos) detienen process y check
+con CFG-11 antes de leer config/ (revisar_nombres_viejos); diagnose solo los lista.
 """
 
 import hashlib
@@ -45,11 +47,30 @@ EN_WINDOWS = os.name == 'nt'
 LINEA_SIN_SUMAS = 'Warning [PRE-10]: copy integrity not checked (%s is missing).' % SUMAS   # 161-C
 LINEA_CORRECTA = 'Pre-check: passed (intact copy: %s; free space: %d MB)'
 LISTO = 'READY: this computer can process.'
-DESTINATARIOS = 'age_destinatarios.txt'
-EJEMPLO = 'age_destinatarios.ejemplo.txt'
-NOMBRE_PARECIDO = ('There is a recipients file with another name (%s). Rename it to age_destinatarios.txt (Windows '
+DESTINATARIOS = 'age_recipients.txt'
+EJEMPLO = 'age_recipients.example.txt'
+DESTINATARIOS_160, EJEMPLO_160 = 'age_destinatarios.txt', 'age_destinatarios.ejemplo.txt'   # EN-P2: para _parecido
+NOMBRE_PARECIDO = ('There is a recipients file with another name (%s). Rename it to age_recipients.txt (Windows '
                    'may hide the .txt extension) and run again.')
 AUTOPRUEBA_FALLA = COPIA_DANADA
+# EN-P2 (R4): nombres de la 1.6.0 que ya no se leen: (ruta vieja, ruta nueva, texto de CFG-11), en el orden del
+# texto. Las carpetas, con «/». Copia de (vieja, nueva) en diagnose_templates.NOMBRES_VIEJOS (una prueba lo fija).
+NOMBRES_VIEJOS = (
+    ('config/opciones.ini', 'config/options.ini',
+     'config\\opciones.ini is the 1.6.0 name: rename it to options.ini (and use the English keys).'),
+    ('config/age_destinatarios.txt', 'config/age_recipients.txt',
+     'config\\age_destinatarios.txt is the 1.6.0 name: rename it to age_recipients.txt.'),
+    ('config/equipos_esperados.txt', 'config/expected_devices.txt',
+     'config\\equipos_esperados.txt is the 1.6.0 name: rename it to expected_devices.txt.'),
+    ('config/ciclo.csv', 'config/lifecycle.csv', 'config\\ciclo.csv is the 1.6.0 name: rename it to lifecycle.csv.'),
+    ('entrada/', 'input/', 'entrada\\ is the 1.6.0 name: move its files to input\\ and delete entrada\\.'),
+    ('salida/', 'output/', 'salida\\ is the 1.6.0 name of output\\: if it has llave_seudonimos.txt, move that key to '
+                           'output\\pseudonym_key.txt; the rest of salida\\ can be kept in another folder. Then '
+                           'delete salida\\ from this folder.'),
+    ('output/llave_seudonimos.txt', 'output/pseudonym_key.txt',
+     'output\\llave_seudonimos.txt is the 1.6.0 name: rename it to pseudonym_key.txt.'),
+)
+NOMBRES_VIEJOS_FIN = 'Nothing was processed; run again after that.'
 
 # Captura sintética de check.py: un equipo de laboratorio, rangos de documentación (RFC 5737), sin secretos.
 CAPTURA_NOMBRE = 'lab-sw-01.txt'
@@ -223,24 +244,43 @@ def tamano(carpeta):
     return total
 
 
+def nombres_viejos(raiz):
+    """EN-P2 (R4): las entradas de NOMBRES_VIEJOS que existen en el kit (las carpetas, solo si son carpetas)."""
+    def existe(rel):
+        ruta = os.path.join(raiz, *rel.rstrip('/').split('/'))
+        return os.path.isdir(ruta) if rel.endswith('/') else os.path.lexists(ruta)
+    return [v for v in NOMBRES_VIEJOS if existe(v[0])]
+
+
+def revisar_nombres_viejos(raiz):
+    """EN-P2 (R4): ErrorConfig CFG-11, que nombra cada nombre viejo encontrado y su nombre nuevo. Antes de leer
+    config/: así nunca conviven dos nombres."""
+    viejos = nombres_viejos(raiz)
+    if viejos:
+        raise ErrorConfig('CFG-11', ' '.join([texto for _, _, texto in viejos] + [NOMBRES_VIEJOS_FIN]))
+
+
 def _parecido(carpeta):
-    """D45 (corrección N2): el primer archivo de carpeta (en orden) cuyo nombre en minúsculas contiene
-    «destinatarios» y no es age_destinatarios.txt (nombre exacto) ni el ejemplo (sin distinguir mayúsculas); p. ej.
-    age-destinatarios.txt, destinatarios.txt, Age_Destinatarios.txt.txt o «age destinatarios.txt». None si no hay."""
+    """D45 (corrección N2): el primer archivo de carpeta (en orden) cuyo nombre en minúsculas contiene «recipients»
+    o «destinatarios» y no es age_recipients.txt (nombre exacto) ni el ejemplo (sin distinguir mayúsculas); p. ej.
+    age-recipients.txt, recipients.txt, Age_Recipients.txt.txt o «age destinatarios.txt». None si no hay. EN-P2: los
+    nombres de la 1.6.0 tampoco cuentan: age_destinatarios.txt lo nombra CFG-11 (no lo tapa PRE-06) y su ejemplo
+    puede quedar tras un parche si el cliente lo editó."""
     try:
         nombres = sorted(os.listdir(carpeta))
     except OSError:
         return None
     for nombre in nombres:
         minusculas = nombre.lower()
-        if ('destinatarios' in minusculas and nombre != DESTINATARIOS and minusculas != EJEMPLO
+        if (('recipients' in minusculas or 'destinatarios' in minusculas)
+                and nombre not in (DESTINATARIOS, DESTINATARIOS_160) and minusculas not in (EJEMPLO, EJEMPLO_160)
                 and os.path.isfile(os.path.join(carpeta, nombre))):
             return nombre
     return None
 
 
 def destinatarios(raiz):
-    """D45: None si no existe config/age_destinatarios.txt ni otro con nombre casi igual (este da ErrorConfig); si
+    """D45: None si no existe config/age_recipients.txt ni otro con nombre casi igual (este da ErrorConfig); si
     existe, autoprueba del cifrado y lectura de las llaves (ESPEC_CIFRADO_160.md §6). Devuelve (llaves públicas,
     avisos). Falla: ErrorConfig con texto fijo."""
     ruta = os.path.join(raiz, 'config', DESTINATARIOS)

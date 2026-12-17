@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Marca de corrida en curso output/EN_USO.txt (1.6.1, 161-B; docs/ARQUITECTURA.md §19).
+"""Marca de corrida en curso output/IN_USE.txt (1.6.1, 161-B; docs/ARQUITECTURA.md §19).
 
 procesar la toma (O_CREAT | O_EXCL) después de la verificación previa, que ya comprobó la escritura en output/, y
 la deja abierta toda la corrida; comprobar no la toma. Se usa con «with»: al salir (código 0 a 4, excepción o
@@ -25,7 +25,7 @@ import os
 from . import __version__
 from .previa import SIN_ESCRITURA, ErrorConfig
 
-NOMBRE = 'EN_USO.txt'
+NOMBRE = 'IN_USE.txt'
 EN_CURSO = ('Another ConfigParser run is in progress in this folder. Wait for it to finish or close its window, '
             'and run again.')
 CONTENIDO = 'ConfigParser %s\r\nRun in progress since %s (local time). It is deleted when the run ends.\r\n'
@@ -71,7 +71,7 @@ class Marca(object):
 
 
 def tomar(salida):
-    """Toma output/EN_USO.txt y devuelve la Marca (para «with»). Otra corrida viva: ErrorConfig PRE-08. No se puede
+    """Toma output/IN_USE.txt y devuelve la Marca (para «with»). Otra corrida viva: ErrorConfig PRE-08. No se puede
     crear o escribir: PRE-02, con el texto de la escritura imposible."""
     ruta = os.path.join(salida, NOMBRE)
     try:

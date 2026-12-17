@@ -10,7 +10,7 @@ Uso:  python tools/armar_parche.py [--bases <carpeta>] [--python <zip>] [--pytho
 - Una sola carpeta raíz ConfigParser_parche_<base>_a_<destino>/ con APLICAR_PARCHE.cmd (CRLF), aplicar_parche.sh (LF,
   modo 755), PARCHE.txt (de parche/PARCHE.plantilla.txt), aplicador/ (parche/aplicador/*.py y la compuerta), carga/
   (el producto destino completo, como en el kit completo: sin python/, python38/, input/, output/ ni
-  SHA256SUMS.txt; con config/LEEME.txt, opciones.ini y los ejemplos) y listas/ (<base>.txt de cada base y
+  SHA256SUMS.txt; con config/README.txt, options.ini y los ejemplos) y listas/ (<base>.txt de cada base y
   <destino>.txt).
 - La lista destino es el SHA256SUMS.txt que tendría el kit completo destino (tools/armar_kit.py) con el mismo Python:
   las líneas del producto y de config/ se calculan del árbol (armar_entrega.contenido(), mismo formato y orden);
@@ -19,7 +19,7 @@ Uso:  python tools/armar_parche.py [--bases <carpeta>] [--python <zip>] [--pytho
 - LICENSES/ es producto para el aplicador (va en carga/): si las bases la listan, hacen falta --python y --python38
   (los zips del kit base, admitidos por terceros.json como en armar_kit.py), y sus líneas deben ser las de la base.
 - D74: la huella del zip no va dentro del zip; PARCHE.txt dice cómo calcularla (certutil) y viaja en el .sha256.
-- Sin secretos: rechaza el árbol con config/age_destinatarios.txt, algo en input/ (salvo .gitkeep vacío) o en
+- Sin secretos: rechaza el árbol con config/age_recipients.txt, algo en input/ (salvo .gitkeep vacío) o en
   output/, o una llave privada (en la raíz, en config/ o en lo que se empaqueta).
 - Reproducible: orden, fecha y permisos fijos (con un mismo intérprete). Todo se comprueba antes de escribir: ante
   un error, mensaje, código 1 y sin zip.
@@ -155,8 +155,8 @@ def licencias(python_base, python, python38, terceros):
 
 def revisar_secretos(paquete):
     """Rechaza el árbol con datos del cliente o llaves (y lo empaquetado con una llave)."""
-    if os.path.exists(_ruta('config/age_destinatarios.txt')):
-        raise ErrorParche(SECRETO % ('config/age_destinatarios.txt', 'destinatarios del cliente'))
+    if os.path.exists(_ruta('config/age_recipients.txt')):
+        raise ErrorParche(SECRETO % ('config/age_recipients.txt', 'destinatarios del cliente'))
     for carpeta in ('input', 'output'):
         for raiz, _, nombres in os.walk(_ruta(carpeta)):
             for n in sorted(nombres):

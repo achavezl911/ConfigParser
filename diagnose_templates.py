@@ -23,8 +23,14 @@ EXCEPCIONES = frozenset([n for n, v in vars(sys.modules['builtins']).items()
     'ErrorConfig', 'FatalError', 'ErrorVerificacion', 'ErrorDestinatarios', 'ErrorAutoprueba', 'OtherException',
     'ErrorParche', 'FuenteDanada', 'FallaVerificacion'])   # 161-E1: las del aplicador de parches
 # 161-D2: archivos conocidos de config/ (y la llave de seudónimos de output/), en el orden del paquete
-CONFIG = ('zones_map.csv', 'networks_map.csv', 'ciclo.csv', 'logo.png', 'opciones.ini', 'age_destinatarios.txt',
-          'equipos_esperados.txt', 'output/llave_seudonimos.txt')
+CONFIG = ('zones_map.csv', 'networks_map.csv', 'lifecycle.csv', 'logo.png', 'options.ini', 'age_recipients.txt',
+          'expected_devices.txt', 'output/pseudonym_key.txt')
+# EN-P2 (R4): (nombre de la 1.6.0, nombre nuevo); copia de motor/previa.NOMBRES_VIEJOS (una prueba fija que son iguales)
+NOMBRES_VIEJOS = (('config/opciones.ini', 'config/options.ini'),
+                  ('config/age_destinatarios.txt', 'config/age_recipients.txt'),
+                  ('config/equipos_esperados.txt', 'config/expected_devices.txt'),
+                  ('config/ciclo.csv', 'config/lifecycle.csv'), ('entrada/', 'input/'), ('salida/', 'output/'),
+                  ('output/llave_seudonimos.txt', 'output/pseudonym_key.txt'))
 
 
 def _alt(valores):
@@ -50,12 +56,13 @@ HUECOS = {
     'estado_ruta': 'in base|missing|mismatch',
     'seccion': 'Integrity|Patch log|Environment|In-use marker|Input|Full|Configuration|Runs|Check run',
     'archivo_registro': r'registro\.txt|aplicacion_[0-9]{8}_[0-9]{6}\.txt',
-    'carpeta': 'diagnostico_[0-9]{8}_[0-9]{6}(?:_[2-9])?', 'estado_paso': 'start|done|retry|failure',
+    'carpeta': 'diagnose_[0-9]{8}_[0-9]{6}(?:_[2-9])?', 'estado_paso': 'start|done|retry|failure',
     'pregunta': 'REPAIR|run in progress', 'respuesta': 'accepted|rejected',
     'accion': 'verified|backed up|replaced|added|removed|kept aside|mismatch|missing',
     'resultado': 'applied|reverted|already applied|repaired|no changes|locked|terminal state',
     # 161-D2: configuración, corridas y autoprueba
     'archivo_config': _alt(CONFIG), 'estado_config': 'valid|present|not present',
+    'nombre_viejo': _alt(v for v, _ in NOMBRES_VIEJOS), 'nombre_nuevo': _alt(n for _, n in NOMBRES_VIEJOS),   # EN-P2
     'llave8': '[02-9ac-hj-np-z]{8}',   # alfabeto bech32: los últimos 8 caracteres de una llave age válida
     'corrida': '[0-9]{8}_[0-9]{6}(?:_[0-9]+)?', 'final': '-?[0-9]+|unknown|no final line',
 }
@@ -84,13 +91,14 @@ PLANTILLAS = (   # EN-G: en inglés
     ('sincronizada', 'Environment: the folder seems to be synced or on the network [PRE-09]'),
     ('ruta_larga', 'Environment: the ConfigParser folder path has {n} characters and Windows cannot handle it: move '
                    'the whole folder to a short path, for example C:\\ConfigParser\\, and run again'),   # W-05
-    ('marca_no', 'In-use marker: there is no output/EN_USO.txt'),
-    ('marca', 'In-use marker: output/EN_USO.txt from {n} min ago · read-only: {si_no} [PRE-08]'),
+    ('marca_no', 'In-use marker: there is no output/IN_USE.txt'),
+    ('marca', 'In-use marker: output/IN_USE.txt from {n} min ago · read-only: {si_no} [PRE-08]'),
     ('cfg', 'Configuration: {archivo_config} · {estado_config}'),
     ('cfg_motivo', 'Configuration: {archivo_config} · not valid [{codigo}]'),
     ('cfg_falla', 'Configuration: {archivo_config} · could not be read ({excepcion})'),
     ('cfg_otros', 'Configuration: other files in config/: {n}'),
-    ('cfg_llaves', 'Configuration: age_destinatarios.txt · public keys: {n}'),
+    ('cfg_viejo', 'Configuration: {nombre_viejo} is the 1.6.0 name of {nombre_nuevo} [CFG-11]'),   # EN-P2 (R4)
+    ('cfg_llaves', 'Configuration: age_recipients.txt · public keys: {n}'),
     ('cfg_llave', 'Configuration: public key {n} · ends in {llave8}'),
     ('cfg_llave_mal', 'Configuration: public key {n} · not valid [{codigo}]'),
     ('cfg_llaves_mas', 'Configuration: more public keys, no details: {n}'),
@@ -99,9 +107,9 @@ PLANTILLAS = (   # EN-G: en inglés
     ('corrida_sin_traza', 'Runs: {corrida} · no trace'),
     ('corrida_sin_leer', 'Runs: {corrida} · not read (time budget used up)'),
     ('corridas_no', 'Runs: there are no previous runs'),
-    ('ultimo', 'Runs: output/ultimo_error.txt · lines: {n} · omitted: {n}'),
+    ('ultimo', 'Runs: output/last_error.txt · lines: {n} · omitted: {n}'),
     ('ultimo_error', 'Runs: last error [{codigo}]'),
-    ('ultimo_no', 'Runs: there is no output/ultimo_error.txt'),
+    ('ultimo_no', 'Runs: there is no output/last_error.txt'),
     ('autoprueba', 'Check run: check · code {salida}'),
     ('autoprueba_motivo', 'Check run: check · code {salida} [{codigo}]'),
     ('autoprueba_queda', 'Check run: its folder in output/ was not deleted (safeguard)'),
@@ -113,14 +121,14 @@ PLANTILLAS = (   # EN-G: en inglés
     ('presupuesto', 'Input: files with no hash: {n} (time budget of {n} s or {tamano})'),
     ('sin_detalle', 'Input: files with no details: {n}'),
     ('falla', '{seccion}: could not be read ({excepcion})'),
-    ('cifrado', 'Diagnostic file: encrypted (diagnostico.zip.age) · recipients: {n}; diagnostico.txt stays '
+    ('cifrado', 'Diagnostic file: encrypted (diagnostic.zip.age) · recipients: {n}; diagnostic.txt stays '
                 'unencrypted'),
     ('cifrado_falla', 'Diagnostic file: could not be encrypted ({excepcion}) [COR-01]'),
     ('claro', 'Diagnostic file: unencrypted; review it before sending it'),
     ('omitidas', 'Omitted lines: {n}'),
     ('omitida', 'line omitted'),
-    ('paquete', 'Diagnostic file: output/{carpeta}/ (diagnostico.txt and diagnostico.zip)'),
-    ('paquete_age', 'Diagnostic file: output/{carpeta}/ (diagnostico.txt and diagnostico.zip.age)'),
+    ('paquete', 'Diagnostic file: output/{carpeta}/ (diagnostic.txt and diagnostic.zip)'),
+    ('paquete_age', 'Diagnostic file: output/{carpeta}/ (diagnostic.txt and diagnostic.zip.age)'),
     ('sin_paquete', 'No package [PRE-02]: could not write to output/; copy this summary'),
     ('error', 'Internal diagnostic error [COR-03]: {excepcion}'),
 )

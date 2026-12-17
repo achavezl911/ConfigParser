@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """Parte completa del diagnóstico y gancho por comando (1.6.1, 161-D2; DISENO_DIAGNOSTICO_161.md §2, D78, D80, D81).
 
-- EG1 completo: marcas sembradas en nombres de archivo y de equipo, una IP, una contraseña, valores de opciones.ini,
+- EG1 completo: marcas sembradas en nombres de archivo y de equipo, una IP, una contraseña, valores de options.ini,
   un archivo duplicado, dos configuraciones del mismo equipo, un sobrante con nombre marcado, la ruta del kit,
-  equipos_esperados.txt, una línea no válida en age_destinatarios.txt y una traza vieja editada a mano: ninguna sale
-  en la consola, en diagnostico.txt ni en el zip (descifrado, en la prueba del cifrado).
-- EG5: configuración no válida: el código de motivo, sin contenido. EG13: la autoprueba no toca ultimo_error.txt.
+  expected_devices.txt, una línea no válida en age_recipients.txt y una traza vieja editada a mano: ninguna sale
+  en la consola, en diagnostic.txt ni en el zip (descifrado, en la prueba del cifrado).
+- EG5: configuración no válida: el código de motivo, sin contenido. EG13: la autoprueba no toca last_error.txt.
 - Resguardo del borrado de la autoprueba; cifrado del paquete (D80); presupuesto (EG12); validador de trazas con
   huecos tipados. El gancho por comando está en tests/test_traza.py y los códigos literales del diagnóstico en
   tests/test_motivos.py.
@@ -51,8 +51,8 @@ def captura(host, ip=None, extra=''):
 
 
 def _carpeta(raiz):
-    """La única carpeta output/diagnostico_*."""
-    carpetas = glob.glob(os.path.join(glob.escape(os.path.join(raiz, 'output')), 'diagnostico_*'))
+    """La única carpeta output/diagnose_*."""
+    carpetas = glob.glob(os.path.join(glob.escape(os.path.join(raiz, 'output')), 'diagnose_*'))
     assert len(carpetas) == 1, carpetas
     return carpetas[0]
 
@@ -60,14 +60,14 @@ def _carpeta(raiz):
 class _Base(_ConKit):
 
     def paquete_age(self, secreto):
-        """(diagnostico.txt, {miembro: texto} del zip descifrado) del paquete cifrado; no hay zip en claro."""
+        """(diagnostic.txt, {miembro: texto} del zip descifrado) del paquete cifrado; no hay zip en claro."""
         carpeta = _carpeta(self.raiz)
-        self.assertEqual(sorted(os.listdir(carpeta)), ['diagnostico.txt', 'diagnostico.zip.age', 'local_only'])
-        txt = _leer('diagnostico.txt', carpeta).decode('utf-8')
-        claro = descifrar(_leer('diagnostico.zip.age', carpeta), secreto)
+        self.assertEqual(sorted(os.listdir(carpeta)), ['diagnostic.txt', 'diagnostic.zip.age', 'local_only'])
+        txt = _leer('diagnostic.txt', carpeta).decode('utf-8')
+        claro = descifrar(_leer('diagnostic.zip.age', carpeta), secreto)
         with zipfile.ZipFile(io.BytesIO(claro)) as zf:
             miembros = {n: zf.read(n).decode('utf-8') for n in zf.namelist()}
-        self.assertEqual(miembros['diagnostico.txt'], txt)
+        self.assertEqual(miembros['diagnostic.txt'], txt)
         return txt, miembros
 
     def sin_marcas(self, textos, extra=()):
@@ -125,47 +125,47 @@ class TestEG1_Fuga(_Base):
         _escribir(r('input/%s_norte.txt' % MARCA), captura(EQUIPO, IP, secreto))
         _escribir(r('input/%s_copia.txt' % MARCA), captura(EQUIPO, IP, secreto))          # duplicado
         _escribir(r('input/%s_otra.log' % MARCA), captura(EQUIPO, IP, '! otra\n'))         # mismo equipo
-        _escribir(r('config/opciones.ini'), '[general]\norganization = %s\nproject = %s %s\n' % (ORG, MARCA, IP))
-        _escribir(r('config/equipos_esperados.txt'), '%s\n%s-dos\n' % (EQUIPO, EQUIPO))
-        self.procesar()   # una corrida real: su traza y ultimo_error.txt («sin error»)
+        _escribir(r('config/options.ini'), '[general]\norganization = %s\nproject = %s %s\n' % (ORG, MARCA, IP))
+        _escribir(r('config/expected_devices.txt'), '%s\n%s-dos\n' % (EQUIPO, EQUIPO))
+        self.procesar()   # una corrida real: su traza y last_error.txt («sin error»)
         _, publica, _ = generar()
-        _escribir(r('config/age_destinatarios.txt'), '# %s\n%s\nage1%s%s\n' % (MARCA, publica, MARCA.lower(), IP))
+        _escribir(r('config/age_recipients.txt'), '# %s\n%s\nage1%s%s\n' % (MARCA, publica, MARCA.lower(), IP))
         _escribir(r('config/%s_notas.txt' % MARCA), MARCA)
         _escribir(r('motor/%s_sobrante.py' % MARCA), '# %s\n' % MARCA)
-        _escribir(r('output/20261201_090000/local_only/diagnostico.txt'),
+        _escribir(r('output/20261201_090000/local_only/trace.txt'),
                   '\n'.join(TRAZA_EDITADA[:4] + EDITADAS + TRAZA_EDITADA[4:]) + '\n')
-        _escribir(r('output/comprobacion_20261201_080000/local_only/diagnostico.txt'), MARCA)   # no es corrida
-        _escribir(r('output/diagnostico_20261201_070000/diagnostico.txt'), MARCA)
+        _escribir(r('output/check_20261201_080000/local_only/trace.txt'), MARCA)   # no es corrida
+        _escribir(r('output/diagnose_20261201_070000/diagnostic.txt'), MARCA)
         codigo, salida = self.diag({'USERNAME': MARCA, 'COMPUTERNAME': MARCA, 'USER': MARCA})
         self.assertEqual(codigo, 0, salida)
-        shutil.rmtree(r('output/diagnostico_20261201_070000'))   # sembrada: no es corrida ni se lee
+        shutil.rmtree(r('output/diagnose_20261201_070000'))   # sembrada: no es corrida ni se lee
         txt, miembros, corr = self.paquete()
         self.sin_marcas([salida, txt] + list(miembros) + list(miembros.values()))
-        with open(os.path.join(_carpeta(self.raiz), 'diagnostico.zip'), 'rb') as fh:
+        with open(os.path.join(_carpeta(self.raiz), 'diagnostic.zip'), 'rb') as fh:
             self.assertNotIn(MARCA.encode(), fh.read())
         self.assert_final(txt, omitidas=len(EDITADAS))
         corrida = sorted(d for d in os.listdir(r('output')) if re.match(r'2026[0-9]{4}_[0-9]{6}\Z', d)
                          and d != '20261201_090000')[0]
-        self.assertEqual(sorted(miembros), ['corridas/20261201_090000/diagnostico.txt',
-                                            'corridas/%s/diagnostico.txt' % corrida, 'diagnostico.txt',
-                                            'output/ultimo_error.txt'])
-        vieja = miembros['corridas/20261201_090000/diagnostico.txt'].split('\r\n')
+        self.assertEqual(sorted(miembros), ['corridas/20261201_090000/trace.txt',
+                                            'corridas/%s/trace.txt' % corrida, 'diagnostic.txt',
+                                            'output/last_error.txt'])
+        vieja = miembros['corridas/20261201_090000/trace.txt'].split('\r\n')
         self.assertEqual(vieja, TRAZA_EDITADA[:4] + ['line omitted'] * len(EDITADAS) + TRAZA_EDITADA[4:] + [''])
         self.assertIn('Runs: 20261201_090000 · lines: %d · omitted: %d · final code 2\r\n'
                       % (len(TRAZA_EDITADA) + len(EDITADAS), len(EDITADAS)), txt)
         self.assertRegex(txt, r'Runs: %s · lines: [0-9]+ · omitted: 0 · final code 2\r\n' % corrida)
-        self.assertIn('Runs: output/ultimo_error.txt · lines: 1 · omitted: 0\r\n', txt)
-        self.assertIn('Configuration: opciones.ini · valid\r\n', txt)
-        self.assertIn('Configuration: equipos_esperados.txt · valid\r\n', txt)
-        self.assertIn('Configuration: age_destinatarios.txt · not valid [PRE-05]\r\n'
-                      'Configuration: age_destinatarios.txt · public keys: 2\r\n'
+        self.assertIn('Runs: output/last_error.txt · lines: 1 · omitted: 0\r\n', txt)
+        self.assertIn('Configuration: options.ini · valid\r\n', txt)
+        self.assertIn('Configuration: expected_devices.txt · valid\r\n', txt)
+        self.assertIn('Configuration: age_recipients.txt · not valid [PRE-05]\r\n'
+                      'Configuration: age_recipients.txt · public keys: 2\r\n'
                       'Configuration: public key 1 · ends in %s\r\n'
                       'Configuration: public key 2 · not valid [PRE-05]\r\n' % publica[-8:], txt)
         self.assertIn('Configuration: other files in config/: %d\r\n'
                       % (len(os.listdir(r('config'))) - 3), txt)
         self.assertIn('Check run: check · code 1 [PRE-05]\r\n', txt)
         self.assertIn('Integrity: extra files py 1\r\n', txt)
-        self.assertIn('%s_norte.txt' % MARCA, corr)   # los nombres, solo en local_only/correspondencia.txt
+        self.assertIn('%s_norte.txt' % MARCA, corr)   # los nombres, solo en local_only/file_map.txt
 
 
 # --- EG5 y EG13 ------------------------------------------------------------------------------------------------------
@@ -176,46 +176,46 @@ class TestEG5_ConfiguracionInvalida(_Base):
         r = self.ruta
         _escribir(r('config/zones_map.csv'), 'zona;%s;%s\n\xff' % (MARCA, IP))
         _escribir(r('config/networks_map.csv'), 'cidr,domain\n%s,%s\n' % (IP, MARCA))
-        _escribir(r('config/opciones.ini'), '[general]\n%s = %s\n' % (MARCA.lower(), ORG))
-        _escribir(r('config/equipos_esperados.txt'), b'%s\x00\n' % EQUIPO.encode())
+        _escribir(r('config/options.ini'), '[general]\n%s = %s\n' % (MARCA.lower(), ORG))
+        _escribir(r('config/expected_devices.txt'), b'%s\x00\n' % EQUIPO.encode())
         _escribir(r('config/logo.png'), MARCA)
-        _escribir(r('output/llave_seudonimos.txt'), MARCA)
+        _escribir(r('output/pseudonym_key.txt'), MARCA)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         txt, miembros, _ = self.paquete()
         self.sin_marcas([salida, txt] + list(miembros.values()))
         bloque = re.findall(r'Configuration: (\S+) · (?:not valid \[([A-Z]{3}-[0-9]{2})\]|(.+))\r\n', txt)
         estados = {n: c or e for n, c, e in bloque}
-        self.assertEqual(estados['opciones.ini'], 'CFG-03')
-        self.assertEqual(estados['equipos_esperados.txt'], 'CFG-05')
-        self.assertEqual(estados['output/llave_seudonimos.txt'], 'CFG-08')
+        self.assertEqual(estados['options.ini'], 'CFG-03')
+        self.assertEqual(estados['expected_devices.txt'], 'CFG-05')
+        self.assertEqual(estados['output/pseudonym_key.txt'], 'CFG-08')
         self.assertEqual(estados['logo.png'], 'present')
         self.assertIn(estados['zones_map.csv'], ('CFG-06', 'CFG-07'))
         self.assertIn(estados['networks_map.csv'], ('CFG-06', 'CFG-07'))
         self.assertRegex(txt, r'Check run: check · code 1 \[CFG-0[67]\]\r\n')
         self.assert_final(txt)
-        self.assertEqual([d for d in os.listdir(r('output')) if d.startswith('comprobacion_')], [])
+        self.assertEqual([d for d in os.listdir(r('output')) if d.startswith('check_')], [])
 
 
 class TestEG13_UltimoError(_Base):
 
     def test_la_autoprueba_no_lo_toca(self):
-        ruta = self.ruta('output/ultimo_error.txt')
+        ruta = self.ruta('output/last_error.txt')
         _escribir(ruta, 'error CFG-09 · process · ConfigParser 1.6.1 · 2026-12-01 10:00:00\n')
         hace = datetime.datetime(2026, 12, 1, 10, 0).timestamp()
         os.utime(ruta, (hace, hace))
-        antes = (_leer('output/ultimo_error.txt', self.raiz), os.stat(ruta).st_mtime)
+        antes = (_leer('output/last_error.txt', self.raiz), os.stat(ruta).st_mtime)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         self.assertIn('Check run: check · code 0', salida)
-        self.assertEqual((_leer('output/ultimo_error.txt', self.raiz), os.stat(ruta).st_mtime), antes)
+        self.assertEqual((_leer('output/last_error.txt', self.raiz), os.stat(ruta).st_mtime), antes)
         self.assertIn('Runs: last error [CFG-09]', salida)
         os.remove(ruta)
         shutil.rmtree(_carpeta(self.raiz))
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         self.assertFalse(os.path.exists(ruta))
-        self.assertEqual(sorted(n for n in os.listdir(self.ruta('output')) if not n.startswith('diagnostico_')), [])
+        self.assertEqual(sorted(n for n in os.listdir(self.ruta('output')) if not n.startswith('diagnose_')), [])
 
 
 # --- resguardo del borrado de la autoprueba -------------------------------------------------------------------------
@@ -232,47 +232,47 @@ class TestResguardo(unittest.TestCase):
 
     def carpeta(self, nombre, marca=MARCA_PROPIA, base=None):
         ruta = os.path.join(base or self.salida, nombre)
-        _escribir(os.path.join(ruta, 'resultado', 'export.zip'), b'x')
+        _escribir(os.path.join(ruta, 'result', 'export.zip'), b'x')
         if marca:
             _escribir(os.path.join(ruta, marca[0]), marca[1])
         return ruta
 
     def test_borra_solo_la_propia(self):
-        propia = self.carpeta('comprobacion_20261208_101010')
+        propia = self.carpeta('check_20261208_101010')
         self.assertTrue(DC.borrar_autoprueba(self.salida, propia, self.MARCA_PROPIA))
         self.assertFalse(os.path.exists(propia))
 
     def test_no_borra_ajena_sin_marca_ni_fuera_de_lugar(self):
         casos = [
-            self.carpeta('comprobacion_20261208_101011', (DC.MARCA, 'diagnostico 2 ajena\n')),   # marca de otro
-            self.carpeta('comprobacion_20261208_101012', None),                                    # sin marca
-            self.carpeta('comprobacion_20261208_101013', (DC.MARCA, self.MARCA_PROPIA[1] + 'x')),
+            self.carpeta('check_20261208_101011', (DC.MARCA, 'diagnostico 2 ajena\n')),   # marca de otro
+            self.carpeta('check_20261208_101012', None),                                    # sin marca
+            self.carpeta('check_20261208_101013', (DC.MARCA, self.MARCA_PROPIA[1] + 'x')),
             self.carpeta('otra_20261208_101014'),                                                  # otro nombre
-            self.carpeta('comprobacion_20261208_101015', base=os.path.join(self.salida, 'sub')),   # no es hija
-            self.carpeta('comprobacion_20261208_101016', base=self.tmp),                           # fuera de salida
+            self.carpeta('check_20261208_101015', base=os.path.join(self.salida, 'sub')),   # no es hija
+            self.carpeta('check_20261208_101016', base=self.tmp),                           # fuera de salida
         ]
         for ruta in casos:
             with self.subTest(ruta=os.path.relpath(ruta, self.tmp)):
                 self.assertFalse(DC.borrar_autoprueba(self.salida, ruta, self.MARCA_PROPIA))
-                self.assertTrue(os.path.isfile(os.path.join(ruta, 'resultado', 'export.zip')))
-        self.assertFalse(DC.borrar_autoprueba(self.salida, os.path.join(self.salida, 'comprobacion_20261208_1'),
+                self.assertTrue(os.path.isfile(os.path.join(ruta, 'result', 'export.zip')))
+        self.assertFalse(DC.borrar_autoprueba(self.salida, os.path.join(self.salida, 'check_20261208_1'),
                                               self.MARCA_PROPIA))
 
     @unittest.skipUnless(hasattr(os, 'symlink') and os.name == 'posix', 'enlaces simbólicos de POSIX')
     def test_no_borra_enlaces(self):
-        destino = self.carpeta('comprobacion_20261208_101020', base=self.tmp)
-        enlace = os.path.join(self.salida, 'comprobacion_20261208_101021')
+        destino = self.carpeta('check_20261208_101020', base=self.tmp)
+        enlace = os.path.join(self.salida, 'check_20261208_101021')
         os.symlink(destino, enlace)
         self.assertFalse(DC.borrar_autoprueba(self.salida, enlace, self.MARCA_PROPIA))
         self.assertTrue(os.path.isfile(os.path.join(destino, DC.MARCA)))
-        con_enlace = self.carpeta('comprobacion_20261208_101022')
+        con_enlace = self.carpeta('check_20261208_101022')
         ajeno = os.path.join(self.tmp, 'ajeno')
         _escribir(os.path.join(ajeno, 'dato.txt'), b'no se toca')
-        os.symlink(ajeno, os.path.join(con_enlace, 'resultado', 'enlace'))
+        os.symlink(ajeno, os.path.join(con_enlace, 'result', 'enlace'))
         self.assertFalse(DC.borrar_autoprueba(self.salida, con_enlace, self.MARCA_PROPIA))
         self.assertTrue(os.path.isdir(con_enlace))
         self.assertEqual(_leer('dato.txt', ajeno), b'no se toca')
-        marca_enlace = self.carpeta('comprobacion_20261208_101023', None)
+        marca_enlace = self.carpeta('check_20261208_101023', None)
         os.symlink(os.path.join(destino, DC.MARCA), os.path.join(marca_enlace, DC.MARCA))
         self.assertFalse(DC.borrar_autoprueba(self.salida, marca_enlace, self.MARCA_PROPIA))
         self.assertTrue(os.path.isdir(marca_enlace))
@@ -281,13 +281,13 @@ class TestResguardo(unittest.TestCase):
 class TestResguardoEnElKit(_Base):
 
     def test_la_ajena_queda_y_la_propia_se_borra(self):
-        ajena = self.ruta('output/comprobacion_20261201_080000')
+        ajena = self.ruta('output/check_20261201_080000')
         _escribir(os.path.join(ajena, DC.MARCA), 'diagnostico 1 ajena\n')
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         self.assertNotIn('no se borró', salida)
-        self.assertEqual(sorted(n for n in os.listdir(self.ruta('output')) if not n.startswith('diagnostico_')),
-                         ['comprobacion_20261201_080000'])
+        self.assertEqual(sorted(n for n in os.listdir(self.ruta('output')) if not n.startswith('diagnose_')),
+                         ['check_20261201_080000'])
         self.assertEqual(_leer(DC.MARCA, ajena), b'diagnostico 1 ajena\n')
 
     def test_sin_marca_no_se_borra_y_se_informa(self):
@@ -300,9 +300,9 @@ class TestResguardoEnElKit(_Base):
         with mock.patch.object(DC, 'borrar_autoprueba', sin_marca), contextlib.redirect_stdout(out):
             self.assertEqual(DG.main(self.raiz), 0)
         self.assertIn('Check run: its folder in output/ was not deleted (safeguard)', out.getvalue())
-        quedan = [n for n in os.listdir(self.ruta('output')) if n.startswith('comprobacion_')]
+        quedan = [n for n in os.listdir(self.ruta('output')) if n.startswith('check_')]
         self.assertEqual(len(quedan), 1)
-        self.assertTrue(os.path.isdir(self.ruta('output/%s/resultado' % quedan[0])))
+        self.assertTrue(os.path.isdir(self.ruta('output/%s/result' % quedan[0])))
         self.assert_final(self.paquete()[0])
 
 
@@ -312,27 +312,27 @@ class TestCifrado(_Base):
 
     def destinatarios(self, n=2):
         llaves = [generar() for _ in range(n)]
-        _escribir(self.ruta('config/age_destinatarios.txt'), '\n'.join(p for _, p, _ in llaves) + '\n')
+        _escribir(self.ruta('config/age_recipients.txt'), '\n'.join(p for _, p, _ in llaves) + '\n')
         return llaves
 
     def test_con_destinatarios_sale_age_sin_zip_en_claro(self):
         llaves = self.destinatarios()
-        _escribir(self.ruta('config/opciones.ini'), '[general]\norganization = %s\n' % ORG)
+        _escribir(self.ruta('config/options.ini'), '[general]\norganization = %s\n' % ORG)
         _escribir(self.ruta('input/%s.txt' % MARCA), captura(EQUIPO, IP))
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         txt, miembros = self.paquete_age(llaves[1][0])
-        self.assertEqual(sorted(miembros), ['diagnostico.txt'])
+        self.assertEqual(sorted(miembros), ['diagnostic.txt'])
         self.sin_marcas([salida, txt] + list(miembros.values()))
-        self.assertIn('Diagnostic file: encrypted (diagnostico.zip.age) · recipients: 2; diagnostico.txt stays unencrypted\r\n',
+        self.assertIn('Diagnostic file: encrypted (diagnostic.zip.age) · recipients: 2; diagnostic.txt stays unencrypted\r\n',
                       txt)
         for i, (_, publica, _) in enumerate(llaves, 1):
             self.assertIn('Configuration: public key %d · ends in %s\r\n' % (i, publica[-8:]), txt)
-        self.assertIn('Configuration: age_destinatarios.txt · valid\r\n', txt)
+        self.assertIn('Configuration: age_recipients.txt · valid\r\n', txt)
         self.assertIn('Check run: check · code 0\r\n', txt)
-        self.assertTrue(salida.rstrip().endswith('(diagnostico.txt and diagnostico.zip.age)'), salida)
+        self.assertTrue(salida.rstrip().endswith('(diagnostic.txt and diagnostic.zip.age)'), salida)
         self.assert_final(txt, claro=False)
-        self.assertFalse(glob.glob(os.path.join(glob.escape(self.ruta('output')), '**', 'diagnostico.zip'),
+        self.assertFalse(glob.glob(os.path.join(glob.escape(self.ruta('output')), '**', 'diagnostic.zip'),
                                    recursive=True))
 
     def correr_main(self):
@@ -346,19 +346,19 @@ class TestCifrado(_Base):
         with mock.patch.object(cifrado, 'verificar_archivo', side_effect=cifrado.ErrorVerificacion('x')):
             codigo, salida = self.correr_main()
         self.assertEqual(codigo, 0, salida)
-        txt, miembros, _ = self.paquete()   # diagnostico.txt, diagnostico.zip y local_only: sin .age ni .tmp
+        txt, miembros, _ = self.paquete()   # diagnostic.txt, diagnostic.zip y local_only: sin .age ni .tmp
         self.assertIn('Diagnostic file: could not be encrypted (ErrorVerificacion) [COR-01]\r\n'
                       'Diagnostic file: unencrypted; review it before sending it\r\nOmitted lines: 0\r\n', txt)
         self.assertNotIn('encrypted for', txt)
         self.assertIn('Check run: check · code 4 [COR-01]\r\n', txt)
-        self.assertTrue(salida.rstrip().endswith('(diagnostico.txt and diagnostico.zip)'), salida)
+        self.assertTrue(salida.rstrip().endswith('(diagnostic.txt and diagnostic.zip)'), salida)
         self.assert_final(txt)
 
     def test_sin_destinatarios_en_claro(self):
         codigo, salida = self.correr_main()
         self.assertEqual(codigo, 0, salida)
         txt = self.paquete()[0]
-        self.assertIn('Configuration: age_destinatarios.txt · not present\r\n', txt)
+        self.assertIn('Configuration: age_recipients.txt · not present\r\n', txt)
         self.assert_final(txt)
 
     def test_copia_no_integra_no_cifra(self):
@@ -378,19 +378,19 @@ class TestCifrado(_Base):
 class TestEG12_ParteCompleta(_Base):
 
     def test_sin_tiempo_no_corre_la_autoprueba_ni_lee_corridas(self):
-        _escribir(self.ruta('output/20261201_090000/local_only/diagnostico.txt'), '\n'.join(TRAZA_EDITADA) + '\n')
+        _escribir(self.ruta('output/20261201_090000/local_only/trace.txt'), '\n'.join(TRAZA_EDITADA) + '\n')
         out = io.StringIO()
         with mock.patch.object(DG, 'PRESUPUESTO_S', 0), contextlib.redirect_stdout(out):
             self.assertEqual(DG.main(self.raiz), 0)
         txt = self.paquete()[0]
         self.assertIn('Runs: 20261201_090000 · not read (time budget used up)\r\n', txt)
         self.assertIn('Check run: not run (time budget of 0 s used up)\r\n', txt)
-        self.assertEqual([n for n in os.listdir(self.ruta('output')) if n.startswith('comprobacion_')], [])
+        self.assertEqual([n for n in os.listdir(self.ruta('output')) if n.startswith('check_')], [])
         self.assert_final(txt)
 
     def test_tres_corridas_mas_recientes(self):
         for nombre in ('20261201_090000', '20261201_090000_2', '20261201_090000_10', '20261130_090000'):
-            _escribir(self.ruta('output/%s/local_only/diagnostico.txt' % nombre), '\n'.join(TRAZA_EDITADA[:3]) + '\n')
+            _escribir(self.ruta('output/%s/local_only/trace.txt' % nombre), '\n'.join(TRAZA_EDITADA[:3]) + '\n')
         os.makedirs(self.ruta('output/20261202_090000'))   # sin traza (1.6.0 o código 1 temprano)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)

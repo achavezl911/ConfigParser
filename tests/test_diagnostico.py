@@ -231,14 +231,18 @@ class TestValidador(unittest.TestCase):
         'estado_ruta': (['in base', 'missing', 'mismatch'], ['otro', 'falta']),
         'seccion': (['Integrity', 'Input', 'Patch log'], ['swplantanorte01', 'Integridad']),
         'archivo_registro': (['registro.txt', 'aplicacion_20261208_101010.txt'], ['aplicacion_swplantanorte01.txt']),
-        'carpeta': (['diagnostico_20261208_101010', 'diagnostico_20261208_101010_2'], ['diagnostico_x']),
+        'carpeta': (['diagnose_20261208_101010', 'diagnose_20261208_101010_2'],
+                    ['diagnose_x', 'diagnostico_20261208_101010']),
         'estado_paso': (['start', 'failure'], ['roto', 'inicio']),
         'accion': (['replaced', 'kept aside'], ['borrado', 'reemplazado']),
         'resultado': (['applied', 'terminal state'], ['roto', 'estado terminal']),
-        'archivo_config': (['zones_map.csv', 'output/llave_seudonimos.txt'], ['swplantanorte01.csv', 'zones.csv']),
+        'archivo_config': (['zones_map.csv', 'output/pseudonym_key.txt'], ['swplantanorte01.csv', 'zones.csv']),
         'estado_config': (['valid', 'present', 'not present'], ['roto', 'válido']),
+        'nombre_viejo': (['config/opciones.ini', 'salida/', 'output/llave_seudonimos.txt'],   # EN-P2
+                         ['config/options.ini', 'salida', 'config/swplantanorte01.ini']),
+        'nombre_nuevo': (['config/options.ini', 'input/', 'output/pseudonym_key.txt'], ['config/opciones.ini', 'x/']),
         'llave8': (['qpzry9x8', 'acdefghj'], ['qpzry9x', 'qpzry9xb', 'QPZRY9X8', 'swbio1no']),
-        'corrida': (['20261208_101010', '20261208_101010_12'], ['comprobacion_20261208_101010', '2026120_101010']),
+        'corrida': (['20261208_101010', '20261208_101010_12'], ['check_20261208_101010', '2026120_101010']),
         'final': (['0', '4', '-1', 'unknown', 'no final line'], ['swplantanorte01', '1.5', 'desconocido']),
         'pregunta': (['REPAIR', 'run in progress'], ['SI', 'REPARAR']),
         'respuesta': (['accepted', 'rejected'], ['si', 'aceptada']),
@@ -314,15 +318,15 @@ class _ConKit(unittest.TestCase):
         return _correr([sys.executable, '-I', '-B', self.ruta('diagnose.py')], self.tmp, env)
 
     def paquete(self):
-        """(texto de diagnostico.txt, {miembro: texto} del zip, correspondencia) del único paquete."""
-        carpetas = glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnostico_*'))
+        """(texto de diagnostic.txt, {miembro: texto} del zip, correspondencia) del único paquete."""
+        carpetas = glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnose_*'))
         self.assertEqual(len(carpetas), 1)
-        self.assertEqual(sorted(os.listdir(carpetas[0])), ['diagnostico.txt', 'diagnostico.zip', 'local_only'])
-        txt = _leer('diagnostico.txt', carpetas[0]).decode('utf-8')
-        with zipfile.ZipFile(os.path.join(carpetas[0], 'diagnostico.zip')) as zf:   # en claro
+        self.assertEqual(sorted(os.listdir(carpetas[0])), ['diagnostic.txt', 'diagnostic.zip', 'local_only'])
+        txt = _leer('diagnostic.txt', carpetas[0]).decode('utf-8')
+        with zipfile.ZipFile(os.path.join(carpetas[0], 'diagnostic.zip')) as zf:   # en claro
             miembros = {n: zf.read(n).decode('utf-8') for n in zf.namelist()}
-        self.assertEqual(miembros['diagnostico.txt'], txt)
-        return txt, miembros, _leer('local_only/correspondencia.txt', carpetas[0]).decode('utf-8')
+        self.assertEqual(miembros['diagnostic.txt'], txt)
+        return txt, miembros, _leer('local_only/file_map.txt', carpetas[0]).decode('utf-8')
 
     def assert_valido(self, txt, omitidas=0):
         """Cada línea casa con una plantilla; «Líneas omitidas» da lo esperado (las propias, siempre 0)."""
@@ -333,7 +337,7 @@ class _ConKit(unittest.TestCase):
         self.assertEqual(lineas.count('line omitted'), 0)
 
     def sin_motor(self, motor=False):
-        """Corre main() con -I y devuelve diagnostico.txt; ningún módulo de motor queda en sys.modules (EG11). Con
+        """Corre main() con -I y devuelve diagnostic.txt; ningún módulo de motor queda en sys.modules (EG11). Con
         motor=True (copia íntegra y sin diario, 161-D2), sí: la parte completa lo importa."""
         codigo, salida = _correr([sys.executable, '-I', '-c', MODULOS, self.raiz], self.tmp)
         self.assertEqual(codigo, 0, salida)
@@ -353,7 +357,7 @@ class _ConKit(unittest.TestCase):
 
 class TestEG4_Alterado(_ConKit):
 
-    def test_procesar_da_1_y_diagnostico_nombra_el_archivo(self):
+    def test_procesar_da_1_y_diagnose_nombra_el_archivo(self):
         with open(self.ruta('motor/netcap/util.py'), 'ab') as fh:
             fh.write(b'# alterado\n')
         _escribir(self.ruta('input/' + P.CAPTURA_NOMBRE), P.CAPTURA)   # la previa mira input/ antes
@@ -364,7 +368,7 @@ class TestEG4_Alterado(_ConKit):
         self.assertEqual(codigo, 0, salida)
         self.assertIn('Integrity: mismatch motor/netcap/util.py', salida)
         txt, miembros, _ = self.paquete()
-        self.assertEqual(sorted(miembros), ['diagnostico.txt'])
+        self.assertEqual(sorted(miembros), ['diagnostic.txt'])
         self.assertIn('Mode: standalone, without importing the engine · damaged copy\r\n', txt)
         self.assertRegex(txt, r'Integrity: version by fingerprint none · base none · target SHA256SUMS\.txt · '
                               r'in base 0 · in target [0-9]+ · in both 0 · missing 0 · other 1 \[PRE-01\]\r\n'
@@ -422,7 +426,7 @@ class TestEG7_Lanzadores(_ConKit):
         self.assertIn('Check run: check · code 0\r\n', txt)
         self.assert_valido(txt)
         self.assertEqual(sorted(os.listdir(self.ruta('output'))), [os.path.basename(
-            glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnostico_*'))[0])])
+            glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnose_*'))[0])])
 
     @unittest.skipUnless(os.name == 'posix', 'diagnose.sh solo corre en POSIX')
     def test_sh(self):
@@ -461,13 +465,13 @@ class TestEG10_SinEscritura(_ConKit):
     @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'permisos POSIX sin root')
     def test_salida_sin_permiso(self):
         os.makedirs(self.ruta('output'))
-        _escribir(self.ruta('output/EN_USO.txt'), b'marca')
+        _escribir(self.ruta('output/IN_USE.txt'), b'marca')
         os.chmod(self.ruta('output'), 0o500)
         self.addCleanup(os.chmod, self.ruta('output'), 0o700)
         codigo, salida = self.diag()
         self.comprobar(codigo, salida)
-        self.assertIn('In-use marker: output/EN_USO.txt from 0 min ago · read-only: no [PRE-08]', salida)
-        self.assertEqual(os.listdir(self.ruta('output')), ['EN_USO.txt'])
+        self.assertIn('In-use marker: output/IN_USE.txt from 0 min ago · read-only: no [PRE-08]', salida)
+        self.assertEqual(os.listdir(self.ruta('output')), ['IN_USE.txt'])
 
     @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'permisos POSIX sin root')
     def test_seccion_que_falla_no_muestra_traza(self):
@@ -589,14 +593,14 @@ class TestFuga(_ConKit):
         codigo, salida = self.diag({'USERNAME': MARCA, 'COMPUTERNAME': MARCA, 'USER': MARCA})
         self.assertEqual(codigo, 0, salida)
         txt, miembros, corr = self.paquete()
-        self.assertEqual(sorted(miembros), ['diagnostico.txt', 'historial_parches/aplicacion_20261208_100000.txt',
+        self.assertEqual(sorted(miembros), ['diagnostic.txt', 'historial_parches/aplicacion_20261208_100000.txt',
                                             'historial_parches/registro.txt'])
         for texto in [salida, txt] + list(miembros) + list(miembros.values()):
             self.assertNotIn(MARCA.lower(), texto.lower())
             self.assertNotIn('swplantanorte01', texto)
             self.assertNotIn('10.1.2.3', texto)
             self.assertNotIn(self.tmp, texto)
-        with open(glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnostico_*', 'diagnostico.zip'))[0],
+        with open(glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnose_*', 'diagnostic.zip'))[0],
                   'rb') as fh:
             self.assertNotIn(MARCA.encode(), fh.read())
         self.assert_valido(txt, omitidas=len(EDITADAS))
@@ -672,7 +676,7 @@ class TestListasDelAplicador(_ConKit):
 class TestMarca(_ConKit):
 
     def test_marca_vieja_de_solo_lectura_no_se_toca(self):
-        ruta = self.ruta('output/EN_USO.txt')
+        ruta = self.ruta('output/IN_USE.txt')
         _escribir(ruta, b'1.6.1 2026-12-08 08:00:00')
         hace = time.time() - 3600
         os.utime(ruta, (hace, hace))
@@ -681,10 +685,10 @@ class TestMarca(_ConKit):
         antes = os.stat(ruta)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
-        self.assertRegex(salida, r'In-use marker: output/EN_USO\.txt from (60|61) min ago · read-only: yes \[PRE-08\]')
+        self.assertRegex(salida, r'In-use marker: output/IN_USE\.txt from (60|61) min ago · read-only: yes \[PRE-08\]')
         despues = os.stat(ruta)
         self.assertEqual((despues.st_mtime, despues.st_mode), (antes.st_mtime, antes.st_mode))
-        self.assertEqual(_leer('output/EN_USO.txt', self.raiz), b'1.6.1 2026-12-08 08:00:00')
+        self.assertEqual(_leer('output/IN_USE.txt', self.raiz), b'1.6.1 2026-12-08 08:00:00')
         self.assert_valido(self.paquete()[0])
 
 

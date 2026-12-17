@@ -76,7 +76,7 @@ TEXTOS = {
     'PAR-20': 'A file was still in use after %d attempts (%s): the patch is half-applied. Close the programs that use it '
               '(or wait for the antivirus) and run ' + CONTINUAR + ' or ' + REVERTIR + '. Do not copy anything over '
               'the folder or delete it.',
-    'PAR-21': 'A ConfigParser run is in progress in this folder (output\\EN_USO.txt). Wait for it to finish or close '
+    'PAR-21': 'A ConfigParser run is in progress in this folder (output\\IN_USE.txt). Wait for it to finish or close '
               'its window, and run the patch again. Nothing was changed.',
     'PAR-22': 'Nobody confirmed that no run is in progress. When no ConfigParser window is open, run the patch again '
               'and type CONTINUE. Nothing was changed.',
@@ -105,7 +105,7 @@ OFRECE_DESTINO = ('ConfigParser %s is installed, but some files do not match or 
                   'different ones in historial_parches\\%s.')
 CORRIDA_160 = ('The latest run in salida\\ did not finish (it has no local_only\\consola.txt): a ConfigParser run may '
                'be in progress. If no ConfigParser window is open, confirm it.')
-CORRIDA_SIN_CANDADO = ('There is a run-in-progress marker (output\\EN_USO.txt) and this file system cannot tell '
+CORRIDA_SIN_CANDADO = ('There is a run-in-progress marker (output\\IN_USE.txt) and this file system cannot tell '
                        'whether that run is still going. If no ConfigParser window is open, confirm it.')
 ESCRIBA = 'Type %s and press Enter (any other answer cancels with no changes): '
 PALABRA_REPARAR = 'REPAIR'     # EN-D: la palabra escrita que confirma REPARAR

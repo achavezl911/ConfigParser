@@ -43,8 +43,8 @@ PY = [('python.exe', b'python falso 3.15\r\n'), ('LICENSE.txt', b'licencia falsa
 PY38 = [('python.exe', b'python falso 3.8\r\n'), ('LICENSE.txt', b'licencia falsa 3.8\r\n')]
 MALOS = {'relativa': '../fuera.txt', 'interna': 'sub/../../fuera.txt', 'absoluta': '/abs.txt',
          'unidad': 'C:/abs.txt'}
-TRAMPAS = {'config/age_destinatarios.txt': '# destinatario de prueba\n',
-           'config/equipos_esperados.txt': 'lab-sw-01\n', 'config/zones_map.csv': 'x\n',
+TRAMPAS = {'config/age_recipients.txt': '# destinatario de prueba\n',
+           'config/expected_devices.txt': 'lab-sw-01\n', 'config/zones_map.csv': 'x\n',
            'tests/test_x.py': 'x\n', 'tools/x.py': 'x\n', '.github/workflows/ci.yml': 'x\n'}
 RUTA_RARA = 'kit prueba ñá'
 
@@ -235,7 +235,7 @@ class TestKit(unittest.TestCase):
         config = sorted(r for r in rels if r.startswith('config/'))
         self.assertTrue(config)
         for r in config:
-            self.assertTrue(r in ('config/LEEME.txt', 'config/opciones.ini') or '.ejemplo.' in r, r)
+            self.assertTrue(r in ('config/README.txt', 'config/options.ini') or '.example.' in r, r)
 
 
 class TestFlujoKit(unittest.TestCase):
@@ -282,7 +282,7 @@ class TestEntregaD48(unittest.TestCase):
         self.assertLessEqual(len(texto.splitlines()), 60)
         self.assertLessEqual(max(len(ln) for ln in texto.splitlines()), 80)
         self.assertEqual(b'\r\n' in datos, b'\r\n' in self._repo('README.txt'))
-        for campo in ('Place', 'age_destinatarios.txt', 'last 8 characters', 'delivered their public key',
+        for campo in ('Place', 'age_recipients.txt', 'last 8 characters', 'delivered their public key',
                       'declined to generate their key', 'opens', 'does not open', 'export.zip.age', '(64 characters)',
                       'output\\', 'Name:', 'Title:', 'Signature:', 'Date:'):   # EN-H: en inglés
             self.assertIn(campo, texto)

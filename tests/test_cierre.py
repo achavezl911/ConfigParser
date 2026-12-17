@@ -2,7 +2,7 @@
 """1.6.0 (D47): cierre de sitio (ARQUITECTURA_160 §13, criterios a-g).
 
 Avance en la lectura de Netcap (reloj simulado parcheando motor.netcap.corrida._now), bloque «CIERRE DE SITIO» del
-orquestador, config/equipos_esperados.txt y local_only/consola.txt. Solo muestras sintéticas (lab-*, example.com).
+orquestador, config/expected_devices.txt y local_only/console.txt. Solo muestras sintéticas (lab-*, example.com).
 """
 
 import collections
@@ -226,7 +226,7 @@ class TestC_SinLista(Base):
 
 
 class TestD_Consola(Base):
-    """(d) local_only/consola.txt coincide con lo impreso (salida y error); sin el secreto de la entrada; la
+    """(d) local_only/console.txt coincide con lo impreso (salida y error); sin el secreto de la entrada; la
     pantalla y la pausa no cambian; sin carpeta de la corrida no se escribe."""
 
     def test_d_igual_a_lo_impreso_y_sin_secreto(self):
@@ -283,14 +283,14 @@ class TestD_Consola(Base):
         self.assertEqual(bloque(texto)[-1], O.CIERRE_ANTES)   # export.zip quedó en claro: hay paquete
 
     def test_d_comprobar(self):
-        """comprobar: consola.txt en resultado/ y sin cierre de sitio (la captura es sintética)."""
+        """comprobar: console.txt en result/ y sin cierre de sitio (la captura es sintética)."""
         self.esperados('lab-sw-99\n')
         code, texto = self.correr_unido(O.comprobar)
         self.assertEqual(code, 0, texto)
         self.assertIn('Configuration: %s; ' % O.ESPERADOS, texto)
         self.assertNotIn(O.CIERRE_TITULO, texto)
         self.assertEqual(len(self.consolas()), 1)
-        self.assertEqual(self.consola(os.path.join(self.corridas()[-1], 'resultado')), texto)
+        self.assertEqual(self.consola(os.path.join(self.corridas()[-1], 'result')), texto)
 
 
 class TestE_Avance(Base):
@@ -330,7 +330,7 @@ class TestE_Avance(Base):
 
 
 class TestF_Codigo3(Base):
-    """(f) Con código 3 no hay bloque y sí consola.txt, sin el valor."""
+    """(f) Con código 3 no hay bloque y sí console.txt, sin el valor."""
 
     def test_f_codigo_3(self):
         self.escribir('a_lab-c3-a.txt', captura('lab-c3-a', VALOR))

@@ -7,7 +7,7 @@
   el código genérico CFG-07.
 - Los textos nuevos de COPIA_DANADA y AUTOPRUEBA_FALLA son exactos y «Vuelva a copiar la carpeta» ya no está en motor/.
 - 161-C: todo aviso de la previa lleva su código («Aviso [PRE-09]: …» en adelante) y toda salida con código 1 o 4
-  tiene el suyo (PRE, CFG o COR) en output/ultimo_error.txt; el cifrado no hecho dice «ERROR [COR-01]: …».
+  tiene el suyo (PRE, CFG o COR) en output/last_error.txt; el cifrado no hecho dice «ERROR [COR-01]: …».
 
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
 """
@@ -217,7 +217,7 @@ class TestTextos(unittest.TestCase):
 
 
 class TestCodigos161C(unittest.TestCase):
-    """161-C: todo aviso de la previa tiene su código y toda salida con código 1 o 4, el suyo (ultimo_error.txt)."""
+    """161-C: todo aviso de la previa tiene su código y toda salida con código 1 o 4, el suyo (last_error.txt)."""
 
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='motivos161c_')

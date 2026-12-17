@@ -45,7 +45,7 @@ What it does: it checks that the ConfigParser copy is complete (against
 SHA256SUMS.txt), that output\ can be written and that there is free space,
 and it processes a sample capture (a made-up lab device) with your config\.
 It does not read or need input\ (the input folder). What it creates stays
-in output\comprobacion_<date_time>\ and can be deleted.
+in output\check_<date_time>\ and can be deleted.
 
 "READY: this computer can process." means that the copy is intact, that the
 folder can be written, that there is space and that the sample run created
@@ -56,8 +56,8 @@ fails, it processes nothing (code 1).
 Just above "READY" the console must show the encryption line:
 "Encryption: export.zip.age (1 recipient)" or
 "Encryption: export.zip.age (2 recipients)".
-If it says "Encryption: no (there is no config/age_destinatarios.txt)"
-instead, config\age_destinatarios.txt (the recipients file) is missing or has
+If it says "Encryption: no (there is no config/age_recipients.txt)"
+instead, config\age_recipients.txt (the recipients file) is missing or has
 another name. Stop: do not process and do not take anything; tell the lead
 consultant.
 
@@ -84,8 +84,8 @@ The three most common messages and what to do:
 Without SHA256SUMS.txt (a copy put together by hand) the console says
 "Warning [PRE-10]: copy integrity not checked" and goes on. Any other error
 of check is the same one process would give (for example, an invalid
-config\opciones.ini): fix it and check again.
-With config\age_destinatarios.txt, check also encrypts its sample
+config\options.ini): fix it and check again.
+With config\age_recipients.txt, check also encrypts its sample
 package (see "ENCRYPTED OUTPUT").
 
 
@@ -176,13 +176,13 @@ Each run creates a new folder; an earlier one is never overwritten:
   output\<date_time>\export.zip         the package
   output\<date_time>\export.zip.sha256  its SHA-256
   output\<date_time>\local_only\        run log, run trace
-                                        (diagnostico.txt), pseudonym map
-                                        and consola.txt (what was shown on
+                                        (diagnostic.txt), pseudonym map
+                                        and console.txt (what was shown on
                                         screen): NOT sent
-  output\llave_seudonimos.txt           only with pseudonyms (pseudonym
+  output\pseudonym_key.txt           only with pseudonyms (pseudonym
                                         key): NOT sent
 
-With config\age_destinatarios.txt, also (see "ENCRYPTED OUTPUT"):
+With config\age_recipients.txt, also (see "ENCRYPTED OUTPUT"):
 
   output\<date_time>\export.zip.age         the encrypted package: what you
                                             take
@@ -208,8 +208,8 @@ block that ends each run that leaves a package. It says:
     their reason, are in export\comandos_faltantes.txt;
   - "Checks not evaluated: N of T";
   - "Files skipped or with errors: N" (the reason is further up);
-  - with config\equipos_esperados.txt (expected devices; see
-    config\LEEME.txt): "Expected devices without a capture" and "Captured
+  - with config\expected_devices.txt (expected devices; see
+    config\README.txt): "Expected devices without a capture" and "Captured
     devices that were not on the list".
 
 Second pass: capture again what is missing (each command with the device
@@ -227,16 +227,16 @@ Before sending:
    is no encryption and with the client's written agreement (see "ENCRYPTED
    OUTPUT").
 
-What was shown on screen stays in output\<date_time>\local_only\consola.txt
+What was shown on screen stays in output\<date_time>\local_only\console.txt
 (not sent). With code 3 there is no wrap-up block: see "IF THE SECRET CHECK
 FINDS A SECRET".
 
 
 ENCRYPTED OUTPUT
 ----------------
-If config\age_destinatarios.txt exists (one or two public keys, one per line:
+If config\age_recipients.txt exists (one or two public keys, one per line:
 the lead consultant's always and the client's, if they provide one; see
-config\LEEME.txt and ENCRYPTION_RECORD.txt), each run that ends with code
+config\README.txt and ENCRYPTION_RECORD.txt), each run that ends with code
 0 or 2 encrypts export.zip in age format (an open format; nothing to install)
 and leaves export.zip.age and export.zip.age.sha256. Before it finishes, it
 reads the encrypted file back and checks that it decrypts to exactly
@@ -247,11 +247,11 @@ office, with one of the private keys.
 What you take and what stays:
 - You take: export.zip.age, export.zip.age.sha256 and export.zip.sha256.
 - Stays on this computer, unencrypted, for the client to review: export\ and
-  export.zip. Also local_only\ and output\llave_seudonimos.txt, which are
+  export.zip. Also local_only\ and output\pseudonym_key.txt, which are
   never taken.
 
 Before processing, the pre-check (and check) runs a self-test of the
-encryption and reads config\age_destinatarios.txt; if something is wrong, it
+encryption and reads config\age_recipients.txt; if something is wrong, it
 processes nothing (code 1) and says which line to fix.
 
 With a single key, after "Encryption: export.zip.age (1 recipient)", its
@@ -267,12 +267,12 @@ client's written agreement." and the code is 4: no
 half-written export.zip.age is left. Run process again (it creates a new
 folder) or, if it happens again, tell the project team.
 
-With config\age_destinatarios.txt, before the "SITE WRAP-UP" block the
+With config\age_recipients.txt, before the "SITE WRAP-UP" block the
 console must say "Encryption: export.zip.age (1 recipient)" or
 "Encryption: export.zip.age (2 recipients)", and
 "SHA-256 (export.zip.age): ...".
-If it says "Encryption: no (there is no config/age_destinatarios.txt)"
-instead, the output was not encrypted: config\age_destinatarios.txt is
+If it says "Encryption: no (there is no config/age_recipients.txt)"
+instead, the output was not encrypted: config\age_recipients.txt is
 missing or has another name. Stop: do not process and do not take anything;
 tell the lead consultant.
 
@@ -311,22 +311,22 @@ reporte.html, so that whoever reviews the package knows it before approving it
 for sending.
 
 If your organization cannot send the real IP addresses, turn on pseudonyms:
-in config\opciones.ini (run options) remove the ';' from the pseudonymize
+in config\options.ini (run options) remove the ';' from the pseudonymize
 line and write
 
   pseudonymize = yes
 
 With pseudonyms, each IPv4 address is replaced by a pseudonym (for example
 N3fa21c.15) across the whole package, also in the IP inventory and inside
-the Excel workbooks. The first run saves output\llave_seudonimos.txt (the
+the Excel workbooks. The first run saves output\pseudonym_key.txt (the
 pseudonym key) and later runs reuse it, so the same IP address gets the same
 pseudonym in every run.
 
-  NEVER send llave_seudonimos.txt or the local_only\ folder! With the
+  NEVER send pseudonym_key.txt or the local_only\ folder! With the
   pseudonym key the pseudonyms can be reverted and the real IP addresses
   recovered.
 
-If you delete llave_seudonimos.txt, the next run with pseudonyms creates a
+If you delete pseudonym_key.txt, the next run with pseudonyms creates a
 new one and the pseudonyms change. Without pseudonyms, the pseudonym key is
 neither created nor used (if it exists from an earlier run, it stays as it
 is).
@@ -422,18 +422,18 @@ IF SOMETHING FAILS: DIAGNOSE.CMD
 -----------------------------------
 Write down the code in brackets (for example PRE-02 or PAR-07) and, if it
 says "Internal ERROR", the reference [ref ...]: they are read out by phone.
-The last error stays in output\ultimo_error.txt (code, program -procesar or
+The last error stays in output\last_error.txt (code, program -process or
 check-, version, date and reference; never the error message).
 
 Then run diagnose.cmd (the diagnostic; double-click; on Linux:
 sh diagnose.sh). It works even if the copy is damaged or a patch is
 half-applied, does not connect to the network and only writes to output\. It
-leaves output\diagnostico_<date_time>\ with diagnostico.txt (the summary;
-read it before sending it) and diagnostico.zip.age (or an unencrypted
-diagnostico.zip, if there is no config\age_destinatarios.txt). It carries no
+leaves output\diagnose_<date_time>\ with diagnostic.txt (the summary;
+read it before sending it) and diagnostic.zip.age (or an unencrypted
+diagnostic.zip, if there is no config\age_recipients.txt). It carries no
 captures, passwords, device names or IP addresses. The names of your files in
-input\ stay only in local_only\correspondencia.txt, which is not sent.
-Send diagnostico.txt and the zip to the project team.
+input\ stay only in local_only\file_map.txt, which is not sent.
+Send diagnostic.txt and the zip to the project team.
 
 
 PATCHES
@@ -458,7 +458,7 @@ OPTIONAL SETTINGS
 -----------------
 The config\ folder accepts optional files (zone and network maps, life cycle,
 logo, organization, project, turning on pseudonyms, expected devices). See
-config\LEEME.txt. Normally you do not need to touch anything.
+config\README.txt. Normally you do not need to touch anything.
 
 
 CHECKING THE DELIVERY (optional)

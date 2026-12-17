@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 """ConfigParser: diagnóstico (1.6.1; 161-D1 y 161-D2; docs/ARQUITECTURA.md §19, D79 a D81). Con diario o con la
 copia no íntegra no importa motor/ (D1). Con la copia íntegra y sin diario suma la parte completa de
-motor/diagnostico_completo.py: configuración, corridas, autoprueba y el cifrado del zip. No toma output/EN_USO.txt y
-nunca muestra una traza. Código 0 con el paquete en output/diagnostico_<fecha>/; 1 sin él, con el resumen en la
+motor/diagnostico_completo.py: configuración, corridas, autoprueba y el cifrado del zip. No toma output/IN_USE.txt y
+nunca muestra una traza. Código 0 con el paquete en output/diagnose_<fecha>/; 1 sin él, con el resumen en la
 consola. Toda línea que sale casa con PLANTILLAS (validador D81, diagnose_templates.py); el aplicador (161-E)
-escribe su registro solo con PLANTILLAS_REGISTRO. Los nombres de input/ van solo a local_only/correspondencia.txt.
+escribe su registro solo con PLANTILLAS_REGISTRO. Los nombres de input/ van solo a local_only/file_map.txt.
 """
 
 import codecs
@@ -319,7 +319,7 @@ def ambiente(raiz, ctx):
 def marca(raiz, ctx):
     # solo stat: la marca nunca se abre ni se toma
     try:
-        st = os.stat(J(raiz, 'output', 'EN_USO.txt'))
+        st = os.stat(J(raiz, 'output', 'IN_USE.txt'))
     except FileNotFoundError:
         return [L('marca_no')]
     minutos = max(0, int((datetime.now().timestamp() - st.st_mtime) // 60))
@@ -414,8 +414,8 @@ def _crlf(lineas):
 
 
 def _zip(carpeta, txt, ctx):
-    with zipfile.ZipFile(J(carpeta, 'diagnostico.zip'), 'w', zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr('diagnostico.txt', txt)
+    with zipfile.ZipFile(J(carpeta, 'diagnostic.zip'), 'w', zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr('diagnostic.txt', txt)
         for arc, contenido in ctx['zip']:
             zf.writestr(arc, _crlf(contenido))
 
@@ -438,11 +438,11 @@ def fs_path(path):
 
 
 def escribir_paquete(raiz, sello, lineas, ctx):
-    """(carpeta, líneas finales). D80: con ctx['llaves'] (161-D2), diagnostico.zip.age y sin zip en claro; si el
+    """(carpeta, líneas finales). D80: con ctx['llaves'] (161-D2), diagnostic.zip.age y sin zip en claro; si el
     cifrado falla, en claro con aviso. Si algo falla, borra solo la carpeta que creó. W-04: todo bajo fs_path."""
     salida = fs_path(J(raiz, 'output'))
     os.makedirs(salida, exist_ok=True)
-    for nombre in ['diagnostico_' + sello] + ['diagnostico_%s_%d' % (sello, i) for i in range(2, 10)]:
+    for nombre in ['diagnose_' + sello] + ['diagnose_%s_%d' % (sello, i) for i in range(2, 10)]:
         carpeta = J(salida, nombre)
         try:
             os.mkdir(carpeta)
@@ -456,16 +456,16 @@ def escribir_paquete(raiz, sello, lineas, ctx):
             try:
                 final = lineas + [L('cifrado', len(llaves))] + fin
                 _zip(carpeta, _crlf(final), ctx)
-                ctx['C'].cifrar_zip(J(carpeta, 'diagnostico.zip'), llaves)
+                ctx['C'].cifrar_zip(J(carpeta, 'diagnostic.zip'), llaves)
             except Exception as exc:
                 llaves, aviso = None, [L('cifrado_falla', nombre_excepcion(exc))]
         if not llaves:
             final = lineas + aviso + [L('claro')] + fin
             _zip(carpeta, _crlf(final), ctx)
-        with open(J(carpeta, 'diagnostico.txt'), 'wb') as fh:
+        with open(J(carpeta, 'diagnostic.txt'), 'wb') as fh:
             fh.write(_crlf(final))
         os.mkdir(J(carpeta, 'local_only'))
-        with open(J(carpeta, 'local_only', 'correspondencia.txt'), 'w', encoding='utf-8') as fh:
+        with open(J(carpeta, 'local_only', 'file_map.txt'), 'w', encoding='utf-8') as fh:
             fh.write('# Only for this computer; do not send it. Number, SHA-256 (first 8) and file of input/\n')
             fh.writelines(ln + '\n' for ln in ctx['correspondencia'])
     except BaseException:

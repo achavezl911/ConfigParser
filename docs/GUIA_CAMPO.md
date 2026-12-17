@@ -15,7 +15,7 @@ it appears. `README.txt` is the kit README.
    Foundation)? We send them the kit SHA-256 list (`SHA256SUMS.txt`) in case they use an allow list.
 3. Are there 2 GB free and a folder where a normal user can write?
 4. How does the information leave: our USB drive, theirs, their transfer channel?
-5. Which network devices are in scope? (list of names, for `config\equipos_esperados.txt`, the expected devices file).
+5. Which network devices are in scope? (list of names, for `config\expected_devices.txt`, the expected devices file).
 
 ## 2. At the office (before leaving)
 
@@ -36,12 +36,12 @@ it appears. `README.txt` is the kit README.
 2. Build the kit: `python tools/armar_kit.py --python <zip> --python38 <zip>`, with the embeddable Python zips from
    the official URLs in `tools/terceros.json` (it rejects any other). It leaves `dist/ConfigParser_kit_v<version>.zip`
    and its `.sha256`.
-3. Extract the kit and put in its `config\` (settings folder): `age_destinatarios.txt` (the recipients file: the
-   lead consultant's public key and, if there is one, the client's), `equipos_esperados.txt` and, if there are any,
-   `zones_map.csv`, `networks_map.csv`, `ciclo.csv` (life cycle), `logo.png` and the settings of `opciones.ini` (run
+3. Extract the kit and put in its `config\` (settings folder): `age_recipients.txt` (the recipients file: the
+   lead consultant's public key and, if there is one, the client's), `expected_devices.txt` and, if there are any,
+   `zones_map.csv`, `networks_map.csv`, `lifecycle.csv` (life cycle), `logo.png` and the settings of `options.ini` (run
    options, §13). Copy the folder to the USB drive.
 4. **Key rehearsal:** in the prepared kit, `check.cmd` (the check); it must end with "READY: this computer can
-   process." and leave `output\comprobacion_<date_time>\resultado\export.zip.age` (`output\` is the output folder).
+   process." and leave `output\check_<date_time>\result\export.zip.age` (`output\` is the output folder).
    Each owner decrypts it with their private key (`python tools/descifrar.py <identity> export.zip.age` or `age -d`).
    If the consultant's does not open it, you do not leave; if the client's does not open it, their public key is
    corrected and the rehearsal is repeated. Delete that folder from `output\`.
@@ -62,7 +62,7 @@ it appears. `README.txt` is the kit README.
 2. `check.cmd` (Linux: `sh check.sh`). It must end with "READY: this computer can process.". If not, see §4
    **before capturing anything**. Just above "READY" the console must show the encryption line: "Encryption:
    export.zip.age (1 recipient)" or "Encryption: export.zip.age (2 recipients)". If it says "Encryption: no (there is
-   no config/age_destinatarios.txt)" instead, `config\age_destinatarios.txt` is missing or has another name.
+   no config/age_recipients.txt)" instead, `config\age_recipients.txt` is missing or has another name.
    **Stop:** do not process and do not take anything; tell the lead consultant.
 3. Capture following `CAPTURE_COMMANDS.txt`: one text file per device, with the prompt before each command
    (`device# command`; §12), `show clock` at the start and the configuration with the secret filter exactly as it is
@@ -71,7 +71,7 @@ it appears. `README.txt` is the kit README.
 4. `process.cmd` (Linux: `sh process.sh`). Read the "SITE WRAP-UP" block at the end: "Missing read-only commands"
    (`export\comandos_faltantes.txt`, the missing commands), "Expected devices without a capture", "Files skipped or
    with errors". Before the block there must be "Encryption: export.zip.age (1 recipient)" or "(2 recipients)". If it
-   says "Encryption: no (there is no config/age_destinatarios.txt)" instead, `config\age_destinatarios.txt` is missing
+   says "Encryption: no (there is no config/age_recipients.txt)" instead, `config\age_recipients.txt` is missing
    or has another name. **Stop:** do not process any more and do not take anything; tell the lead consultant.
 5. Capture again what is missing, copy it to `input\` next to the earlier files and run again. Repeat until only
    what the device does not support is missing. Each run creates its folder in `output\`.
@@ -127,7 +127,7 @@ from a console; if the computer's protection blocks `python.exe`, ask the client
 - **You take:** `export.zip.age`, `export.zip.age.sha256` and `export.zip.sha256` of the last run, and the signed
   record.
 - **Stays on the client's computer:** `export\` and `export.zip` (unencrypted, for their review), `local_only\`,
-  `output\llave_seudonimos.txt` (the pseudonym key), `input\`. The client decides what to do with them.
+  `output\pseudonym_key.txt` (the pseudonym key), `input\`. The client decides what to do with them.
 - Never take captures, `local_only\` or an unencrypted `export.zip`.
 
 ## 6. Back at the office
@@ -139,8 +139,8 @@ from a console; if the computer's protection blocks `python.exe`, ask the client
 ## 7. Applying a patch
 
 ConfigParser changes may arrive as a patch: `ConfigParser_parche_<base>_a_<target>.zip`, with its `PARCHE.txt`. It
-changes only the program: never `config\`, `input\`, `output\` or the kit Python. It never touches
-`config\opciones.ini` either (§13).
+changes only the program: never `config\`, `input\`, `output\` or the kit Python. It never touches the options
+file either (§13).
 
 1. **Check the SHA-256:** in the zip folder, `certutil -hashfile <zip> SHA256`. Windows 8, Server 2012 and later
    show it as 64 characters in a row; Windows 7 and Server 2008 R2, as 32 pairs separated by spaces. It is the same
@@ -189,25 +189,25 @@ protected: `process` and `check` end with `ERROR [PRE-07]` and say what to run, 
 1. **Write down the code** in brackets (`PRE-…`, `CFG-…`, `COR-…`, `PAR-…`) and, if there is one, the reference
    `[ref …]` of "Internal ERROR" (for example `[ref pipeline:244@1.6.1]`): they are read out by phone. §14 says what to
    do with each code.
-2. **`output\ultimo_error.txt`** (last error) keeps the code, the program (`process` or `check`), the version, the
+2. **`output\last_error.txt`** (last error) keeps the code, the program (`process` or `check`), the version, the
    date and the reference of the last error (never the error message): it helps if the window was already closed.
 3. **`diagnose.cmd`** (the diagnostic; Linux: `sh diagnose.sh`). It works even if the copy is damaged or a patch
    is half-applied, does not connect to the network and only writes to `output\`. It leaves
-   `output\diagnostico_<date_time>\` with:
-   - `diagnostico.txt`, the unencrypted summary (it can be read before sending it);
-   - `diagnostico.zip.age` if there is a valid `config\age_destinatarios.txt`; if not, an unencrypted
-     `diagnostico.zip`, with a warning;
-   - `local_only\correspondencia.txt` (the correspondence list), with the names of the files in `input\`: **it is
+   `output\diagnose_<date_time>\` with:
+   - `diagnostic.txt`, the unencrypted summary (it can be read before sending it);
+   - `diagnostic.zip.age` if there is a valid `config\age_recipients.txt`; if not, an unencrypted
+     `diagnostic.zip`, with a warning;
+   - `local_only\file_map.txt` (the correspondence list), with the names of the files in `input\`: **it is
      not sent**. Each line has the number, the first 8 characters of the SHA-256 and the file. Files are matched by
-     their SHA-256, not by their number: the file numbers in `diagnostico.txt` are not the ones used in each run's
-     trace (`output\<date_time>\local_only\diagnostico.txt`).
+     their SHA-256, not by their number: the file numbers in `diagnostic.txt` are not the ones used in each run's
+     trace (`output\<date_time>\local_only\trace.txt`).
 
    It never carries captures, passwords, device names or IP addresses. If it cannot write to `output\`, it shows the
    summary with its codes on the console (code 1).
-4. **What to send** to the project team: `diagnostico.txt` and `diagnostico.zip.age` (or `diagnostico.zip`, with the
+4. **What to send** to the project team: `diagnostic.txt` and `diagnostic.zip.age` (or `diagnostic.zip`, with the
    client's agreement) and, if it was a patch, `historial_parches\aplicacion_<date_time>.txt`. Never captures,
    `local_only\` or an unencrypted `export.zip`. If nothing can be sent: read out the code, the reference and the
-   lines of `diagnostico.txt` that are asked for.
+   lines of `diagnostic.txt` that are asked for.
 
 ## 10. Reinstall without losing data
 
@@ -239,13 +239,14 @@ copied by hand, a partial copy).
    names, outside OneDrive and outside network folders. Do not copy loose files.
 2. Check the SHA-256 of the zip against the one read out by phone (§7, step 1, same command).
 3. Copy the captures to `input\` of the new folder.
-4. From `config\` of the old folder, bring only `equipos_esperados.txt`, the maps (`zones_map.csv`,
-   `networks_map.csv`) and `ciclo.csv` (a 1.6.0 `ciclo.csv` is still read), and `logo.png` if there is one. If earlier
-   runs used pseudonyms, also copy `output\llave_seudonimos.txt` to `output\` of the new folder, so that the pseudonyms
-   do not change.
-5. **Do not bring `opciones.ini`:** its options are now in English (`organization`, `project`, `pseudonymize`). Set
-   them again in the new one (§13); if an old option is still there, `CFG-03` names the new one.
-6. Keep `config\age_destinatarios.txt` of the new folder in place, with the project public keys: with it, the package
+4. From `config\` of the old folder, bring only `equipos_esperados.txt` (rename it to `expected_devices.txt`), the
+   maps (`zones_map.csv`, `networks_map.csv`) and `ciclo.csv` (rename it to `lifecycle.csv`; its 1.6.0 content is
+   still read), and `logo.png` if there is one. If earlier runs used pseudonyms, also copy
+   `salida\llave_seudonimos.txt` to the new folder as `output\pseudonym_key.txt`, so that the pseudonyms do not
+   change. If a file keeps its 1.6.0 name, `CFG-11` names the new one.
+5. **Do not bring `opciones.ini`:** it is now `options.ini`, with the options in English (`organization`, `project`,
+   `pseudonymize`). Set them again in the new one (§13); if an old option is still there, `CFG-03` names the new one.
+6. Keep `config\age_recipients.txt` of the new folder in place, with the project public keys: with it, the package
    comes out encrypted. Do not remove it.
 7. Run `check.cmd` and then `process.cmd` by double-clicking them, not `python process.py`: that way the kit
    Python is used.
@@ -279,21 +280,22 @@ What the program does today with a `.txt` without prompts:
 - With another verdict, or with no device name (or two different ones), the file stays `skipped_unsupported` with "No
   device prompts or recognizable configuration". Script mode is a fallback: captures with prompts are still the rule.
 
-## 13. Run options (`opciones.ini`)
+## 13. Run options (`options.ini`)
 
-`config\opciones.ini` has the section `[general]` with three options, all optional: `organization` and `project` (for
+`config\options.ini` has the section `[general]` with three options, all optional: `organization` and `project` (for
 the cover of the report) and `pseudonymize = yes | no` (default `no`: the package carries the real IP addresses). Remove
 the `;` at the start of a line to turn it on. An unknown option or an invalid value stops the run (code 1, `CFG-02` to
-`CFG-04`). Details in `config\LEEME.txt`.
+`CFG-04`). Details in `config\README.txt`.
 
-A patch never touches `config\opciones.ini`: if this folder came from 1.6.0, it keeps the Spanish options of 1.6.0. If
-the operator had turned one on (`seudonimizar`, `organizacion`, `proyecto`), the run stops with `CFG-03`, which names
-the new option; write the new option in its place.
+A patch never touches the options file: if this folder came from 1.6.0, it keeps `config\opciones.ini`, its 1.6.0
+name, and the run stops with `CFG-11` until it is renamed to `options.ini`. If the operator had turned on a 1.6.0
+option (`seudonimizar`, `organizacion`, `proyecto`), the run then stops with `CFG-03`, which names the new option;
+write the new option in its place.
 
 ## 14. Reason codes
 
-The console shows them as `ERROR [PRE-02]: …` or `Warning [PRE-09]: …`; a warning stops nothing. `diagnostico.txt`,
-`ultimo_error.txt` and the patch log give only the code. "Nothing changed": the patch touched nothing. The second
+The console shows them as `ERROR [PRE-02]: …` or `Warning [PRE-09]: …`; a warning stops nothing. `diagnostic.txt`,
+`last_error.txt` and the patch log give only the code. "Nothing changed": the patch touched nothing. The second
 column is the description of each code in the program.
 
 | Code | What happened | What to do |
@@ -302,24 +304,25 @@ column is the description of each code in the program.
 | PRE-02 | Cannot write to output/ (write test, free-space check, run-in-progress marker or the synthetic capture of check). | Move the whole folder (cut and paste) to a local disk with write permission (§3, step 1) |
 | PRE-03 | Not enough free space on the output/ drive. | Free up space or move the whole folder to another local drive |
 | PRE-04 | The encryption self-test failed (damaged copy). | Like `PRE-01` |
-| PRE-05 | config/age_destinatarios.txt could not be read or is not valid. | Fix the line the console names (one `age1…` public key per line) and check again |
-| PRE-06 | There is a recipients file with another name in config/. | Rename it to `age_destinatarios.txt` (Windows hides the `.txt`) |
+| PRE-05 | config/age_recipients.txt could not be read or is not valid. | Fix the line the console names (one `age1…` public key per line) and check again |
+| PRE-06 | There is a recipients file with another name in config/. | Rename it to `age_recipients.txt` (Windows hides the `.txt`) |
 | PRE-07 | A patch is half-applied or half-reverted (historial_parches/EN_CURSO.json). | §8: the `CONTINUAR.cmd` the console names |
-| PRE-08 | Another run is in progress in this folder (output/EN_USO.txt is taken). | Wait for it to finish or close its window; run again |
+| PRE-08 | Another run is in progress in this folder (output/IN_USE.txt is taken). | Wait for it to finish or close its window; run again |
 | PRE-09 | Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, iCloud) or a network folder. | Move the whole folder (cut and paste) to a local disk; never copy over it |
 | PRE-10 | Warning: there is no SHA256SUMS.txt; copy integrity was not checked. | Use the folder of the delivered kit; if it is missing, report it |
-| PRE-11 | Warning: config/age_destinatarios.txt has only one recipient. | Expected if the client declined; if not, add their public key |
+| PRE-11 | Warning: config/age_recipients.txt has only one recipient. | Expected if the client declined; if not, add their public key |
 | PRE-12 | Warning: the previous run did not finish; its unverified export/ folder was deleted (or could not be deleted). | Nothing to do: the run goes on. If it says the folder could not be deleted, do not take anything from it |
-| CFG-01 | config/opciones.ini cannot be read or is not a valid INI file. | Fix it or go back to the delivered one |
-| CFG-02 | config/opciones.ini has an unknown section. | Fix the section name the console gives |
-| CFG-03 | config/opciones.ini has an unknown option. | Fix or remove the option the console gives; a 1.6.0 option: write the new one it names (§13) |
-| CFG-04 | config/opciones.ini: pseudonymize is not "yes" or "no". | Write `yes` or `no` |
-| CFG-05 | config/equipos_esperados.txt could not be read (unreadable, NUL bytes or not UTF-8). | Save it as UTF-8 text, one name per line |
-| CFG-06 | A map in config/ (zones_map.csv, networks_map.csv or ciclo.csv) could not be read. | Save it as UTF-8 CSV and check the line the console gives |
+| CFG-01 | config/options.ini cannot be read or is not a valid INI file. | Fix it or go back to the delivered one |
+| CFG-02 | config/options.ini has an unknown section. | Fix the section name the console gives |
+| CFG-03 | config/options.ini has an unknown option. | Fix or remove the option the console gives; a 1.6.0 option: write the new one it names (§13) |
+| CFG-04 | config/options.ini: pseudonymize is not "yes" or "no". | Write `yes` or `no` |
+| CFG-05 | config/expected_devices.txt could not be read (unreadable, NUL bytes or not UTF-8). | Save it as UTF-8 text, one name per line |
+| CFG-06 | A map in config/ (zones_map.csv, networks_map.csv or lifecycle.csv) could not be read. | Save it as UTF-8 CSV and check the line the console gives |
 | CFG-07 | Netcap rejected a file in config/ or an option (FatalError; generic code). | Fix what the console says; if it is not clear, §9 |
-| CFG-08 | output/llave_seudonimos.txt is not a valid pseudonym key. | Restore it from a backup; if it is deleted, the pseudonyms change |
+| CFG-08 | output/pseudonym_key.txt is not a valid pseudonym key. | Restore it from a backup; if it is deleted, the pseudonyms change |
 | CFG-09 | There are no files in input/. | Copy the captures to `input\` |
 | CFG-10 | The input/ folder could not be created. | Move the whole folder to a local disk with write permission |
+| CFG-11 | A file or folder still has its ConfigParser 1.6.0 name (config/, entrada/, salida/ or the pseudonym key). | Rename or move each one as the console says (it names the new name; §11) and run again |
 | COR-01 | The output could not be encrypted: export.zip was left unencrypted (code 4). | §4, code 4 |
 | COR-02 | Netcap ended with a FatalError during the run (code 1). | Write down the text; `diagnose.cmd` and §9 |
 | COR-03 | Unexpected exception (code 1); the console shows the readable reference. | Write down the reference, set aside the last file added and run again; if it happens again, §9 |

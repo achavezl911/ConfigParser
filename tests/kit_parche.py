@@ -48,12 +48,16 @@ SUMAS = 'SHA256SUMS.txt'
 LEEME = 'PARCHE_A_MEDIAS_LEAME.txt'
 CLIENTE = ('config', 'entrada', 'salida', 'input', 'output')   # EN-P1: los de la 1.6.0 y los de la 1.6.1
 CARPETAS = {'procesar.py': ('entrada', 'salida'), 'process.py': ('input', 'output')}   # entrada y salida por versión
+# EN-P2: lo del cliente con los nombres de cada versión (opciones, equipos esperados y copia de la consola)
+NOMBRES_CLIENTE = {'procesar.py': ('opciones.ini', 'equipos_esperados.txt', 'consola.txt'),
+                   'process.py': ('options.ini', 'expected_devices.txt', 'console.txt')}
 GUIONES = ('process.py', 'check.py', 'procesar.py', 'comprobar.py')   # EN-P1: puntos de entrada de las dos
 FUERA = CLIENTE + ('historial_parches', PARCHE, PARCHE_SIGUIENTE, LEEME)
 DANADA = 'incomplete or damaged'
 DANADA_160 = 'incompleta o dañada'   # EN-D: la base 1.6.0 sigue en español
 LISTO, LISTO_160 = 'READY: this computer can process.', 'LISTO: este equipo puede procesar.'
 COMPUERTA = 'A patch is half-applied or half-reverted'
+CFG11 = 'ERROR [CFG-11]: '   # EN-P2 (R4): el check de un kit 1.6.0 parchado, que conserva los nombres viejos del cliente
 PYTHON = {
     'python/python.exe': b'MZ python sintetico 3.15 (solo para las huellas)\r\n',
     'python/python315._pth': b'python315.zip\r\n.\r\n',
@@ -65,7 +69,7 @@ PYTHON = {
 CAPTURA = (b'lab-sw-02#show running-config\r\nhostname lab-sw-02\r\n!\r\ninterface Vlan20\r\n'
            b' ip address 192.0.2.20 255.255.255.0\r\n!\r\nend\r\n')
 SALIDA_PREVIA = {   # bajo la carpeta de salida del kit (salida/ en la 1.6.0)
-    '20261201_090000/local_only/consola.txt': b'Corrida sintetica anterior\r\n',
+    '20261201_090000/local_only/%(consola)s': b'Corrida sintetica anterior\r\n',
     '20261201_090000/export.zip': b'PK zip sintetico de una corrida anterior',
     'notas_del_cliente.txt': b'notas sinteticas\r\n',
 }
@@ -194,10 +198,11 @@ class Plantilla(object):
         entrada, salida = carpetas(archivos)
         os.makedirs(os.path.join(kit, entrada), exist_ok=True)
         if cliente:   # D69: lo del cliente, que el parche nunca toca
-            with open(os.path.join(kit, 'config', 'opciones.ini'), 'ab') as fh:
+            ini, esperados, consola = next(v for g, v in sorted(NOMBRES_CLIENTE.items()) if g in archivos)
+            with open(os.path.join(kit, 'config', ini), 'ab') as fh:
                 fh.write(b'\r\n; ajuste del cliente (sintetico)\r\n')
-            previa = {salida + '/' + r: d for r, d in SALIDA_PREVIA.items()}
-            escribir_arbol(kit, dict(previa, **{'config/equipos_esperados.txt': b'lab-sw-02\r\n',
+            previa = {salida + '/' + r % {'consola': consola}: d for r, d in SALIDA_PREVIA.items()}
+            escribir_arbol(kit, dict(previa, **{'config/' + esperados: b'lab-sw-02\r\n',
                                                 entrada + '/lab-sw-02.txt': CAPTURA}))
 
     def nuevo_kit(self, donde=None):
@@ -242,8 +247,8 @@ def arbol(kit):
 
 def cliente(kit, nuestros=False):
     """{ruta: bytes} de config/, input/ y output/, y sus carpetas (comparación byte a byte, EP1). EN-G: sin lo
-    nuestro de config/ (LEEME.txt y *.ejemplo.*, ap_comun.CONFIG_NUESTRO), que el parche cambia si está intacto (D69)
-    y se mide con config_nuestro(); con nuestros=True, todo."""
+    nuestro de config/ (README.txt y *.example.*; en la 1.6.0, LEEME.txt y *.ejemplo.*; ap_comun.CONFIG_NUESTRO),
+    que el parche cambia si está intacto (D69) y se mide con config_nuestro(); con nuestros=True, todo."""
     out = {}
     for c in CLIENTE:
         for base, dirs, nombres in os.walk(os.path.join(kit, c)):
@@ -309,6 +314,28 @@ def correr(argv, cwd=None, env=None):
 def carpetas(archivos):
     """EN-P1: (entrada, salida) del kit con esos archivos: entrada/ y salida/ en la 1.6.0, input/ y output/ después."""
     return next(v for g, v in sorted(CARPETAS.items()) if g in archivos)
+
+
+def renombrar_160(kit):
+    """EN-P2 (R4): lo que pide CFG-11 en un kit 1.6.0 parchado: los archivos del cliente en config/ con su nombre
+    nuevo, los de entrada/ a input/ y salida/ fuera del kit (su llave de seudónimos, a output/)."""
+    config = os.path.join(kit, 'config')
+    for viejo, nuevo in (('opciones.ini', 'options.ini'), ('age_destinatarios.txt', 'age_recipients.txt'),
+                         ('equipos_esperados.txt', 'expected_devices.txt'), ('ciclo.csv', 'lifecycle.csv')):
+        if os.path.exists(os.path.join(config, viejo)):
+            os.rename(os.path.join(config, viejo), os.path.join(config, nuevo))
+    entrada, salida = os.path.join(kit, 'entrada'), os.path.join(kit, 'salida')
+    if os.path.isdir(entrada):
+        os.makedirs(os.path.join(kit, 'input'), exist_ok=True)
+        for n in os.listdir(entrada):
+            os.rename(os.path.join(entrada, n), os.path.join(kit, 'input', n))
+        os.rmdir(entrada)
+    if os.path.isdir(salida):
+        llave = os.path.join(salida, 'llave_seudonimos.txt')
+        if os.path.isfile(llave):
+            os.makedirs(os.path.join(kit, 'output'), exist_ok=True)
+            os.rename(llave, os.path.join(kit, 'output', 'pseudonym_key.txt'))
+        shutil.move(salida, kit.rstrip(os.sep) + '_salida_160')   # «se puede guardar aparte»: fuera del kit
 
 
 def procesar_y_comprobar(kit):
@@ -378,7 +405,7 @@ def copiar_rama(destino, version, extra=None):
     for carpeta in ('motor', 'docs', 'parche', 'tools'):
         shutil.copytree(os.path.join(RAIZ, carpeta), os.path.join(destino, carpeta), ignore=ignorar)
     for n in os.listdir(os.path.join(RAIZ, 'config')):
-        if n in ('LEEME.txt', 'opciones.ini') or '.ejemplo.' in n:
+        if n in ('README.txt', 'options.ini') or '.example.' in n:
             shutil.copy2(os.path.join(RAIZ, 'config', n), os.path.join(destino, 'config'))
     escribir_arbol(destino, dict(extra or {}, **{'input/.gitkeep': b''}))
     init = os.path.join(destino, 'motor', '__init__.py')

@@ -34,7 +34,7 @@ from motor import motivos  # noqa: E402
 from motor import previa  # noqa: E402
 
 GUIA = 'docs/GUIA_CAMPO.md'
-DEL_KIT = ('README.txt', 'config/LEEME.txt', GUIA, 'docs/CONSTANCIA_CIFRADO.txt', 'parche/PARCHE.plantilla.txt')
+DEL_KIT = ('README.txt', 'config/README.txt', GUIA, 'docs/CONSTANCIA_CIFRADO.txt', 'parche/PARCHE.plantilla.txt')
 VIEJOS = re.compile(r'(?i)vuelva a copiar la carpeta|volver a copiar (?:la carpeta|el kit)|[«"]ERROR: |[«"]Aviso: '
                     r'|Integridad de la copia: no verificada')
 # EN-H: textos de la consola de antes de EN-D a EN-G que los documentos del kit citaban
@@ -43,14 +43,14 @@ VIEJOS_ES = re.compile(r'ERROR interno|Procesando archivo|LEEME\.txt:302|LISTO|C
 FILA = re.compile(r'^\| ((?:PRE|CFG|COR|PAR)-[0-9]{2}) \| ([^|]+) \| ([^|]+) \|$', re.M)
 SECCIONES = ('Applying a patch', 'Half-applied patch: do not copy anything over it', 'If something fails',
              'Reinstall without losing data', 'Installing this version in place of an earlier folder',
-             'Capturing with scripts', 'Run options (`opciones.ini`)', 'Reason codes')
+             'Capturing with scripts', 'Run options (`options.ini`)', 'Reason codes')
 
 # EN-H: (frase citada en README.txt o en la guía, fragmento de un literal del código o de un lanzador). Lista cerrada.
 CITAS = (
     ('READY: this computer can process.', 'READY: this computer can process.'),
     ('Encryption: export.zip.age (1 recipient)', 'Encryption: export.zip.age (%d %s)'),
     ('Encryption: export.zip.age (2 recipients)', 'Encryption: export.zip.age (%d %s)'),
-    ('Encryption: no (there is no config/age_destinatarios.txt)', 'Encryption: no (there is no config/%s)'),
+    ('Encryption: no (there is no config/age_recipients.txt)', 'Encryption: no (there is no config/%s)'),
     ('SHA-256 (export.zip.age):', 'SHA-256 (export.zip.age): %s'),
     ('Take only', 'Take only export.zip.age, export.zip.age.sha256 and export.zip.sha256.'),
     ('Warning [PRE-10]: copy integrity not checked', 'Warning [PRE-10]: copy integrity not checked'),
@@ -169,9 +169,9 @@ class TestGuia(unittest.TestCase):
         self.assertIn(citada, titulos)
         self.assertIn('In a network folder there is no protection against two runs\nat the same time.', self.guia)
         si_falla = seccion(self.guia, '9. If something fails')
-        for parte in ('diagnose.cmd', 'What to send', 'output\\ultimo_error.txt', '[ref …]', 'it is\n     not sent',
+        for parte in ('diagnose.cmd', 'What to send', 'output\\last_error.txt', '[ref …]', 'it is\n     not sent',
                       'Files are matched by\n     their SHA-256, not by their number',
-                      'the file numbers in `diagnostico.txt` are not the ones used in each run\'s\n     trace'):
+                      'the file numbers in `diagnostic.txt` are not the ones used in each run\'s\n     trace'):
             self.assertIn(parte, si_falla)
         ultimo = seccion(self.guia, '10. Reinstall without losing data')
         for parte in ('**new folder**', '**Move** (cut and paste) `config\\`, `input\\` and `output\\`',
@@ -184,9 +184,12 @@ class TestGuia(unittest.TestCase):
         """§7 de DISENO_161_INGLES.md: cada paso, en el orden del diseño."""
         texto = plano(seccion(self.guia, '11. Installing this version in place of an earlier folder'))
         pasos = ('outside OneDrive and outside network folders', 'Check the SHA-256 of the zip against the one '
-                 'read out by phone', 'Copy the captures to `input\\`', 'bring only `equipos_esperados.txt`, the '
-                 'maps', '`ciclo.csv`', '**Do not bring `opciones.ini`:**', '`CFG-03` names the new one',
-                 '`config\\age_destinatarios.txt`', 'Do not remove it', 'by double-clicking them, not `python '
+                 'read out by phone', 'Copy the captures to `input\\`', 'bring only `equipos_esperados.txt` (rename '
+                 'it to `expected_devices.txt`)', '`ciclo.csv` (rename it to `lifecycle.csv`',
+                 '`salida\\llave_seudonimos.txt` to the new folder as `output\\pseudonym_key.txt`',
+                 '`CFG-11` names the new one', '**Do not bring `opciones.ini`:** it is now `options.ini`',
+                 '`CFG-03` names the new one',
+                 '`config\\age_recipients.txt`', 'Do not remove it', 'by double-clicking them, not `python '
                  'process.py`', 'Do not delete the old folder until you confirm')
         posiciones = [texto.index(p) for p in pasos]
         self.assertEqual(posiciones, sorted(posiciones))
@@ -197,12 +200,12 @@ class TestGuia(unittest.TestCase):
                       '`f.write(f"{device}# {command}\\n")`', '`profile`', '`profile_counts`',
                       '`script_without_prompts`', 'script mode'):
             self.assertIn(parte, scripts)
-        opciones = plano(seccion(self.guia, '13. Run options (`opciones.ini`)'))
-        for parte in ('never touches `config\\opciones.ini`:', 'the run stops with `CFG-03`, which names the new '
-                      'option'):
+        opciones = plano(seccion(self.guia, '13. Run options (`options.ini`)'))
+        for parte in ('keeps `config\\opciones.ini`, its 1.6.0 name, and the run stops with `CFG-11`',
+                      'stops with `CFG-03`, which names the new option'):
             self.assertIn(parte, opciones)
         plantilla = plano(leer('parche/PARCHE.plantilla.txt'))
-        self.assertIn('This patch never touches config\\opciones.ini.', plantilla)
+        self.assertIn('This patch never touches config\\opciones.ini. Its name is now options.ini', plantilla)
         self.assertIn('the run stops with CFG-03, which names the new option', plantilla)
         self.assertIn('accept replacing them', plantilla)
 
@@ -218,7 +221,7 @@ class TestGuia(unittest.TestCase):
         filas = FILA.findall(seccion(self.guia, '14. Reason codes'))
         codigos = [c for c, _, _ in filas]
         self.assertEqual(sorted(codigos), sorted(c for c, _ in motivos.CATALOGO))   # cada uno, una sola vez
-        self.assertEqual(len(codigos), 49)   # W-06: PRE-12
+        self.assertEqual(len(codigos), 50)   # W-06: PRE-12; EN-P2: CFG-11
         for codigo, que, hacer in filas:
             with self.subTest(codigo=codigo):
                 self.assertEqual(que.strip(), motivos.DESCRIPCION[codigo])   # EN-H: el texto del catálogo
@@ -234,7 +237,7 @@ class TestCitas(unittest.TestCase):
                 self.assertIn(plano(cita), documentos)
                 self.assertTrue(any(fragmento in lit for lit in codigo), fragmento)
 
-    def test_readme_cita_diagnostico_y_parche(self):
+    def test_readme_cita_diagnose_y_parche(self):
         """AUD-10 (c)."""
         readme = leer('README.md')
         for parte in ('diagnose.cmd', 'diagnose.py', 'parche/', 'APLICAR_PARCHE.cmd'):

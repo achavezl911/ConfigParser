@@ -7,7 +7,7 @@ Un argumento que empieza con «-» no es una carpeta: imprime el uso en stderr, 
 El zip contiene solo: process.py, process.cmd, process.sh (modo 755), check.py, check.cmd, check.sh
 (modo 755; D44), diagnose.py, diagnose.cmd, diagnose.sh (modo 755; 1.6.1, D79), diagnose_templates.py
 (161-D2), motor/*.py,
-motor/netcap/**/*.py (el paquete de Netcap, recursivo), input/ (vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), README.txt, CAPTURE_COMMANDS.txt (generado de
+motor/netcap/**/*.py (el paquete de Netcap, recursivo), input/ (vacía), config/ (README.txt, options.ini y *.example.*), README.txt, CAPTURE_COMMANDS.txt (generado de
 COMMAND_CATALOG), FIELD_GUIDE.txt (docs/GUIA_CAMPO.md), ENCRYPTION_RECORD.txt (copia exacta de
 docs/CONSTANCIA_CIFRADO.txt; D48) y SHA256SUMS.txt, dentro de la carpeta ConfigParser_v<versión>/. Es reproducible:
 orden fijo, fecha fija y permisos fijos, así que dos ejecuciones sobre el mismo árbol dan el mismo archivo. No
@@ -56,7 +56,7 @@ def archivos():
     rels += ['motor/' + f for f in os.listdir(os.path.join(RAIZ, 'motor')) if f.endswith('.py')]
     rels += _paquete('motor/netcap')
     rels += ['config/' + f for f in os.listdir(os.path.join(RAIZ, 'config'))
-             if f in ('LEEME.txt', 'opciones.ini') or fnmatch.fnmatch(f, '*.ejemplo.*')]
+             if f in ('README.txt', 'options.ini') or fnmatch.fnmatch(f, '*.example.*')]
     return sorted(rels)
 
 

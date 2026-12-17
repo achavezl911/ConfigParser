@@ -91,7 +91,7 @@ class TestPlantillas(unittest.TestCase):
         reg.inicio('1.6.0')
         reg.en_paso(6, 'inicio')
         reg.archivo('motor/previa.py', 'reemplazado')
-        reg.archivo('config/opciones.ini', 'reemplazado')   # no es del producto: no va
+        reg.archivo('config/options.ini', 'reemplazado')   # no es del producto: no va
         reg.python('python38', 'no coincide')
         reg.falla(OSError(), 'PAR-16')
         reg._escribir('inicio', ('C:/Users/alguien',))   # no casa: «line omitted»

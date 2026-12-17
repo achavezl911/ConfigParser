@@ -3,7 +3,7 @@
 """ConfigParser: procesa lo que hay en input/ y deja el paquete en output/<fecha_hora>/export.zip.
 
 Uso: process.cmd (Windows) o sh process.sh (Linux), que buscan Python (D43); con Python 3.8 o posterior también
-python process.py. Sin banderas; los ajustes opcionales van en config/ (ver config/LEEME.txt).
+python process.py. Sin banderas; los ajustes opcionales van en config/ (ver config/README.txt).
 """
 
 import os

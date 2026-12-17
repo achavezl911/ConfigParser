@@ -140,7 +140,7 @@ class TestAvisoConsola(unittest.TestCase):
             for ini, esperado in ((None, 0), ('[otra]\n', 1)):
                 for raiz, variables, servicio in casos:
                     with self.subTest(funcion=funcion.__name__, ini=ini, servicio=servicio):
-                        opciones = os.path.join(raiz, 'config', 'opciones.ini')
+                        opciones = os.path.join(raiz, 'config', 'options.ini')
                         if ini:
                             with open(opciones, 'w', encoding='utf-8') as fh:
                                 fh.write(ini)
@@ -164,10 +164,10 @@ class TestDiario(unittest.TestCase):
         self.raiz = _arbol(tempfile.mkdtemp(prefix='diario_'))
         self.addCleanup(shutil.rmtree, self.raiz, True)
         self.ruta = os.path.join(self.raiz, 'historial_parches', 'EN_CURSO.json')
-        # una copia que la previa daría por dañada (PRE-01) y un opciones.ini inválido: el diario va antes
+        # una copia que la previa daría por dañada (PRE-01) y un options.ini inválido: el diario va antes
         with open(os.path.join(self.raiz, P.SUMAS), 'w', encoding='ascii') as fh:
             fh.write('%s  motor/no_existe.py\r\n' % ('0' * 64))
-        with open(os.path.join(self.raiz, 'config', 'opciones.ini'), 'w', encoding='utf-8') as fh:
+        with open(os.path.join(self.raiz, 'config', 'options.ini'), 'w', encoding='utf-8') as fh:
             fh.write('[otra]\n')
 
     def diario(self, datos):

@@ -51,11 +51,11 @@ ARBOL = {
     'motor/netcap/parsers/cisco.py': 'x',
     'motor/netcap/parsers/__pycache__/cisco.py': 'no va',
     'motor/netcap/redaccion/reglas.py': 'x',
-    'config/LEEME.txt': 'x',
-    'config/opciones.ini': 'x',
-    'config/zones_map.ejemplo.csv': 'x',
+    'config/README.txt': 'x',
+    'config/options.ini': 'x',
+    'config/zones_map.example.csv': 'x',
     'config/zones_map.csv': 'no va',
-    'config/age_destinatarios.txt': 'no va',
+    'config/age_recipients.txt': 'no va',
     'docs/GUIA_CAMPO.md': 'guía',
     'docs/CONSTANCIA_CIFRADO.txt': 'constancia',
     'docs/ARQUITECTURA.md': 'no va',
@@ -66,7 +66,7 @@ ARBOL = {
 }
 
 ESPERADO = [
-    'README.txt', 'check.cmd', 'check.py', 'check.sh', 'config/LEEME.txt', 'config/opciones.ini', 'config/zones_map.ejemplo.csv',
+    'README.txt', 'check.cmd', 'check.py', 'check.sh', 'config/README.txt', 'config/options.ini', 'config/zones_map.example.csv',
     'diagnose.cmd', 'diagnose.py', 'diagnose.sh', 'diagnose_templates.py', 'motor/__init__.py',
     'motor/netcap/__init__.py', 'motor/netcap/parsers/__init__.py', 'motor/netcap/parsers/cisco.py',
     'motor/netcap/redaccion/reglas.py', 'motor/netcap/util.py', 'motor/netcap_parser.py', 'process.cmd',
@@ -116,7 +116,7 @@ class TestEntrega(unittest.TestCase):
         zpath = E.armar(os.path.join(self.tmp, 'd'))[0]
         with zipfile.ZipFile(zpath) as zf:
             self.assertEqual([n for n in zf.namelist() if '/.github/' in n or '/tools/' in n or '/docs/' in n
-                              or n.endswith('/age_destinatarios.txt')], [])
+                              or n.endswith('/age_recipients.txt')], [])
 
     def test_sin_paquete_es_igual_que_antes(self):
         shutil.rmtree(os.path.join(self.raiz, 'motor', 'netcap'))

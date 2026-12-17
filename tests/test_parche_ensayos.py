@@ -87,18 +87,26 @@ class TestEP1Aplicar(Base):
         self.assertEqual(sorted(os.listdir(K.historial(kit))), [
             'CONTINUAR.cmd', 'REVERTIR.cmd', 'aplicador', 'continuar.sh', 'estado_previo.json', 'listas',
             'respaldo', 'revertir.sh'])
+        codigo, salida = K.correr([os.path.join(kit, 'check.py')])   # EN-P2 (R4): los nombres de la 1.6.0
+        self.assertEqual(codigo, 1, salida)
+        for viejo in ('config\\opciones.ini', 'config\\equipos_esperados.txt', 'entrada\\', 'salida\\'):
+            self.assertIn(viejo + ' is the 1.6.0 name', salida)
+        self.assertIn(K.CFG11, salida)
+        self.assertEqual(K.cliente(kit), antes)   # CFG-11 va antes de leer config/: no escribe nada
+        K.renombrar_160(kit)
         codigo, salida = K.correr([os.path.join(kit, 'check.py')])
         self.assertEqual(codigo, 0, salida)
         self.assertIn('READY', salida)
 
     def test_ep1_y_ep2_con_los_sh(self):
-        """aplicar_parche.sh aplica y corre comprobar (paso 11); revertir.sh regresa y corre el comprobar base."""
+        """aplicar_parche.sh aplica y corre comprobar (paso 11; EN-P2: CFG-11 por los nombres de la 1.6.0);
+        revertir.sh regresa y corre el comprobar base."""
         kit = self.kit()
         antes = K.cliente(kit)
         codigo, salida = K.correr(['sh', os.path.join(kit, K.PARCHE, 'aplicar_parche.sh')], cwd=kit)
-        self.assertEqual(codigo, 0, salida)
+        self.assertEqual(codigo, 1, salida)
         self.assertIn('Patch applied', salida)
-        self.assertIn('READY', salida)
+        self.assertIn(K.CFG11, salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
         # después del paso 11 solo cambia output/ (lo escribe comprobar); config/ y input/ siguen iguales
         self.assertEqual({r: d for r, d in K.cliente(kit).items() if not r.startswith('output')},
@@ -201,8 +209,8 @@ sys.exit(aplicar.main(['aplicar', '--kit', %r]))
         self.assertEqual((_diario(kit)['sentido'], _diario(kit)['paso']), ('aplicar', 6))
         self.assertEqual(self.assertCorridas(kit, 'sigkill'), ['compuerta'] * 4)   # EN-P1: los de la 1.6.1 y la 1.6.0
         codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'continuar.sh')])
-        self.assertEqual(codigo, 0, salida)
-        self.assertIn('READY', salida)
+        self.assertEqual(codigo, 1, salida)   # EN-P2 (R4): el check final da CFG-11 (nombres de la 1.6.0)
+        self.assertIn(K.CFG11, salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
 
     def test_traza_nunca_en_consola(self):
@@ -367,27 +375,24 @@ class TestFallas(Base):
         self.assertSinCambio(kit, P.arbol_base, texto, 'PAR-17')
 
     def test_d69_config_solo_si_esta_intacta(self):
-        """LEEME.txt y un ejemplo cambian en el destino; el cliente editó el otro ejemplo: ese no se toca."""
+        """D69 y EN-P2: llegan README.txt (cambiado) y los *.example.* del destino; de la 1.6.0 se quitan LEEME.txt y
+        los *.ejemplo.* intactos. El cliente editó un ejemplo viejo: ese no se toca. Revertir deja todo como antes."""
         destino = dict(P.destino)
-        destino['config/LEEME.txt'] += b'\r\nLinea nueva del destino (sintetica).\r\n'
-        destino['config/zones_map.ejemplo.csv'] += b'zona_nueva,192.0.2.0/24\r\n'
-        destino['config/nuevo.ejemplo.txt'] = b'ejemplo nuevo del destino\r\n'
+        destino['config/README.txt'] += b'\r\nLinea nueva del destino (sintetica).\r\n'
+        destino['config/nuevo.example.txt'] = b'ejemplo nuevo del destino\r\n'
         kit = self.kit()
         shutil.rmtree(os.path.join(kit, K.PARCHE))
         K.armar_parche(kit, {BASE: P.lista_base, DESTINO: K.sumas(destino)}, destino)
         with open(os.path.join(kit, 'config', 'zones_map.ejemplo.csv'), 'ab') as fh:
             fh.write(b'zona_del_cliente,198.51.100.0/24\r\n')
-        antes = K.cliente(kit, nuestros=True)
+        antes, otros = K.cliente(kit, nuestros=True), K.cliente(kit)
+        self.assertIn('config/LEEME.txt', K.config_nuestro(antes))
         codigo, texto = K.aplicar('aplicar', kit)
         self.assertEqual(codigo, 0, texto)
         despues = K.cliente(kit, nuestros=True)
-        self.assertEqual(despues['config/LEEME.txt'], destino['config/LEEME.txt'])
-        self.assertEqual(despues['config/nuevo.ejemplo.txt'], destino['config/nuevo.ejemplo.txt'])
-        cambiados = {r for r in set(antes) | set(despues) if antes.get(r) != despues.get(r)}
-        # EN-G: los ejemplos intactos que cambian entre la base y el destino también se actualizan
-        intactos = {r for r, d in K.config_nuestro(P.base).items()
-                    if destino.get(r) != d and r != 'config/zones_map.ejemplo.csv'}
-        self.assertEqual(cambiados, {'config/LEEME.txt', 'config/nuevo.ejemplo.txt'} | intactos)
+        viejo = 'config/zones_map.ejemplo.csv'
+        self.assertEqual(K.config_nuestro(despues), dict(K.config_nuestro(destino), **{viejo: antes[viejo]}))
+        self.assertEqual(K.cliente(kit), otros)
         self.assertEqual(K.revertir(kit)[0], 0)
         self.assertEqual(K.cliente(kit, nuestros=True), antes)
 
@@ -424,8 +429,8 @@ class TestContratoDiagnostico(Base):
             lineas = texto.split('\r\n')[:-1]
             with self.subTest(archivo=n):
                 self.assertEqual(DP.validar(lineas, DP.PLANTILLAS_REGISTRO)[1], 0, lineas)
-                for prohibido in (kit, os.path.expanduser('~'), 'lab-sw', 'opciones.ini', 'equipos_esperados',
-                                  'output/', 'input/'):
+                for prohibido in (kit, os.path.expanduser('~'), 'lab-sw', 'opciones.ini', 'options.ini',
+                                  'equipos_esperados', 'output/', 'input/'):
                     self.assertNotIn(prohibido, texto)
         with open(os.path.join(hist, 'registro.txt'), encoding='utf-8') as fh:
             fines = [ln.split(' · end · ')[1] for ln in fh.read().splitlines() if ' · end · ' in ln]

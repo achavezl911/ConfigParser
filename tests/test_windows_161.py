@@ -155,18 +155,18 @@ class TestRutasExtendidas(_Tmp):
         a, b = os.path.join(self.tmp, 'a'), os.path.join(self.tmp, 'b')
         return a, b, lambda ruta: ruta.replace(a, b, 1)
 
-    def test_fs_path_del_diagnostico_es_copia(self):
+    def test_fs_path_del_diagnose_es_copia(self):
         self.assertEqual(inspect.getsource(DG.fs_path), inspect.getsource(util.fs_path))
 
     def test_previa(self):
         a, b, fs = self.desvio()
-        os.makedirs(os.path.join(b, 'output', 'comprobacion_1'))
+        os.makedirs(os.path.join(b, 'output', 'check_1'))
         with mock.patch.object(P, 'netcap', mock.Mock(fs_path=fs)):   # previa solo usa netcap.fs_path
-            P.escribir_captura(os.path.join(a, 'output', 'comprobacion_1', 'entrada_sintetica'))
+            P.escribir_captura(os.path.join(a, 'output', 'check_1', 'synthetic_input'))
             P.escritura(os.path.join(a, 'output'))
-        self.assertTrue(os.path.isfile(os.path.join(b, 'output', 'comprobacion_1', 'entrada_sintetica',
+        self.assertTrue(os.path.isfile(os.path.join(b, 'output', 'check_1', 'synthetic_input',
                                                     P.CAPTURA_NOMBRE)))
-        self.assertEqual(os.listdir(os.path.join(b, 'output')), ['comprobacion_1'])   # la prueba se borró
+        self.assertEqual(os.listdir(os.path.join(b, 'output')), ['check_1'])   # la prueba se borró
         self.assertFalse(os.path.exists(a))
 
     def test_paquete_del_diagnostico(self):
@@ -175,7 +175,7 @@ class TestRutasExtendidas(_Tmp):
             nombre, finales = DG.escribir_paquete(a, '20261214_100000', [DG.L('diario_no')],
                                                   {'omitidas': 0, 'zip': [], 'correspondencia': ['1  --------  x']})
         carpeta = os.path.join(b, 'output', nombre)
-        for rel in ('diagnostico.txt', 'diagnostico.zip', os.path.join('local_only', 'correspondencia.txt')):
+        for rel in ('diagnostic.txt', 'diagnostic.zip', os.path.join('local_only', 'file_map.txt')):
             self.assertTrue(os.path.isfile(os.path.join(carpeta, rel)), rel)
         self.assertFalse(os.path.exists(a))
         self.assertEqual(finales[-1], DG.L('omitidas', 0))

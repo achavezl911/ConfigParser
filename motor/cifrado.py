@@ -3,7 +3,7 @@
 
 Formato y reglas: ESPEC_CIFRADO_160.md §1 y §6 (anexo del contrato de la 1.6.0). Las primitivas están en
 cifrado_primitivas.py; aquí viven el encabezado, las estrofas, la carga en trozos de 64 KiB, la lectura de
-config/age_destinatarios.txt, la autoprueba y la verificación de ida y vuelta.
+config/age_recipients.txt, la autoprueba y la verificación de ida y vuelta.
 
 - cifrar_archivo y verificar_archivo leen y escriben por trozos: nunca cargan el archivo entero.
 - La llave de archivo solo vive en memoria: cifrar_archivo la devuelve para verificar_archivo y nada la escribe ni
@@ -20,7 +20,7 @@ import os
 
 from . import cifrado_primitivas as P
 
-NOMBRE = 'config/age_destinatarios.txt'
+NOMBRE = 'config/age_recipients.txt'
 INTRO = b'age-encryption.org/v1'
 TIPO = b'X25519'
 INFO_X25519 = b'age-encryption.org/v1/X25519'
@@ -63,7 +63,7 @@ ERROR_VERIFICACION = 'verificar: el archivo cifrado no coincide con export.zip (
 
 
 class ErrorDestinatarios(ValueError):
-    """config/age_destinatarios.txt no cumple ESPEC §6. args[0]: texto fijo para el operador."""
+    """config/age_recipients.txt no cumple ESPEC §6. args[0]: texto fijo para el operador."""
 
 
 class ErrorAutoprueba(Exception):
@@ -107,7 +107,7 @@ def _clave_mac(llave):
     return P.hkdf_sha256(llave, b'', b'header', 32)
 
 
-# --- config/age_destinatarios.txt -----------------------------------------------------------------------------------
+# --- config/age_recipients.txt -----------------------------------------------------------------------------------
 
 def _muestra(linea):
     """Los primeros MUESTRA caracteres de la línea; lo que no es ASCII imprimible sale como «?»."""
@@ -136,7 +136,7 @@ def llave_publica(texto):
 
 
 def leer_destinatarios(ruta):
-    """Lee config/age_destinatarios.txt (ESPEC §6). Devuelve (llaves públicas de 32 octetos, avisos).
+    """Lee config/age_recipients.txt (ESPEC §6). Devuelve (llaves públicas de 32 octetos, avisos).
 
     UTF-8 con o sin BOM; se ignoran las líneas vacías y las que empiezan con «#»; se quitan los espacios de los
     extremos. Las duplicadas cuentan una vez, en el orden del archivo. De 1 a 20. Error: ErrorDestinatarios con el

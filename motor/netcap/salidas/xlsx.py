@@ -45,7 +45,7 @@ COLUMN_LABELS = {
     'fuente_hostname': ('Hostname source', 'Where the hostname comes from (prompt, config, show version, label or PDF ACP (Name))'),
     'fuente_plataforma': ('Platform source', 'content, prompt, signature or PDF ACP; empty if not determined'), 'plataforma_validada': ('Platform validated', 'Whether the platform was determined with validated evidence'),
     'clock': ('Clock', 'Time shown by the device'), 'clock_offset_s': ('Clock offset (s)', 'Device time in UTC minus the capture time reference (clock_ref), in seconds; empty without a reference with an explicit time zone (never measured against the run time)'),
-    'lifecycle': ('Lifecycle', 'End of sale and end of support dates given in config/ciclo.csv'),
+    'lifecycle': ('Lifecycle', 'End of sale and end of support dates given in config/lifecycle.csv'),
     'unit': ('Unit', 'Physical or logical unit'), 'serial': ('Serial', 'Serial number'), 'ha_role': ('HA role', 'High availability role'),
     'ha_state': ('HA state', 'High availability state'), 'fuente_ha': ('HA source', 'Where the HA role and state come from'),
     'source_ref': ('Reference', 'Source file and line'), 'name': ('Name', 'Name'), 'descr': ('Description', 'Component description'),

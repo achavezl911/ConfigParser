@@ -130,8 +130,9 @@ class TestInvariante(unittest.TestCase):
         casa = extraer(zpath, kit)   # «Extraer aquí» dentro del kit: una sola carpeta raíz
         self.assertEqual(os.path.dirname(casa), kit)
         codigo, salida = K.correr(['sh', os.path.join(casa, 'aplicar_parche.sh')])
-        self.assertEqual(codigo, 0, salida)
-        self.assertIn('READY', salida)
+        self.assertEqual(codigo, 1, salida)   # EN-P2 (R4): aplicado; el check final da CFG-11 (nombres de la 1.6.0)
+        self.assertIn('Patch applied', salida)
+        self.assertIn(K.CFG11, salida)
         self.assertIn("__version__ = '%s'" % version, leer(os.path.join(kit, 'motor', '__init__.py')).decode('utf-8'))
         self.assertFalse(os.path.exists(os.path.join(kit, 'historial_parches', 'EN_CURSO.json')))
 
@@ -153,7 +154,7 @@ class TestInvariante(unittest.TestCase):
         self.assertEqual(modos['aplicar_parche.sh'] & 0o777, 0o755)
         kit = self.kit('ep12')
         opciones = leer(os.path.join(kit, 'config', 'opciones.ini')) + b'; ajuste del cliente (sintetico)\r\n'
-        K.escribir_arbol(kit, {'config/opciones.ini': opciones})
+        K.escribir_arbol(kit, {'config/opciones.ini': opciones})   # la base 1.6.0: el nombre de la 1.6.0
         self.aplicar(kit, self.parche, FINAL)
         self.assertIgualAlFinal(kit)
         self.assertEqual(leer(os.path.join(kit, 'config', 'opciones.ini')), opciones)   # D69

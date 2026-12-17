@@ -8,11 +8,11 @@ Pasos, todos con el mismo intérprete (sys.executable):
   2. selftest: python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   3. entrega: tools/armar_entrega.py dos veces en carpetas temporales; los dos zips deben ser idénticos.
   4. comprobar (D44): extrae la entrega en una ruta con espacios y acentos y corre check.py: código 0, «READY»,
-     un export.zip en output/comprobacion_*/resultado/ y input/ vacía.
+     un export.zip en output/check_*/result/ y input/ vacía.
   5. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a input/ y corre
      process.py: código 0 o 2 y output/<corrida>/export.zip con su .sha256 (que debe coincidir).
   6. cifrado (D45): genera una identidad con tools/llaves.py (en la carpeta temporal, fuera de la entrega), extrae
-     la entrega en una ruta con espacios y acentos, escribe config/age_destinatarios.txt con su llave pública y la
+     la entrega en una ruta con espacios y acentos, escribe config/age_recipients.txt con su llave pública y la
      captura sintética de comprobar en input/, y corre process.py: código 0 o 2 y un export.zip.age que empieza
      con «age-encryption.org/v1», con su .sha256 (que debe coincidir) y sin .tmp; tools/descifrar.py lo abre con
      la identidad, comprueba export.zip.sha256 y lo descifrado es igual a export.zip.
@@ -142,7 +142,7 @@ def paso_comprobar():
         if not os.path.isfile(os.path.join(raiz, 'check.py')):
             return False, 'la entrega no trae check.py'
         codigo, salida = correr(['check.py'], cwd=raiz)
-        zips = glob.glob(os.path.join(raiz, 'output', 'comprobacion_*', 'resultado', 'export.zip'))
+        zips = glob.glob(os.path.join(raiz, 'output', 'check_*', 'result', 'export.zip'))
         entrada = os.path.join(raiz, 'input')
         problemas = []
         if codigo != 0:
@@ -222,7 +222,7 @@ def paso_cifrado():
         raiz = extraer(tmp)
         if not raiz:
             return False, 'armar_entrega falló'
-        with open(os.path.join(raiz, 'config', 'age_destinatarios.txt'), 'w', encoding='utf-8', newline='\n') as fh:
+        with open(os.path.join(raiz, 'config', 'age_recipients.txt'), 'w', encoding='utf-8', newline='\n') as fh:
             fh.write('# generado por ci_local.py\n%s\n' % destinatario)
         with open(os.path.join(raiz, 'input', previa.CAPTURA_NOMBRE), 'w', encoding='ascii', newline='\n') as fh:
             fh.write(previa.CAPTURA)

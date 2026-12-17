@@ -79,7 +79,7 @@ jobs:
           python tools/armar_kit.py --python "$env:RUNNER_TEMP\zips\python-3.15.2-embed-amd64.zip" `
             --python38 "$env:RUNNER_TEMP\zips\python-3.8.10-embed-amd64.zip" --destino "$env:RUNNER_TEMP\kit"
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      # AUD-13: con una identidad de prueba (fuera del kit y del repositorio) en config\age_destinatarios.txt; dos
+      # AUD-13: con una identidad de prueba (fuera del kit y del repositorio) en config\age_recipients.txt; dos
       # pasadas, python\ y python38\ (CONFIGPARSER_PYTHON); en cada una, «Encryption: export.zip.age» en check.cmd y
       # un único output\*\export.zip.age que tools/descifrar.py abre y que es idéntico al export.zip de su carpeta.
       - name: Extraer en C:\kit prueba ñá\ y correr check.cmd y process.cmd con cifrado (python\ y python38\)
@@ -97,7 +97,7 @@ jobs:
           $age1 = @($publica | Where-Object { "$_".StartsWith('age1') })
           Write-Host "llaves.py generar: código $codigo, $($age1.Count) línea(s) age1"
           if ($codigo -ne 0 -or $age1.Count -ne 1) { exit 1 }
-          $destinatarios = Join-Path $raiz 'config\age_destinatarios.txt'
+          $destinatarios = Join-Path $raiz 'config\age_recipients.txt'
           $linea = "$($age1[0])".Trim() + "`r`n"
           [IO.File]::WriteAllText($destinatarios, $linea, [Text.Encoding]::ASCII)
           Get-ChildItem -File "$env:GITHUB_WORKSPACE\tests\netcap\samples\inputs" |

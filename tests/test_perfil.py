@@ -8,7 +8,7 @@
 - Dónde sale: motivo de la consola (texto fijo del veredicto), files.csv (profile y profile_counts), run.log y la
   traza (plantilla PERFIL con huecos tipados, que el validador de diagnostico_completo no omite).
 - Garantía: una marca sembrada en una captura sin prompts no aparece en la consola, files.csv, el Excel, run.log,
-  diagnostico.txt ni el paquete.
+  diagnostic.txt ni el paquete.
 
 Las capturas son sintéticas (RFC 5737) y se generan aquí, en un directorio temporal: no van a tests/netcap/samples
 (el selftest no cambia). Ejecutar desde la raíz:  python -m unittest tests.test_perfil

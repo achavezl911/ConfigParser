@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Marca de corrida en curso output/EN_USO.txt (1.6.1, 161-B; DISENO_PARCHES_161.md §3.2).
+"""Marca de corrida en curso output/IN_USE.txt (1.6.1, 161-B; DISENO_PARCHES_161.md §3.2).
 
 Criterios: la marca existe durante la corrida de procesar (comprobar no la toma) y se borra en todos los finales,
 antes de la pausa; una huérfana no bloquea; dos procesos a la vez (el segundo da código 1, PRE-08); un proceso
@@ -248,9 +248,9 @@ class TestCorridaCortada(_Base):
     def anteriores(self, cortada=True):
         if cortada:
             self.archivos(self.CORTADA, 'export/reports/resumen.md', 'export/manifest.json', 'local_only/run.log')
-        self.archivos(self.CODIGO_1, 'local_only/run.log', 'local_only/diagnostico.txt')
+        self.archivos(self.CODIGO_1, 'local_only/run.log', 'local_only/trace.txt')
         self.archivos(self.CODIGO_4, 'export/reports/resumen.md', 'export.zip', 'export.zip.sha256')
-        self.archivos('comprobacion_20261201_130000', 'resultado/export/reports/resumen.md')
+        self.archivos('check_20261201_130000', 'result/export/reports/resumen.md')
         return self.corridas()
 
     def correr(self):
@@ -259,10 +259,10 @@ class TestCorridaCortada(_Base):
         return out, [ln for ln in (out + err).splitlines() if 'PRE-12' in ln]
 
     def assert_terminadas_intactas(self):
-        for nombre, rel in ((self.CODIGO_1, 'local_only/run.log'), (self.CODIGO_1, 'local_only/diagnostico.txt'),
+        for nombre, rel in ((self.CODIGO_1, 'local_only/run.log'), (self.CODIGO_1, 'local_only/trace.txt'),
                             (self.CODIGO_4, 'export/reports/resumen.md'), (self.CODIGO_4, 'export.zip'),
                             (self.CODIGO_4, 'export.zip.sha256'),
-                            ('comprobacion_20261201_130000', 'resultado/export/reports/resumen.md')):
+                            ('check_20261201_130000', 'result/export/reports/resumen.md')):
             self.assertTrue(self.existe(nombre, rel), (nombre, rel))
 
     def test_huerfana_con_export_incompleto(self):

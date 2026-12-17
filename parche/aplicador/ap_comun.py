@@ -33,7 +33,8 @@ CLAVES = ['base', 'destino', 'huella_objetivo', 'parche', 'paso', 'sentido']   #
 V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
 HEX = re.compile(r'[0-9a-fA-F]{64}\Z')
 RUTA = re.compile(r'[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\Z')   # = HUECOS['ruta'] del diagnóstico
-CONFIG_NUESTRO = re.compile(r'config/(?:LEEME\.txt|[^/]+\.ejemplo\.[^/]+)\Z')   # D69: solo si están intactos
+# D69: solo si están intactos. EN-P2: también LEEME.txt y *.ejemplo.*, sus nombres en la 1.6.0
+CONFIG_NUESTRO = re.compile(r'config/(?:README\.txt|[^/]+\.example\.[^/]+|LEEME\.txt|[^/]+\.ejemplo\.[^/]+)\Z')
 AUSENTE = 'ausente'
 BLOQUE = 1 << 20
 GANCHO = None

@@ -7,21 +7,21 @@ Garantías: no modifica input/, escribe solo en output/ (y crea input/ si no exi
 y, ante un error o una interrupción, no deja nada sin verificar en export/ ni en export.zip.
 
 1.6.0 (D44): antes de crear la carpeta de la corrida, la verificación previa (previa.py). comprobar() la corre y
-luego procesa una captura sintética en output/comprobacion_<AAAAMMDD_HHMMSS>/ (resultado/) sin leer input/.
+luego procesa una captura sintética en output/check_<AAAAMMDD_HHMMSS>/ (result/) sin leer input/.
 
-1.6.0 (D45): con config/age_destinatarios.txt, la verificación previa corre la autoprueba del cifrado y lee las
+1.6.0 (D45): con config/age_recipients.txt, la verificación previa corre la autoprueba del cifrado y lee las
 llaves; tras una corrida con código 0 o 2, export.zip se cifra en formato age (cifrado.py) y se verifica de vuelta
 antes de quedar como export.zip.age. Si el cifrado falla: código 4 (export.zip queda en claro).
 
 1.6.0 (D47): lo impreso desde la cabecera hasta el final (salida y error) queda también en
-local_only/consola.txt de la corrida, si su carpeta existe. procesar() termina con el bloque «CIERRE DE SITIO» si
-hay paquete; config/equipos_esperados.txt (opcional) agrega los equipos esperados sin captura y los capturados que
+local_only/console.txt de la corrida, si su carpeta existe. procesar() termina con el bloque «CIERRE DE SITIO» si
+hay paquete; config/expected_devices.txt (opcional) agrega los equipos esperados sin captura y los capturados que
 no estaban en la lista. Solo conteos, id de equipo, nombres de archivo y textos fijos.
 
 1.6.1 (161-B): «ERROR [<código>]: <texto>» (motivos.py); aviso de carpeta sincronizada o de red (ubicacion.py) y
-diario de parches antes de todo; procesar() toma output/EN_USO.txt durante la corrida (marca.py).
+diario de parches antes de todo; procesar() toma output/IN_USE.txt durante la corrida (marca.py).
 
-1.6.1 (161-C): traza local_only/diagnostico.txt y output/ultimo_error.txt (traza.py, observador de Netcap); errores
+1.6.1 (161-C): traza local_only/trace.txt y output/last_error.txt (traza.py, observador de Netcap); errores
 después de la previa con código COR-nn y avisos de la previa con PRE-09 en adelante (motivos.py).
 """
 
@@ -48,13 +48,13 @@ from .previa import ErrorConfig   # D44: definida en previa.py para que previa n
 from .traza import Traza
 
 # config/<archivo> -> bandera de Netcap
-CONFIG_ARCHIVOS = (('zones_map.csv', '--zones'), ('networks_map.csv', '--networks'), ('ciclo.csv', '--lifecycle'),
+CONFIG_ARCHIVOS = (('zones_map.csv', '--zones'), ('networks_map.csv', '--networks'), ('lifecycle.csv', '--lifecycle'),
                    ('logo.png', '--logo'))
 OPCIONES = {'organization': '--org-label', 'project': '--project-label', 'pseudonymize': None}
 SI_NO = {'yes': True, 'no': False}
 # EN-G: claves de la 1.6.0; ya no se aceptan, CFG-03 dice cuál es la nueva
 CLAVES_VIEJAS = {'organizacion': 'organization', 'proyecto': 'project', 'seudonimizar': 'pseudonymize'}
-LLAVE = 'llave_seudonimos.txt'
+LLAVE = 'pseudonym_key.txt'
 
 # D45: salida cifrada
 CODIGO_CIFRADO = 4
@@ -79,7 +79,7 @@ CORTADA_QUEDA = ('Warning [PRE-12]: The previous run did not finish (window clos
 CORRIDA = re.compile(r'[0-9]{8}_[0-9]{6}(?:_[0-9]+)?\Z')   # nombres de carpeta_salida(base) sin prefijo
 
 # D47: cierre de sitio
-ESPERADOS = 'equipos_esperados.txt'
+ESPERADOS = 'expected_devices.txt'
 ESPERADOS_ERROR = ('config/%s could not be read (%%s). Save it as UTF-8 text, with one device name per line, or '
                    'delete it, and run again.' % ESPERADOS)
 CIERRE_TITULO = 'SITE WRAP-UP'
@@ -105,13 +105,13 @@ def main(raiz=None):
 
 def comprobar(raiz=None, ultimo_error=True, autoprueba=None):
     """check.py (D44): verificación previa y corrida sobre la captura sintética. Mismos códigos. 161-C: con
-    ultimo_error=False (autoprueba de diagnostico) no toca output/ultimo_error.txt. 161-D2: autoprueba, el dict de
+    ultimo_error=False (autoprueba de diagnostico) no toca output/last_error.txt. 161-D2: autoprueba, el dict de
     diagnostico con 'marca' (nombre, texto), recibe 'traza' (su código de motivo) y 'carpeta', con la marca dentro."""
     return _envolver(lambda r, c, t: _comprobar(r, c, t, autoprueba), raiz, 'check', ultimo_error)
 
 
 def _envolver(funcion, raiz, comando, ultimo_error=True):
-    """Consola tolerante, nunca una traza, local_only/consola.txt (D47), pausa final y el código de salida. 161-C:
+    """Consola tolerante, nunca una traza, local_only/console.txt (D47), pausa final y el código de salida. 161-C:
     la traza (traza.py) registra el código de motivo y la línea final."""
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -166,10 +166,10 @@ def _correr(raiz, consola, traza):
 
 
 def _comprobar(raiz, consola, traza, autoprueba=None):
-    """No lee ni exige input/: en output/comprobacion_<fecha_hora>/ van la captura sintética (entrada_sintetica/)
-    y la corrida con la config/ real (resultado/: Netcap no admite la entrada dentro de --output). La llave de
+    """No lee ni exige input/: en output/check_<fecha_hora>/ van la captura sintética (synthetic_input/)
+    y la corrida con la config/ real (result/: Netcap no admite la entrada dentro de --output). La llave de
     seudónimos se usa si existe; no se crea. Con destinatarios, el paquete sintético también se cifra. D47: valida
-    config/equipos_esperados.txt, pero no hay cierre de sitio (la captura es sintética)."""
+    config/expected_devices.txt, pero no hay cierre de sitio (la captura es sintética)."""
     if autoprueba is not None:
         autoprueba['traza'] = traza
     _cabecera()
@@ -179,9 +179,9 @@ def _comprobar(raiz, consola, traza, autoprueba=None):
     destinatarios = _previa(raiz, None, traza)[0]
     base = os.path.join(raiz, 'output')
     extra, llave_previa = _seudonimos(base, seudo)
-    carpeta = carpeta_salida(base, 'comprobacion_')
-    entrada = os.path.join(carpeta, 'entrada_sintetica')
-    opts = _opciones(raiz, ['--input', entrada, '--output', os.path.join(carpeta, 'resultado')] + args + extra)
+    carpeta = carpeta_salida(base, 'check_')
+    entrada = os.path.join(carpeta, 'synthetic_input')
+    opts = _opciones(raiz, ['--input', entrada, '--output', os.path.join(carpeta, 'result')] + args + extra)
     previa.escribir_captura(entrada)
     if autoprueba is not None:   # 161-D2: la marca propia; diagnostico borra solo la carpeta que la tiene
         autoprueba['carpeta'] = carpeta
@@ -200,11 +200,13 @@ def _cabecera():
 
 
 def _inicio(raiz):
-    """161-B, antes de config/ y input/: el aviso D85 (no cambia el código) y el diario de parches (D73)."""
+    """161-B, antes de config/ y input/: el aviso D85 (no cambia el código) y el diario de parches (D73). EN-P2 (R4):
+    después, los nombres de la 1.6.0 (CFG-11)."""
     aviso = ubicacion.aviso(raiz)
     if aviso:
         print(aviso)
     diario_parches.revisar(raiz)
+    previa.revisar_nombres_viejos(raiz)
 
 
 def _config(raiz):
@@ -220,8 +222,8 @@ def _config(raiz):
 
 def _previa(raiz, entrada, traza, marcar=False):
     """D44: verificación previa (ErrorConfig si falla) y su línea de consola. Devuelve (lo de previa.destinatarios
-    (D45: None sin config/age_destinatarios.txt; si no, (llaves, avisos)), la marca de 161-B o None). Con marcar
-    (procesar), la marca se toma antes de la línea. 161-C: la previa pasó (traza y ultimo_error.txt «sin error»)."""
+    (D45: None sin config/age_recipients.txt; si no, (llaves, avisos)), la marca de 161-B o None). Con marcar
+    (procesar), la marca se toma antes de la línea. 161-C: la previa pasó (traza y last_error.txt «sin error»)."""
     n, libre = previa.verificar(raiz, entrada)
     destinatarios = previa.destinatarios(raiz)
     en_uso = marca.tomar(os.path.join(raiz, 'output')) if marcar else None
@@ -256,7 +258,7 @@ def _opciones(raiz, args):
 def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, destinatarios=None, consola=None,
               cierre=False, esperados=None, log=()):
     """Corre Netcap. Sin llave previa, la generada se copia a output/ (base) solo si persistir_llave. Con código 0
-    o 2, el paso de cifrado (D45), que puede cambiarlo a 4. D47: la carpeta de la corrida es la de consola.txt;
+    o 2, el paso de cifrado (D45), que puede cambiarlo a 4. D47: la carpeta de la corrida es la de console.txt;
     con cierre y paquete (verificación de secretos OK), el bloque «CIERRE DE SITIO» al final. W-06: las líneas de
     log se agregan a local_only/run.log de la corrida, si Netcap lo escribió."""
     llave = os.path.join(base, LLAVE)
@@ -439,7 +441,7 @@ def contar_entradas(entrada):
 
 
 def leer_config(carpeta):
-    """(argumentos para Netcap, archivos usados, seudonimizar). Los *.ejemplo.* nunca se usan."""
+    """(argumentos para Netcap, archivos usados, seudonimizar). Los *.example.* nunca se usan."""
     args, usados = [], []
     for nombre, bandera in CONFIG_ARCHIVOS:
         p = os.path.join(carpeta, nombre)
@@ -449,11 +451,11 @@ def leer_config(carpeta):
     for nombre in usados:   # los mapas, aquí: el error cita config/<archivo> y no la bandera de Netcap
         validar_mapa(carpeta, nombre)
     seudo = False   # D20 (1.2.0): por defecto el paquete lleva las IP reales (inventario de IP)
-    ini = os.path.join(carpeta, 'opciones.ini')
+    ini = os.path.join(carpeta, 'options.ini')
     if os.path.isfile(ini):
         extra, seudo = leer_opciones(ini)
         args += extra
-        usados.append('opciones.ini')
+        usados.append('options.ini')
     if os.path.exists(os.path.join(carpeta, previa.DESTINATARIOS)):   # D45: lo lee previa.destinatarios
         usados.append(previa.DESTINATARIOS)
     if os.path.exists(os.path.join(carpeta, ESPERADOS)):   # D47: lo lee leer_esperados; no va a Netcap
@@ -462,9 +464,9 @@ def leer_config(carpeta):
 
 
 def validar_mapa(carpeta, nombre):
-    """Un mapa de config/ (zones_map.csv, networks_map.csv o ciclo.csv; otro nombre no se valida). ErrorConfig
+    """Un mapa de config/ (zones_map.csv, networks_map.csv o lifecycle.csv; otro nombre no se valida). ErrorConfig
     CFG-07 (Netcap lo rechaza) o CFG-06 (ilegible). 161-D2: fuera de leer_config para diagnostico."""
-    cargar = {'zones_map.csv': netcap.DomainResolver.load_zones, 'ciclo.csv': netcap.load_lifecycle,
+    cargar = {'zones_map.csv': netcap.DomainResolver.load_zones, 'lifecycle.csv': netcap.load_lifecycle,
               'networks_map.csv': netcap.DomainResolver.load_networks}.get(nombre)
     try:
         if cargar is not None:
@@ -476,7 +478,7 @@ def validar_mapa(carpeta, nombre):
 
 
 def leer_opciones(ini):
-    """config/opciones.ini: (argumentos para Netcap, seudonimizar). ErrorConfig CFG-01 a CFG-04. 161-D2: fuera de
+    """config/options.ini: (argumentos para Netcap, seudonimizar). ErrorConfig CFG-01 a CFG-04. 161-D2: fuera de
     leer_config para diagnostico."""
     args, seudo = [], False
     cp = configparser.ConfigParser(interpolation=None)
@@ -484,21 +486,21 @@ def leer_opciones(ini):
         with open(ini, 'r', encoding='utf-8-sig') as fh:
             cp.read_file(fh)
     except (configparser.Error, UnicodeDecodeError, OSError) as exc:
-        raise ErrorConfig('CFG-01', 'config/opciones.ini is not valid (%s). %s' % (type(exc).__name__, UTF8))
+        raise ErrorConfig('CFG-01', 'config/options.ini is not valid (%s). %s' % (type(exc).__name__, UTF8))
     otras = [s for s in cp.sections() if s != 'general']
     if otras:
-        raise ErrorConfig('CFG-02', 'config/opciones.ini: unknown section [%s]; only [general] is allowed.'
+        raise ErrorConfig('CFG-02', 'config/options.ini: unknown section [%s]; only [general] is allowed.'
                           % otras[0])
     if cp.has_section('general'):
         for clave, valor in cp.items('general'):
             if clave not in OPCIONES:   # EN-G: una clave de la 1.6.0 dice cuál es la nueva
                 ayuda = ('it is now ' + CLAVES_VIEJAS[clave]) if clave in CLAVES_VIEJAS else \
                     'valid options: ' + ', '.join(sorted(OPCIONES))
-                raise ErrorConfig('CFG-03', 'config/opciones.ini: unknown option %s: %s.' % (clave, ayuda))
+                raise ErrorConfig('CFG-03', 'config/options.ini: unknown option %s: %s.' % (clave, ayuda))
             valor = valor.strip()
             if clave == 'pseudonymize':
                 if valor.lower() not in SI_NO:
-                    raise ErrorConfig('CFG-04', 'config/opciones.ini: pseudonymize must be "yes" or "no".')
+                    raise ErrorConfig('CFG-04', 'config/options.ini: pseudonymize must be "yes" or "no".')
                 seudo = SI_NO[valor.lower()]
             elif valor:
                 args.append('%s=%s' % (OPCIONES[clave], valor))   # '=' por si el valor empieza con '-'
@@ -506,7 +508,7 @@ def leer_opciones(ini):
 
 
 def leer_esperados(carpeta):
-    """D47: config/equipos_esperados.txt, opcional (por presencia). None si no existe; si no, [(clave, nombre)] sin
+    """D47: config/expected_devices.txt, opcional (por presencia). None si no existe; si no, [(clave, nombre)] sin
     claves repetidas, en el orden del archivo. UTF-8 (se tolera BOM), un nombre por línea; '#' empieza un
     comentario y las líneas vacías se ignoran. La clave es la de los equipos de Netcap (host_key: sin mayúsculas ni
     dominio). Ilegible, con bytes NUL o mal codificado: ErrorConfig (código 1 antes de procesar)."""
@@ -556,8 +558,8 @@ def traducir(msg):
     """Mensajes de Netcap: la bandera se reemplaza por el archivo de config/ que la origina."""
     for nombre, bandera in CONFIG_ARCHIVOS:
         msg = msg.replace(bandera, 'config/' + nombre)
-    return msg.replace('--org-label', 'organizacion (config/opciones.ini)').replace(
-        '--project-label', 'proyecto (config/opciones.ini)')
+    return msg.replace('--org-label', 'organizacion (config/options.ini)').replace(
+        '--project-label', 'proyecto (config/options.ini)')
 
 
 def datos_manifiesto(raiz):

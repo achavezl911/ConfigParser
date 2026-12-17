@@ -77,7 +77,7 @@ def _corridas(raiz):
     salida = os.path.join(raiz, 'output')
     if not os.path.isdir(salida):
         return []
-    return sorted(n for n in os.listdir(salida) if CORRIDA.match(n) or n.startswith('comprobacion_'))
+    return sorted(n for n in os.listdir(salida) if CORRIDA.match(n) or n.startswith('check_'))
 
 
 def _sumas(raiz):
@@ -102,19 +102,19 @@ class _ConEntrega(unittest.TestCase):
         self.assertEqual(codigo, 0, salida)
         self.assertEqual(salida.strip().splitlines()[-1], P.LISTO)
         self.assertEqual(LINEA.findall(salida), ['%d files' % len(_sumas(self.raiz))])
-        zips = glob.glob(os.path.join(glob.escape(self.raiz), 'output', 'comprobacion_*', 'resultado', 'export.zip'))
+        zips = glob.glob(os.path.join(glob.escape(self.raiz), 'output', 'check_*', 'result', 'export.zip'))
         self.assertEqual(len(zips), 1, salida)
         self.assertTrue(os.path.isfile(zips[0] + '.sha256'))
         carpeta = os.path.dirname(os.path.dirname(zips[0]))
-        self.assertEqual(os.listdir(os.path.join(carpeta, 'entrada_sintetica')), [P.CAPTURA_NOMBRE])
+        self.assertEqual(os.listdir(os.path.join(carpeta, 'synthetic_input')), [P.CAPTURA_NOMBRE])
         self.assertEqual(os.listdir(os.path.join(self.raiz, 'input')), [])        # intacta y vacía
-        # 161-C: con output/ultimo_error.txt «sin error» (la previa pasó)
+        # 161-C: con output/last_error.txt «sin error» (la previa pasó)
         self.assertEqual(sorted(os.listdir(os.path.join(self.raiz, 'output'))), [os.path.basename(carpeta),
-                                                                               'ultimo_error.txt'])
+                                                                               'last_error.txt'])
 
 
 class TestA_Comprobar(_ConEntrega):
-    """(a) comprobar en un árbol limpio: código 0, «LISTO», export.zip en output/comprobacion_*/, input/ vacía."""
+    """(a) comprobar en un árbol limpio: código 0, «LISTO», export.zip en output/check_*/, input/ vacía."""
 
     def test_a_comprobar_py_aislado(self):
         # -I: Python no agrega la carpeta del guion a sys.path (como el portátil con ._pth); desde otra carpeta
@@ -166,7 +166,7 @@ class TestB_Lista(unittest.TestCase):
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='previa_lista_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        self.archivos = {'process.py': b'x\r\n', 'motor/a.py': b'y\n', 'config/opciones.ini': b'z'}
+        self.archivos = {'process.py': b'x\r\n', 'motor/a.py': b'y\n', 'config/options.ini': b'z'}
         for rel, data in self.archivos.items():
             os.makedirs(os.path.dirname(os.path.join(self.raiz, rel)), exist_ok=True)
             with open(os.path.join(self.raiz, rel), 'wb') as fh:
@@ -183,7 +183,7 @@ class TestB_Lista(unittest.TestCase):
         for fin in ('\r\n', '\n'):
             with self.subTest(fin=repr(fin)):
                 self.lista([self.linea('process.py'), self.linea('motor/a.py', ' *'),
-                            self.linea('config/opciones.ini')], fin)
+                            self.linea('config/options.ini')], fin)
                 self.assertEqual(P.copia_integra(self.raiz), 2)
 
     def test_lista_danada(self):
@@ -198,12 +198,12 @@ class TestB_Lista(unittest.TestCase):
 
 
 class TestC_Config(_ConEntrega):
-    """(c) config/opciones.ini cambiado (está en SHA256SUMS.txt): no falla."""
+    """(c) config/options.ini cambiado (está en SHA256SUMS.txt): no falla."""
 
     def test_c_opciones_cambiado(self):
         with open(os.path.join(self.raiz, 'SHA256SUMS.txt'), encoding='ascii') as fh:
-            self.assertIn('  config/opciones.ini\n', fh.read())
-        _escribir(os.path.join(self.raiz, 'config', 'opciones.ini'),
+            self.assertIn('  config/options.ini\n', fh.read())
+        _escribir(os.path.join(self.raiz, 'config', 'options.ini'),
                   '[general]\norganization = Laboratorio de ejemplo\n')
         codigo, out, err = _orq(O.comprobar, self.raiz)
         self.assertEqual(err, '')
@@ -400,12 +400,12 @@ class TestI_ConfigInvalida(unittest.TestCase):
                 raiz = tempfile.mkdtemp(prefix='previa_config_')
                 self.addCleanup(shutil.rmtree, raiz, True)
                 _con_captura(raiz)
-                _escribir(os.path.join(raiz, 'config', 'opciones.ini'), ini)
+                _escribir(os.path.join(raiz, 'config', 'options.ini'), ini)
                 errores = []
                 for funcion in (O.main, O.comprobar):
                     codigo, out, err = _orq(funcion, raiz)
                     self.assertEqual(codigo, 1, out + err)
-                    self.assertTrue(err.startswith('ERROR [%s]: config/opciones.ini' % motivo), err)
+                    self.assertTrue(err.startswith('ERROR [%s]: config/options.ini' % motivo), err)
                     errores.append(err)
                 self.assertEqual(errores[0], errores[1])
                 self.assertFalse(os.path.exists(os.path.join(raiz, 'output')))

@@ -3,7 +3,7 @@
 """ConfigParser: comprueba que este equipo puede procesar (1.6.0, D44), sin leer input/.
 
 Hace la verificación previa (copia íntegra, escritura y espacio) y una corrida completa con una captura sintética en
-output/comprobacion_<fecha_hora>/ (paquete en resultado/). Termina con «LISTO: este equipo puede procesar.» y código
+output/check_<fecha_hora>/ (paquete en result/). Termina con «LISTO: este equipo puede procesar.» y código
 0, o con el error y su código. Uso: check.cmd (Windows) o sh check.sh (Linux); con Python 3.8 o posterior
 también python check.py.
 """

@@ -1,6 +1,6 @@
 # Encrypted output: keys, rehearsal and decryption
 
-Since 1.6.0 (D45), if `config/age_destinatarios.txt` (the recipients file) exists, ConfigParser encrypts `export.zip`
+Since 1.6.0 (D45), if `config/age_recipients.txt` (the recipients file) exists, ConfigParser encrypts `export.zip`
 in [age](https://age-encryption.org/v1) format (X25519 recipients) without an external program and leaves
 `export.zip.age` with its SHA-256 files. This document is the full procedure: who generates the keys, how the file is
 prepared, the rehearsal before the visit and how to decrypt back at the office.
@@ -51,14 +51,14 @@ Custody rules:
 1. Each owner delivers **only their public key**.
 2. Each private key is kept by **its owner** (with its backup). It **never travels** with the kit, is not sent by email
    or chat and **is never copied to the computer where processing happens**. If an `AGE-SECRET-KEY-1…` shows up in
-   `config/age_destinatarios.txt`, ConfigParser stops with code 1: delete it from that file and from that computer.
+   `config/age_recipients.txt`, ConfigParser stops with code 1: delete it from that file and from that computer.
 3. Do not use the test keys of the documentation: ConfigParser rejects them.
 
 `tools/` is not in the delivery or in the field kit: the key and decryption tools are used on each owner's computer,
 never on the computer where processing happens. These office tools (`tools/llaves.py`, `tools/descifrar.py`) keep
 their commands (`generar`, `publica`) and their messages in Spanish; the table in section 6 gives their meaning.
 
-## 3. Preparing `config/age_destinatarios.txt`
+## 3. Preparing `config/age_recipients.txt`
 
 A UTF-8 text file with **one or two public keys**, one per line; empty lines and lines that start with `#` are ignored.
 Each comment goes on its own line: a comment at the end of a key line (`age1… # consultant`) makes the line invalid.
@@ -70,22 +70,23 @@ age1…
 age1…
 ```
 
-The name must be exact. If `age_destinatarios.txt` is missing and `config/` has another file whose name contains
-`destinatarios` (case does not matter; e.g. `age-destinatarios.txt`, `destinatarios.txt` or `.txt.txt`), other than
-the example, the run stops with code 1 before processing. The real file is not committed to the repository and is
-not in the delivery; the example `config/age_destinatarios.ejemplo.txt` only has comments.
+The name must be exact. If `age_recipients.txt` is missing and `config/` has another file whose name contains
+`recipients` or `destinatarios` (case does not matter; e.g. `age-recipients.txt`, `recipients.txt` or `.txt.txt`),
+other than the examples, the run stops with code 1 before processing. The 1.6.0 name, `age_destinatarios.txt`, also
+stops it, with `CFG-11`, which says to rename it. The real file is not committed to the repository and is
+not in the delivery; the example `config/age_recipients.example.txt` only has comments.
 
 ## 4. Key rehearsal (before the visit)
 
 With the kit prepared and the recipients file in `config/`:
 
 1. Run `check` (`check.cmd` on Windows, `check.sh` or `python check.py` elsewhere). It must end with
-   "READY" and leave the encrypted synthetic package in `output/comprobacion_<date_time>/resultado/export.zip.age`,
+   "READY" and leave the encrypted synthetic package in `output/check_<date_time>/result/export.zip.age`,
    next to `export.zip.age.sha256` and `export.zip.sha256`.
 2. Take those three files to the computer of **each** owner (not the other way round: the private key does not move).
 3. **Each owner** decrypts it with their private key (section 6) and checks that the SHA-256 matches.
 
-If a key does not open it, fix that public key in `config/age_destinatarios.txt` and repeat the rehearsal. Nobody goes
+If a key does not open it, fix that public key in `config/age_recipients.txt` and repeat the rehearsal. Nobody goes
 on site until each key in the file has opened the test file. The result (opens / does not open, per key) is written
 down in `ENCRYPTION_RECORD.txt`.
 

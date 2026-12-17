@@ -10,7 +10,7 @@ PRE-nn: verificación previa (previa.py, marca.py). CFG-nn: configuración, inpu
 
 1.6.1 (161-C): los avisos de la previa (AVISOS, «Aviso [PRE-09]: <texto>»; no cambian el código de salida) y el grupo
 COR-nn, fallas después de la previa (CORRIDA): COR-01 con «ERROR [COR-01]: <texto>»; COR-02 y COR-03 van a la traza
-y a output/ultimo_error.txt (traza.py), y la consola de COR-03 lleva la referencia legible.
+y a output/last_error.txt (traza.py), y la consola de COR-03 lleva la referencia legible.
 
 161-E1: el grupo PAR-nn, del aplicador de parches (parche/aplicador/), que no importa motor/: su catálogo propio es
 el mismo que el de aquí (PARCHE); está aquí porque el validador del diagnóstico usa un catálogo cerrado.
@@ -23,24 +23,27 @@ CATALOGO = (
                'capture of check).'),
     ('PRE-03', 'Not enough free space on the output/ drive.'),
     ('PRE-04', 'The encryption self-test failed (damaged copy).'),
-    ('PRE-05', 'config/age_destinatarios.txt could not be read or is not valid.'),
+    ('PRE-05', 'config/age_recipients.txt could not be read or is not valid.'),
     ('PRE-06', 'There is a recipients file with another name in config/.'),
     ('PRE-07', 'A patch is half-applied or half-reverted (historial_parches/EN_CURSO.json).'),
-    ('PRE-08', 'Another run is in progress in this folder (output/EN_USO.txt is taken).'),
-    ('CFG-01', 'config/opciones.ini cannot be read or is not a valid INI file.'),
-    ('CFG-02', 'config/opciones.ini has an unknown section.'),
-    ('CFG-03', 'config/opciones.ini has an unknown option.'),
-    ('CFG-04', 'config/opciones.ini: pseudonymize is not "yes" or "no".'),
-    ('CFG-05', 'config/equipos_esperados.txt could not be read (unreadable, NUL bytes or not UTF-8).'),
-    ('CFG-06', 'A map in config/ (zones_map.csv, networks_map.csv or ciclo.csv) could not be read.'),
+    ('PRE-08', 'Another run is in progress in this folder (output/IN_USE.txt is taken).'),
+    ('CFG-01', 'config/options.ini cannot be read or is not a valid INI file.'),
+    ('CFG-02', 'config/options.ini has an unknown section.'),
+    ('CFG-03', 'config/options.ini has an unknown option.'),
+    ('CFG-04', 'config/options.ini: pseudonymize is not "yes" or "no".'),
+    ('CFG-05', 'config/expected_devices.txt could not be read (unreadable, NUL bytes or not UTF-8).'),
+    ('CFG-06', 'A map in config/ (zones_map.csv, networks_map.csv or lifecycle.csv) could not be read.'),
     ('CFG-07', 'Netcap rejected a file in config/ or an option (FatalError; generic code).'),
-    ('CFG-08', 'output/llave_seudonimos.txt is not a valid pseudonym key.'),
+    ('CFG-08', 'output/pseudonym_key.txt is not a valid pseudonym key.'),
     ('CFG-09', 'There are no files in input/.'),
     ('CFG-10', 'The input/ folder could not be created.'),
+    # EN-P2 (R4): al final del grupo CFG (los PAR-nn van al final del catálogo); antes de leer config/, en process y check
+    ('CFG-11', 'A file or folder still has its ConfigParser 1.6.0 name (config/, entrada/, salida/ or the pseudonym '
+               'key).'),
     ('PRE-09', 'Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, '
                'iCloud) or a network folder.'),
     ('PRE-10', 'Warning: there is no SHA256SUMS.txt; copy integrity was not checked.'),
-    ('PRE-11', 'Warning: config/age_destinatarios.txt has only one recipient.'),
+    ('PRE-11', 'Warning: config/age_recipients.txt has only one recipient.'),
     # W-06 (1.6.1): al tomar una marca huérfana (orquestador.corrida_cortada)
     ('PRE-12', 'Warning: the previous run did not finish; its unverified export/ folder was deleted (or could not be '
                'deleted).'),

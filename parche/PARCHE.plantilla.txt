@@ -13,7 +13,7 @@ What 1.6.1 brings
     understand the failure, without captures, passwords, device names or IP addresses. It works
     even if the copy is damaged.
   - Each error and each warning carries a code to read out by phone, for example ERROR [PRE-02].
-    The last error stays in output\ultimo_error.txt.
+    The last error stays in output\last_error.txt.
   - If the copy is damaged, ConfigParser no longer asks you to copy it over (you would lose your
     configuration): it points to diagnose.cmd and to the field guide.
   - It warns if the folder is in OneDrive, Google Drive, Dropbox, iCloud or in a network folder,
@@ -22,7 +22,9 @@ What 1.6.1 brings
   - Later changes will arrive as patches like this one.
 
 Your options (config\opciones.ini)
-  This patch never touches config\opciones.ini. The option names are now in English
+  This patch never touches config\opciones.ini. Its name is now options.ini: until you rename it,
+  the check at the end stops with CFG-11, which names each file or folder with a 1.6.0 name and
+  its new name (also entrada\ and salida\). The option names are now in English
   (organization, project, pseudonymize). If you had turned on a 1.6.0 option (seudonimizar,
   organizacion, proyecto), the run stops with CFG-03, which names the new option: write the
   new option in its place.

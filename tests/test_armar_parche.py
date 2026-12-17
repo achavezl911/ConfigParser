@@ -173,7 +173,7 @@ class TestArmarParche(unittest.TestCase):
         self.assertEqual(self.leer('aplicador/ap_secuencia.py'), leer(os.path.join(K.APLICADOR, 'ap_secuencia.py')))
         carga = dict((r[6:], self.leer(r)) for r in self.rels if r.startswith('carga/'))
         self.assertEqual(carga, self.entrega)   # sin python/, python38/, input/, output/ ni SHA256SUMS.txt
-        for rel in ('config/opciones.ini', 'config/LEEME.txt', 'config/zones_map.ejemplo.csv', 'motor/__init__.py',
+        for rel in ('config/options.ini', 'config/README.txt', 'config/zones_map.example.csv', 'motor/__init__.py',
                     'CAPTURE_COMMANDS.txt', 'process.cmd'):
             self.assertIn(rel, carga)
         self.assertIn(b"__version__ = '%s'" % DESTINO.encode('ascii'), carga['motor/__init__.py'])
@@ -296,7 +296,7 @@ class TestArmarParche(unittest.TestCase):
 
     def test_g_rechazo_por_secretos(self):
         llave = b'AGE-SECRET-KEY-1' + b'Q' * 58 + b'\n'
-        trampas = (('config/age_destinatarios.txt', b'# destinatario sintetico\nage1sintetico\n'),
+        trampas = (('config/age_recipients.txt', b'# destinatario sintetico\nage1sintetico\n'),
                    ('input/lab-sw-01.txt', b'hostname lab-sw-01\n'),
                    ('input/sub/.gitkeep', b''),
                    ('output/20261201_090000/export.zip', b'PK sintetico'),

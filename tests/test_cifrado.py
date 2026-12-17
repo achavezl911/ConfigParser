@@ -387,7 +387,7 @@ class TestK_Muestra(unittest.TestCase):
                 with self.assertRaises(C.ErrorDestinatarios) as cm:
                     C.leer_destinatarios(ruta)
                 mensaje = cm.exception.args[0]
-                self.assertTrue(mensaje.startswith('config/age_destinatarios.txt, line 2 ("'), mensaje)
+                self.assertTrue(mensaje.startswith('config/age_recipients.txt, line 2 ("'), mensaje)
                 citado = mensaje.split('"', 1)[1].split('"', 1)[0]
                 self.assertLessEqual(len(citado), 8)
                 for i in range(len(linea) - 8):
@@ -400,7 +400,7 @@ class TestArchivos(unittest.TestCase):
     garantías."""
 
     def test_ejemplo_sin_llaves(self):
-        ruta = os.path.join(RAIZ, 'config', 'age_destinatarios.ejemplo.txt')
+        ruta = os.path.join(RAIZ, 'config', 'age_recipients.example.txt')
         with open(ruta, encoding='utf-8') as fh:
             texto = fh.read()
         utiles = [ln for ln in texto.splitlines() if ln.strip() and not ln.strip().startswith('#')]
@@ -426,10 +426,10 @@ class TestArchivos(unittest.TestCase):
             self.assertIn('generar <', motivo)
         self.assertIn("lead consultant's", C.ERROR_VACIO)
         self.assertNotIn('ponga dos', C.ERROR_VACIO)
-        self.assertIn('config/age_destinatarios.ejemplo.txt', E.archivos())
+        self.assertIn('config/age_recipients.example.txt', E.archivos())
 
     def test_gitignore(self):
-        """.gitignore ignora config/age_destinatarios.txt y no el ejemplo (gana la última regla que coincide)."""
+        """.gitignore ignora config/age_recipients.txt y no el ejemplo (gana la última regla que coincide)."""
         with open(os.path.join(RAIZ, '.gitignore'), encoding='utf-8') as fh:
             reglas = [ln.strip() for ln in fh if ln.strip() and not ln.startswith('#')]
 
@@ -442,27 +442,27 @@ class TestArchivos(unittest.TestCase):
                         rel.rsplit('/', 1)[-1], patron)):
                     estado = not negada
             return estado
-        self.assertTrue(ignorado('config/age_destinatarios.txt'))
-        self.assertFalse(ignorado('config/age_destinatarios.ejemplo.txt'))
+        self.assertTrue(ignorado('config/age_recipients.txt'))
+        self.assertFalse(ignorado('config/age_recipients.example.txt'))
         git = shutil.which('git')
         if git and os.path.isdir(os.path.join(RAIZ, '.git')):
-            r = subprocess.run([git, 'check-ignore', '-q', 'config/age_destinatarios.txt'], cwd=RAIZ,
+            r = subprocess.run([git, 'check-ignore', '-q', 'config/age_recipients.txt'], cwd=RAIZ,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
             self.assertEqual(r.returncode, 0)
-            r = subprocess.run([git, 'check-ignore', '-q', 'config/age_destinatarios.ejemplo.txt'], cwd=RAIZ,
+            r = subprocess.run([git, 'check-ignore', '-q', 'config/age_recipients.example.txt'], cwd=RAIZ,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
             self.assertEqual(r.returncode, 1)
 
     def test_entrega_no_lo_empaqueta(self):
         tmp = tempfile.mkdtemp(prefix='cifrado_entrega_')
         self.addCleanup(shutil.rmtree, tmp, True)
-        for rel in ('motor/__init__.py', 'motor/netcap/__init__.py', 'config/LEEME.txt', 'config/opciones.ini',
-                    'config/age_destinatarios.txt', 'config/age_destinatarios.ejemplo.txt'):
+        for rel in ('motor/__init__.py', 'motor/netcap/__init__.py', 'config/README.txt', 'config/options.ini',
+                    'config/age_recipients.txt', 'config/age_recipients.example.txt'):
             _escribir(os.path.join(tmp, *rel.split('/')), 'x')
         with mock.patch.object(E, 'RAIZ', tmp):
             rels = E.archivos()
-        self.assertNotIn('config/age_destinatarios.txt', rels)
-        self.assertIn('config/age_destinatarios.ejemplo.txt', rels)
+        self.assertNotIn('config/age_recipients.txt', rels)
+        self.assertIn('config/age_recipients.example.txt', rels)
 
     def test_modulo(self):
         with open(MODULO, encoding='utf-8') as fh:

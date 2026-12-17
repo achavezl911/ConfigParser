@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Traza técnica, último error y referencia legible (1.6.1, 161-C; DISENO_DIAGNOSTICO_161.md D77, D77b y D78).
 
-- Formato: cada línea de local_only/diagnostico.txt y de output/ultimo_error.txt casa con una plantilla de
+- Formato: cada línea de local_only/trace.txt y de output/last_error.txt casa con una plantilla de
   motor/traza.py; la consola lleva «[ref …]» en el error por archivo y en el error interno.
 - EG2: la misma referencia y la misma huella en dos corridas y con la raíz del kit en otra ruta (proceso aparte); la
   pila trae módulo, función y línea, y ninguna ruta absoluta.
@@ -10,10 +10,10 @@
 - 161-D2: gancho por comando (falla de un parser): tipo, referencia, fingerprint y pila; el mismo export.zip y la
   misma consola.
 - EG9: con secretos registrados, la traza no provoca un código 3 (y sin sus dos defensas, sí).
-- EG13: ultimo_error.txt se reemplaza tras una corrida buena, comprobar(ultimo_error=False) no lo toca, lleva la
+- EG13: last_error.txt se reemplaza tras una corrida buena, comprobar(ultimo_error=False) no lo toca, lleva la
   referencia y un output/ sin escritura no falla.
 - Fuga: marcas en el nombre de archivo, el nombre de equipo, una IP del contenido y el mensaje de una exception no
-  aparecen en diagnostico.txt ni en ultimo_error.txt (tampoco la ruta del kit ni el usuario).
+  aparecen en diagnostic.txt ni en last_error.txt (tampoco la ruta del kit ni el usuario).
 
 Solo muestras sintéticas (rangos de documentación RFC 5737). Ejecutar desde la raíz:  python -m unittest tests.test_traza
 """

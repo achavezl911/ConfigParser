@@ -8,9 +8,9 @@ dist/
 
 # config/: solo la guía, las opciones por defecto y los ejemplos (los mapas reales describen la red de un cliente)
 config/*
-!config/LEEME.txt
-!config/opciones.ini
-!config/*.ejemplo.*
+!config/README.txt
+!config/options.ini
+!config/*.example.*
 
 # Llaves privadas age y salidas cifradas: nunca se suben (no usar *llave*: atraparía tools/llaves.py)
 *identidad*

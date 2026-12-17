@@ -166,8 +166,7 @@ class TestC2Reintentos(Base):
         texto = self.registro_valido(kit)
         self.assertIn('step 10 · nuevo/ left undeleted (OSError)', texto)
         self.assertIn('end · applied · code 0', texto)
-        # EN-P1: las capturas de la 1.6.0 se mueven a input/, como en la reinstalación
-        os.rename(os.path.join(kit, 'entrada'), os.path.join(kit, 'input'))
+        K.renombrar_160(kit)   # EN-P1 y EN-P2: lo que pide CFG-11, como en la reinstalación
         self.assertEqual([g for g, c, _ in K.procesar_y_comprobar(kit) if c != 0], [])
         # REVERTIR con nuevo/ sobrante: lo borra en su cierre
         self.ok(K.revertir(kit), P.arbol_base, kit)
@@ -297,7 +296,7 @@ class TestC5C6Kit(unittest.TestCase):
         return kit
 
     def test_c5_lista_editada_no_saca_entrada(self):
-        """AUD-04: una línea de input/ agregada a SHA256SUMS.txt no sale en diagnostico.txt. EN-P1: tampoco una de
+        """AUD-04: una línea de input/ agregada a SHA256SUMS.txt no sale en diagnostic.txt. EN-P1: tampoco una de
         entrada/ o salida/, las carpetas de la 1.6.0 que un parche deja."""
         for carpeta in ('input', 'entrada', 'salida'):
             with self.subTest(carpeta=carpeta):
@@ -305,9 +304,9 @@ class TestC5C6Kit(unittest.TestCase):
                 with open(os.path.join(kit, K.SUMAS), 'ab') as fh:
                     fh.write(('%s  %s/lab-sw-09-core.txt\r\n' % ('0' * 64, carpeta)).encode('ascii'))
                 codigo, salida = K.correr([os.path.join(kit, 'diagnose.py')])
-                carpetas = glob.glob(os.path.join(glob.escape(os.path.join(kit, 'output')), 'diagnostico_*'))
+                carpetas = glob.glob(os.path.join(glob.escape(os.path.join(kit, 'output')), 'diagnose_*'))
                 self.assertEqual(len(carpetas), 1, salida)
-                with open(os.path.join(carpetas[0], 'diagnostico.txt'), encoding='utf-8') as fh:
+                with open(os.path.join(carpetas[0], 'diagnostic.txt'), encoding='utf-8') as fh:
                     texto = fh.read()
                 self.assertNotIn(carpeta + '/', texto)
                 self.assertNotIn('lab-sw-09', texto)

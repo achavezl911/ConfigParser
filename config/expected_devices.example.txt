@@ -1,8 +1,8 @@
 # Devices expected in the capture of this site. This example is never used.
 #
-# To use it, copy this file with the exact name equipos_esperados.txt, in
+# To use it, copy this file with the exact name expected_devices.txt, in
 # this same folder, and write below one device name per line (the hostname,
-# as it appears in the prompt). If equipos_esperados.txt exists, at the end of
+# as it appears in the prompt). If expected_devices.txt exists, at the end of
 # each run the "SITE WRAP-UP" block says which devices on the list have no
 # capture and which captured devices were not on the list.
 # The file is not sent: it does not go into export\ or into the package.

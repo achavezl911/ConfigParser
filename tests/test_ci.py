@@ -246,7 +246,7 @@ class TestC(unittest.TestCase):
         """AUD-13 (N4): el trabajo «kit» pone un destinatario de prueba, exige export.zip.age, lo descifra y repite
         con python38\\ por CONFIGPARSER_PYTHON."""
         kit = self.yml.split('\n  kit:\n', 1)[1]
-        for texto in ('age_destinatarios.txt', 'export.zip.age', 'descifrar.py', 'CONFIGPARSER_PYTHON',
+        for texto in ('age_recipients.txt', 'export.zip.age', 'descifrar.py', 'CONFIGPARSER_PYTHON',
                       'tools\\llaves.py" generar', '$env:RUNNER_TEMP', 'Encryption: export.zip.age', 'Get-FileHash',
                       "[Text.Encoding]::ASCII", 'python38\\python.exe', 'Write-Host'):
             self.assertIn(texto, kit)

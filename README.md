@@ -3,7 +3,7 @@
 A product the client runs on **their own** computer, with a single command and no flags, to turn the command outputs
 of their network and security devices and the FMC Access Control Policy PDF into a single reviewable package
 (`export.zip`), with no secrets, with an IP inventory and, by default, with the real IP addresses (with
-`pseudonymize = yes` in `config/opciones.ini`, every IPv4 address in the package is pseudonymized).
+`pseudonymize = yes` in `config/options.ini`, every IPv4 address in the package is pseudonymized).
 
 ```
 process.cmd          (Windows; double-click)
@@ -18,12 +18,12 @@ inside `config/` and `output/` are still in Spanish.
 First, on the new computer: `check.cmd` / `sh check.sh` (`python check.py`) checks the copy, write access,
 free space and, if present, the encryption recipients, and processes a synthetic capture; "READY" = it can process
 (1.6.0, D44). On site, before "READY" there must be "Encryption: export.zip.age (N recipient…)"; if it says
-"Encryption: no", `config/age_destinatarios.txt` is missing: nothing is processed or taken. The folder goes on a local
+"Encryption: no", `config/age_recipients.txt` is missing: nothing is processed or taken. The folder goes on a local
 disk that is not synced with the cloud (not the Desktop or Documents of OneDrive or similar). On-site procedure:
 [`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md); keys and decryption (the private key, outside the ConfigParser folder and
 outside synced folders): [`docs/CIFRADO.md`](docs/CIFRADO.md).
 
-If something fails, `diagnose.cmd` / `sh diagnose.sh` (`diagnose.py`) leaves in `output/diagnostico_<date_time>/`
+If something fails, `diagnose.cmd` / `sh diagnose.sh` (`diagnose.py`) leaves in `output/diagnose_<date_time>/`
 a summary with reason codes (`PRE-…`, `CFG-…`, `COR-…`, `PAR-…`) and no captures, passwords, device names or IP
 addresses. Product changes after 1.6.1 arrive as patches built from `parche/` (`APLICAR_PARCHE.cmd`, with
 `REVERTIR.cmd` and `CONTINUAR.cmd` in `historial_parches/`, the patch history).
@@ -92,13 +92,13 @@ tables:
   the system one; the console says which Python it runs with.
 - **Pre-check and `check` (D44).** Before processing: intact copy against `SHA256SUMS.txt`, write access to
   `output/` and free space; if something fails, code 1 and nothing processed.
-- **Encrypted output (D45, reworks D31).** With `config/age_destinatarios.txt`, `export.zip` is encrypted in age format
+- **Encrypted output (D45, reworks D31).** With `config/age_recipients.txt`, `export.zip` is encrypted in age format
   in pure Python, verified round trip and `export.zip.age` is left; code 4 if it fails. On each owner's computer, never
   on the one that processes: `tools/llaves.py` and `tools/descifrar.py`.
 - **No half failures (D39 to D41).** Names over 120 characters bounded; a write failure of a derived output does not
   bring down the package; a damaged `.docx` or RTF stays `skipped_corrupted` with an instruction.
 - **Code 3 on site (D46)** with the input files involved and what to do; **site wrap-up (D47)**: progress, "SITE
-  WRAP-UP" block, `config/equipos_esperados.txt` (expected devices) and `local_only/consola.txt`.
+  WRAP-UP" block, `config/expected_devices.txt` (expected devices) and `local_only/console.txt`.
 - **Field kit (D48)** and **CI (D42)**: see below.
 
 ConfigParser 1.6.1 is a full kit (see [`CHANGELOG.md`](CHANGELOG.md)): everything visible in English, reason codes,
@@ -117,7 +117,7 @@ motor/                 orchestrator, pre-check (previa.py), encryption (cifrado.
 motor/netcap/          Netcap package (modules by layers); motor/netcap_parser.py is its facade
 parche/                patch tool (aplicador/), lock (compuerta.py), launchers, bases and PARCHE.plantilla.txt
 input/               the client leaves their files here (empty in the repository)
-config/                optional settings (see config/LEEME.txt); only opciones.ini and the examples are versioned
+config/                optional settings (see config/README.txt); only options.ini and the examples are versioned
 output/                one <YYYYMMDD_HHMMSS> folder per run and the pseudonym key (ignored by git)
 docs/                  architecture, encryption, field guide and record; inherited from each engine (netcap, acp)
 tests/                 tests (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py and one
@@ -197,7 +197,7 @@ Windows, Python 3.8 and the current one), with no secrets or artifacts.
 | 2 | Finished with warnings (skipped files, commands without a parser, ACP with ERROR validation, etc.; the `tech_section` sections of a show tech do not count) |
 | 1 | Error: old Python, empty `input/`, invalid configuration, failed pre-check (damaged copy, no write access, no space, recipients, another run in progress, a half-applied patch), common write failure or full disk, internal error or interruption |
 | 3 | The secret check found a secret: there is no package; the console lists the input files involved and what to do (since 1.6.0, D46) |
-| 4 | With `config/age_destinatarios.txt`: `export.zip.age` could not be encrypted or verified; `export.zip` stays unencrypted and there is no `.age` (since 1.6.0, D45) |
+| 4 | With `config/age_recipients.txt`: `export.zip.age` could not be encrypted or verified; `export.zip` stays unencrypted and there is no `.age` (since 1.6.0, D45) |
 
 Each error also carries a reason code (`motor/motivos.py`); the field guide has the table with what to do.
 
@@ -208,7 +208,7 @@ python tools/armar_entrega.py
 ```
 
 It creates `dist/ConfigParser_v<version>.zip` (only `process.*`, `check.*`, `diagnose.*`,
-`diagnose_templates.py`, `motor/*.py`, `motor/netcap/**/*.py`, `input/`, `config/` with LEEME, `opciones.ini`
+`diagnose_templates.py`, `motor/*.py`, `motor/netcap/**/*.py`, `input/`, `config/` with README.txt, `options.ini`
 and examples, `README.txt`, `CAPTURE_COMMANDS.txt`, `FIELD_GUIDE.txt`, `ENCRYPTION_RECORD.txt` and `SHA256SUMS.txt`)
 and `dist/SHA256SUMS.txt`. The zip is reproducible: two runs on the same tree with the same interpreter give the same
 file (compression may change between Python versions).
@@ -230,7 +230,7 @@ licenses in `LICENSES/` and a single `SHA256SUMS.txt` of the whole kit, which th
 - The delivery (and so the kit) has `CAPTURE_COMMANDS.txt` (the read-only commands per platform, generated from the
   product catalog), `FIELD_GUIDE.txt` (`docs/GUIA_CAMPO.md`) and `ENCRYPTION_RECORD.txt`
   (`docs/CONSTANCIA_CIFRADO.txt`, to print and sign with the client).
-- The kit does not carry `tests/`, `tools/`, `docs/` or `config/age_destinatarios.txt`: the public keys are added to
+- The kit does not carry `tests/`, `tools/`, `docs/` or `config/age_recipients.txt`: the public keys are added to
   the `config/` of the extracted kit (see `docs/CIFRADO.md` and `docs/GUIA_CAMPO.md`).
 - **The kit is not published** (neither in the repository nor as a release): whoever prepares the visit builds it. The
   CI flow builds it and tests it on Windows (`kit` job) without keeping it.

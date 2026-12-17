@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Traza técnica, último error y referencia legible (1.6.1, 161-C; docs/ARQUITECTURA.md §19, D77, D77b y D78).
 
-- output/<corrida>/local_only/diagnostico.txt (D77), siempre y sin bandera. Las líneas se juntan en memoria hasta que
+- output/<corrida>/local_only/trace.txt (D77), siempre y sin bandera. Las líneas se juntan en memoria hasta que
   Netcap prepara la carpeta de la corrida (evento «carpeta» del observador, netcap util.OBSERVER_EVENTS); desde ahí
   cada línea se agrega al disco en cuanto se escribe. La de inicio de un archivo queda escrita antes de procesarlo:
   una corrida cortada termina en el archivo en curso.
@@ -11,7 +11,7 @@
   usuario ni máquina. El validador de 161-D usa estas plantillas: solo se agregan entre versiones.
 - Pasa por la misma depuración que run.log (evento «depuracion») como defensa adicional. Netcap deja el archivo
   fuera de su autochequeo de secretos (no hay código 3 por la traza) y fuera de export/: export.zip no cambia.
-- output/ultimo_error.txt (D77b): código de motivo, comando, versión, fecha local y la referencia si hay; nunca el
+- output/last_error.txt (D77b): código de motivo, comando, versión, fecha local y la referencia si hay; nunca el
   texto del error. Lo escriben los errores (código 1 de la previa o de la configuración, cifrado no hecho,
   FatalError de Netcap y excepciones). Una corrida que pasa la previa lo reemplaza con «sin error». Archivo temporal
   en output/ y os.replace; si output/ no se puede escribir, no falla (la consola ya muestra el código).
@@ -40,8 +40,8 @@ from . import fmc_acp
 from . import netcap_parser as netcap
 from . import ubicacion
 
-ARCHIVO = 'diagnostico.txt'
-ULTIMO = 'ultimo_error.txt'
+ARCHIVO = 'trace.txt'
+ULTIMO = 'last_error.txt'
 MB = 1024 * 1024
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STDLIB = os.path.dirname(os.path.abspath(shutil.__file__))   # W-02: en el Python embebible, …\pythonNN.zip
@@ -382,10 +382,10 @@ class Traza(object):
     def __init__(self, raiz, comando, ultimo_error=True):
         self.raiz = raiz
         self.comando = comando if comando in COMANDOS else COMANDOS[0]
-        self.ultimo_error = ultimo_error   # False: no toca output/ultimo_error.txt (autoprueba de diagnostico)
+        self.ultimo_error = ultimo_error   # False: no toca output/last_error.txt (autoprueba de diagnostico)
         self.comienzo = _ahora()
         self.lineas = []
-        self.ruta = None      # local_only/diagnostico.txt, desde el evento «carpeta»
+        self.ruta = None      # local_only/trace.txt, desde el evento «carpeta»
         self.depurar = None   # la depuración de run.log, desde el evento «depuracion»
         self.motivo = None    # el último código de motivo registrado
         self.archivos = {}    # número -> hora de inicio
@@ -487,7 +487,7 @@ class Traza(object):
 
     # --- etapas del orquestador ---
     def previa(self, n):
-        """La previa pasó: su línea y «sin error» en output/ultimo_error.txt."""
+        """La previa pasó: su línea y «sin error» en output/last_error.txt."""
         try:
             self._poner([self._linea(PREVIA_SIN_LISTA) if n is None else self._linea(PREVIA, archivos=n)])
             self._ultimo(ULTIMO_SIN_ERROR)
@@ -504,7 +504,7 @@ class Traza(object):
             pass
 
     def error(self, codigo, exc=None):
-        """Un error con su código de motivo: línea (y pila si hay excepción) y output/ultimo_error.txt. Devuelve la
+        """Un error con su código de motivo: línea (y pila si hay excepción) y output/last_error.txt. Devuelve la
         referencia (None sin excepción)."""
         try:
             self.motivo = codigo
@@ -539,7 +539,7 @@ class Traza(object):
             pass
 
     def _ultimo(self, plantilla, **campos):
-        """output/ultimo_error.txt por archivo temporal y os.replace. Sin output/ (un código 1 temprano no la crea)
+        """output/last_error.txt por archivo temporal y os.replace. Sin output/ (un código 1 temprano no la crea)
         o sin escritura en ella, nada: la consola ya muestra el código."""
         salida = os.path.join(self.raiz, 'output')
         if not self.ultimo_error or not os.path.isdir(netcap.fs_path(salida)):

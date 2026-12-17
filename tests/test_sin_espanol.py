@@ -3,7 +3,7 @@
 
 Arma la entrega (tools/armar_entrega.py) en un directorio temporal y corre sus copias en ESCENARIOS: procesar,
 comprobar y diagnostico en una corrida correcta y un caso de cada código de salida 1 a 4 (PRE-01 con un archivo
-del producto alterado, CFG-01 con opciones.ini inválido, todos los fixtures de muestra, la fuga simulada de
+del producto alterado, CFG-01 con options.ini inválido, todos los fixtures de muestra, la fuga simulada de
 tests/test_codigo3.py y la falla del cifrado simulada como en tests/test_cifrado_salida.py; los dos últimos, en
 proceso, porque hace falta un parche). Con tools/buscar_espanol.py revisa las áreas de AREAS, escribe el detalle en
 DETALLE (W-16: en una carpeta temporal propia) e imprime la tabla de conteos por área.
@@ -95,9 +95,9 @@ REVISADAS = (
     (r'(^|/)export/(.+/)?[^/]+\.md$', 'reporte', 'md'),
     (r'(^|/)export/[^/]+\.xlsx$', 'reporte', 'xlsx'),
     (r'(^|/)export/acp/[^/]+\.xlsx$', 'reporte', 'xlsx'),   # EN-I: Excel de ACP por política
-    (r'(^|/)local_only/diagnostico\.txt$', 'diagnóstico', 'texto'),
-    (r'^output/ultimo_error\.txt$', 'diagnóstico', 'texto'),
-    (r'^output/diagnostico_[^/]+/diagnostico\.txt$', 'diagnóstico', 'texto'),
+    (r'(^|/)local_only/trace\.txt$', 'diagnóstico', 'texto'),
+    (r'^output/last_error\.txt$', 'diagnóstico', 'texto'),
+    (r'^output/diagnose_[^/]+/diagnostic\.txt$', 'diagnóstico', 'texto'),
 )
 EXCLUIDAS = (   # (patrón, motivo): lo que no se revisa de output/
     (r'(^|/)export/(configs_sanitized|raw_sanitized)/', 'copia saneada de la entrada'),
@@ -105,11 +105,11 @@ EXCLUIDAS = (   # (patrón, motivo): lo que no se revisa de output/
     (r'(^|/)export/diagrams/', 'diagramas DOT (fuera del encargo)'),
     (r'(^|/)export/manifest\.json$', 'manifiesto (para máquinas)'),
     (r'(^|/)export\.zip(\.age)?(\.sha256)?$', 'zip de export/ (mismo contenido) y su huella'),
-    (r'(^|/)local_only/consola\.txt$', 'copia de la consola (ya contada en consola)'),
-    (r'(^|/)local_only/(pseudonym_map\.csv|correspondencia\.txt)$', 'correspondencia con valores de la entrada'),
-    (r'^output/llave_seudonimos\.txt$', 'llave de seudónimos'),
-    (r'^output/diagnostico_[^/]+/diagnostico\.zip(\.age)?$', 'zip del diagnóstico (mismo diagnostico.txt)'),
-    (r'^output/comprobacion_[^/]+/entrada_sintetica/', 'captura sintética de comprobar (es su entrada)'),
+    (r'(^|/)local_only/console\.txt$', 'copia de la consola (ya contada en consola)'),
+    (r'(^|/)local_only/(pseudonym_map\.csv|file_map\.txt)$', 'correspondencia con valores de la entrada'),
+    (r'^output/pseudonym_key\.txt$', 'llave de seudónimos'),
+    (r'^output/diagnose_[^/]+/diagnostic\.zip(\.age)?$', 'zip del diagnóstico (mismo diagnostic.txt)'),
+    (r'^output/check_[^/]+/synthetic_input/', 'captura sintética de comprobar (es su entrada)'),
 )
 # Columnas (clave CSV) con valores de la entrada: no se revisan sus celdas (el encabezado sí). '*' = en toda tabla.
 COLUMNAS_ENTRADA = {
@@ -329,7 +329,7 @@ class Medicion(object):
             fh.write('# alterado\n')
         yield 'pre', [self.correr('pre', raiz, c) for c in ('process', 'check', 'diagnose')], [1, 1, 0]
         raiz = self.kit('cfg', LIMPIAS)
-        with open(os.path.join(raiz, 'config', 'opciones.ini'), 'w', encoding='utf-8') as fh:
+        with open(os.path.join(raiz, 'config', 'options.ini'), 'w', encoding='utf-8') as fh:
             fh.write('[general\nx = 1\n')
         yield 'cfg', [self.correr('cfg', raiz, c) for c in ('process', 'check')], [1, 1]
         raiz = self.kit('codigo2', sorted(os.listdir(MUESTRAS)))
@@ -344,7 +344,7 @@ class Medicion(object):
         yield 'codigo3', [self.en_proceso('codigo3', raiz, mock.patch.object(
             segmentacion, 'raw_candidate_redact', deja_pasar))], [3]
         raiz = self.kit('codigo4', LIMPIAS)
-        with open(os.path.join(raiz, 'config', 'age_destinatarios.txt'), 'w', encoding='utf-8') as fh:
+        with open(os.path.join(raiz, 'config', 'age_recipients.txt'), 'w', encoding='utf-8') as fh:
             fh.write('# destinatarios sintéticos\n\n' + ''.join(generar()[1] + '\n' for _ in range(2)))
         real = C.verificar_archivo
 

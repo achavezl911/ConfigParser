@@ -91,8 +91,8 @@ def verificar_espacio(ctx, previo, nuevo_obj):
 
 
 def estado_actual(ctx, base):
-    """Lo que el parche toca y cómo está: producto de base y destino, ejemplos y config/LEEME.txt solo si están
-    intactos (D69) y la lista del disco. Nunca config/opciones.ini ni otros archivos del cliente."""
+    """Lo que el parche toca y cómo está: producto de base y destino, ejemplos y config/README.txt solo si están
+    intactos (D69) y la lista del disco. Nunca config/options.ini ni otros archivos del cliente."""
     lb, ld = ctx.listas[base][1], ctx.listas[ctx.destino][1]
     previo = {r: huella_kit(ctx, r) for r in sorted(set(producto(lb)) | set(producto(ld)))}
     for r in sorted(set(lb) | set(ld)):

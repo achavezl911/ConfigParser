@@ -1,8 +1,8 @@
 # Recipients of the encrypted output (age format). This example is never used.
 #
 # To encrypt the output, copy this file with the exact name
-# age_destinatarios.txt, in this same folder, and write the project's public
-# keys below, one per line. If age_destinatarios.txt exists, each run leaves
+# age_recipients.txt, in this same folder, and write the project's public
+# keys below, one per line. If age_recipients.txt exists, each run leaves
 # output\<date_time>\export.zip.age; if it does not exist, the output is not
 # encrypted.
 #

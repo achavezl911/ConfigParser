@@ -6,7 +6,7 @@ Place: ________________________________________   Date: ____________________
 1. Scheme and client decision
    The results package is encrypted on the client's computer (export.zip.age)
    before it leaves that computer. It can only be opened with the private key
-   that matches one of the public keys in config\age_destinatarios.txt (the
+   that matches one of the public keys in config\age_recipients.txt (the
    recipients file). The unencrypted copy (export\ and export.zip) stays on
    the client's computer for their review. Each private key is kept by its
    owner and never goes to the computer where processing happens. With a
@@ -16,7 +16,7 @@ Place: ________________________________________   Date: ____________________
    [ ] The client declined to generate their key: the output is encrypted
        only to the lead consultant's key.
 
-2. Public keys in config\age_destinatarios.txt (last 8 characters)
+2. Public keys in config\age_recipients.txt (last 8 characters)
    Lead consultant (always):          age1... _ _ _ _ _ _ _ _
    Client (optional):                 age1... _ _ _ _ _ _ _ _   [ ] n/a
 

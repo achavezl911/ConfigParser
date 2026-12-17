@@ -117,6 +117,7 @@ class TestEP5Reparar(Base):
         with open(os.path.join(K.historial(kit), 'estado_previo.json'), encoding='ascii') as fh:
             previo = json.load(fh)['archivos']
         self.assertEqual((previo[CAMBIA], previo['motor/orquestador.py']), (K.sha(alterado), 'ausente'))
+        K.renombrar_160(kit)   # EN-P2 (R4): sin los nombres de la 1.6.0, como EP1
         codigo, salida = K.correr([os.path.join(kit, 'check.py')])
         self.assertEqual(codigo, 0, salida)
         cliente = K.cliente(kit)   # comprobar escribe en output/
@@ -358,7 +359,7 @@ class TestEP8Bloqueos(Base):
 class TestEP9Corrida(Base):
 
     def _marca(self, kit, datos=b'ConfigParser 1.6.1\r\nCorrida sintetica\r\n'):
-        ruta = os.path.join(kit, 'output', 'EN_USO.txt')   # la marca es de la 1.6.1 (output/), aun en la base
+        ruta = os.path.join(kit, 'output', 'IN_USE.txt')   # la marca es de la 1.6.1 (output/), aun en la base
         os.makedirs(os.path.dirname(ruta), exist_ok=True)
         with open(ruta, 'wb') as fh:
             fh.write(datos)
@@ -393,7 +394,7 @@ class TestEP9Corrida(Base):
         cliente, real = K.cliente(kit), os.replace
 
         def ocupada(a, b):
-            if os.path.basename(a) == 'EN_USO.txt':
+            if os.path.basename(a) == 'IN_USE.txt':
                 raise PermissionError(13, 'error 32 (simulado)')
             return real(a, b)
         with mock.patch.object(G, 'CANDADO', False):
@@ -466,8 +467,9 @@ class TestEP10Extraccion(Base):
         kit = P.nuevo_kit()
         casa = self._mover(kit, [K.PARCHE, K.PARCHE])
         codigo, salida = K.correr(['sh', os.path.join(casa, 'aplicar_parche.sh')])
-        self.assertEqual(codigo, 0, salida)
-        self.assertIn('READY', salida)
+        self.assertEqual(codigo, 1, salida)   # EN-P2 (R4): aplicado; el check final da CFG-11 (nombres de la 1.6.0)
+        self.assertIn('Patch applied', salida)
+        self.assertIn(K.CFG11, salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
 
     def test_desde_el_zip_o_demasiado_hondo(self):
@@ -496,8 +498,9 @@ class TestEP13Rutas(Base):
         self.assertGreater(len(donde), 200)
         kit = P.nuevo_kit(donde)
         codigo, salida = K.correr(['sh', os.path.join(kit, K.PARCHE, 'aplicar_parche.sh')], cwd=kit)
-        self.assertEqual(codigo, 0, salida)
-        self.assertIn('READY', salida)
+        self.assertEqual(codigo, 1, salida)   # EN-P2 (R4): aplicado; el check final da CFG-11 (nombres de la 1.6.0)
+        self.assertIn('Patch applied', salida)
+        self.assertIn(K.CFG11, salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
         codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'revertir.sh')])
         self.assertEqual(codigo, 0, salida)

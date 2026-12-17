@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Copia de la consola en local_only/consola.txt (1.6.0, D47).
+"""Copia de la consola en local_only/console.txt (1.6.0, D47).
 
 1.6.1 (161-C): sale de orquestador.py sin cambiar su comportamiento, para que el orquestador quepa en 25.600 bytes
 con los ganchos de la traza técnica (traza.py).
@@ -10,7 +10,7 @@ import sys
 
 from . import netcap_parser as netcap
 
-CONSOLA = 'consola.txt'
+CONSOLA = 'console.txt'
 CONSOLA_ERROR = 'Warning: could not save local_only/%s (%%s).' % CONSOLA
 
 
@@ -31,7 +31,7 @@ class _Duplicado(object):
 
 class Consola(object):
     """D47: duplica sys.stdout y sys.stderr desde que se crea; terminar() los restaura y, si la carpeta de la corrida
-    existe (la fija orquestador._ejecutar), escribe todo lo impreso en local_only/consola.txt. La consola no cambia."""
+    existe (la fija orquestador._ejecutar), escribe todo lo impreso en local_only/console.txt. La consola no cambia."""
 
     def __init__(self):
         self.texto = []

@@ -2,12 +2,12 @@ config\ - optional ConfigParser settings
 =======================================
 
 All files are optional and are detected by their exact name. If a file does
-not exist, it is ignored. The *.ejemplo.* files (examples) are never used:
+not exist, it is ignored. The *.example.* files (examples) are never used:
 copy one with the exact name and edit it.
 
   File               What it is for
   -----------------  ----------------------------------------------------------
-  opciones.ini       Run options, section [general]:
+  options.ini        Run options, section [general]:
                        organization = text for the cover and footer of the
                                       report
                        project      = project name for the cover
@@ -20,19 +20,19 @@ copy one with the exact name and edit it.
   zones_map.csv      Interface or zone -> domain (IT, OT, OT-DMZ, MGMT,
                      EXTERNAL). Columns: device,interface_or_zone,domain
                      (device = * for all devices).
-                     Example: zones_map.ejemplo.csv
+                     Example: zones_map.example.csv
   networks_map.csv   Network -> domain. Columns: cidr,domain.
-                     Example: networks_map.ejemplo.csv
-  ciclo.csv          End of sale and end of support by model or version
+                     Example: networks_map.example.csv
+  lifecycle.csv      End of sale and end of support by model or version
                      (life cycle). Columns:
                      type,value,end_of_sale,end_of_support,note
                      (type = model | version; dates YYYY-MM-DD). A 1.6.0
                      file (columns tipo,valor,fin_venta,fin_soporte,nota) is
                      still read.
-                     Example: ciclo.ejemplo.csv (example dates: check them
+                     Example: lifecycle.example.csv (example dates: check them
                      with the vendor).
   logo.png           PNG logo for the cover of reporte.html.
-  age_destinatarios.txt
+  age_recipients.txt
                      age public keys (age1...) to encrypt the output
                      (recipients), one per line: one or two (the lead
                      consultant's always; the client's, if they provide
@@ -49,8 +49,8 @@ copy one with the exact name and edit it.
                      (age-destinatarios.txt, .txt.txt...), gives code 1.
                      If it is missing, the console says
                      "Encryption: no (...)": do not process (see README.txt).
-                     Example: age_destinatarios.ejemplo.txt
-  equipos_esperados.txt
+                     Example: age_recipients.example.txt
+  expected_devices.txt
                      Expected devices in the site capture, one name per line
                      (# and empty lines are ignored; case does not matter
                      and the domain is dropped: lab-sw-01.example.com
@@ -58,7 +58,7 @@ copy one with the exact name and edit it.
                      have no capture and which captured devices were not on
                      the list. It does not go into export\. UTF-8 text: if
                      it cannot be read, the run stops with a message
-                     (code 1). Example: equipos_esperados.ejemplo.txt
+                     (code 1). Example: expected_devices.example.txt
 
 The maps describe the client's network: do not share them outside the
 project.
