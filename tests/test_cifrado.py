@@ -415,8 +415,8 @@ class TestArchivos(unittest.TestCase):
         self.assertNotIn('office', texto.lower())
 
     def test_textos_de_campo_n1(self):
-        """N1 (auditoría 1.6.0): la guía y README.txt advierten de las carpetas sincronizadas y de «Cifrado: no»; los
-        motivos que mandan generar una llave dicen dónde (generar <archivo>). EN-H: «Encryption: no»."""
+        """N1 (auditoría 1.6.0): la guía y README.txt advierten de las carpetas sincronizadas y de «Encryption: no» (antes «Cifrado: no»); los
+        motivos que mandan generar una llave dicen dónde (generar <archivo>)."""
         for rel in ('docs/GUIA_CAMPO.md', 'README.txt'):
             with open(os.path.join(RAIZ, rel), encoding='utf-8') as fh:
                 texto = fh.read()

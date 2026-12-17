@@ -234,7 +234,7 @@ class TestValidador(unittest.TestCase):
         'carpeta': (['diagnose_20261208_101010', 'diagnose_20261208_101010_2'],
                     ['diagnose_x', 'diagnostico_20261208_101010']),
         'estado_paso': (['start', 'failure'], ['roto', 'inicio']),
-        'accion': (['replaced', 'kept aside'], ['borrado', 'reemplazado']),
+        'accion': (['replaced', 'set aside'], ['borrado', 'reemplazado']),
         'resultado': (['applied', 'terminal state'], ['roto', 'estado terminal']),
         'archivo_config': (['zones_map.csv', 'output/pseudonym_key.txt'], ['swplantanorte01.csv', 'zones.csv']),
         'estado_config': (['valid', 'present', 'not present'], ['roto', 'válido']),

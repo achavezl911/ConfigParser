@@ -492,22 +492,63 @@ class TestHerramienta(unittest.TestCase):
     def test_texto_en_espanol(self):
         c = B.buscar('Revise la carpeta de salida: no se generó el archivo.\n¡Verificación!', 'x', 'prueba')
         self.assertEqual([m.marca for m in c],
-                         ['revise', 'la', 'carpeta', 'de', 'no se', 'ó', 'el', 'archivo', '¡', 'verificación'])
+                         ['revise', 'la', 'carpeta', 'de', 'salida', 'no se', 'ó', 'el', 'archivo', '¡',
+                          'verificación'])
         self.assertEqual(B.formato(c[0]), 'x · prueba:1 · revise')
         self.assertEqual(c[-1].linea, 2)
 
     def test_ingles_con_rutas_da_cero(self):
         texto = ('Copy the captures to input\\ and run process.cmd.\n'
                  'Open output\\20261211_101500\\export\\report.html; the package is export.zip.age.\n'
-                 'Check config/equipos_esperados.txt, config\\opciones.ini and LEEME.txt.\n'
+                 'Check config/expected_devices.txt, config\\options.ini and README.txt.\n'
                  'If a patch stops halfway, run patch_history\\1.6.0_to_1.6.1\\CONTINUE.cmd.\n'
                  'SHA-256 73106ac5571ebecca40202af966de7b7f2a10bc6 · ERROR [PRE-01] · Warning [PRE-09]\n')
         self.assertEqual(B.buscar(texto, 'x', 'prueba'), [])
 
-    def test_permitido_solo_en_rutas(self):
-        self.assertEqual(B.marcas('see config/equipos_esperados.txt'), [])
-        self.assertEqual(B.marcas('equipos_esperados is optional'), ['equipos'])
+    def test_nombres_viejos(self):
+        """EN-P5: sin excepciones generales de nombres; un nombre viejo es marca en una ruta y suelto."""
+        self.assertEqual(B.marcas('see config/equipos_esperados.txt'), ['equipos', 'esperados'])
+        self.assertEqual(B.marcas('Check config\\opciones.ini, LEEME.txt and historial_parches\\'),
+                         ['opciones', 'leeme', 'historial', 'parches'])
+        self.assertEqual(B.marcas('run procesar.cmd, then APLICAR_PARCHE.cmd'), ['procesar', 'aplicar_parche'])
         self.assertEqual(B.marcas('output\\<corrida>\\export'), ['corrida'])
+
+    def test_compatibilidad(self):
+        """EN-P5: el nombre viejo de un par solo se acepta en la línea que trae su nombre nuevo."""
+        self.assertEqual(B.marcas('config\\opciones.ini is the 1.6.0 name: rename it to options.ini.'), [])
+        self.assertEqual(B.marcas('| `salida\\llave_seudonimos.txt` | `output\\pseudonym_key.txt` |'), [])
+        self.assertEqual(B.marcas('entrada\\ is the 1.6.0 name.'), ['entrada'])
+        self.assertEqual(B.marcas('config\\opciones.ini is now config\\expected_devices.txt'), ['opciones'])
+        self.assertEqual(B.marcas('LEEME.txt is now README.txt'), ['leeme'])   # no es un par de compatibilidad
+
+    def test_compatibilidad_sale_del_codigo(self):
+        """Cada par de COMPATIBILIDAD es uno de los nombres que el código todavía acepta, y dice por qué."""
+        from motor import previa
+        from motor.netcap import comparacion
+        import ap_comun
+        def base(r):
+            return r.rstrip('/').rsplit('/', 1)[-1]
+        por = collections.defaultdict(set)
+        for viejo, nuevo, motivo in B.COMPATIBILIDAD:
+            self.assertTrue(motivo)
+            self.assertNotEqual(B.marcas(viejo), [], viejo)   # sin su nombre nuevo es marca
+            por[motivo].add((viejo, nuevo))
+        self.assertEqual(por['CFG-11'], set((base(v), base(n)) for v, n, _t in previa.NOMBRES_VIEJOS))
+        self.assertEqual(por['--diff con un paquete 1.6.0'], set(comparacion.LEGACY_TABLES.items()))
+        import ap_guardas
+        self.assertEqual(set(v for v, _n in por['aplicador sobre una base 1.6.0']),
+                         set(p[:-3] for p in ap_comun.PUNTOS if p[:-3] not in ('process', 'check', 'inventario')) |
+                         set([ap_guardas.CONSOLA[-1]]))
+        self.assertIn("'destinatarios'", _leer(os.path.join(RAIZ, 'motor', 'previa.py')))   # PRE-06 (_parecido)
+        self.assertEqual(len(B.COMPATIBILIDAD), 13)
+
+    def test_rutas_del_repositorio(self):
+        """EN-P5: en una ruta del repositorio (nombres internos, fuentes de docs/) los nombres viejos no cuentan; las
+        palabras sí."""
+        self.assertEqual(B.marcas('docs/GUIA_CAMPO.md, tests/test_cifrado_salida.py, motor/diagnostico_completo.py'),
+                         [])
+        self.assertEqual(B.marcas('motor/netcap/corrida.py'), ['corrida'])
+        self.assertEqual(B.marcas('GUIA_CAMPO.txt'), ['guia_campo'])
 
     def test_lectores(self):
         self.assertEqual(B.textos_lanzador('@echo off\r\nset X=1\r\n>&2 echo No se pudo.\r\n'), [(3, ' No se pudo.')])

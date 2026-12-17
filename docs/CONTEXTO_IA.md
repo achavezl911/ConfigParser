@@ -3,7 +3,7 @@
 > Documento de contexto para que un agente de IA entienda **para qué sirve** ConfigParser y **cómo está
 > construido**, antes de usarlo, analizar su salida o modificar su código. Estado al 14 de diciembre de 2026:
 > versión **1.6.1** (Netcap 1.9.1, ACP 1.2.0), entregada como kit completo: todo lo visible en inglés, códigos de
-> motivo, `diagnostico.cmd`, mecanismo de parches, capturas sin prompt y arreglos de Windows. Lo construido en la
+> motivo, `diagnose.cmd`, mecanismo de parches, capturas sin prompt y arreglos de Windows. Lo construido en la
 > 1.6.1 está en `ARQUITECTURA.md` §20 y sus decisiones en §19.
 > Repositorio: `github.com/achavezl911/ConfigParser` (**público**). El diseño formal (contrato y decisiones) está en
 > [`ARQUITECTURA.md`](ARQUITECTURA.md); este documento lo resume y lo conecta con el código.
@@ -15,8 +15,8 @@
 1. ConfigParser es una herramienta de Python (solo biblioteca estándar, Python ≥ 3.8) que una consultora de
    ciberseguridad entrega a sus clientes.
 2. Se ejecuta **en el equipo del cliente** (desde la 1.6.0, normalmente el consultor con el kit de campo) con una
-   sola instrucción sin banderas: `procesar.cmd` (Windows), `sh procesar.sh` (Linux) o `python procesar.py`; antes,
-   `comprobar` dice si ese equipo puede procesar, y `diagnostico.cmd` junta lo necesario para entender una falla.
+   sola instrucción sin banderas: `process.cmd` (Windows), `sh process.sh` (Linux) o `python process.py`; antes,
+   `check` dice si ese equipo puede procesar, y `diagnose.cmd` junta lo necesario para entender una falla.
 3. Procesa salidas de comandos de solo lectura de equipos de red y seguridad, los eventos de conexión del Cisco
    FMC (CSV) y el reporte PDF "Access Control Policy Report" del FMC.
 4. Produce un paquete (`export.zip`) **sin secretos**, con inventario normalizado, un **inventario de IP**, 44
@@ -24,7 +24,7 @@
    convertida a Excel.
 5. El cliente revisa el paquete; desde la 1.6.0 sale cifrado (`export.zip.age`, formato age, llave pública) si
    `config/` trae los destinatarios. La herramienta nunca usa la red. Desde la 1.6.1 todo lo visible está en inglés
-   (los nombres de archivos y carpetas no cambian) y cada error lleva un código de motivo dictable (`PRE-02`).
+   (también los nombres de archivos y carpetas) y cada error lleva un código de motivo dictable (`PRE-02`).
 
 ---
 
@@ -52,18 +52,18 @@ ejecuta un catálogo fijo de verificaciones. Cada hallazgo y cada fila del inven
 
 | Actor | Qué hace |
 |---|---|
-| Consultora | Pide al cliente los comandos de solo lectura (`COMANDOS_CAPTURA.txt`); prepara `config/` (mapas de dominios, equipos esperados, llaves públicas del cifrado); entrega `ConfigParser_vX.Y.Z.zip` o arma el kit de campo (entrega + Python embebible) |
-| Operador (consultor en sitio o cliente) | Copia la carpeta a una ruta local corta (menos de ~190 caracteres) que no se sincronice con la nube (no Escritorio ni Documentos de OneDrive o similar), corre `comprobar` («READY: this computer can process.» y «Encryption: export.zip.age (…)»; con «Encryption: no» se detiene), copia las capturas en `entrada\`, corre `procesar`, lee el cierre de sitio, recaptura lo que falte y vuelve a correr (guía: `docs/GUIA_CAMPO.md`). Si algo falla, dicta el código de motivo y corre `diagnostico.cmd` (manda `diagnostico.zip.age`, nunca `local_only\`) |
-| Consultora (versiones posteriores) | Arma un parche con `tools/armar_parche.py`; el operador corre `APLICAR_PARCHE.cmd`, que solo cambia el programa, ofrece `REPAIR` para una copia que no coincide del todo y deja `CONTINUAR.cmd`/`REVERTIR.cmd` en `historial_parches\` (D66–D76) |
-| Área de seguridad del cliente | Revisa `export\` con la guía `00_LEEME_REVISION.md` y aprueba. Desde la 1.2.0 la guía y la portada del HTML avisan que el paquete lleva las IP reales |
-| Cliente / consultor | Sin cifrado, el cliente envía `export.zip` y su `.sha256` por su canal; con cifrado se lleva solo `export.zip.age` y sus dos huellas, y `CONSTANCIA_CIFRADO.txt` firmada (qué llaves, ensayo, SHA-256) |
-| Consultora | Verifica la huella, analiza hallazgos, tablas e inventario de IP, y pide lo que falte (`comandos_faltantes.txt`) |
+| Consultora | Pide al cliente los comandos de solo lectura (`CAPTURE_COMMANDS.txt`); prepara `config/` (mapas de dominios, equipos esperados, llaves públicas del cifrado); entrega `ConfigParser_vX.Y.Z.zip` o arma el kit de campo (entrega + Python embebible) |
+| Operador (consultor en sitio o cliente) | Copia la carpeta a una ruta local corta (menos de ~190 caracteres) que no se sincronice con la nube (no Escritorio ni Documentos de OneDrive o similar), corre `check` («READY: this computer can process.» y «Encryption: export.zip.age (…)»; con «Encryption: no» se detiene), copia las capturas en `input\`, corre `process`, lee el cierre de sitio, recaptura lo que falte y vuelve a correr (guía: `docs/GUIA_CAMPO.md`). Si algo falla, dicta el código de motivo y corre `diagnose.cmd` (manda `diagnostic.zip.age`, nunca `local_only\`) |
+| Consultora (versiones posteriores) | Arma un parche con `tools/armar_parche.py`; el operador corre `APPLY_PATCH.cmd`, que solo cambia el programa, ofrece `REPAIR` para una copia que no coincide del todo y deja `CONTINUE.cmd`/`REVERT.cmd` en `patch_history\` (D66–D76) |
+| Área de seguridad del cliente | Revisa `export\` con la guía `00_README_REVIEW.md` y aprueba. Desde la 1.2.0 la guía y la portada del HTML avisan que el paquete lleva las IP reales |
+| Cliente / consultor | Sin cifrado, el cliente envía `export.zip` y su `.sha256` por su canal; con cifrado se lleva solo `export.zip.age` y sus dos huellas, y `ENCRYPTION_RECORD.txt` firmada (qué llaves, ensayo, SHA-256) |
+| Consultora | Verifica la huella, analiza hallazgos, tablas e inventario de IP, y pide lo que falte (`missing_commands.txt`) |
 
 La herramienta **no se conecta** a equipos, no usa red ni DNS, no envía nada y no modifica las entradas.
 
 ---
 
-## 4. Entradas soportadas (`entrada\`, con subcarpetas)
+## 4. Entradas soportadas (`input\`, con subcarpetas)
 
 | Tipo | Detalle |
 |---|---|
@@ -92,56 +92,57 @@ que trae la captura, en este orden: anotación tras `show clock`, sello ISO 8601
 
 ## 5. Salidas
 
-Cada corrida crea `salida\<AAAAMMDD_HHMMSS>\` (nunca reutiliza una carpeta):
+Cada corrida crea `output\<AAAAMMDD_HHMMSS>\` (nunca reutiliza una carpeta):
 
 ```
-salida\<fecha_hora>\
+output\<fecha_hora>\
   export\                    <- lo único que se envía (dentro de export.zip)
-    00_LEEME_REVISION.md     guía y casillas de aprobación para el revisor del cliente (con el aviso de IP)
-    reporte.html             informe imprimible (carta); la portada lleva el aviso de IP reales o seudonimizadas
+    00_README_REVIEW.md      guía y casillas de aprobación para el revisor del cliente (con el aviso de IP)
+    report.html              informe imprimible (carta); la portada lleva el aviso de IP reales o seudonimizadas
     netcap_<fecha>.xlsx      Portada, Resumen, Hallazgos, Ocurrencias, una hoja por tabla (incluida
                              "Inventario IP"), Diccionario
     acp\<pdf>.xlsx           un Excel por cada PDF de ACP (Resumen, Reglas ACP, Reglas detalle, Objetos,
                              Miembros de grupos, Variable Sets, Configuración, Validación)
-    tables\*.csv             48 tablas normalizadas, entre ellas inventario_ip.csv
-    reports\*.md             resumen, hallazgos, cobertura, segmentación, flujos
+    tables\*.csv             48 tablas normalizadas, entre ellas ip_inventory.csv
+    reports\*.md             summary, findings, coverage, segmentation, flows
     devices\*.md             ficha por equipo (incluye los equipos virtuales acp-<política>)
     configs_sanitized\       configuración redactada; la línea N es la línea N de la fuente (+ .meta.json)
     raw_sanitized\           salida redactada de cada comando (de una sección de show tech sin parser, solo el
                              motivo, salvo la lista de permitidos)
     diagrams\*.dot           topología, flujos y OSPF (Graphviz; desde la 1.5.0, un ospf_area_<área>.dot por
                              área)
-    comandos_faltantes.txt   comandos de solo lectura que conviene pedir
+    missing_commands.txt     comandos de solo lectura que conviene pedir
     manifest.json            versiones, SHA-256 de entradas, salidas y archivos del producto, autochequeo,
                              ip_addresses: real | pseudonymized (1.6.1)
   export.zip, export.zip.sha256
-  export.zip.age, .sha256    1.6.0 (D45): solo con config\age_destinatarios.txt; lo único que se lleva (con
+  export.zip.age, .sha256    1.6.0 (D45): solo con config\age_recipients.txt; lo único que se lleva (con
                              export.zip.sha256); export\ y export.zip quedan en claro en el equipo
-  local_only\                bitácora, consola.txt (1.6.0: lo impreso) y, solo con seudonimización, mapa de
+  local_only\                bitácora, console.txt (1.6.0: lo impreso) y, solo con seudonimización, mapa de
                              seudónimos: NUNCA se envía
-salida\llave_seudonimos.txt  llave de seudónimos (solo si se activa la seudonimización): NUNCA se envía
-salida\comprobacion_<fh>\    1.6.0 (D44): corrida de comprobar sobre una captura sintética; se puede borrar
-salida\ultimo_error.txt      1.6.1 (D77b): código de motivo, versión, fecha y referencia del último error previo
+output\pseudonym_key.txt     llave de seudónimos (solo si se activa la seudonimización): NUNCA se envía
+output\check_<fh>\           1.6.0 (D44): corrida de check sobre una captura sintética (synthetic_input\,
+                             result\); se puede borrar
+output\last_error.txt        1.6.1 (D77b): código de motivo, versión, fecha y referencia del último error previo
                              a la carpeta de la corrida
-salida\EN_USO.txt            1.6.1: marca de corrida en curso (PRE-08); se borra al terminar
-salida\diagnostico_<fh>\     1.6.1 (D80): diagnostico.txt y diagnostico.zip.age (o zip en claro con aviso);
-                             local_only\correspondencia.txt con los nombres de entrada\ (no se envía)
+output\IN_USE.txt            1.6.1: marca de corrida en curso (PRE-08); se borra al terminar
+output\diagnose_<fh>\        1.6.1 (D80): diagnostic.txt y diagnostic.zip.age (o zip en claro con aviso);
+                             local_only\file_map.txt con los nombres de input\ (no se envía)
 ```
 
 **1.6.1:** todo el contenido está en inglés (consola, `files.csv`, `run.log`, reportes, Excel, HTML,
-`00_LEEME_REVISION.md`, manifiesto); los nombres de archivos y carpetas no cambian (`reports\resumen.md`,
-`local_only\`…). El libro de Netcap tiene las hojas Cover, Summary, Findings, Occurrences, Coverage, Missing commands, una
+`00_README_REVIEW.md`, manifiesto), también los nombres de archivos y carpetas (`ARQUITECTURA.md` §20.9; un nombre
+de la 1.6.0 se detiene con `CFG-11`). El libro de Netcap tiene las hojas Cover, Summary, Findings, Occurrences, Coverage, Missing commands, una
 por tabla (entre ellas "IP inventory") y Data dictionary; el de la ACP, Summary, ACP rules, Objects, Group members, Variable Sets,
-Configuration y Validation. `local_only\` lleva además la traza técnica `diagnostico.txt` (D77, siempre; pila
+Configuration y Validation. `local_only\` lleva además la traza técnica `trace.txt` (D77, siempre; pila
 normalizada, nunca mensajes ni valores). Un error interno muestra una referencia `módulo:línea@versión` para dictar.
 
 Desde la 1.6.0 un nombre de `export/` que sale de la entrada y pasa de 120 caracteres queda
 `<primeros 30>~<8 hex>~<últimos 80>` (D39), y una salida derivada que no se pudo escribir figura en
-`manifest.json` (`outputs_not_written`), en `files.csv` y en `00_LEEME_REVISION.md` (D40).
+`manifest.json` (`outputs_not_written`), en `files.csv` y en `00_README_REVIEW.md` (D40).
 
 **Cómo se lee:** verificar la huella → Resumen → Hallazgos (una fila por equipo y verificación, con severidad y
-confianza) → Ocurrencias (cada caso con su evidencia) → tablas → `inventario_ip.csv` / hoja "Inventario IP" →
-`checks_coverage.csv` (qué no se pudo evaluar y por qué) → `comandos_faltantes.txt`.
+confianza) → Ocurrencias (cada caso con su evidencia) → tablas → `ip_inventory.csv` / hoja "Inventario IP" →
+`checks_coverage.csv` (qué no se pudo evaluar y por qué) → `missing_commands.txt`.
 
 - **Severidades:** `critical`, `high`, `medium`, `low`, `informational` (en español hasta la 1.6.0; `--diff` contra
   una exportación de la 1.6.0 traduce los valores viejos al leer).
@@ -155,22 +156,22 @@ confianza) → Ocurrencias (cada caso con su evidencia) → tablas → `inventar
 
 ```
 ConfigParser/
-├── procesar.py              punto de entrada: valida Python ≥ 3.8 y llama al orquestador
-├── procesar.cmd, .sh        1.6.0 (D43): lanzadores (Windows ASCII + CRLF; Linux POSIX); buscan Python 3.8+;
+├── process.py               punto de entrada: valida Python ≥ 3.8 y llama al orquestador
+├── process.cmd, .sh         1.6.0 (D43): lanzadores (Windows ASCII + CRLF; Linux POSIX); buscan Python 3.8+;
 │                            1.6.1: comprueban su guion (PRE-01) y avisan si CONFIGPARSER_PYTHON no sirve
-├── comprobar.py, .cmd, .sh  1.6.0 (D44): verificación previa y corrida sintética
-├── diagnostico.py, .cmd, .sh 1.6.1 (D79–D81): diagnóstico autónomo; diagnostico_plantillas.py (validador)
+├── check.py, .cmd, .sh      1.6.0 (D44): verificación previa y corrida sintética
+├── diagnose.py, .cmd, .sh   1.6.1 (D79–D81): diagnóstico autónomo; diagnose_templates.py (validador)
 ├── motor/
 │   ├── __init__.py          versión del producto
 │   ├── orquestador.py       flujo sin banderas, cifrado, cierre de sitio, corrida cortada (≈590 líneas)
 │   ├── previa.py            1.6.0 (D44): copia íntegra, escritura, espacio, destinatarios; 1.6.1: ruta larga
 │   │                        (≈270 líneas)
-│   ├── motivos.py           1.6.1: catálogo de los 49 códigos de motivo (PRE, CFG, COR, PAR)
-│   ├── marca.py             1.6.1: salida/EN_USO.txt (corrida en curso, PRE-08) y marca huérfana (PRE-12)
+│   ├── motivos.py           1.6.1: catálogo de los 50 códigos de motivo (PRE, CFG, COR, PAR)
+│   ├── marca.py             1.6.1: output/IN_USE.txt (corrida en curso, PRE-08) y marca huérfana (PRE-12)
 │   ├── ubicacion.py         1.6.1 (D85): aviso de carpeta sincronizada o de red (PRE-09)
-│   ├── diario_parches.py    1.6.1 (D73): parche a medias (historial_parches/EN_CURSO.json, PRE-07)
-│   ├── traza.py             1.6.1 (D77, D77b, D78): traza técnica, ultimo_error.txt y referencia
-│   ├── consola.py           local_only/consola.txt (D47; separado del orquestador en la 1.6.1)
+│   ├── diario_parches.py    1.6.1 (D73): parche a medias (patch_history/IN_PROGRESS.json, PRE-07)
+│   ├── traza.py             1.6.1 (D77, D77b, D78): traza técnica, last_error.txt y referencia
+│   ├── consola.py           local_only/console.txt (D47; separado del orquestador en la 1.6.1)
 │   ├── diagnostico_completo.py 1.6.1 (D80, D81): parte del diagnóstico que necesita la copia íntegra
 │   ├── cifrado.py           1.6.0 (D45): formato age v1, autoprueba, verificación de ida y vuelta (≈350 líneas)
 │   ├── cifrado_primitivas.py 1.6.0 (D45): X25519, HKDF, ChaCha20-Poly1305, bech32 en Python puro (≈370 líneas)
@@ -181,12 +182,12 @@ ConfigParser/
 │   └── netcap/              motor Netcap: parseo, redacción, verificaciones, inventario, salidas (58 archivos .py
 │                            por capas, ≈19,700 líneas; subpaquetes redaccion/, parsers/, politicas/,
 │                            verificaciones/, salidas/; 1.6.1: perfil.py, capturas sin prompt; ver §6.13)
-├── parche/                  1.6.1 (D66–D76): APLICAR_PARCHE.cmd, aplicar_parche.sh, PARCHE.plantilla.txt,
-│                            compuerta.py, aplicador/ (ap_*.py, aplicar.py) y bases/ (huellas de las versiones
-│                            que acepta un parche); no va en la entrega, sí en el zip del parche
-├── config/                  opciones.ini y ejemplos (*.ejemplo.*: mapas, ciclo, age_destinatarios,
-│                            equipos_esperados); los reales no se versionan
-├── entrada/                 vacía (.gitkeep)
+├── parche/                  1.6.1 (D66–D76): APPLY_PATCH.cmd, apply_patch.sh, PARCHE.plantilla.txt (PATCH.txt),
+│                            compuerta.py, aplicador/ (applier/ en el zip: ap_*.py, aplicar.py) y bases/ (huellas
+│                            de las versiones que acepta un parche); no va en la entrega, sí en el zip del parche
+├── config/                  README.txt, options.ini y ejemplos (*.example.*: mapas, lifecycle, age_recipients,
+│                            expected_devices); los reales no se versionan
+├── input/                   vacía (.gitkeep)
 ├── tests/                   netcap/ (pruebas, estructura del paquete, muestras y fixtures sintéticos), acp/
 │                            (fixtures htmldoc v1 y v2, verificadores), test_orquestador.py,
 │                            test_inventario_ip.py, test_entrega.py y, desde la 1.6.0, una batería por decisión
@@ -196,27 +197,27 @@ ConfigParser/
 │                            (oficina); 1.6.1: armar_parche.py (zip del parche) y buscar_espanol.py (detector
 │                            de español visible); nada de tools/ va en la entrega
 ├── docs/                    ARQUITECTURA.md (decisiones), CONTEXTO_IA.md (este documento), CIFRADO.md,
-│                            GUIA_CAMPO.md, CONSTANCIA_CIFRADO.txt, netcap/ (especificación, supuestos,
+│                            GUIA_CAMPO.md (FIELD_GUIDE.txt), CONSTANCIA_CIFRADO.txt (ENCRYPTION_RECORD.txt), netcap/ (especificación, supuestos,
 │                            changelog), acp/ (explicación para auditoría, cambios)
 ├── .github/workflows/ci.yml CI: tools/ci_local.py en Linux y Windows con Python 3.8 y el actual; kit
-├── LEEME.txt                guía del cliente (se entrega)
+├── README.txt               guía del cliente (se entrega)
 ├── README.md, CHANGELOG.md
 ```
 
-**La entrega al cliente contiene solo** `procesar.*`, `comprobar.*`, `diagnostico.*` (`.py`, `.cmd`, `.sh`),
-`diagnostico_plantillas.py`, `motor/*.py`, `motor/netcap/**/*.py`, `entrada/`, `config/` (LEEME, opciones.ini y
-ejemplos), `LEEME.txt`, `COMANDOS_CAPTURA.txt`, `GUIA_CAMPO.txt`, `CONSTANCIA_CIFRADO.txt` y `SHA256SUMS.txt`
+**La entrega al cliente contiene solo** `process.*`, `check.*`, `diagnose.*` (`.py`, `.cmd`, `.sh`),
+`diagnose_templates.py`, `motor/*.py`, `motor/netcap/**/*.py`, `input/`, `config/` (README.txt, options.ini y
+ejemplos), `README.txt`, `CAPTURE_COMMANDS.txt`, `FIELD_GUIDE.txt`, `ENCRYPTION_RECORD.txt` y `SHA256SUMS.txt`
 (96 archivos en la 1.6.1; 84 en la 1.6.0). Ni pruebas, ni `tools/`, ni documentación de desarrollo. El **kit de campo** (D48, no se
-publica) agrega `python/` (3.15.2) y `python38/` (3.8.10) embebibles de Windows, `LICENCIAS/` y un único
+publica) agrega `python/` (3.15.2) y `python38/` (3.8.10) embebibles de Windows, `LICENSES/` y un único
 `SHA256SUMS.txt`.
 
 ### 6.2 Componentes y responsabilidades
 
 | Componente | Responsabilidad | Depende de |
 |---|---|---|
-| `procesar.py` | Comprueba la versión de Python; desactiva el bytecode (`sys.dont_write_bytecode`) para no escribir `__pycache__` junto al producto; llama a `orquestador.main(raíz)` | orquestador |
-| `orquestador.py` | Resuelve la raíz (carpeta del script, no la actual); valida `entrada/`; lee `config/`; corre la verificación previa; crea la carpeta de salida; gestiona la llave de seudónimos (solo si se activa); construye las opciones de Netcap con su propio `build_arg_parser()`; registra el manejador ACP; cifra `export.zip` (D45); imprime el resumen y el cierre de sitio (D47); guarda `local_only/consola.txt`; hace la pausa final (solo con TTY). `comprobar()` corre la verificación y una captura sintética | netcap_parser, manejador_acp, fmc_acp, previa, cifrado |
-| `previa.py` | Verificación previa (D44): copia íntegra contra `SHA256SUMS.txt`, escritura en `salida/`, espacio; destinatarios del cifrado (autoprueba y llaves); captura sintética de `comprobar` | cifrado |
+| `process.py` | Comprueba la versión de Python; desactiva el bytecode (`sys.dont_write_bytecode`) para no escribir `__pycache__` junto al producto; llama a `orquestador.main(raíz)` | orquestador |
+| `orquestador.py` | Resuelve la raíz (carpeta del script, no la actual); valida `input/`; lee `config/`; corre la verificación previa; crea la carpeta de salida; gestiona la llave de seudónimos (solo si se activa); construye las opciones de Netcap con su propio `build_arg_parser()`; registra el manejador ACP; cifra `export.zip` (D45); imprime el resumen y el cierre de sitio (D47); guarda `local_only/console.txt`; hace la pausa final (solo con TTY). `comprobar()` corre la verificación y una captura sintética | netcap_parser, manejador_acp, fmc_acp, previa, cifrado |
+| `previa.py` | Verificación previa (D44): copia íntegra contra `SHA256SUMS.txt`, escritura en `output/`, espacio; destinatarios del cifrado (autoprueba y llaves); captura sintética de `check` | cifrado |
 | `cifrado.py`, `cifrado_primitivas.py` | Formato age v1 con destinatarios X25519 en Python puro (D45): leer llaves, autoprueba, cifrar por trozos y verificar de ida y vuelta | solo `base64`, `hashlib`, `hmac`, `os`, `struct` |
 | `netcap_parser.py` + `netcap/` | Dueño del flujo de datos (el código en el paquete `netcap/`, la fachada `netcap_parser.py` lo reexporta; §6.13): descubrimiento, SHA-256, deduplicación, decodificación, segmentación, redacción, parsers, verificaciones, tablas (incluido el inventario de IP), reportes, Excel, HTML, seudonimización, autochequeo, manifiesto y zip | solo biblioteca estándar |
 | `manejador_acp.py` | Implementa el contrato de manejador externo de Netcap para `.pdf` | fmc_acp, acp_politica |
@@ -224,9 +225,9 @@ publica) agrega `python/` (3.15.2) y `python38/` (3.8.10) embebibles de Windows,
 | `acp_politica.py` | Convierte `ParsedReport` en una política normalizada (zonas, redes, puertos resueltos) para evaluarla | solo `collections`, `ipaddress`, `re` |
 | `motivos.py` (1.6.1) | Catálogo cerrado de códigos de motivo; `AVISOS` (`PRE-09` a `PRE-12`), `CORRIDA` (`COR-nn`), `PARCHE` (`PAR-nn`) | — |
 | `marca.py`, `ubicacion.py`, `diario_parches.py` (1.6.1) | Corrida en curso y marca huérfana; aviso de carpeta sincronizada o de red; parche a medias | previa |
-| `traza.py` (1.6.1) | Traza técnica en `local_only/diagnostico.txt`, `salida/ultimo_error.txt`, referencia legible; acepta la biblioteca estándar dentro de `pythonNN.zip` | — |
-| `diagnostico.py` + `diagnostico_completo.py` (1.6.1) | Diagnóstico autónomo: integridad primero, sin importar `motor/` si la copia no está íntegra o hay un parche a medias; cada línea validada contra `diagnostico_plantillas.py` | hashlib, os; con copia íntegra, motor |
-| `parche/aplicador/` (1.6.1) | Aplicador de parches: paso 1 sin cambiar nada, compuerta, verificación por huella, `REPAIR`, diario, `CONTINUAR`/`REVERTIR`; no importa `motor/` | solo biblioteca estándar |
+| `traza.py` (1.6.1) | Traza técnica en `local_only/trace.txt`, `output/last_error.txt`, referencia legible; acepta la biblioteca estándar dentro de `pythonNN.zip` | — |
+| `diagnose.py` + `diagnostico_completo.py` (1.6.1) | Diagnóstico autónomo: integridad primero, sin importar `motor/` si la copia no está íntegra o hay un parche a medias; cada línea validada contra `diagnose_templates.py` | hashlib, os; con copia íntegra, motor |
+| `parche/aplicador/` (1.6.1) | Aplicador de parches: paso 1 sin cambiar nada, compuerta, verificación por huella, `REPAIR`, diario, `CONTINUE`/`REVERT`; no importa `motor/` | solo biblioteca estándar |
 
 **Netcap no importa** `acp_politica` ni `fmc_acp`: sigue funcionando como script independiente (`python
 motor/netcap_parser.py --input … --output …`, `--selftest`). El acoplamiento ocurre solo por el punto de
@@ -235,20 +236,21 @@ extensión (§6.6).
 ### 6.3 Flujo de ejecución
 
 ```
-procesar.cmd / procesar.sh  → primer Python 3.8+ (CONFIGPARSER_PYTHON, python\ o python38\ del kit, sistema)
-python procesar.py
+process.cmd / process.sh    → primer Python 3.8+ (CONFIGPARSER_PYTHON, python\ o python38\ del kit, sistema)
+python process.py
   └─ orquestador.main(raíz)
        ├─ cabecera: versiones y "Python <versión> (<ruta>)"
-       ├─ entrada/ existe y no está vacía (ignora ocultos, ~$*, .gitkeep)  → si no: código 1
-       ├─ config/: zones_map.csv, networks_map.csv, ciclo.csv, logo.png, opciones.ini, equipos_esperados.txt
+       ├─ 1.6.1: nombres de la 1.6.0 (config/opciones.ini, entrada/, salida/…) → CFG-11, código 1 (tras el diario)
+       ├─ input/ existe y no está vacía (ignora ocultos, ~$*, .gitkeep)  → si no: código 1
+       ├─ config/: zones_map.csv, networks_map.csv, lifecycle.csv, logo.png, options.ini, expected_devices.txt
        │     → validados (código 1 si no)
        ├─ consola: "pseudonymization: no (the package has the real IP addresses)" o "yes (…pseudonymized)"
-       ├─ verificación previa (1.6.0): copia íntegra, escritura, espacio; con age_destinatarios.txt, autoprueba
+       ├─ verificación previa (1.6.0): copia íntegra, escritura, espacio; con age_recipients.txt, autoprueba
        │     del cifrado y llaves  → si algo falla: código 1, nada procesado («ERROR [PRE-nn]: …»;
        │     1.6.1: antes, el diario de parches, PRE-07; avisos PRE-09 a PRE-11)
-       ├─ 1.6.1: marca salida/EN_USO.txt (PRE-08 si está tomada); si es huérfana, corrida_cortada: borra el export/
+       ├─ 1.6.1: marca output/IN_USE.txt (PRE-08 si está tomada); si es huérfana, corrida_cortada: borra el export/
        │     sin export.zip de la corrida más reciente y avisa (PRE-12)
-       ├─ salida/<AAAAMMDD_HHMMSS>/  (sufijo _2, _3… si existe)
+       ├─ output/<AAAAMMDD_HHMMSS>/  (sufijo _2, _3… si existe)
        ├─ opciones Netcap = build_arg_parser().parse_args([...]) + external_handlers={'.pdf': ManejadorACP()}
        └─ netcap.run_guarded(opts)   ← captura Exception y BaseException (Ctrl+C) → limpieza de emergencia
             └─ run_pipeline(opts)
@@ -272,22 +274,22 @@ python procesar.py
                       ├─ CSV, reportes, fichas, configs y raw redactados, diagramas, Excel
                       ├─ autochequeo por valor (SecretValueCheck) sobre export/ y local_only/
                       │     └─ si hay fuga: borra export/, sin zip, código 3
-                      ├─ 00_LEEME_REVISION.md, reporte.html (con el aviso de IP), manifest.json (+ segundo autochequeo)
+                      ├─ 00_README_REVIEW.md, report.html (con el aviso de IP), manifest.json (+ segundo autochequeo)
                       └─ export.zip + .sha256
   └─ resumen en consola (solo conteos y nombres, incluida la línea "IP inventory: …"; desde la 1.3.0, debajo
      de cada archivo omitido su motivo en texto fijo y "Details per file: export/tables/files.csv")
   └─ 1.6.0: con código 0 o 2 y destinatarios, cifrado de export.zip → export.zip.age (verificado; si falla,
-     código 4); bloque "SITE WRAP-UP" si hay paquete; local_only/consola.txt; pausa "Press Enter to close..." si hay
+     código 4); bloque "SITE WRAP-UP" si hay paquete; local_only/console.txt; pausa "Press Enter to close..." si hay
      consola interactiva
 ```
 
 Durante la lectura de entradas, si pasaron 5 s desde la última línea, la consola dice «Processing file i of N»
 (D47). Con código 3, la consola y `run.log` listan los archivos de entrada implicados y, si todas las coincidencias
-se atribuyen a un archivo, «Qué hacer» (D46).
+se atribuyen a un archivo, «What to do» (D46).
 
 **1.6.1:** en todo el flujo, la traza técnica anota cada etapa (en memoria hasta que existe la carpeta de la corrida);
 un error después de la previa es `COR-01` (cifrado, código 4), `COR-02` (FatalError de Netcap) o `COR-03`
-(excepción, con la referencia `módulo:línea@versión`); los previos a la carpeta van a `salida/ultimo_error.txt`.
+(excepción, con la referencia `módulo:línea@versión`); los previos a la carpeta van a `output/last_error.txt`.
 Ante un archivo tomado por otro programa, la huella y el cifrado de `export.zip` reintentan 5 veces con 1 s de pausa.
 Un `.txt` sin prompts recibe un perfil de estructura en `files.csv` y, con el veredicto `script_without_prompts`, se
 lee en modo guion (cada comando conocido abre un comando; el nombre del equipo sale de la configuración, de
@@ -426,10 +428,10 @@ El inventario de IP solo lee valores ya redactados: una IPv4 que formaba parte d
 ### 6.9 IP reales y seudonimización
 
 - **Por defecto (D20, desde la 1.2.0) el paquete lleva las IP reales**, porque la consultora arma con ellas el
-  inventario de IP del cliente. No se crea ni se usa `salida\llave_seudonimos.txt`; si existe de una corrida
-  anterior, no se toca. La consola, `00_LEEME_REVISION.md` y la portada de `reporte.html` lo avisan, y el
+  inventario de IP del cliente. No se crea ni se usa `output\pseudonym_key.txt`; si existe de una corrida
+  anterior, no se toca. La consola, `00_README_REVIEW.md` y la portada de `report.html` lo avisan, y el
   manifiesto dice `ip_addresses: reales`.
-- **Opcional:** con `seudonimizar = si` en `config/opciones.ini` el comportamiento es el de la 1.1.0. Formato
+- **Opcional:** con `seudonimizar = si` en `config/options.ini` el comportamiento es el de la 1.1.0. Formato
   `N<6 hex>.<último octeto>`; los 6 hex son HMAC-SHA256 de la /24 con una llave secreta, así que las IP de la misma
   /24 comparten prefijo. Solo IPv4. Se exceptúan `0.0.0.0`, `127.0.0.1` y máscaras/wildcards contiguas.
 - Con seudonimización se aplica a todo `export/`, también al Excel de la ACP, al inventario de IP y a los nombres
@@ -452,12 +454,12 @@ El inventario de IP solo lee valores ya redactados: una IPv4 que formaba parte d
 
 ### 6.11 Tablas
 
-Son 48 tablas desde la 1.2.0 (las 47 de la 1.1.0 más `inventario_ip`; la 1.3.0, la 1.4.0 y la 1.5.0 no agregan
+Son 48 tablas desde la 1.2.0 (las 47 de la 1.1.0 más `ip_inventory`; la 1.3.0, la 1.4.0 y la 1.5.0 no agregan
 tablas), por ejemplo: `files`, `commands`, `devices`,
 `units`, `interfaces`, `vrfs`, `routes`, `neighbors`, `acl_entries`, `policy_rules`, `nat_rules`, `objects`,
 `vpn_peers`, `mgmt_plane`, `vlans`, `arp`, `mac_table`, `stp`, `ospf_*`, `bgp_*`, `flows`, `segmentation_matrix`,
 `topology_edges`, `findings`, `finding_items`, `checks_coverage`, `redactions`, `rancid_inventory` e
-`inventario_ip`. Las tablas que vienen de una captura llevan `source_ref`. Una tabla vacía se escribe igual, solo
+`ip_inventory`. Las tablas que vienen de una captura llevan `source_ref`. Una tabla vacía se escribe igual, solo
 con encabezados. Ningún campo lleva saltos de línea. Se declaran en `TABLE_COLUMNS` / `TABLE_DESCRIPTIONS`; la
 hoja del Excel, en `XLSX_SHEETS`; los encabezados en español, en `COLUMN_LABELS`. La especificación completa está
 en `docs/netcap/ESPECIFICACION_*.md`.
@@ -467,7 +469,7 @@ Columnas nuevas de la 1.5.0 (al final de su tabla, con su entrada en el dicciona
 hora o el nombre del archivo), `ospf_lsdb_router.process`, `.age`, `.seq` y `ospf_lsdb_external.tag_decoded`
 («BGP AS n»), `.seq`.
 
-### 6.12 Inventario de IP (`inventario_ip`, Netcap 1.5.0)
+### 6.12 Inventario de IP (`ip_inventory`, Netcap 1.5.0)
 
 Consolida **todas** las IPv4 que ya están en las demás tablas: una fila por (dirección, equipo, rol, contexto). No
 agrega parsers ni cambia las otras 47 tablas; `inventario_ip_rows(run, tablas)` se llama al final de
@@ -510,8 +512,8 @@ agrega parsers ni cambia las otras 47 tablas; `inventario_ip_rows(run, tablas)` 
 - Orden determinista: `tipo` (red primero), `ip` numérica, `prefix_len`, `device_id`, `rol`, `interfaz`,
   `detalle`.
 
-**Salidas:** `tables/inventario_ip.csv`, hoja "Inventario IP" del Excel (después de Interfaces), Diccionario,
-manifiesto y autochequeo. `resumen.md`, `reporte.html`, `00_LEEME_REVISION.md`, la hoja Resumen y la consola dicen
+**Salidas:** `tables/ip_inventory.csv`, hoja "Inventario IP" del Excel (después de Interfaces), Diccionario,
+manifiesto y autochequeo. `summary.md`, `report.html`, `00_README_REVIEW.md`, la hoja Resumen y la consola dicen
 `Inventario de IP: N hosts y M redes únicos (K filas)` (hosts = direcciones distintas de tipo host; redes = pares
 dirección/longitud distintos de tipo red). Con seudonimización, `ip`, `red` y cualquier IPv4 de `detalle` salen
 seudonimizadas.
@@ -562,17 +564,17 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 ## 7. Garantías e invariantes (no romper nunca)
 
 1. Sin red ni DNS. Sin `subprocess`, `os.system`, `eval`, `exec`, `pickle`, `ctypes`, `__import__` ni imports
-   dinámicos en el producto (`procesar.py`, `comprobar.py`, `diagnostico.py`, `diagnostico_plantillas.py` y `motor/`)
+   dinámicos en el producto (`process.py`, `check.py`, `diagnose.py`, `diagnose_templates.py` y `motor/`)
    ni en `parche/` (aplicador y compuerta). `tools/` y `tests/` pueden usar `subprocess`.
 2. Solo biblioteca estándar; sintaxis compatible con Python 3.8.
-3. No modifica, mueve ni borra nada de `entrada/`; escribe solo en `salida/` (y crea `entrada/` si no existe).
+3. No modifica, mueve ni borra nada de `input/`; escribe solo en `output/` (y crea `input/` si no existe).
    No escribe `__pycache__` junto al producto.
 4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo por valor corre sobre todo `export/`,
    incluidos `export/acp/` y los Excel; si encuentra una fuga, borra `export/`, no genera paquete y sale con código 3.
    Ante la duda, falla cerrado. El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de
    plantillas (cada línea casa con una plantilla de huecos tipados; lo que no casa sale como «línea omitida»).
 5. Nunca una traza (traceback) en consola: puede citar contenido de la entrada. Vale también para la compuerta, el
-   aplicador de parches y `diagnostico.py`. Ante un error inesperado o una interrupción (Ctrl+C), no queda nada sin
+   aplicador de parches y `diagnose.py`. Ante un error inesperado o una interrupción (Ctrl+C), no queda nada sin
    verificar en `export/` ni en `export.zip`.
 6. Determinismo: dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas.
 7. Las salidas citan nombres de archivo, nunca rutas absolutas del equipo del cliente.
@@ -582,31 +584,33 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
     tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
 11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
 12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPAIR`). Nunca
-    escribe en `salida/` ni en `entrada/` ni en la configuración del cliente. Deja el estado previo para revertir.
+    escribe en `output/` ni en `input/` ni en la configuración del cliente. Deja el estado previo para revertir.
     Ningún estado intermedio ejecuta código mezclado ni muestra el mensaje de copia dañada.
 
 La lista es la misma que la de `docs/ARQUITECTURA.md` §3, con la misma numeración (una prueba compara las dos). La
 1.6.0 no la cambió: agregó que la salida puede salir cifrada (D45) y que lo que puede fallar se comprueba antes de
 procesar (D44); una falla de escritura nunca deja nada sin verificar (D40). La 1.6.1 agrega la 12 y precisa la 1
-(`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnostico.py`). La 3 habla de la
-corrida: el aplicador de parches escribe en la carpeta del kit (el programa e `historial_parches/`) y se rige por la
+(`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnose.py`). La 3 habla de la
+corrida: el aplicador de parches escribe en la carpeta del kit (el programa e `patch_history/`) y se rige por la
 12.
 
 ---
 
 ## 8. Configuración opcional (`config/`)
 
-Se detecta por nombre exacto; si un archivo no existe, se ignora. Los `*.ejemplo.*` nunca se usan.
+Se detecta por nombre exacto; si un archivo no existe, se ignora. Los `*.example.*` nunca se usan. Desde la 1.6.1 los
+nombres de la 1.6.0 (`opciones.ini`, `age_destinatarios.txt`, `equipos_esperados.txt`, `ciclo.csv`) detienen la
+corrida con `CFG-11`, que nombra el nombre nuevo (`ARQUITECTURA.md` §20.9).
 
 | Archivo | Efecto |
 |---|---|
 | `zones_map.csv` | dominio por equipo e interfaz o zona (`device,interface_or_zone,domain`) |
 | `networks_map.csv` | dominio por red (`cidr,domain`); también da el `dominio` del inventario de IP |
-| `ciclo.csv` | fechas de fin de venta y soporte por modelo o versión; columnas `type,value,end_of_sale,end_of_support,note` (1.6.1; las de la 1.6.0 se siguen leyendo) |
+| `lifecycle.csv` | fechas de fin de venta y soporte por modelo o versión; columnas `type,value,end_of_sale,end_of_support,note` (1.6.1; las de la 1.6.0 se siguen leyendo) |
 | `logo.png` | logo en la portada del HTML |
-| `opciones.ini` | `[general]`: `organization`, `project`, `pseudonymize = yes|no` (por defecto `no`: IP reales). Una clave desconocida detiene la corrida (`CFG-03`); una de la 1.6.0 (`organizacion`, `proyecto`, `seudonimizar`) también, y el texto nombra la nueva. Un parche nunca toca `opciones.ini` (D69) |
-| `age_destinatarios.txt` | 1.6.0 (D45): una o dos llaves públicas `age1…` (consultor responsable siempre; cliente si la acepta; máximo 20). Si existe, la salida se cifra. Línea inválida, llave de prueba o post-cuántica, llave privada pegada o nombre casi igual: código 1 antes de procesar |
-| `equipos_esperados.txt` | 1.6.0 (D47): un equipo por línea; el cierre de sitio dice cuáles no tienen captura y cuáles sobran. No va a Netcap ni a `export/` |
+| `options.ini` | `[general]`: `organization`, `project`, `pseudonymize = yes|no` (por defecto `no`: IP reales). Una clave desconocida detiene la corrida (`CFG-03`); una de la 1.6.0 (`organizacion`, `proyecto`, `seudonimizar`) también, y el texto nombra la nueva. Un parche nunca toca `options.ini` (D69) |
+| `age_recipients.txt` | 1.6.0 (D45): una o dos llaves públicas `age1…` (consultor responsable siempre; cliente si la acepta; máximo 20). Si existe, la salida se cifra. Línea inválida, llave de prueba o post-cuántica, llave privada pegada o nombre casi igual: código 1 antes de procesar |
+| `expected_devices.txt` | 1.6.0 (D47): un equipo por línea; el cierre de sitio dice cuáles no tienen captura y cuáles sobran. No va a Netcap ni a `export/` |
 
 Sin mapas de dominios, la segmentación IT/OT se infiere por nombre o queda `UNKNOWN` (1.6.1) y las severidades
 bajan. Conviene preparar los mapas con el cliente.
@@ -617,15 +621,15 @@ bajan. Conviene preparar los mapas con el cliente.
 |---|---|
 | 0 | Todo procesado |
 | 2 | Advertencias: archivos omitidos, comandos sin parser, ACP con validación ERROR, etc. (las secciones `tech_section` de un show tech no cuentan) |
-| 1 | Error: Python antiguo, `entrada/` vacía, configuración inválida, verificación previa fallida (copia dañada, sin escritura, sin espacio, destinatarios), falla de escritura común o disco lleno, error interno o Ctrl+C |
+| 1 | Error: Python antiguo, `input/` vacía, configuración inválida, verificación previa fallida (copia dañada, sin escritura, sin espacio, destinatarios), falla de escritura común o disco lleno, error interno o Ctrl+C |
 | 3 | El autochequeo encontró un secreto: no hay paquete; desde la 1.6.0 la consola lista los archivos de entrada implicados y qué hacer (D46) |
-| 4 | 1.6.0 (D45): con `config/age_destinatarios.txt`, no se pudo cifrar o verificar `export.zip.age`; `export.zip` queda en claro, sin `.age` |
+| 4 | 1.6.0 (D45): con `config/age_recipients.txt`, no se pudo cifrar o verificar `export.zip.age`; `export.zip` queda en claro, sin `.age` |
 
-La 1.6.1 no cambia los códigos de salida. **Códigos de motivo** (1.6.1, `motor/motivos.py`, 49): cada error lleva uno
+La 1.6.1 no cambia los códigos de salida. **Códigos de motivo** (1.6.1, `motor/motivos.py`, 50): cada error lleva uno
 para dictar por teléfono (`ERROR [PRE-02]: …`). `PRE-01`…`PRE-12` verificación previa (copia, escritura, espacio,
 cifrado, destinatarios, parche a medias, corrida en curso); `PRE-09` a `PRE-12` son **avisos** (`Warning [PRE-09]: …`,
 no cambian el código: carpeta sincronizada o de red, sin `SHA256SUMS.txt`, un solo destinatario, corrida anterior
-cortada). `CFG-01`…`CFG-10` configuración, `entrada/` y llave de seudónimos. `COR-01`…`COR-03` fallas después de la
+cortada). `CFG-01`…`CFG-11` configuración, `input/`, llave de seudónimos y nombres de la 1.6.0 (`CFG-11`). `COR-01`…`COR-03` fallas después de la
 previa. `PAR-01`…`PAR-24` aplicador de parches. Un código nunca cambia de motivo; la tabla con qué hacer está en la
 guía de campo §14.
 
@@ -636,7 +640,7 @@ guía de campo §14.
 | # | Decisión |
 |---|---|
 | D1 | Un solo punto de entrada sin banderas ni diálogos |
-| D2 | `entrada/` junto al script; `salida/<fecha_hora>/`; nunca se sobrescribe |
+| D2 | `input/` junto al script; `output/<fecha_hora>/`; nunca se sobrescribe |
 | D3 | Paquete único: el Excel ACP dentro de `export/acp/`, cubierto por el autochequeo y el manifiesto |
 | D4 | (Reemplazada en 1.1.0) Las reglas del ACP no alimentaban las verificaciones |
 | D5 | (Reemplazada en 1.2.0 por D20) Seudonimización activa por defecto |
@@ -647,7 +651,7 @@ guía de campo §14.
 | D10 | Solo biblioteca estándar, Python ≥ 3.8 |
 | D11–D19 | ACP como equipo virtual (§6.7) |
 | D20 | (1.2.0) IP reales por defecto, con aviso visible; seudónimos solo con `seudonimizar = si` (§6.9) |
-| D21 | (1.2.0) Tabla `inventario_ip`: solo lee las tablas existentes, una fila por dirección, equipo, rol y contexto (§6.12) |
+| D21 | (1.2.0) Tabla `ip_inventory`: solo lee las tablas existentes, una fila por dirección, equipo, rol y contexto (§6.12) |
 | D22 | (1.3.0) `show tech-support` se parte en secciones; las secciones sin parser quedan `tech_section` (§6.4) |
 | D23 | (1.3.0) Crudo de las secciones sin parser solo con la lista de permitidos `TECH_RAW_SAFE_RES` |
 | D24 | (1.3.0) Captura que empieza con `sh tech` sin prompt: sesión sin nombre, el nombre sale del contenido |
@@ -662,14 +666,14 @@ guía de campo §14.
 | D40 | (1.6.0) Una falla de escritura de una salida derivada no tumba el paquete (código 2); una común es fatal con texto fijo |
 | D41 | (1.6.0) `.docx`/RTF dañado: `skipped_corrupted` con instrucción; batería permanente de entradas dañadas |
 | D42 | (1.6.0) `tools/ci_local.py`, único guion de comprobación, y CI en Linux y Windows con Python 3.8 y el actual |
-| D43 | (1.6.0) Lanzadores `procesar.cmd`/`procesar.sh` y Python del kit; no se instala nada |
-| D44 | (1.6.0) Verificación previa antes de procesar y `comprobar` |
+| D43 | (1.6.0) Lanzadores `process.cmd`/`process.sh` y Python del kit; no se instala nada |
+| D44 | (1.6.0) Verificación previa antes de procesar y `check` |
 | D45 | (1.6.0) Salida cifrada en formato age en Python puro, verificada de ida y vuelta; código 4 |
 | D46 | (1.6.0) El código 3 dice qué archivos de entrada apartar y qué hacer |
-| D47 | (1.6.0) Cierre de sitio: avance, bloque «CIERRE DE SITIO» («SITE WRAP-UP» desde la 1.6.1), equipos esperados, `local_only/consola.txt` |
+| D47 | (1.6.0) Cierre de sitio: avance, bloque «CIERRE DE SITIO» («SITE WRAP-UP» desde la 1.6.1), equipos esperados, `local_only/console.txt` |
 | D48 | (1.6.0) Kit de campo: comandos de captura, guía, constancia de cifrado y Python embebibles verificados |
 | D66–D76 | (1.6.1) Parches: versión destino completa, paso 1 sin cambiar nada, compuerta, reversión, diario y registro (`ARQUITECTURA.md` §19) |
-| D77–D85 | (1.6.1) Traza técnica, `ultimo_error.txt`, referencia legible, `diagnostico.cmd`, validador de plantillas, aviso de carpeta sincronizada o de red (`ARQUITECTURA.md` §19) |
+| D77–D85 | (1.6.1) Traza técnica, `last_error.txt`, referencia legible, `diagnose.cmd`, validador de plantillas, aviso de carpeta sincronizada o de red (`ARQUITECTURA.md` §19) |
 
 Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin prompt, pruebas) está en
 `ARQUITECTURA.md` §20.
@@ -706,18 +710,18 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   `tests/test_cifrado.py`, `tests/test_cifrado_salida.py`, `tests/test_oficina.py` (con `CONFIGPARSER_AGE`, prueba
   cruzada con `age` real en las dos direcciones), `tests/test_codigo3.py`, `tests/test_cierre.py` y
   `tests/test_kit.py`.
-- **Comprobación:** `python tools/ci_local.py` (suite, selftest, entrega armada dos veces e idéntica, `comprobar`,
-  `procesar` y una corrida cifrada desde la entrega extraída en una ruta con espacios y acentos). El CI de GitHub lo
+- **Comprobación:** `python tools/ci_local.py` (suite, selftest, entrega armada dos veces e idéntica, `check`,
+  `process` y una corrida cifrada desde la entrega extraída en una ruta con espacios y acentos). El CI de GitHub lo
   corre en Linux y Windows con Python 3.8 y el actual y arma y prueba el kit en Windows.
 - **1.6.1** (`docs/ARQUITECTURA.md` §20.8): `tests/test_motivos.py`, `tests/test_traza.py`,
   `tests/test_diagnostico*.py`, `tests/test_parche*.py`, `tests/test_armar_parche.py`, `tests/test_perfil.py`,
   `tests/test_modo_script.py`, `tests/test_previa_161.py`, `tests/test_marca.py`, `tests/test_windows_161.py` (los
   arreglos de Windows simulados en cualquier sistema), `tests/test_sin_espanol.py` (detector de español visible en 0)
-  y `tests/test_documentos_161.py` (los textos citados en `LEEME.txt` y la guía existen en el código; §7 igual a
+  y `tests/test_documentos_161.py` (los textos citados en `README.txt` y la guía existen en el código; §7 igual a
   `ARQUITECTURA.md` §3).
 - **Suite actual:** 907 pruebas (1.6.1; en Linux se omiten 12) y selftest 608/608:
   `python3 -m unittest discover -s tests -t .`. CI: la matriz Linux y Windows con Python 3.8 y 3.x corre
-  `tools/ci_local.py`; el trabajo `kit` arma el kit en Windows y corre `comprobar.cmd` y `procesar.cmd` con cifrado
+  `tools/ci_local.py`; el trabajo `kit` arma el kit en Windows y corre `check.cmd` y `process.cmd` con cifrado
   con `python\` y `python38\`, buscando «Encryption: export.zip.age».
 - **Validación con datos reales:** solo en la máquina del arquitecto, con reportes de clientes que nunca suben al
   repositorio. Las copias se borran al terminar. En la 1.1.0 se confirmó de forma independiente que cada FW-01 es
@@ -809,12 +813,12 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
 |---|---|---|
 | 1.0.0 | Unificación: orquestador, paquete único, PDF ACP → Excel | Retirada; tenía una fuga heredada de redacción |
 | 1.1.0 | Netcap 1.4.0 + ACP 1.2.0: ACP evaluada como equipo virtual, FL-05, corrección de la frontera de redacción, objetos simples como literales | Reemplazada por la 1.2.0 |
-| 1.2.0 | Netcap 1.5.0 + ACP 1.2.0: **IP reales por defecto** (D20) y tabla **`inventario_ip`** (D21) | Reemplazada por la 1.3.0 |
+| 1.2.0 | Netcap 1.5.0 + ACP 1.2.0: **IP reales por defecto** (D20) y tabla **`ip_inventory`** (D21) | Reemplazada por la 1.3.0 |
 | 1.3.0 | Netcap 1.6.0 + ACP 1.2.0: **`show tech-support` por secciones** (D22–D24, estado `tech_section`) y motivo de cada archivo omitido en la consola (D25) | Reemplazada por la 1.4.0 |
 | 1.4.0 | Netcap 1.7.0 + ACP 1.2.0: Netcap en el **paquete `motor/netcap/`** (51 módulos por capas; `netcap_parser.py` queda como fachada), sin cambios de comportamiento; huella del programa sobre fachada y paquete | Reemplazada por la 1.5.0 |
 | 1.5.0 | Netcap 1.8.0 + ACP 1.2.0: **configuración filtrada** (D26), **referencia de hora de la captura** (D27), CSV no reconocido omitido (D28), **LSDB de OSPF sin duplicados** (D29), comandos abreviados (D30) | Reemplazada por la 1.6.0 |
-| 1.6.0 | Netcap 1.9.0 + ACP 1.2.0, **listo para sitio**: nombres acotados (D39), fallas de escritura (D40), entradas dañadas (D41), CI (D42), **lanzadores y Python del kit** (D43), **verificación previa y `comprobar`** (D44), **salida cifrada en formato age** y código 4 (D45), código 3 con qué hacer (D46), **cierre de sitio** (D47), **kit de campo** (D48) | Reemplazada por la 1.6.1 (entregada al cliente; base del primer parche) |
-| 1.6.1 | Netcap 1.9.1 + ACP 1.2.0 (14-12-2026): **todo lo visible en inglés** (nombres de archivos sin cambio), mecanismo de parches (`parche/`, `tools/armar_parche.py`, garantía 12), **`diagnostico.cmd`**, 49 códigos de motivo `PRE`, `CFG`, `COR` y `PAR`, traza técnica y `ultimo_error.txt`, marca de corrida en curso y corrida cortada (`PRE-12`), aviso de carpeta sincronizada o de red, capturas sin prompt (161-H, 161-I), arreglos de Windows (EN-L) | Actual; entregada como **kit completo** (`ConfigParser_v1.6.1.zip` con `tools/armar_entrega.py` y kit de campo con `tools/armar_kit.py`); los cambios siguientes llegarán como parche |
+| 1.6.0 | Netcap 1.9.0 + ACP 1.2.0, **listo para sitio**: nombres acotados (D39), fallas de escritura (D40), entradas dañadas (D41), CI (D42), **lanzadores y Python del kit** (D43), **verificación previa y `check`** (D44), **salida cifrada en formato age** y código 4 (D45), código 3 con qué hacer (D46), **cierre de sitio** (D47), **kit de campo** (D48) | Reemplazada por la 1.6.1 (entregada al cliente; base del primer parche) |
+| 1.6.1 | Netcap 1.9.1 + ACP 1.2.0 (14-12-2026): **todo lo visible en inglés**, también los nombres de archivos y carpetas, mecanismo de parches (`parche/`, `tools/armar_parche.py`, garantía 12), **`diagnose.cmd`**, 50 códigos de motivo `PRE`, `CFG`, `COR` y `PAR`, traza técnica y `last_error.txt`, marca de corrida en curso y corrida cortada (`PRE-12`), aviso de carpeta sincronizada o de red, capturas sin prompt (161-H, 161-I), arreglos de Windows (EN-L) | Actual; entregada como **kit completo** (`ConfigParser_v1.6.1.zip` con `tools/armar_entrega.py` y kit de campo con `tools/armar_kit.py`); los cambios siguientes llegarán como parche |
 
 ## 16. Glosario
 
@@ -829,9 +833,9 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
 | Dominio | Clasificación de una red: IT, OT, OT-DMZ, MGMT, EXTERNAL, UNKNOWN (`DESCONOCIDO` hasta la 1.6.0) |
 | Redacción | Reemplazo de un secreto por `<REDACTED:tipo>` |
 | Seudónimo | `N<6 hex>.<octeto>` en lugar de una IPv4 (opcional desde 1.2.0) |
-| Inventario de IP | Tabla `inventario_ip`: cada IPv4 conocida por equipo, rol y contexto, con su evidencia |
+| Inventario de IP | Tabla `ip_inventory`: cada IPv4 conocida por equipo, rol y contexto, con su evidencia |
 | `source_ref` | Evidencia `archivo:línea` (o `archivo.pdf:p.N`) |
 | Código de motivo | `PRE-nn`, `CFG-nn`, `COR-nn` o `PAR-nn`: dice por qué se detuvo o avisó una corrida o un parche (1.6.1) |
-| Marca huérfana | `salida/EN_USO.txt` de una corrida que no terminó (ventana cerrada con la X); la siguiente avisa con `PRE-12` |
+| Marca huérfana | `output/IN_USE.txt` de una corrida que no terminó (ventana cerrada con la X); la siguiente avisa con `PRE-12` |
 | Compuerta | `parche/compuerta.py`: reemplaza los puntos de entrada mientras un parche se aplica o revierte |
 | Modo guion | Lectura de un `.txt` sin prompts como si cada comando conocido tuviera prompt (`script_without_prompts`) |

@@ -6,9 +6,9 @@ Place: ________________________________________   Date: ____________________
 1. Scheme and client decision
    The results package is encrypted on the client's computer (export.zip.age)
    before it leaves that computer. It can only be opened with the private key
-   that matches one of the public keys in config\age_recipients.txt (the
-   recipients file). The unencrypted copy (export\ and export.zip) stays on
-   the client's computer for their review. Each private key is kept by its
+   that matches one of the public keys in config\age_recipients.txt. The
+   unencrypted copy (export\ and export.zip) stays on the client's computer
+   for their review. Each private key is kept by its
    owner and never goes to the computer where processing happens. With a
    single key, if that private key is lost, nobody can open the output.
    Check one:

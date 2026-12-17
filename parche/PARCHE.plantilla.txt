@@ -2,9 +2,8 @@ ConfigParser: patch from <bases> to <target>
 =================================================
 
 This patch brings a ConfigParser <bases> copy to version <target>. It changes only the program:
-it does not touch your configuration (config\, the settings folder), input\ (input folder) or
-output\ (output folder), or the kit Python (python\ and python38\).
-This patch renames procesar.cmd to process.cmd and comprobar.cmd to check.cmd.
+it does not touch your configuration (config\), input\ or output\, or the kit Python (python\ and
+python38\).
 
 What 1.6.1 brings
   - Everything you see is in English: console, report, Excel workbook, diagnostic and documents.
@@ -21,10 +20,11 @@ What 1.6.1 brings
   - A .txt captured with a script without device prompts can be read in script mode.
   - Later changes will arrive as patches like this one.
 
-Your options (config\opciones.ini)
-  This patch never touches config\opciones.ini. Its name is now options.ini: until you rename it,
-  the check at the end stops with CFG-11, which names each file or folder with a 1.6.0 name and
-  its new name (also entrada\ and salida\). The option names are now in English
+Your options (config\options.ini)
+  This patch never touches config\. In a folder that came from 1.6.0, rename the options file
+  config\opciones.ini to options.ini. Until then, the check at the end stops with CFG-11, which
+  names each file or folder with a 1.6.0 name and its new name, for example:
+  entrada\ is now input\ and salida\ is now output\. The option names are now in English
   (organization, project, pseudonymize). If you had turned on a 1.6.0 option (seudonimizar,
   organizacion, proyecto), the run stops with CFG-03, which names the new option: write the
   new option in its place.
@@ -67,9 +67,8 @@ Before you start: where the folder is
   you can go back. Any other answer cancels with no changes.
 
 5. If something fails: do not delete or copy anything
-  Follow what the screen says. If the patch was left half-applied, PATCH_INCOMPLETE_README.txt (the
-  half-applied patch README) appears in the ConfigParser folder and says what to run
-  (patch_history\<target>\CONTINUE.cmd; patch_history\ is the patch history).
+  Follow what the screen says. If the patch was left half-applied, PATCH_INCOMPLETE_README.txt
+  appears in the ConfigParser folder and says what to run (patch_history\<target>\CONTINUE.cmd).
   PAR-19 (a file is read-only or open) changes nothing: close what uses the file and run
   APPLY_PATCH.cmd again, not CONTINUE.cmd.
   If it is not solved, send the project team the most recent
@@ -96,6 +95,7 @@ Last resort: reinstall without losing data
      still in the old folder.
   3. Apply this patch in the new folder (or repair with it: type REPAIR if it is offered).
   4. Do not delete the old folder until check says "READY" in the new one.
-  This applies to copies of this same version, in English. To replace a 1.6.0 folder (in Spanish)
-  or a folder that was not the kit, follow the field guide (FIELD_GUIDE.txt), section "Installing
-  this version in place of an earlier folder".
+  If the old folder is a 1.6.0 copy, rename what the table in the field guide (FIELD_GUIDE.txt),
+  section "Reinstall without losing data", says; CFG-11 names whatever is left. To replace a
+  folder that was not the kit, follow the field guide, section "Installing this version in
+  place of an earlier folder".

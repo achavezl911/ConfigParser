@@ -8,7 +8,7 @@ motivo: los nuevos se agregan al final de su grupo y uno retirado no se reutiliz
 PRE-nn: verificación previa (previa.py, marca.py). CFG-nn: configuración, input/ y llave de seudónimos
 (orquestador.py). CFG-07 es el genérico de los FatalError de Netcap que muestra el orquestador.
 
-1.6.1 (161-C): los avisos de la previa (AVISOS, «Aviso [PRE-09]: <texto>»; no cambian el código de salida) y el grupo
+1.6.1 (161-C): los avisos de la previa (AVISOS, «Warning [PRE-09]: <texto>»; no cambian el código de salida) y el grupo
 COR-nn, fallas después de la previa (CORRIDA): COR-01 con «ERROR [COR-01]: <texto>»; COR-02 y COR-03 van a la traza
 y a output/last_error.txt (traza.py), y la consola de COR-03 lleva la referencia legible.
 
@@ -38,8 +38,8 @@ CATALOGO = (
     ('CFG-09', 'There are no files in input/.'),
     ('CFG-10', 'The input/ folder could not be created.'),
     # EN-P2 (R4): al final del grupo CFG (los PAR-nn van al final del catálogo); antes de leer config/, en process y check
-    ('CFG-11', 'A file or folder still has its ConfigParser 1.6.0 name (config/, entrada/, salida/ or the pseudonym '
-               'key).'),
+    ('CFG-11', 'A file or folder still has its ConfigParser 1.6.0 name (in config/, the pseudonym key, or entrada/ '
+               'and salida/, now input/ and output/).'),
     ('PRE-09', 'Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, '
                'iCloud) or a network folder.'),
     ('PRE-10', 'Warning: there is no SHA256SUMS.txt; copy integrity was not checked.'),

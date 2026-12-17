@@ -43,17 +43,17 @@ Motores de origen:
 Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y el motor ACP:
 
 1. Sin red ni DNS. Sin `subprocess`, `os.system`, `eval`, `exec`, `pickle`, `ctypes`, `__import__` ni imports
-   dinámicos en el producto (`procesar.py`, `comprobar.py`, `diagnostico.py`, `diagnostico_plantillas.py` y `motor/`)
+   dinámicos en el producto (`process.py`, `check.py`, `diagnose.py`, `diagnose_templates.py` y `motor/`)
    ni en `parche/` (aplicador y compuerta). `tools/` y `tests/` pueden usar `subprocess`.
 2. Solo biblioteca estándar; sintaxis compatible con Python 3.8.
-3. No modifica, mueve ni borra nada de `entrada/`; escribe solo en `salida/` (y crea `entrada/` si no existe).
+3. No modifica, mueve ni borra nada de `input/`; escribe solo en `output/` (y crea `input/` si no existe).
    No escribe `__pycache__` junto al producto.
 4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo por valor corre sobre todo `export/`,
    incluidos `export/acp/` y los Excel; si encuentra una fuga, borra `export/`, no genera paquete y sale con código 3.
    Ante la duda, falla cerrado. El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de
    plantillas (cada línea casa con una plantilla de huecos tipados; lo que no casa sale como «línea omitida»).
 5. Nunca una traza (traceback) en consola: puede citar contenido de la entrada. Vale también para la compuerta, el
-   aplicador de parches y `diagnostico.py`. Ante un error inesperado o una interrupción (Ctrl+C), no queda nada sin
+   aplicador de parches y `diagnose.py`. Ante un error inesperado o una interrupción (Ctrl+C), no queda nada sin
    verificar en `export/` ni en `export.zip`.
 6. Determinismo: dos corridas sobre la misma entrada dan el mismo paquete, salvo fechas.
 7. Las salidas citan nombres de archivo, nunca rutas absolutas del equipo del cliente.
@@ -63,7 +63,7 @@ Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y e
     tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
 11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
 12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPAIR`). Nunca
-    escribe en `salida/` ni en `entrada/` ni en la configuración del cliente. Deja el estado previo para revertir.
+    escribe en `output/` ni en `input/` ni en la configuración del cliente. Deja el estado previo para revertir.
     Ningún estado intermedio ejecuta código mezclado ni muestra el mensaje de copia dañada.
 
 La lista es la misma que la de `docs/CONTEXTO_IA.md` §7, con la misma numeración (una prueba compara las dos).
@@ -1180,9 +1180,8 @@ La 1.6.1 se entrega como kit completo (reinstalación, §11 de la guía de campo
 
 Kit completo (no parche sobre la 1.6.0): `ConfigParser_v1.6.1.zip` y el kit de campo, con Python embebible. Todo lo
 que ven el operador, el cliente y quien lee el paquete está en inglés (consola, códigos de motivo, `files.csv`,
-`run.log`, reportes, Excel, HTML, `00_LEEME_REVISION.md`, manifiesto, diagnóstico, traza, `config\` y documentos de
-la entrega). Los **nombres** de archivos y carpetas no cambian (`entrada\`, `salida\`, `config\`, `LEEME.txt`,
-`historial_parches\`, `reports\resumen.md`…). Netcap 1.9.1; motor ACP 1.2.0. Las decisiones D66–D85 están en §19;
+`run.log`, reportes, Excel, HTML, `00_README_REVIEW.md`, manifiesto, diagnóstico, traza, `config\` y documentos de
+la entrega), también los **nombres** de archivos y carpetas (§20.9). Netcap 1.9.1; motor ACP 1.2.0. Las decisiones D66–D85 están en §19;
 esta sección describe lo construido, sin repetirlas. El detalle para el cliente, en inglés: `CHANGELOG.md`.
 
 ### 20.2. Qué módulo hace qué (nuevo o cambiado desde la 1.6.0)
@@ -1192,41 +1191,41 @@ esta sección describe lo construido, sin repetirlas. El detalle para el cliente
 | `motor/motivos.py` | Catálogo cerrado de códigos de motivo (§20.3); `AVISOS`, `CORRIDA`, `PARCHE` |
 | `motor/orquestador.py` | Además de lo de §18: opciones en inglés y `CLAVES_VIEJAS` (una opción de la 1.6.0 da `CFG-03` y nombra la nueva); toma la marca y, si es huérfana, `corrida_cortada` (§20.4); `with_retries` le pasa la pausa a Netcap (`Options.retry_wait`) |
 | `motor/previa.py` | Además de §18.5: `COPIA_DANADA` y `COPIA_DANADA_DIAG` (PRE-01 de los lanzadores del diagnóstico), `RUTA_LARGA` y su texto (§20.5), `LISTO` («READY: this computer can process.») |
-| `motor/marca.py` | `salida\EN_USO.txt` (corrida en curso, `PRE-08`); `Marca.huerfana` si se tomó la de una corrida que no terminó |
+| `motor/marca.py` | `output\IN_USE.txt` (corrida en curso, `PRE-08`); `Marca.huerfana` si se tomó la de una corrida que no terminó |
 | `motor/ubicacion.py` | Aviso `PRE-09` de carpeta sincronizada o de red (D85) |
-| `motor/diario_parches.py` | Con `historial_parches\EN_CURSO.json`, código 1 y el texto de la compuerta (`PRE-07`, D73) |
-| `motor/traza.py` | Traza técnica `local_only\diagnostico.txt`, `salida\ultimo_error.txt` y referencia `módulo:línea@versión` (D77, D77b, D78); acepta la biblioteca estándar dentro de `pythonNN.zip` (§20.5) |
-| `motor/consola.py` | `local_only\consola.txt` (D47), separado del orquestador sin cambiar su comportamiento |
-| `diagnostico.py`, `diagnostico_plantillas.py`, `motor/diagnostico_completo.py`, `diagnostico.cmd`/`.sh` | Diagnóstico autónomo y validador de plantillas (D79–D81) |
+| `motor/diario_parches.py` | Con `patch_history\IN_PROGRESS.json`, código 1 y el texto de la compuerta (`PRE-07`, D73) |
+| `motor/traza.py` | Traza técnica `local_only\trace.txt`, `output\last_error.txt` y referencia `módulo:línea@versión` (D77, D77b, D78); acepta la biblioteca estándar dentro de `pythonNN.zip` (§20.5) |
+| `motor/consola.py` | `local_only\console.txt` (D47), separado del orquestador sin cambiar su comportamiento |
+| `diagnose.py`, `diagnose_templates.py`, `motor/diagnostico_completo.py`, `diagnose.cmd`/`.sh` | Diagnóstico autónomo y validador de plantillas (D79–D81) |
 | `motor/netcap/perfil.py` | Perfil de estructura de un `.txt` sin prompts (§20.6) |
 | `motor/netcap/util.py` | `fs_path` (`\\?\`) y `with_retries` (5 intentos, 1 s) |
-| `motor/netcap/comparacion.py` | `--diff` contra una exportación de la 1.6.0: `LEGACY_VALUES` y `LEGACY_PATTERNS` traducen los valores viejos al leer |
-| `parche/` (`compuerta.py`, `aplicador/`, `APLICAR_PARCHE.cmd`, `aplicar_parche.sh`, `PARCHE.plantilla.txt`, `bases/`) | Aplicador de parches (D66–D76); códigos `PAR-01` a `PAR-24` |
-| `tools/armar_parche.py` | Arma `ConfigParser_parche_<base>_a_<destino>.zip` |
-| `tools/buscar_espanol.py` | Detector de español visible; obligatorio en 0 desde EN-I |
-| `procesar.cmd`/`.sh`, `comprobar.cmd`/`.sh` | Comprueban su guion y avisan de `CONFIGPARSER_PYTHON` (§20.5) |
+| `motor/netcap/comparacion.py` | `--diff` contra una exportación de la 1.6.0: `LEGACY_VALUES` y `LEGACY_PATTERNS` traducen los valores viejos al leer y `LEGACY_TABLES` los nombres de tabla (§20.9) |
+| `parche/` (`compuerta.py`, `aplicador/`, `APPLY_PATCH.cmd`, `apply_patch.sh`, `PARCHE.plantilla.txt`, `bases/`) | Aplicador de parches (D66–D76); códigos `PAR-01` a `PAR-24`. En el zip, `aplicador/` sale como `applier\` y la plantilla como `PATCH.txt` |
+| `tools/armar_parche.py` | Arma `ConfigParser_patch_<base>_to_<destino>.zip` |
+| `tools/buscar_espanol.py` | Detector de español visible; obligatorio en 0 desde EN-I; desde EN-P5 también marca los nombres viejos (§20.9) |
+| `process.cmd`/`.sh`, `check.cmd`/`.sh` | Comprueban su guion y avisan de `CONFIGPARSER_PYTHON` (§20.5) |
 
 ### 20.3. Códigos de motivo
 
-`motor/motivos.py` tiene **49 códigos** en cuatro grupos: `PRE` (12, verificación previa), `CFG` (10, configuración,
-`entrada\` y llave de seudónimos), `COR` (3, fallas después de la previa) y `PAR` (24, aplicador de parches). La
+`motor/motivos.py` tiene **50 códigos** en cuatro grupos: `PRE` (12, verificación previa), `CFG` (11, configuración,
+`input\`, llave de seudónimos y nombres de la 1.6.0), `COR` (3, fallas después de la previa) y `PAR` (24, aplicador de parches). La
 consola los muestra como `ERROR [PRE-02]: …`; son **avisos** (`Warning [PRE-09]: …`, no cambian el código de salida)
 `PRE-09` a `PRE-12`. Un código nunca cambia de motivo; uno retirado no se reutiliza. La guía de campo §14 lleva la
 tabla con las descripciones del catálogo tal cual. Los **códigos de salida** 0–4 no cambian (§18.4).
 
 ### 20.4. Corrida cortada (`PRE-12`)
 
-Si la ventana se cerró con la X o el equipo se apagó, no hubo limpieza de emergencia y la marca `salida\EN_USO.txt`
-quedó sin dueño. La siguiente corrida de `procesar` la toma como **huérfana** y, antes de crear su carpeta, mira solo
-la carpeta `AAAAMMDD_HHMMSS[_n]` **más reciente** de `salida\` (orden por sello y `_n` numérico): si tiene `export\` y
+Si la ventana se cerró con la X o el equipo se apagó, no hubo limpieza de emergencia y la marca `output\IN_USE.txt`
+quedó sin dueño. La siguiente corrida de `process` la toma como **huérfana** y, antes de crear su carpeta, mira solo
+la carpeta `AAAAMMDD_HHMMSS[_n]` **más reciente** de `output\` (orden por sello y `_n` numérico): si tiene `export\` y
 no `export.zip`, borra ese `export\` y nada más. Las corridas anteriores no se tocan aunque no tengan `export.zip`, ni
 una que terminó (con `export.zip`, o sin `export\` por código 1 o 3). La consola y el `run.log` de la corrida nueva
-dicen `Warning [PRE-12]` con la ruta relativa (`salida\<corrida>\export`) y, si no se pudo borrar, lo dicen. En un
+dicen `Warning [PRE-12]` con la ruta relativa (`output\<corrida>\export`) y, si no se pudo borrar, lo dicen. En un
 sistema de archivos sin candados la marca no cuenta como huérfana.
 
 ### 20.5. Windows (prueba en Windows 11, EN-L y EN-M)
 
-- **Rutas `\\?\`** (`netcap.fs_path`) también para la captura sintética de `comprobar`, la prueba de escritura, la
+- **Rutas `\\?\`** (`netcap.fs_path`) también para la captura sintética de `check`, la prueba de escritura, la
   marca de la autoprueba y el paquete del diagnóstico.
 - **Ruta larga:** con la carpeta del kit de más de `RUTA_LARGA = 190` caracteres (solo en Windows), `PRE-01`,
   `PRE-02` y el diagnóstico agregan «The ConfigParser folder path has N characters and Windows cannot handle it: move
@@ -1239,7 +1238,7 @@ sistema de archivos sin candados la marca no cuenta como huérfana.
   `CONFIGPARSER_PYTHON` no apunta a Python 3.8 o posterior, avisan y siguen con la búsqueda de siempre (kit, sistema).
 - **Biblioteca estándar en `pythonNN.zip`** (Python embebible): la traza escribe sus marcos como `<python>/módulo`
   (también desde `.pyc`) y el diagnóstico los valida por pertenencia al zip, sin abrirlo como carpeta.
-- Aplicador: tras `REVERTIR`, una línea dice que la comprobación siguiente la corre la versión restaurada; una
+- Aplicador: tras `REVERT`, una línea dice que la comprobación siguiente la corre la versión restaurada; una
   pregunta de `REPAIR` sin respuesta termina su línea.
 
 ### 20.6. Capturas sin prompt (161-H, 161-I)
@@ -1253,27 +1252,57 @@ pruebas: `tests/test_perfil.py` y `tests/test_modo_script.py`.
 ### 20.7. Parches y diagnóstico
 
 Decisiones en §19 (D66–D76 parches, D77–D85 diagnóstico, traza y carpeta sincronizada). Lo que se ve: el cliente
-escribe `REPAIR` o `CONTINUE`; `historial_parches\` guarda el diario `EN_CURSO.json`, `registro.txt`, un
-`aplicacion_<fecha>.txt` por ejecución, `CONTINUAR.cmd` y `REVERTIR.cmd`. `diagnostico.cmd` deja
-`salida\diagnostico_<AAAAMMDD_HHMMSS>\` con `diagnostico.txt` y `diagnostico.zip.age` (o un zip en claro con aviso);
-los nombres de `entrada\` van solo a `local_only\correspondencia.txt`, que no se envía. La 1.6.1 se entregó como kit
+escribe `REPAIR` o `CONTINUE`; `patch_history\` guarda el diario `IN_PROGRESS.json`, `log.txt`, un
+`apply_<fecha>.txt` por ejecución, `CONTINUE.cmd` y `REVERT.cmd` (y por versión `backup\`, `new\`, `set_aside\` y
+`previous_state.json`). `diagnose.cmd` deja `output\diagnose_<AAAAMMDD_HHMMSS>\` con `diagnostic.txt` y
+`diagnostic.zip.age` (o un zip en claro con aviso); los nombres de `input\` van solo a `local_only\file_map.txt`, que no
+se envía. Los nombres de D68, D69, D72, D73, D76, D77, D77b, D79 y D80 (§19) son los de antes de §20.9. La 1.6.1 se entregó como kit
 completo; el parche `1.6.0 → 1.6.1` se arma y se ensaya en las pruebas (`test_armar_parche`, `test_parche_invariante`,
 con la base `parche/bases/1.6.0.txt`).
 
 ### 20.8. Pruebas y versiones
 
-- Suite: **907 pruebas** (12 omitidas en Linux: las que solo corren en Windows y las que piden herramientas
+- Suite: **926 pruebas** (12 omitidas en Linux: las que solo corren en Windows y las que piden herramientas
   externas); selftest **608/608**; `tests/test_modulos.py` (20) con `python -m unittest`.
 - `tests/test_windows_161.py`: los arreglos de Windows simulados en cualquier sistema (ruta larga con `EN_WINDOWS`
   fijado en los dos sentidos, `fs_path` desviado, `PermissionError`); W-02 en `test_diagnostico_completo`, W-03 y W-17
   en `test_lanzadores`, W-06 en `test_marca`, W-08, W-11 y W-18 en `test_parche` y `test_parche_e2`.
 - Otras de la 1.6.1: `test_motivos`, `test_traza`, `test_diagnostico*`, `test_parche*`, `test_armar_parche`,
   `test_perfil`, `test_modo_script`, `test_previa_161`, `test_marca`, `test_sin_espanol` (detector en 0) y
-  `test_documentos_161` (textos citados en `LEEME.txt` y la guía existen en el código; garantías iguales en §3 y en
+  `test_documentos_161` (textos citados en `README.txt` y la guía existen en el código; garantías iguales en §3 y en
   `CONTEXTO_IA.md` §7).
-- `tools/ci_local.py`: suite, selftest, entrega armada dos veces e idéntica, `comprobar`, `procesar` y corrida
+- `tools/ci_local.py`: suite, selftest, entrega armada dos veces e idéntica, `check`, `process` y corrida
   cifrada desde la entrega extraída. CI (`.github/workflows/ci.yml`): matriz `ubuntu-latest` y `windows-latest` con
   Python 3.8 y 3.x (3.8 de Linux en `ubuntu-24.04`) y el trabajo `kit` en `windows-latest`: arma el kit con los
-  Python embebibles verificados por huella, lo extrae en una ruta con espacios y acentos y corre `comprobar.cmd` y
-  `procesar.cmd` con cifrado (`python\` y `python38\`), buscando «Encryption: export.zip.age».
+  Python embebibles verificados por huella, lo extrae en una ruta con espacios y acentos y corre `check.cmd` y
+  `process.cmd` con cifrado (`python\` y `python38\`), buscando «Encryption: export.zip.age».
 - ConfigParser 1.6.1; Netcap 1.9.1; motor ACP 1.2.0. Probado en Windows 11 con Python 3.13, 3.15.2 y 3.8.10.
+
+### 20.9. Nombres en inglés (EN-P)
+
+Lo que ve el operador va en inglés, también los nombres de archivos y carpetas; la 1.6.1 no se había entregado, así
+que sale con ellos sin cambiar de versión. Tabla completa (1.6.0 → 1.6.1) en `CHANGELOG.md`. Decisiones:
+
+| # | Decisión |
+|---|---|
+| R1 | Verbos para lo que se corre (`process`, `check`, `diagnose`) y sustantivos para lo que se lee (`README.txt`, `FIELD_GUIDE.txt`, `input\`, `output\`, `config\options.ini`, `report.html`, `patch_history\`…) |
+| R2 | `motor\`, los módulos, funciones, variables, comentarios, pruebas y los módulos de `applier\` no cambian; tampoco las fuentes del repositorio (`docs/GUIA_CAMPO.md` sale como `FIELD_GUIDE.txt`, `docs/CONSTANCIA_CIFRADO.txt` como `ENCRYPTION_RECORD.txt`, `parche/aplicador/` como `applier\`, `parche/PARCHE.plantilla.txt` como `PATCH.txt`) ni los valores internos del diario (`aplicar`/`revertir` en `IN_PROGRESS.json`) |
+| R3 | El paquete también: `00_README_REVIEW.md`, `report.html`, `missing_commands.txt`, `reports\summary.md`…, `tables\changes.csv` e `ip_inventory.csv`. Las herramientas de oficina que lean `export.zip` por nombre deben buscar los nuevos |
+| R4 | Un nombre de la 1.6.0 que el operador traiga se detiene con `CFG-11` (código 1, nada procesado), que nombra el nombre nuevo; así nunca conviven dos nombres. `diagnose` lo informa y sigue |
+| R5 | Sigue siendo la 1.6.1 |
+
+- **`CFG-11`** (`previa.NOMBRES_VIEJOS`, en `orquestador._inicio` después del diario de parches y antes de leer
+  `config\`): `config\opciones.ini`, `age_destinatarios.txt`, `equipos_esperados.txt`, `ciclo.csv`, `entrada\`, `salida\`
+  y la llave `llave_seudonimos.txt`. Copia en `diagnose_templates.NOMBRES_VIEJOS` y en `ap_comun.NOMBRES_160` (las
+  pruebas las fijan). Un parche desde la 1.6.0 nunca toca `config\` (D69): termina con `CFG-11` hasta que el operador
+  renombra, y tras «Patch applied» la consola lo dice. La guía, sección «Reinstall without losing data», lleva la tabla
+  y los pasos (`config\`, `options.ini` con las claves en inglés, la llave a `output\pseudonym_key.txt`, capturas en
+  `input\`).
+- **Compatibilidad:** `--diff` lee un paquete 1.6.0 (`comparacion.LEGACY_TABLES`: `cambios`, `inventario_ip`); el
+  aplicador acepta una base 1.6.0 (`procesar.py`/`comprobar.py` en `ap_comun.PUNTOS` y `KIT`, la corrida a medias en
+  `salida\` de `ap_guardas`); PRE-06 reconoce un archivo con «destinatarios». Los parches nacieron en la 1.6.1, así que
+  `patch_history\` no tiene nombres viejos que aceptar.
+- **Detector** (`tools/buscar_espanol.py`, EN-P5): los nombres viejos son marca. Sin excepciones generales; solo
+  `COMPATIBILIDAD` (un nombre viejo junto a su nombre nuevo en la misma línea: `CFG-11`, PRE-06, `--diff` y el aplicador
+  sobre una base 1.6.0; cada par dice por qué y una prueba lo fija contra el código) y `FUENTES` (rutas del repositorio,
+  R2). `tests/test_nombres_ingles.py` revisa los nombres del kit, del parche, del historial y del diagnóstico.

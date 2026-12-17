@@ -114,7 +114,7 @@ class _ConEntrega(unittest.TestCase):
 
 
 class TestA_Comprobar(_ConEntrega):
-    """(a) comprobar en un árbol limpio: código 0, «LISTO», export.zip en output/check_*/, input/ vacía."""
+    """(a) comprobar en un árbol limpio: código 0, «READY», export.zip en output/check_*/, input/ vacía."""
 
     def test_a_comprobar_py_aislado(self):
         # -I: Python no agrega la carpeta del guion a sys.path (como el portátil con ._pth); desde otra carpeta

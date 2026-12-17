@@ -58,7 +58,7 @@ HUECOS = {
     'archivo_registro': r'log\.txt|apply_[0-9]{8}_[0-9]{6}\.txt',
     'carpeta': 'diagnose_[0-9]{8}_[0-9]{6}(?:_[2-9])?', 'estado_paso': 'start|done|retry|failure',
     'pregunta': 'REPAIR|run in progress', 'respuesta': 'accepted|rejected',
-    'accion': 'verified|backed up|replaced|added|removed|kept aside|mismatch|missing',
+    'accion': 'verified|backed up|replaced|added|removed|set aside|mismatch|missing',
     'resultado': 'applied|reverted|already applied|repaired|no changes|locked|terminal state',
     # 161-D2: configuración, corridas y autoprueba
     'archivo_config': _alt(CONFIG), 'estado_config': 'valid|present|not present',

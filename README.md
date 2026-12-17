@@ -12,8 +12,9 @@ python process.py    (with Python 3.8 or later)
 ```
 
 Everything the operator, the client and the package reader see is in English (since 1.6.1); the names in the kit
-root are English too (`process`, `check`, `diagnose`, `README.txt`, `FIELD_GUIDE.txt`, `input/`, `output/`); some names
-inside `config/` and `output/` are still in Spanish.
+root, in `config/`, in `output/`, in the package and in the patches are English too (`process`, `check`, `diagnose`,
+`README.txt`, `FIELD_GUIDE.txt`, `input/`, `output/`, `config/options.ini`). A folder that keeps a 1.6.0 name stops
+with `CFG-11`, which names the new one (table in the field guide, §10); `--diff` still reads a 1.6.0 package.
 
 First, on the new computer: `check.cmd` / `sh check.sh` (`python check.py`) checks the copy, write access,
 free space and, if present, the encryption recipients, and processes a synthetic capture; "READY" = it can process
@@ -51,7 +52,7 @@ connections in the exported FMC events). Only the most recent version of each po
 has the same policy, the CLI wins. Rules marked "(disable)" in their name are reported as informational findings.
 
 Since ConfigParser 1.2.0 (design: `docs/ARQUITECTURA.md` §14) the package carries the real IP addresses by default
-(D20, replaces D5; the console, `00_README_REVIEW.md` and `report.html` say so) and Netcap adds the `inventario_ip`
+(D20, replaces D5; the console, `00_README_REVIEW.md` and `report.html` say so) and Netcap adds the `ip_inventory`
 table ("IP inventory" sheet of the Excel workbook): each IPv4 address of the other tables (interfaces, management, ARP,
 neighbors, routes, VPN, NTP, management plane, NAT, objects —also those of the ACP— and flows), one row per address,
 device, role and context, with its connected network and its domain. It adds no parsers: it only reads the tables
@@ -98,7 +99,7 @@ tables:
 - **No half failures (D39 to D41).** Names over 120 characters bounded; a write failure of a derived output does not
   bring down the package; a damaged `.docx` or RTF stays `skipped_corrupted` with an instruction.
 - **Code 3 on site (D46)** with the input files involved and what to do; **site wrap-up (D47)**: progress, "SITE
-  WRAP-UP" block, `config/expected_devices.txt` (expected devices) and `local_only/console.txt`.
+  WRAP-UP" block, `config/expected_devices.txt` and `local_only/console.txt`.
 - **Field kit (D48)** and **CI (D42)**: see below.
 
 ConfigParser 1.6.1 is a full kit (see [`CHANGELOG.md`](CHANGELOG.md)): everything visible in English, reason codes,
@@ -109,19 +110,19 @@ ConfigParser 1.6.1 is a full kit (see [`CHANGELOG.md`](CHANGELOG.md)): everythin
 ```
 process.py            entry point (checks Python >= 3.8 and calls the orchestrator)
 process.cmd, .sh      Windows and Linux launchers (they look for Python 3.8 or later)
-check.py/.cmd/.sh  pre-check and synthetic run
+check.py/.cmd/.sh      pre-check and synthetic run
 diagnose.py/.cmd/.sh, diagnose_templates.py
                        diagnostic package (reason codes, no captures or names) and its templates
 motor/                 orchestrator, pre-check (previa.py), encryption (cifrado.py, cifrado_primitivas.py), reason
                        codes (motivos.py), trace (traza.py), ACP handler, ACP -> policy (acp_politica.py), engines
 motor/netcap/          Netcap package (modules by layers); motor/netcap_parser.py is its facade
-parche/                patch tool (aplicador/), lock (compuerta.py), launchers, bases and PARCHE.plantilla.txt
-input/               the client leaves their files here (empty in the repository)
+parche/                patch tool (aplicador/), lock (compuerta.py), launchers, bases and the PATCH.txt template
+input/                 the client leaves their files here (empty in the repository)
 config/                optional settings (see config/README.txt); only options.ini and the examples are versioned
 output/                one <YYYYMMDD_HHMMSS> folder per run and the pseudonym key (ignored by git)
 docs/                  architecture, encryption, field guide and record; inherited from each engine (netcap, acp)
-tests/                 tests (netcap/, acp/, test_orquestador.py, test_inventario_ip.py, test_entrega.py and one
-                       battery per 1.6.0 and 1.6.1 decision)
+tests/                 tests (netcap/, acp/, tests/test_orquestador.py, tests/test_inventario_ip.py, tests/test_entrega.py,
+                       one battery per 1.6.0 and 1.6.1 decision)
 tools/armar_entrega.py builds dist/ConfigParser_v<version>.zip and SHA256SUMS.txt
 tools/armar_kit.py     builds the field kit (delivery + embeddable Pythons from tools/terceros.json); not published
 tools/armar_parche.py  builds ConfigParser_patch_<base>_to_<target>.zip
@@ -157,7 +158,7 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   version, the CLI wins, "(disable)", FL-05, pseudonymization and secret check).
 - `tests/test_orquestador.py`: full flow (input, config, output, real IP addresses by default and warnings, persistent
   key with `pseudonymize = yes`, exit codes, Ctrl+C, single package and secret check over `export/acp/`).
-- `tests/test_inventario_ip.py`: `inventario_ip` table (extraction and exclusions, expected results on the samples, a
+- `tests/test_inventario_ip.py`: `ip_inventory` table (extraction and exclusions, expected results on the samples, a
   synthetic IOS capture and the v2 ACP fixture).
 - `tests/netcap/test_show_tech.py`: `show tech-support` by sections on the synthetic fixtures of
   `tests/netcap/fixtures_v130/`, with expected results per sample, and a show tech of ~70,000 lines.

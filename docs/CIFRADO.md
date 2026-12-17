@@ -1,6 +1,6 @@
 # Encrypted output: keys, rehearsal and decryption
 
-Since 1.6.0 (D45), if `config/age_recipients.txt` (the recipients file) exists, ConfigParser encrypts `export.zip`
+Since 1.6.0 (D45), if `config/age_recipients.txt` exists, ConfigParser encrypts `export.zip`
 in [age](https://age-encryption.org/v1) format (X25519 recipients) without an external program and leaves
 `export.zip.age` with its SHA-256 files. This document is the full procedure: who generates the keys, how the file is
 prepared, the rehearsal before the visit and how to decrypt back at the office.
@@ -12,7 +12,7 @@ Each output is encrypted for **one or two public keys**:
 - the project's **lead consultant's**, **always**, and
 - the **client's**, if they provide one. They are told about the scheme and offered the option of generating their
   own key pair; what they decide (they delivered their public key or declined) is written down in
-  `ENCRYPTION_RECORD.txt` (the encryption record, in the delivery), signed by the client and the consultant.
+  `ENCRYPTION_RECORD.txt` (in the delivery), signed by the client and the consultant.
 
 With two keys, either of them can open the output with their own private key; if one loses theirs, the other still
 can. With only one, the console of `process` (and of `check`), after "Encryption: export.zip.age (1 recipient)",
@@ -72,9 +72,9 @@ age1…
 
 The name must be exact. If `age_recipients.txt` is missing and `config/` has another file whose name contains
 `recipients` or `destinatarios` (case does not matter; e.g. `age-recipients.txt`, `recipients.txt` or `.txt.txt`),
-other than the examples, the run stops with code 1 before processing. The 1.6.0 name, `age_destinatarios.txt`, also
-stops it, with `CFG-11`, which says to rename it. The real file is not committed to the repository and is
-not in the delivery; the example `config/age_recipients.example.txt` only has comments.
+other than the examples, the run stops with code 1 before processing. The 1.6.0 name also stops it, with `CFG-11`:
+`age_destinatarios.txt` has to be renamed to `age_recipients.txt`. The real file is not committed to the repository
+and is not in the delivery; the example `config/age_recipients.example.txt` only has comments.
 
 ## 4. Key rehearsal (before the visit)
 

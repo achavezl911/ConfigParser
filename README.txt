@@ -8,7 +8,7 @@ it is sent.
 
 - It does not connect to any device or to the Internet.
 - It does not change, move or delete your files: it only writes to the
-  output\ folder (output folder).
+  output\ folder.
 - It removes passwords, keys and SNMP communities before writing the package,
   and then checks that none is left. If it finds one, it does not create the
   package.
@@ -29,7 +29,7 @@ REQUIREMENTS
   on Windows earlier than 10); the system one (py or python on Windows;
   python3 or python on Linux).
 - If they find none, they say so and end with code 1: use the full kit
-  (python folder) or set CONFIGPARSER_PYTHON to the path of the Python
+  (python\ folder) or set CONFIGPARSER_PYTHON to the path of the Python
   executable.
 
 
@@ -44,7 +44,7 @@ folder:
 What it does: it checks that the ConfigParser copy is complete (against
 SHA256SUMS.txt), that output\ can be written and that there is free space,
 and it processes a sample capture (a made-up lab device) with your config\.
-It does not read or need input\ (the input folder). What it creates stays
+It does not read or need input\. What it creates stays
 in output\check_<date_time>\ and can be deleted.
 
 "READY: this computer can process." means that the copy is intact, that the
@@ -57,7 +57,7 @@ Just above "READY" the console must show the encryption line:
 "Encryption: export.zip.age (1 recipient)" or
 "Encryption: export.zip.age (2 recipients)".
 If it says "Encryption: no (there is no config/age_recipients.txt)"
-instead, config\age_recipients.txt (the recipients file) is missing or has
+instead, config\age_recipients.txt is missing or has
 another name. Stop: do not process and do not take anything; tell the lead
 consultant.
 
@@ -444,14 +444,13 @@ explains step by step how to check its SHA-256 and apply it. A patch
 changes only the program: never config\, input\, output\ or the python\
 folder.
 
-Each patch leaves in the patch_history\ folder (patch history) its log
-and what is needed to go back (REVERT.cmd) or to finish it if it is cut
+Each patch leaves in the patch_history\ folder its log and what is needed to go back (REVERT.cmd) or to finish it if it is cut
 off (CONTINUE.cmd). Do not delete patch_history\.
 
 If a patch was left half-applied, process and check do not run
-(ERROR [PRE-07]) and say what to run; PATCH_INCOMPLETE_README.txt (the
-half-applied patch README) appears in the folder. Do not copy anything over
-the folder or delete it: follow that file.
+(ERROR [PRE-07]) and say what to run; PATCH_INCOMPLETE_README.txt appears
+in the folder. Do not copy anything over the folder or delete it: follow
+that file.
 
 
 OPTIONAL SETTINGS

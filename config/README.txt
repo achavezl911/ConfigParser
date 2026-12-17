@@ -23,9 +23,8 @@ copy one with the exact name and edit it.
                      Example: zones_map.example.csv
   networks_map.csv   Network -> domain. Columns: cidr,domain.
                      Example: networks_map.example.csv
-  lifecycle.csv      End of sale and end of support by model or version
-                     (life cycle). Columns:
-                     type,value,end_of_sale,end_of_support,note
+  lifecycle.csv      End of sale and end of support by model or version.
+                     Columns: type,value,end_of_sale,end_of_support,note
                      (type = model | version; dates YYYY-MM-DD). A 1.6.0
                      file (columns tipo,valor,fin_venta,fin_soporte,nota) is
                      still read.
@@ -45,8 +44,10 @@ copy one with the exact name and edit it.
                      with a message (code 1). Never copy a private key here
                      (AGE-SECRET-KEY-1...).
                      Exact name: any other file whose name contains
-                     "destinatarios", except the example
-                     (age-destinatarios.txt, .txt.txt...), gives code 1.
+                     "recipients" (or "destinatarios", from 1.6.0), except
+                     the example (age-recipients.txt, .txt.txt...), gives
+                     code 1. The 1.6.0 name gives CFG-11 (rename
+                     age_destinatarios.txt to age_recipients.txt).
                      If it is missing, the console says
                      "Encryption: no (...)": do not process (see README.txt).
                      Example: age_recipients.example.txt

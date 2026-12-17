@@ -36,17 +36,17 @@ it appears. `README.txt` is the kit README.
 2. Build the kit: `python tools/armar_kit.py --python <zip> --python38 <zip>`, with the embeddable Python zips from
    the official URLs in `tools/terceros.json` (it rejects any other). It leaves `dist/ConfigParser_kit_v<version>.zip`
    and its `.sha256`.
-3. Extract the kit and put in its `config\` (settings folder): `age_recipients.txt` (the recipients file: the
-   lead consultant's public key and, if there is one, the client's), `expected_devices.txt` and, if there are any,
-   `zones_map.csv`, `networks_map.csv`, `lifecycle.csv` (life cycle), `logo.png` and the settings of `options.ini` (run
+3. Extract the kit and put in its `config\`: `age_recipients.txt` (the lead consultant's public key and,
+   if there is one, the client's), `expected_devices.txt` and, if there are any,
+   `zones_map.csv`, `networks_map.csv`, `lifecycle.csv`, `logo.png` and the settings of `options.ini` (run
    options, §13). Copy the folder to the USB drive.
-4. **Key rehearsal:** in the prepared kit, `check.cmd` (the check); it must end with "READY: this computer can
-   process." and leave `output\check_<date_time>\result\export.zip.age` (`output\` is the output folder).
+4. **Key rehearsal:** in the prepared kit, `check.cmd`; it must end with "READY: this computer can
+   process." and leave `output\check_<date_time>\result\export.zip.age`.
    Each owner decrypts it with their private key (`python tools/descifrar.py <identity> export.zip.age` or `age -d`).
    If the consultant's does not open it, you do not leave; if the client's does not open it, their public key is
    corrected and the rehearsal is repeated. Delete that folder from `output\`.
-5. Take printed copies (the files are in the kit folder) of: `FIELD_GUIDE.txt`, `CAPTURE_COMMANDS.txt` (capture
-   commands), `SHA256SUMS.txt` and the **encryption record** (`ENCRYPTION_RECORD.txt`): which public keys go (their
+5. Take printed copies (the files are in the kit folder) of: `FIELD_GUIDE.txt`, `CAPTURE_COMMANDS.txt`,
+   `SHA256SUMS.txt` and the **encryption record** (`ENCRYPTION_RECORD.txt`): which public keys go (their
    last 8 characters), whether the client delivered theirs or declined, the rehearsal result and, at the end of the
    visit, the SHA-256 of `export.zip.age`; the client and the consultant sign it.
 
@@ -127,7 +127,7 @@ from a console; if the computer's protection blocks `python.exe`, ask the client
 - **You take:** `export.zip.age`, `export.zip.age.sha256` and `export.zip.sha256` of the last run, and the signed
   record.
 - **Stays on the client's computer:** `export\` and `export.zip` (unencrypted, for their review), `local_only\`,
-  `output\pseudonym_key.txt` (the pseudonym key), `input\`. The client decides what to do with them.
+  `output\pseudonym_key.txt`, `input\`. The client decides what to do with them.
 - Never take captures, `local_only\` or an unencrypted `export.zip`.
 
 ## 6. Back at the office
@@ -157,7 +157,7 @@ file either (§13).
    application, nothing was changed: close what uses the file and run `APPLY_PATCH.cmd` again (not `CONTINUE.cmd`).
    If the files are read-only, first clear the attribute (Properties > clear "Read-only", or `attrib -R /S` in the
    ConfigParser folder). If it is not solved, send `patch_history\apply_<date_time>.txt` (the most recent
-   one; `patch_history\` is the patch history) or read out the `PAR-…` code (§14).
+   one) or read out the `PAR-…` code (§14).
 6. **With "READY"**, delete the extracted `ConfigParser_patch_…\` folder (and the zip, if you want).
    `patch_history\` **is not deleted**: it keeps how to go back.
 
@@ -174,7 +174,7 @@ at the same time.
 
 If a patch is cut off (the window was closed, the computer was shut down, a file was in use), the copy is
 protected: `process` and `check` end with `ERROR [PRE-07]` and say what to run, and `PATCH_INCOMPLETE_README.txt`
-(the half-applied patch README) appears in the kit folder.
+appears in the kit folder.
 
 1. **Do not copy anything over the folder or delete it:** the configuration and what the patch kept to go back would
    be lost.
@@ -226,8 +226,27 @@ fully match, it offers `REPAIR`. If that is not possible, the last resort:
 3. Apply the latest patch in the new folder, or repair with it (`REPAIR`).
 4. Do not delete the old folder until `check` says "READY" in the new one.
 
-This applies to copies of this same version, in English. To replace a 1.6.0 folder (in Spanish) or a folder that was
-not the kit, follow §11.
+If the old folder is a 1.6.0 copy, its files and folders have the 1.6.0 names. After step 2, in the new folder:
+
+| 1.6.0 name | 1.6.1 name |
+|---|---|
+| `config\opciones.ini` | `config\options.ini` |
+| `config\age_destinatarios.txt` | `config\age_recipients.txt` |
+| `config\equipos_esperados.txt` | `config\expected_devices.txt` |
+| `config\ciclo.csv` | `config\lifecycle.csv` |
+| `entrada\` | `input\` |
+| `salida\llave_seudonimos.txt` | `output\pseudonym_key.txt` |
+| `salida\` | `output\` |
+
+1. In `config\`, rename each file as in the table. In `options.ini`, write the options in English (`organization`,
+   `project`, `pseudonymize`); if an old option is left, `CFG-03` names the new one (§13).
+2. If earlier runs used pseudonyms, copy `salida\llave_seudonimos.txt` to `output\pseudonym_key.txt`, so that the
+   pseudonyms do not change. Keep the rest of the old output folder outside the new folder.
+3. The captures go in `input\`.
+4. If something keeps its 1.6.0 name, `check` and `process` stop with `CFG-11` and name each one with its new name;
+   nothing is processed until it is renamed.
+
+To replace a folder that was not the kit, or to start a 1.6.1 folder from scratch next to a 1.6.0 one, follow §11.
 
 ## 11. Installing this version in place of an earlier folder
 
@@ -239,9 +258,10 @@ copied by hand, a partial copy).
    names, outside OneDrive and outside network folders. Do not copy loose files.
 2. Check the SHA-256 of the zip against the one read out by phone (§7, step 1, same command).
 3. Copy the captures to `input\` of the new folder.
-4. From `config\` of the old folder, bring only `equipos_esperados.txt` (rename it to `expected_devices.txt`), the
-   maps (`zones_map.csv`, `networks_map.csv`) and `ciclo.csv` (rename it to `lifecycle.csv`; its 1.6.0 content is
-   still read), and `logo.png` if there is one. If earlier runs used pseudonyms, also copy
+4. From `config\` of the old folder (names: table in §10), bring only
+   `equipos_esperados.txt` (rename it to `expected_devices.txt`), the maps (`zones_map.csv`, `networks_map.csv`) and
+   `ciclo.csv` (rename it to `lifecycle.csv`; its 1.6.0 content is still read), and `logo.png` if there is one. If
+   earlier runs used pseudonyms, also copy
    `salida\llave_seudonimos.txt` to the new folder as `output\pseudonym_key.txt`, so that the pseudonyms do not
    change. If a file keeps its 1.6.0 name, `CFG-11` names the new one.
 5. **Do not bring `opciones.ini`:** it is now `options.ini`, with the options in English (`organization`, `project`,
@@ -287,8 +307,8 @@ the cover of the report) and `pseudonymize = yes | no` (default `no`: the packag
 the `;` at the start of a line to turn it on. An unknown option or an invalid value stops the run (code 1, `CFG-02` to
 `CFG-04`). Details in `config\README.txt`.
 
-A patch never touches the options file: if this folder came from 1.6.0, it keeps `config\opciones.ini`, its 1.6.0
-name, and the run stops with `CFG-11` until it is renamed to `options.ini`. If the operator had turned on a 1.6.0
+A patch never touches the options file: if this folder came from 1.6.0, it keeps its 1.6.0 name, and the run stops
+with `CFG-11` until `config\opciones.ini` is renamed to `options.ini`. If the operator had turned on a 1.6.0
 option (`seudonimizar`, `organizacion`, `proyecto`), the run then stops with `CFG-03`, which names the new option;
 write the new option in its place.
 
@@ -322,7 +342,7 @@ column is the description of each code in the program.
 | CFG-08 | output/pseudonym_key.txt is not a valid pseudonym key. | Restore it from a backup; if it is deleted, the pseudonyms change |
 | CFG-09 | There are no files in input/. | Copy the captures to `input\` |
 | CFG-10 | The input/ folder could not be created. | Move the whole folder to a local disk with write permission |
-| CFG-11 | A file or folder still has its ConfigParser 1.6.0 name (config/, entrada/, salida/ or the pseudonym key). | Rename or move each one as the console says (it names the new name; §11) and run again |
+| CFG-11 | A file or folder still has its ConfigParser 1.6.0 name (in config/, the pseudonym key, or entrada/ and salida/, now input/ and output/). | Rename or move each one as the console says (it names the new name; table in §10) and run again |
 | COR-01 | The output could not be encrypted: export.zip was left unencrypted (code 4). | §4, code 4 |
 | COR-02 | Netcap ended with a FatalError during the run (code 1). | Write down the text; `diagnose.cmd` and §9 |
 | COR-03 | Unexpected exception (code 1); the console shows the readable reference. | Write down the reference, set aside the last file added and run again; if it happens again, §9 |

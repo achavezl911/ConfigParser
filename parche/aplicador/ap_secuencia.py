@@ -468,7 +468,7 @@ def ejecutar(ctx):
 
 def correr(accion, kit, casa, decir=None, preguntar=None):
     """Corre una acción y devuelve el código de salida. Nunca una traza (garantía 5): todo termina en una línea
-    «ERROR [PAR-nn]» o «Aviso [PAR-nn]» y su línea de fin en el registro."""
+    «ERROR [PAR-nn]» o «Warning [PAR-nn]» y su línea de fin en log.txt."""
     ctx = Ctx(kit, casa, accion, decir, preguntar)
     enviar = lambda: C.ENVIAR % ctx.registro.nombre if ctx.registro.activo else ''   # noqa: E731
     try:

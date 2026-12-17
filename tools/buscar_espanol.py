@@ -1,17 +1,22 @@
 # -*- coding: utf-8 -*-
 """Detector de español visible (1.6.1, EN-C; docs/ARQUITECTURA.md §19). Solo biblioteca estándar.
 
-Todo lo que ven el operador, el cliente y quien lee el paquete pasa a inglés; los nombres de carpetas y archivos no
-cambian. Esta herramienta mide cuánto español queda a la vista: recibe textos o archivos e informa cada coincidencia
-como «área · origen:línea · marca», nunca la línea completa (puede traer datos de quien la corre).
+Todo lo que ven el operador, el cliente y quien lee el paquete pasa a inglés, también los nombres de archivos y
+carpetas (EN-P, docs/ARQUITECTURA.md §20.9). Esta herramienta mide cuánto español queda a la vista: recibe textos o
+archivos e informa cada coincidencia como «área · origen:línea · marca», nunca la línea completa (puede traer datos de
+quien la corre).
 
 Marcas:
 - los caracteres de CARACTERES (á é í ó ú ü ñ ¿ ¡, en mayúsculas y minúsculas);
-- las palabras de PALABRAS como palabra completa y sin distinguir mayúsculas. El límite de palabra es cualquier
-  carácter que no sea letra ni dígito, así que «_» separa («equipos_esperados» trae «equipos») y un hash no.
+- las palabras de PALABRAS y los nombres viejos de NOMBRES_VIEJOS, como palabra completa y sin distinguir mayúsculas.
+  El límite de palabra es cualquier carácter que no sea letra ni dígito, así que «_» separa («equipos_esperados» trae
+  «equipos» y «esperados») y un hash no.
 
-PERMITIDOS: nombres que no cambian. Solo cuentan como permitidos dentro de una ruta o un nombre de archivo (una
-pieza sin espacios con «/», «\\» o una extensión); como palabra suelta en una frase se revisan igual que el resto.
+EN-P5: no hay excepciones generales de nombres. Solo dos, cerradas:
+- COMPATIBILIDAD: un nombre viejo no cuenta en una línea que también trae su nombre nuevo (CFG-11, la tabla de
+  reinstalación, PATCH.txt…): así se explica el cambio. Cada par dice por qué existe.
+- FUENTES: los nombres viejos (no las PALABRAS) no cuentan dentro de una ruta del repositorio (motor/…, docs/…), que
+  son nombres internos (R2, §20.9): las fuentes conservan su nombre.
 
 Los formatos (Excel, HTML, CSV, lanzadores) se leen con las funciones textos_*; cada una devuelve pares
 (línea, texto) para buscar(). Qué se revisa de cada área y qué se excluye lo decide quien llama
@@ -34,19 +39,46 @@ CARACTERES = 'áéíóúüñ¿¡ÁÉÍÓÚÜÑ'
 PALABRAS = ('de', 'la', 'el', 'los', 'las', 'del', 'que', 'se', 'no se', 'por', 'para', 'con', 'una', 'archivo',
             'archivos', 'equipo', 'equipos', 'carpeta', 'ejecute', 'revise', 'corrida', 'paquete', 'copia', 'falta',
             'faltan', 'hallazgo', 'verificación', 'aviso')
-PERMITIDOS = (
-    # los del encargo
-    'entrada', 'salida', 'procesar', 'comprobar', 'diagnostico', 'LEEME', 'historial_parches', 'age_destinatarios',
-    'opciones.ini', 'local_only', 'llave_seudonimos', 'comandos_faltantes', 'reporte.html', '00_LEEME_REVISION',
-    'APLICAR_PARCHE', 'CONTINUAR', 'REVERTIR', 'PARCHE_A_MEDIAS_LEAME', 'equipos_esperados',
-    # demás nombres del kit, de la salida y del aplicador
-    'diagnostico_plantillas', 'aplicar_parche', 'PARCHE', 'COMANDOS_CAPTURA', 'CONSTANCIA_CIFRADO', 'GUIA_CAMPO',
-    'SHA256SUMS', 'config', 'motor', 'parche', 'aplicador', 'bases', 'zones_map', 'networks_map', 'ciclo', 'ejemplo',
-    'logo.png', 'ultimo_error', 'EN_USO', 'EN_CURSO', 'estado_previo', 'respaldo', 'nuevo', 'registro', 'aplicacion',
-    'correspondencia', 'consola', 'comprobacion', 'resultado', 'export', 'configs_sanitized', 'raw_sanitized',
-    'reports', 'devices', 'tables', 'diagrams', 'cobertura', 'flujos', 'hallazgos', 'resumen', 'segmentacion',
-    'cambios', 'inventario_ip', 'run.log', 'files.csv',
+# EN-P5: nombres de la 1.6.0 y de la 1.6.1 anterior a EN-P que pasaron a inglés (docs/ARQUITECTURA.md §20.9).
+# Son marca en cualquier parte, para que no vuelva ninguno; las piezas que ya son palabra de PALABRAS no se repiten.
+# Con extensión, los que también son palabra de un dato de las muestras (una regla «Sin-Registro-Permiso», un archivo
+# «basura_consola») o argumento interno del aplicador (aplicar.py aplicar|continuar|revertir, como IN_PROGRESS.json).
+NOMBRES_VIEJOS = (
+    'procesar', 'comprobar', 'diagnostico', 'LEEME', 'LEAME', 'GUIA_CAMPO', 'COMANDOS_CAPTURA', 'CONSTANCIA_CIFRADO',
+    'LICENCIAS', 'entrada', 'salida', 'opciones', 'destinatarios', 'esperados', 'ciclo', 'ejemplo', 'comprobacion',
+    'sintetica', 'resultado', 'correspondencia', 'consola.txt', 'ultimo_error', 'EN_USO', 'llave_seudonimos',
+    'autoprueba', 'reporte', 'comandos_faltantes', 'resumen', 'hallazgos', 'cobertura', 'flujos', 'segmentacion',
+    'cambios', 'inventario_ip', 'parche', 'parches', 'APLICAR_PARCHE', 'historial', 'EN_CURSO', 'registro.txt',
+    'aplicacion', 'CONTINUAR.cmd', 'CONTINUAR.sh', 'REVERTIR.cmd', 'REVERTIR.sh', 'MEDIAS', 'respaldo', 'nuevo',
+    'aparte', 'estado_previo', 'listas', 'carga',
 )
+
+# EN-P5: (nombre viejo, nombre nuevo, por qué). El viejo no cuenta solo en una línea que también trae el nuevo.
+COMPATIBILIDAD = (
+    # CFG-11 (motor/previa.NOMBRES_VIEJOS): el operador puede traerlos de una carpeta 1.6.0; el texto de CFG-11, su
+    # fila en la tabla de códigos, la tabla de reinstalación de la guía y PATCH.txt (desde la 1.6.0) los nombran
+    # junto al nombre nuevo
+    ('opciones.ini', 'options.ini', 'CFG-11'),
+    ('age_destinatarios.txt', 'age_recipients.txt', 'CFG-11'),
+    ('equipos_esperados.txt', 'expected_devices.txt', 'CFG-11'),
+    ('ciclo.csv', 'lifecycle.csv', 'CFG-11'),
+    ('entrada', 'input', 'CFG-11'),
+    ('salida', 'output', 'CFG-11'),
+    ('llave_seudonimos.txt', 'pseudonym_key.txt', 'CFG-11'),
+    # PRE-06 (previa._parecido) también reconoce un archivo de destinatarios con la palabra de la 1.6.0
+    ('destinatarios', 'recipients', 'PRE-06 con la palabra de la 1.6.0'),
+    # --diff (comparacion.LEGACY_TABLES) lee un paquete previo con las tablas de nombre viejo
+    ('cambios', 'changes', '--diff con un paquete 1.6.0'),
+    ('inventario_ip', 'ip_inventory', '--diff con un paquete 1.6.0'),
+    # el aplicador acepta una base 1.6.0 (ap_comun.PUNTOS y KIT): sus puntos de entrada se quitan o se restauran
+    ('procesar', 'process', 'aplicador sobre una base 1.6.0'),
+    ('comprobar', 'check', 'aplicador sobre una base 1.6.0'),
+    # ... y una corrida de la 1.6.0 a medias es la que no dejó salida\<fecha>\local_only\consola.txt (ap_guardas)
+    ('consola.txt', 'console.txt', 'aplicador sobre una base 1.6.0'),
+)
+
+# EN-P5: rutas del repositorio (nombres internos; las fuentes de docs/ y parche/ conservan su nombre)
+FUENTES = ('motor/', 'tests/', 'tools/', 'parche/', 'docs/', '.github/')
 
 Coincidencia = collections.namedtuple('Coincidencia', 'area origen linea marca')
 
@@ -56,35 +88,49 @@ _MARCAS = re.compile(r'(?<!%s)(%s)(?!%s)' % (
     re.IGNORECASE)
 _CARACTER = re.compile('[%s]' % CARACTERES)
 _PIEZA = re.compile(r'[^\s"\'`«»“”‘’()\[\]<>{},;|*]+')
-_ES_RUTA = re.compile(r'[/\\]|\w\.[A-Za-z0-9]{2,6}\b')
-_PERMITIDO = re.compile(r'(?<![A-Za-z0-9_])(%s)(?![A-Za-z0-9_])' % '|'.join(
-    re.escape(p) for p in sorted(PERMITIDOS, key=len, reverse=True)), re.IGNORECASE)
+
+
+def _palabra(texto):
+    return r'(?<!%s)(?:%s)(?!%s)' % (_ALNUM, texto, _ALNUM)
+
+
+_VIEJOS = re.compile(_palabra('|'.join(re.escape(n) for n in sorted(NOMBRES_VIEJOS, key=len, reverse=True))),
+                     re.IGNORECASE)
+_PARES = [(re.compile(_palabra(re.escape(v)), re.IGNORECASE), re.compile(_palabra(re.escape(n)), re.IGNORECASE))
+          for v, n, _por in COMPATIBILIDAD]
 
 
 def _tapar(m):
     return ' ' * len(m.group(0))
 
 
-def _sin_permitidos(linea):
-    """La línea con los nombres permitidos tapados, solo dentro de las piezas que son ruta o nombre de archivo."""
+def _compatibles(linea):
+    """La línea con los nombres viejos de COMPATIBILIDAD tapados, si la línea trae su nombre nuevo."""
+    for viejo, nuevo in _PARES:
+        if nuevo.search(linea):
+            linea = viejo.sub(_tapar, linea)
+    return linea
+
+
+def _sin_fuentes(linea):
+    """La línea con las rutas del repositorio (FUENTES) tapadas: ahí no se buscan los nombres viejos."""
     def pieza(m):
         p = m.group(0)
-        return _PERMITIDO.sub(_tapar, p) if _ES_RUTA.search(p) else p
+        return ' ' * len(p) if p.replace('\\', '/').lstrip('./').startswith(FUENTES) else p
     return _PIEZA.sub(pieza, linea)
 
 
 def marcas(linea):
-    """Marcas de una línea, en orden: palabras (en minúsculas) y caracteres que no son parte de una palabra marcada."""
-    linea = _sin_permitidos(linea)
-    out = []
-    pos = []
-    for m in _MARCAS.finditer(linea):
-        pos.append((m.start(), ' '.join(m.group(0).lower().split())))
+    """Marcas de una línea, en orden: palabras y nombres viejos (en minúsculas) y caracteres que no son parte de una
+    palabra marcada."""
+    linea = _compatibles(linea)
+    pos = [(m.start(), ' '.join(m.group(0).lower().split())) for m in _MARCAS.finditer(linea)]
+    ocupadas = set(i for m in _MARCAS.finditer(linea) for i in range(m.start(), m.end()))
+    pos.extend((m.start(), m.group(0).lower()) for m in _VIEJOS.finditer(_sin_fuentes(linea))
+               if m.start() not in ocupadas)
     linea = _MARCAS.sub(_tapar, linea)
     pos.extend((m.start(), m.group(0)) for m in _CARACTER.finditer(linea))
-    for _i, marca in sorted(pos):
-        out.append(marca)
-    return out
+    return [marca for _i, marca in sorted(pos)]
 
 
 def buscar(texto, area, origen, primera=1):

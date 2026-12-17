@@ -6,7 +6,7 @@
 - La consola los muestra como «ERROR [PRE-02]: <texto>»; los FatalError de Netcap que muestra el orquestador llevan
   el código genérico CFG-07.
 - Los textos nuevos de COPIA_DANADA y AUTOPRUEBA_FALLA son exactos y «Vuelva a copiar la carpeta» ya no está en motor/.
-- 161-C: todo aviso de la previa lleva su código («Aviso [PRE-09]: …» en adelante) y toda salida con código 1 o 4
+- 161-C: todo aviso de la previa lleva su código («Warning [PRE-09]: …» en adelante) y toda salida con código 1 o 4
   tiene el suyo (PRE, CFG o COR) en output/last_error.txt; el cifrado no hecho dice «ERROR [COR-01]: …».
 
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .

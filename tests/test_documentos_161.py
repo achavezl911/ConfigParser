@@ -176,15 +176,30 @@ class TestGuia(unittest.TestCase):
         ultimo = seccion(self.guia, '10. Reinstall without losing data')
         for parte in ('**new folder**', '**Move** (cut and paste) `config\\`, `input\\` and `output\\`',
                       'latest patch', 'until `check` says "READY"', 'accept replacing them',
-                      'the new folder keeps the\n   factory configuration and the old one is not lost',
-                      'copies of this same version, in English', 'follow §11'):
+                      'the new folder keeps the\n   factory configuration and the old one is not lost', 'follow §11'):
             self.assertIn(parte, ultimo)
+
+    def test_tabla_de_nombres_160(self):
+        """EN-P5 (ARQUITECTURA §20.9): en §10, la tabla 1.6.0 -> 1.6.1 (los pares de CFG-11) y sus pasos."""
+        from motor import previa
+        ultimo = seccion(self.guia, '10. Reinstall without losing data')
+        filas = re.findall(r'^\| `([^`]+)` \| `([^`]+)` \|$', ultimo, re.M)
+        def base(r):   # la llave de la 1.6.0 está en salida\; CFG-11 la busca también en output/
+            return r.replace('\\', '/').rstrip('/').rsplit('/', 1)[-1]
+        self.assertEqual(sorted((base(v), n.replace('\\', '/')) for v, n in filas),
+                         sorted((base(v), n) for v, n, _t in previa.NOMBRES_VIEJOS))
+        texto = plano(ultimo)
+        pasos = ('rename each file as in the table', 'write the options in English (`organization`, `project`, '
+                 '`pseudonymize`)', 'copy `salida\\llave_seudonimos.txt` to `output\\pseudonym_key.txt`',
+                 'The captures go in `input\\`', 'stop with `CFG-11` and name each one with its new name')
+        posiciones = [texto.index(p) for p in pasos]
+        self.assertEqual(posiciones, sorted(posiciones))
 
     def test_reinstalacion_de_esta_version(self):
         """§7 de DISENO_161_INGLES.md: cada paso, en el orden del diseño."""
         texto = plano(seccion(self.guia, '11. Installing this version in place of an earlier folder'))
         pasos = ('outside OneDrive and outside network folders', 'Check the SHA-256 of the zip against the one '
-                 'read out by phone', 'Copy the captures to `input\\`', 'bring only `equipos_esperados.txt` (rename '
+                 'read out by phone', 'Copy the captures to `input\\`', '(names: table in §10), bring only `equipos_esperados.txt` (rename '
                  'it to `expected_devices.txt`)', '`ciclo.csv` (rename it to `lifecycle.csv`',
                  '`salida\\llave_seudonimos.txt` to the new folder as `output\\pseudonym_key.txt`',
                  '`CFG-11` names the new one', '**Do not bring `opciones.ini`:** it is now `options.ini`',
@@ -201,11 +216,12 @@ class TestGuia(unittest.TestCase):
                       '`script_without_prompts`', 'script mode'):
             self.assertIn(parte, scripts)
         opciones = plano(seccion(self.guia, '13. Run options (`options.ini`)'))
-        for parte in ('keeps `config\\opciones.ini`, its 1.6.0 name, and the run stops with `CFG-11`',
+        for parte in ('the run stops with `CFG-11` until `config\\opciones.ini` is renamed to `options.ini`',
                       'stops with `CFG-03`, which names the new option'):
             self.assertIn(parte, opciones)
         plantilla = plano(leer('parche/PARCHE.plantilla.txt'))
-        self.assertIn('This patch never touches config\\opciones.ini. Its name is now options.ini', plantilla)
+        self.assertIn('This patch never touches config\\. In a folder that came from 1.6.0, rename the options file '
+                      'config\\opciones.ini to options.ini', plantilla)
         self.assertIn('the run stops with CFG-03, which names the new option', plantilla)
         self.assertIn('accept replacing them', plantilla)
 
@@ -287,10 +303,10 @@ class TestGarantias(unittest.TestCase):
         self.assertIn('`parche/`', g[1])
         self.assertIn('El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de plantillas', g[4])
         self.assertIn('Nunca una traza', g[5])
-        self.assertIn('Vale también para la compuerta, el aplicador de parches y `diagnostico.py`', g[5])
+        self.assertIn('Vale también para la compuerta, el aplicador de parches y `diagnose.py`', g[5])
         self.assertTrue(g[12].startswith('Un parche solo se aplica sobre una copia reconocida, o reparada con '
                                          'confirmación'))
-        for parte in ('Nunca escribe en `salida/` ni en `entrada/` ni en la configuración del cliente',
+        for parte in ('Nunca escribe en `output/` ni en `input/` ni en la configuración del cliente',
                       'Deja el estado previo para revertir', 'Ningún estado intermedio ejecuta código mezclado'):
             self.assertIn(parte, g[12])
 

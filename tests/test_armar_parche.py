@@ -276,8 +276,10 @@ class TestArmarParche(unittest.TestCase):
             self.assertIn(parte, texto)
         posiciones = [texto.index(p) for p in pasos[:1] + pasos[5:8] + pasos[9:10] + pasos[14:15]]
         self.assertEqual(posiciones, sorted(posiciones))
-        # EN-P1: los lanzadores cambian de nombre; cierto para cada base (antes: «does not change comprobar.cmd»)
-        self.assertIn('This patch renames procesar.cmd to process.cmd and comprobar.cmd to check.cmd.', texto)
+        # EN-P1: los lanzadores cambian de nombre en cada base; EN-P5: lo dice el hueco <names> (nombres(bases)), no
+        # una línea fija, que sería falsa entre versiones 1.6.1 o posteriores
+        self.assertNotIn('renames procesar.cmd', texto)
+        self.assertIn('<names>', texto)
         for v, datos in AP.leer_bases(os.path.join(K.RAIZ, 'parche', 'bases')).items():
             base = dict(AP.lineas(datos, v))
             for viejo, nuevo in (('procesar.cmd', 'process.cmd'), ('comprobar.cmd', 'check.cmd')):

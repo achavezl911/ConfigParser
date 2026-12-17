@@ -6,43 +6,63 @@ Entries before 1.6.1 are kept in Spanish, as they were delivered.
 ## 1.6.1 (2026-12-14)
 
 A full kit (not a patch over 1.6.0): `ConfigParser_v1.6.1.zip` and the field kit. Netcap 1.9.1; ACP 1.2.0. Everything
-the operator, the client and the package reader see is in English; file and folder names do not change (`entrada\`,
-`salida\`, `config\`, `LEEME.txt`, `historial_parches\`…). What the client sees:
+the operator, the client and the package reader see is in English, file and folder names included. What the client
+sees:
 
 - **English everywhere (EN-C to EN-H).** Console, reason codes, pre-check, site wrap-up, encryption lines, launchers,
   patch tool (the typed words are `REPAIR` and `CONTINUE`), Netcap and ACP (`files.csv`, `run.log`,
-  `comandos_faltantes.txt`), findings, coverage, table values, `raw_sanitized/`, `reporte.html`, the Excel workbook
-  (sheets Cover, Summary, Findings, Coverage, Devices… Data dictionary), `00_LEEME_REVISION.md`, the manifest, the
-  diagnostic, the trace, the patch log, `config\` and the documents (`LEEME.txt`, the field guide, the encryption
-  record, `PARCHE.txt`, `README.md`). `--diff` against a 1.6.0 export translates the old values when reading.
-- **Package names in English (EN-P3):** `00_README_REVIEW.md`, `report.html`, `missing_commands.txt`,
-  `reports\summary.md`, `findings.md`, `coverage.md`, `flows.md`, `segmentation.md`, `tables\changes.csv` and
-  `tables\ip_inventory.csv`; `--diff` still reads a package with the old names.
-- **Patch names in English (EN-P4):** `ConfigParser_patch_<base>_to_<target>.zip` with `APPLY_PATCH.cmd`,
+  `missing_commands.txt`), findings, coverage, table values, `raw_sanitized/`, `report.html`, the Excel workbook
+  (sheets Cover, Summary, Findings, Coverage, Devices… Data dictionary), `00_README_REVIEW.md`, the manifest, the
+  diagnostic, the trace, the patch log, `config\` and the documents (`README.txt`, the field guide, the encryption
+  record, `PATCH.txt`, `README.md`). `--diff` against a 1.6.0 export translates the old values when reading.
+- **English file and folder names (EN-P1 to EN-P5).** Old (1.6.0) → new (1.6.1):
+
+  | 1.6.0 | 1.6.1 |
+  |---|---|
+  | `procesar`, `comprobar`, `diagnostico` (`.cmd`, `.py`, `.sh`) | `process`, `check`, `diagnose` |
+  | `LEEME.txt`, `GUIA_CAMPO.txt`, `COMANDOS_CAPTURA.txt`, `CONSTANCIA_CIFRADO.txt`, `LICENCIAS\` | `README.txt`, `FIELD_GUIDE.txt`, `CAPTURE_COMMANDS.txt`, `ENCRYPTION_RECORD.txt`, `LICENSES\` |
+  | `entrada\`, `salida\` | `input\`, `output\` |
+  | `config\LEEME.txt`, `opciones.ini`, `age_destinatarios.txt`, `equipos_esperados.txt`, `ciclo.csv`, `*.ejemplo.*` | `config\README.txt`, `options.ini`, `age_recipients.txt`, `expected_devices.txt`, `lifecycle.csv`, `*.example.*` |
+  | `salida\comprobacion_<date_time>\entrada_sintetica\`, `resultado\` | `output\check_<date_time>\synthetic_input\`, `result\` |
+  | `salida\diagnostico_<date_time>\diagnostico.txt`, `diagnostico.zip(.age)` | `output\diagnose_<date_time>\diagnostic.txt`, `diagnostic.zip(.age)` |
+  | `local_only\diagnostico.txt`, `consola.txt`, `correspondencia.txt` | `local_only\trace.txt`, `console.txt`, `file_map.txt` |
+  | `ultimo_error.txt`, `EN_USO.txt`, `llave_seudonimos.txt` | `last_error.txt`, `IN_USE.txt`, `pseudonym_key.txt` |
+  | `00_LEEME_REVISION.md`, `reporte.html`, `comandos_faltantes.txt` | `00_README_REVIEW.md`, `report.html`, `missing_commands.txt` |
+  | `reports\resumen.md`, `hallazgos.md`, `cobertura.md`, `flujos.md`, `segmentacion.md` | `reports\summary.md`, `findings.md`, `coverage.md`, `flows.md`, `segmentation.md` |
+  | `tables\cambios.csv`, `inventario_ip.csv` | `tables\changes.csv`, `ip_inventory.csv` |
+
+  Patches (none was delivered with the old names): `ConfigParser_patch_<base>_to_<target>.zip` with `APPLY_PATCH.cmd`,
   `apply_patch.sh`, `PATCH.txt`, `applier\`, `lists\` and `payload\`; `patch_history\` with `IN_PROGRESS.json`,
   `log.txt`, `apply_<date_time>.txt`, `CONTINUE.cmd`, `REVERT.cmd`, `backup\`, `new\`, `set_aside\` and
-  `previous_state.json`; `PATCH_INCOMPLETE_README.txt`. The journal and the logs name the patch
-  `<base>_to_<target>`; the diagnostic zip keeps the run traces in `runs\`. A patch from 1.6.0 ends with
-  `CFG-11` until the operator renames what `config\` still has (D69); after "Patch applied" the console says so.
-- **`opciones.ini` options in English:** `organization`, `project`, `pseudonymize = yes | no`. A 1.6.0 option
+  `previous_state.json`; `PATCH_INCOMPLETE_README.txt`. The journal and the logs name the patch `<base>_to_<target>`
+  and the action `set aside`; the diagnostic zip keeps the run traces in `runs\`. `motor\` and the program modules
+  keep their names.
+  - **`CFG-11`:** `process` and `check` stop (code 1, nothing processed) while `config\opciones.ini`,
+    `age_destinatarios.txt`, `equipos_esperados.txt`, `ciclo.csv`, `entrada\`, `salida\` or the pseudonym key keep
+    their 1.6.0 name, and name the new one; `diagnose` reports it and goes on. The field guide, section "Reinstall
+    without losing data", has the table and the steps. A patch from 1.6.0 never touches `config\` (D69): it ends with
+    `CFG-11` until the operator renames, and after "Patch applied" the console says so.
+  - **`--diff`** still reads a 1.6.0 package (`tables\cambios.csv`, `inventario_ip.csv`) as if it had the new names.
+  - Office tools that read `export.zip` by name have to look for the new names.
+- **`options.ini` options in English:** `organization`, `project`, `pseudonymize = yes | no`. A 1.6.0 option
   (`organizacion`, `proyecto`, `seudonimizar`) stops the run with `CFG-03`, which names the new option. A patch never
-  touches `config\opciones.ini` (D69). `ciclo.csv` takes the new columns (`type,value,end_of_sale,end_of_support,note`)
+  touches `config\` (D69). `lifecycle.csv` takes the new columns (`type,value,end_of_sale,end_of_support,note`)
   and still reads the 1.6.0 ones.
-- **`diagnostico.cmd`:** gathers what is needed to understand a failure, without captures, passwords, device names or
-  IP addresses, even with a damaged copy or a half-applied patch; `diagnostico.txt` and `diagnostico.zip.age` (or an
-  unencrypted zip with a warning); input file names only in `local_only\correspondencia.txt`, which is not sent.
+- **`diagnose.cmd`:** gathers what is needed to understand a failure, without captures, passwords, device names or
+  IP addresses, even with a damaged copy or a half-applied patch; `diagnostic.txt` and `diagnostic.zip.age` (or an
+  unencrypted zip with a warning); input file names only in `local_only\file_map.txt`, which is not sent.
 - **Reason codes** to read out by phone (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …`; groups `PRE`, `CFG`, `COR` and
-  `PAR`, 49 codes in `motor/motivos.py`), the reference `[ref …]` of an internal error, `salida\ultimo_error.txt` and a
+  `PAR`, 50 codes in `motor/motivos.py`), the reference `[ref …]` of an internal error, `output\last_error.txt` and a
   technical trace per run in `local_only\`.
-- **Damaged copy:** the message no longer says to copy anything over the folder; it points to `diagnostico.cmd` and to
+- **Damaged copy:** the message no longer says to copy anything over the folder; it points to `diagnose.cmd` and to
   the field guide, section "Reinstall without losing data".
-- **Run in progress and synced folder:** two `procesar` runs in the same folder no longer run at the same time
-  (`salida\EN_USO.txt`, `PRE-08`); a warning if the folder is in OneDrive, Google Drive, Dropbox, iCloud or on the
+- **Run in progress and synced folder:** two `process` runs in the same folder no longer run at the same time
+  (`output\IN_USE.txt`, `PRE-08`); a warning if the folder is in OneDrive, Google Drive, Dropbox, iCloud or on the
   network (`PRE-09`).
-- **Patches for later versions** (`parche/`): `APLICAR_PARCHE.cmd` changes only the program (never `config\`,
-  `entrada\`, `salida\` or the kit Python), checks the copy by fingerprint, offers `REPAIR` for a copy that does not
-  fully match and leaves in `historial_parches\` how to continue (`CONTINUAR.cmd`) or go back (`REVERTIR.cmd`).
-  Codes `PAR-01` to `PAR-24`. `tools/armar_parche.py` builds `ConfigParser_parche_<base>_a_<target>.zip`.
+- **Patches for later versions** (`parche/`): `APPLY_PATCH.cmd` changes only the program (never `config\`,
+  `input\`, `output\` or the kit Python), checks the copy by fingerprint, offers `REPAIR` for a copy that does not
+  fully match and leaves in `patch_history\` how to continue (`CONTINUE.cmd`) or go back (`REVERT.cmd`).
+  Codes `PAR-01` to `PAR-24`. `tools/armar_parche.py` builds `ConfigParser_patch_<base>_to_<target>.zip`.
 - **Captures without prompts (161-H, 161-I).** A `.txt` with no device prompts gets a structure profile in
   `files.csv` (`profile`, `profile_counts`; counts only, never text). With the verdict `script_without_prompts` it is
   read in script mode: each known command opens a command as if it had the `device# command` prompt, and the device
@@ -50,13 +70,13 @@ the operator, the client and the package reader see is in English; file and fold
 
 **Audit fixes (1.6.1 audit, EN-A)**
 - C1 to C6 (AUD-01, 02, 03, 04, 08 and 09): `\\?\` paths in the patch tool, journal and closing step with retries (an
-  undeletable `nuevo/` no longer fails the patch), journal written before `PARCHE_A_MEDIAS_LEAME.txt` and cleared by
+  undeletable `new/` no longer fails the patch), journal written before `PATCH_INCOMPLETE_README.txt` and cleared by
   `PAR-17`, two `PAR-11` texts and its guide row, the client's files in `config\` never counted as the product's,
-  and `PRE-01` without a trace in `procesar` and `comprobar`.
-- EN-H (AUD-05, AUD-10): the field guide explains that `correspondencia.txt` matches files by SHA-256, not by number;
-  `PAR-19` on the first application goes back to `APLICAR_PARCHE.cmd`; when moving `config\` to a new folder, accept
+  and `PRE-01` without a trace in `process` and `check`.
+- EN-H (AUD-05, AUD-10): the field guide explains that `file_map.txt` matches files by SHA-256, not by number;
+  `PAR-19` on the first application goes back to `APPLY_PATCH.cmd`; when moving `config\` to a new folder, accept
   replacing the files.
-- EN-I: a journal temporary file (`historial_parches\EN_CURSO.json.parche_tmp`) left by a cut between writing and
+- EN-I: a journal temporary file (`patch_history\IN_PROGRESS.json.patch_tmp`) left by a cut between writing and
   replacing is removed when the patch tool starts, before it reads the journal, and none is left after a good run.
   The code cites `docs/ARQUITECTURA.md` §19 (decisions D66–D85) instead of working design notes (AUD-07).
 
@@ -65,22 +85,22 @@ the operator, the client and the package reader see is in English; file and fold
   `<python>/module` frames from `.pyc` files are written and validated without opening the zip as a folder.
 - The launchers check that their script exists (`ERROR [PRE-01]` with the damaged-copy text, code 1) and warn when
   `CONFIGPARSER_PYTHON` does not point to Python 3.8 or later.
-- `\\?\` paths for the synthetic capture of `comprobar`, the write test and the diagnostic package; with a kit path
+- `\\?\` paths for the synthetic capture of `check`, the write test and the diagnostic package; with a kit path
   longer than 190 characters, `PRE-01`, `PRE-02` and the diagnostic say so and ask to move the folder to a short path.
 - `Warning [PRE-12]`: after a run that did not finish (window closed with the X), the next run deletes the unverified
   `export\` of the most recent run folder only (EN-M; older runs are never touched) and says so.
 - Short retries (5 × 1 s) when another program holds `export.zip` (SHA-256 and encryption); what the emergency
   cleanup could not delete is named on the console. Patch tool: a file in use on step 1 is `PAR-19`, not "missing";
-  after `REVERTIR`, a line says the check that follows is run by the restored version; an unanswered `REPAIR`
+  after `REVERT`, a line says the check that follows is run by the restored version; an unanswered `REPAIR`
   question ends its line.
 - EN-M: the `PRE-01` of the diagnostic launchers ends with "Follow the field guide, section "Reinstall without losing
-  data"." (it no longer tells to run `diagnostico.cmd` from `diagnostico.cmd`).
+  data"." (it no longer tells to run `diagnose.cmd` from `diagnose.cmd`).
 
 **Text review (EN-K)**
 - Second review of every visible text: `written agreement` wording and `COR-01`; singular and plural in the
   "Redactions" counts; `coverage.md` says "Commands: none (taken from the Access Control Policy PDF)" only for a
   device that comes from an ACP PDF; `PAR-19` says how to clear "Read-only"; `CFG-01` and `CFG-06` end with the UTF-8
-  hint; `LEEME.txt` and the field guide ask for a short folder path without `%`.
+  hint; `README.txt` and the field guide ask for a short folder path without `%`.
 
 **CI (EN-N, EN-N2)**
 - The kit job of `.github/workflows/ci.yml` and `tests/test_ci.py` look for "Encryption: export.zip.age" (no longer
@@ -88,16 +108,21 @@ the operator, the client and the package reader see is in English; file and fold
 
 **Documents (EN-H)**
 - **Field guide:** new sections "Installing this version in place of an earlier folder" (full zip on a local disk,
-  SHA-256 of the zip, bring only `equipos_esperados.txt`, the maps, `ciclo.csv` and `logo.png`, plus
-  `salida\llave_seudonimos.txt` if pseudonyms were used; never `opciones.ini`, double-click the launchers, keep
-  `age_destinatarios.txt`), "Capturing with scripts" and "Run options (`opciones.ini`)"; the reason
+  SHA-256 of the zip, bring only `expected_devices.txt`, the maps, `lifecycle.csv` and `logo.png`, plus
+  `output\pseudonym_key.txt` if pseudonyms were used; never the options file, double-click the launchers, keep
+  `age_recipients.txt`), "Capturing with scripts" and "Run options (`options.ini`)"; EN-P5: the 1.6.0 → 1.6.1 name
+  table in "Reinstall without losing data"; the reason
   code table carries the descriptions of `motor/motivos.py` as they are.
-- **Quoted program texts:** every console text quoted in `LEEME.txt` and the field guide exists in the code
+- **Quoted program texts:** every console text quoted in `README.txt` and the field guide exists in the code
   (`tests/test_documentos_161.py`, closed list).
 
 **Tests**
 - `tests/test_sin_espanol.py` and `tools/buscar_espanol.py`: visible Spanish detector, mandatory since EN-I (every
   area at 0; input values are left out by column or path, product identifiers in the diagnostic by hole type).
+  EN-P5: the 1.6.0 names are marks too; the only exceptions are the compatibility pairs (an old name next to its new
+  one: `CFG-11`, `PRE-06`, `--diff`, the patch tool on a 1.6.0 base) and repository paths.
+- `tests/test_nombres_160.py` (`CFG-11`), `tests/test_nombres_ingles.py` (names in the kit, the patch, the history and
+  the diagnostic).
 - `tests/test_documentos_161.py`: guide sections, one row per code with the catalog description, no old texts, quoted
   texts present in the code, same guarantees in `docs/ARQUITECTURA.md` and `docs/CONTEXTO_IA.md`.
 - Reason codes, trace and diagnostic (`tests/test_motivos.py`, `tests/test_traza.py`, `tests/test_diagnostico*.py`),

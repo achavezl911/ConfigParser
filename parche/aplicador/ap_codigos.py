@@ -103,8 +103,9 @@ OFRECE_BASE = ('The copy does not fully match ConfigParser %s: some program file
 OFRECE_DESTINO = ('ConfigParser %s is installed, but some files do not match or are missing (%d, listed above). It '
                   'can be repaired without reinstalling: the patch restores them from its zip and keeps the '
                   'different ones in patch_history\\%s.')
-CORRIDA_160 = ('The latest run in salida\\ did not finish (it has no local_only\\consola.txt): a ConfigParser run may '
-               'be in progress. If no ConfigParser window is open, confirm it.')
+CORRIDA_160 = ('The latest run in salida\\ (1.6.0 name of output\\) did not finish (it has no local_only\\consola.txt, '
+               '1.6.0 name of console.txt): a ConfigParser run may be in progress. If no ConfigParser window is open, '
+               'confirm it.')
 CORRIDA_SIN_CANDADO = ('There is a run-in-progress marker (output\\IN_USE.txt) and this file system cannot tell '
                        'whether that run is still going. If no ConfigParser window is open, confirm it.')
 ESCRIBA = 'Type %s and press Enter (any other answer cancels with no changes): '

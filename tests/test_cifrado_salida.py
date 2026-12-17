@@ -128,7 +128,7 @@ class _Arbol(unittest.TestCase):
 
 
 class TestC_SinDestinatarios(_Arbol):
-    """(c) Sin config/age_recipients.txt: la salida es la de antes y la consola dice «Cifrado: no»."""
+    """(c) Sin config/age_recipients.txt: la salida es la de antes y la consola dice «Encryption: no»."""
 
     def test_c_sin_archivo(self):
         codigo, out, err = _orq(O.main, self.raiz)

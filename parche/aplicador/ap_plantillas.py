@@ -31,7 +31,7 @@ HUECOS = {
     'estado_python': 'matches|mismatch|missing|no list|not present',
     'estado_paso': 'start|done|retry|failure',
     'pregunta': 'REPAIR|run in progress', 'respuesta': 'accepted|rejected',
-    'accion': 'verified|backed up|replaced|added|removed|kept aside|mismatch|missing',
+    'accion': 'verified|backed up|replaced|added|removed|set aside|mismatch|missing',
     'resultado': 'applied|reverted|already applied|repaired|no changes|locked|terminal state',
 }
 _P = '{fecha} · {sentido} {parche} · '
@@ -54,7 +54,7 @@ MOSTRAR = {
     'sentido': {'aplicar': 'apply', 'revertir': 'revert'},
     'estado_paso': {'inicio': 'start', 'hecho': 'done', 'reintento': 'retry', 'falla': 'failure'},
     'accion': {'verificado': 'verified', 'respaldado': 'backed up', 'reemplazado': 'replaced', 'agregado': 'added',
-               'quitado': 'removed', 'guardado aparte': 'kept aside', 'no coincide': 'mismatch', 'ausente': 'missing'},
+               'quitado': 'removed', 'guardado aparte': 'set aside', 'no coincide': 'mismatch', 'ausente': 'missing'},
     'estado_python': {'coincide': 'matches', 'no coincide': 'mismatch', 'ausente': 'missing', 'sin lista': 'no list',
                       'no hay': 'not present'},
     'pregunta': {'REPARAR': 'REPAIR', 'corrida en curso': 'run in progress'},
