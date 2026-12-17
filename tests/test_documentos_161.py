@@ -174,9 +174,11 @@ class TestGuia(unittest.TestCase):
                       'the file numbers in `diagnostic.txt` are not the ones used in each run\'s\n     trace'):
             self.assertIn(parte, si_falla)
         ultimo = seccion(self.guia, '10. Reinstall without losing data')
-        for parte in ('**new folder**', '**Move** (cut and paste) `config\\`, `input\\` and `output\\`',
+        for parte in ('**new folder**', '**Move** (cut and paste) from the old folder',
+                      'if the old folder is 1.6.1: `config\\`, `input\\` and `output\\`',
+                      'if the old folder is 1.6.0: only `config\\`. Do not move `entrada\\`',
                       'latest patch', 'until `check` says "READY"', 'accept replacing them',
-                      'the new folder keeps the\n   factory configuration and the old one is not lost', 'follow §11'):
+                      'the new\n   folder keeps the factory configuration and the old one is not lost', 'follow §11'):
             self.assertIn(parte, ultimo)
 
     def test_tabla_de_nombres_160(self):
@@ -191,7 +193,7 @@ class TestGuia(unittest.TestCase):
         texto = plano(ultimo)
         pasos = ('rename each file as in the table', 'write the options in English (`organization`, `project`, '
                  '`pseudonymize`)', 'copy `salida\\llave_seudonimos.txt` to `output\\pseudonym_key.txt`',
-                 'The captures go in `input\\`', 'stop with `CFG-11` and name each one with its new name')
+                 'Copy the captures of the old `entrada\\` to `input\\`', 'stop with `CFG-11` and name each one with its new name')
         posiciones = [texto.index(p) for p in pasos]
         self.assertEqual(posiciones, sorted(posiciones))
 
@@ -204,7 +206,7 @@ class TestGuia(unittest.TestCase):
                  '`salida\\llave_seudonimos.txt` to the new folder as `output\\pseudonym_key.txt`',
                  '`CFG-11` names the new one', '**Do not bring `opciones.ini`:** it is now `options.ini`',
                  '`CFG-03` names the new one',
-                 '`config\\age_recipients.txt`', 'Do not remove it', 'by double-clicking them, not `python '
+                 'the `age_recipients.txt` that came with the kit (§2, step 3)', 'do not remove it: without it','by double-clicking them, not `python '
                  'process.py`', 'Do not delete the old folder until you confirm')
         posiciones = [texto.index(p) for p in pasos]
         self.assertEqual(posiciones, sorted(posiciones))

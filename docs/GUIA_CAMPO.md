@@ -220,9 +220,13 @@ fully match, it offers `REPAIR`. If that is not possible, the last resort:
 
 1. Extract the kit zip (the client keeps it) into a **new folder** with a short path, for example
    `C:\ConfigParser\`, and without `%` in folder names (§3, step 1).
-2. **Move** (cut and paste) `config\`, `input\` and `output\` from the old folder to the new folder. When Windows asks
-   whether to replace the files of `config\`, accept replacing them. If you skip them, the new folder keeps the
-   factory configuration and the old one is not lost: it is still in the old folder.
+2. **Move** (cut and paste) from the old folder to the new folder:
+   - if the old folder is 1.6.1: `config\`, `input\` and `output\`;
+   - if the old folder is 1.6.0: only `config\`. Do not move `entrada\` (copy its captures to `input\`) or
+     `salida\` (keep it out of `output\`; copy only its pseudonym key, as the 1.6.0 block below says).
+
+   When Windows asks whether to replace the files of `config\`, accept replacing them. If you skip them, the new
+   folder keeps the factory configuration and the old one is not lost: it is still in the old folder.
 3. Apply the latest patch in the new folder, or repair with it (`REPAIR`).
 4. Do not delete the old folder until `check` says "READY" in the new one.
 
@@ -242,7 +246,7 @@ If the old folder is a 1.6.0 copy, its files and folders have the 1.6.0 names. A
    `project`, `pseudonymize`); if an old option is left, `CFG-03` names the new one (§13).
 2. If earlier runs used pseudonyms, copy `salida\llave_seudonimos.txt` to `output\pseudonym_key.txt`, so that the
    pseudonyms do not change. Keep the rest of the old output folder outside the new folder.
-3. The captures go in `input\`.
+3. Copy the captures of the old `entrada\` to `input\` of the new folder.
 4. If something keeps its 1.6.0 name, `check` and `process` stop with `CFG-11` and name each one with its new name;
    nothing is processed until it is renamed.
 
@@ -266,8 +270,8 @@ copied by hand, a partial copy).
    change. If a file keeps its 1.6.0 name, `CFG-11` names the new one.
 5. **Do not bring `opciones.ini`:** it is now `options.ini`, with the options in English (`organization`, `project`,
    `pseudonymize`). Set them again in the new one (§13); if an old option is still there, `CFG-03` names the new one.
-6. Keep `config\age_recipients.txt` of the new folder in place, with the project public keys: with it, the package
-   comes out encrypted. Do not remove it.
+6. Put in `config\` of the new folder the `age_recipients.txt` that came with the kit (§2, step 3), with the project
+   public keys, and do not remove it: without it, the package does not come out encrypted.
 7. Run `check.cmd` and then `process.cmd` by double-clicking them, not `python process.py`: that way the kit
    Python is used.
 8. Do not delete the old folder until you confirm that the new one works ("READY" and a run with its "SITE WRAP-UP").
