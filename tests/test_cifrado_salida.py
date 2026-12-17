@@ -296,12 +296,23 @@ class TestF_NombreCasiIgual(_Arbol):
 
     def test_f_nombre_casi_igual(self):
         self.ejemplo()
-        for nombre in ('age_recipients.txt.txt', 'Age_Destinatarios.TXT', 'AGE_DESTINATARIOS - copia.txt'):
+        for nombre in ('age_recipients.txt.txt', 'Age_Recipients.TXT', 'AGE_DESTINATARIOS - copia.txt'):
             with self.subTest(nombre=nombre):
                 self.otro(nombre)
-                if not os.path.exists(self.archivo):   # en Windows, Age_Destinatarios.TXT es el nombre exacto
+                if not os.path.exists(self.archivo):   # en Windows, Age_Recipients.TXT es el nombre exacto
                     self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre, 'PRE-06')
                 os.remove(os.path.join(self.raiz, 'config', nombre))
+        # EN-P6: donde no se distinguen mayúsculas (Windows), Age_Destinatarios.TXT ES config/age_destinatarios.txt,
+        # el nombre de la 1.6.0, y CFG-11 va antes que PRE-06; donde se distinguen (Linux), es un nombre parecido.
+        nombre = 'Age_Destinatarios.TXT'
+        with self.subTest(nombre=nombre):
+            self.otro(nombre)
+            if os.path.exists(os.path.join(self.raiz, 'config', 'age_destinatarios.txt')):
+                texto = [t for v, _, t in PR.NOMBRES_VIEJOS if v == 'config/age_destinatarios.txt'][0]
+                self.assert_codigo_1('%s %s' % (texto, PR.NOMBRES_VIEJOS_FIN), 'CFG-11')
+            else:
+                self.assert_codigo_1(PR.NOMBRE_PARECIDO % nombre, 'PRE-06')
+            os.remove(os.path.join(self.raiz, 'config', nombre))
 
     def test_f_nombre_parecido_n2(self):
         """N2 (AUD-02b): con guion, sin «age_», con espacio o con mayúsculas y .txt.txt; el texto lleva ese nombre."""
