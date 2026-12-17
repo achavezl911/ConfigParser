@@ -28,7 +28,7 @@ from motor.manejador_acp import ManejadorACP  # noqa: E402
 MUESTRAS = os.path.join(HERE, 'netcap', 'samples')
 MAPAS = os.path.join(MUESTRAS, 'maps')
 V2 = os.path.join(HERE, 'acp', 'fixture', 'v2')
-COLS = N.TABLE_COLUMNS['inventario_ip']
+COLS = N.TABLE_COLUMNS['ip_inventory']
 
 CAPTURA_SW95 = """lab-sw-95#show running-config
 Building configuration...
@@ -155,7 +155,7 @@ class TestMuestras(unittest.TestCase):
         cls.corrida, cls.code, cls.out = _correr(entradas, os.path.join(cls.tmp, 'o'),
                                              textos={'lab-sw-95.txt': CAPTURA_SW95})
         cls.export = os.path.join(cls.tmp, 'o', 'export')
-        cls.rows = _leer_csv(os.path.join(cls.export, 'tables', 'inventario_ip.csv'))
+        cls.rows = _leer_csv(os.path.join(cls.export, 'tables', 'ip_inventory.csv'))
 
     @classmethod
     def tearDownClass(cls):
@@ -167,7 +167,7 @@ class TestMuestras(unittest.TestCase):
         return got
 
     def test_columnas_y_orden(self):
-        with open(os.path.join(self.export, 'tables', 'inventario_ip.csv'), encoding='utf-8-sig') as fh:
+        with open(os.path.join(self.export, 'tables', 'ip_inventory.csv'), encoding='utf-8-sig') as fh:
             self.assertEqual(next(csv.reader(fh)), COLS)
         clave = [(0 if r['tipo'] == 'network' else 1, N.ip_to_int(r['ip']), int(r['prefix_len']), r['device_id'],
                   r['rol'], r['interfaz'], r['detalle']) for r in self.rows]
@@ -252,14 +252,14 @@ class TestMuestras(unittest.TestCase):
         self.assertEqual(k, len(self.rows))
         self.assertEqual(h, len(set(r['ip'] for r in self.rows if r['tipo'] == 'host')))
         self.assertIn(linea, self.out)
-        for rel in ('reports/resumen.md', '00_LEEME_REVISION.md', 'reporte.html'):
+        for rel in ('reports/summary.md', '00_README_REVIEW.md', 'report.html'):
             with open(os.path.join(self.export, rel), encoding='utf-8') as fh:
                 self.assertIn(linea, fh.read(), rel)
-        with open(os.path.join(self.export, '00_LEEME_REVISION.md'), encoding='utf-8') as fh:
+        with open(os.path.join(self.export, '00_README_REVIEW.md'), encoding='utf-8') as fh:
             self.assertIn('**Warning: this package contains the real IP addresses.**', fh.read())
         nombres, sheets = N._xlsx_sheets(N._read_all_outputs(os.path.join(self.tmp, 'o')))
         self.assertEqual(nombres[nombres.index('Interfaces') + 1], 'IP inventory')
-        self.assertIn('inventario_ip', sheets['Data dictionary'])
+        self.assertIn('ip_inventory', sheets['Data dictionary'])
         fila1 = N._xlsx_row1(sheets['IP inventory'])
         self.assertEqual(fila1[:4], ['IP', 'Prefix length', 'Type', 'Role'])
 
@@ -267,14 +267,14 @@ class TestMuestras(unittest.TestCase):
         """Sin la tabla nueva, las demás tablas son idénticas (la función solo lee).
 
         El parche va al módulo que llama a inventario_ip_rows (motor/netcap/tablas.py): parchear la fachada no
-        surte efecto. Se comprueba que sí lo surtió: la corrida parcheada deja inventario_ip.csv sin filas."""
+        surte efecto. Se comprueba que sí lo surtió: la corrida parcheada deja ip_inventory.csv sin filas."""
         tmp = os.path.join(self.tmp, 'sin')
         entradas = [os.path.join(MUESTRAS, 'inputs', f) for f in sorted(os.listdir(os.path.join(MUESTRAS, 'inputs')))]
         with mock.patch('motor.netcap.tablas.inventario_ip_rows', lambda run, t: []):
             _correr(entradas, tmp, textos={'lab-sw-95.txt': CAPTURA_SW95})
-        self.assertTrue(_leer_csv(os.path.join(self.export, 'tables', 'inventario_ip.csv')))
-        self.assertEqual(_leer_csv(os.path.join(tmp, 'export', 'tables', 'inventario_ip.csv')), [])
-        nombres = [n for n in N.TABLE_COLUMNS if n != 'inventario_ip']
+        self.assertTrue(_leer_csv(os.path.join(self.export, 'tables', 'ip_inventory.csv')))
+        self.assertEqual(_leer_csv(os.path.join(tmp, 'export', 'tables', 'ip_inventory.csv')), [])
+        nombres = [n for n in N.TABLE_COLUMNS if n != 'ip_inventory']
         self.assertEqual(len(nombres), 47)
         for n in nombres:
             a = _leer_csv(os.path.join(self.export, 'tables', n + '.csv'))
@@ -291,7 +291,7 @@ class TestFixtureV2(unittest.TestCase):
             entradas = [os.path.join(V2, f) for f in sorted(os.listdir(V2))]
             run, code, out = _correr(entradas, os.path.join(tmp, 'o'), pdf=True)
             self.assertIn(code, (0, 2), out)
-            rows = _leer_csv(os.path.join(tmp, 'o', 'export', 'tables', 'inventario_ip.csv'))
+            rows = _leer_csv(os.path.join(tmp, 'o', 'export', 'tables', 'ip_inventory.csv'))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         acp = [(r['ip'], r['prefix_len'], r['tipo'], r['detalle'], r['dominio']) for r in rows

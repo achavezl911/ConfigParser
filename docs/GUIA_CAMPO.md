@@ -69,7 +69,7 @@ it appears. `README.txt` is the kit README.
    on the list. The ones marked "if the device runs …" only if the device has that feature. Save in `input\` (the
    input folder; a `.zip` is skipped: extract it first).
 4. `process.cmd` (Linux: `sh process.sh`). Read the "SITE WRAP-UP" block at the end: "Missing read-only commands"
-   (`export\comandos_faltantes.txt`, the missing commands), "Expected devices without a capture", "Files skipped or
+   (`export\missing_commands.txt`, the missing commands), "Expected devices without a capture", "Files skipped or
    with errors". Before the block there must be "Encryption: export.zip.age (1 recipient)" or "(2 recipients)". If it
    says "Encryption: no (there is no config/age_recipients.txt)" instead, `config\age_recipients.txt` is missing
    or has another name. **Stop:** do not process any more and do not take anything; tell the lead consultant.

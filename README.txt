@@ -137,13 +137,13 @@ CONFIGURATION WITH A SECRET FILTER
 ----------------------------------
 You can capture the configuration with a filter that only removes lines,
 for example the secret filter the project team recommends
-(comandos_faltantes.txt, the missing commands file, has the full command):
+(missing_commands.txt, the missing commands file, has the full command):
     show running-config | exclude password|passwd|secret|key|...
 It is reviewed as the full configuration minus what the filter removes. The
 checks that look for lines the filter removes (for example, SNMP communities
 or passwords) come out "not evaluated" with the reason "line excluded by the
 capture filter"; if there is a read-only command that resolves them (for
-example "show ntp associations"), comandos_faltantes.txt asks for it.
+example "show ntp associations"), missing_commands.txt asks for it.
 A filter that selects lines (include, section, begin) leaves the
 configuration as partial.
 
@@ -190,7 +190,7 @@ With config\age_recipients.txt, also (see "ENCRYPTED OUTPUT"):
 
 The Excel workbook of each Access Control Policy stays in export\acp\.
 
-The IP inventory (export\tables\inventario_ip.csv and the "IP inventory"
+The IP inventory (export\tables\ip_inventory.csv and the "IP inventory"
 sheet of the Excel workbook) gathers every IPv4 address that appears in the
 outputs: interfaces, management, ARP, neighbors, routes, VPN, NTP, management
 plane, NAT, objects (also those of the ACP PDF) and FMC flows, with the
@@ -205,7 +205,7 @@ block that ends each run that leaves a package. It says:
   - "Devices processed: N";
   - "Missing read-only commands: N on M devices", with one "<device>: n"
     line per device (up to 30; the rest, "… and N more"). The commands, with
-    their reason, are in export\comandos_faltantes.txt;
+    their reason, are in export\missing_commands.txt;
   - "Checks not evaluated: N of T";
   - "Files skipped or with errors: N" (the reason is further up);
   - with config\expected_devices.txt (expected devices; see
@@ -218,7 +218,7 @@ run again. Each run creates a new folder in output\ and does not touch the
 earlier ones; the last one gathers everything.
 
 Before sending:
-1. Read export\00_LEEME_REVISION.md (the review README) and follow its
+1. Read export\00_README_REVIEW.md (the review README) and follow its
    review list.
 2. With encrypted output (the normal case), take and send only
    export.zip.age with export.zip.age.sha256 and export.zip.sha256 (the
@@ -306,8 +306,8 @@ IP ADDRESSES: REAL BY DEFAULT, PSEUDONYMS IF YOU ASK FOR THEM
 -------------------------------------------------------------
 By default the package carries the real IP addresses: the project team needs
 them for the IP inventory. The console says so ("pseudonymization: no (the
-package has the real IP addresses)") and so do 00_LEEME_REVISION.md and
-reporte.html, so that whoever reviews the package knows it before approving it
+package has the real IP addresses)") and so do 00_README_REVIEW.md and
+report.html, so that whoever reviews the package knows it before approving it
 for sending.
 
 If your organization cannot send the real IP addresses, turn on pseudonyms:

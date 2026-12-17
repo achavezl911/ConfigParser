@@ -361,7 +361,7 @@ def _assert_v122(check, run, t, outputs, v):
     """Aserciones de la 1.2.2: capturas con basura (sección v122 de expected_results.json)."""
     names, sheets = _xlsx_sheets(outputs)
     if 'version' in v:
-        for name in ('export/manifest.json', 'export/00_LEEME_REVISION.md', 'export/reporte.html'):
+        for name in ('export/manifest.json', 'export/00_README_REVIEW.md', 'export/report.html'):
             check('v122.version.%s' % name.split('/')[-1], v['version'] in outputs.get(name, ''), '')
         check('v122.version.xlsx', v['version'] in sheets.get(SHEET_COVER, ''), '')
     items = t['finding_items']
@@ -469,7 +469,7 @@ def _assert_v121(check, run, t, outputs, v):
     """Aserciones de los casos sintéticos de la 1.2.1 (sección v121 de expected_results.json)."""
     names, sheets = _xlsx_sheets(outputs)
     if 'version' in v:
-        for name in ('export/manifest.json', 'export/00_LEEME_REVISION.md', 'export/reporte.html'):
+        for name in ('export/manifest.json', 'export/00_README_REVIEW.md', 'export/report.html'):
             check('v121.version.%s' % name.split('/')[-1], v['version'] in outputs.get(name, ''), '')
         check('v121.version.xlsx', v['version'] in sheets.get(SHEET_COVER, ''), '')
     items = t['finding_items']
@@ -498,7 +498,7 @@ def _assert_v121(check, run, t, outputs, v):
         got = _suggest_fix(plat, cmd)
         check('v121.C-03.suggest.%s.%s' % (plat, cmd), got == want, 'obtenido=%r' % got)
     mc = v['missing_commands']
-    txt = outputs.get('export/comandos_faltantes.txt', '')
+    txt = outputs.get('export/missing_commands.txt', '')
     lines = txt.split('\n')
     lset = set(lines)
     for x in mc['must_include_lines']:
@@ -547,11 +547,11 @@ def _assert_v121(check, run, t, outputs, v):
         hdr = outputs.get('export/tables/%s.csv' % table, '').lstrip('\ufeff').split('\n')[0].strip()
         check('v121.columna_al_final.%s.%s' % (table, col), TABLE_COLUMNS[table][-1] == col and
               hdr.split(',')[-1] == col, '')
-    leeme = outputs.get('export/00_LEEME_REVISION.md', '')
+    leeme = outputs.get('export/00_README_REVIEW.md', '')
     for x in v.get('leeme_must_contain', ()):
         check('v121.C-25.leeme.%s' % x, x in leeme, '')
     hv = v['html']
-    page = outputs.get('export/reporte.html', '')
+    page = outputs.get('export/report.html', '')
     for x in hv['must_contain']:
         check('v121.html.contiene.%s' % x[:50], x in page, '')
     for x in hv['must_not_contain']:
@@ -755,7 +755,7 @@ def selftest_assertions(samples_dir, workdir, expected=None):
         _assert_v125(check, run, t, outputs, exp['v125'])
     check('package.zip_exists', os.path.isfile(fs_path(os.path.join(out1, 'export.zip'))), '')
     check('package.secret_scan_ok', run.secret_scan.get('result') == 'ok', '')
-    check('package.leeme', 'export/00_LEEME_REVISION.md' in outputs, '')
+    check('package.leeme', 'export/00_README_REVIEW.md' in outputs, '')
     # --- determinismo ---
     out2 = os.path.join(workdir, 'run2')
     run_pipeline(Options([inputs], out2, zones, nets, include_raw=True, quiet=True, run_time=SELFTEST_RUN_TIME))

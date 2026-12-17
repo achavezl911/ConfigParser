@@ -140,7 +140,7 @@ class TestFixtureV2(unittest.TestCase):
                       f['acp_planta_v1.pdf']['message'])
         self.assertEqual(f['acp_planta_v1.pdf']['devices'], '')
         self.assertIn('virtual device acp-acp-planta', f['acp_planta_v2.pdf']['message'])
-        with open(os.path.join(self.tmp, 'out', 'export', 'reports', 'resumen.md'), encoding='utf-8') as fh:
+        with open(os.path.join(self.tmp, 'out', 'export', 'reports', 'summary.md'), encoding='utf-8') as fh:
             resumen = fh.read()
         self.assertIn('| acp_planta_v1.pdf | ACP-Planta | 1 | 1 | 0 | OK | acp/acp_planta_v1.xlsx | '
                       'replaced by acp_planta_v2.pdf |', resumen)
@@ -223,7 +223,7 @@ class TestCliGana(unittest.TestCase):
             f = [r for r in _leer_csv(os.path.join(t, 'files.csv')) if r['file'] == 'acp_lab.pdf'][0]
             self.assertIn('the CLI of lab-ftd-01 has the same policy (show access-control-config); the CLI wins',
                           f['message'])
-            with open(os.path.join(tmp, 'out', 'export', 'reports', 'resumen.md'), encoding='utf-8') as fh:
+            with open(os.path.join(tmp, 'out', 'export', 'reports', 'summary.md'), encoding='utf-8') as fh:
                 resumen = fh.read()
             self.assertIn('not evaluated: the CLI of lab-ftd-01 has the same policy', resumen)
             self.assertIn('evaluated from the CLI 1', consola)

@@ -151,7 +151,7 @@ def inventario_ip_rows(run, tables):
         row = {'ip': str(ipaddress.IPv4Address(v)), 'prefix_len': str(plen), 'tipo': kind, 'rol': rol,
                'device_id': did, 'interfaz': interfaz, 'vrf': vrf, 'mac': mac, 'red': red, 'dominio': domain,
                'detalle': detalle, 'tabla_origen': tabla}
-        key = tuple(row[c] for c in TABLE_COLUMNS['inventario_ip'][:-1])
+        key = tuple(row[c] for c in TABLE_COLUMNS['ip_inventory'][:-1])
         prev = rows.get(key)
         row['source_ref'] = _inv_refs(prev['source_ref'] if prev else '', ref)
         rows[key] = row
@@ -246,7 +246,7 @@ def inventario_ip_rows(run, tables):
 
 def inventario_resumen(tables):
     """(hosts únicos, redes únicas, filas) de inventario_ip."""
-    rows = tables.get('inventario_ip', [])
+    rows = tables.get('ip_inventory', [])
     hosts = set(r['ip'] for r in rows if r['tipo'] == 'host')
     redes = set((r['ip'], r['prefix_len']) for r in rows if r['tipo'] == 'network')
     return len(hosts), len(redes), len(rows)

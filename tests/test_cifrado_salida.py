@@ -104,7 +104,7 @@ class _Arbol(unittest.TestCase):
         i = lineas.index(bloque[0])
         self.assertEqual(lineas[i:i + len(bloque)], bloque)
         self.assertEqual(sum(1 for ln in lineas if ln.startswith('Encryption:')), 1)
-        self.assertEqual(lineas[i - 1], 'Read export/00_LEEME_REVISION.md before sending')
+        self.assertEqual(lineas[i - 1], 'Read export/00_README_REVIEW.md before sending')
         self.assertIn('Configuration: %s; ' % PR.DESTINATARIOS, out)
         self.assertNotIn('ERROR', err)
         return out, err, carpeta
@@ -138,7 +138,7 @@ class TestC_SinDestinatarios(_Arbol):
         self.assert_zip_intacto(carpeta, out)
         lineas = _antes_del_cierre(out)
         self.assertEqual(lineas[-1], 'Encryption: no (there is no config/age_recipients.txt)')
-        self.assertEqual(lineas[-2], 'Read export/00_LEEME_REVISION.md before sending')
+        self.assertEqual(lineas[-2], 'Read export/00_README_REVIEW.md before sending')
         self.assertEqual(sum(1 for ln in lineas if 'Encryption' in ln or '.age' in ln), 1)
         self.assertIn('Configuration: (none); ', out)
         self.assertEqual(err, '')

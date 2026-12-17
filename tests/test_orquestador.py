@@ -151,7 +151,7 @@ class TestEntradaYConfig(Base):
         self.assertEqual((man['arguments']['zones'], man['arguments']['networks']),
                          ('zones_map.csv', 'networks_map.csv'))
         self.assertEqual(man['ip_addresses'], 'real')
-        html = _texto(os.path.join(self.corridas()[0], 'export', 'reporte.html'), 'utf-8')
+        html = _texto(os.path.join(self.corridas()[0], 'export', 'report.html'), 'utf-8')
         self.assertIn('Org de prueba', html)
 
     def test_sin_config_ip_reales_por_defecto(self):
@@ -242,6 +242,14 @@ class TestEntradaYConfig(Base):
         self.assertEqual(code, 1)
         self.assertIn(O.LLAVE, err)
 
+    def test_traducir_dice_las_claves_en_ingles(self):
+        """EN-P3: traducir nombra las claves de options.ini de hoy, no las de la 1.6.0."""
+        msg = O.traducir('--org-label too long; --project-label too long; --zones bad')
+        self.assertEqual(msg, 'organization (config/options.ini) too long; project (config/options.ini) too long; '
+                              'config/zones_map.csv bad')
+        for viejo in O.CLAVES_VIEJAS:
+            self.assertNotIn(viejo, msg)
+
 
 class TestCorrida(Base):
     def test_codigo_0_y_paquete_unico(self):
@@ -288,7 +296,7 @@ class TestCorrida(Base):
         flows = _texto(os.path.join(s, 'export', 'tables', 'flows.csv'), 'utf-8-sig')
         self.assertIn(tok, flows)
         self.assertNotIn(IP_COMUN, flows)
-        for rel in ('reports/resumen.md', '00_LEEME_REVISION.md', 'reporte.html'):
+        for rel in ('reports/summary.md', '00_README_REVIEW.md', 'report.html'):
             self.assertIn('acp/acp_sintetico.xlsx', _texto(os.path.join(s, 'export', rel), 'utf-8'),
                           rel)
         self.assertIn('ACP reports: 1 (OK 1, WARNING 0, ERROR 0)', out)
@@ -425,7 +433,7 @@ class TestIpRealesPorDefecto(Base):
     AVISO_CONSOLA = 'pseudonymization: no (the package has the real IP addresses)'
 
     def _inventario(self, s):
-        return list(csv.DictReader(io.StringIO(_texto(os.path.join(s, 'export', 'tables', 'inventario_ip.csv'),
+        return list(csv.DictReader(io.StringIO(_texto(os.path.join(s, 'export', 'tables', 'ip_inventory.csv'),
                                                       'utf-8-sig'))))
 
     def test_por_defecto_ip_reales_y_aviso(self):
@@ -441,11 +449,11 @@ class TestIpRealesPorDefecto(Base):
         self.assertFalse(os.path.exists(os.path.join(s, 'local_only', 'pseudonym_map.csv')))
         man = json.loads(_texto(os.path.join(s, 'export', 'manifest.json')))
         self.assertEqual(man['ip_addresses'], 'real')
-        self.assertIn('tables/inventario_ip.csv', [o['path'] for o in man['outputs']])
-        leeme = _texto(os.path.join(s, 'export', '00_LEEME_REVISION.md'))
+        self.assertIn('tables/ip_inventory.csv', [o['path'] for o in man['outputs']])
+        leeme = _texto(os.path.join(s, 'export', '00_README_REVIEW.md'))
         self.assertIn('**Warning: this package contains the real IP addresses.**', leeme)
         self.assertIn('pseudonymize = yes in config/options.ini', leeme)
-        html = _texto(os.path.join(s, 'export', 'reporte.html'))
+        html = _texto(os.path.join(s, 'export', 'report.html'))
         self.assertIn('<div class="aviso ip-real" id="aviso-ip"><b>Warning: this package contains the real IP '
                       'addresses.</b>', html)
         inv = self._inventario(s)
@@ -488,7 +496,7 @@ class TestIpRealesPorDefecto(Base):
         reales = set(r['ip'] for r in self._inventario(self.corridas()[0]))
         self.assertIn(IP_COMUN, reales)
         antes = _miembros_zip(os.path.join(self.corridas()[0], 'export.zip'))   # la búsqueda sí las encuentra
-        for pref in ('export/netcap_', 'export/acp/', 'export/tables/inventario_ip.csv'):
+        for pref in ('export/netcap_', 'export/acp/', 'export/tables/ip_inventory.csv'):
             self.assertTrue([n for n, txt in antes.items() if n.startswith(pref) and set(N.find_ipv4(txt)) & reales],
                             pref)
         self.seudonimizar()
@@ -513,9 +521,9 @@ class TestIpRealesPorDefecto(Base):
         man = json.loads(miembros['export/manifest.json'])
         self.assertEqual(man['ip_addresses'], 'pseudonymized')
         self.assertIn('**The IP addresses in this package are pseudonymized.**',
-                      miembros['export/00_LEEME_REVISION.md'])
-        self.assertIn('class="aviso ip-pseudo"', miembros['export/reporte.html'])
-        self.assertNotIn('contains the real IP addresses', miembros['export/reporte.html'])
+                      miembros['export/00_README_REVIEW.md'])
+        self.assertIn('class="aviso ip-pseudo"', miembros['export/report.html'])
+        self.assertNotIn('contains the real IP addresses', miembros['export/report.html'])
 
 
 CAPTURA_SW90 = """lab-sw-90#show running-config
@@ -852,24 +860,24 @@ class TestRevisionTextos(Base):
         self.assertEqual(self.mapa(self.corridas()[-1]), previo)
 
     def test_tx01_tabla_contents(self):
-        """comandos_faltantes.txt por nombre exacto; raw_sanitized/ es salida cruda redactada; sin marcas internas."""
+        """missing_commands.txt por nombre exacto; raw_sanitized/ es salida cruda redactada; sin marcas internas."""
         self.poner(*self.MUESTRAS3)
         code, _out, _err = self.correr()
         self.assertIn(code, (0, 2))
-        with open(os.path.join(self.corridas()[-1], 'export', '00_LEEME_REVISION.md'), encoding='utf-8') as fh:
+        with open(os.path.join(self.corridas()[-1], 'export', '00_README_REVIEW.md'), encoding='utf-8') as fh:
             texto = fh.read()
         contenido = texto[texto.index('## Contents'):texto.index('## Approval')]
         filas = [[c.strip() for c in ln.strip('|').split('|')] for ln in contenido.splitlines()
                  if ln.startswith('| ') and not ln.startswith('| File ')]
         desc = dict((f[0], f[2]) for f in filas)
-        self.assertEqual(desc['comandos_faltantes.txt'], 'list of the missing read-only commands')
+        self.assertEqual(desc['missing_commands.txt'], 'list of the missing read-only commands')
         crudos = [r for r in desc if r.startswith('raw_sanitized/')]
         self.assertTrue(crudos)
         for r in crudos:
             self.assertEqual(desc[r], 'metadata of the redacted raw output' if r.endswith('.meta.json')
                              else 'redacted raw output', r)
         self.assertEqual([r for r, d in desc.items() if d == 'list of the missing read-only commands'],
-                         ['comandos_faltantes.txt'])
+                         ['missing_commands.txt'])
         self.assertEqual([r for r, d in desc.items() if not d], [])   # TX-35: ninguna sin descripción
         self.assertNotIn('phase 2', contenido)
         self.assertNotIn('(1.5.0)', contenido)
@@ -884,7 +892,7 @@ class TestRevisionTextos(Base):
     def test_tx29_singular(self):
         from motor.netcap import inventario_ip
         from motor.netcap.politicas import acp
-        tablas = {'inventario_ip': [{'ip': '10.0.0.1', 'prefix_len': '', 'tipo': 'host'},
+        tablas = {'ip_inventory': [{'ip': '10.0.0.1', 'prefix_len': '', 'tipo': 'host'},
                                     {'ip': '10.0.0.0', 'prefix_len': '24', 'tipo': 'network'}]}
         self.assertEqual(inventario_ip.inventario_linea(tablas),
                          'IP inventory: 1 unique host and 1 unique network (2 rows)')

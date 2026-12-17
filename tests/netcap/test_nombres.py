@@ -169,7 +169,7 @@ class TestNombresAcotados(_ConTemporal):
         self.assertEqual(meta['device_id'], largo)
         self.assertEqual([f['sanitized_file'] for f in meta['files']], ['configs_sanitized/%s.txt' % nombre])
         self.assertTrue(self.crudos(o, largo))
-        with open(N.fs_path(os.path.join(export, 'reporte.html')), encoding='utf-8') as fh:
+        with open(N.fs_path(os.path.join(export, 'report.html')), encoding='utf-8') as fh:
             self.assertIn('id="dev-%s"' % nombre, fh.read())
         self.assertLessEqual(max(len(c) for c in componentes(export)), 140)
 

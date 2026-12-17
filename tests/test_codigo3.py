@@ -149,7 +149,7 @@ class TestCodigo3(Base):
 
 class TestNoAtribuible(unittest.TestCase):
     def test_d_prueba_negativa(self):
-        """La fuga inyectada de la prueba negativa (reports/resumen.md) no se atribuye a ningún archivo."""
+        """La fuga inyectada de la prueba negativa (reports/summary.md) no se atribuye a ningún archivo."""
         work = tempfile.mkdtemp(prefix='cp3_')
         try:
             inp = os.path.join(work, 'in')
@@ -199,8 +199,8 @@ class TestNoAtribuible(unittest.TestCase):
                               ('acp/p.xlsx!xl/sharedStrings.xml', 1)),
                          [SECRET_FILES_HEAD % 3, '  - p.pdf', '  - b.txt', '  - a.txt', SECRET_WHAT_TO_DO])
         for rel, ln in (('raw_sanitized/d/a_10.txt', 1),            # encabezado del bloque: sin línea de fuente
-                        ('tables/files.csv', 3), ('reports/resumen.md', 1), ('netcap_x.xlsx!xl/sheet1.xml', 1),
-                        ('reporte.html', 1), ('manifest.json', 1), ('local_only/run.log', 1),
+                        ('tables/files.csv', 3), ('reports/summary.md', 1), ('netcap_x.xlsx!xl/sheet1.xml', 1),
+                        ('report.html', 1), ('manifest.json', 1), ('local_only/run.log', 1),
                         ('raw_sanitized/d/x_1.txt', 2)):             # el nombre del archivo contiene el valor
             self.assertEqual(guia(('raw_sanitized/d/a_10.txt', 3), (rel, ln)),
                              [SECRET_FILES_HEAD % 1, '  - a.txt', SECRET_UNATTRIBUTED % 1], rel)

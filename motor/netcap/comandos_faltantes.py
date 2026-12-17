@@ -257,7 +257,7 @@ def missing_command_rows(run, devices, tables):
     for r in rows:
         why = command_blocked(r['platform'], r['command'])
         if why:
-            run.log('comandos_faltantes: command blocked (%s) for %s: %s' % (why, r['device_id'], r['command']))
+            run.log('missing_commands: command blocked (%s) for %s: %s' % (why, r['device_id'], r['command']))
             continue
         out.append(r)
     run._missing_rows = out

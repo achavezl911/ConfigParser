@@ -180,10 +180,10 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
     t['redactions'] = reds
     t['rancid_inventory'] = rancid_inventory_rows(run, devices)
     t['ospf_routers'] = ospf_router_rows(run, devices)
-    t['inventario_ip'] = inventario_ip_rows(run, t)   # 1.5.0: solo lee las tablas anteriores
+    t['ip_inventory'] = inventario_ip_rows(run, t)   # 1.5.0: solo lee las tablas anteriores
     if getattr(run, 'prev_tables', None) is not None:
         build_scrubber(run)   # la exportación previa trae los valores reusados ya depurados
-        t['cambios'] = diff_rows(run.prev_tables, t, norm=lambda v: scrub_text(run, v))
+        t['changes'] = diff_rows(run.prev_tables, t, norm=lambda v: scrub_text(run, v))
     return t
 
 

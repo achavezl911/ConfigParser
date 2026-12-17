@@ -197,7 +197,7 @@ def _md_to_html(md):
 
 
 def build_html_report(run, tables, devices, leeme):
-    """reporte.html: portada, control del documento, índice, resumen, hallazgos, equipos, cobertura y anexos."""
+    """report.html: portada, control del documento, índice, resumen, hallazgos, equipos, cobertura y anexos."""
     opts = run.opts
     title = REPORT_TITLE
     short = 'netcap_parser %s' % __version__
@@ -311,9 +311,9 @@ def build_html_report(run, tables, devices, leeme):
             'the %s sheet of the Excel workbook (checks_coverage.csv).</p>'
             % (len(tables['checks_coverage']), SHEET_COVERAGE))
     body.append(sec('coverage', 'Coverage', cov))
-    if tables.get('cambios'):
+    if tables.get('changes'):
         body.append(sec('changes', 'Changes since the previous run', _html_table(
-            TABLE_COLUMNS['cambios'], tables['cambios'], limit=500)))
+            TABLE_COLUMNS['changes'], tables['changes'], limit=500)))
     # Anexos
     ann = '<h3>Inputs</h3>' + _html_table(['file', 'sha256', 'size_bytes', 'status'], tables['files'],
                                           ['File', 'SHA-256', 'Bytes', 'Status'])
@@ -332,11 +332,11 @@ def build_html_report(run, tables, devices, leeme):
                                                                      else ''))
     mrows = [{'d': k, 'n': len(v), 'c': ' · '.join(v)} for k, v in by_dev.items()]
     ann += '<h3>Missing commands (read-only)</h3>' + (_html_table(
-        ['d', 'n', 'c'], mrows, ['Device', 'Count', 'Commands (the reason for each one is in comandos_faltantes.txt '
+        ['d', 'n', 'c'], mrows, ['Device', 'Count', 'Commands (the reason for each one is in missing_commands.txt '
                                  'and in the %s sheet)' % SHEET_MISSING], cls='compact') if miss else '<p>None.</p>')
     ann += '<h3>Glossary</h3>' + _html_table(['k', 'v'], [{'k': a, 'v': b} for a, b in GLOSSARY + (
         ACP_GLOSSARY if any(x[2].startswith(ACP_EVALUATED_PREFIX) for x in run.acp_status) else [])], ['Term', 'Meaning'])
-    ann += '<h3>Review guide (00_LEEME_REVISION.md)</h3><div class="compact">' + _md_to_html(leeme) + '</div>'
+    ann += '<h3>Review guide (00_README_REVIEW.md)</h3><div class="compact">' + _md_to_html(leeme) + '</div>'
     body.append(sec('annexes', 'Annexes', ann))
     toc = '<nav class="toc"><h2>Contents</h2><ol>%s</ol></nav>' % ''.join(
         '<li><a href="#%s">%s</a></li>' % (a, html.escape(t.split('. ', 1)[1])) for a, t in sections)

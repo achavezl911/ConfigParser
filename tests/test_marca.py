@@ -247,10 +247,10 @@ class TestCorridaCortada(_Base):
 
     def anteriores(self, cortada=True):
         if cortada:
-            self.archivos(self.CORTADA, 'export/reports/resumen.md', 'export/manifest.json', 'local_only/run.log')
+            self.archivos(self.CORTADA, 'export/reports/summary.md', 'export/manifest.json', 'local_only/run.log')
         self.archivos(self.CODIGO_1, 'local_only/run.log', 'local_only/trace.txt')
-        self.archivos(self.CODIGO_4, 'export/reports/resumen.md', 'export.zip', 'export.zip.sha256')
-        self.archivos('check_20261201_130000', 'result/export/reports/resumen.md')
+        self.archivos(self.CODIGO_4, 'export/reports/summary.md', 'export.zip', 'export.zip.sha256')
+        self.archivos('check_20261201_130000', 'result/export/reports/summary.md')
         return self.corridas()
 
     def correr(self):
@@ -260,9 +260,9 @@ class TestCorridaCortada(_Base):
 
     def assert_terminadas_intactas(self):
         for nombre, rel in ((self.CODIGO_1, 'local_only/run.log'), (self.CODIGO_1, 'local_only/trace.txt'),
-                            (self.CODIGO_4, 'export/reports/resumen.md'), (self.CODIGO_4, 'export.zip'),
+                            (self.CODIGO_4, 'export/reports/summary.md'), (self.CODIGO_4, 'export.zip'),
                             (self.CODIGO_4, 'export.zip.sha256'),
-                            ('check_20261201_130000', 'result/export/reports/resumen.md')):
+                            ('check_20261201_130000', 'result/export/reports/summary.md')):
             self.assertTrue(self.existe(nombre, rel), (nombre, rel))
 
     def test_huerfana_con_export_incompleto(self):
@@ -296,16 +296,16 @@ class TestCorridaCortada(_Base):
         """EN-M: dos carpetas con export/ y sin export.zip: solo se borra el export/ de la más reciente; la anterior y
         la terminada (con export.zip) no se tocan. Si la más reciente terminó, no se borra nada."""
         self.anteriores()
-        self.archivos(self.VIEJA, 'export/reports/resumen.md', 'local_only/run.log')
+        self.archivos(self.VIEJA, 'export/reports/summary.md', 'local_only/run.log')
         self.assertEqual(O.corrida_cortada(self.salida), [O.CORTADA % os.path.join('output', self.CORTADA, 'export')])
         self.assertFalse(self.existe(self.CORTADA, 'export'))
-        self.assertTrue(self.existe(self.VIEJA, 'export/reports/resumen.md'))
+        self.assertTrue(self.existe(self.VIEJA, 'export/reports/summary.md'))
         self.assert_terminadas_intactas()
         self.archivos(self.CORTADA, 'export/manifest.json')
-        self.archivos('20261201_120001', 'export/reports/resumen.md', 'export.zip')   # la más reciente terminó
+        self.archivos('20261201_120001', 'export/reports/summary.md', 'export.zip')   # la más reciente terminó
         self.assertEqual(O.corrida_cortada(self.salida), [])
-        for nombre, rel in ((self.CORTADA, 'export/manifest.json'), (self.VIEJA, 'export/reports/resumen.md'),
-                            ('20261201_120001', 'export/reports/resumen.md'), ('20261201_120001', 'export.zip')):
+        for nombre, rel in ((self.CORTADA, 'export/manifest.json'), (self.VIEJA, 'export/reports/summary.md'),
+                            ('20261201_120001', 'export/reports/summary.md'), ('20261201_120001', 'export.zip')):
             self.assertTrue(self.existe(nombre, rel), (nombre, rel))
         self.assert_terminadas_intactas()
 
@@ -313,7 +313,7 @@ class TestCorridaCortada(_Base):
         """Sin marca huérfana nada dice que una corrida no terminó: el export/ suelto queda y no hay PRE-12."""
         self.anteriores()
         self.assertEqual(self.correr()[1], [])
-        self.assertTrue(self.existe(self.CORTADA, 'export/reports/resumen.md'))
+        self.assertTrue(self.existe(self.CORTADA, 'export/reports/summary.md'))
         self.assert_terminadas_intactas()
 
     def test_no_se_pudo_borrar(self):

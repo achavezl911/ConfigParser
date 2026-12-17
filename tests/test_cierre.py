@@ -43,7 +43,7 @@ def plano(lineas):
 
 
 def faltantes_del_archivo(path):
-    """{equipo: comandos} de export/comandos_faltantes.txt (las notas y los encabezados empiezan con ! o #)."""
+    """{equipo: comandos} de export/missing_commands.txt (las notas y los encabezados empiezan con ! o #)."""
     cuenta, equipo = collections.Counter(), None
     with open(path, encoding='utf-8') as fh:
         for ln in fh.read().splitlines():
@@ -110,7 +110,7 @@ class Base(T.Base):
 
 
 class TestA_Bloque(Base):
-    """(a) Muestra con comandos faltantes: el bloque trae los conteos de comandos_faltantes.txt, en orden."""
+    """(a) Muestra con comandos faltantes: el bloque trae los conteos de missing_commands.txt, en orden."""
 
     def test_a_conteos_de_comandos_faltantes(self):
         self.poner(*CON_FALTANTES)
@@ -118,7 +118,7 @@ class TestA_Bloque(Base):
         code, out, err = self.correr()
         self.assertEqual(code, 2, out + err)
         sal = self.corridas()[-1]
-        archivo = faltantes_del_archivo(os.path.join(sal, 'export', 'comandos_faltantes.txt'))
+        archivo = faltantes_del_archivo(os.path.join(sal, 'export', 'missing_commands.txt'))
         self.assertEqual(len(archivo), 3)
         b = bloque(out)
         self.assertEqual(b[:3], [O.CIERRE_TITULO, '-' * len(O.CIERRE_TITULO),

@@ -16,7 +16,7 @@ from .comunes import _cmd_vrf
 # Escritos a partir de la documentación pública de cada fabricante y probados con
 # fixtures propios (test_netcap_parser.py). NO están validados con salida real de
 # samples/: son tolerantes (si una línea no se reconoce, se ignora) y se marcan
-# validado=no en commands.csv y cobertura.md.
+# validado=no en commands.csv y coverage.md.
 # =============================================================================
 
 MAC_RE = re.compile(r'(?<![0-9A-Fa-f:.\-])([0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}|'

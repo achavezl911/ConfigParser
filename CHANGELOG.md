@@ -15,6 +15,9 @@ the operator, the client and the package reader see is in English; file and fold
   (sheets Cover, Summary, Findings, Coverage, Devices… Data dictionary), `00_LEEME_REVISION.md`, the manifest, the
   diagnostic, the trace, the patch log, `config\` and the documents (`LEEME.txt`, the field guide, the encryption
   record, `PARCHE.txt`, `README.md`). `--diff` against a 1.6.0 export translates the old values when reading.
+- **Package names in English (EN-P3):** `00_README_REVIEW.md`, `report.html`, `missing_commands.txt`,
+  `reports\summary.md`, `findings.md`, `coverage.md`, `flows.md`, `segmentation.md`, `tables\changes.csv` and
+  `tables\ip_inventory.csv`; `--diff` still reads a package with the old names.
 - **`opciones.ini` options in English:** `organization`, `project`, `pseudonymize = yes | no`. A 1.6.0 option
   (`organizacion`, `proyecto`, `seudonimizar`) stops the run with `CFG-03`, which names the new option. A patch never
   touches `config\opciones.ini` (D69). `ciclo.csv` takes the new columns (`type,value,end_of_sale,end_of_support,note`)

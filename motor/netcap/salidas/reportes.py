@@ -47,7 +47,7 @@ def report_resumen(run, tables, devices):
                  'topology_edges', 'findings', 'vlans', 'port_channels', 'arp', 'mac_table', 'span_sessions',
                  'vpn_peers', 'ntp_associations', 'ospf_lsdb_router', 'ospf_lsdb_external'):
         lines.append('- %s: %d rows' % (name, len(tables[name])))
-    lines.append('- ' + inventario_linea(tables) + ' (tables/inventario_ip.csv)')
+    lines.append('- ' + inventario_linea(tables) + ' (tables/ip_inventory.csv)')
     kl = collections.Counter(r['clasificacion'] for r in tables['redactions'])
     lines.append('- redactions: %d secrets; certificate blocks kept (they are public): %d; not redacted because '
                  'they are not secrets: file references %d, fixed values %d'
@@ -396,7 +396,7 @@ def ip_aviso(opts):
                 'the IP inventory; the map and the key stayed outside the package.')
     return ('Warning: this package contains the real IP addresses',
             'The IPv4 addresses of interfaces, routes, neighbors, objects, NAT, flows and the IP inventory (tables/'
-            'inventario_ip.csv) are the real ones. Check that they can be sent; if not, %s.'
+            'ip_inventory.csv) are the real ones. Check that they can be sent; if not, %s.'
             % ('run again with pseudonymize = yes in config/options.ini' if producto
                else 'run again with --pseudonymize'))
 
@@ -461,7 +461,7 @@ def leeme_revision(run, tables, outputs_info):
              % (CONF_CONFIG, CONF_OUTPUT, CONF_INFERRED, CONF_NOT_CONCLUSIVE, CONF_NOT_CONCLUSIVE),
              '- The Excel workbook uses readable headers; the **%s** sheet gives, for each column, the technical key '
              'used by the CSV files.' % SHEET_DICTIONARY,
-             '- `comandos_faltantes.txt` only has read-only commands. Each command has its note on the line before '
+             '- `missing_commands.txt` only has read-only commands. Each command has its note on the line before '
              'it (`!` on Cisco, Dell and Hirschmann; `#` on EdgeOS, pfSense and RouterOS). The EdgeOS, pfSense and '
              'RouterOS configuration is requested as a repository export, in the "Exports" section, never as a '
              'command.', ''] + leeme_not_written(run) + [
@@ -493,10 +493,10 @@ TABLE_DESCRIPTIONS = {
     'arp': 'ARP table', 'mac_table': 'MAC table', 'span_sessions': 'SPAN sessions',
     'vpn_peers': 'VPN peers and state, without keys', 'ntp_associations': 'NTP associations',
     'ospf_lsdb_router': 'OSPF LSDB: router LSAs per link', 'ospf_lsdb_external': 'OSPF LSDB: external LSAs',
-    'inventario_ip': 'IP inventory: each IPv4 address of the other tables by device, role and context',
+    'ip_inventory': 'IP inventory: each IPv4 address of the other tables by device, role and context',
     # 1.6.1 (TX-35): las tablas que no tenían descripción
     'bgp_advertised': 'BGP routes advertised to each neighbor', 'bgp_rib': 'BGP table (RIB) entries',
-    'cambios': 'changes against the previous run (comparison)', 'failover_events': 'failover history events',
+    'changes': 'changes against the previous run (comparison)', 'failover_events': 'failover history events',
     'finding_items': 'each affected object of each finding', 'interface_errors': 'error counters per interface',
     'nat_stats': 'NAT table usage', 'ospf_border_routers': 'OSPF border routers (ABR/ASBR)',
     'ospf_interfaces': 'OSPF interfaces', 'ospf_lsdb_network': 'OSPF LSDB: network LSAs',

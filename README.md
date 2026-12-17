@@ -51,7 +51,7 @@ connections in the exported FMC events). Only the most recent version of each po
 has the same policy, the CLI wins. Rules marked "(disable)" in their name are reported as informational findings.
 
 Since ConfigParser 1.2.0 (design: `docs/ARQUITECTURA.md` §14) the package carries the real IP addresses by default
-(D20, replaces D5; the console, `00_LEEME_REVISION.md` and `reporte.html` say so) and Netcap adds the `inventario_ip`
+(D20, replaces D5; the console, `00_README_REVIEW.md` and `report.html` say so) and Netcap adds the `inventario_ip`
 table ("IP inventory" sheet of the Excel workbook): each IPv4 address of the other tables (interfaces, management, ARP,
 neighbors, routes, VPN, NTP, management plane, NAT, objects —also those of the ACP— and flows), one row per address,
 device, role and context, with its connected network and its domain. It adds no parsers: it only reads the tables

@@ -257,7 +257,7 @@ class TestArchivoTomado(_Tmp):
 
     def test_limpieza_que_no_pudo_borrar(self):
         out = os.path.join(self.tmp, '20261214_100000')
-        for rel in ('export/reports/resumen.md', 'export.zip', 'export.zip.sha256'):
+        for rel in ('export/reports/summary.md', 'export.zip', 'export.zip.sha256'):
             ruta = os.path.join(out, *rel.split('/'))
             os.makedirs(os.path.dirname(ruta), exist_ok=True)
             with open(ruta, 'w', encoding='ascii') as fh:

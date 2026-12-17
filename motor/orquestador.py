@@ -84,7 +84,7 @@ ESPERADOS_ERROR = ('config/%s could not be read (%%s). Save it as UTF-8 text, wi
                    'delete it, and run again.' % ESPERADOS)
 CIERRE_TITULO = 'SITE WRAP-UP'
 CIERRE_EQUIPOS = 'Devices processed: %d'
-CIERRE_FALTAN = 'Missing read-only commands: %d on %d %s (export/comandos_faltantes.txt)'
+CIERRE_FALTAN = 'Missing read-only commands: %d on %d %s (export/missing_commands.txt)'
 CIERRE_NO_FALTAN = 'Missing read-only commands: 0'
 CIERRE_NO_EVALUADAS = 'Checks not evaluated: %d of %d'
 CIERRE_OMITIDOS = 'Files skipped or with errors: %d'
@@ -558,8 +558,8 @@ def traducir(msg):
     """Mensajes de Netcap: la bandera se reemplaza por el archivo de config/ que la origina."""
     for nombre, bandera in CONFIG_ARCHIVOS:
         msg = msg.replace(bandera, 'config/' + nombre)
-    return msg.replace('--org-label', 'organizacion (config/options.ini)').replace(
-        '--project-label', 'proyecto (config/options.ini)')
+    return msg.replace('--org-label', 'organization (config/options.ini)').replace(
+        '--project-label', 'project (config/options.ini)')
 
 
 def datos_manifiesto(raiz):

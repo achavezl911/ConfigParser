@@ -31,7 +31,7 @@ copy one with the exact name and edit it.
                      still read.
                      Example: lifecycle.example.csv (example dates: check them
                      with the vendor).
-  logo.png           PNG logo for the cover of reporte.html.
+  logo.png           PNG logo for the cover of report.html.
   age_recipients.txt
                      age public keys (age1...) to encrypt the output
                      (recipients), one per line: one or two (the lead

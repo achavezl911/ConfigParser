@@ -50,9 +50,16 @@ def _read_previous_tables(path):
                     out[m.group(1)] = list(csv.DictReader(io.StringIO(text)))
     else:
         raise FatalError('--diff must be the export/ folder (or the output folder) or export.zip of a previous run.')
+    for viejo, nuevo in LEGACY_TABLES.items():   # EN-P3: paquete 1.6.0 o 1.6.1 anterior al cambio de nombres
+        if viejo in out and nuevo not in out:
+            out[nuevo] = out.pop(viejo)
     if 'finding_items' not in out and 'findings' in out:
         out['finding_items'] = out['findings']  # corridas 1.1.0: hallazgos sin agrupar
     return out
+
+
+# EN-P3: tablas con nombre en español en un paquete anterior (1.6.0 y 1.6.1 antes de EN-P3) -> nombre de hoy
+LEGACY_TABLES = {'cambios': 'changes', 'inventario_ip': 'ip_inventory'}
 
 
 # EN-F1: valores de una exportación previa (1.6.0 o anterior) en español que la 1.6.1 escribe en inglés. Se traducen
@@ -99,7 +106,7 @@ def _legacy(table, row):
 
 
 def diff_rows(prev, tables, norm=None):
-    """cambios.csv: agregado / eliminado / modificado por categoría, con antes y después. norm normaliza el valor
+    """changes.csv: agregado / eliminado / modificado por categoría, con antes y después. norm normaliza el valor
     actual como quedó escrito (depurado) para compararlo con el de la exportación previa."""
     rows = []
     norm = norm or (lambda v: v)

@@ -83,7 +83,7 @@ TABLE_COLUMNS = collections.OrderedDict([
     ('pf_state_stats', ['device_id', 'section', 'name', 'total', 'rate', 'source_ref', 'ipv6']),
     ('ospf_routers', ['router_id', 'areas', 'abr', 'asbr', 'links', 'externals', 'external_tags', 'seen_by',
                       'source_ref', 'stub_areas']),
-    ('cambios', ['categoria', 'device_id', 'objeto', 'cambio', 'antes', 'despues']),
+    ('changes', ['categoria', 'device_id', 'objeto', 'cambio', 'antes', 'despues']),
     ('flows', ['device', 'src_zone', 'dst_zone', 'src_domain', 'dst_domain', 'src_ip', 'dst_ip', 'protocol',
                'dst_port', 'app', 'action', 'rule', 'connections', 'initiator_bytes', 'responder_bytes',
                'first_seen', 'last_seen', 'source_ref']),
@@ -99,6 +99,6 @@ TABLE_COLUMNS = collections.OrderedDict([
     ('rancid_inventory', ['host', 'type', 'state', 'comment', 'format', 'captured', 'device_id', 'cruce',
                           'source_ref']),
     # --- 1.5.0 (ConfigParser 1.2.0): consolida las IPv4 de las tablas anteriores ---
-    ('inventario_ip', ['ip', 'prefix_len', 'tipo', 'rol', 'device_id', 'interfaz', 'vrf', 'mac', 'red', 'dominio',
+    ('ip_inventory', ['ip', 'prefix_len', 'tipo', 'rol', 'device_id', 'interfaz', 'vrf', 'mac', 'red', 'dominio',
                        'detalle', 'tabla_origen', 'source_ref']),
 ])

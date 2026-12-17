@@ -104,8 +104,8 @@ class TestFallasDeEscritura(Base):
         self.assertIn('Outputs not written: %d\n' % len(rutas), out)
         for r in rutas:
             self.assertIn('  - %s (PermissionError)' % r, out)
-        # 2) 00_LEEME_REVISION.md
-        leeme = T._texto(os.path.join(s, 'export', '00_LEEME_REVISION.md'))
+        # 2) 00_README_REVIEW.md
+        leeme = T._texto(os.path.join(s, 'export', '00_README_REVIEW.md'))
         self.assertIn('## Outputs not written', leeme)
         for r in rutas:
             self.assertIn('`%s` (PermissionError, errno %d)' % (r, errno.EACCES), leeme)
@@ -169,7 +169,7 @@ class TestFallasDeEscritura(Base):
         man = self.manifiesto(s)
         self.assertNotIn('outputs_not_written', man)
         self.assertNotIn('Outputs not written', out)
-        self.assertNotIn('Outputs not written', T._texto(os.path.join(s, 'export', '00_LEEME_REVISION.md')))
+        self.assertNotIn('Outputs not written', T._texto(os.path.join(s, 'export', '00_README_REVIEW.md')))
         self.assertFalse([m for m in self.files_csv(s).values() if 'output not written' in m])
         en_disco = set()
         for root, _dirs, files in os.walk(os.path.join(s, 'export')):

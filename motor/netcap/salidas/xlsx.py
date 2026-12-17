@@ -196,7 +196,7 @@ XLSX_SHEETS = [
     (SHEET_FINDINGS, 'findings'), (SHEET_OCCURRENCES, 'finding_items'), ('Devices', 'devices'),
     (SHEET_COVERAGE, 'checks_coverage'), ('Commands', 'commands'), ('Redactions', 'redactions'),
     ('Units', 'units'), ('Inventory', 'inventory_components'), ('Interfaces', 'interfaces'),
-    ('IP inventory', 'inventario_ip'), ('VRF', 'vrfs'), ('Routes', 'routes'), ('Route lookups', 'route_lookups'), ('Route summary', 'route_summary'),
+    ('IP inventory', 'ip_inventory'), ('VRF', 'vrfs'), ('Routes', 'routes'), ('Route lookups', 'route_lookups'), ('Route summary', 'route_summary'),
     ('Neighbors', 'neighbors'), ('ACL', 'acl_entries'), ('Policies', 'policy_rules'), ('NAT', 'nat_rules'),
     ('NAT statistics', 'nat_stats'), ('Objects', 'objects'), ('VPN', 'vpn_peers'), ('VLAN', 'vlans'),
     ('Port-channels', 'port_channels'), ('STP', 'stp'), ('Transceivers', 'transceivers'),
@@ -207,7 +207,7 @@ XLSX_SHEETS = [
     ('BGP advertised', 'bgp_advertised'), ('Failover', 'failover_events'), ('pf states', 'pf_state_stats'),
     ('OSPF routers', 'ospf_routers'),
     ('Flows', 'flows'), ('Segmentation', 'segmentation_matrix'), ('Topology', 'topology_edges'),
-    ('RANCID inventory', 'rancid_inventory'), ('Files', 'files'), ('Changes', 'cambios'),
+    ('RANCID inventory', 'rancid_inventory'), ('Files', 'files'), ('Changes', 'changes'),
 ]
 # 1.6.1 (EN-F2): hoja de cada tabla; los vínculos internos ('Hoja'!A1) usan estos nombres
 SHEET_OF = dict((t, n) for n, t in XLSX_SHEETS)
@@ -563,7 +563,7 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
         resumen.append(('Findings %s' % SEVERITY_LABEL[s].lower(), sev.get(s, 0), None))
     resumen.append(('Occurrences (sheet %s = finding_items.csv)' % SHEET_OF['finding_items'],
                     len(tables['finding_items']), None))
-    resumen.append(('IP inventory (sheet %s)' % SHEET_OF['inventario_ip'],
+    resumen.append(('IP inventory (sheet %s)' % SHEET_OF['ip_inventory'],
                     inventario_linea(tables).split(': ', 1)[1], None))
     resumen.append(('', '', None))
     for k in sorted(cmds):
@@ -609,7 +609,7 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
         for c in cols:
             where.setdefault(c, []).append(table)
     for c in ('condition',):
-        where.setdefault(c, []).append('comandos_faltantes')
+        where.setdefault(c, []).append('missing_commands')
     dic = [{'k': c, 'l': COLUMN_LABELS.get(c, (c, ''))[0], 'd': COLUMN_LABELS.get(c, ('', ''))[1],
             't': ', '.join(ts)} for c, ts in where.items()]
     xw.sheet(SHEET_DICTIONARY, ['k', 'l', 'd', 't'], dic, headers=DICTIONARY_HEADERS)

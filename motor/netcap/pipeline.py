@@ -158,7 +158,7 @@ def _output_desc(rel, tables, external=None):
             return '', 'Excel workbook of %s: %s' % (e['info'].name, '; '.join('%s: %s' % kv for kv in
                                                                       e['handler'].describir(e['carga'])))
     name = rel.split('/')[-1].rsplit('.', 1)[0]
-    if rel == 'comandos_faltantes.txt':   # 1.6.1 (TX-01): por nombre exacto, antes de la regla general de .txt
+    if rel == 'missing_commands.txt':   # 1.6.1 (TX-01): por nombre exacto, antes de la regla general de .txt
         return '', 'list of the missing read-only commands'
     if rel.startswith('raw_sanitized/'):
         return '', ('metadata of the redacted raw output' if rel.endswith('.meta.json') else 'redacted raw output')
@@ -243,11 +243,11 @@ def write_outputs(run, opts, key, devices, tables):
     observe(opts, 'depuracion', depurar=_observer_scrub(run))   # 161-C
     ex = Exporter(opts.output, pseudo, scrub=lambda t, xml: scrub_text(run, t, xml))
     write_external(run, ex, pseudo)   # 1.3.0: primero, para que los reportes citen sus archivos de salida
-    ex.text('reports/resumen.md', report_resumen(run, tables, devices))
-    ex.text('reports/hallazgos.md', report_hallazgos(tables))
-    ex.text('reports/cobertura.md', report_cobertura(run, tables, devices))
-    ex.text('reports/segmentacion.md', report_segmentacion(tables))
-    ex.text('reports/flujos.md', report_flujos(tables))
+    ex.text('reports/summary.md', report_resumen(run, tables, devices))
+    ex.text('reports/findings.md', report_hallazgos(tables))
+    ex.text('reports/coverage.md', report_cobertura(run, tables, devices))
+    ex.text('reports/segmentation.md', report_segmentacion(tables))
+    ex.text('reports/flows.md', report_flujos(tables))
     for rel, text in extra_reports(run, tables, devices):
         ex.text(rel, text)
     if tables['flows']:
@@ -262,7 +262,7 @@ def write_outputs(run, opts, key, devices, tables):
         ex.text('diagrams/ospf_area_%s.dot' % safe_name(pseudo.apply(area) if pseudo is not None else area), text)
     missing = missing_commands_text(run, devices, tables)
     if missing:
-        ex.text('comandos_faltantes.txt', missing)
+        ex.text('missing_commands.txt', missing)
     for dev in devices:
         dev_src = next(iter(dev.source_files)) if len(dev.source_files) == 1 else None
         ex.text('devices/%s.md' % safe_name(dev.device_id), report_device(run, dev, tables), source=dev_src)
@@ -304,9 +304,9 @@ def write_outputs(run, opts, key, devices, tables):
     for rel in sorted(ex.written):
         recs, desc = _output_desc(rel, tables, run.external)
         outputs_info.append({'path': rel, 'records': recs, 'desc': desc})
-    for rel in ('reporte.html', '00_LEEME_REVISION.md', 'manifest.json'):
+    for rel in ('report.html', '00_README_REVIEW.md', 'manifest.json'):
         outputs_info.append({'path': rel, 'records': '', 'desc': {
-            'reporte.html': 'printable report (letter)', '00_LEEME_REVISION.md': 'review guide',
+            'report.html': 'printable report (letter)', '00_README_REVIEW.md': 'review guide',
             'manifest.json': 'version, SHA-256 and result of the secret check'}[rel]})
     outputs_info.sort(key=lambda x: x['path'])
     run.secret_scan = {'result': 'pendiente'}
@@ -320,7 +320,7 @@ def write_outputs(run, opts, key, devices, tables):
     if getattr(opts, 'inject_secret_for_test', False) and run.secret_values:
         # Solo para la prueba negativa: se escribe a propósito un valor redactado en una salida.
         v = sorted(run.secret_values)[0]
-        with open(fs_path(os.path.join(ex.export_dir, 'reports', 'resumen.md')), 'ab') as fh:
+        with open(fs_path(os.path.join(ex.export_dir, 'reports', 'summary.md')), 'ab') as fh:
             fh.write(('\n' + v + '\n').encode('utf-8'))
     # Autochequeo por valor sobre todo lo escrito (export/ y local_only/)
     checker = SecretValueCheck(run, pseudo)
@@ -343,16 +343,16 @@ def write_outputs(run, opts, key, devices, tables):
     run.secret_scan = {'result': 'ok'}
     run.secret_scan.update(checker.summary())
     leeme = leeme_revision(run, tables, outputs_info)
-    ex.text('00_LEEME_REVISION.md', leeme)
+    ex.text('00_README_REVIEW.md', leeme)
     report_html = build_html_report(run, tables, devices, leeme)
     for err in validate_html(report_html):
         run.warn('HTML report validation: %s' % err)
-    ex.text('reporte.html', report_html)
+    ex.text('report.html', report_html)
     ex.append_local('run.log', 'Secret check by value: OK (%d values, %d files)\n'
                     % (run.secret_scan['values_checked'], run.secret_scan['files_scanned']))
     manifest = build_manifest(run, opts, ex)
     ex.text('manifest.json', json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + '\n')
-    late = checker.scan(ex.export_dir, only=set(['00_LEEME_REVISION.md', 'reporte.html', 'manifest.json']))
+    late = checker.scan(ex.export_dir, only=set(['00_README_REVIEW.md', 'report.html', 'manifest.json']))
     leaks = checker.leaks(late)
     if leaks:
         _secret_failure(run, ex, leaks, checker)

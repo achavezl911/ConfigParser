@@ -739,7 +739,7 @@ class TestCLI(unittest.TestCase):
                                    '--output', outdir, '--overwrite'])
         self.assertEqual(code, 0)
         self.assertTrue(os.path.isfile(os.path.join(outdir, 'x.txt')))
-        self.assertIn('Read export/00_LEEME_REVISION.md before sending', out)
+        self.assertIn('Read export/00_README_REVIEW.md before sending', out)
         self.assertIn('SHA-256', out)
 
     def test_bad_arguments_exit_1(self):
@@ -1541,7 +1541,7 @@ class TestV12SecretSelfCheck(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(out, 'export')))
         self.assertFalse(os.path.exists(os.path.join(out, 'export.zip')))
         self.assertNotIn('Zq7', buf.getvalue())
-        self.assertIn('reports/resumen.md', buf.getvalue())
+        self.assertIn('reports/summary.md', buf.getvalue())
         with open(os.path.join(out, 'local_only', 'run.log'), encoding='utf-8') as fh:
             self.assertNotIn('Zq7', fh.read())
 
@@ -1650,7 +1650,7 @@ class TestV12Products(unittest.TestCase):
         self.assertTrue(os.listdir(tmp))
 
     def test_html_valid_and_printable(self):
-        with open(self._export('reporte.html'), encoding='utf-8') as fh:
+        with open(self._export('report.html'), encoding='utf-8') as fh:
             text = fh.read()
         self.assertEqual(N.validate_html(text), [])
         self.assertNotRegex(text, r'(?:src|href)\s*=\s*"(?:https?:)?//')
@@ -1672,12 +1672,12 @@ class TestV12Products(unittest.TestCase):
             fh.write(b'\x89PNG\r\n\x1a\n' + b'\x00' * 32)
         out = os.path.join(self.work, 'logo_out')
         N.run_pipeline(N.Options([os.path.join(self.inp, 'int_edge_r2.txt')], out, quiet=True, logo=png))
-        with open(os.path.join(out, 'export', 'reporte.html'), encoding='utf-8') as fh:
+        with open(os.path.join(out, 'export', 'report.html'), encoding='utf-8') as fh:
             self.assertIn('data:image/png;base64,', fh.read())
 
     def test_missing_commands_are_read_only(self):
         import re as _re
-        with open(self._export('comandos_faltantes.txt'), encoding='utf-8') as fh:
+        with open(self._export('missing_commands.txt'), encoding='utf-8') as fh:
             raw = fh.read().split('\n')
         lines = [ln for ln in raw if ln.strip() and not ln.startswith(('#', '!'))]
         self.assertTrue(lines)
@@ -1703,7 +1703,7 @@ class TestV12Products(unittest.TestCase):
         with open(self._export('manifest.json'), encoding='utf-8') as fh:
             m = json.load(fh)
         paths = set(o['path'] for o in m['outputs'])
-        self.assertIn('reporte.html', paths)
+        self.assertIn('report.html', paths)
         self.assertIn('netcap_20261201-120000.xlsx', paths)
         self.assertTrue(all(len(o['sha256']) == 64 for o in m['outputs']))
         self.assertTrue(any(x['device_id'] == 'fw2' for x in m['configs_sanitized']))
@@ -1734,14 +1734,54 @@ class TestV12Products(unittest.TestCase):
         oa, ob = os.path.join(work, 'oa'), os.path.join(work, 'ob')
         N.run_pipeline(N.Options([a_in], oa, quiet=True))
         run = N.run_pipeline(N.Options([b_in], ob, quiet=True, diff=os.path.join(oa, 'export.zip')))
-        ch = run.tables['cambios']
+        ch = run.tables['changes']
         self.assertTrue(any(r['categoria'] == 'interfaces' and r['cambio'] == 'modified' and
                             'ipv4=10.40.0.1' in r['antes'] and 'ipv4=10.40.0.2' in r['despues'] for r in ch), ch)
         self.assertTrue(any(r['categoria'] == 'neighbors' and r['cambio'] == 'removed' for r in ch), ch)
-        with open(os.path.join(ob, 'export', 'reporte.html'), encoding='utf-8') as fh:
+        with open(os.path.join(ob, 'export', 'report.html'), encoding='utf-8') as fh:
             self.assertIn('Changes since the previous run', fh.read())
         with self.assertRaises(N.FatalError):
             N.run_pipeline(N.Options([b_in], os.path.join(work, 'oc'), quiet=True, diff=os.path.join(work, 'no')))
+
+    def test_diff_paquete_con_nombres_viejos(self):
+        """EN-P3: --diff lee un paquete con los nombres de la 1.6.0 (tables/inventario_ip.csv, tables/cambios.csv,
+        reports/resumen.md, reporte.html, 00_LEEME_REVISION.md…), como carpeta y como export.zip."""
+        import zipfile
+        from motor.netcap.comparacion import _read_previous_tables
+        work = os.path.join(self.work, 'diff_viejos')
+        a_in = os.path.join(work, 'a')
+        os.makedirs(a_in)
+        shutil.copy(os.path.join(FIXTURES, 'inputs', 'int_edge_r2.txt'), a_in)
+        oa = os.path.join(work, 'oa')
+        N.run_pipeline(N.Options([a_in], oa, quiet=True))
+        viejos = {'00_README_REVIEW.md': '00_LEEME_REVISION.md', 'report.html': 'reporte.html',
+                  'reports/summary.md': 'reports/resumen.md', 'reports/findings.md': 'reports/hallazgos.md',
+                  'reports/coverage.md': 'reports/cobertura.md', 'reports/flows.md': 'reports/flujos.md',
+                  'reports/segmentation.md': 'reports/segmentacion.md', 'tables/changes.csv': 'tables/cambios.csv',
+                  'tables/ip_inventory.csv': 'tables/inventario_ip.csv'}
+        exp = os.path.join(oa, 'export')
+        for nuevo, viejo in viejos.items():
+            if os.path.exists(os.path.join(exp, nuevo)):
+                os.rename(os.path.join(exp, nuevo), os.path.join(exp, viejo))
+        with open(os.path.join(exp, 'tables', 'cambios.csv'), 'w', encoding='utf-8') as fh:
+            fh.write('categoria,device_id,objeto,cambio,antes,despues\n')
+        zpath = os.path.join(work, 'viejo.zip')
+        with zipfile.ZipFile(zpath, 'w') as zf:
+            for raiz, _d, archivos in os.walk(exp):
+                for f in archivos:
+                    full = os.path.join(raiz, f)
+                    zf.write(full, 'export/' + os.path.relpath(full, exp).replace(os.sep, '/'))
+        for fuente in (exp, oa, zpath):
+            tablas = _read_previous_tables(fuente)
+            self.assertIn('ip_inventory', tablas, fuente)
+            self.assertIn('changes', tablas, fuente)
+            self.assertFalse(set(['inventario_ip', 'cambios']) & set(tablas), fuente)
+            self.assertTrue(tablas['ip_inventory'], fuente)
+        ob = os.path.join(work, 'ob')
+        run = N.run_pipeline(N.Options([a_in], ob, quiet=True, diff=zpath))
+        self.assertEqual(run.tables['changes'], [])
+        self.assertTrue(os.path.isfile(os.path.join(ob, 'export', 'tables', 'changes.csv')))
+        self.assertFalse(os.path.exists(os.path.join(ob, 'export', 'tables', 'cambios.csv')))
 
     def test_diff_valores_previos_en_espanol(self):
         """EN-F1: una exportación previa con los valores en español (1.6.0) no da cambios por la sola traducción."""
@@ -1761,7 +1801,7 @@ class TestV12Products(unittest.TestCase):
 
     def test_diff_valores_previos_en_espanol_f3(self):
         """EN-F3: tabla de ruteo, origen, NAT de EdgeOS y grupos HSRP/VRRP de una exportación 1.6.0 sin cambios falsos;
-        las categorías de cambios.csv salen en inglés."""
+        las categorías de changes.csv salen en inglés."""
         from motor.netcap.comparacion import diff_rows
         nuevo = {'routes': [{'device_id': 'r1', 'table': 'static_config', 'prefix': '10.9.0.0', 'prefix_len': '16',
                              'next_hop': '10.0.0.1', 'fuente': 'runtime'}],

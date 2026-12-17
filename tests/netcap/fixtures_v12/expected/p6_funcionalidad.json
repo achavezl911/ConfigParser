@@ -20,5 +20,5 @@
       {"router_id": "10.255.0.9", "asbr": "yes", "externals": "1", "external_tags": "BGP AS 65001=1"}
     ]
   },
-  "files_present": ["export/diagrams/ospf_graph.dot", "export/comandos_faltantes.txt"]
+  "files_present": ["export/diagrams/ospf_graph.dot", "export/missing_commands.txt"]
 }

@@ -1415,7 +1415,7 @@
       ]
     ],
     "missing_commands": {
-      "_nota": "C-01..C-04: comandos_faltantes.txt",
+      "_nota": "C-01..C-04: missing_commands.txt",
       "must_include_lines": [
         "show ip route 192.0.2.0/22",
         "pfctl -t RemoteMgmt -T show",
@@ -1469,7 +1469,7 @@
     },
     "blocked_log": [
       {
-        "line": "comandos_faltantes: command blocked (running-config without the exact filter) for lab-rt-27: show running-config",
+        "line": "missing_commands: command blocked (running-config without the exact filter) for lab-rt-27: show running-config",
         "times": 1
       }
     ],

@@ -196,7 +196,7 @@ class TestCorridaConjunta(_ConCorrida):
         self.assertNotIn('Details per file', txt)   # solo cuando hay archivos omitidos
 
     def test_tech_section_no_es_sin_parser_en_reportes(self):
-        with open(os.path.join(self.salida, 'export', 'reports', 'cobertura.md'), encoding='utf-8') as fh:
+        with open(os.path.join(self.salida, 'export', 'reports', 'coverage.md'), encoding='utf-8') as fh:
             cob = fh.read()
         self.assertNotIn('### Sin parser', cob)
         self.assertIn('tech_section=10', cob)

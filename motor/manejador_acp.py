@@ -83,7 +83,7 @@ class ManejadorACP(object):
         return acp_politica.politica(carga['rep'], carga['nombre'])
 
     def describir(self, carga):
-        """Pares (encabezado, valor) para resumen.md, reporte.html y 00_LEEME_REVISION.md (pasan por Netcap)."""
+        """Pares (encabezado, valor) para summary.md, report.html y 00_README_REVIEW.md (pasan por Netcap)."""
         rep = carga['rep']
         return [('Policy', rep.policy.get('Name', '') or '(no name)'), ('Rules', len(rep.rules)),
                 ('Objects', len(rep.objects)), ('Variables', len(rep.variables)), ('Validation', carga['estado'])]

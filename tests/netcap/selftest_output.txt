@@ -563,8 +563,8 @@ PASS v124.snmp_host_nombre.redaccion.26_v124_ios_lab-sw-50.txt.25
 PASS v124.comando_tecleado.redaccion.26_v124_ios_lab-sw-50.txt.42
 PASS v124.configs_sanitized.lab-sw-50.26_v124_ios_lab-sw-50.txt
 PASS v125.version.manifest.json
-PASS v125.version.00_LEEME_REVISION.md
-PASS v125.version.reporte.html
+PASS v125.version.00_README_REVIEW.md
+PASS v125.version.report.html
 PASS v125.version.xlsx
 PASS v125.err_disabled.interfaces.lab-sw-53,GigabitEthernet1/0/2
 PASS v125.disabled.interfaces.lab-sw-53,GigabitEthernet1/0/3

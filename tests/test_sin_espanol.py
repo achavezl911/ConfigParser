@@ -90,8 +90,8 @@ DOCUMENTOS_KIT = ('CAPTURE_COMMANDS.txt',)   # generado al armar la entrega (de 
 REVISADAS = (
     (r'(^|/)export/tables/files\.csv$', 'netcap', 'files'),
     (r'(^|/)local_only/run\.log$', 'netcap', 'texto'),
-    (r'(^|/)export/comandos_faltantes\.txt$', 'netcap', 'texto'),
-    (r'(^|/)export/reporte\.html$', 'reporte', 'html'),
+    (r'(^|/)export/missing_commands\.txt$', 'netcap', 'texto'),
+    (r'(^|/)export/report\.html$', 'reporte', 'html'),
     (r'(^|/)export/(.+/)?[^/]+\.md$', 'reporte', 'md'),
     (r'(^|/)export/[^/]+\.xlsx$', 'reporte', 'xlsx'),
     (r'(^|/)export/acp/[^/]+\.xlsx$', 'reporte', 'xlsx'),   # EN-I: Excel de ACP por política
@@ -136,12 +136,12 @@ COLUMNAS_MD = frozenset(k for v in COLUMNAS_ENTRADA.values() for k in v) - {'rea
 # un re.Pattern se busca dentro de la celda o de la línea.
 _P = re.compile
 VALORES_F3 = {
-    ('inventario_ip', 'tipo'): ('red',),
-    ('inventario_ip', 'rol'): ('interfaz', 'secundaria', 'red_conectada', 'gestion', 'vecino', 'red_enrutada', 'vpn_par',
+    ('ip_inventory', 'tipo'): ('red',),
+    ('ip_inventory', 'rol'): ('interfaz', 'secundaria', 'red_conectada', 'gestion', 'vecino', 'red_enrutada', 'vpn_par',
                                'red_remota_vpn', 'servicio_gestion', 'nat_traducida', 'objeto', 'objeto_acp',
                                'flujo_origen', 'flujo_destino'),
-    ('inventario_ip', 'detalle'): (_P(r'^\d+ conexiones en \d+ flujos?$'),),
-    ('inventario_ip', 'vrf'): ('config_estatica',),
+    ('ip_inventory', 'detalle'): (_P(r'^\d+ conexiones en \d+ flujos?$'),),
+    ('ip_inventory', 'vrf'): ('config_estatica',),
     ('routes', 'table'): ('config_estatica',),
     ('routes', 'fuente'): ('ejecucion',),
     ('nat_rules', 'fuente'): ('ejecucion',),
@@ -155,7 +155,7 @@ VALORES_F3 = {
     ('units', 'unit'): ('procesador actual', 'procesador par', 'unidad local', 'unidad par'),
     ('units', 'ha_role'): ('actual', 'par'),
     ('units', 'fuente_ha'): ('salida', _P(r'(^|; )(rol|estado): ')),
-    ('cambios', 'categoria'): ('equipos', 'rutas', 'vecinos', 'hallazgos'),
+    ('changes', 'categoria'): ('equipos', 'rutas', 'vecinos', 'hallazgos'),
     ('neighbors', 'capabilities'): (_P(r'\(habilitadas: '),),
     ('neighbors', 'neighbor_id'): (_P(r'^grupo \S+$'),),
     ('neighbors', 'remote_name'): (_P(r'^activo='),),
@@ -498,7 +498,7 @@ class TestHerramienta(unittest.TestCase):
 
     def test_ingles_con_rutas_da_cero(self):
         texto = ('Copy the captures to input\\ and run process.cmd.\n'
-                 'Open output\\20261211_101500\\export\\reporte.html; the package is export.zip.age.\n'
+                 'Open output\\20261211_101500\\export\\report.html; the package is export.zip.age.\n'
                  'Check config/equipos_esperados.txt, config\\opciones.ini and LEEME.txt.\n'
                  'If a patch stops halfway, run historial_parches\\1.6.0_a_1.6.1\\CONTINUAR.cmd.\n'
                  'SHA-256 73106ac5571ebecca40202af966de7b7f2a10bc6 · ERROR [PRE-01] · Warning [PRE-09]\n')

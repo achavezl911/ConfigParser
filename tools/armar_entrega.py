@@ -33,7 +33,7 @@ GUIA = ('FIELD_GUIDE.txt', 'docs/GUIA_CAMPO.md')
 CONSTANCIA = ('ENCRYPTION_RECORD.txt', 'docs/CONSTANCIA_CIFRADO.txt')
 USO = 'Uso: python tools/armar_entrega.py [carpeta_destino]   (sin carpeta: dist/ del repositorio)'
 
-COMANDOS_INTRO = (   # EN-H: en inglés, como comandos_faltantes.txt
+COMANDOS_INTRO = (   # EN-H: en inglés, como missing_commands.txt
     'Capture commands (ConfigParser %s): read-only, per platform, in the order of the product catalog.\n'
     'None of them shows secrets or changes the configuration. Capture each command with the device prompt\n'
     '(device# command; on the FTD, > command), one text file per device, and save it in input\\ (the\n'
@@ -77,7 +77,7 @@ def _leer(rel):
 
 def comandos_captura():
     """D48: CAPTURE_COMMANDS.txt (UTF-8, LF) de COMMAND_CATALOG: por plataforma y en el orden del catálogo, cada
-    comando precedido de su nota (comentario de la plataforma, como en comandos_faltantes.txt). Las plataformas que
+    comando precedido de su nota (comentario de la plataforma, como en missing_commands.txt). Las plataformas que
     comparten lista van juntas en la primera."""
     if CODIGO not in sys.path:
         sys.path.insert(0, CODIGO)
