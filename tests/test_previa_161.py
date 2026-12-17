@@ -50,10 +50,10 @@ def _orq(funcion, raiz):
 
 
 def _arbol(raiz):
-    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en entrada/."""
-    os.makedirs(os.path.join(raiz, 'entrada'))
+    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en input/."""
+    os.makedirs(os.path.join(raiz, 'input'))
     os.makedirs(os.path.join(raiz, 'config'))
-    with open(os.path.join(raiz, 'entrada', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
+    with open(os.path.join(raiz, 'input', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
         fh.write(P.CAPTURA)
     return raiz
 
@@ -184,7 +184,7 @@ class TestDiario(unittest.TestCase):
                 codigo, out, err = _orq(funcion, self.raiz)
                 self.assertEqual((codigo, err), (1, GATE % carpeta), out + err)
                 copia.assert_not_called()
-                self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+                self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output')))
                 self.assertNotIn('Configuration:', out)
 
     def test_con_destino(self):
@@ -235,10 +235,10 @@ class TestSinLista(unittest.TestCase):
             zf.extractall(os.path.join(tmp, 'kit'))
         raiz = os.path.join(tmp, 'kit', os.path.splitext(os.path.basename(zpath))[0])
         os.remove(os.path.join(raiz, P.SUMAS))
-        with open(os.path.join(raiz, 'entrada', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
+        with open(os.path.join(raiz, 'input', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
             fh.write(P.CAPTURA)
         self.assertIsNone(P.copia_integra(raiz))
-        for guion in ('procesar.py', 'comprobar.py'):
+        for guion in ('process.py', 'check.py'):
             with self.subTest(guion=guion):
                 r = subprocess.run(AISLADO + [os.path.join(raiz, guion)], cwd=tmp, stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300,

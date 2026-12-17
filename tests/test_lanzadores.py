@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Lanzadores procesar.cmd y procesar.sh (1.6.0, D43): criterios (a) a (g).
+"""Lanzadores process.cmd y process.sh (1.6.0, D43): criterios (a) a (g).
 
 (a), (b) y (g) corren en cualquier sistema (leen los archivos, arman la entrega o llaman al orquestador). Las que
-ejecutan procesar.cmd solo corren en Windows y las que ejecutan procesar.sh solo en POSIX; el CI corre ambas. (h), la
+ejecutan process.cmd solo corren en Windows y las que ejecutan process.sh solo en POSIX; el CI corre ambas. (h), la
 elección python\\ / python38\\ según la versión de Windows, la comprueba el arquitecto en el ensayo; TestCmd comprueba
 que, si python\\python.exe no corre, se usa python38\\ antes que el Python del sistema.
 
@@ -36,7 +36,7 @@ AVISO_PY = "Warning: CONFIGPARSER_PYTHON does not point to Python 3.8 or later; 
 MUESTRA = os.path.join(HERE, 'netcap', 'samples', 'inputs', '01_ftd_lab-ftd-01.txt')
 CARPETA = 'con espacios (ñ) & co'
 VERSION_PY = sys.version.split()[0]
-PRODUCTO = ('procesar.py', 'procesar.cmd', 'procesar.sh')
+PRODUCTO = ('process.py', 'process.cmd', 'process.sh')
 
 
 def _leer(nombre):
@@ -45,7 +45,7 @@ def _leer(nombre):
 
 
 def _producto(tmp):
-    """Copia el producto (lanzadores, procesar.py y motor/) a tmp/<CARPETA> y devuelve esa carpeta."""
+    """Copia el producto (lanzadores, process.py y motor/) a tmp/<CARPETA> y devuelve esa carpeta."""
     destino = os.path.join(tmp, CARPETA)
     shutil.copytree(os.path.join(RAIZ, 'motor'), os.path.join(destino, 'motor'),
                     ignore=shutil.ignore_patterns('__pycache__'))
@@ -93,18 +93,18 @@ class _ConCarpeta(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def con_muestra(self):
-        os.makedirs(os.path.join(self.carpeta, 'entrada'), exist_ok=True)
-        shutil.copy(MUESTRA, os.path.join(self.carpeta, 'entrada'))
+        os.makedirs(os.path.join(self.carpeta, 'input'), exist_ok=True)
+        shutil.copy(MUESTRA, os.path.join(self.carpeta, 'input'))
 
     def paquetes(self):
-        return glob.glob(os.path.join(glob.escape(self.carpeta), 'salida', '*', 'export.zip'))
+        return glob.glob(os.path.join(glob.escape(self.carpeta), 'output', '*', 'export.zip'))
 
 
 class TestA_Archivos(unittest.TestCase):
     """(a) .cmd: solo ASCII y CRLF; .sh: LF y #!/bin/sh; ninguno trae rutas absolutas."""
 
     def test_a_cmd_ascii_crlf(self):
-        data = _leer('procesar.cmd')
+        data = _leer('process.cmd')
         texto = data.decode('ascii')
         self.assertTrue(data.endswith(b'\r\n'))
         self.assertEqual(data.count(b'\n'), data.count(b'\r\n'))
@@ -117,19 +117,19 @@ class TestA_Archivos(unittest.TestCase):
         self.assertIn(MENSAJE, texto)
 
     def test_a_sh_lf_y_shebang(self):
-        data = _leer('procesar.sh')
+        data = _leer('process.sh')
         texto = data.decode('ascii')
         self.assertNotIn(b'\r', data)
         self.assertTrue(data.startswith(b'#!/bin/sh\n'))
         self.assertTrue(data.endswith(b'\n'))
         self.assertIn('aqui=$(dirname "$0")', texto)
-        self.assertIn('guion=procesar.py\n', texto)
-        self.assertIn('exec "$py" "$aqui/$guion"', texto)   # D44: con el argumento comprobar, comprobar.py
+        self.assertIn('guion=process.py\n', texto)
+        self.assertIn('exec "$py" "$aqui/$guion"', texto)   # D44: con el argumento comprobar, check.py
         self.assertIn(MENSAJE, texto)
 
     def test_a_pausa_en_ingles(self):
         """EN-D: «pause» escribe su texto en el idioma de Windows; los .cmd escriben el suyo y usan «pause >nul»."""
-        for rel in (('procesar.cmd',), ('diagnostico.cmd',), ('parche', 'APLICAR_PARCHE.cmd')):
+        for rel in (('process.cmd',), ('diagnose.cmd',), ('parche', 'APLICAR_PARCHE.cmd')):
             lineas = _leer(os.path.join(*rel)).decode('ascii').split('\r\n')
             pausas = [i for i, ln in enumerate(lineas) if ln.strip().lower().startswith('pause')]
             with self.subTest(lanzador='/'.join(rel)):
@@ -137,45 +137,45 @@ class TestA_Archivos(unittest.TestCase):
                 for i in pausas:
                     self.assertEqual((lineas[i - 1], lineas[i]),
                                      ('echo Press any key to close this window.', 'pause >nul'))
-        for rel in (('procesar.sh',), ('diagnostico.sh',), ('parche', 'aplicar_parche.sh')):
+        for rel in (('process.sh',), ('diagnose.sh',), ('parche', 'aplicar_parche.sh')):
             self.assertIn("printf 'Press Enter to close...'", _leer(os.path.join(*rel)).decode('ascii'))
 
     def test_a_sin_rutas_absolutas(self):
-        cmd = _leer('procesar.cmd').decode('ascii')
+        cmd = _leer('process.cmd').decode('ascii')
         self.assertIsNone(re.search(r'[A-Za-z]:[\\/]|\\\\', cmd))
-        sh = _leer('procesar.sh').decode('ascii').split('\n', 1)[1].replace('>/dev/null', '>')
+        sh = _leer('process.sh').decode('ascii').split('\n', 1)[1].replace('>/dev/null', '>')
         self.assertIsNone(re.search(r'(^|[\s"\'=(<>|;:])/', sh, re.M))
 
 
     def test_a_sin_guion_pre01_y_aviso(self):
         """W-03 y W-17: el texto de PRE-01 de los lanzadores es el de motor/previa.py con el nombre del guion; la
         comprobación va antes de buscar Python; la pausa de siempre y código 1 (en .sh sin pausa). EN-M: el de los
-        lanzadores del diagnóstico no manda a correr el diagnóstico (falta justo diagnostico.py)."""
-        self.assertNotIn('diagnostico', P.COPIA_DANADA_DIAG)
+        lanzadores del diagnóstico no manda a correr el diagnóstico (falta justo diagnose.py)."""
+        self.assertNotIn('diagnose', P.COPIA_DANADA_DIAG)
         self.assertTrue(P.COPIA_DANADA_DIAG.endswith(
             ' Follow the field guide, section "Reinstall without losing data".'))
-        for rel in ('procesar.cmd', 'diagnostico.cmd'):
+        for rel in ('process.cmd', 'diagnose.cmd'):
             with self.subTest(lanzador=rel):
                 lineas = _leer(rel).decode('ascii').split('\r\n')
                 i = lineas.index('if not exist "%CP_DIR%%CP_GUION%" goto sin_guion')
                 self.assertLess(i, lineas.index('if not defined CONFIGPARSER_PYTHON goto kit'))
                 j = lineas.index(':sin_guion')
-                texto = P.COPIA_DANADA_DIAG if rel == 'diagnostico.cmd' else P.COPIA_DANADA   # EN-M
+                texto = P.COPIA_DANADA_DIAG if rel == 'diagnose.cmd' else P.COPIA_DANADA   # EN-M
                 self.assertEqual(lineas[j + 2:j + 6], [
                     '>&2 echo ERROR [PRE-01]: ' + texto % '%CP_GUION%',
                     'echo Press any key to close this window.', 'pause >nul', 'exit /b 1'])
                 k = lineas.index('if not defined CONFIGPARSER_PYTHON goto kit')
                 self.assertEqual(lineas[k + 4], 'echo ' + AVISO_PY)
-        self.assertNotIn('CP_GUION', _leer('comprobar.cmd').decode('ascii'))   # pasa por procesar.cmd
-        self.assertIn('"%~dp0procesar.cmd" comprobar', _leer('comprobar.cmd').decode('ascii'))
-        for rel in ('procesar.sh', 'diagnostico.sh'):
+        self.assertNotIn('CP_GUION', _leer('check.cmd').decode('ascii'))   # pasa por process.cmd
+        self.assertIn('"%~dp0process.cmd" check', _leer('check.cmd').decode('ascii'))
+        for rel in ('process.sh', 'diagnose.sh'):
             with self.subTest(lanzador=rel):
                 texto = _leer(rel).decode('ascii')
-                danada = P.COPIA_DANADA_DIAG if rel == 'diagnostico.sh' else P.COPIA_DANADA   # EN-M
+                danada = P.COPIA_DANADA_DIAG if rel == 'diagnose.sh' else P.COPIA_DANADA   # EN-M
                 self.assertIn("    printf 'ERROR [PRE-01]: %s\\n' \"$guion\" >&2\n    exit 1\n" % danada, texto)
                 self.assertLess(texto.index('if [ ! -f "$aqui/$guion" ]'), texto.index('CONFIGPARSER_PYTHON:-'))
                 self.assertIn('    echo "%s"\n' % AVISO_PY, texto)
-        self.assertIn('exec sh "$(dirname "$0")/procesar.sh" comprobar', _leer('comprobar.sh').decode('ascii'))
+        self.assertIn('exec sh "$(dirname "$0")/process.sh" check', _leer('check.sh').decode('ascii'))
 
 class TestB_Entrega(unittest.TestCase):
     """(b) La entrega incluye los dos lanzadores tal cual; el .sh con modo 755 (zip de sistema Unix)."""
@@ -184,25 +184,25 @@ class TestB_Entrega(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix='entrega_')
         self.addCleanup(shutil.rmtree, tmp, True)
         zpath, _, rels = E.armar(tmp)
-        self.assertIn('procesar.cmd', rels)
-        self.assertIn('procesar.sh', rels)
+        self.assertIn('process.cmd', rels)
+        self.assertIn('process.sh', rels)
         base = 'ConfigParser_v%s/' % E.version()
         with zipfile.ZipFile(zpath) as zf:
-            for nombre, modo in (('procesar.sh', 0o100755), ('procesar.cmd', 0o100644), ('procesar.py', 0o100644)):
+            for nombre, modo in (('process.sh', 0o100755), ('process.cmd', 0o100644), ('process.py', 0o100644)):
                 zi = zf.getinfo(base + nombre)
                 self.assertEqual((zi.external_attr >> 16, zi.create_system), (modo, 3), nombre)
                 self.assertEqual(zf.read(zi), _leer(nombre), nombre)
             sums = zf.read(base + 'SHA256SUMS.txt').decode('ascii')
-        self.assertIn('  procesar.cmd\r\n', sums)
-        self.assertIn('  procesar.sh\r\n', sums)
+        self.assertIn('  process.cmd\r\n', sums)
+        self.assertIn('  process.sh\r\n', sums)
 
 
-@unittest.skipUnless(os.name == 'nt', 'procesar.cmd solo corre en Windows')
+@unittest.skipUnless(os.name == 'nt', 'process.cmd solo corre en Windows')
 class TestCmd(_ConCarpeta):
-    """(c) y (e) con procesar.cmd en una carpeta con espacios, ñ, & y paréntesis."""
+    """(c) y (e) con process.cmd en una carpeta con espacios, ñ, & y paréntesis."""
 
     def cmd(self, env, timeout=300):
-        ruta = os.path.join(self.carpeta, 'procesar.cmd')
+        ruta = os.path.join(self.carpeta, 'process.cmd')
         return _correr('cmd.exe /d /s /c ""%s""' % ruta, self.tmp, env, timeout)   # /s: conserva comillas internas
 
     def test_c_uno_sin_entradas_y_cero_con_muestra(self):
@@ -222,15 +222,15 @@ class TestCmd(_ConCarpeta):
         self.assertEqual(codigo, 1, salida)
         self.assertIn(MENSAJE, salida)
         self.assertIn(AVISO_PY, salida)   # W-17
-        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))   # el producto no corrió
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'input')))   # el producto no corrió
 
     def test_sin_guion(self):
-        """W-03: sin procesar.py, PRE-01 con su nombre, código 1 (no el 2 de Python) y el producto no corre."""
-        os.remove(os.path.join(self.carpeta, 'procesar.py'))
+        """W-03: sin process.py, PRE-01 con su nombre, código 1 (no el 2 de Python) y el producto no corre."""
+        os.remove(os.path.join(self.carpeta, 'process.py'))
         codigo, salida = self.cmd(dict(os.environ, CONFIGPARSER_PYTHON=sys.executable))
         self.assertEqual(codigo, 1, salida)
-        self.assertEqual(salida.splitlines()[0], 'ERROR [PRE-01]: ' + P.COPIA_DANADA % 'procesar.py')
-        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))
+        self.assertEqual(salida.splitlines()[0], 'ERROR [PRE-01]: ' + P.COPIA_DANADA % 'process.py')
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'input')))
 
     def test_kit_python_que_no_corre_pasa_a_python38(self):
         """python\\python.exe bloqueado (ejecución denegada): se usa python38\\ aunque no haya Python en PATH."""
@@ -291,14 +291,14 @@ class TestCmd(_ConCarpeta):
             os.rmdir(union)   # quita solo la unión; shutil.rmtree entraría en la carpeta real
 
 
-@unittest.skipUnless(os.name == 'posix', 'procesar.sh solo corre en POSIX')
+@unittest.skipUnless(os.name == 'posix', 'process.sh solo corre en POSIX')
 class TestSh(_ConCarpeta):
-    """(d), (e) y (f) con procesar.sh en una carpeta con espacios, ñ, & y paréntesis."""
+    """(d), (e) y (f) con process.sh en una carpeta con espacios, ñ, & y paréntesis."""
 
     def setUp(self):
         super().setUp()
         self.sh = shutil.which('sh')
-        self.ruta = os.path.join(self.carpeta, 'procesar.sh')
+        self.ruta = os.path.join(self.carpeta, 'process.sh')
         self.registro = os.path.join(self.tmp, 'falso.log')
 
     def bin(self, nombre, python=False):
@@ -334,7 +334,7 @@ class TestSh(_ConCarpeta):
         self.assertEqual(codigo, 1, salida)
         self.assertIn('Python %s (%s)' % (VERSION_PY, sys.executable), salida)   # (g)
         self.con_muestra()
-        codigo, salida = _correr(['./procesar.sh'], self.carpeta, env)   # el modo 755 y #!/bin/sh
+        codigo, salida = _correr(['./process.sh'], self.carpeta, env)   # el modo 755 y #!/bin/sh
         self.assertEqual(codigo, 0, salida)
         self.assertEqual(len(self.paquetes()), 1)
 
@@ -344,27 +344,27 @@ class TestSh(_ConCarpeta):
         codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
         self.assertEqual(codigo, 1, salida)
         self.assertEqual(salida.strip().splitlines(), [AVISO_PY, MENSAJE])   # W-17: la variable no sirve
-        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))   # el producto no corrió
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'input')))   # el producto no corrió
         # W-17: con un Python válido detrás, el aviso y el producto corre igual que hoy
         env['PATH'] = self.bin('bin2', python=True)
         codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
-        self.assertEqual(codigo, 1, salida)   # entrada/ vacía
+        self.assertEqual(codigo, 1, salida)   # input/ vacía
         self.assertEqual(salida.splitlines()[0], AVISO_PY)
         self.assertIn('Python %s (' % VERSION_PY, salida)
 
     def test_sin_guion(self):
-        """W-03: sin el guion, PRE-01 con su nombre y código 1 (no el 2 de Python), sin pausa; diagnostico.sh igual."""
+        """W-03: sin el guion, PRE-01 con su nombre y código 1 (no el 2 de Python), sin pausa; diagnose.sh igual."""
         env = dict(os.environ, CONFIGPARSER_PYTHON=sys.executable)
-        shutil.copy2(os.path.join(RAIZ, 'diagnostico.sh'), self.carpeta)
-        for args, guion in (([self.ruta, 'comprobar'], 'comprobar.py'), ([self.ruta], 'procesar.py'),
-                            ([os.path.join(self.carpeta, 'diagnostico.sh')], 'diagnostico.py')):
+        shutil.copy2(os.path.join(RAIZ, 'diagnose.sh'), self.carpeta)
+        for args, guion in (([self.ruta, 'check'], 'check.py'), ([self.ruta], 'process.py'),
+                            ([os.path.join(self.carpeta, 'diagnose.sh')], 'diagnose.py')):
             with self.subTest(guion=guion):
                 if os.path.exists(os.path.join(self.carpeta, guion)):
                     os.remove(os.path.join(self.carpeta, guion))
                 codigo, salida = _correr([self.sh] + args, self.tmp, env)
-                danada = P.COPIA_DANADA_DIAG if guion == 'diagnostico.py' else P.COPIA_DANADA   # EN-M
+                danada = P.COPIA_DANADA_DIAG if guion == 'diagnose.py' else P.COPIA_DANADA   # EN-M
                 self.assertEqual((codigo, salida), (1, 'ERROR [PRE-01]: %s\n' % (danada % guion)))
-        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'entrada')))
+        self.assertFalse(os.path.exists(os.path.join(self.carpeta, 'input')))
 
     def test_f_python3_de_37_se_descarta(self):
         falso = self.python3_falso()
@@ -373,14 +373,14 @@ class TestSh(_ConCarpeta):
         codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
         self.assertEqual(codigo, 1, salida)
         self.assertEqual(salida.strip(), MENSAJE)
-        self.assertEqual([c.split()[0] for c in self.llamadas()], ['-c'])   # se probó y no corrió procesar.py
+        self.assertEqual([c.split()[0] for c in self.llamadas()], ['-c'])   # se probó y no corrió process.py
         # con un `python` válido detrás, el producto corre con ese y no con el falso
         env['PATH'] = os.pathsep.join([falso, self.bin('bin2', python=True)])
         codigo, salida = _correr([self.sh, self.ruta], self.tmp, env)
-        self.assertEqual(codigo, 1, salida)   # entrada/ vacía
+        self.assertEqual(codigo, 1, salida)   # input/ vacía
         self.assertIn('Python %s (' % VERSION_PY, salida)
         self.assertEqual([c.split()[0] for c in self.llamadas()], ['-c', '-c'])
-        self.assertTrue(os.path.isdir(os.path.join(self.carpeta, 'entrada')))
+        self.assertTrue(os.path.isdir(os.path.join(self.carpeta, 'input')))
 
 
 class TestG_Cabecera(unittest.TestCase):
@@ -389,7 +389,7 @@ class TestG_Cabecera(unittest.TestCase):
     def test_g_cabecera(self):
         tmp = tempfile.mkdtemp(prefix='cabecera_')
         self.addCleanup(shutil.rmtree, tmp, True)
-        os.makedirs(os.path.join(tmp, 'entrada'))
+        os.makedirs(os.path.join(tmp, 'input'))
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             codigo = O.main(tmp)
@@ -399,9 +399,9 @@ class TestG_Cabecera(unittest.TestCase):
         self.assertEqual(lineas[1], 'Python %s (%s)' % (VERSION_PY, sys.executable))
 
     def test_g_python_viejo_remite_al_kit(self):
-        texto = _leer('procesar.py').decode('utf-8')
+        texto = _leer('process.py').decode('utf-8')
         self.assertNotIn('python.org', texto)
-        self.assertIn('Run procesar.cmd from the full kit', texto)
+        self.assertIn('Run process.cmd from the full kit', texto)
         self.assertIn('CONFIGPARSER_PYTHON', texto)
 
 

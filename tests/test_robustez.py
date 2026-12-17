@@ -3,7 +3,7 @@
 y los 32-33 de la corrección C2: docx con la compresión dañada).
 
 Los casos se generan en una carpeta temporal con semilla fija, junto a un control válido (lab-sw-01, rangos de
-documentación). Un solo proceso de procesar.py corre sobre todos a la vez; después se comprueba cada caso en
+documentación). Un solo proceso de process.py corre sobre todos a la vez; después se comprueba cada caso en
 files.csv. P = se procesa (su equipo está en devices.csv); O = estado distinto de parsed con motivo fijo; L = lo que
 sea, sin caída; C = skipped_corrupted con el motivo de docx/rtf dañados.
 """
@@ -185,26 +185,26 @@ def leer_csv(path):
 
 
 class TestRobustez(unittest.TestCase):
-    """Una corrida de procesar.py con los 33 casos y el control (criterios a-e); el (f) revisa LEEME.txt."""
+    """Una corrida de process.py con los 33 casos y el control (criterios a-e); el (f) revisa README.txt."""
 
     @classmethod
     def setUpClass(cls):
         cls.raiz = tempfile.mkdtemp(prefix='cp_rob_')
-        shutil.copy(os.path.join(T.RAIZ, 'procesar.py'), cls.raiz)
+        shutil.copy(os.path.join(T.RAIZ, 'process.py'), cls.raiz)
         shutil.copytree(os.path.join(T.RAIZ, 'motor'), os.path.join(cls.raiz, 'motor'),
                         ignore=shutil.ignore_patterns('__pycache__'))
         os.makedirs(os.path.join(cls.raiz, 'config'))
-        entrada = os.path.join(cls.raiz, 'entrada')
+        entrada = os.path.join(cls.raiz, 'input')
         os.makedirs(entrada)
         cls.casos = generar(entrada)
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONDONTWRITEBYTECODE='1')
         t0 = time.time()
-        p = subprocess.run([sys.executable, 'procesar.py'], cwd=cls.raiz, env=env, stdin=subprocess.DEVNULL,
+        p = subprocess.run([sys.executable, 'process.py'], cwd=cls.raiz, env=env, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=1800)
         cls.segundos = time.time() - t0
         cls.codigo = p.returncode
         cls.consola = (p.stdout + p.stderr).decode('utf-8', 'replace')
-        base = os.path.join(cls.raiz, 'salida')
+        base = os.path.join(cls.raiz, 'output')
         corridas = sorted(n for n in os.listdir(base) if n != 'ultimo_error.txt') if os.path.isdir(base) else []
         cls.salida = os.path.join(base, corridas[0]) if len(corridas) == 1 else None
         cls.files = cls.devices = None
@@ -222,7 +222,7 @@ class TestRobustez(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        p = os.path.join(cls.raiz, 'entrada', 'c29_sin_permiso.txt')
+        p = os.path.join(cls.raiz, 'input', 'c29_sin_permiso.txt')
         if os.path.isfile(p):
             os.chmod(p, 0o600)
         shutil.rmtree(fs_path(cls.raiz), ignore_errors=True)
@@ -271,7 +271,7 @@ class TestRobustez(unittest.TestCase):
         """Las muestras 32 y 33 ejercen zlib.error y NotImplementedError en zipfile (no BadZipFile)."""
         for num, exc in ((32, zlib.error), (33, NotImplementedError)):
             with self.subTest(caso=num):
-                with zipfile.ZipFile(fs_path(os.path.join(self.raiz, 'entrada', self.casos[num][1][0]))) as z:
+                with zipfile.ZipFile(fs_path(os.path.join(self.raiz, 'input', self.casos[num][1][0]))) as z:
                     self.assertRaises(exc, z.read, 'word/document.xml')
 
     def test_e_300_capturas_300_equipos(self):
@@ -285,7 +285,7 @@ class TestRobustez(unittest.TestCase):
         self.assertEqual(len([f for f in self.files if not f.startswith(('c30_', 'c31_'))]), esperados)
 
     def test_f_leeme_recoge_el_motivo(self):
-        with open(os.path.join(T.RAIZ, 'LEEME.txt'), encoding='utf-8') as fh:
+        with open(os.path.join(T.RAIZ, 'README.txt'), encoding='utf-8') as fh:
             leeme = ' '.join(fh.read().split())
         self.assertIn('The document is damaged or is not a valid Word/RTF file', leeme)   # EN-H
         self.assertIn('skipped_corrupted', leeme.split('The document is damaged')[0][-400:])

@@ -12,10 +12,10 @@ Each output is encrypted for **one or two public keys**:
 - the project's **lead consultant's**, **always**, and
 - the **client's**, if they provide one. They are told about the scheme and offered the option of generating their
   own key pair; what they decide (they delivered their public key or declined) is written down in
-  `CONSTANCIA_CIFRADO.txt` (the encryption record, in the delivery), signed by the client and the consultant.
+  `ENCRYPTION_RECORD.txt` (the encryption record, in the delivery), signed by the client and the consultant.
 
 With two keys, either of them can open the output with their own private key; if one loses theirs, the other still
-can. With only one, the console of `procesar` (and of `comprobar`), after "Encryption: export.zip.age (1 recipient)",
+can. With only one, the console of `process` (and of `check`), after "Encryption: export.zip.age (1 recipient)",
 its SHA-256 and "Take only…", warns "Warning [PRE-11]: only one recipient: if its private key is lost, nobody can open
 the output.": that is expected if the client declined; the consultant's private key needs a backup.
 
@@ -79,21 +79,21 @@ not in the delivery; the example `config/age_destinatarios.ejemplo.txt` only has
 
 With the kit prepared and the recipients file in `config/`:
 
-1. Run `comprobar` (`comprobar.cmd` on Windows, `comprobar.sh` or `python comprobar.py` elsewhere). It must end with
-   "READY" and leave the encrypted synthetic package in `salida/comprobacion_<date_time>/resultado/export.zip.age`,
+1. Run `check` (`check.cmd` on Windows, `check.sh` or `python check.py` elsewhere). It must end with
+   "READY" and leave the encrypted synthetic package in `output/comprobacion_<date_time>/resultado/export.zip.age`,
    next to `export.zip.age.sha256` and `export.zip.sha256`.
 2. Take those three files to the computer of **each** owner (not the other way round: the private key does not move).
 3. **Each owner** decrypts it with their private key (section 6) and checks that the SHA-256 matches.
 
 If a key does not open it, fix that public key in `config/age_destinatarios.txt` and repeat the rehearsal. Nobody goes
 on site until each key in the file has opened the test file. The result (opens / does not open, per key) is written
-down in `CONSTANCIA_CIFRADO.txt`.
+down in `ENCRYPTION_RECORD.txt`.
 
 ## 5. On site
 
 Processing is as usual. With the recipients file, the console says "Encryption: export.zip.age (2 recipients)" (or
 "(1 recipient)") and "SHA-256 (export.zip.age): …"; with a single key, the single-recipient warning comes after "Take
-only…". That SHA-256 is written down in `CONSTANCIA_CIFRADO.txt` with the `salida/<date_time>` folder of the last run.
+only…". That SHA-256 is written down in `ENCRYPTION_RECORD.txt` with the `output/<date_time>` folder of the last run.
 **Only** `export.zip.age`, `export.zip.age.sha256` and `export.zip.sha256` are taken; `export/` and `export.zip` stay
 unencrypted on the client's computer for the client to review. If encryption fails (code 4), `export.zip` stays
 unencrypted: it is not taken without the client's written agreement.

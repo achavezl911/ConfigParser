@@ -54,12 +54,12 @@ def _antes_del_cierre(out):
 
 
 class _Arbol(unittest.TestCase):
-    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en entrada/ y, si se pide, destinatarios."""
+    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en input/ y, si se pide, destinatarios."""
 
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='cifrado_arbol_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        _escribir(os.path.join(self.raiz, 'entrada', PR.CAPTURA_NOMBRE), PR.CAPTURA)
+        _escribir(os.path.join(self.raiz, 'input', PR.CAPTURA_NOMBRE), PR.CAPTURA)
         self.archivo = os.path.join(self.raiz, 'config', PR.DESTINATARIOS)
 
     def destinatarios(self, n):
@@ -70,7 +70,7 @@ class _Arbol(unittest.TestCase):
 
     def corrida(self, salida=None):
         """La carpeta de la única corrida (o comprobación) y su contenido."""
-        carpetas = [c for c in glob.glob(os.path.join(glob.escape(self.raiz), 'salida', '*')) if os.path.isdir(c)]
+        carpetas = [c for c in glob.glob(os.path.join(glob.escape(self.raiz), 'output', '*')) if os.path.isdir(c)]
         self.assertEqual(len(carpetas), 1, carpetas)
         carpeta = carpetas[0]
         if os.path.basename(carpeta).startswith('comprobacion_'):
@@ -110,7 +110,7 @@ class _Arbol(unittest.TestCase):
         return out, err, carpeta
 
     def assert_codigo_1(self, mensaje, motivo='PRE-05'):
-        """Procesar y comprobar: código 1 con el mensaje y su código de motivo (161-B), antes de procesar (salida/
+        """Procesar y comprobar: código 1 con el mensaje y su código de motivo (161-B), antes de procesar (output/
         vacía). Devuelve la consola."""
         consola = ''
         for funcion in (O.main, O.comprobar):
@@ -119,9 +119,9 @@ class _Arbol(unittest.TestCase):
                 consola += out + err
                 self.assertEqual(codigo, 1, out + err)
                 self.assertEqual(err, 'ERROR [%s]: %s\n' % (motivo, mensaje))
-                # previa la crea; 161-C: con salida/ultimo_error.txt y el código, nada más
-                self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [TR.ULTIMO])
-                with open(os.path.join(self.raiz, 'salida', TR.ULTIMO), encoding='utf-8') as fh:
+                # previa la crea; 161-C: con output/ultimo_error.txt y el código, nada más
+                self.assertEqual(os.listdir(os.path.join(self.raiz, 'output')), [TR.ULTIMO])
+                with open(os.path.join(self.raiz, 'output', TR.ULTIMO), encoding='utf-8') as fh:
                     self.assertTrue(fh.read().startswith('error %s · ' % motivo))
                 self.assertNotIn('Pre-check: passed', out)
         return consola
@@ -163,7 +163,7 @@ class TestD_ConDestinatarios(_Arbol):
         formas = [llave, llave.hex().encode(), llave.hex().upper().encode(), base64.b64encode(llave).rstrip(b'=')]
         for forma in formas:
             self.assertNotIn(forma.decode('latin-1'), out + err)
-        for base, _, nombres in os.walk(os.path.join(self.raiz, 'salida')):
+        for base, _, nombres in os.walk(os.path.join(self.raiz, 'output')):
             for nombre in nombres:
                 datos = _leer(os.path.join(base, nombre))
                 for forma in formas:
@@ -180,7 +180,7 @@ class TestE_Codigo2(_Arbol):
     """(e) Corrida con código 2 (un docx dañado): se cifra y el código sigue en 2."""
 
     def test_e_codigo_2(self):
-        _escribir(os.path.join(self.raiz, 'entrada', 'danado.docx'), b'PK\x03\x04 no es un zip')
+        _escribir(os.path.join(self.raiz, 'input', 'danado.docx'), b'PK\x03\x04 no es un zip')
         self.assert_cifrado(2, self.destinatarios(3))
 
 
@@ -239,7 +239,7 @@ class TestF_ReglasDelArchivo(_Arbol):
                 self.assertIn('("%s")' % privada[:8], consola)
                 self.assertNotIn(privada[8:16], consola)
                 self.assertNotIn(identidad[16:].lower(), consola.lower())
-                for base, _, nombres in os.walk(os.path.join(self.raiz, 'salida')):
+                for base, _, nombres in os.walk(os.path.join(self.raiz, 'output')):
                     self.assertEqual([n for n in nombres if n != TR.ULTIMO], [], base)   # 161-C
         self.assertEqual(C.MOTIVO_PRIVADA, 'is a PRIVATE key: it must not be on this computer. Delete it from this '
                          'file and from this computer, and keep only the public keys (age1…).')
@@ -263,7 +263,7 @@ class TestF_ReglasDelArchivo(_Arbol):
             codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 1, out + err)
         self.assertEqual(err, 'ERROR [PRE-04]: %s\n' % (PR.AUTOPRUEBA_FALLA % 'kat1'))
-        self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [TR.ULTIMO])   # 161-C
+        self.assertEqual(os.listdir(os.path.join(self.raiz, 'output')), [TR.ULTIMO])   # 161-C
 
     def test_lectura_valida(self):
         """BOM, CRLF, espacios, comentarios y duplicadas: 20 distintas son el máximo y se usan en orden."""

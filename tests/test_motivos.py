@@ -7,7 +7,7 @@
   el código genérico CFG-07.
 - Los textos nuevos de COPIA_DANADA y AUTOPRUEBA_FALLA son exactos y «Vuelva a copiar la carpeta» ya no está en motor/.
 - 161-C: todo aviso de la previa lleva su código («Aviso [PRE-09]: …» en adelante) y toda salida con código 1 o 4
-  tiene el suyo (PRE, CFG o COR) en salida/ultimo_error.txt; el cifrado no hecho dice «ERROR [COR-01]: …».
+  tiene el suyo (PRE, CFG o COR) en output/ultimo_error.txt; el cifrado no hecho dice «ERROR [COR-01]: …».
 
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
 """
@@ -41,7 +41,7 @@ from tests.test_cifrado import generar  # noqa: E402
 
 CODIGO = re.compile(r'^(PRE|CFG|COR|PAR)-[0-9]{2}$')
 TEXTO_COPIA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or delete '
-               'it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section '
+               'it: you would lose your configuration. Run diagnose.cmd and follow the field guide, section '
                '"Reinstall without losing data".')
 
 
@@ -151,9 +151,9 @@ class TestConsola(unittest.TestCase):
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='motivos_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        os.makedirs(os.path.join(self.raiz, 'entrada'))
+        os.makedirs(os.path.join(self.raiz, 'input'))
         os.makedirs(os.path.join(self.raiz, 'config'))
-        with open(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
+        with open(os.path.join(self.raiz, 'input', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
             fh.write(P.CAPTURA)
 
     def test_formato(self):
@@ -174,7 +174,7 @@ class TestConsola(unittest.TestCase):
                 self.assertTrue(err.startswith('ERROR [CFG-07]: config/zones_map.csv must have the columns '), err)
 
     def test_sin_entradas(self):
-        os.remove(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE))
+        os.remove(os.path.join(self.raiz, 'input', P.CAPTURA_NOMBRE))
         codigo, out, err = _orq(O.main, self.raiz)
         self.assertEqual(codigo, 1, out + err)
         self.assertTrue(err.startswith('ERROR [CFG-09]: There are no files in '), err)
@@ -183,10 +183,10 @@ class TestConsola(unittest.TestCase):
 class TestTextos(unittest.TestCase):
 
     def test_pre01_tres_copias_iguales(self):
-        """EN-D: procesar.py y comprobar.py repiten el texto de PRE-01 (motor/ puede no importarse)."""
+        """EN-D: process.py y check.py repiten el texto de PRE-01 (motor/ puede no importarse)."""
         import importlib.util
         textos = []
-        for nombre in ('procesar', 'comprobar'):
+        for nombre in ('process', 'check'):
             spec = importlib.util.spec_from_file_location('_en_d_' + nombre, os.path.join(RAIZ, nombre + '.py'))
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
@@ -222,13 +222,13 @@ class TestCodigos161C(unittest.TestCase):
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='motivos161c_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        for carpeta in ('entrada', 'config', 'salida'):
+        for carpeta in ('input', 'config', 'output'):
             os.makedirs(os.path.join(self.raiz, carpeta))
-        with open(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
+        with open(os.path.join(self.raiz, 'input', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
             fh.write(P.CAPTURA)
 
     def ultimo(self):
-        with open(os.path.join(self.raiz, 'salida', TR.ULTIMO), encoding='utf-8') as fh:
+        with open(os.path.join(self.raiz, 'output', TR.ULTIMO), encoding='utf-8') as fh:
             return fh.read().strip()
 
     def test_avisos_de_la_previa(self):
@@ -237,7 +237,7 @@ class TestCodigos161C(unittest.TestCase):
         aviso = re.compile(r'^Warning \[(PRE-[0-9]{2})\]: \S')
         textos = [U.AVISO % 'OneDrive', P.LINEA_SIN_SUMAS] + ['Warning [%s]: %s.' % (c, a) for a, c in
                                                                sorted(O.AVISOS_DESTINATARIOS.items())]
-        textos += [O.CORTADA % 'salida', O.CORTADA_QUEDA % 'salida']   # W-06
+        textos += [O.CORTADA % 'output', O.CORTADA_QUEDA % 'output']   # W-06
         self.assertEqual(sorted(set(aviso.match(t).group(1) for t in textos)), list(motivos.AVISOS))
         # cada aviso que puede devolver previa.destinatarios (cifrado.AVISO_*) tiene su código
         self.assertEqual(set(O.AVISOS_DESTINATARIOS), {getattr(C, n) for n in dir(C) if n.startswith('AVISO')})
@@ -254,7 +254,7 @@ class TestCodigos161C(unittest.TestCase):
         self.assertEqual(codigo, esperado, out + err)
         ultimo = self.ultimo()
         self.assertIsNotNone(TR.plantilla_de(ultimo, TR.PLANTILLAS_ULTIMO), ultimo)
-        self.assertTrue(ultimo.startswith('error %s · procesar · ' % motivo), ultimo)
+        self.assertTrue(ultimo.startswith('error %s · process · ' % motivo), ultimo)
         self.assertIn(motivo, motivos.DESCRIPCION)
         self.assertNotIn('Zq7', ultimo)
 
@@ -292,10 +292,10 @@ CODIGO_RE = re.compile(r'\b(?:PRE|CFG|COR|PAR)-[0-9]{2}\b')
 class TestCodigosDelDiagnostico(unittest.TestCase):
 
     def test_todo_codigo_literal_esta_en_el_catalogo(self):
-        """161-D2: los códigos que escriben diagnostico.py, sus plantillas y la parte completa existen en CATALOGO."""
+        """161-D2: los códigos que escriben diagnose.py, sus plantillas y la parte completa existen en CATALOGO."""
         catalogo = {c for c, _ in motivos.CATALOGO}
         vistos = set()
-        for rel in ('diagnostico.py', 'diagnostico_plantillas.py', 'motor/diagnostico_completo.py'):
+        for rel in ('diagnose.py', 'diagnose_templates.py', 'motor/diagnostico_completo.py'):
             with open(os.path.join(RAIZ, *rel.split('/')), encoding='utf-8') as fh:
                 codigos = set(CODIGO_RE.findall(fh.read()))
             with self.subTest(archivo=rel):

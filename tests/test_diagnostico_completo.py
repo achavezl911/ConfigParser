@@ -27,8 +27,8 @@ import zipfile
 from unittest import mock
 
 from tests.test_diagnostico import RAIZ, _ConKit, _correr, _escribir, _leer
-import diagnostico as DG  # noqa: E402  (tests.test_diagnostico ya agregó la raíz a sys.path)
-import diagnostico_plantillas as DP  # noqa: E402
+import diagnose as DG  # noqa: E402  (tests.test_diagnostico ya agregó la raíz a sys.path)
+import diagnose_templates as DP  # noqa: E402
 from motor import cifrado  # noqa: E402
 from motor import diagnostico_completo as DC  # noqa: E402
 from motor import motivos  # noqa: E402
@@ -51,8 +51,8 @@ def captura(host, ip=None, extra=''):
 
 
 def _carpeta(raiz):
-    """La única carpeta salida/diagnostico_*."""
-    carpetas = glob.glob(os.path.join(glob.escape(os.path.join(raiz, 'salida')), 'diagnostico_*'))
+    """La única carpeta output/diagnostico_*."""
+    carpetas = glob.glob(os.path.join(glob.escape(os.path.join(raiz, 'output')), 'diagnostico_*'))
     assert len(carpetas) == 1, carpetas
     return carpetas[0]
 
@@ -84,7 +84,7 @@ class _Base(_ConKit):
             self.assertIsNotNone(DP.plantilla_de(ln), ln)
 
     def procesar(self):
-        codigo, salida = _correr([sys.executable, '-I', '-B', self.ruta('procesar.py')], self.tmp)
+        codigo, salida = _correr([sys.executable, '-I', '-B', self.ruta('process.py')], self.tmp)
         self.assertIn(codigo, (0, 2), salida)
         return salida
 
@@ -122,9 +122,9 @@ class TestEG1_Fuga(_Base):
     def test_ninguna_marca_sale(self):
         r = self.ruta
         secreto = 'enable secret 0 %s\nusername admin password 0 %s\n' % (CLAVE, CLAVE)
-        _escribir(r('entrada/%s_norte.txt' % MARCA), captura(EQUIPO, IP, secreto))
-        _escribir(r('entrada/%s_copia.txt' % MARCA), captura(EQUIPO, IP, secreto))          # duplicado
-        _escribir(r('entrada/%s_otra.log' % MARCA), captura(EQUIPO, IP, '! otra\n'))         # mismo equipo
+        _escribir(r('input/%s_norte.txt' % MARCA), captura(EQUIPO, IP, secreto))
+        _escribir(r('input/%s_copia.txt' % MARCA), captura(EQUIPO, IP, secreto))          # duplicado
+        _escribir(r('input/%s_otra.log' % MARCA), captura(EQUIPO, IP, '! otra\n'))         # mismo equipo
         _escribir(r('config/opciones.ini'), '[general]\norganization = %s\nproject = %s %s\n' % (ORG, MARCA, IP))
         _escribir(r('config/equipos_esperados.txt'), '%s\n%s-dos\n' % (EQUIPO, EQUIPO))
         self.procesar()   # una corrida real: su traza y ultimo_error.txt («sin error»)
@@ -132,29 +132,29 @@ class TestEG1_Fuga(_Base):
         _escribir(r('config/age_destinatarios.txt'), '# %s\n%s\nage1%s%s\n' % (MARCA, publica, MARCA.lower(), IP))
         _escribir(r('config/%s_notas.txt' % MARCA), MARCA)
         _escribir(r('motor/%s_sobrante.py' % MARCA), '# %s\n' % MARCA)
-        _escribir(r('salida/20261201_090000/local_only/diagnostico.txt'),
+        _escribir(r('output/20261201_090000/local_only/diagnostico.txt'),
                   '\n'.join(TRAZA_EDITADA[:4] + EDITADAS + TRAZA_EDITADA[4:]) + '\n')
-        _escribir(r('salida/comprobacion_20261201_080000/local_only/diagnostico.txt'), MARCA)   # no es corrida
-        _escribir(r('salida/diagnostico_20261201_070000/diagnostico.txt'), MARCA)
+        _escribir(r('output/comprobacion_20261201_080000/local_only/diagnostico.txt'), MARCA)   # no es corrida
+        _escribir(r('output/diagnostico_20261201_070000/diagnostico.txt'), MARCA)
         codigo, salida = self.diag({'USERNAME': MARCA, 'COMPUTERNAME': MARCA, 'USER': MARCA})
         self.assertEqual(codigo, 0, salida)
-        shutil.rmtree(r('salida/diagnostico_20261201_070000'))   # sembrada: no es corrida ni se lee
+        shutil.rmtree(r('output/diagnostico_20261201_070000'))   # sembrada: no es corrida ni se lee
         txt, miembros, corr = self.paquete()
         self.sin_marcas([salida, txt] + list(miembros) + list(miembros.values()))
         with open(os.path.join(_carpeta(self.raiz), 'diagnostico.zip'), 'rb') as fh:
             self.assertNotIn(MARCA.encode(), fh.read())
         self.assert_final(txt, omitidas=len(EDITADAS))
-        corrida = sorted(d for d in os.listdir(r('salida')) if re.match(r'2026[0-9]{4}_[0-9]{6}\Z', d)
+        corrida = sorted(d for d in os.listdir(r('output')) if re.match(r'2026[0-9]{4}_[0-9]{6}\Z', d)
                          and d != '20261201_090000')[0]
         self.assertEqual(sorted(miembros), ['corridas/20261201_090000/diagnostico.txt',
                                             'corridas/%s/diagnostico.txt' % corrida, 'diagnostico.txt',
-                                            'salida/ultimo_error.txt'])
+                                            'output/ultimo_error.txt'])
         vieja = miembros['corridas/20261201_090000/diagnostico.txt'].split('\r\n')
         self.assertEqual(vieja, TRAZA_EDITADA[:4] + ['line omitted'] * len(EDITADAS) + TRAZA_EDITADA[4:] + [''])
         self.assertIn('Runs: 20261201_090000 · lines: %d · omitted: %d · final code 2\r\n'
                       % (len(TRAZA_EDITADA) + len(EDITADAS), len(EDITADAS)), txt)
         self.assertRegex(txt, r'Runs: %s · lines: [0-9]+ · omitted: 0 · final code 2\r\n' % corrida)
-        self.assertIn('Runs: salida/ultimo_error.txt · lines: 1 · omitted: 0\r\n', txt)
+        self.assertIn('Runs: output/ultimo_error.txt · lines: 1 · omitted: 0\r\n', txt)
         self.assertIn('Configuration: opciones.ini · valid\r\n', txt)
         self.assertIn('Configuration: equipos_esperados.txt · valid\r\n', txt)
         self.assertIn('Configuration: age_destinatarios.txt · not valid [PRE-05]\r\n'
@@ -163,7 +163,7 @@ class TestEG1_Fuga(_Base):
                       'Configuration: public key 2 · not valid [PRE-05]\r\n' % publica[-8:], txt)
         self.assertIn('Configuration: other files in config/: %d\r\n'
                       % (len(os.listdir(r('config'))) - 3), txt)
-        self.assertIn('Check run: comprobar · code 1 [PRE-05]\r\n', txt)
+        self.assertIn('Check run: check · code 1 [PRE-05]\r\n', txt)
         self.assertIn('Integrity: extra files py 1\r\n', txt)
         self.assertIn('%s_norte.txt' % MARCA, corr)   # los nombres, solo en local_only/correspondencia.txt
 
@@ -179,7 +179,7 @@ class TestEG5_ConfiguracionInvalida(_Base):
         _escribir(r('config/opciones.ini'), '[general]\n%s = %s\n' % (MARCA.lower(), ORG))
         _escribir(r('config/equipos_esperados.txt'), b'%s\x00\n' % EQUIPO.encode())
         _escribir(r('config/logo.png'), MARCA)
-        _escribir(r('salida/llave_seudonimos.txt'), MARCA)
+        _escribir(r('output/llave_seudonimos.txt'), MARCA)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         txt, miembros, _ = self.paquete()
@@ -188,34 +188,34 @@ class TestEG5_ConfiguracionInvalida(_Base):
         estados = {n: c or e for n, c, e in bloque}
         self.assertEqual(estados['opciones.ini'], 'CFG-03')
         self.assertEqual(estados['equipos_esperados.txt'], 'CFG-05')
-        self.assertEqual(estados['salida/llave_seudonimos.txt'], 'CFG-08')
+        self.assertEqual(estados['output/llave_seudonimos.txt'], 'CFG-08')
         self.assertEqual(estados['logo.png'], 'present')
         self.assertIn(estados['zones_map.csv'], ('CFG-06', 'CFG-07'))
         self.assertIn(estados['networks_map.csv'], ('CFG-06', 'CFG-07'))
-        self.assertRegex(txt, r'Check run: comprobar · code 1 \[CFG-0[67]\]\r\n')
+        self.assertRegex(txt, r'Check run: check · code 1 \[CFG-0[67]\]\r\n')
         self.assert_final(txt)
-        self.assertEqual([d for d in os.listdir(r('salida')) if d.startswith('comprobacion_')], [])
+        self.assertEqual([d for d in os.listdir(r('output')) if d.startswith('comprobacion_')], [])
 
 
 class TestEG13_UltimoError(_Base):
 
     def test_la_autoprueba_no_lo_toca(self):
-        ruta = self.ruta('salida/ultimo_error.txt')
-        _escribir(ruta, 'error CFG-09 · procesar · ConfigParser 1.6.1 · 2026-12-01 10:00:00\n')
+        ruta = self.ruta('output/ultimo_error.txt')
+        _escribir(ruta, 'error CFG-09 · process · ConfigParser 1.6.1 · 2026-12-01 10:00:00\n')
         hace = datetime.datetime(2026, 12, 1, 10, 0).timestamp()
         os.utime(ruta, (hace, hace))
-        antes = (_leer('salida/ultimo_error.txt', self.raiz), os.stat(ruta).st_mtime)
+        antes = (_leer('output/ultimo_error.txt', self.raiz), os.stat(ruta).st_mtime)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
-        self.assertIn('Check run: comprobar · code 0', salida)
-        self.assertEqual((_leer('salida/ultimo_error.txt', self.raiz), os.stat(ruta).st_mtime), antes)
+        self.assertIn('Check run: check · code 0', salida)
+        self.assertEqual((_leer('output/ultimo_error.txt', self.raiz), os.stat(ruta).st_mtime), antes)
         self.assertIn('Runs: last error [CFG-09]', salida)
         os.remove(ruta)
         shutil.rmtree(_carpeta(self.raiz))
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         self.assertFalse(os.path.exists(ruta))
-        self.assertEqual(sorted(n for n in os.listdir(self.ruta('salida')) if not n.startswith('diagnostico_')), [])
+        self.assertEqual(sorted(n for n in os.listdir(self.ruta('output')) if not n.startswith('diagnostico_')), [])
 
 
 # --- resguardo del borrado de la autoprueba -------------------------------------------------------------------------
@@ -227,7 +227,7 @@ class TestResguardo(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='resguardo_')
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.salida = os.path.join(self.tmp, 'salida')
+        self.salida = os.path.join(self.tmp, 'output')
         os.makedirs(self.salida)
 
     def carpeta(self, nombre, marca=MARCA_PROPIA, base=None):
@@ -281,12 +281,12 @@ class TestResguardo(unittest.TestCase):
 class TestResguardoEnElKit(_Base):
 
     def test_la_ajena_queda_y_la_propia_se_borra(self):
-        ajena = self.ruta('salida/comprobacion_20261201_080000')
+        ajena = self.ruta('output/comprobacion_20261201_080000')
         _escribir(os.path.join(ajena, DC.MARCA), 'diagnostico 1 ajena\n')
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         self.assertNotIn('no se borró', salida)
-        self.assertEqual(sorted(n for n in os.listdir(self.ruta('salida')) if not n.startswith('diagnostico_')),
+        self.assertEqual(sorted(n for n in os.listdir(self.ruta('output')) if not n.startswith('diagnostico_')),
                          ['comprobacion_20261201_080000'])
         self.assertEqual(_leer(DC.MARCA, ajena), b'diagnostico 1 ajena\n')
 
@@ -299,10 +299,10 @@ class TestResguardoEnElKit(_Base):
         out = io.StringIO()
         with mock.patch.object(DC, 'borrar_autoprueba', sin_marca), contextlib.redirect_stdout(out):
             self.assertEqual(DG.main(self.raiz), 0)
-        self.assertIn('Check run: its folder in salida/ was not deleted (safeguard)', out.getvalue())
-        quedan = [n for n in os.listdir(self.ruta('salida')) if n.startswith('comprobacion_')]
+        self.assertIn('Check run: its folder in output/ was not deleted (safeguard)', out.getvalue())
+        quedan = [n for n in os.listdir(self.ruta('output')) if n.startswith('comprobacion_')]
         self.assertEqual(len(quedan), 1)
-        self.assertTrue(os.path.isdir(self.ruta('salida/%s/resultado' % quedan[0])))
+        self.assertTrue(os.path.isdir(self.ruta('output/%s/resultado' % quedan[0])))
         self.assert_final(self.paquete()[0])
 
 
@@ -318,7 +318,7 @@ class TestCifrado(_Base):
     def test_con_destinatarios_sale_age_sin_zip_en_claro(self):
         llaves = self.destinatarios()
         _escribir(self.ruta('config/opciones.ini'), '[general]\norganization = %s\n' % ORG)
-        _escribir(self.ruta('entrada/%s.txt' % MARCA), captura(EQUIPO, IP))
+        _escribir(self.ruta('input/%s.txt' % MARCA), captura(EQUIPO, IP))
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         txt, miembros = self.paquete_age(llaves[1][0])
@@ -329,10 +329,10 @@ class TestCifrado(_Base):
         for i, (_, publica, _) in enumerate(llaves, 1):
             self.assertIn('Configuration: public key %d · ends in %s\r\n' % (i, publica[-8:]), txt)
         self.assertIn('Configuration: age_destinatarios.txt · valid\r\n', txt)
-        self.assertIn('Check run: comprobar · code 0\r\n', txt)
+        self.assertIn('Check run: check · code 0\r\n', txt)
         self.assertTrue(salida.rstrip().endswith('(diagnostico.txt and diagnostico.zip.age)'), salida)
         self.assert_final(txt, claro=False)
-        self.assertFalse(glob.glob(os.path.join(glob.escape(self.ruta('salida')), '**', 'diagnostico.zip'),
+        self.assertFalse(glob.glob(os.path.join(glob.escape(self.ruta('output')), '**', 'diagnostico.zip'),
                                    recursive=True))
 
     def correr_main(self):
@@ -350,7 +350,7 @@ class TestCifrado(_Base):
         self.assertIn('Diagnostic file: could not be encrypted (ErrorVerificacion) [COR-01]\r\n'
                       'Diagnostic file: unencrypted; review it before sending it\r\nOmitted lines: 0\r\n', txt)
         self.assertNotIn('encrypted for', txt)
-        self.assertIn('Check run: comprobar · code 4 [COR-01]\r\n', txt)
+        self.assertIn('Check run: check · code 4 [COR-01]\r\n', txt)
         self.assertTrue(salida.rstrip().endswith('(diagnostico.txt and diagnostico.zip)'), salida)
         self.assert_final(txt)
 
@@ -378,20 +378,20 @@ class TestCifrado(_Base):
 class TestEG12_ParteCompleta(_Base):
 
     def test_sin_tiempo_no_corre_la_autoprueba_ni_lee_corridas(self):
-        _escribir(self.ruta('salida/20261201_090000/local_only/diagnostico.txt'), '\n'.join(TRAZA_EDITADA) + '\n')
+        _escribir(self.ruta('output/20261201_090000/local_only/diagnostico.txt'), '\n'.join(TRAZA_EDITADA) + '\n')
         out = io.StringIO()
         with mock.patch.object(DG, 'PRESUPUESTO_S', 0), contextlib.redirect_stdout(out):
             self.assertEqual(DG.main(self.raiz), 0)
         txt = self.paquete()[0]
         self.assertIn('Runs: 20261201_090000 · not read (time budget used up)\r\n', txt)
         self.assertIn('Check run: not run (time budget of 0 s used up)\r\n', txt)
-        self.assertEqual([n for n in os.listdir(self.ruta('salida')) if n.startswith('comprobacion_')], [])
+        self.assertEqual([n for n in os.listdir(self.ruta('output')) if n.startswith('comprobacion_')], [])
         self.assert_final(txt)
 
     def test_tres_corridas_mas_recientes(self):
         for nombre in ('20261201_090000', '20261201_090000_2', '20261201_090000_10', '20261130_090000'):
-            _escribir(self.ruta('salida/%s/local_only/diagnostico.txt' % nombre), '\n'.join(TRAZA_EDITADA[:3]) + '\n')
-        os.makedirs(self.ruta('salida/20261202_090000'))   # sin traza (1.6.0 o código 1 temprano)
+            _escribir(self.ruta('output/%s/local_only/diagnostico.txt' % nombre), '\n'.join(TRAZA_EDITADA[:3]) + '\n')
+        os.makedirs(self.ruta('output/20261202_090000'))   # sin traza (1.6.0 o código 1 temprano)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
         txt = self.paquete()[0]
@@ -490,8 +490,8 @@ class TestValidadorDeTrazas(unittest.TestCase):
 
     def test_ultimo_error(self):
         buenas, omitidas, _ = self.validar([
-            'error CFG-09 · procesar · ConfigParser 1.6.1 · 2026-12-08 10:00:00',
-            'error COR-03 · procesar · ConfigParser 1.6.1 · 2026-12-08 10:00:00 · ref %s:1@1.6.1 · fingerprint AAAAAA'
+            'error CFG-09 · process · ConfigParser 1.6.1 · 2026-12-08 10:00:00',
+            'error COR-03 · process · ConfigParser 1.6.1 · 2026-12-08 10:00:00 · ref %s:1@1.6.1 · fingerprint AAAAAA'
             % MARCA], TR.PLANTILLAS_ULTIMO)
         self.assertEqual(omitidas, 1)
         self.assertEqual(buenas[1], 'line omitted')

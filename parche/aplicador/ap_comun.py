@@ -23,7 +23,9 @@ DIARIO = 'EN_CURSO.json'
 PREVIO = 'estado_previo.json'
 LEEME = 'PARCHE_A_MEDIAS_LEAME.txt'
 REGISTRO = 'registro.txt'
-PUNTOS = ('procesar.py', 'comprobar.py', 'inventario.py')   # puntos de entrada (§3): llevan la compuerta
+PUNTOS = ('process.py', 'check.py', 'inventario.py',   # puntos de entrada (§3): llevan la compuerta
+          'procesar.py', 'comprobar.py')   # EN-P1: los de la 1.6.0, que un parche quita o restaura
+KIT = ('process.py', 'procesar.py')   # EN-P1: el kit es la carpeta con uno de estos (1.6.1+, 1.6.0) y motor/
 PYTHONS = ('python', 'python38')
 TMP = '.parche_tmp'
 MAXIMO = 64 * 1024
@@ -210,7 +212,7 @@ def huella(objetivo):
 # --- diario (§3.4): un objeto JSON en UTF-8, 64 KB como máximo, con las claves de CLAVES y nada más
 
 def leer_diario(kit):
-    """None si no hay; False si es ilegible o no es válido; el diario si lo es (validado como diagnostico.py)."""
+    """None si no hay; False si es ilegible o no es válido; el diario si lo es (validado como diagnose.py)."""
     ruta = os.path.join(kit, HISTORIAL, DIARIO)
     if not os.path.lexists(ruta):
         return None

@@ -2,13 +2,15 @@
 rem ConfigParser: aplicador de parches (1.6.1, 161-E1 y 161-E2; docs/ARQUITECTURA.md, seccion 19, D68).
 rem El mismo archivo es APLICAR_PARCHE.cmd (en la carpeta del parche, dentro
 rem del kit) y, copiado en historial_parches\<destino>\, CONTINUAR.cmd y
-rem REVERTIR.cmd: la accion sale de su nombre. El kit (procesar.py y motor\)
+rem REVERTIR.cmd: la accion sale de su nombre. El kit (process.py, o procesar.py
+rem en la 1.6.0, y motor\)
 rem se busca subiendo hasta 3 niveles: "Extraer aqui" (kit\<parche>\),
 rem "Extraer todo" (kit\<parche>\<parche>\) e historial_parches\<destino>\.
 rem Sin kit arriba (el zip abierto en una carpeta temporal) no corre nada.
-rem Busca Python como procesar.cmd (CONFIGPARSER_PYTHON; el del kit: python\ en
+rem Busca Python como process.cmd (CONFIGPARSER_PYTHON; el del kit: python\ en
 rem Windows 10 o posterior y python38\; py -3 y python del sistema), corre
-rem aplicador\aplicar.py y, si termina con 0, corre comprobar.py del kit
+rem aplicador\aplicar.py y, si termina con 0, corre check.py del kit
+rem (comprobar.py si el kit quedo en la 1.6.0)
 rem (paso 11). Todas las rutas van entre comillas (espacios, parentesis, &).
 rem Uso: APLICAR_PARCHE.cmd [--kit <carpeta del kit>]
 setlocal EnableExtensions DisableDelayedExpansion
@@ -19,7 +21,7 @@ if /i "%~n0"=="REVERTIR" set "CP_ACCION=revertir"
 set "CP_KIT="
 if /i "%~1"=="--kit" set "CP_KIT=%~2"
 if defined CP_KIT goto con_kit
-for %%k in ("%~dp0.." "%~dp0..\.." "%~dp0..\..\..") do if not defined CP_KIT if exist "%%~fk\procesar.py" if exist "%%~fk\motor\" set "CP_KIT=%%~fk"
+for %%k in ("%~dp0.." "%~dp0..\.." "%~dp0..\..\..") do for %%g in (process.py procesar.py) do if not defined CP_KIT if exist "%%~fk\%%g" if exist "%%~fk\motor\" set "CP_KIT=%%~fk"
 if defined CP_KIT goto con_kit
 >&2 echo ERROR [PAR-01]: The ConfigParser folder was not found: extract the patch zip inside the kit folder (or give the kit folder with --kit). Nothing was changed.
 echo Press any key to close this window.
@@ -69,7 +71,9 @@ exit /b 1
 :correr
 "%CP_EXE%" %CP_ARG% "%CP_AQUI%aplicador\aplicar.py" %CP_ACCION% --kit "%CP_DIR%."
 if not "%errorlevel%"=="0" exit /b %errorlevel%
-"%CP_EXE%" %CP_ARG% "%CP_DIR%comprobar.py"
+set "CP_GUION=check.py"
+if not exist "%CP_DIR%check.py" set "CP_GUION=comprobar.py"
+"%CP_EXE%" %CP_ARG% "%CP_DIR%%CP_GUION%"
 exit /b %errorlevel%
 
 :probar

@@ -4,9 +4,10 @@
 
 Lo corren APLICAR_PARCHE.cmd, CONTINUAR.cmd y REVERTIR.cmd (o sus .sh) con el Python del kit:
     python aplicador/aplicar.py aplicar|continuar|revertir [--kit <carpeta del kit>]
-Sin --kit, busca el kit (procesar.py y motor/) subiendo hasta 3 niveles desde la carpeta del parche: «Extraer aquí»
-(kit/<parche>/), «Extraer todo» (kit/<parche>/<parche>/) y historial_parches/<destino>/. Sin kit arriba (el zip abierto
-en una carpeta temporal): PAR-01, extraer el zip dentro de la carpeta del kit, sin escribir nada.
+Sin --kit, busca el kit (process.py, o procesar.py en la 1.6.0, y motor/) subiendo hasta 3 niveles desde la carpeta
+del parche: «Extraer aquí» (kit/<parche>/), «Extraer todo» (kit/<parche>/<parche>/) y historial_parches/<destino>/.
+Sin kit arriba (el zip abierto en una carpeta temporal): PAR-01, extraer el zip dentro de la carpeta del kit, sin
+escribir nada.
 Salida 0: aplicado, revertido o ya aplicado; 1: sin cambios o compuerta activa. Nunca una traza (garantía 5).
 Importa solo sus módulos hermanos, por nombre: nunca motor/ ni nada de la raíz del kit, que reemplaza mientras corre.
 """
@@ -48,10 +49,12 @@ except Exception:   # aplicador incompleto o dañado: nunca una traza
 
 
 NIVELES = 3
+KIT = ('process.py', 'procesar.py')   # EN-P1: 1.6.1 en adelante y 1.6.0 (como ap_comun.KIT)
 
 
 def es_kit(carpeta):
-    return os.path.isfile(os.path.join(carpeta, 'procesar.py')) and os.path.isdir(os.path.join(carpeta, 'motor'))
+    return (any(os.path.isfile(os.path.join(carpeta, g)) for g in KIT)
+            and os.path.isdir(os.path.join(carpeta, 'motor')))
 
 
 def kit_por_omision(casa):

@@ -96,7 +96,7 @@ class Base(T.Base):
             return fh.read()
 
     def consolas(self):
-        return glob.glob(os.path.join(glob.escape(self.raiz), 'salida', '**', O.CONSOLA), recursive=True)
+        return glob.glob(os.path.join(glob.escape(self.raiz), 'output', '**', O.CONSOLA), recursive=True)
 
     def hora_fija(self):
         """Hora de corrida fija (determinismo de export/) en las opciones que arma el orquestador."""
@@ -258,7 +258,7 @@ class TestD_Consola(Base):
         self.assertEqual(self.consola(), out + err)   # sin error impreso: el orden no importa
 
     def test_d_codigo_1_sin_carpeta(self):
-        code, _out, _err = self.correr()   # entrada/ vacía
+        code, _out, _err = self.correr()   # input/ vacía
         self.assertEqual(code, 1)
         self.assertEqual(self.consolas(), [])
 
@@ -357,7 +357,7 @@ class TestG_ListaInvalida(Base):
                 self.assertEqual(code, 1, out + err)
                 self.assertEqual(err, 'ERROR [CFG-05]: %s\n' % (O.ESPERADOS_ERROR % motivo))
                 self.assertNotIn('Pre-check', out)
-                self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+                self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output')))
                 self.assertEqual(self.consolas(), [])
 
     def correr_comprobar(self):
@@ -387,7 +387,7 @@ class TestG_ListaInvalida(Base):
         code, out, err = self.correr()
         self.assertEqual(code, 1, out + err)
         self.assertTrue(err.startswith('ERROR [CFG-05]: config/%s could not be read (' % O.ESPERADOS), err)
-        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output')))
 
 
 if __name__ == '__main__':

@@ -19,7 +19,7 @@ Carpeta del parche (la arma 161-F; las pruebas, en un temporal):
   carga/                                  el producto destino completo, sin Python ni SHA256SUMS.txt
 historial_parches/<destino>/ (paso 3) tiene la misma forma, con CONTINUAR.cmd, REVERTIR.cmd, continuar.sh y
 revertir.sh (copias de los lanzadores), nuevo/ en lugar de carga/, respaldo/, estado_previo.json y aparte/.
-Nunca escribe en salida/, entrada/ ni en los archivos del cliente en config/ (D69).
+Nunca escribe en output/, input/ ni en los archivos del cliente en config/ (D69).
 """
 
 import os
@@ -27,7 +27,7 @@ import os
 import ap_codigos as C
 import ap_guardas as G
 import ap_reparar as REP
-from ap_comun import (CONFIG_NUESTRO, HISTORIAL, LEEME, PREVIO, PUNTOS, SUMAS, V3, ErrorParche, FuenteDanada, J,
+from ap_comun import (CONFIG_NUESTRO, HISTORIAL, KIT, LEEME, PREVIO, PUNTOS, SUMAS, V3, ErrorParche, FuenteDanada, J,
                       barrer_temporales, borrar_carpeta, clave, copiar_verificado, escribir, escribir_previo, gancho,
                       huella, leer, leer_diario, leer_previo, parsear_lista, producto, quitar, quitar_diario,
                       quitar_tmp_diario, sha256, sha256_datos, verificar_fuente)
@@ -103,7 +103,8 @@ def cargar(ctx):
     """Ruta de red, kit, listas propias, plantilla de la compuerta y lanzadores; el registro empieza aquí."""
     if G.es_red(ctx.kit_dado) or G.es_red(ctx.kit):
         raise ErrorParche('PAR-23', C.TEXTOS['PAR-23'])
-    if not (os.path.isfile(os.path.join(ctx.kit, 'procesar.py')) and os.path.isdir(os.path.join(ctx.kit, 'motor'))):
+    if not (any(os.path.isfile(os.path.join(ctx.kit, g)) for g in KIT)
+            and os.path.isdir(os.path.join(ctx.kit, 'motor'))):
         raise ErrorParche('PAR-01', C.TEXTOS['PAR-01'])
     carpeta = os.path.join(ctx.casa, 'listas')
     try:

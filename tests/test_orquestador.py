@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Pruebas del flujo completo de ConfigParser (procesar.py -> motor/orquestador.py -> Netcap + ACP).
+"""Pruebas del flujo completo de ConfigParser (process.py -> motor/orquestador.py -> Netcap + ACP).
 
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
-Cada prueba arma una copia del producto en una carpeta temporal (procesar.py, motor/, config/, entrada/).
+Cada prueba arma una copia del producto en una carpeta temporal (process.py, motor/, config/, input/).
 """
 
 import contextlib
@@ -68,11 +68,11 @@ def _sha_arbol(d):
 class Base(unittest.TestCase):
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='cp_')
-        shutil.copy(os.path.join(RAIZ, 'procesar.py'), self.raiz)
+        shutil.copy(os.path.join(RAIZ, 'process.py'), self.raiz)
         shutil.copytree(os.path.join(RAIZ, 'motor'), os.path.join(self.raiz, 'motor'),
                         ignore=shutil.ignore_patterns('__pycache__'))
         os.makedirs(os.path.join(self.raiz, 'config'))
-        self.entrada = os.path.join(self.raiz, 'entrada')
+        self.entrada = os.path.join(self.raiz, 'input')
 
     def tearDown(self):
         shutil.rmtree(self.raiz, ignore_errors=True)
@@ -95,7 +95,7 @@ class Base(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def corridas(self):
-        base = os.path.join(self.raiz, 'salida')
+        base = os.path.join(self.raiz, 'output')
         return sorted(os.path.join(base, d) for d in os.listdir(base) if os.path.isdir(os.path.join(base, d)))
 
     def seudonimizar(self):
@@ -113,7 +113,7 @@ class TestEntradaYConfig(Base):
         self.assertEqual(code, 1)
         self.assertTrue(os.path.isdir(self.entrada))
         self.assertIn('There are no files', err)
-        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output')))
 
     def test_entrada_vacia_ignora_ocultos(self):
         os.makedirs(os.path.join(self.entrada, '.oculta'))
@@ -168,7 +168,7 @@ class TestEntradaYConfig(Base):
             self.assertEqual(code, 1, texto)
             self.assertIn('opciones.ini', err)
             self.assertNotIn('Traceback', err)
-        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output')))
 
     def test_claves_viejas_dicen_la_nueva(self):
         # EN-G: las claves de la 1.6.0 ya no se aceptan; CFG-03 dice cuál es la nueva. «si» ya no vale (CFG-04)
@@ -235,8 +235,8 @@ class TestEntradaYConfig(Base):
     def test_llave_invalida(self):
         self.poner(*LIMPIAS)
         self.seudonimizar()
-        os.makedirs(os.path.join(self.raiz, 'salida'))
-        with open(os.path.join(self.raiz, 'salida', O.LLAVE), 'w') as fh:
+        os.makedirs(os.path.join(self.raiz, 'output'))
+        with open(os.path.join(self.raiz, 'output', O.LLAVE), 'w') as fh:
             fh.write('no es hex\n')
         code, _out, err = self.correr()
         self.assertEqual(code, 1)
@@ -255,7 +255,7 @@ class TestCorrida(Base):
         antes = _sha_arbol(self.entrada)
         code, out, err = self.correr()
         self.assertEqual(code, 0, out + err)
-        self.assertEqual(_sha_arbol(self.entrada), antes)   # entrada/ intacta
+        self.assertEqual(_sha_arbol(self.entrada), antes)   # input/ intacta
         s = self.corridas()[0]
         self.assertTrue(os.path.isfile(os.path.join(s, 'export', 'acp', 'acp_sintetico.xlsx')))
         man = json.loads(_texto(os.path.join(s, 'export', 'manifest.json')))
@@ -263,13 +263,13 @@ class TestCorrida(Base):
         self.assertEqual((man['product'], man['product_version']), ('ConfigParser', '1.6.1'))
         self.assertEqual(man['engine_versions'], {'netcap_parser': '1.9.1', 'fmc_acp': '1.2.0'})
         claves = sorted(man['product_files_sha256'])
-        producto = ['procesar.py']
+        producto = ['process.py']
         for root, _dirs, files in os.walk(os.path.join(self.raiz, 'motor')):
             if '__pycache__' not in root.split(os.sep):
                 producto += [os.path.relpath(os.path.join(root, f), self.raiz).replace(os.sep, '/')
                              for f in files if f.endswith('.py')]
         self.assertEqual(claves, sorted(producto))
-        for rel in ('procesar.py', 'motor/orquestador.py', 'motor/netcap_parser.py', 'motor/netcap/__init__.py',
+        for rel in ('process.py', 'motor/orquestador.py', 'motor/netcap_parser.py', 'motor/netcap/__init__.py',
                     'motor/netcap/util.py', 'motor/netcap/parsers/cisco.py'):
             self.assertIn(rel, claves)
         self.assertFalse([k for k in claves if '__pycache__' in k])
@@ -294,7 +294,7 @@ class TestCorrida(Base):
         self.assertIn('ACP reports: 1 (OK 1, WARNING 0, ERROR 0)', out)
         self.assertNotIn(self.raiz, _texto(os.path.join(s, 'export', 'manifest.json'), 'utf-8'))
         # la llave persistente nunca va en el paquete
-        self.assertTrue(os.path.isfile(os.path.join(self.raiz, 'salida', O.LLAVE)))
+        self.assertTrue(os.path.isfile(os.path.join(self.raiz, 'output', O.LLAVE)))
 
     def test_codigo_2_con_nat(self):
         self.poner(*LIMPIAS)
@@ -321,7 +321,7 @@ class TestCorrida(Base):
         self.assertEqual(b, a + '_2')
         self.assertIn('(reused)', out)
         self.assertEqual(self.mapa(a)[IP_COMUN], self.mapa(b)[IP_COMUN])
-        with open(os.path.join(self.raiz, 'salida', O.LLAVE)) as fh:
+        with open(os.path.join(self.raiz, 'output', O.LLAVE)) as fh:
             llave = fh.read()
         with open(os.path.join(b, 'local_only', 'pseudonym_key.txt')) as fh:
             self.assertEqual(fh.read(), llave)
@@ -331,7 +331,7 @@ class TestCorrida(Base):
         self.config('opciones.ini', '[general]\npseudonymize = no\n')
         code, _, _ = self.correr()
         self.assertEqual(code, 0)
-        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', O.LLAVE)))
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output', O.LLAVE)))
 
     def _con_manejador(self, clase):
         with mock.patch.object(O, 'ManejadorACP', clase):
@@ -407,15 +407,15 @@ class TestCorrida(Base):
         self.assertFalse(os.path.exists(os.path.join(self.corridas()[0], 'export')))
 
     def test_procesar_py_de_punta_a_punta(self):
-        """procesar.py como lo corre el cliente (sin TTY: no espera Enter)."""
+        """process.py como lo corre el cliente (sin TTY: no espera Enter)."""
         import subprocess   # solo en la prueba: el producto nunca lanza procesos
         self.poner(*LIMPIAS)
-        p = subprocess.run([sys.executable, os.path.join(self.raiz, 'procesar.py')], stdin=subprocess.DEVNULL,
+        p = subprocess.run([sys.executable, os.path.join(self.raiz, 'process.py')], stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(), timeout=600)
         self.assertEqual(p.returncode, 0, p.stderr.decode('utf-8', 'replace'))
         self.assertNotIn(b'Press Enter', p.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.raiz, 'motor', '__pycache__')))
-        self.assertEqual(sorted(os.listdir(self.raiz)), ['config', 'entrada', 'motor', 'procesar.py', 'salida'])
+        self.assertEqual(sorted(os.listdir(self.raiz)), ['config', 'input', 'motor', 'output', 'process.py'])
 
 
 class TestIpRealesPorDefecto(Base):
@@ -437,7 +437,7 @@ class TestIpRealesPorDefecto(Base):
         self.assertNotIn('Pseudonym key', out)
         self.assertRegex(out, r'IP inventory: \d+ unique hosts and \d+ unique networks \(\d+ rows\)')
         s = self.corridas()[0]
-        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', O.LLAVE)))
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output', O.LLAVE)))
         self.assertFalse(os.path.exists(os.path.join(s, 'local_only', 'pseudonym_map.csv')))
         man = json.loads(_texto(os.path.join(s, 'export', 'manifest.json')))
         self.assertEqual(man['ip_addresses'], 'real')
@@ -454,8 +454,8 @@ class TestIpRealesPorDefecto(Base):
 
     def test_llave_previa_no_se_toca(self):
         self.poner(*LIMPIAS)
-        os.makedirs(os.path.join(self.raiz, 'salida'))
-        llave = os.path.join(self.raiz, 'salida', O.LLAVE)
+        os.makedirs(os.path.join(self.raiz, 'output'))
+        llave = os.path.join(self.raiz, 'output', O.LLAVE)
         with open(llave, 'w') as fh:
             fh.write('0' * 64 + '\n')
         os.utime(llave, (1000000000, 1000000000))
@@ -719,7 +719,7 @@ TECH = os.path.join(HERE, 'netcap', 'fixtures_v130', 'inputs')
 
 
 class TestShowTech(Base):
-    """1.3.0 (D22-D25): salidas de show tech-support en subcarpetas de entrada/, sin extensión."""
+    """1.3.0 (D22-D25): salidas de show tech-support en subcarpetas de input/, sin extensión."""
 
     def poner_en(self, carpeta, origen, nombre):
         d = os.path.join(self.entrada, *carpeta.split('/'))
@@ -836,12 +836,12 @@ class TestRevisionTextos(Base):
     MUESTRAS3 = ('01_ftd_lab-ftd-01.txt', '02_asa_lab-asa-01.txt', '03_iosxe_lab-core-01.txt')
 
     def test_tx36_llave_de_160_da_los_mismos_seudonimos(self):
-        """La llave salida/llave_seudonimos.txt de una 1.6.0 (fixture hecho con main) se reutiliza tal cual."""
+        """La llave output/llave_seudonimos.txt de una 1.6.0 (fixture hecho con main) se reutiliza tal cual."""
         fix = os.path.join(HERE, 'fixtures_llave160')
         self.poner(*self.MUESTRAS3)
         self.seudonimizar()
-        os.makedirs(os.path.join(self.raiz, 'salida'))
-        shutil.copy(os.path.join(fix, 'llave_seudonimos.txt'), os.path.join(self.raiz, 'salida'))
+        os.makedirs(os.path.join(self.raiz, 'output'))
+        shutil.copy(os.path.join(fix, 'llave_seudonimos.txt'), os.path.join(self.raiz, 'output'))
         code, out, _err = self.correr()
         self.assertEqual(code, 0)
         self.assertIn('(reused)', out)

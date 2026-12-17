@@ -4,11 +4,11 @@
 Uso, desde cualquier carpeta:  python tools/armar_entrega.py [carpeta_destino]   (sin carpeta: dist/)
 Un argumento que empieza con «-» no es una carpeta: imprime el uso en stderr, código 2 y no escribe nada.
 
-El zip contiene solo: procesar.py, procesar.cmd, procesar.sh (modo 755), comprobar.py, comprobar.cmd, comprobar.sh
-(modo 755; D44), diagnostico.py, diagnostico.cmd, diagnostico.sh (modo 755; 1.6.1, D79), diagnostico_plantillas.py
+El zip contiene solo: process.py, process.cmd, process.sh (modo 755), check.py, check.cmd, check.sh
+(modo 755; D44), diagnose.py, diagnose.cmd, diagnose.sh (modo 755; 1.6.1, D79), diagnose_templates.py
 (161-D2), motor/*.py,
-motor/netcap/**/*.py (el paquete de Netcap, recursivo), entrada/ (vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), LEEME.txt, COMANDOS_CAPTURA.txt (generado de
-COMMAND_CATALOG), GUIA_CAMPO.txt (docs/GUIA_CAMPO.md), CONSTANCIA_CIFRADO.txt (copia exacta de
+motor/netcap/**/*.py (el paquete de Netcap, recursivo), input/ (vacía), config/ (LEEME.txt, opciones.ini y *.ejemplo.*), README.txt, CAPTURE_COMMANDS.txt (generado de
+COMMAND_CATALOG), FIELD_GUIDE.txt (docs/GUIA_CAMPO.md), ENCRYPTION_RECORD.txt (copia exacta de
 docs/CONSTANCIA_CIFRADO.txt; D48) y SHA256SUMS.txt, dentro de la carpeta ConfigParser_v<versión>/. Es reproducible:
 orden fijo, fecha fija y permisos fijos, así que dos ejecuciones sobre el mismo árbol dan el mismo archivo. No
 incluye pruebas, muestras, documentación de desarrollo ni __pycache__. tools/armar_kit.py reutiliza contenido(),
@@ -28,15 +28,15 @@ CODIGO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAIZ = CODIGO
 FECHA = (2026, 12, 12, 0, 0, 0)
 SUMAS = 'SHA256SUMS.txt'
-COMANDOS = 'COMANDOS_CAPTURA.txt'
-GUIA = ('GUIA_CAMPO.txt', 'docs/GUIA_CAMPO.md')
-CONSTANCIA = ('CONSTANCIA_CIFRADO.txt', 'docs/CONSTANCIA_CIFRADO.txt')
+COMANDOS = 'CAPTURE_COMMANDS.txt'
+GUIA = ('FIELD_GUIDE.txt', 'docs/GUIA_CAMPO.md')
+CONSTANCIA = ('ENCRYPTION_RECORD.txt', 'docs/CONSTANCIA_CIFRADO.txt')
 USO = 'Uso: python tools/armar_entrega.py [carpeta_destino]   (sin carpeta: dist/ del repositorio)'
 
 COMANDOS_INTRO = (   # EN-H: en inglés, como comandos_faltantes.txt
     'Capture commands (ConfigParser %s): read-only, per platform, in the order of the product catalog.\n'
     'None of them shows secrets or changes the configuration. Capture each command with the device prompt\n'
-    '(device# command; on the FTD, > command), one text file per device, and save it in entrada\\ (the\n'
+    '(device# command; on the FTD, > command), one text file per device, and save it in input\\ (the\n'
     'input folder). On switches, run terminal length 0 first. The configuration goes with the secret filter\n'
     'exactly as it is here. Each note goes on its own line, before the command: what it is for and, if it\n'
     'depends on a protocol, "if the device runs ..." (only if the device has that feature).\n'
@@ -51,8 +51,8 @@ def version():
 
 def archivos():
     """Rutas relativas (con '/') de lo que se copia del árbol, en orden (sin los archivos de D48)."""
-    rels = ['procesar.py', 'procesar.cmd', 'procesar.sh', 'comprobar.py', 'comprobar.cmd', 'comprobar.sh', 'LEEME.txt',
-            'diagnostico.py', 'diagnostico.cmd', 'diagnostico.sh', 'diagnostico_plantillas.py']
+    rels = ['process.py', 'process.cmd', 'process.sh', 'check.py', 'check.cmd', 'check.sh', 'README.txt',
+            'diagnose.py', 'diagnose.cmd', 'diagnose.sh', 'diagnose_templates.py']
     rels += ['motor/' + f for f in os.listdir(os.path.join(RAIZ, 'motor')) if f.endswith('.py')]
     rels += _paquete('motor/netcap')
     rels += ['config/' + f for f in os.listdir(os.path.join(RAIZ, 'config'))
@@ -76,7 +76,7 @@ def _leer(rel):
 
 
 def comandos_captura():
-    """D48: COMANDOS_CAPTURA.txt (UTF-8, LF) de COMMAND_CATALOG: por plataforma y en el orden del catálogo, cada
+    """D48: CAPTURE_COMMANDS.txt (UTF-8, LF) de COMMAND_CATALOG: por plataforma y en el orden del catálogo, cada
     comando precedido de su nota (comentario de la plataforma, como en comandos_faltantes.txt). Las plataformas que
     comparten lista van juntas en la primera."""
     if CODIGO not in sys.path:
@@ -120,19 +120,19 @@ def sumas(contenido):
 def _miembro(zf, nombre, data, directorio=False):
     zi = zipfile.ZipInfo(nombre, date_time=FECHA)
     zi.compress_type = zipfile.ZIP_DEFLATED
-    zi.create_system = 3   # Unix en cualquier plataforma: unzip respeta el modo (procesar.sh 755, D43)
+    zi.create_system = 3   # Unix en cualquier plataforma: unzip respeta el modo (process.sh 755, D43)
     modo = 0o40755 if directorio else (0o100755 if nombre.endswith('.sh') else 0o100644)
     zi.external_attr = (modo << 16) | (0x10 if directorio else 0)
     zf.writestr(zi, data)
 
 
 def escribir(zpath, base, contenido):
-    """Escribe zpath (base/entrada/ vacía y contenido en orden, en .tmp y luego renombra) y zpath.sha256; devuelve
+    """Escribe zpath (base/input/ vacía y contenido en orden, en .tmp y luego renombra) y zpath.sha256; devuelve
     el SHA-256 del zip."""
     tmp = zpath + '.tmp'
     try:
         with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zf:
-            _miembro(zf, base + '/entrada/', b'', directorio=True)
+            _miembro(zf, base + '/input/', b'', directorio=True)
             for rel, data in sorted(contenido):
                 _miembro(zf, '%s/%s' % (base, rel), data)
         os.replace(tmp, zpath)

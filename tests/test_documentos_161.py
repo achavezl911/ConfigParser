@@ -9,7 +9,7 @@
   - Ningún documento del kit ni de docs/ conserva los textos viejos: «vuelva a copiar la carpeta» (o el kit) ni una
     línea de consola citada como «ERROR: …» o «Aviso: …» sin código. EN-H: los documentos del kit y README.md no citan
     los textos de la consola en español (VIEJOS_ES).
-  - EN-H: cada frase de CITAS (lista cerrada: textos del programa citados en LEEME.txt y en la guía) está en uno de
+  - EN-H: cada frase de CITAS (lista cerrada: textos del programa citados en README.txt y en la guía) está en uno de
     esos dos documentos y su fragmento está en un literal del código (ast, con las concatenaciones ya unidas) o en un
     lanzador.
   - Las garantías de docs/ARQUITECTURA.md §3 y docs/CONTEXTO_IA.md §7 son la misma lista de 12, con la misma
@@ -34,7 +34,7 @@ from motor import motivos  # noqa: E402
 from motor import previa  # noqa: E402
 
 GUIA = 'docs/GUIA_CAMPO.md'
-DEL_KIT = ('LEEME.txt', 'config/LEEME.txt', GUIA, 'docs/CONSTANCIA_CIFRADO.txt', 'parche/PARCHE.plantilla.txt')
+DEL_KIT = ('README.txt', 'config/LEEME.txt', GUIA, 'docs/CONSTANCIA_CIFRADO.txt', 'parche/PARCHE.plantilla.txt')
 VIEJOS = re.compile(r'(?i)vuelva a copiar la carpeta|volver a copiar (?:la carpeta|el kit)|[«"]ERROR: |[«"]Aviso: '
                     r'|Integridad de la copia: no verificada')
 # EN-H: textos de la consola de antes de EN-D a EN-G que los documentos del kit citaban
@@ -45,7 +45,7 @@ SECCIONES = ('Applying a patch', 'Half-applied patch: do not copy anything over 
              'Reinstall without losing data', 'Installing this version in place of an earlier folder',
              'Capturing with scripts', 'Run options (`opciones.ini`)', 'Reason codes')
 
-# EN-H: (frase citada en LEEME.txt o en la guía, fragmento de un literal del código o de un lanzador). Lista cerrada.
+# EN-H: (frase citada en README.txt o en la guía, fragmento de un literal del código o de un lanzador). Lista cerrada.
 CITAS = (
     ('READY: this computer can process.', 'READY: this computer can process.'),
     ('Encryption: export.zip.age (1 recipient)', 'Encryption: export.zip.age (%d %s)'),
@@ -69,7 +69,7 @@ CITAS = (
      'Not enough free space on %s: there are %d MB and %d MB are needed.'),
     ('ERROR [COR-01]: The output could not be encrypted', 'ERROR [COR-01]: '),
     ('export.zip was left unencrypted in', 'The output could not be encrypted (%s); export.zip was left unencrypted '
-                                           'in %s. Run procesar again; if it fails again, do not '
+                                           'in %s. Run process again; if it fails again, do not '
                                            'take export.zip without the client\'s written agreement.'),
     ('Processing file i of N', 'Processing file %d of %d'),
     ('SITE WRAP-UP', 'SITE WRAP-UP'),
@@ -94,7 +94,7 @@ CITAS = (
      'The document is damaged or is not a valid Word/RTF file'),
     ('Same content as another input file', 'Same content as another input file (same SHA-256)'),
     ('Input files involved (N):', 'Input files involved (%d):'),
-    ('What to do', 'What to do: 1) move those files out of entrada\\ (all of them)'),
+    ('What to do', 'What to do: 1) move those files out of input\\ (all of them)'),
     ('Matches with no attributable input file', 'Matches with no attributable input file: %d. '),
     ('possible secrets in the source', 'possible secrets in the source'),
     ('Do not deliver anything. Tell the project team; they will ask you to read out the lines of '
@@ -117,7 +117,7 @@ CITAS = (
     ('`REPAIR`', 'REPAIR'),
     ('`CONTINUE`', 'CONTINUE'),
 )
-LANZADORES = ('procesar.cmd', 'procesar.sh', 'comprobar.cmd', 'comprobar.sh', 'diagnostico.cmd', 'diagnostico.sh',
+LANZADORES = ('process.cmd', 'process.sh', 'check.cmd', 'check.sh', 'diagnose.cmd', 'diagnose.sh',
               'parche/APLICAR_PARCHE.cmd', 'parche/aplicar_parche.sh')
 
 
@@ -169,13 +169,13 @@ class TestGuia(unittest.TestCase):
         self.assertIn(citada, titulos)
         self.assertIn('In a network folder there is no protection against two runs\nat the same time.', self.guia)
         si_falla = seccion(self.guia, '9. If something fails')
-        for parte in ('diagnostico.cmd', 'What to send', 'salida\\ultimo_error.txt', '[ref …]', 'it is\n     not sent',
+        for parte in ('diagnose.cmd', 'What to send', 'output\\ultimo_error.txt', '[ref …]', 'it is\n     not sent',
                       'Files are matched by\n     their SHA-256, not by their number',
                       'the file numbers in `diagnostico.txt` are not the ones used in each run\'s\n     trace'):
             self.assertIn(parte, si_falla)
         ultimo = seccion(self.guia, '10. Reinstall without losing data')
-        for parte in ('**new folder**', '**Move** (cut and paste) `config\\`, `entrada\\` and `salida\\`',
-                      'latest patch', 'until `comprobar` says "READY"', 'accept replacing them',
+        for parte in ('**new folder**', '**Move** (cut and paste) `config\\`, `input\\` and `output\\`',
+                      'latest patch', 'until `check` says "READY"', 'accept replacing them',
                       'the new folder keeps the\n   factory configuration and the old one is not lost',
                       'copies of this same version, in English', 'follow §11'):
             self.assertIn(parte, ultimo)
@@ -184,10 +184,10 @@ class TestGuia(unittest.TestCase):
         """§7 de DISENO_161_INGLES.md: cada paso, en el orden del diseño."""
         texto = plano(seccion(self.guia, '11. Installing this version in place of an earlier folder'))
         pasos = ('outside OneDrive and outside network folders', 'Check the SHA-256 of the zip against the one '
-                 'read out by phone', 'Copy the captures to `entrada\\`', 'bring only `equipos_esperados.txt`, the '
+                 'read out by phone', 'Copy the captures to `input\\`', 'bring only `equipos_esperados.txt`, the '
                  'maps', '`ciclo.csv`', '**Do not bring `opciones.ini`:**', '`CFG-03` names the new one',
                  '`config\\age_destinatarios.txt`', 'Do not remove it', 'by double-clicking them, not `python '
-                 'procesar.py`', 'Do not delete the old folder until you confirm')
+                 'process.py`', 'Do not delete the old folder until you confirm')
         posiciones = [texto.index(p) for p in pasos]
         self.assertEqual(posiciones, sorted(posiciones))
 
@@ -227,7 +227,7 @@ class TestGuia(unittest.TestCase):
 
 class TestCitas(unittest.TestCase):
     def test_cada_cita_existe_en_el_codigo(self):
-        documentos = plano(leer('LEEME.txt')) + '\n' + plano(leer(GUIA))
+        documentos = plano(leer('README.txt')) + '\n' + plano(leer(GUIA))
         codigo = literales()
         for cita, fragmento in CITAS:
             with self.subTest(cita=cita):
@@ -237,7 +237,7 @@ class TestCitas(unittest.TestCase):
     def test_readme_cita_diagnostico_y_parche(self):
         """AUD-10 (c)."""
         readme = leer('README.md')
-        for parte in ('diagnostico.cmd', 'diagnostico.py', 'parche/', 'APLICAR_PARCHE.cmd'):
+        for parte in ('diagnose.cmd', 'diagnose.py', 'parche/', 'APLICAR_PARCHE.cmd'):
             self.assertIn(parte, readme)
 
 

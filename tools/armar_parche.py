@@ -9,18 +9,18 @@ Uso:  python tools/armar_parche.py [--bases <carpeta>] [--python <zip>] [--pytho
   parche/bases/ (o de --bases). <base> es la más antigua. No arma si el destino no es mayor que cada base.
 - Una sola carpeta raíz ConfigParser_parche_<base>_a_<destino>/ con APLICAR_PARCHE.cmd (CRLF), aplicar_parche.sh (LF,
   modo 755), PARCHE.txt (de parche/PARCHE.plantilla.txt), aplicador/ (parche/aplicador/*.py y la compuerta), carga/
-  (el producto destino completo, como en el kit completo: sin python/, python38/, entrada/, salida/ ni
+  (el producto destino completo, como en el kit completo: sin python/, python38/, input/, output/ ni
   SHA256SUMS.txt; con config/LEEME.txt, opciones.ini y los ejemplos) y listas/ (<base>.txt de cada base y
   <destino>.txt).
 - La lista destino es el SHA256SUMS.txt que tendría el kit completo destino (tools/armar_kit.py) con el mismo Python:
   las líneas del producto y de config/ se calculan del árbol (armar_entrega.contenido(), mismo formato y orden);
-  las de Python (python/, python38/ y LICENCIAS/, que sale de los zips de Python) se toman de la base, porque el
+  las de Python (python/, python38/ y LICENSES/, que sale de los zips de Python) se toman de la base, porque el
   parche no cambia Python. Si las bases difieren en Python, no arma.
-- LICENCIAS/ es producto para el aplicador (va en carga/): si las bases la listan, hacen falta --python y --python38
+- LICENSES/ es producto para el aplicador (va en carga/): si las bases la listan, hacen falta --python y --python38
   (los zips del kit base, admitidos por terceros.json como en armar_kit.py), y sus líneas deben ser las de la base.
 - D74: la huella del zip no va dentro del zip; PARCHE.txt dice cómo calcularla (certutil) y viaja en el .sha256.
-- Sin secretos: rechaza el árbol con config/age_destinatarios.txt, algo en entrada/ (salvo .gitkeep vacío) o en
-  salida/, o una llave privada (en la raíz, en config/ o en lo que se empaqueta).
+- Sin secretos: rechaza el árbol con config/age_destinatarios.txt, algo en input/ (salvo .gitkeep vacío) o en
+  output/, o una llave privada (en la raíz, en config/ o en lo que se empaqueta).
 - Reproducible: orden, fecha y permisos fijos (con un mismo intérprete). Todo se comprueba antes de escribir: ante
   un error, mensaje, código 1 y sin zip.
 """
@@ -36,12 +36,13 @@ import armar_kit as K
 
 V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
 LINEA = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)\Z')
-PYTHON = ('python/', 'python38/', 'LICENCIAS/')   # lo que sale de los zips de Python (armar_kit)
+PYTHON = ('python/', 'python38/', 'LICENSES/')   # lo que sale de los zips de Python (armar_kit)
+LICENCIAS_160 = 'LICENCIAS/'   # EN-P1: el nombre de LICENSES/ en la 1.6.0 (su lista base)
 NOMBRE = 'ConfigParser_parche_%s_a_%s'
 PLANTILLA = 'parche/PARCHE.plantilla.txt'
 HUECOS = ('<bases>', '<target>', '<zip>', '<folder>')   # EN-H: en inglés, como la plantilla
 LANZADORES = (('APLICAR_PARCHE.cmd', b'\r\n'), ('aplicar_parche.sh', b'\n'))
-FUERA_DE_CARGA = ('python', 'python38', 'entrada', 'salida', E.SUMAS)
+FUERA_DE_CARGA = ('python', 'python38', 'input', 'output', E.SUMAS)
 LLAVE = re.compile(rb'AGE-SECRET-KEY-1[0-9A-Z]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----')
 NOMBRE_LLAVE = re.compile(r'(?i).*identidad.*|.*\.age\Z')
 
@@ -51,7 +52,7 @@ LISTA_MAL = 'La lista base %s no es un SHA256SUMS.txt válido (línea %d).'
 VERSION_MAL = 'La versión del árbol (%s) no es de la forma d.d.d.'
 NO_MAYOR = 'El destino %s no es mayor que la base %s: no se arma.'
 OTRO_PYTHON = ('Las bases difieren en Python (%s): no se arma; un cambio de Python va con un kit completo (D66).')
-FALTAN_ZIPS = ('Las bases listan LICENCIAS/ (%s): indique --python y --python38 con los zips del kit base para '
+FALTAN_ZIPS = ('Las bases listan LICENSES/ (%s): indique --python y --python38 con los zips del kit base para '
                'llevarla en carga/.')
 ZIPS_OTROS = 'Los zips de Python no son los de la base (%s): no se arma.'
 SECRETO = 'El árbol tiene %s (%s): no se arma un parche con datos del cliente ni llaves.'
@@ -117,20 +118,27 @@ def leer_bases(carpeta):
     return bases
 
 
+def _licencias_destino(rel):
+    return 'LICENSES/' + rel[len(LICENCIAS_160):] if rel.startswith(LICENCIAS_160) else rel
+
+
 def python_de_las_bases(bases):
-    """{ruta: huella} de las líneas de Python (python/, python38/, LICENCIAS/), iguales en todas las bases."""
+    """{ruta: huella} de las líneas de Python (python/, python38/, LICENSES/), iguales en todas las bases. EN-P1: la
+    LICENCIAS/ de la 1.6.0 se lee como LICENSES/, el nombre del destino; en el kit es otra ruta (se quita y se
+    agrega)."""
     orden = sorted(bases, key=clave)
-    vistas = [dict((r, h) for r, h in lineas(bases[v], v + '.txt') if r.startswith(PYTHON)) for v in orden]
+    vistas = [dict((_licencias_destino(r), h) for r, h in lineas(bases[v], v + '.txt')
+                   if r.startswith(PYTHON + (LICENCIAS_160,))) for v in orden]
     if any(v != vistas[0] for v in vistas):
         raise ErrorParche(OTRO_PYTHON % ', '.join(orden))
     return vistas[0]
 
 
 def licencias(python_base, python, python38, terceros):
-    """[(ruta, bytes)] de LICENCIAS/ para carga/, de los zips de Python (armar_kit), que deben dar exactamente las
-    líneas de Python de la base. Sin zips: [] si la base no lista LICENCIAS/."""
+    """[(ruta, bytes)] de LICENSES/ para carga/, de los zips de Python (armar_kit), que deben dar exactamente las
+    líneas de Python de la base. Sin zips: [] si la base no lista LICENSES/."""
     if python is None and python38 is None:
-        faltan = sorted(r for r in python_base if r.startswith('LICENCIAS/'))
+        faltan = sorted(r for r in python_base if r.startswith('LICENSES/'))
         if faltan:
             raise ErrorParche(FALTAN_ZIPS % ', '.join(faltan))
         return []
@@ -142,18 +150,18 @@ def licencias(python_base, python, python38, terceros):
     if propias != python_base:
         distintas = sorted(set(propias.items()) ^ set(python_base.items()))
         raise ErrorParche(ZIPS_OTROS % distintas[0][0])
-    return [(r, d) for r, d in extra if r.startswith('LICENCIAS/')]
+    return [(r, d) for r, d in extra if r.startswith('LICENSES/')]
 
 
 def revisar_secretos(paquete):
     """Rechaza el árbol con datos del cliente o llaves (y lo empaquetado con una llave)."""
     if os.path.exists(_ruta('config/age_destinatarios.txt')):
         raise ErrorParche(SECRETO % ('config/age_destinatarios.txt', 'destinatarios del cliente'))
-    for carpeta in ('entrada', 'salida'):
+    for carpeta in ('input', 'output'):
         for raiz, _, nombres in os.walk(_ruta(carpeta)):
             for n in sorted(nombres):
                 ruta = os.path.join(raiz, n)
-                if not (carpeta == 'entrada' and raiz == _ruta(carpeta) and n == '.gitkeep'
+                if not (carpeta == 'input' and raiz == _ruta(carpeta) and n == '.gitkeep'
                         and os.path.getsize(ruta) == 0):
                     rel = os.path.relpath(ruta, E.RAIZ).replace(os.sep, '/')
                     raise ErrorParche(SECRETO % (rel, 'datos del cliente'))
@@ -261,8 +269,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog='armar_parche.py', description='Arma el parche (D67, D68); no descarga nada.')
     p.add_argument('--bases', metavar='CARPETA', help='listas <versión>.txt de las bases (por omisión, '
                    'parche/bases/)')
-    p.add_argument('--python', metavar='ZIP', help='Python embebible del kit base (para LICENCIAS/)')
-    p.add_argument('--python38', metavar='ZIP', help='Python 3.8 embebible del kit base (para LICENCIAS/)')
+    p.add_argument('--python', metavar='ZIP', help='Python embebible del kit base (para LICENSES/)')
+    p.add_argument('--python38', metavar='ZIP', help='Python 3.8 embebible del kit base (para LICENSES/)')
     p.add_argument('--terceros', metavar='JSON', default=K.TERCEROS, help='lista de zips admitidos')
     p.add_argument('--destino', metavar='CARPETA', help='carpeta del parche (por omisión, dist/)')
     a = p.parse_args(argv)

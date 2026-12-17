@@ -3,7 +3,7 @@
 
 historial_parches/registro.txt (inicio y fin de cada ejecución) y historial_parches/aplicacion_<AAAAMMDD_HHMMSS>.txt
 (todo) se escriben solo con PLANTILLAS_REGISTRO, cuyos huecos son tipados (HUECOS). Es una copia de las de
-diagnostico_plantillas.py, que el aplicador no puede importar (no existe en la 1.6.0 y es de la raíz del kit); una
+diagnose_templates.py, que el aplicador no puede importar (no existe en la 1.6.0 y es de la raíz del kit); una
 prueba fija que son iguales, igual que EXCEPCIONES (que ya incluye las propias del aplicador). Toda línea se valida
 antes de escribirla: la que no casa queda como «line omitted». Nunca rutas absolutas, nombres de usuario ni archivos
 del cliente: las rutas son solo del producto (las de las listas del aplicador, sin config/).

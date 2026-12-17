@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Marca de corrida en curso salida/EN_USO.txt (1.6.1, 161-B; docs/ARQUITECTURA.md §19).
+"""Marca de corrida en curso output/EN_USO.txt (1.6.1, 161-B; docs/ARQUITECTURA.md §19).
 
-procesar la toma (O_CREAT | O_EXCL) después de la verificación previa, que ya comprobó la escritura en salida/, y
+procesar la toma (O_CREAT | O_EXCL) después de la verificación previa, que ya comprobó la escritura en output/, y
 la deja abierta toda la corrida; comprobar no la toma. Se usa con «with»: al salir (código 0 a 4, excepción o
 Ctrl+C) se cierra y se borra, antes de la pausa final. Contenido: versión y fecha local de inicio; nunca rutas.
 
@@ -71,7 +71,7 @@ class Marca(object):
 
 
 def tomar(salida):
-    """Toma salida/EN_USO.txt y devuelve la Marca (para «with»). Otra corrida viva: ErrorConfig PRE-08. No se puede
+    """Toma output/EN_USO.txt y devuelve la Marca (para «with»). Otra corrida viva: ErrorConfig PRE-08. No se puede
     crear o escribir: PRE-02, con el texto de la escritura imposible."""
     ruta = os.path.join(salida, NOMBRE)
     try:

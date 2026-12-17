@@ -5,12 +5,12 @@ Cada ErrorConfig lleva un código de este catálogo y la consola lo muestra como
 código se puede dictar por teléfono y el diagnóstico (161-D) lo informa sin el texto. Un código nunca cambia de
 motivo: los nuevos se agregan al final de su grupo y uno retirado no se reutiliza.
 
-PRE-nn: verificación previa (previa.py, marca.py). CFG-nn: configuración, entrada/ y llave de seudónimos
+PRE-nn: verificación previa (previa.py, marca.py). CFG-nn: configuración, input/ y llave de seudónimos
 (orquestador.py). CFG-07 es el genérico de los FatalError de Netcap que muestra el orquestador.
 
 1.6.1 (161-C): los avisos de la previa (AVISOS, «Aviso [PRE-09]: <texto>»; no cambian el código de salida) y el grupo
 COR-nn, fallas después de la previa (CORRIDA): COR-01 con «ERROR [COR-01]: <texto>»; COR-02 y COR-03 van a la traza
-y a salida/ultimo_error.txt (traza.py), y la consola de COR-03 lleva la referencia legible.
+y a output/ultimo_error.txt (traza.py), y la consola de COR-03 lleva la referencia legible.
 
 161-E1: el grupo PAR-nn, del aplicador de parches (parche/aplicador/), que no importa motor/: su catálogo propio es
 el mismo que el de aquí (PARCHE); está aquí porque el validador del diagnóstico usa un catálogo cerrado.
@@ -19,14 +19,14 @@ el mismo que el de aquí (PARCHE); está aquí porque el validador del diagnóst
 CATALOGO = (
     ('PRE-01', 'Incomplete or damaged copy: a program file is missing or does not match SHA256SUMS.txt, or the list '
                'cannot be read.'),
-    ('PRE-02', 'Cannot write to salida/ (write test, free-space check, run-in-progress marker or the synthetic '
-               'capture of comprobar).'),
-    ('PRE-03', 'Not enough free space on the salida/ drive.'),
+    ('PRE-02', 'Cannot write to output/ (write test, free-space check, run-in-progress marker or the synthetic '
+               'capture of check).'),
+    ('PRE-03', 'Not enough free space on the output/ drive.'),
     ('PRE-04', 'The encryption self-test failed (damaged copy).'),
     ('PRE-05', 'config/age_destinatarios.txt could not be read or is not valid.'),
     ('PRE-06', 'There is a recipients file with another name in config/.'),
     ('PRE-07', 'A patch is half-applied or half-reverted (historial_parches/EN_CURSO.json).'),
-    ('PRE-08', 'Another run is in progress in this folder (salida/EN_USO.txt is taken).'),
+    ('PRE-08', 'Another run is in progress in this folder (output/EN_USO.txt is taken).'),
     ('CFG-01', 'config/opciones.ini cannot be read or is not a valid INI file.'),
     ('CFG-02', 'config/opciones.ini has an unknown section.'),
     ('CFG-03', 'config/opciones.ini has an unknown option.'),
@@ -34,9 +34,9 @@ CATALOGO = (
     ('CFG-05', 'config/equipos_esperados.txt could not be read (unreadable, NUL bytes or not UTF-8).'),
     ('CFG-06', 'A map in config/ (zones_map.csv, networks_map.csv or ciclo.csv) could not be read.'),
     ('CFG-07', 'Netcap rejected a file in config/ or an option (FatalError; generic code).'),
-    ('CFG-08', 'salida/llave_seudonimos.txt is not a valid pseudonym key.'),
-    ('CFG-09', 'There are no files in entrada/.'),
-    ('CFG-10', 'The entrada/ folder could not be created.'),
+    ('CFG-08', 'output/llave_seudonimos.txt is not a valid pseudonym key.'),
+    ('CFG-09', 'There are no files in input/.'),
+    ('CFG-10', 'The input/ folder could not be created.'),
     ('PRE-09', 'Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, '
                'iCloud) or a network folder.'),
     ('PRE-10', 'Warning: there is no SHA256SUMS.txt; copy integrity was not checked.'),

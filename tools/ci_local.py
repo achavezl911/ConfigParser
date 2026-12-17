@@ -7,13 +7,13 @@ Pasos, todos con el mismo intérprete (sys.executable):
   1. suite: python -m unittest discover -s tests -t .
   2. selftest: python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   3. entrega: tools/armar_entrega.py dos veces en carpetas temporales; los dos zips deben ser idénticos.
-  4. comprobar (D44): extrae la entrega en una ruta con espacios y acentos y corre comprobar.py: código 0, «READY»,
-     un export.zip en salida/comprobacion_*/resultado/ y entrada/ vacía.
-  5. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a entrada/ y corre
-     procesar.py: código 0 o 2 y salida/<corrida>/export.zip con su .sha256 (que debe coincidir).
+  4. comprobar (D44): extrae la entrega en una ruta con espacios y acentos y corre check.py: código 0, «READY»,
+     un export.zip en output/comprobacion_*/resultado/ y input/ vacía.
+  5. procesar: extrae la entrega en una ruta con espacios y acentos, copia las muestras a input/ y corre
+     process.py: código 0 o 2 y output/<corrida>/export.zip con su .sha256 (que debe coincidir).
   6. cifrado (D45): genera una identidad con tools/llaves.py (en la carpeta temporal, fuera de la entrega), extrae
      la entrega en una ruta con espacios y acentos, escribe config/age_destinatarios.txt con su llave pública y la
-     captura sintética de comprobar en entrada/, y corre procesar.py: código 0 o 2 y un export.zip.age que empieza
+     captura sintética de comprobar en input/, y corre process.py: código 0 o 2 y un export.zip.age que empieza
      con «age-encryption.org/v1», con su .sha256 (que debe coincidir) y sin .tmp; tools/descifrar.py lo abre con
      la identidad, comprueba export.zip.sha256 y lo descifrado es igual a export.zip.
   7. parche (161-F, EP12 y EP15): tests/test_parche_invariante.py, sin omitir: kit base sintético de b714045, parche
@@ -139,11 +139,11 @@ def paso_comprobar():
         raiz = extraer(tmp)
         if not raiz:
             return False, 'armar_entrega falló'
-        if not os.path.isfile(os.path.join(raiz, 'comprobar.py')):
-            return False, 'la entrega no trae comprobar.py'
-        codigo, salida = correr(['comprobar.py'], cwd=raiz)
-        zips = glob.glob(os.path.join(raiz, 'salida', 'comprobacion_*', 'resultado', 'export.zip'))
-        entrada = os.path.join(raiz, 'entrada')
+        if not os.path.isfile(os.path.join(raiz, 'check.py')):
+            return False, 'la entrega no trae check.py'
+        codigo, salida = correr(['check.py'], cwd=raiz)
+        zips = glob.glob(os.path.join(raiz, 'output', 'comprobacion_*', 'resultado', 'export.zip'))
+        entrada = os.path.join(raiz, 'input')
         problemas = []
         if codigo != 0:
             problemas.append('código %d' % codigo)
@@ -152,9 +152,9 @@ def paso_comprobar():
         if len(zips) != 1:
             problemas.append('%d export.zip' % len(zips))
         if not os.path.isdir(entrada) or os.listdir(entrada):
-            problemas.append('entrada/ no quedó vacía')
+            problemas.append('input/ no quedó vacía')
         if problemas:
-            _mostrar('comprobar.py', salida)
+            _mostrar('check.py', salida)
             return False, '%s (en «%s»)' % ('; '.join(problemas), RUTA_RARA)
         return True, 'código 0, «READY» y export.zip en «%s»' % RUTA_RARA
 
@@ -164,14 +164,14 @@ def paso_procesar():
         raiz = extraer(tmp)
         if not raiz:
             return False, 'armar_entrega falló'
-        entrada = os.path.join(raiz, 'entrada')
-        if not os.path.isfile(os.path.join(raiz, 'procesar.py')) or not os.path.isdir(entrada):
-            return False, 'la entrega no trae procesar.py y entrada/'
+        entrada = os.path.join(raiz, 'input')
+        if not os.path.isfile(os.path.join(raiz, 'process.py')) or not os.path.isdir(entrada):
+            return False, 'la entrega no trae process.py y input/'
         muestras = sorted(n for n in os.listdir(MUESTRAS) if os.path.isfile(os.path.join(MUESTRAS, n)))
         for nombre in muestras:
             shutil.copy(os.path.join(MUESTRAS, nombre), entrada)
-        codigo, salida = correr(['procesar.py'], cwd=raiz)
-        zips = glob.glob(os.path.join(raiz, 'salida', '*', 'export.zip'))
+        codigo, salida = correr(['process.py'], cwd=raiz)
+        zips = glob.glob(os.path.join(raiz, 'output', '*', 'export.zip'))
         problemas = []
         if codigo not in CODIGOS_PROCESAR:
             problemas.append('código %d' % codigo)
@@ -184,7 +184,7 @@ def paso_procesar():
                 if fh.read().split()[:1] != [_sha(zips[0])]:
                     problemas.append('el .sha256 no coincide con export.zip')
         if problemas:
-            _mostrar('procesar.py', salida)
+            _mostrar('process.py', salida)
             return False, '%s (en «%s», %d muestras)' % ('; '.join(problemas), RUTA_RARA, len(muestras))
         return True, 'código %d; export.zip y .sha256 en «%s» (%d muestras)' % (codigo, RUTA_RARA, len(muestras))
 
@@ -224,10 +224,10 @@ def paso_cifrado():
             return False, 'armar_entrega falló'
         with open(os.path.join(raiz, 'config', 'age_destinatarios.txt'), 'w', encoding='utf-8', newline='\n') as fh:
             fh.write('# generado por ci_local.py\n%s\n' % destinatario)
-        with open(os.path.join(raiz, 'entrada', previa.CAPTURA_NOMBRE), 'w', encoding='ascii', newline='\n') as fh:
+        with open(os.path.join(raiz, 'input', previa.CAPTURA_NOMBRE), 'w', encoding='ascii', newline='\n') as fh:
             fh.write(previa.CAPTURA)
-        codigo, salida = correr(['procesar.py'], cwd=raiz)
-        ages = glob.glob(os.path.join(raiz, 'salida', '*', 'export.zip.age'))
+        codigo, salida = correr(['process.py'], cwd=raiz)
+        ages = glob.glob(os.path.join(raiz, 'output', '*', 'export.zip.age'))
         problemas = []
         if codigo not in CODIGOS_PROCESAR:
             problemas.append('código %d' % codigo)
@@ -244,12 +244,12 @@ def paso_cifrado():
                     if fh.read().split()[:1] != [_sha(ages[0])]:
                         problemas.append('el .sha256 no coincide con export.zip.age')
             problemas += _descifrar(identidad, ages[0], os.path.join(tmp, 'descifrado.zip'))
-        if glob.glob(os.path.join(raiz, 'salida', '*', '*.tmp')):
+        if glob.glob(os.path.join(raiz, 'output', '*', '*.tmp')):
             problemas.append('quedó un .tmp')
         if not _ultima(salida, 'Encryption: export.zip.age'):   # EN-D
             problemas.append('sin la línea «Encryption: export.zip.age»')
         if problemas:
-            _mostrar('procesar.py (cifrado)', salida)
+            _mostrar('process.py (cifrado)', salida)
             return False, '%s (en «%s»)' % ('; '.join(problemas), RUTA_RARA)
         return True, ('código %d; export.zip.age (age-encryption.org/v1) y su .sha256 en «%s»; descifrado con '
                       'tools/descifrar.py = export.zip' % (codigo, RUTA_RARA))

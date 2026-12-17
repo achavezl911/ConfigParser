@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 """ConfigParser: diagnóstico (1.6.1; 161-D1 y 161-D2; docs/ARQUITECTURA.md §19, D79 a D81). Con diario o con la
 copia no íntegra no importa motor/ (D1). Con la copia íntegra y sin diario suma la parte completa de
-motor/diagnostico_completo.py: configuración, corridas, autoprueba y el cifrado del zip. No toma salida/EN_USO.txt y
-nunca muestra una traza. Código 0 con el paquete en salida/diagnostico_<fecha>/; 1 sin él, con el resumen en la
-consola. Toda línea que sale casa con PLANTILLAS (validador D81, diagnostico_plantillas.py); el aplicador (161-E)
-escribe su registro solo con PLANTILLAS_REGISTRO. Los nombres de entrada/ van solo a local_only/correspondencia.txt.
+motor/diagnostico_completo.py: configuración, corridas, autoprueba y el cifrado del zip. No toma output/EN_USO.txt y
+nunca muestra una traza. Código 0 con el paquete en output/diagnostico_<fecha>/; 1 sin él, con el resumen en la
+consola. Toda línea que sale casa con PLANTILLAS (validador D81, diagnose_templates.py); el aplicador (161-E)
+escribe su registro solo con PLANTILLAS_REGISTRO. Los nombres de input/ van solo a local_only/correspondencia.txt.
 """
 
 import codecs
@@ -25,13 +25,14 @@ sys.dont_write_bytecode = True
 J = os.path.join
 RAIZ = os.path.dirname(os.path.abspath(__file__))
 if RAIZ not in sys.path:
-    sys.path.insert(0, RAIZ)   # con -I no está: diagnostico_plantillas.py y, con la copia íntegra, motor/
+    sys.path.insert(0, RAIZ)   # con -I no está: diagnose_templates.py y, con la copia íntegra, motor/
 SUMAS = 'SHA256SUMS.txt'
 HISTORIAL = 'historial_parches'
-CLIENTE = ('config', 'entrada', 'salida', HISTORIAL)   # fuera de la integridad
+CLIENTE = ('config', 'input', 'output', HISTORIAL,   # fuera de la integridad
+           'entrada', 'salida')   # EN-P1: las de la 1.6.0, que un parche deja en la carpeta del cliente
 PYTHONS = ('python', 'python38')
 PARCHE_EXTRAIDO = 'ConfigParser_parche_'   # 161-G: prefijo de la carpeta raíz del zip de un parche
-PRESUPUESTO_S, PRESUPUESTO_B = 120, 2 << 30   # EG12: hash de entrada/ hasta 120 s o 2 GB
+PRESUPUESTO_S, PRESUPUESTO_B = 120, 2 << 30   # EG12: hash de input/ hasta 120 s o 2 GB
 RUTA_LARGA = 190   # W-05: = motor/previa.py:RUTA_LARGA; más larga, Windows no maneja las rutas del kit (MAX_PATH)
 EN_WINDOWS = os.name == 'nt'
 MAX_DETALLE, BLOQUE = 2000, 1 << 20
@@ -40,12 +41,12 @@ V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
 BITACORA = re.compile(r'aplicacion_[0-9]{8}_[0-9]{6}\.txt\Z')
 
 try:
-    from diagnostico_plantillas import (CODIFICACIONES, EXT_KIT, EXTENSIONES, PLANTILLAS_REGISTRO, RUTAS, SENTIDOS,
+    from diagnose_templates import (CODIFICACIONES, EXT_KIT, EXTENSIONES, PLANTILLAS_REGISTRO, RUTAS, SENTIDOS,
                                         _RUTA, _V, L, casa, nombre_excepcion, validar)
 except Exception:   # copia dañada: sin plantillas no hay paquete; nunca una traza
     if __name__ != '__main__':
         raise
-    print('Diagnostic [PRE-01]: diagnostico_plantillas.py is missing or damaged; follow the field guide, section '
+    print('Diagnostic [PRE-01]: diagnose_templates.py is missing or damaged; follow the field guide, section '
           '"Reinstall without losing data".')
     try:
         if sys.stdin.isatty() and sys.stdout.isatty():
@@ -123,7 +124,7 @@ def version_declarada(raiz, rel):
 
 
 def _propias(lista):
-    """Sin config/, entrada/, salida/ ni historial_parches/ (AUD-04: una lista editada a mano no saca rutas del
+    """Sin config/, input/, output/ ni historial_parches/ (AUD-04: una lista editada a mano no saca rutas del
     cliente al paquete)."""
     return {r: x for r, x in lista.items() if r.split('/')[0] not in CLIENTE}
 
@@ -305,7 +306,7 @@ def ambiente(raiz, ctx):
         sistema = 'Linux' if sys.platform.startswith('linux') else 'other'
     with open(os.devnull) as fh:
         archivos = _codificacion(fh.encoding)
-    salida = J(raiz, 'salida')
+    salida = J(raiz, 'output')
     libre = shutil.disk_usage(salida if os.path.isdir(salida) else raiz).free // (1 << 20)
     s = servicio(raiz)
     lineas = [L('ambiente', '%d.%d.%d' % tuple(sys.version_info[:3]), py, sistema, os.cpu_count() or 0),
@@ -318,14 +319,14 @@ def ambiente(raiz, ctx):
 def marca(raiz, ctx):
     # solo stat: la marca nunca se abre ni se toma
     try:
-        st = os.stat(J(raiz, 'salida', 'EN_USO.txt'))
+        st = os.stat(J(raiz, 'output', 'EN_USO.txt'))
     except FileNotFoundError:
         return [L('marca_no')]
     minutos = max(0, int((datetime.now().timestamp() - st.st_mtime) // 60))
     return [L('marca', minutos, 'no' if st.st_mode & stat.S_IWUSR else 'yes')]
 
 
-# --- entrada/: tipo por los primeros bytes y hash con presupuesto (EG12)
+# --- input/: tipo por los primeros bytes y hash con presupuesto (EG12)
 
 def tamano(n):
     for unidad, base in (('GB', 1 << 30), ('MB', 1 << 20), ('KB', 1 << 10)):
@@ -345,7 +346,7 @@ def tipo(cabeza):
 
 
 def entrada(raiz, ctx):
-    base = J(raiz, 'entrada')
+    base = J(raiz, 'input')
     if not os.path.isdir(base):
         return [L('entrada_no')]
     rels = []
@@ -439,7 +440,7 @@ def fs_path(path):
 def escribir_paquete(raiz, sello, lineas, ctx):
     """(carpeta, líneas finales). D80: con ctx['llaves'] (161-D2), diagnostico.zip.age y sin zip en claro; si el
     cifrado falla, en claro con aviso. Si algo falla, borra solo la carpeta que creó. W-04: todo bajo fs_path."""
-    salida = fs_path(J(raiz, 'salida'))
+    salida = fs_path(J(raiz, 'output'))
     os.makedirs(salida, exist_ok=True)
     for nombre in ['diagnostico_' + sello] + ['diagnostico_%s_%d' % (sello, i) for i in range(2, 10)]:
         carpeta = J(salida, nombre)
@@ -465,7 +466,7 @@ def escribir_paquete(raiz, sello, lineas, ctx):
             fh.write(_crlf(final))
         os.mkdir(J(carpeta, 'local_only'))
         with open(J(carpeta, 'local_only', 'correspondencia.txt'), 'w', encoding='utf-8') as fh:
-            fh.write('# Only for this computer; do not send it. Number, SHA-256 (first 8) and file of entrada/\n')
+            fh.write('# Only for this computer; do not send it. Number, SHA-256 (first 8) and file of input/\n')
             fh.writelines(ln + '\n' for ln in ctx['correspondencia'])
     except BaseException:
         shutil.rmtree(carpeta, ignore_errors=True)
@@ -530,7 +531,7 @@ def _pausa():
 
 if __name__ == '__main__':
     if RAIZ not in sys.path:
-        sys.path.insert(0, RAIZ)   # como procesar.py; 161-D1 no importa motor/
+        sys.path.insert(0, RAIZ)   # como process.py; 161-D1 no importa motor/
     try:
         codigo = main(RAIZ)
     except KeyboardInterrupt:

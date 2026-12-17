@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Traza técnica, último error y referencia legible (1.6.1, 161-C; DISENO_DIAGNOSTICO_161.md D77, D77b y D78).
 
-- Formato: cada línea de local_only/diagnostico.txt y de salida/ultimo_error.txt casa con una plantilla de
+- Formato: cada línea de local_only/diagnostico.txt y de output/ultimo_error.txt casa con una plantilla de
   motor/traza.py; la consola lleva «[ref …]» en el error por archivo y en el error interno.
 - EG2: la misma referencia y la misma huella en dos corridas y con la raíz del kit en otra ruta (proceso aparte); la
   pila trae módulo, función y línea, y ninguna ruta absoluta.
@@ -11,7 +11,7 @@
   misma consola.
 - EG9: con secretos registrados, la traza no provoca un código 3 (y sin sus dos defensas, sí).
 - EG13: ultimo_error.txt se reemplaza tras una corrida buena, comprobar(ultimo_error=False) no lo toca, lleva la
-  referencia y un salida/ sin escritura no falla.
+  referencia y un output/ sin escritura no falla.
 - Fuga: marcas en el nombre de archivo, el nombre de equipo, una IP del contenido y el mensaje de una exception no
   aparecen en diagnostico.txt ni en ultimo_error.txt (tampoco la ruta del kit ni el usuario).
 
@@ -76,7 +76,7 @@ def falla_en(parte, exc):
 
 def copiar_kit(destino):
     os.makedirs(destino)
-    shutil.copy(os.path.join(T.RAIZ, 'procesar.py'), destino)
+    shutil.copy(os.path.join(T.RAIZ, 'process.py'), destino)
     shutil.copytree(os.path.join(T.RAIZ, 'motor'), os.path.join(destino, 'motor'),
                     ignore=shutil.ignore_patterns('__pycache__'))
     return destino
@@ -91,11 +91,11 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='traza_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        for d in ('entrada', 'config'):
+        for d in ('input', 'config'):
             os.makedirs(os.path.join(self.raiz, d))
 
     def escribir(self, nombre, texto):
-        with open(os.path.join(self.raiz, 'entrada', nombre), 'w', encoding='utf-8', newline='\n') as fh:
+        with open(os.path.join(self.raiz, 'input', nombre), 'w', encoding='utf-8', newline='\n') as fh:
             fh.write(texto)
 
     def correr(self, funcion=O.main, **kw):
@@ -105,7 +105,7 @@ class Base(unittest.TestCase):
         return codigo, out.getvalue(), err.getvalue()
 
     def corridas(self):
-        base = os.path.join(self.raiz, 'salida')
+        base = os.path.join(self.raiz, 'output')
         return sorted(os.path.join(base, d) for d in os.listdir(base) if d[:1].isdigit())
 
     def traza(self, carpeta=None):
@@ -113,7 +113,7 @@ class Base(unittest.TestCase):
             return fh.read()
 
     def ultimo(self):
-        with open(os.path.join(self.raiz, 'salida', TR.ULTIMO), encoding='utf-8') as fh:
+        with open(os.path.join(self.raiz, 'output', TR.ULTIMO), encoding='utf-8') as fh:
             return fh.read()
 
     def assert_plantillas(self, texto, plantillas=TR.PLANTILLAS):
@@ -150,7 +150,7 @@ class TestFormato(Base):
         self.assertEqual(cuerpo[5], 'end: code 2 (package generated; 1 files skipped or with errors)')
         with zipfile.ZipFile(os.path.join(self.corridas()[-1], 'export.zip')) as z:
             self.assertFalse([n for n in z.namelist() if TR.ARCHIVO in n])
-        self.assertEqual(self.ultimo().split(' · ')[:3], ['no error', 'procesar', 'ConfigParser ' + O.__version__])
+        self.assertEqual(self.ultimo().split(' · ')[:3], ['no error', 'process', 'ConfigParser ' + O.__version__])
 
     def test_error_por_archivo_ref_en_consola_y_pila_en_traza(self):
         self.escribir('a.txt', captura())
@@ -263,7 +263,7 @@ except Exception as exc:
 
     def test_rutas_tipos_y_huecos(self):
         self.assertEqual(TR._ruta(os.path.join(TR.KIT, 'motor', 'netcap', 'corrida.py')), 'motor/netcap/corrida.py')
-        self.assertEqual(TR._ruta(os.path.join(TR.KIT, 'procesar.py')), 'procesar.py')
+        self.assertEqual(TR._ruta(os.path.join(TR.KIT, 'process.py')), 'process.py')
         self.assertEqual(TR._ruta(os.path.join(TR.STDLIB, 'json', 'decoder.py')), '<python>/json/decoder')
         self.assertEqual(TR._ruta('<frozen importlib._bootstrap>'), '<python>/importlib/_bootstrap')
         self.assertEqual(TR._ruta(os.path.join(TR.STDLIB, 'site-packages', 'x.py')), '<other>')
@@ -304,10 +304,10 @@ sys.exit(orquestador.main(kit))
         base = tempfile.mkdtemp(prefix='traza_eg3_')
         self.addCleanup(shutil.rmtree, base, True)
         kit = copiar_kit(os.path.join(base, 'kit'))
-        os.makedirs(os.path.join(kit, 'entrada'))
+        os.makedirs(os.path.join(kit, 'input'))
         os.makedirs(os.path.join(kit, 'config'))
         for i, nombre in enumerate(('a_sw.txt', 'b_sw.txt', 'c_sw.txt', 'd_sw.txt'), 1):
-            with open(os.path.join(kit, 'entrada', nombre), 'w', encoding='utf-8') as fh:
+            with open(os.path.join(kit, 'input', nombre), 'w', encoding='utf-8') as fh:
                 fh.write(captura('lab-sw-%02d' % i, '192.0.2.%d' % (10 + i)))
         guion, marca = os.path.join(base, 'eg3.py'), os.path.join(base, 'en_c.marca')
         with open(guion, 'w', encoding='utf-8') as fh:
@@ -323,22 +323,22 @@ sys.exit(orquestador.main(kit))
         finally:
             proc.kill()
             proc.wait(60)
-        corridas = [d for d in os.listdir(os.path.join(kit, 'salida')) if d[:1].isdigit()]
+        corridas = [d for d in os.listdir(os.path.join(kit, 'output')) if d[:1].isdigit()]
         self.assertEqual(len(corridas), 1)
-        texto = self.traza(os.path.join(kit, 'salida', corridas[0]))
+        texto = self.traza(os.path.join(kit, 'output', corridas[0]))
         self.assert_plantillas(texto)
         lineas = texto.splitlines()
         self.assertEqual(TR.plantilla_de(lineas[-1]), 'INICIO', lineas[-1])
         self.assertTrue(sin_tiempo(lineas[-1:])[0].startswith('start file 3 (txt, '), lineas[-1])
         self.assertEqual(sum(1 for ln in lineas if TR.plantilla_de(ln) == 'FIN_ARCHIVO'), 2)
-        self.assertFalse(os.path.exists(os.path.join(kit, 'salida', corridas[0], 'local_only', O.CONSOLA)))
+        self.assertFalse(os.path.exists(os.path.join(kit, 'output', corridas[0], 'local_only', O.CONSOLA)))
 
 
 class TestEG6_Determinismo(Base):
     """EG6: export.zip idéntico byte a byte con el observador y sin él (también con secretos y un error)."""
 
     def correr_netcap(self, salida, observador):
-        opts = O._opciones(self.raiz, ['--input', os.path.join(self.raiz, 'entrada'), '--output', salida])
+        opts = O._opciones(self.raiz, ['--input', os.path.join(self.raiz, 'input'), '--output', salida])
         opts.run_time = HORA
         opts.observer = observador
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -349,10 +349,10 @@ class TestEG6_Determinismo(Base):
             return fh.read()
 
     def test_zip_identico(self):
-        shutil.copy(os.path.join(T.MUESTRAS, 'inputs', '01_ftd_lab-ftd-01.txt'), os.path.join(self.raiz, 'entrada'))
+        shutil.copy(os.path.join(T.MUESTRAS, 'inputs', '01_ftd_lab-ftd-01.txt'), os.path.join(self.raiz, 'input'))
         self.escribir('b.txt', captura())
         self.escribir('c.txt', captura('lab-sw-02', '192.0.2.11'))
-        traza = TR.Traza(self.raiz, 'procesar')
+        traza = TR.Traza(self.raiz, 'process')
         con = self.correr_netcap(os.path.join(self.raiz, 'con'), traza)
         sin = self.correr_netcap(os.path.join(self.raiz, 'sin'), None)
         self.assertEqual(hashlib.sha256(con).hexdigest(), hashlib.sha256(sin).hexdigest())
@@ -398,7 +398,7 @@ class TestEG13_UltimoError(Base):
     def setUp(self):
         super(TestEG13_UltimoError, self).setUp()
         self.escribir('a.txt', captura())
-        os.makedirs(os.path.join(self.raiz, 'salida'))
+        os.makedirs(os.path.join(self.raiz, 'output'))
 
     def test_error_con_ref_luego_sin_error(self):
         with mock.patch.object(O, '_seudonimos', side_effect=RuntimeError(MARCA_EXC)):
@@ -408,12 +408,12 @@ class TestEG13_UltimoError(Base):
         ultimo = self.ultimo()
         self.assert_plantillas(ultimo, TR.PLANTILLAS_ULTIMO)
         self.assertEqual(TR.plantilla_de(ultimo.strip(), TR.PLANTILLAS_ULTIMO), 'ULTIMO_ERROR_REF')
-        self.assertTrue(ultimo.startswith('error COR-03 · procesar · ConfigParser %s · ' % O.__version__), ultimo)
+        self.assertTrue(ultimo.startswith('error COR-03 · process · ConfigParser %s · ' % O.__version__), ultimo)
         self.assertIn(' · ref %s · fingerprint ' % ref, ultimo)
-        self.assertEqual(os.listdir(os.path.join(self.raiz, 'salida')), [TR.ULTIMO])   # sin temporales
+        self.assertEqual(os.listdir(os.path.join(self.raiz, 'output')), [TR.ULTIMO])   # sin temporales
         codigo, out, err = self.correr()
         self.assertEqual(codigo, 0, out + err)
-        self.assertTrue(self.ultimo().startswith('no error · procesar · '))
+        self.assertTrue(self.ultimo().startswith('no error · process · '))
         self.assertEqual(TR.plantilla_de(self.ultimo().strip(), TR.PLANTILLAS_ULTIMO), 'ULTIMO_SIN_ERROR')
 
     def test_comprobar_con_el_parametro_no_lo_toca(self):
@@ -426,28 +426,28 @@ class TestEG13_UltimoError(Base):
         self.assertEqual(self.ultimo(), antes)
         with mock.patch.object(O, '_config', side_effect=P.ErrorConfig('CFG-01', 'simulada')):
             self.assertEqual(self.correr(O.comprobar)[0], 1)
-        self.assertTrue(self.ultimo().startswith('error CFG-01 · comprobar · '), self.ultimo())
+        self.assertTrue(self.ultimo().startswith('error CFG-01 · check · '), self.ultimo())
         self.assertEqual(TR.plantilla_de(self.ultimo().strip(), TR.PLANTILLAS_ULTIMO), 'ULTIMO_ERROR')
 
     def test_salida_sin_escritura_no_falla(self):
-        os.makedirs(os.path.join(self.raiz, 'salida', '%s.%d.tmp' % (TR.ULTIMO, os.getpid())))
+        os.makedirs(os.path.join(self.raiz, 'output', '%s.%d.tmp' % (TR.ULTIMO, os.getpid())))
         with mock.patch.object(O, '_config', side_effect=P.ErrorConfig('CFG-01', 'simulada')):
             codigo, out, err = self.correr()
         self.assertEqual((codigo, err), (1, 'ERROR [CFG-01]: simulada\n'))
-        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida', TR.ULTIMO)))
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output', TR.ULTIMO)))
 
     def test_sin_salida_no_la_crea(self):
-        shutil.rmtree(os.path.join(self.raiz, 'salida'))
+        shutil.rmtree(os.path.join(self.raiz, 'output'))
         with mock.patch.object(O, '_config', side_effect=P.ErrorConfig('CFG-01', 'simulada')):
             self.assertEqual(self.correr()[0], 1)
-        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'salida')))
+        self.assertFalse(os.path.exists(os.path.join(self.raiz, 'output')))
 
 
 class TestFuga(Base):
     """Marcas en el nombre de archivo, el nombre de equipo, una IP del contenido y el mensaje de una excepción."""
 
     def test_ninguna_marca_en_traza_ni_ultimo_error(self):
-        os.makedirs(os.path.join(self.raiz, 'salida'))
+        os.makedirs(os.path.join(self.raiz, 'output'))
         self.escribir('%s_sw.txt' % MARCA_ARCHIVO, captura(MARCA_EQUIPO, MARCA_IP))
         self.escribir('%s_falla.txt' % MARCA_ARCHIVO, captura('lab-sw-02', '192.0.2.11'))
         mensaje = '%s %s %s %s' % (MARCA_EXC, MARCA_EQUIPO, MARCA_IP, self.raiz)
@@ -495,7 +495,7 @@ class TestGanchoPorComando(Base):
         self.escribir('b.txt', captura('lab-sw-08', '192.0.2.11'))
 
     def correr_netcap(self, salida, observador):
-        opts = O._opciones(self.raiz, ['--input', os.path.join(self.raiz, 'entrada'), '--output', salida])
+        opts = O._opciones(self.raiz, ['--input', os.path.join(self.raiz, 'input'), '--output', salida])
         opts.run_time = HORA
         opts.observer = observador
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -505,7 +505,7 @@ class TestGanchoPorComando(Base):
             return codigo, hashlib.sha256(fh.read()).hexdigest()
 
     def test_tipo_referencia_huella_y_pila_con_el_mismo_zip(self):
-        traza = TR.Traza(self.raiz, 'procesar')
+        traza = TR.Traza(self.raiz, 'process')
         con = self.correr_netcap(os.path.join(self.raiz, 'con'), traza)
         self.assertEqual(con, self.correr_netcap(os.path.join(self.raiz, 'sin'), None))
         lineas = traza.lineas

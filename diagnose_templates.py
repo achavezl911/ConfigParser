@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Plantillas y validador de diagnostico.py (1.6.1; 161-D1, separado en 161-D2; docs/ARQUITECTURA.md §19, D81).
+"""Plantillas y validador de diagnose.py (1.6.1; 161-D1, separado en 161-D2; docs/ARQUITECTURA.md §19, D81).
 
-Toda línea que diagnostico.py escribe o copia del disco casa con una plantilla de PLANTILLAS (o PLANTILLAS_REGISTRO,
+Toda línea que diagnose.py escribe o copia del disco casa con una plantilla de PLANTILLAS (o PLANTILLAS_REGISTRO,
 el registro del aplicador de 161-E) cuyos huecos son tipados (HUECOS). Solo biblioteca estándar y nunca motor/: se
-importa también con la copia dañada o con un parche a medio aplicar. Solo lo importa diagnostico.py (excepción
+importa también con la copia dañada o con un parche a medio aplicar. Solo lo importa diagnose.py (excepción
 declarada en tests/test_modulos.py). Las plantillas solo se agregan entre versiones.
 """
 
@@ -22,9 +22,9 @@ EXCEPCIONES = frozenset([n for n, v in vars(sys.modules['builtins']).items()
     'zipfile.BadZipFile', 'json.decoder.JSONDecodeError', 'shutil.Error', 'zlib.error',
     'ErrorConfig', 'FatalError', 'ErrorVerificacion', 'ErrorDestinatarios', 'ErrorAutoprueba', 'OtherException',
     'ErrorParche', 'FuenteDanada', 'FallaVerificacion'])   # 161-E1: las del aplicador de parches
-# 161-D2: archivos conocidos de config/ (y la llave de seudónimos de salida/), en el orden del paquete
+# 161-D2: archivos conocidos de config/ (y la llave de seudónimos de output/), en el orden del paquete
 CONFIG = ('zones_map.csv', 'networks_map.csv', 'ciclo.csv', 'logo.png', 'opciones.ini', 'age_destinatarios.txt',
-          'equipos_esperados.txt', 'salida/llave_seudonimos.txt')
+          'equipos_esperados.txt', 'output/llave_seudonimos.txt')
 
 
 def _alt(valores):
@@ -79,13 +79,13 @@ PLANTILLAS = (   # EN-G: en inglés
     ('diario_ilegible', 'Patch journal: unreadable [PRE-07]'),
     ('registro', 'Patch log: {archivo_registro} · lines: {n} · omitted: {n}'),
     ('ambiente', 'Environment: Python {version} ({python}) · {sistema} · CPU {n}'),
-    ('ambiente2', 'Environment: console encoding {codificacion}, file encoding {codificacion} · free space in salida/: '
+    ('ambiente2', 'Environment: console encoding {codificacion}, file encoding {codificacion} · free space in output/: '
                   '{n} MB · kit path: {n} characters · synced: {servicio}'),
     ('sincronizada', 'Environment: the folder seems to be synced or on the network [PRE-09]'),
     ('ruta_larga', 'Environment: the ConfigParser folder path has {n} characters and Windows cannot handle it: move '
                    'the whole folder to a short path, for example C:\\ConfigParser\\, and run again'),   # W-05
-    ('marca_no', 'In-use marker: there is no salida/EN_USO.txt'),
-    ('marca', 'In-use marker: salida/EN_USO.txt from {n} min ago · read-only: {si_no} [PRE-08]'),
+    ('marca_no', 'In-use marker: there is no output/EN_USO.txt'),
+    ('marca', 'In-use marker: output/EN_USO.txt from {n} min ago · read-only: {si_no} [PRE-08]'),
     ('cfg', 'Configuration: {archivo_config} · {estado_config}'),
     ('cfg_motivo', 'Configuration: {archivo_config} · not valid [{codigo}]'),
     ('cfg_falla', 'Configuration: {archivo_config} · could not be read ({excepcion})'),
@@ -99,14 +99,14 @@ PLANTILLAS = (   # EN-G: en inglés
     ('corrida_sin_traza', 'Runs: {corrida} · no trace'),
     ('corrida_sin_leer', 'Runs: {corrida} · not read (time budget used up)'),
     ('corridas_no', 'Runs: there are no previous runs'),
-    ('ultimo', 'Runs: salida/ultimo_error.txt · lines: {n} · omitted: {n}'),
+    ('ultimo', 'Runs: output/ultimo_error.txt · lines: {n} · omitted: {n}'),
     ('ultimo_error', 'Runs: last error [{codigo}]'),
-    ('ultimo_no', 'Runs: there is no salida/ultimo_error.txt'),
-    ('autoprueba', 'Check run: comprobar · code {salida}'),
-    ('autoprueba_motivo', 'Check run: comprobar · code {salida} [{codigo}]'),
-    ('autoprueba_queda', 'Check run: its folder in salida/ was not deleted (safeguard)'),
+    ('ultimo_no', 'Runs: there is no output/ultimo_error.txt'),
+    ('autoprueba', 'Check run: check · code {salida}'),
+    ('autoprueba_motivo', 'Check run: check · code {salida} [{codigo}]'),
+    ('autoprueba_queda', 'Check run: its folder in output/ was not deleted (safeguard)'),
     ('autoprueba_tiempo', 'Check run: not run (time budget of {n} s used up)'),
-    ('entrada_no', 'Input: there is no entrada/ folder'),
+    ('entrada_no', 'Input: there is no input/ folder'),
     ('entrada_vacia', 'Input: empty [CFG-09]'),
     ('entrada', 'Input: files: {n} · {extensiones} · {tamano}'),
     ('archivo', 'Input: file {n} · {extension} · {tamano} · {sha8} · {tipo}'),
@@ -119,9 +119,9 @@ PLANTILLAS = (   # EN-G: en inglés
     ('claro', 'Diagnostic file: unencrypted; review it before sending it'),
     ('omitidas', 'Omitted lines: {n}'),
     ('omitida', 'line omitted'),
-    ('paquete', 'Diagnostic file: salida/{carpeta}/ (diagnostico.txt and diagnostico.zip)'),
-    ('paquete_age', 'Diagnostic file: salida/{carpeta}/ (diagnostico.txt and diagnostico.zip.age)'),
-    ('sin_paquete', 'No package [PRE-02]: could not write to salida/; copy this summary'),
+    ('paquete', 'Diagnostic file: output/{carpeta}/ (diagnostico.txt and diagnostico.zip)'),
+    ('paquete_age', 'Diagnostic file: output/{carpeta}/ (diagnostico.txt and diagnostico.zip.age)'),
+    ('sin_paquete', 'No package [PRE-02]: could not write to output/; copy this summary'),
     ('error', 'Internal diagnostic error [COR-03]: {excepcion}'),
 )
 _P = '{fecha} · {sentido} {parche} · '
@@ -140,7 +140,7 @@ PLANTILLAS_REGISTRO = (   # 161-E: registro.txt (inicio y fin) y aplicacion_<fec
 )
 # EN-G: los valores del diario (EN_CURSO.json) se quedan en el archivo y se muestran en inglés
 SENTIDOS = {'aplicar': 'apply', 'revertir': 'revert'}
-RUTAS = set()   # rutas del producto (SHA256SUMS.txt y listas del aplicador); diagnostico.py la llena
+RUTAS = set()   # rutas del producto (SHA256SUMS.txt y listas del aplicador); diagnose.py la llena
 _EXPRESIONES = {}
 
 

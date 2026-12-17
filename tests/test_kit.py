@@ -4,14 +4,14 @@
 Criterios (ARQUITECTURA_160.md §14), con zips falsos pequeños (un python.exe de texto y un LICENSE.txt) y un
 terceros.json temporal con sus huellas; el kit se arma sobre una copia del árbol con trampas (destinatarios, lista de
 equipos, tests/, tools/):
-  (a) estructura y SHA256SUMS.txt completos; la verificación previa pasa en el kit extraído (comprobar.py: «READY»);
+  (a) estructura y SHA256SUMS.txt completos; la verificación previa pasa en el kit extraído (check.py: «READY»);
   (b) dos armados idénticos;
   (c) huella desconocida, zip de la otra carpeta o miembros con ruta absoluta o «..»: error y sin kit;
-  (d) COMANDOS_CAPTURA.txt trae cada comando del catálogo, por plataforma y en su orden;
+  (d) CAPTURE_COMMANDS.txt trae cada comando del catálogo, por plataforma y en su orden;
   (e) el kit no incluye tests/, tools/, docs/ ni destinatarios;
   (f) el trabajo «kit» de CI en verde: lo comprueba el arquitecto.
-Además (entrega real): CONSTANCIA_CIFRADO.txt idéntica a docs/ y en SHA256SUMS.txt, de 60 líneas o menos y ninguna de
-más de 80 columnas, con el fin de línea de LEEME.txt; GUIA_CAMPO.txt = docs/GUIA_CAMPO.md; tools/terceros.json.
+Además (entrega real): ENCRYPTION_RECORD.txt idéntica a docs/ y en SHA256SUMS.txt, de 60 líneas o menos y ninguna de
+más de 80 columnas, con el fin de línea de README.txt; FIELD_GUIDE.txt = docs/GUIA_CAMPO.md; tools/terceros.json.
 
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
 """
@@ -64,8 +64,8 @@ def _entrada(nombre, huella, carpeta):
 
 def _copiar_arbol(destino):
     """Lo que armar_entrega lee del repositorio, más las trampas de (e)."""
-    for rel in ('procesar.py', 'procesar.cmd', 'procesar.sh', 'comprobar.py', 'comprobar.cmd', 'comprobar.sh',
-                'LEEME.txt', 'diagnostico.py', 'diagnostico.cmd', 'diagnostico.sh', 'diagnostico_plantillas.py'):
+    for rel in ('process.py', 'process.cmd', 'process.sh', 'check.py', 'check.cmd', 'check.sh',
+                'README.txt', 'diagnose.py', 'diagnose.cmd', 'diagnose.sh', 'diagnose_templates.py'):
         os.makedirs(destino, exist_ok=True)
         shutil.copy(os.path.join(RAIZ, rel), destino)
     ignorar = shutil.ignore_patterns('__pycache__')
@@ -136,13 +136,13 @@ class TestKit(unittest.TestCase):
         self.assertEqual(os.path.basename(self.zpath), 'ConfigParser_kit_v%s.zip' % E.version())
         self.assertTrue(all(n.startswith(self.base) for n in self.datos))
         archivos = sorted(n[len(self.base):] for n in self.datos if not n.endswith('/'))
-        self.assertEqual([n for n in self.datos if n.endswith('/')], [self.base + 'entrada/'])
+        self.assertEqual([n for n in self.datos if n.endswith('/')], [self.base + 'input/'])
         entrega = [r for r, _ in E.contenido()]
         terceros = (['python/' + n for n, _ in PY if not n.endswith('/')] + ['python38/' + n for n, _ in PY38] +
-                    ['LICENCIAS/python-falso-LICENSE.txt', 'LICENCIAS/python38-falso-LICENSE.txt'])
+                    ['LICENSES/python-falso-LICENSE.txt', 'LICENSES/python38-falso-LICENSE.txt'])
         self.assertEqual(archivos, sorted(entrega + terceros + ['SHA256SUMS.txt']))
         self.assertEqual(self.leer('python/sub/extra.dll'), b'dll falsa\r\n')
-        self.assertEqual(self.leer('LICENCIAS/python38-falso-LICENSE.txt'), b'licencia falsa 3.8\r\n')
+        self.assertEqual(self.leer('LICENSES/python38-falso-LICENSE.txt'), b'licencia falsa 3.8\r\n')
         sumas = _sumas(self.leer('SHA256SUMS.txt'))
         self.assertEqual(sorted(sumas), [a for a in archivos if a != 'SHA256SUMS.txt'])
         for rel, huella in sumas.items():
@@ -162,7 +162,7 @@ class TestKit(unittest.TestCase):
         raiz = os.path.join(destino, self.base.rstrip('/'))
         fuera_de_config = [r for r in _sumas(self.leer('SHA256SUMS.txt')) if not r.startswith('config/')]
         env = dict(os.environ, PYTHONIOENCODING='utf-8')
-        r = subprocess.run([sys.executable, 'comprobar.py'], cwd=raiz, env=env, stdin=subprocess.DEVNULL,
+        r = subprocess.run([sys.executable, 'check.py'], cwd=raiz, env=env, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
         salida = r.stdout.decode('utf-8', 'replace').replace('\r\n', '\n')
         self.assertEqual(r.returncode, 0, salida)
@@ -211,7 +211,7 @@ class TestKit(unittest.TestCase):
         self.assertIn('abbe314e9b41603dde0a823b76f5bbbe17b3de3e5ac4ef06b759da5466711271', conocidos)
 
     def test_d_comandos_captura(self):
-        lineas = self.leer('COMANDOS_CAPTURA.txt').decode('utf-8').split('\n')
+        lineas = self.leer('CAPTURE_COMMANDS.txt').decode('utf-8').split('\n')
         secciones, actual = {}, None
         for i, linea in enumerate(lineas):
             if ' ===== ' in linea and linea.endswith(' ====='):
@@ -244,7 +244,7 @@ class TestFlujoKit(unittest.TestCase):
     def test_f_flujo_estatico(self):
         with open(os.path.join(RAIZ, '.github', 'workflows', 'ci.yml'), encoding='utf-8') as fh:
             yml = fh.read()
-        for texto in ('  kit:\n', 'runs-on: windows-latest', 'tools/armar_kit.py', 'comprobar.cmd', 'procesar.cmd',
+        for texto in ('  kit:\n', 'runs-on: windows-latest', 'tools/armar_kit.py', 'check.cmd', 'process.cmd',
                       'C:\\kit prueba ñá', 'tests\\netcap\\samples\\inputs', "if: runner.os == 'Linux'",
                       'age-v1.4.0-linux-amd64.tar.gz', 'sha256sum -c',
                       '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd', 'CONFIGPARSER_AGE='):
@@ -273,24 +273,24 @@ class TestEntregaD48(unittest.TestCase):
             return fh.read()
 
     def test_constancia(self):
-        datos = self.datos['CONSTANCIA_CIFRADO.txt']
+        datos = self.datos['ENCRYPTION_RECORD.txt']
         self.assertEqual(datos, self._repo('docs/CONSTANCIA_CIFRADO.txt'))
-        self.assertEqual(_sumas(self.datos['SHA256SUMS.txt'])['CONSTANCIA_CIFRADO.txt'],
+        self.assertEqual(_sumas(self.datos['SHA256SUMS.txt'])['ENCRYPTION_RECORD.txt'],
                          hashlib.sha256(datos).hexdigest())
         texto = datos.decode('utf-8')
         self.assertFalse(texto.startswith('\ufeff'))
         self.assertLessEqual(len(texto.splitlines()), 60)
         self.assertLessEqual(max(len(ln) for ln in texto.splitlines()), 80)
-        self.assertEqual(b'\r\n' in datos, b'\r\n' in self._repo('LEEME.txt'))
+        self.assertEqual(b'\r\n' in datos, b'\r\n' in self._repo('README.txt'))
         for campo in ('Place', 'age_destinatarios.txt', 'last 8 characters', 'delivered their public key',
                       'declined to generate their key', 'opens', 'does not open', 'export.zip.age', '(64 characters)',
-                      'salida\\', 'Name:', 'Title:', 'Signature:', 'Date:'):   # EN-H: en inglés
+                      'output\\', 'Name:', 'Title:', 'Signature:', 'Date:'):   # EN-H: en inglés
             self.assertIn(campo, texto)
 
     def test_guia_y_comandos(self):
-        self.assertEqual(self.datos['GUIA_CAMPO.txt'], self._repo('docs/GUIA_CAMPO.md'))
+        self.assertEqual(self.datos['FIELD_GUIDE.txt'], self._repo('docs/GUIA_CAMPO.md'))
         sumas = _sumas(self.datos['SHA256SUMS.txt'])
-        for rel in ('COMANDOS_CAPTURA.txt', 'GUIA_CAMPO.txt', 'CONSTANCIA_CIFRADO.txt'):
+        for rel in ('CAPTURE_COMMANDS.txt', 'FIELD_GUIDE.txt', 'ENCRYPTION_RECORD.txt'):
             self.assertEqual(sumas[rel], hashlib.sha256(self.datos[rel]).hexdigest())
 
 

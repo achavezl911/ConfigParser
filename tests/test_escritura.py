@@ -156,7 +156,7 @@ class TestFallasDeEscritura(Base):
             code, out, _err = self.correr()
         self.assertEqual(code, 2)   # 20: todavía advertencia
         self.assertIn('Outputs not written: 20\n', out)
-        shutil.rmtree(os.path.join(self.raiz, 'salida'))
+        shutil.rmtree(os.path.join(self.raiz, 'output'))
         with falla(primeras_derivadas(21)):
             code, out, err = self.correr()
         self.fatal(code, out, err, WRITE_FATAL_TEXT % ('PermissionError', errno.EACCES))

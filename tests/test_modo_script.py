@@ -202,13 +202,13 @@ class TestCorrida(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix='script_')
-        entrada = os.path.join(cls.tmp, 'entrada')
+        entrada = os.path.join(cls.tmp, 'input')
         os.makedirs(entrada)
         for nombre, (texto, fin, _e, _p, _n, _f) in LEIDAS.items():
             escribir(entrada, nombre, texto, fin)
         for nombre, (texto, _v, _m) in OMITIDAS.items():
             escribir(entrada, nombre, texto)
-        cls.salida = os.path.join(cls.tmp, 'salida')
+        cls.salida = os.path.join(cls.tmp, 'output')
         cls.corrida = pipeline.run_pipeline(pipeline.Options([entrada], cls.salida, quiet=True,
                                                              run_time=selftest.SELFTEST_RUN_TIME))
         with open(os.path.join(cls.salida, 'export', 'tables', 'files.csv'), encoding='utf-8-sig') as fh:
@@ -322,9 +322,9 @@ class TestOrquestador(unittest.TestCase):
     def test_codigo_consola_y_excel(self):
         raiz = tempfile.mkdtemp(prefix='script_')
         self.addCleanup(shutil.rmtree, raiz, True)
-        for d in ('entrada', 'config'):
+        for d in ('input', 'config'):
             os.makedirs(os.path.join(raiz, d))
-        escribir(os.path.join(raiz, 'entrada'), 'netmiko_nxos.txt', NXOS, '\r\n')
+        escribir(os.path.join(raiz, 'input'), 'netmiko_nxos.txt', NXOS, '\r\n')
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             codigo = O.main(raiz)
@@ -332,8 +332,8 @@ class TestOrquestador(unittest.TestCase):
         self.assertEqual(codigo, 2, consola)
         self.assertIn(perfil.SCRIPT_WARNING % ('netmiko_nxos.txt', perfil.SCRIPT_SOURCE_TEXT['config']) + '\n', consola)
         self.assertIn('Input files: 1 (parsed 1, skipped or with errors 0)', consola)
-        corrida = [d for d in os.listdir(os.path.join(raiz, 'salida')) if d[:1].isdigit()][0]
-        with zipfile.ZipFile(os.path.join(raiz, 'salida', corrida, 'export.zip')) as z:
+        corrida = [d for d in os.listdir(os.path.join(raiz, 'output')) if d[:1].isdigit()][0]
+        with zipfile.ZipFile(os.path.join(raiz, 'output', corrida, 'export.zip')) as z:
             libro = [n for n in z.namelist() if n.endswith('.xlsx')]
             self.assertEqual(len(libro), 1)
             with zipfile.ZipFile(io.BytesIO(z.read(libro[0]))) as x:
@@ -341,7 +341,7 @@ class TestOrquestador(unittest.TestCase):
         for texto in ('lab-nx-11', 'cisco_nxos', perfil.SCRIPT_MESSAGE % (4, perfil.SCRIPT_SOURCE_TEXT['config'])):
             self.assertIn(texto, hojas)
         # EN-B3 (c): la traza y run.log con el estado final; el fin de la corrida ya no lo cuenta como omitido
-        local = os.path.join(raiz, 'salida', corrida, 'local_only')
+        local = os.path.join(raiz, 'output', corrida, 'local_only')
         with open(os.path.join(local, TR.ARCHIVO), encoding='utf-8') as fh:
             traza = fh.read().splitlines()
         with open(os.path.join(local, 'run.log'), encoding='utf-8') as fh:
@@ -368,15 +368,15 @@ class TestOrquestador(unittest.TestCase):
             with self.subTest(etapa=etapa):
                 raiz = tempfile.mkdtemp(prefix='script_')
                 self.addCleanup(shutil.rmtree, raiz, True)
-                for d in ('entrada', 'config'):
+                for d in ('input', 'config'):
                     os.makedirs(os.path.join(raiz, d))
-                escribir(os.path.join(raiz, 'entrada'), 'netmiko_nxos.txt', NXOS, '\r\n')
+                escribir(os.path.join(raiz, 'input'), 'netmiko_nxos.txt', NXOS, '\r\n')
                 out = io.StringIO()
                 with parche, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
                     codigo = O.main(raiz)
                 self.assertEqual(codigo, 2, out.getvalue())
-                corrida = [d for d in os.listdir(os.path.join(raiz, 'salida')) if d[:1].isdigit()][0]
-                local = os.path.join(raiz, 'salida', corrida, 'local_only')
+                corrida = [d for d in os.listdir(os.path.join(raiz, 'output')) if d[:1].isdigit()][0]
+                local = os.path.join(raiz, 'output', corrida, 'local_only')
                 with open(os.path.join(local, TR.ARCHIVO), encoding='utf-8') as fh:
                     traza = fh.read().splitlines()
                 with open(os.path.join(local, 'run.log'), encoding='utf-8') as fh:
@@ -406,7 +406,7 @@ class TestPlantillaScript(unittest.TestCase):
         self.assertEqual((buenas[0], nombres[0], omitidas), (self.BUENA, 'SCRIPT', len(malas)))
 
     def test_evento_del_observador(self):
-        t = TR.Traza(tempfile.gettempdir(), 'procesar', ultimo_error=False)
+        t = TR.Traza(tempfile.gettempdir(), 'process', ultimo_error=False)
         t('inicio_archivo', {'numero': 3, 'extension': '.txt', 'tamano': 10, 'sha256': 'ab' * 32})
         t('fin_archivo', {'numero': 3, 'estado': 'skipped_unsupported', 'equipos': 0})
         self.assertEqual(t.omitidos, 1)

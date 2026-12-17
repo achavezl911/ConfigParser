@@ -117,9 +117,9 @@ class TestEP5Reparar(Base):
         with open(os.path.join(K.historial(kit), 'estado_previo.json'), encoding='ascii') as fh:
             previo = json.load(fh)['archivos']
         self.assertEqual((previo[CAMBIA], previo['motor/orquestador.py']), (K.sha(alterado), 'ausente'))
-        codigo, salida = K.correr([os.path.join(kit, 'comprobar.py')])
+        codigo, salida = K.correr([os.path.join(kit, 'check.py')])
         self.assertEqual(codigo, 0, salida)
-        cliente = K.cliente(kit)   # comprobar escribe en salida/
+        cliente = K.cliente(kit)   # comprobar escribe en output/
         codigo, texto = K.revertir(kit)
         self.assertEqual(codigo, 0, texto)
         self.assertIn('Warning [PAR-24]: The copy is back as it was before the patch, including the files that were '
@@ -318,8 +318,10 @@ class TestEP8Bloqueos(Base):
         self.assertEqual(self.registro(kit).count('step 6 · retry'), 2)
 
     def test_bloqueo_persistente_estado_terminal(self):
-        casos = (('paso5', 'comprobar.py', ['compuerta', 'correcta']), ('paso6', CAMBIA, ['compuerta'] * 2),
-                 ('paso8', 'comprobar.py', None), ('paso9', SUMAS, None))
+        # EN-P1: process.py ya tiene la compuerta, check.py no llegó a existir; procesar.py y comprobar.py (la base,
+        # intacta hasta el paso 6) corren; desde el paso 6, los cuatro tienen la compuerta
+        casos = (('paso5', 'check.py', ['compuerta', 'correcta', 'correcta']), ('paso6', CAMBIA, ['compuerta'] * 4),
+                 ('paso8', 'check.py', None), ('paso9', SUMAS, None))
         for paso, rel, corridas in casos:
             with self.subTest(paso=paso):
                 del self.pausas[:]
@@ -356,7 +358,8 @@ class TestEP8Bloqueos(Base):
 class TestEP9Corrida(Base):
 
     def _marca(self, kit, datos=b'ConfigParser 1.6.1\r\nCorrida sintetica\r\n'):
-        ruta = os.path.join(kit, 'salida', 'EN_USO.txt')
+        ruta = os.path.join(kit, 'output', 'EN_USO.txt')   # la marca es de la 1.6.1 (output/), aun en la base
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
         with open(ruta, 'wb') as fh:
             fh.write(datos)
         return ruta
@@ -365,9 +368,10 @@ class TestEP9Corrida(Base):
     def test_sonda_con_candado(self):
         kit = P.nuevo_kit()
         self.aplicado(kit)
+        os.makedirs(os.path.join(kit, 'output'))   # EN-P1: la crea la 1.6.1; lo de la 1.6.0 sigue en salida/
         tomar = ('import sys; sys.path.insert(0, sys.argv[1]); from motor import marca; m = marca.tomar(sys.argv[2]); '
                  'print("tomada", flush=True); sys.stdin.read()')
-        proc = subprocess.Popen([sys.executable, '-c', tomar, K.RAIZ, os.path.join(kit, 'salida')],
+        proc = subprocess.Popen([sys.executable, '-c', tomar, K.RAIZ, os.path.join(kit, 'output')],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:
             self.assertEqual(proc.stdout.readline().strip(), b'tomada')
@@ -411,7 +415,7 @@ class TestEP9Corrida(Base):
 
     def test_heuristica_de_la_160(self):
         kit = P.nuevo_kit()
-        os.makedirs(os.path.join(kit, 'salida', '20261208_100000', 'local_only'))
+        os.makedirs(os.path.join(kit, 'salida', '20261208_100000', 'local_only'))   # la base 1.6.0: salida/
         cliente = K.cliente(kit)
         res = K.aplicar('aplicar', kit, respuestas={'CONTINUE': 'no'})
         self.sin_cambio(kit, P.arbol_base, res, 'PAR-22')
@@ -425,12 +429,12 @@ class TestEP9Corrida(Base):
         registro = self.registro(kit)
         self.assertIn('typed confirmation run in progress · rejected', registro)
         self.assertIn('typed confirmation run in progress · accepted', registro)
-        os.makedirs(os.path.join(kit, 'salida', '20261209_100000'))   # el destino toma la marca: sin heurística
+        os.makedirs(os.path.join(kit, 'output', '20261209_100000'))   # el destino toma la marca: sin heurística
         self.assertEqual(K.revertir(kit)[0], 0)
 
     def test_heuristica_exclusiones(self):
         kit = P.nuevo_kit()
-        salida = os.path.join(kit, 'salida')
+        salida = os.path.join(kit, 'salida')   # la heurística es de la base 1.6.0
         for n in ('comprobacion_20261209_000000', 'diagnostico_20261209_000000', '_acumulado', '_acumulado_red',
                   'inventario_vigente'):
             os.makedirs(os.path.join(salida, n))

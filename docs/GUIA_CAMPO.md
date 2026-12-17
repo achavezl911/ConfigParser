@@ -1,9 +1,10 @@
 # ConfigParser: field guide (1.6.1)
 
 For whoever runs ConfigParser on the client's computer. Golden rule: **the captures do not leave the site and there is
-no second visit**; everything is checked before you leave. This guide goes in the delivery as `GUIA_CAMPO.txt`.
+no second visit**; everything is checked before you leave. This guide goes in the delivery as `FIELD_GUIDE.txt`.
 
-File and folder names stay in Spanish; each one is explained the first time it appears. `LEEME.txt` is the kit README.
+Some file and folder names inside `config\` and `output\` are still in Spanish; each one is explained the first time
+it appears. `README.txt` is the kit README.
 
 ## 1. Questions for the client (one week before)
 
@@ -39,13 +40,13 @@ File and folder names stay in Spanish; each one is explained the first time it a
    lead consultant's public key and, if there is one, the client's), `equipos_esperados.txt` and, if there are any,
    `zones_map.csv`, `networks_map.csv`, `ciclo.csv` (life cycle), `logo.png` and the settings of `opciones.ini` (run
    options, §13). Copy the folder to the USB drive.
-4. **Key rehearsal:** in the prepared kit, `comprobar.cmd` (the check); it must end with "READY: this computer can
-   process." and leave `salida\comprobacion_<date_time>\resultado\export.zip.age` (`salida\` is the output folder).
+4. **Key rehearsal:** in the prepared kit, `check.cmd` (the check); it must end with "READY: this computer can
+   process." and leave `output\comprobacion_<date_time>\resultado\export.zip.age` (`output\` is the output folder).
    Each owner decrypts it with their private key (`python tools/descifrar.py <identity> export.zip.age` or `age -d`).
    If the consultant's does not open it, you do not leave; if the client's does not open it, their public key is
-   corrected and the rehearsal is repeated. Delete that folder from `salida\`.
-5. Take printed copies (the files are in the kit folder) of: `GUIA_CAMPO.txt`, `COMANDOS_CAPTURA.txt` (capture
-   commands), `SHA256SUMS.txt` and the **encryption record** (`CONSTANCIA_CIFRADO.txt`): which public keys go (their
+   corrected and the rehearsal is repeated. Delete that folder from `output\`.
+5. Take printed copies (the files are in the kit folder) of: `FIELD_GUIDE.txt`, `CAPTURE_COMMANDS.txt` (capture
+   commands), `SHA256SUMS.txt` and the **encryption record** (`ENCRYPTION_RECORD.txt`): which public keys go (their
    last 8 characters), whether the client delivered theirs or declined, the rehearsal result and, at the end of the
    visit, the SHA-256 of `export.zip.age`; the client and the consultant sign it.
 
@@ -58,23 +59,23 @@ File and folder names stay in Spanish; each one is explained the first time it a
    runs at the same time. If the console says `Warning [PRE-09]`, move the whole folder (cut and paste) to a
    local disk; never copy anything over it. Keep the path short (a kit path longer than about 190 characters does not
    work on Windows) and do not use `%` in folder names.
-2. `comprobar.cmd` (Linux: `sh comprobar.sh`). It must end with "READY: this computer can process.". If not, see §4
+2. `check.cmd` (Linux: `sh check.sh`). It must end with "READY: this computer can process.". If not, see §4
    **before capturing anything**. Just above "READY" the console must show the encryption line: "Encryption:
    export.zip.age (1 recipient)" or "Encryption: export.zip.age (2 recipients)". If it says "Encryption: no (there is
    no config/age_destinatarios.txt)" instead, `config\age_destinatarios.txt` is missing or has another name.
    **Stop:** do not process and do not take anything; tell the lead consultant.
-3. Capture following `COMANDOS_CAPTURA.txt`: one text file per device, with the prompt before each command
+3. Capture following `CAPTURE_COMMANDS.txt`: one text file per device, with the prompt before each command
    (`device# command`; §12), `show clock` at the start and the configuration with the secret filter exactly as it is
-   on the list. The ones marked "if the device runs …" only if the device has that feature. Save in `entrada\` (the
+   on the list. The ones marked "if the device runs …" only if the device has that feature. Save in `input\` (the
    input folder; a `.zip` is skipped: extract it first).
-4. `procesar.cmd` (Linux: `sh procesar.sh`). Read the "SITE WRAP-UP" block at the end: "Missing read-only commands"
+4. `process.cmd` (Linux: `sh process.sh`). Read the "SITE WRAP-UP" block at the end: "Missing read-only commands"
    (`export\comandos_faltantes.txt`, the missing commands), "Expected devices without a capture", "Files skipped or
    with errors". Before the block there must be "Encryption: export.zip.age (1 recipient)" or "(2 recipients)". If it
    says "Encryption: no (there is no config/age_destinatarios.txt)" instead, `config\age_destinatarios.txt` is missing
    or has another name. **Stop:** do not process any more and do not take anything; tell the lead consultant.
-5. Capture again what is missing, copy it to `entrada\` next to the earlier files and run again. Repeat until only
-   what the device does not support is missing. Each run creates its folder in `salida\`.
-6. Write down with the client in the record the `salida\<date_time>` folder of the **last** run and its line
+5. Capture again what is missing, copy it to `input\` next to the earlier files and run again. Repeat until only
+   what the device does not support is missing. Each run creates its folder in `output\`.
+6. Write down with the client in the record the `output\<date_time>` folder of the **last** run and its line
    "SHA-256 (export.zip.age): …" (64 characters), and both sign it.
 
 With a single key, after "Take only…", the console says "Warning [PRE-11]: only one recipient: if its private key is
@@ -96,28 +97,28 @@ carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …
   again; run again.
 
 - **Code 1: it did not process** (damaged copy, no write permission, no space, invalid configuration, empty
-  `entrada\`, another run in progress, a half-applied patch or an interruption). There is an "ERROR [PRE-…]: …" or
+  `input\`, another run in progress, a half-applied patch or an interruption). There is an "ERROR [PRE-…]: …" or
   "ERROR [CFG-…]: …" line, or "Internal ERROR: … [ref …]", or one that starts with "Interrupted", and it does not end
-  with "SITE WRAP-UP". With code 1 nothing is taken, even if there are files in `salida\`. What to do: look up the code
+  with "SITE WRAP-UP". With code 1 nothing is taken, even if there are files in `output\`. What to do: look up the code
   in §14. "The ConfigParser copy is incomplete or damaged" (`PRE-01`): do not copy anything over the folder or delete
-  it; `diagnostico.cmd` and §10. Permission or space (`PRE-02`, `PRE-03`): move the whole folder to another local disk
+  it; `diagnose.cmd` and §10. Permission or space (`PRE-02`, `PRE-03`): move the whole folder to another local disk
   that is not synced (§3, step 1). If it says "Internal ERROR": write down the reference `[ref …]`, set aside the last
   file added and run again; if it happens again, §9.
 
 - **Code 3: it found a secret in the output; there is no package.** The console says "Secret check: FAILED; export/
   was deleted and there is no package (code 3).". What to do: follow the console's "What to do": move **all** the
-  files it lists out of `entrada\`; run again; capture those commands again with the secret filter and run once more.
+  files it lists out of `input\`; run again; capture those commands again with the secret filter and run once more.
   If it says "Do not deliver anything. Tell the project team; they will ask you to read out the lines of
   local_only\run.log they need. Do not send the file.": do that.
 
 - **Code 4: the package was created but could not be encrypted.** The console says "ERROR [COR-01]: The output could
-  not be encrypted (…); export.zip was left unencrypted in …. Run procesar again; if it fails again, do not take
+  not be encrypted (…); export.zip was left unencrypted in …. Run process again; if it fails again, do not take
   export.zip without the client's written agreement." and then the "SITE WRAP-UP" block follows. What to do: run
   again. If it persists: `export.zip` stays on the client's
   computer; it is not taken unencrypted without their written agreement. Alternatives, in this order: the client
   protects it with their approved tool, or sends it through their secure channel.
 
-If `procesar.cmd` does not start or says "Python 3.8 or later was not found.": try `python\python.exe procesar.py`
+If `process.cmd` does not start or says "Python 3.8 or later was not found.": try `python\python.exe process.py`
 from a console; if the computer's protection blocks `python.exe`, ask the client to allow it by its SHA-256
 (`SHA256SUMS.txt`) or to name a Python of theirs (`set CONFIGPARSER_PYTHON=C:\path\python.exe`).
 
@@ -126,7 +127,7 @@ from a console; if the computer's protection blocks `python.exe`, ask the client
 - **You take:** `export.zip.age`, `export.zip.age.sha256` and `export.zip.sha256` of the last run, and the signed
   record.
 - **Stays on the client's computer:** `export\` and `export.zip` (unencrypted, for their review), `local_only\`,
-  `salida\llave_seudonimos.txt` (the pseudonym key), `entrada\`. The client decides what to do with them.
+  `output\llave_seudonimos.txt` (the pseudonym key), `input\`. The client decides what to do with them.
 - Never take captures, `local_only\` or an unencrypted `export.zip`.
 
 ## 6. Back at the office
@@ -138,18 +139,18 @@ from a console; if the computer's protection blocks `python.exe`, ask the client
 ## 7. Applying a patch
 
 ConfigParser changes may arrive as a patch: `ConfigParser_parche_<base>_a_<target>.zip`, with its `PARCHE.txt`. It
-changes only the program: never `config\`, `entrada\`, `salida\` or the kit Python. It never touches
+changes only the program: never `config\`, `input\`, `output\` or the kit Python. It never touches
 `config\opciones.ini` either (§13).
 
 1. **Check the SHA-256:** in the zip folder, `certutil -hashfile <zip> SHA256`. Windows 8, Server 2012 and later
    show it as 64 characters in a row; Windows 7 and Server 2008 R2, as 32 pairs separated by spaces. It is the same
    value: without spaces, it must match the one the project team reads out by phone. If it does not match, do not
    extract it and report it.
-2. **Close** all ConfigParser windows (`procesar`, `comprobar`, `diagnostico`).
-3. **Extract** the zip **inside** the kit folder (the one with `procesar.cmd`), with "Extract here" or "Extract all".
+2. **Close** all ConfigParser windows (`process`, `check`, `diagnose`).
+3. **Extract** the zip **inside** the kit folder (the one with `process.cmd`), with "Extract here" or "Extract all".
    The `ConfigParser_parche_…\` folder appears.
 4. **Double-click** `ConfigParser_parche_…\APLICAR_PARCHE.cmd`, with the same Windows user that runs ConfigParser
-   (Linux: `sh aplicar_parche.sh`). It checks the copy, changes the program and at the end runs `comprobar`: it must
+   (Linux: `sh aplicar_parche.sh`). It checks the copy, changes the program and at the end runs `check`: it must
    end with "READY". If the copy does not fully match, it lists the files and offers `REPAIR`; only if you type it does
    it bring the copy to the patch version, keeping the different files so you can go back.
 5. **If something fails, do not delete or copy anything:** follow the screen or §8. If `PAR-19` appears on the first
@@ -161,7 +162,7 @@ changes only the program: never `config\`, `entrada\`, `salida\` or the kit Pyth
    `historial_parches\` **is not deleted**: it keeps how to go back.
 
 **Going back (`REVERTIR`).** `historial_parches\<version>\REVERTIR.cmd` leaves the program as it was before the patch;
-`config\`, `entrada\` and `salida\` are not touched. Only if after the patch `procesar` or `comprobar` fail where they
+`config\`, `input\` and `output\` are not touched. Only if after the patch `process` or `check` fail where they
 used to work, or if the project team asks for it. With several patches, the latest one first.
 
 **Cloud or network folder.** The kit folder must not be in OneDrive, Google Drive, Dropbox, iCloud or in a
@@ -172,7 +173,7 @@ at the same time.
 ## 8. Half-applied patch: do not copy anything over it
 
 If a patch is cut off (the window was closed, the computer was shut down, a file was in use), the copy is
-protected: `procesar` and `comprobar` end with `ERROR [PRE-07]` and say what to run, and `PARCHE_A_MEDIAS_LEAME.txt`
+protected: `process` and `check` end with `ERROR [PRE-07]` and say what to run, and `PARCHE_A_MEDIAS_LEAME.txt`
 (the half-applied patch README) appears in the kit folder.
 
 1. **Do not copy anything over the folder or delete it:** the configuration and what the patch kept to go back would
@@ -188,20 +189,20 @@ protected: `procesar` and `comprobar` end with `ERROR [PRE-07]` and say what to 
 1. **Write down the code** in brackets (`PRE-…`, `CFG-…`, `COR-…`, `PAR-…`) and, if there is one, the reference
    `[ref …]` of "Internal ERROR" (for example `[ref pipeline:244@1.6.1]`): they are read out by phone. §14 says what to
    do with each code.
-2. **`salida\ultimo_error.txt`** (last error) keeps the code, the program (`procesar` or `comprobar`), the version, the
+2. **`output\ultimo_error.txt`** (last error) keeps the code, the program (`process` or `check`), the version, the
    date and the reference of the last error (never the error message): it helps if the window was already closed.
-3. **`diagnostico.cmd`** (the diagnostic; Linux: `sh diagnostico.sh`). It works even if the copy is damaged or a patch
-   is half-applied, does not connect to the network and only writes to `salida\`. It leaves
-   `salida\diagnostico_<date_time>\` with:
+3. **`diagnose.cmd`** (the diagnostic; Linux: `sh diagnose.sh`). It works even if the copy is damaged or a patch
+   is half-applied, does not connect to the network and only writes to `output\`. It leaves
+   `output\diagnostico_<date_time>\` with:
    - `diagnostico.txt`, the unencrypted summary (it can be read before sending it);
    - `diagnostico.zip.age` if there is a valid `config\age_destinatarios.txt`; if not, an unencrypted
      `diagnostico.zip`, with a warning;
-   - `local_only\correspondencia.txt` (the correspondence list), with the names of the files in `entrada\`: **it is
+   - `local_only\correspondencia.txt` (the correspondence list), with the names of the files in `input\`: **it is
      not sent**. Each line has the number, the first 8 characters of the SHA-256 and the file. Files are matched by
      their SHA-256, not by their number: the file numbers in `diagnostico.txt` are not the ones used in each run's
-     trace (`salida\<date_time>\local_only\diagnostico.txt`).
+     trace (`output\<date_time>\local_only\diagnostico.txt`).
 
-   It never carries captures, passwords, device names or IP addresses. If it cannot write to `salida\`, it shows the
+   It never carries captures, passwords, device names or IP addresses. If it cannot write to `output\`, it shows the
    summary with its codes on the console (code 1).
 4. **What to send** to the project team: `diagnostico.txt` and `diagnostico.zip.age` (or `diagnostico.zip`, with the
    client's agreement) and, if it was a patch, `historial_parches\aplicacion_<date_time>.txt`. Never captures,
@@ -212,18 +213,18 @@ protected: `procesar` and `comprobar` end with `ERROR [PRE-07]` and say what to 
 
 When the copy is damaged (`PRE-01`, `PRE-04`), the kit Python is altered (`PAR-03`) or a patch cannot move forward or
 go back (`PAR-15`). **Never copy the kit over the folder:** `config\` (public keys, expected devices, maps) and
-`salida\` would be lost.
+`output\` would be lost.
 
 First, repair with the latest patch: extract its zip inside the kit and run `APLICAR_PARCHE.cmd`; if the copy does not
 fully match, it offers `REPAIR`. If that is not possible, the last resort:
 
 1. Extract the kit zip (the client keeps it) into a **new folder** with a short path, for example
    `C:\ConfigParser\`, and without `%` in folder names (§3, step 1).
-2. **Move** (cut and paste) `config\`, `entrada\` and `salida\` from the old folder to the new folder. When Windows asks
+2. **Move** (cut and paste) `config\`, `input\` and `output\` from the old folder to the new folder. When Windows asks
    whether to replace the files of `config\`, accept replacing them. If you skip them, the new folder keeps the
    factory configuration and the old one is not lost: it is still in the old folder.
 3. Apply the latest patch in the new folder, or repair with it (`REPAIR`).
-4. Do not delete the old folder until `comprobar` says "READY" in the new one.
+4. Do not delete the old folder until `check` says "READY" in the new one.
 
 This applies to copies of this same version, in English. To replace a 1.6.0 folder (in Spanish) or a folder that was
 not the kit, follow §11.
@@ -237,16 +238,16 @@ copied by hand, a partial copy).
    `C:\ConfigParser\`; a path longer than about 190 characters does not work on Windows), without `%` in folder
    names, outside OneDrive and outside network folders. Do not copy loose files.
 2. Check the SHA-256 of the zip against the one read out by phone (§7, step 1, same command).
-3. Copy the captures to `entrada\` of the new folder.
+3. Copy the captures to `input\` of the new folder.
 4. From `config\` of the old folder, bring only `equipos_esperados.txt`, the maps (`zones_map.csv`,
    `networks_map.csv`) and `ciclo.csv` (a 1.6.0 `ciclo.csv` is still read), and `logo.png` if there is one. If earlier
-   runs used pseudonyms, also copy `salida\llave_seudonimos.txt` to `salida\` of the new folder, so that the pseudonyms
+   runs used pseudonyms, also copy `output\llave_seudonimos.txt` to `output\` of the new folder, so that the pseudonyms
    do not change.
 5. **Do not bring `opciones.ini`:** its options are now in English (`organization`, `project`, `pseudonymize`). Set
    them again in the new one (§13); if an old option is still there, `CFG-03` names the new one.
 6. Keep `config\age_destinatarios.txt` of the new folder in place, with the project public keys: with it, the package
    comes out encrypted. Do not remove it.
-7. Run `comprobar.cmd` and then `procesar.cmd` by double-clicking them, not `python procesar.py`: that way the kit
+7. Run `check.cmd` and then `process.cmd` by double-clicking them, not `python process.py`: that way the kit
    Python is used.
 8. Do not delete the old folder until you confirm that the new one works ("READY" and a run with its "SITE WRAP-UP").
 
@@ -297,14 +298,14 @@ column is the description of each code in the program.
 
 | Code | What happened | What to do |
 |---|---|---|
-| PRE-01 | Incomplete or damaged copy: a program file is missing or does not match SHA256SUMS.txt, or the list cannot be read. | Do not copy anything over it; `diagnostico.cmd` and §10 |
-| PRE-02 | Cannot write to salida/ (write test, free-space check, run-in-progress marker or the synthetic capture of comprobar). | Move the whole folder (cut and paste) to a local disk with write permission (§3, step 1) |
-| PRE-03 | Not enough free space on the salida/ drive. | Free up space or move the whole folder to another local drive |
+| PRE-01 | Incomplete or damaged copy: a program file is missing or does not match SHA256SUMS.txt, or the list cannot be read. | Do not copy anything over it; `diagnose.cmd` and §10 |
+| PRE-02 | Cannot write to output/ (write test, free-space check, run-in-progress marker or the synthetic capture of check). | Move the whole folder (cut and paste) to a local disk with write permission (§3, step 1) |
+| PRE-03 | Not enough free space on the output/ drive. | Free up space or move the whole folder to another local drive |
 | PRE-04 | The encryption self-test failed (damaged copy). | Like `PRE-01` |
 | PRE-05 | config/age_destinatarios.txt could not be read or is not valid. | Fix the line the console names (one `age1…` public key per line) and check again |
 | PRE-06 | There is a recipients file with another name in config/. | Rename it to `age_destinatarios.txt` (Windows hides the `.txt`) |
 | PRE-07 | A patch is half-applied or half-reverted (historial_parches/EN_CURSO.json). | §8: the `CONTINUAR.cmd` the console names |
-| PRE-08 | Another run is in progress in this folder (salida/EN_USO.txt is taken). | Wait for it to finish or close its window; run again |
+| PRE-08 | Another run is in progress in this folder (output/EN_USO.txt is taken). | Wait for it to finish or close its window; run again |
 | PRE-09 | Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, iCloud) or a network folder. | Move the whole folder (cut and paste) to a local disk; never copy over it |
 | PRE-10 | Warning: there is no SHA256SUMS.txt; copy integrity was not checked. | Use the folder of the delivered kit; if it is missing, report it |
 | PRE-11 | Warning: config/age_destinatarios.txt has only one recipient. | Expected if the client declined; if not, add their public key |
@@ -316,14 +317,14 @@ column is the description of each code in the program.
 | CFG-05 | config/equipos_esperados.txt could not be read (unreadable, NUL bytes or not UTF-8). | Save it as UTF-8 text, one name per line |
 | CFG-06 | A map in config/ (zones_map.csv, networks_map.csv or ciclo.csv) could not be read. | Save it as UTF-8 CSV and check the line the console gives |
 | CFG-07 | Netcap rejected a file in config/ or an option (FatalError; generic code). | Fix what the console says; if it is not clear, §9 |
-| CFG-08 | salida/llave_seudonimos.txt is not a valid pseudonym key. | Restore it from a backup; if it is deleted, the pseudonyms change |
-| CFG-09 | There are no files in entrada/. | Copy the captures to `entrada\` |
-| CFG-10 | The entrada/ folder could not be created. | Move the whole folder to a local disk with write permission |
+| CFG-08 | output/llave_seudonimos.txt is not a valid pseudonym key. | Restore it from a backup; if it is deleted, the pseudonyms change |
+| CFG-09 | There are no files in input/. | Copy the captures to `input\` |
+| CFG-10 | The input/ folder could not be created. | Move the whole folder to a local disk with write permission |
 | COR-01 | The output could not be encrypted: export.zip was left unencrypted (code 4). | §4, code 4 |
-| COR-02 | Netcap ended with a FatalError during the run (code 1). | Write down the text; `diagnostico.cmd` and §9 |
+| COR-02 | Netcap ended with a FatalError during the run (code 1). | Write down the text; `diagnose.cmd` and §9 |
 | COR-03 | Unexpected exception (code 1); the console shows the readable reference. | Write down the reference, set aside the last file added and run again; if it happens again, §9 |
 | PAR-01 | Patch: the ConfigParser kit folder was not found (the patch goes inside the kit, or --kit). | Extract the zip **inside** the kit folder (§7, step 3) |
-| PAR-02 | Patch: the copy does not match any version the patch accepts; nothing changed. | Confirm that it is the patch for that version; `diagnostico.cmd` and §9 |
+| PAR-02 | Patch: the copy does not match any version the patch accepts; nothing changed. | Confirm that it is the patch for that version; `diagnose.cmd` and §9 |
 | PAR-03 | Patch: the kit Python (python/ or python38/) is altered or incomplete; nothing changed. | §10 (the full kit is needed) |
 | PAR-04 | Patch (warning): the target version was already applied and intact; nothing changed. | Nothing |
 | PAR-05 | Patch: cannot write to the kit folder; nothing changed. | The same Windows user that runs ConfigParser; folder on a local disk |
@@ -331,7 +332,7 @@ column is the description of each code in the program.
 | PAR-07 | Patch: the patch folder is incomplete or damaged (patch tool, lists or payload); nothing changed. | Delete the extracted folder, check the SHA-256 of the zip and extract again |
 | PAR-08 | Patch: the target version is installed with files that do not match; nothing changed. | Apply again and type `REPAIR` if it is offered |
 | PAR-09 | Patch: a patch for another version is half-applied; finish it with that patch's CONTINUAR. | The `CONTINUAR.cmd` the console names |
-| PAR-10 | Patch: the journal historial_parches/EN_CURSO.json cannot be read or does not belong to the patch. | Do not copy anything over it; `diagnostico.cmd` and §9 |
+| PAR-10 | Patch: the journal historial_parches/EN_CURSO.json cannot be read or does not belong to the patch. | Do not copy anything over it; `diagnose.cmd` and §9 |
 | PAR-11 | Patch: REVERTIR with no half-applied patch, and the installed version is not that patch's target. | If the copy is already at the earlier version, nothing. If it does not match: `APLICAR_PARCHE.cmd` from the zip, type `REPAIR` and then revert |
 | PAR-12 | Patch: respaldo/ or estado_previo.json is missing or does not match its SHA-256; cannot revert. | Do not copy anything over it; §9 |
 | PAR-13 | Patch: nuevo/ is missing or does not match its SHA-256; cannot move forward (REVERTIR can). | `REVERTIR.cmd`, or `APLICAR_PARCHE.cmd` from the patch zip |

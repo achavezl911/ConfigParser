@@ -3,9 +3,9 @@
 
 Uso:  python tools/armar_kit.py --python <zip> [--python38 <zip>] [--destino <carpeta>] [--terceros <json>]
 
-El kit es la entrega (armar_entrega.contenido(): producto, COMANDOS_CAPTURA.txt, GUIA_CAMPO.txt y
-CONSTANCIA_CIFRADO.txt) más python/ y python38/ (cada zip de Python embebible extraído en la carpeta que le da
-tools/terceros.json), LICENCIAS/ (el LICENSE.txt de cada zip) y un único SHA256SUMS.txt de todo el kit, dentro de
+El kit es la entrega (armar_entrega.contenido(): producto, CAPTURE_COMMANDS.txt, FIELD_GUIDE.txt y
+ENCRYPTION_RECORD.txt) más python/ y python38/ (cada zip de Python embebible extraído en la carpeta que le da
+tools/terceros.json), LICENSES/ (el LICENSE.txt de cada zip) y un único SHA256SUMS.txt de todo el kit, dentro de
 ConfigParser_v<versión>/ (los lanzadores buscan python\\ y python38\\ junto a ellos). Destino por omisión: dist/.
 
 Un zip se admite solo si su SHA-256 está en terceros.json y la carpeta que le corresponde es la de la opción
@@ -29,7 +29,7 @@ TERCEROS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'terceros.js
 OPCIONES = (('python', '--python'), ('python38', '--python38'))   # carpeta en el kit, opción
 CAMPOS = ('nombre', 'version', 'url', 'sha256', 'licencia', 'carpeta')
 REQUERIDOS = ('python.exe', 'LICENSE.txt')
-LICENCIAS = 'LICENCIAS/%s-LICENSE.txt'   # nombre del zip sin .zip
+LICENCIAS = 'LICENSES/%s-LICENSE.txt'   # nombre del zip sin .zip
 
 TERCEROS_MAL = '%s no es una lista válida de terceros (%s).'
 HUELLA_DESCONOCIDA = ('%s: su SHA-256 (%s) no está en %s. Descargue el zip de la URL oficial que da ese archivo y '
@@ -105,7 +105,7 @@ def miembros(datos, etiqueta):
 
 def terceros_del_kit(rutas, terceros):
     """rutas: {carpeta: ruta del zip o None}. Devuelve [(ruta en el kit, bytes)] de python/, python38/ y
-    LICENCIAS/. Todo se comprueba aquí, antes de escribir nada."""
+    LICENSES/. Todo se comprueba aquí, antes de escribir nada."""
     conocidos = leer_terceros(terceros)
     out = []
     for carpeta, opcion in OPCIONES:
@@ -134,7 +134,7 @@ def terceros_del_kit(rutas, terceros):
 def armar(python, python38=None, destino=None, terceros=TERCEROS):
     """Arma el kit. Devuelve (ruta del zip, su SHA-256, rutas del kit). ErrorKit sin escribir nada."""
     extra = terceros_del_kit({'python': python, 'python38': python38}, terceros)
-    datos = sorted(E.contenido() + extra)   # extra solo va en python/, python38/ y LICENCIAS/: sin choques
+    datos = sorted(E.contenido() + extra)   # extra solo va en python/, python38/ y LICENSES/: sin choques
     datos.append((E.SUMAS, E.sumas(datos)))
     destino = destino or os.path.join(E.RAIZ, 'dist')
     os.makedirs(destino, exist_ok=True)
@@ -157,7 +157,7 @@ def main(argv=None):
         print('ERROR: %s' % exc, file=sys.stderr)
         return 1
     print('Kit: %s (%d archivos)' % (zpath, len(rels)))
-    for carpeta in ('python/', 'python38/', 'LICENCIAS/'):
+    for carpeta in ('python/', 'python38/', 'LICENSES/'):
         print('  %s: %d archivos' % (carpeta, sum(1 for r in rels if r.startswith(carpeta))))
     print('SHA-256: %s' % zsha)
     return 0

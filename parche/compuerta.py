@@ -2,9 +2,9 @@
 # -*- coding: ascii -*-
 """ConfigParser: compuerta de parche (1.6.1, 161-E1; docs/ARQUITECTURA.md, seccion 19).
 
-Plantilla. El aplicador de parches la copia en lugar de cada punto de entrada (procesar.py, comprobar.py) mientras
+Plantilla. El aplicador de parches la copia en lugar de cada punto de entrada (process.py, check.py) mientras
 aplica o revierte, con la marca de version cambiada por la version destino. ASCII puro, sin importar nada del kit
-(ni motor), sin cache de Python, sin traza, la misma pausa de procesar.py y codigo 1.
+(ni motor), sin cache de Python, sin traza, la misma pausa de process.py y codigo 1.
 """
 
 import sys

@@ -1,7 +1,7 @@
 # Datos del cliente: nunca se suben
-entrada/*
-!entrada/.gitkeep
-salida/
+input/*
+!input/.gitkeep
+output/
 
 # Entregas generadas
 dist/

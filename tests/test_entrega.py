@@ -26,17 +26,17 @@ if os.path.join(RAIZ, 'tools') not in sys.path:
 import armar_entrega as E  # noqa: E402
 
 ARBOL = {
-    'procesar.py': 'x',
-    'procesar.cmd': 'x',
-    'procesar.sh': 'x',
-    'comprobar.py': 'x',
-    'comprobar.cmd': 'x',
-    'comprobar.sh': 'x',
-    'diagnostico.py': 'x',
-    'diagnostico.cmd': 'x',
-    'diagnostico.sh': 'x',
-    'diagnostico_plantillas.py': 'x',
-    'LEEME.txt': 'x',
+    'process.py': 'x',
+    'process.cmd': 'x',
+    'process.sh': 'x',
+    'check.py': 'x',
+    'check.cmd': 'x',
+    'check.sh': 'x',
+    'diagnose.py': 'x',
+    'diagnose.cmd': 'x',
+    'diagnose.sh': 'x',
+    'diagnose_templates.py': 'x',
+    'README.txt': 'x',
     'README.md': 'no va',
     'motor/__init__.py': "__version__ = '9.9.9'\n",
     'motor/netcap_parser.py': 'x',
@@ -66,14 +66,14 @@ ARBOL = {
 }
 
 ESPERADO = [
-    'LEEME.txt', 'comprobar.cmd', 'comprobar.py', 'comprobar.sh', 'config/LEEME.txt', 'config/opciones.ini', 'config/zones_map.ejemplo.csv',
-    'diagnostico.cmd', 'diagnostico.py', 'diagnostico.sh', 'diagnostico_plantillas.py', 'motor/__init__.py',
+    'README.txt', 'check.cmd', 'check.py', 'check.sh', 'config/LEEME.txt', 'config/opciones.ini', 'config/zones_map.ejemplo.csv',
+    'diagnose.cmd', 'diagnose.py', 'diagnose.sh', 'diagnose_templates.py', 'motor/__init__.py',
     'motor/netcap/__init__.py', 'motor/netcap/parsers/__init__.py', 'motor/netcap/parsers/cisco.py',
-    'motor/netcap/redaccion/reglas.py', 'motor/netcap/util.py', 'motor/netcap_parser.py', 'procesar.cmd',
-    'procesar.py', 'procesar.sh',
+    'motor/netcap/redaccion/reglas.py', 'motor/netcap/util.py', 'motor/netcap_parser.py', 'process.cmd',
+    'process.py', 'process.sh',
 ]
 # D48: generados o copiados de docs/ (no salen de archivos())
-D48 = ['COMANDOS_CAPTURA.txt', 'CONSTANCIA_CIFRADO.txt', 'GUIA_CAMPO.txt']
+D48 = ['CAPTURE_COMMANDS.txt', 'ENCRYPTION_RECORD.txt', 'FIELD_GUIDE.txt']
 ENTREGA = sorted(ESPERADO + D48)
 
 
@@ -102,10 +102,10 @@ class TestEntrega(unittest.TestCase):
             zpath, zsha, rels = E.armar(os.path.join(self.tmp, n))
             self.assertEqual(rels, ENTREGA + ['SHA256SUMS.txt'])
             with zipfile.ZipFile(zpath) as zf:
-                self.assertEqual(zf.namelist(), ['ConfigParser_v9.9.9/entrada/'] +
+                self.assertEqual(zf.namelist(), ['ConfigParser_v9.9.9/input/'] +
                                  ['ConfigParser_v9.9.9/' + r for r in sorted(ENTREGA + ['SHA256SUMS.txt'])])
-                self.assertEqual(zf.read('ConfigParser_v9.9.9/GUIA_CAMPO.txt'), 'guía'.encode('utf-8'))
-                self.assertEqual(zf.read('ConfigParser_v9.9.9/CONSTANCIA_CIFRADO.txt'), b'constancia')
+                self.assertEqual(zf.read('ConfigParser_v9.9.9/FIELD_GUIDE.txt'), 'guía'.encode('utf-8'))
+                self.assertEqual(zf.read('ConfigParser_v9.9.9/ENCRYPTION_RECORD.txt'), b'constancia')
             with open(zpath, 'rb') as fh:
                 self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), zsha)
             shas.append(zsha)

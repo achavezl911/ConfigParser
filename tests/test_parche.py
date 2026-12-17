@@ -22,7 +22,7 @@ from tests import kit_parche as K
 import ap_codigos   # noqa: E402  (kit_parche pone parche/aplicador/ en sys.path)
 import ap_comun   # noqa: E402
 import ap_plantillas   # noqa: E402
-import diagnostico_plantillas as DP
+import diagnose_templates as DP
 from motor import motivos
 
 RAIZ = K.RAIZ
@@ -123,7 +123,7 @@ class TestCompuerta(unittest.TestCase):
 
         def pausa(fuente):
             return next(ast.dump(n) for n in ast.parse(fuente).body if getattr(n, 'name', '') == '_pausa')
-        self.assertEqual(pausa(datos), pausa(_leer('procesar.py')))
+        self.assertEqual(pausa(datos), pausa(_leer('process.py')))
         self.assertIn(b'sys.dont_write_bytecode = True', datos)
         importa = [n for n in ast.walk(ast.parse(datos)) if isinstance(n, (ast.Import, ast.ImportFrom))]
         self.assertEqual([a.name for n in importa for a in n.names], ['sys'])
@@ -131,7 +131,7 @@ class TestCompuerta(unittest.TestCase):
     def test_corre_sin_motor_con_pausa_y_codigo_1(self):
         tmp = tempfile.mkdtemp(prefix='compuerta_')
         self.addCleanup(shutil.rmtree, tmp, True)
-        guion = os.path.join(tmp, 'procesar.py')
+        guion = os.path.join(tmp, 'process.py')
         with open(guion, 'wb') as fh:
             fh.write(_leer('parche', 'compuerta.py').replace(b'<destino>', b'1.6.1'))
         envoltura = os.path.join(tmp, 'envoltura.py')
@@ -208,7 +208,7 @@ class TestLanzadores(unittest.TestCase):
         return out
 
     def test_cmd_busca_python_como_procesar_cmd(self):
-        cmd, proc = _leer('parche', 'APLICAR_PARCHE.cmd'), _leer('procesar.cmd')
+        cmd, proc = _leer('parche', 'APLICAR_PARCHE.cmd'), _leer('process.cmd')
         cmd.decode('ascii')
         self.assertEqual(cmd.count(b'\n'), cmd.count(b'\r\n'))
         a, b = self._bloques(cmd.decode('ascii')), self._bloques(proc.decode('ascii'))
@@ -220,7 +220,9 @@ class TestLanzadores(unittest.TestCase):
                           'if /i "%~n0"=="REVERTIR" set "CP_ACCION=revertir"',
                           '"%CP_EXE%" %CP_ARG% "%CP_AQUI%aplicador\\aplicar.py" %CP_ACCION% --kit "%CP_DIR%."\r\n'
                           'if not "%errorlevel%"=="0" exit /b %errorlevel%\r\n'
-                          '"%CP_EXE%" %CP_ARG% "%CP_DIR%comprobar.py"'):
+                          'set "CP_GUION=check.py"\r\n'   # EN-P1: comprobar.py si el kit quedó en la 1.6.0
+                          'if not exist "%CP_DIR%check.py" set "CP_GUION=comprobar.py"\r\n'
+                          '"%CP_EXE%" %CP_ARG% "%CP_DIR%%CP_GUION%"'):
             self.assertIn(fragmento, texto)
 
     def test_par01_igual_que_ap_codigos(self):
@@ -233,12 +235,14 @@ class TestLanzadores(unittest.TestCase):
 
     def test_sh_busca_python_como_procesar_sh(self):
         sh = _leer('parche', 'aplicar_parche.sh').decode('ascii')
-        proc = _leer('procesar.sh').decode('ascii')
+        proc = _leer('process.sh').decode('ascii')
         bucle = 'for py in "${CONFIGPARSER_PYTHON:-}" python3 python; do'
         self.assertIn(bucle, sh)
         self.assertIn(bucle, proc)
         self.assertIn('"$py" "$aqui/aplicador/aplicar.py" "$accion" --kit "$kit" || exit $?\n'
-                      '        exec "$py" "$kit/comprobar.py"', sh)
+                      '        guion=check.py\n'
+                      '        [ -f "$kit/$guion" ] || guion=comprobar.py   # el kit quedo en la 1.6.0\n'
+                      '        exec "$py" "$kit/$guion"', sh)
         self.assertNotIn('\r', sh)
         if os.name == 'posix':
             self.assertTrue(os.access(os.path.join(PARCHE, 'aplicar_parche.sh'), os.X_OK))
@@ -261,11 +265,11 @@ class TestSinKit(unittest.TestCase):
 
     def test_sin_listas_par07(self):
         kit = os.path.join(self.tmp, 'kit')
-        K.escribir_arbol(kit, {'procesar.py': b'', 'motor/__init__.py': b''})
+        K.escribir_arbol(kit, {'process.py': b'', 'motor/__init__.py': b''})
         casa = K.armar_parche(kit, {}, {})
         codigo, texto = K.aplicar('aplicar', kit, casa)
         self.assertEqual((codigo, 'ERROR [PAR-07]' in texto), (1, True))
-        self.assertEqual(sorted(os.listdir(kit)), sorted([K.PARCHE, 'procesar.py', 'motor']))
+        self.assertEqual(sorted(os.listdir(kit)), sorted([K.PARCHE, 'process.py', 'motor']))
 
     def test_uso(self):
         dichas = []
@@ -275,7 +279,7 @@ class TestSinKit(unittest.TestCase):
 
     def test_aplicador_incompleto_sin_traza(self):
         kit = os.path.join(self.tmp, 'kit')
-        K.escribir_arbol(kit, {'procesar.py': b'', 'motor/__init__.py': b''})
+        K.escribir_arbol(kit, {'process.py': b'', 'motor/__init__.py': b''})
         casa = K.armar_parche(kit, {}, {})
         os.remove(os.path.join(casa, 'aplicador', 'ap_llevar.py'))
         codigo, salida = K.correr([os.path.join(casa, 'aplicador', 'aplicar.py'), 'aplicar'])

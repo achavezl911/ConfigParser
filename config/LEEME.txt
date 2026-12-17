@@ -40,7 +40,7 @@ copy one with the exact name and edit it.
                      at most 20). With only one, the console warns after
                      encrypting: that is expected if the client declined.
                      If it exists, each run leaves export.zip.age; see
-                     "ENCRYPTED OUTPUT" in LEEME.txt. An invalid line, a test
+                     "ENCRYPTED OUTPUT" in README.txt. An invalid line, a test
                      key or a post-quantum key (age1pq1...) stops the run
                      with a message (code 1). Never copy a private key here
                      (AGE-SECRET-KEY-1...).
@@ -48,7 +48,7 @@ copy one with the exact name and edit it.
                      "destinatarios", except the example
                      (age-destinatarios.txt, .txt.txt...), gives code 1.
                      If it is missing, the console says
-                     "Encryption: no (...)": do not process (see LEEME.txt).
+                     "Encryption: no (...)": do not process (see README.txt).
                      Example: age_destinatarios.ejemplo.txt
   equipos_esperados.txt
                      Expected devices in the site capture, one name per line

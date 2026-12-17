@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ConfigParser: comprueba que este equipo puede procesar (1.6.0, D44), sin leer entrada/.
+"""ConfigParser: comprueba que este equipo puede procesar (1.6.0, D44), sin leer input/.
 
 Hace la verificación previa (copia íntegra, escritura y espacio) y una corrida completa con una captura sintética en
-salida/comprobacion_<fecha_hora>/ (paquete en resultado/). Termina con «LISTO: este equipo puede procesar.» y código
-0, o con el error y su código. Uso: comprobar.cmd (Windows) o sh comprobar.sh (Linux); con Python 3.8 o posterior
-también python comprobar.py.
+output/comprobacion_<fecha_hora>/ (paquete en resultado/). Termina con «LISTO: este equipo puede procesar.» y código
+0, o con el error y su código. Uso: check.cmd (Windows) o sh check.sh (Linux); con Python 3.8 o posterior
+también python check.py.
 """
 
 import os
 import sys
 
-# Escribe solo en salida/: sin cachés de Python (__pycache__) junto al producto.
+# Escribe solo en output/: sin cachés de Python (__pycache__) junto al producto.
 sys.dont_write_bytecode = True
 
 # El texto de PRE-01 (motor/previa.py, COPIA_DANADA % 'motor'): aquí motor/ puede no importarse.
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (motor). Do not copy anything over the folder or '
-                'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
+                'delete it: you would lose your configuration. Run diagnose.cmd and follow the field guide, '
                 'section "Reinstall without losing data".')
 # W-05: la frase de ruta larga de motor/previa.py (RUTA_LARGA y RUTA_LARGA_TEXTO): desde unos 212 caracteres de carpeta,
 # motor/ no se puede importar en Windows y esta es la única PRE-01 que se ve
@@ -35,7 +35,7 @@ def _pausa():
 
 if __name__ == '__main__':
     if sys.version_info < (3, 8):
-        print('ConfigParser needs Python 3.8 or later (current version: %s). Run comprobar.cmd from the full kit (it '
+        print('ConfigParser needs Python 3.8 or later (current version: %s). Run check.cmd from the full kit (it '
               'has Python in the python folder) or set CONFIGPARSER_PYTHON to the path of a Python 3.8 or later.'
               % sys.version.split()[0])
         _pausa()

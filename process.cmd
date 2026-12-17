@@ -1,16 +1,16 @@
 @echo off
 rem ConfigParser: lanzador para Windows (D43). Busca Python 3.8 o posterior y
-rem corre procesar.py de esta misma carpeta. Orden: CONFIGPARSER_PYTHON; el del
+rem corre process.py de esta misma carpeta. Orden: CONFIGPARSER_PYTHON; el del
 rem kit (en Windows 10 o posterior python\ y, si falta o no pasa la prueba,
 rem python38\; en uno anterior solo python38\); py -3 y python del sistema.
-rem Devuelve el codigo de procesar.py. Con el argumento comprobar corre
-rem comprobar.py (D44: lo usa comprobar.cmd).
+rem Devuelve el codigo de process.py. Con el argumento check corre
+rem check.py (D44: lo usa check.cmd).
 rem 1.6.1: sin el guion, PRE-01 (W-03); CONFIGPARSER_PYTHON que no sirve, un aviso (W-17).
 setlocal EnableExtensions DisableDelayedExpansion
 set "CP_DIR=%~dp0"
 set "CP_ARG="
-set "CP_GUION=procesar.py"
-if /i "%~1"=="comprobar" set "CP_GUION=comprobar.py"
+set "CP_GUION=process.py"
+if /i "%~1"=="check" set "CP_GUION=check.py"
 if not exist "%CP_DIR%%CP_GUION%" goto sin_guion
 
 if not defined CONFIGPARSER_PYTHON goto kit
@@ -52,7 +52,7 @@ exit /b 1
 
 :sin_guion
 rem W-03: sin el guion (copia cortada, antivirus) el texto de PRE-01 de motor\previa.py y codigo 1
->&2 echo ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%CP_GUION%). Do not copy anything over the folder or delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section "Reinstall without losing data".
+>&2 echo ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%CP_GUION%). Do not copy anything over the folder or delete it: you would lose your configuration. Run diagnose.cmd and follow the field guide, section "Reinstall without losing data".
 echo Press any key to close this window.
 pause >nul
 exit /b 1

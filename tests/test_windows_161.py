@@ -26,8 +26,8 @@ RAIZ = os.path.dirname(HERE)
 if RAIZ not in sys.path:
     sys.path.insert(0, RAIZ)
 
-import diagnostico as DG  # noqa: E402
-import diagnostico_plantillas as DP  # noqa: E402
+import diagnose as DG  # noqa: E402
+import diagnose_templates as DP  # noqa: E402
 from motor import orquestador as O  # noqa: E402
 from motor import previa as P  # noqa: E402
 from motor.netcap import cli, pipeline, util  # noqa: E402
@@ -51,9 +51,9 @@ def _honda(base, largo):
 
 
 def _kit(raiz):
-    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en entrada/: procesar da código 0."""
-    os.makedirs(os.path.join(raiz, 'entrada'), exist_ok=True)
-    with open(os.path.join(raiz, 'entrada', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
+    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en input/: procesar da código 0."""
+    os.makedirs(os.path.join(raiz, 'input'), exist_ok=True)
+    with open(os.path.join(raiz, 'input', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
         fh.write(P.CAPTURA)
     return raiz
 
@@ -71,7 +71,7 @@ class TestRutaLarga(_Tmp):
         return runpy.run_path(os.path.join(RAIZ, rel), run_name='copia')
 
     def test_copias_iguales(self):
-        for rel in ('procesar.py', 'comprobar.py'):
+        for rel in ('process.py', 'check.py'):
             g = self.copias(rel)
             self.assertEqual((g['RUTA_LARGA'], g['RUTA_LARGA_TEXTO']), (P.RUTA_LARGA, P.RUTA_LARGA_TEXTO), rel)
         self.assertEqual(DG.RUTA_LARGA, P.RUTA_LARGA)
@@ -92,7 +92,7 @@ class TestRutaLarga(_Tmp):
 
     def test_pre01_y_pre02_de_procesar_y_comprobar(self):
         raiz = _kit(_honda(self.tmp, 230))
-        with open(os.path.join(raiz, 'salida'), 'w', encoding='ascii') as fh:   # PRE-02: salida es un archivo
+        with open(os.path.join(raiz, 'output'), 'w', encoding='ascii') as fh:   # PRE-02: salida es un archivo
             fh.write('x')
         frase = P.RUTA_LARGA_TEXTO % 230
         with mock.patch.object(P, 'EN_WINDOWS', True):
@@ -101,14 +101,14 @@ class TestRutaLarga(_Tmp):
                 self.assertEqual(codigo, 1, out + err)
                 self.assertTrue(err.startswith('ERROR [PRE-02]: '), err)
                 self.assertTrue(err.endswith('.' + frase + '\n'), err)
-            os.remove(os.path.join(raiz, 'salida'))
+            os.remove(os.path.join(raiz, 'output'))
             with open(os.path.join(raiz, P.SUMAS), 'w', encoding='ascii') as fh:   # PRE-01: no coincide
-                fh.write('%s  procesar.py\n' % ('0' * 64))
+                fh.write('%s  process.py\n' % ('0' * 64))
             codigo, out, err = _orq(O.main, raiz)
-            self.assertEqual((codigo, err), (1, 'ERROR [PRE-01]: %s%s\n' % (P.COPIA_DANADA % 'procesar.py', frase)))
+            self.assertEqual((codigo, err), (1, 'ERROR [PRE-01]: %s%s\n' % (P.COPIA_DANADA % 'process.py', frase)))
             os.remove(os.path.join(raiz, P.SUMAS))
-            shutil.rmtree(os.path.join(raiz, 'entrada'))
-            os.makedirs(os.path.join(raiz, 'entrada'))
+            shutil.rmtree(os.path.join(raiz, 'input'))
+            os.makedirs(os.path.join(raiz, 'input'))
             codigo, out, err = _orq(O.main, raiz)   # otro código: sin la frase
             self.assertEqual(codigo, 1, out + err)
             self.assertTrue(err.startswith('ERROR [CFG-09]: '), err)
@@ -118,12 +118,12 @@ class TestRutaLarga(_Tmp):
         self.assertNotIn('Windows cannot handle it', out + err)
 
     def test_pre01_sin_motor(self):
-        """procesar.py y comprobar.py sin motor/ (desde unos 212 caracteres no se importa en Windows)."""
+        """process.py y check.py sin motor/ (desde unos 212 caracteres no se importa en Windows)."""
         simular = ("import os, runpy, sys; sys.dont_write_bytecode = True; os.name = sys.argv[2]; "
                    "runpy.run_path(sys.argv[1], run_name='__main__')")
         for largo in (120, 230):
             carpeta = _honda(os.path.join(self.tmp, str(largo)), largo)
-            for guion in ('procesar.py', 'comprobar.py'):
+            for guion in ('process.py', 'check.py'):
                 shutil.copy2(os.path.join(RAIZ, guion), carpeta)
                 for nombre in ('nt', 'posix'):
                     with self.subTest(largo=largo, guion=guion, sistema=nombre):
@@ -160,13 +160,13 @@ class TestRutasExtendidas(_Tmp):
 
     def test_previa(self):
         a, b, fs = self.desvio()
-        os.makedirs(os.path.join(b, 'salida', 'comprobacion_1'))
+        os.makedirs(os.path.join(b, 'output', 'comprobacion_1'))
         with mock.patch.object(P, 'netcap', mock.Mock(fs_path=fs)):   # previa solo usa netcap.fs_path
-            P.escribir_captura(os.path.join(a, 'salida', 'comprobacion_1', 'entrada_sintetica'))
-            P.escritura(os.path.join(a, 'salida'))
-        self.assertTrue(os.path.isfile(os.path.join(b, 'salida', 'comprobacion_1', 'entrada_sintetica',
+            P.escribir_captura(os.path.join(a, 'output', 'comprobacion_1', 'entrada_sintetica'))
+            P.escritura(os.path.join(a, 'output'))
+        self.assertTrue(os.path.isfile(os.path.join(b, 'output', 'comprobacion_1', 'entrada_sintetica',
                                                     P.CAPTURA_NOMBRE)))
-        self.assertEqual(os.listdir(os.path.join(b, 'salida')), ['comprobacion_1'])   # la prueba se borró
+        self.assertEqual(os.listdir(os.path.join(b, 'output')), ['comprobacion_1'])   # la prueba se borró
         self.assertFalse(os.path.exists(a))
 
     def test_paquete_del_diagnostico(self):
@@ -174,7 +174,7 @@ class TestRutasExtendidas(_Tmp):
         with mock.patch.object(DG, 'fs_path', side_effect=fs):
             nombre, finales = DG.escribir_paquete(a, '20261214_100000', [DG.L('diario_no')],
                                                   {'omitidas': 0, 'zip': [], 'correspondencia': ['1  --------  x']})
-        carpeta = os.path.join(b, 'salida', nombre)
+        carpeta = os.path.join(b, 'output', nombre)
         for rel in ('diagnostico.txt', 'diagnostico.zip', os.path.join('local_only', 'correspondencia.txt')):
             self.assertTrue(os.path.isfile(os.path.join(carpeta, rel)), rel)
         self.assertFalse(os.path.exists(a))
@@ -297,8 +297,8 @@ class TestArchivoTomado(_Tmp):
                 mock.patch.object(cli.os, 'remove', side_effect=quitar):
             codigo, out, err = _orq(O.main, raiz)
         self.assertEqual(codigo, 1, out + err)
-        carpeta = [n for n in os.listdir(os.path.join(raiz, 'salida')) if n[:1].isdigit()][0]
-        self.assertIn(cli.NOT_DELETED % os.path.join(raiz, 'salida', carpeta, 'export.zip'), err.splitlines())
+        carpeta = [n for n in os.listdir(os.path.join(raiz, 'output')) if n[:1].isdigit()][0]
+        self.assertIn(cli.NOT_DELETED % os.path.join(raiz, 'output', carpeta, 'export.zip'), err.splitlines())
         self.assertEqual(self.pausas, [1.0] * 4)
 
 

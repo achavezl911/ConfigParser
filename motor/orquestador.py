@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """Flujo sin banderas de ConfigParser (docs/ARQUITECTURA.md, sección 6).
 
-entrada/ -> Netcap (con el manejador ACP para .pdf) -> salida/<AAAAMMDD_HHMMSS>/export.zip
+input/ -> Netcap (con el manejador ACP para .pdf) -> output/<AAAAMMDD_HHMMSS>/export.zip
 
-Garantías: no modifica entrada/, escribe solo en salida/ (y crea entrada/ si no existe), nunca muestra una traza
+Garantías: no modifica input/, escribe solo en output/ (y crea input/ si no existe), nunca muestra una traza
 y, ante un error o una interrupción, no deja nada sin verificar en export/ ni en export.zip.
 
 1.6.0 (D44): antes de crear la carpeta de la corrida, la verificación previa (previa.py). comprobar() la corre y
-luego procesa una captura sintética en salida/comprobacion_<AAAAMMDD_HHMMSS>/ (resultado/) sin leer entrada/.
+luego procesa una captura sintética en output/comprobacion_<AAAAMMDD_HHMMSS>/ (resultado/) sin leer input/.
 
 1.6.0 (D45): con config/age_destinatarios.txt, la verificación previa corre la autoprueba del cifrado y lee las
 llaves; tras una corrida con código 0 o 2, export.zip se cifra en formato age (cifrado.py) y se verifica de vuelta
@@ -19,9 +19,9 @@ hay paquete; config/equipos_esperados.txt (opcional) agrega los equipos esperado
 no estaban en la lista. Solo conteos, id de equipo, nombres de archivo y textos fijos.
 
 1.6.1 (161-B): «ERROR [<código>]: <texto>» (motivos.py); aviso de carpeta sincronizada o de red (ubicacion.py) y
-diario de parches antes de todo; procesar() toma salida/EN_USO.txt durante la corrida (marca.py).
+diario de parches antes de todo; procesar() toma output/EN_USO.txt durante la corrida (marca.py).
 
-1.6.1 (161-C): traza local_only/diagnostico.txt y salida/ultimo_error.txt (traza.py, observador de Netcap); errores
+1.6.1 (161-C): traza local_only/diagnostico.txt y output/ultimo_error.txt (traza.py, observador de Netcap); errores
 después de la previa con código COR-nn y avisos de la previa con PRE-09 en adelante (motivos.py).
 """
 
@@ -63,7 +63,7 @@ CIFRADO_SI = 'Encryption: export.zip.age (%d %s)'
 CIFRADO_SHA = 'SHA-256 (export.zip.age): %s'
 LLEVAR = ('Take only export.zip.age, export.zip.age.sha256 and export.zip.sha256. export/ and export.zip stay '
           'unencrypted on this computer so the client can review them.')
-NO_CIFRADO = ('The output could not be encrypted (%s); export.zip was left unencrypted in %s. Run procesar '
+NO_CIFRADO = ('The output could not be encrypted (%s); export.zip was left unencrypted in %s. Run process '
               'again; if it fails again, do not take export.zip without the client\'s written agreement.')
 REINTENTOS, PAUSA = 5, 1.0   # W-07: export.zip tomado por otro programa (antivirus); como el aplicador de parches
 DORMIR = time.sleep          # las pruebas lo cambian
@@ -92,22 +92,22 @@ CIERRE_SIN_CAPTURA = 'Expected devices without a capture (%d): %s'
 CIERRE_NO_ESPERADOS = 'Captured devices that were not on the list (%d): %s'
 CIERRE_NINGUNO = 'none'
 CIERRE_MAS = '… and %d more'
-CIERRE_ANTES = ('Before you leave: capture again what is missing, copy it to entrada\\ and run again; each run '
+CIERRE_ANTES = ('Before you leave: capture again what is missing, copy it to input\\ and run again; each run '
                 'creates a new folder.')
 CIERRE_ERROR = 'Warning: the site wrap-up could not be built (%s); the package does not change.'
 CIERRE_MAX = 30   # equipos (o archivos, o nombres) por lista; el resto, «… y N más»
 
 
 def main(raiz=None):
-    """procesar.py. Devuelve el código de salida del producto: 0 a 4 (ver README.md)."""
-    return _envolver(_correr, raiz, 'procesar')
+    """process.py. Devuelve el código de salida del producto: 0 a 4 (ver README.md)."""
+    return _envolver(_correr, raiz, 'process')
 
 
 def comprobar(raiz=None, ultimo_error=True, autoprueba=None):
-    """comprobar.py (D44): verificación previa y corrida sobre la captura sintética. Mismos códigos. 161-C: con
-    ultimo_error=False (autoprueba de diagnostico) no toca salida/ultimo_error.txt. 161-D2: autoprueba, el dict de
+    """check.py (D44): verificación previa y corrida sobre la captura sintética. Mismos códigos. 161-C: con
+    ultimo_error=False (autoprueba de diagnostico) no toca output/ultimo_error.txt. 161-D2: autoprueba, el dict de
     diagnostico con 'marca' (nombre, texto), recibe 'traza' (su código de motivo) y 'carpeta', con la marca dentro."""
-    return _envolver(lambda r, c, t: _comprobar(r, c, t, autoprueba), raiz, 'comprobar', ultimo_error)
+    return _envolver(lambda r, c, t: _comprobar(r, c, t, autoprueba), raiz, 'check', ultimo_error)
 
 
 def _envolver(funcion, raiz, comando, ultimo_error=True):
@@ -145,17 +145,17 @@ def _envolver(funcion, raiz, comando, ultimo_error=True):
 def _correr(raiz, consola, traza):
     _cabecera()
     _inicio(raiz)
-    entrada = os.path.join(raiz, 'entrada')
+    entrada = os.path.join(raiz, 'input')
     n = contar_entradas(entrada)
     print('Input: %s (%s)' % (entrada, _archivos(n)))
     if n == 0:
         raise ErrorConfig('CFG-09', 'There are no files in %s. Copy there the command outputs (txt, log, docx, '
-                          'rtf, csv from the FMC) and the Access Control Policy PDF, and run procesar again.'
+                          'rtf, csv from the FMC) and the Access Control Policy PDF, and run process again.'
                           % entrada)
     args, seudo, esperados = _config(raiz)
     destinatarios, en_uso = _previa(raiz, entrada, traza, True)
     with en_uso:   # 161-B: se cierra y se borra al salir (cualquier código, excepción o Ctrl+C), antes de la pausa
-        base = os.path.join(raiz, 'salida')
+        base = os.path.join(raiz, 'output')
         cortada = corrida_cortada(base) if en_uso.huerfana else []   # W-06, antes de crear la carpeta nueva
         for linea in cortada:
             print(linea)
@@ -166,18 +166,18 @@ def _correr(raiz, consola, traza):
 
 
 def _comprobar(raiz, consola, traza, autoprueba=None):
-    """No lee ni exige entrada/: en salida/comprobacion_<fecha_hora>/ van la captura sintética (entrada_sintetica/)
+    """No lee ni exige input/: en output/comprobacion_<fecha_hora>/ van la captura sintética (entrada_sintetica/)
     y la corrida con la config/ real (resultado/: Netcap no admite la entrada dentro de --output). La llave de
     seudónimos se usa si existe; no se crea. Con destinatarios, el paquete sintético también se cifra. D47: valida
     config/equipos_esperados.txt, pero no hay cierre de sitio (la captura es sintética)."""
     if autoprueba is not None:
         autoprueba['traza'] = traza
     _cabecera()
-    print('Check: pre-check and one run with a synthetic capture (entrada/ is not read).')
+    print('Check: pre-check and one run with a synthetic capture (input/ is not read).')
     _inicio(raiz)
     args, seudo, _esperados = _config(raiz)
     destinatarios = _previa(raiz, None, traza)[0]
-    base = os.path.join(raiz, 'salida')
+    base = os.path.join(raiz, 'output')
     extra, llave_previa = _seudonimos(base, seudo)
     carpeta = carpeta_salida(base, 'comprobacion_')
     entrada = os.path.join(carpeta, 'entrada_sintetica')
@@ -200,7 +200,7 @@ def _cabecera():
 
 
 def _inicio(raiz):
-    """161-B, antes de config/ y entrada/: el aviso D85 (no cambia el código) y el diario de parches (D73)."""
+    """161-B, antes de config/ y input/: el aviso D85 (no cambia el código) y el diario de parches (D73)."""
     aviso = ubicacion.aviso(raiz)
     if aviso:
         print(aviso)
@@ -224,7 +224,7 @@ def _previa(raiz, entrada, traza, marcar=False):
     (procesar), la marca se toma antes de la línea. 161-C: la previa pasó (traza y ultimo_error.txt «sin error»)."""
     n, libre = previa.verificar(raiz, entrada)
     destinatarios = previa.destinatarios(raiz)
-    en_uso = marca.tomar(os.path.join(raiz, 'salida')) if marcar else None
+    en_uso = marca.tomar(os.path.join(raiz, 'output')) if marcar else None
     traza.previa(n)
     if n is None:
         print(previa.LINEA_SIN_SUMAS)
@@ -233,7 +233,7 @@ def _previa(raiz, entrada, traza, marcar=False):
 
 
 def _seudonimos(base, seudo):
-    """(argumentos, hay llave previa). Con seudonimización, la llave de salida/ se valida y se usa si existe."""
+    """(argumentos, hay llave previa). Con seudonimización, la llave de output/ se valida y se usa si existe."""
     if not seudo:
         return [], False
     llave = os.path.join(base, LLAVE)
@@ -255,7 +255,7 @@ def _opciones(raiz, args):
 
 def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, destinatarios=None, consola=None,
               cierre=False, esperados=None, log=()):
-    """Corre Netcap. Sin llave previa, la generada se copia a salida/ (base) solo si persistir_llave. Con código 0
+    """Corre Netcap. Sin llave previa, la generada se copia a output/ (base) solo si persistir_llave. Con código 0
     o 2, el paso de cifrado (D45), que puede cambiarlo a 4. D47: la carpeta de la corrida es la de consola.txt;
     con cierre y paquete (verificación de secretos OK), el bloque «CIERRE DE SITIO» al final. W-06: las líneas de
     log se agregan a local_only/run.log de la corrida, si Netcap lo escribió."""
@@ -288,7 +288,7 @@ def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, dest
 
 
 def corrida_cortada(base):
-    """W-06: con una marca huérfana, la corrida que se cortó es la más reciente de salida/ (nombre de carpeta_salida;
+    """W-06: con una marca huérfana, la corrida que se cortó es la más reciente de output/ (nombre de carpeta_salida;
     la limpieza corre antes de crear la carpeta nueva). Si tiene export/ y no export.zip, se borra solo su export/.
     Devuelve las líneas PRE-12 (ruta relativa al kit). EN-M: las anteriores no se tocan aunque no tengan export.zip
     (p. ej. el cliente lo borró), ni una corrida que terminó (código 0, 2 o 4: export.zip; 1 o 3: sin export/)."""
@@ -305,7 +305,7 @@ def corrida_cortada(base):
             or os.path.lexists(netcap.fs_path(os.path.join(carpeta, 'export.zip')))):
         return []
     shutil.rmtree(export, ignore_errors=True)
-    rel = os.path.join('salida', nombre, 'export')
+    rel = os.path.join('output', nombre, 'export')
     return [(CORTADA_QUEDA if os.path.lexists(export) else CORTADA) % rel]
 
 
@@ -424,7 +424,7 @@ def _borrar(rutas):
 
 
 def contar_entradas(entrada):
-    """Crea entrada/ si no existe. Cuenta los archivos utilizables (sin ocultos, ~$*, .gitkeep)."""
+    """Crea input/ si no existe. Cuenta los archivos utilizables (sin ocultos, ~$*, .gitkeep)."""
     if not os.path.isdir(entrada):
         try:
             os.makedirs(entrada)
@@ -532,7 +532,7 @@ def leer_esperados(carpeta):
 
 
 def carpeta_salida(base, prefijo=''):
-    """salida/<prefijo><AAAAMMDD_HHMMSS>; si existe, _2, _3... Nunca se reutiliza una carpeta (Netcap la crea)."""
+    """output/<prefijo><AAAAMMDD_HHMMSS>; si existe, _2, _3... Nunca se reutiliza una carpeta (Netcap la crea)."""
     sello = prefijo + datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     ruta, n = os.path.join(base, sello), 1
     while os.path.exists(ruta):
@@ -567,7 +567,7 @@ def datos_manifiesto(raiz):
         dirs[:] = [d for d in dirs if d != '__pycache__']
         rel = os.path.relpath(base, raiz).replace(os.sep, '/')
         motor.extend(rel + '/' + n for n in nombres if n.endswith('.py'))
-    archivos = ['procesar.py'] + sorted(motor)
+    archivos = ['process.py'] + sorted(motor)
     sha = {}
     for rel in archivos:
         p = os.path.join(raiz, *rel.split('/'))

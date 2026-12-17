@@ -4,7 +4,8 @@
 - Base: el producto real de la 1.6.0 (git archive b714045, armado con su propio tools/armar_entrega.py).
 - Destino: el producto de esta rama (tools/armar_entrega.py).
 - python/ y python38/ sintéticos, solo para las huellas: las corridas usan el Python de la suite.
-- config/, entrada/ y salida/ con contenido de cliente simulado (sintético, rangos de documentación).
+- config/, entrada/ y salida/ (la base 1.6.0; input/ y output/ desde la 1.6.1, EN-P1) con contenido de cliente
+  simulado (sintético, rangos de documentación).
 - SHA256SUMS.txt como lo arma la entrega (CRLF, en orden), con las líneas de Python como el kit completo.
 - La carpeta del parche se arma como la armará 161-F (ap_secuencia.py describe su forma).
 - 161-E2: una versión destino+1 sintética (SIGUIENTE: el destino con __version__ = '1.6.2') y su parche, para las
@@ -36,7 +37,7 @@ if APLICADOR not in sys.path:
     sys.path.insert(0, APLICADOR)
 
 import ap_comun   # noqa: E402  (módulos hermanos del aplicador, por nombre)
-import diagnostico_plantillas as DP   # noqa: E402
+import diagnose_templates as DP   # noqa: E402
 import aplicar as ap_aplicar   # noqa: E402
 
 COMMIT_BASE = 'b714045'
@@ -45,7 +46,9 @@ PARCHE = 'ConfigParser_parche_%s_a_%s' % (BASE, DESTINO)
 PARCHE_SIGUIENTE = 'ConfigParser_parche_%s_a_%s' % (DESTINO, SIGUIENTE)
 SUMAS = 'SHA256SUMS.txt'
 LEEME = 'PARCHE_A_MEDIAS_LEAME.txt'
-CLIENTE = ('config', 'entrada', 'salida')
+CLIENTE = ('config', 'entrada', 'salida', 'input', 'output')   # EN-P1: los de la 1.6.0 y los de la 1.6.1
+CARPETAS = {'procesar.py': ('entrada', 'salida'), 'process.py': ('input', 'output')}   # entrada y salida por versión
+GUIONES = ('process.py', 'check.py', 'procesar.py', 'comprobar.py')   # EN-P1: puntos de entrada de las dos
 FUERA = CLIENTE + ('historial_parches', PARCHE, PARCHE_SIGUIENTE, LEEME)
 DANADA = 'incomplete or damaged'
 DANADA_160 = 'incompleta o dañada'   # EN-D: la base 1.6.0 sigue en español
@@ -61,10 +64,10 @@ PYTHON = {
 }
 CAPTURA = (b'lab-sw-02#show running-config\r\nhostname lab-sw-02\r\n!\r\ninterface Vlan20\r\n'
            b' ip address 192.0.2.20 255.255.255.0\r\n!\r\nend\r\n')
-SALIDA_PREVIA = {
-    'salida/20261201_090000/local_only/consola.txt': b'Corrida sintetica anterior\r\n',
-    'salida/20261201_090000/export.zip': b'PK zip sintetico de una corrida anterior',
-    'salida/notas_del_cliente.txt': b'notas sinteticas\r\n',
+SALIDA_PREVIA = {   # bajo la carpeta de salida del kit (salida/ en la 1.6.0)
+    '20261201_090000/local_only/consola.txt': b'Corrida sintetica anterior\r\n',
+    '20261201_090000/export.zip': b'PK zip sintetico de una corrida anterior',
+    'notas_del_cliente.txt': b'notas sinteticas\r\n',
 }
 
 
@@ -188,12 +191,14 @@ class Plantilla(object):
     @staticmethod
     def escribir_kit(kit, archivos, lista, cliente):
         escribir_arbol(kit, dict(archivos, **{SUMAS: lista}))
-        os.makedirs(os.path.join(kit, 'entrada'), exist_ok=True)
+        entrada, salida = carpetas(archivos)
+        os.makedirs(os.path.join(kit, entrada), exist_ok=True)
         if cliente:   # D69: lo del cliente, que el parche nunca toca
             with open(os.path.join(kit, 'config', 'opciones.ini'), 'ab') as fh:
                 fh.write(b'\r\n; ajuste del cliente (sintetico)\r\n')
-            escribir_arbol(kit, dict(SALIDA_PREVIA, **{'config/equipos_esperados.txt': b'lab-sw-02\r\n',
-                                                       'entrada/lab-sw-02.txt': CAPTURA}))
+            previa = {salida + '/' + r: d for r, d in SALIDA_PREVIA.items()}
+            escribir_arbol(kit, dict(previa, **{'config/equipos_esperados.txt': b'lab-sw-02\r\n',
+                                                entrada + '/lab-sw-02.txt': CAPTURA}))
 
     def nuevo_kit(self, donde=None):
         """Una copia del kit base con la carpeta del parche; donde: su ruta (por omisión, una nueva en el temporal)."""
@@ -220,7 +225,7 @@ class Plantilla(object):
 
 
 def arbol(kit):
-    """{ruta: huella} de lo nuestro: todo menos config/, entrada/, salida/, historial_parches/, la carpeta del parche
+    """{ruta: huella} de lo nuestro: todo menos config/, input/, output/, historial_parches/, la carpeta del parche
     y PARCHE_A_MEDIAS_LEAME.txt (incluye python/ y SHA256SUMS.txt; un temporal olvidado se nota)."""
     out = {}
     for base, dirs, nombres in os.walk(kit):
@@ -236,7 +241,7 @@ def arbol(kit):
 
 
 def cliente(kit, nuestros=False):
-    """{ruta: bytes} de config/, entrada/ y salida/, y sus carpetas (comparación byte a byte, EP1). EN-G: sin lo
+    """{ruta: bytes} de config/, input/ y output/, y sus carpetas (comparación byte a byte, EP1). EN-G: sin lo
     nuestro de config/ (LEEME.txt y *.ejemplo.*, ap_comun.CONFIG_NUESTRO), que el parche cambia si está intacto (D69)
     y se mide con config_nuestro(); con nuestros=True, todo."""
     out = {}
@@ -301,9 +306,21 @@ def correr(argv, cwd=None, env=None):
     return r.returncode, r.stdout.decode('utf-8', 'replace')
 
 
+def carpetas(archivos):
+    """EN-P1: (entrada, salida) del kit con esos archivos: entrada/ y salida/ en la 1.6.0, input/ y output/ después."""
+    return next(v for g, v in sorted(CARPETAS.items()) if g in archivos)
+
+
 def procesar_y_comprobar(kit):
-    """[(guion, código, salida)] de procesar.py y comprobar.py del kit."""
-    return [(g,) + correr([os.path.join(kit, g)]) for g in ('procesar.py', 'comprobar.py')]
+    """[(guion, código, salida)] de los puntos de entrada que tenga el kit: process.py y check.py, procesar.py y
+    comprobar.py en la 1.6.0, y los cuatro a mitad de un parche (EN-P1)."""
+    return [(g,) + correr([os.path.join(kit, g)]) for g in GUIONES if os.path.isfile(os.path.join(kit, g))]
+
+
+def guion(kit, nombre):
+    """EN-P1: la ruta de check.py o process.py del kit, o la de su nombre en la 1.6.0 (comprobar.py, procesar.py)."""
+    viejo = {'check.py': 'comprobar.py', 'process.py': 'procesar.py'}[nombre]
+    return os.path.join(kit, nombre if os.path.isfile(os.path.join(kit, nombre)) else viejo)
 
 
 def bloquear(paso, rel):
@@ -351,7 +368,7 @@ def zips_python(carpeta):
 
 def copiar_rama(destino, version, extra=None):
     """161-F: lo que leen armar_entrega, armar_kit y armar_parche, copiado de esta rama (sin __pycache__, tests/,
-    dist/ ni salida/; de config/ solo lo que va en la entrega), con __version__ = version y los archivos extra
+    dist/ ni output/; de config/ solo lo que va en la entrega), con __version__ = version y los archivos extra
     {ruta: bytes}. Devuelve destino."""
     ignorar = shutil.ignore_patterns('__pycache__')
     os.makedirs(os.path.join(destino, 'config'))
@@ -363,7 +380,7 @@ def copiar_rama(destino, version, extra=None):
     for n in os.listdir(os.path.join(RAIZ, 'config')):
         if n in ('LEEME.txt', 'opciones.ini') or '.ejemplo.' in n:
             shutil.copy2(os.path.join(RAIZ, 'config', n), os.path.join(destino, 'config'))
-    escribir_arbol(destino, dict(extra or {}, **{'entrada/.gitkeep': b''}))
+    escribir_arbol(destino, dict(extra or {}, **{'input/.gitkeep': b''}))
     init = os.path.join(destino, 'motor', '__init__.py')
     with open(init, 'rb') as fh:
         texto = fh.read()

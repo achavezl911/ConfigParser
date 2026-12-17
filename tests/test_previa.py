@@ -2,7 +2,7 @@
 """Verificación previa y comprobar (1.6.0, D44): criterios (a) a (i) del contrato.
 
 (a), (b), (c) y (d) arman la entrega en una carpeta temporal (con espacios, ñ, & y paréntesis) y corren los guiones
-o el orquestador sobre ella. comprobar.cmd solo corre en Windows y comprobar.sh solo en POSIX. El disco y la
+o el orquestador sobre ella. check.cmd solo corre en Windows y check.sh solo en POSIX. El disco y la
 escritura se simulan parcheando motor.previa (shutil.disk_usage, open).
 
 Ejecutar desde la raíz del repositorio:  python -m unittest discover -s tests -t .
@@ -68,13 +68,13 @@ def _escribir(ruta, texto, modo='w'):
 
 
 def _con_captura(raiz):
-    """entrada/ con la captura sintética (corre rápido y da código 0)."""
-    _escribir(os.path.join(raiz, 'entrada', P.CAPTURA_NOMBRE), P.CAPTURA)
+    """input/ con la captura sintética (corre rápido y da código 0)."""
+    _escribir(os.path.join(raiz, 'input', P.CAPTURA_NOMBRE), P.CAPTURA)
 
 
 def _corridas(raiz):
-    """Carpetas de corrida (salida/<AAAAMMDD_HHMMSS>) y de comprobación que hay en salida/."""
-    salida = os.path.join(raiz, 'salida')
+    """Carpetas de corrida (output/<AAAAMMDD_HHMMSS>) y de comprobación que hay en output/."""
+    salida = os.path.join(raiz, 'output')
     if not os.path.isdir(salida):
         return []
     return sorted(n for n in os.listdir(salida) if CORRIDA.match(n) or n.startswith('comprobacion_'))
@@ -102,37 +102,37 @@ class _ConEntrega(unittest.TestCase):
         self.assertEqual(codigo, 0, salida)
         self.assertEqual(salida.strip().splitlines()[-1], P.LISTO)
         self.assertEqual(LINEA.findall(salida), ['%d files' % len(_sumas(self.raiz))])
-        zips = glob.glob(os.path.join(glob.escape(self.raiz), 'salida', 'comprobacion_*', 'resultado', 'export.zip'))
+        zips = glob.glob(os.path.join(glob.escape(self.raiz), 'output', 'comprobacion_*', 'resultado', 'export.zip'))
         self.assertEqual(len(zips), 1, salida)
         self.assertTrue(os.path.isfile(zips[0] + '.sha256'))
         carpeta = os.path.dirname(os.path.dirname(zips[0]))
         self.assertEqual(os.listdir(os.path.join(carpeta, 'entrada_sintetica')), [P.CAPTURA_NOMBRE])
-        self.assertEqual(os.listdir(os.path.join(self.raiz, 'entrada')), [])        # intacta y vacía
-        # 161-C: con salida/ultimo_error.txt «sin error» (la previa pasó)
-        self.assertEqual(sorted(os.listdir(os.path.join(self.raiz, 'salida'))), [os.path.basename(carpeta),
+        self.assertEqual(os.listdir(os.path.join(self.raiz, 'input')), [])        # intacta y vacía
+        # 161-C: con output/ultimo_error.txt «sin error» (la previa pasó)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.raiz, 'output'))), [os.path.basename(carpeta),
                                                                                'ultimo_error.txt'])
 
 
 class TestA_Comprobar(_ConEntrega):
-    """(a) comprobar en un árbol limpio: código 0, «LISTO», export.zip en salida/comprobacion_*/, entrada/ vacía."""
+    """(a) comprobar en un árbol limpio: código 0, «LISTO», export.zip en output/comprobacion_*/, input/ vacía."""
 
     def test_a_comprobar_py_aislado(self):
         # -I: Python no agrega la carpeta del guion a sys.path (como el portátil con ._pth); desde otra carpeta
-        codigo, salida = _correr(AISLADO + [os.path.join(self.raiz, 'comprobar.py')], self.tmp)
+        codigo, salida = _correr(AISLADO + [os.path.join(self.raiz, 'check.py')], self.tmp)
         self.assert_listo(codigo, salida)
         self.assertIn('Python %s (' % sys.version.split()[0], salida)
 
-    @unittest.skipUnless(os.name == 'posix', 'comprobar.sh solo corre en POSIX')
+    @unittest.skipUnless(os.name == 'posix', 'check.sh solo corre en POSIX')
     def test_a_comprobar_sh(self):
-        # extractall no conserva el modo 755: comprobar.sh llama a procesar.sh con sh
-        codigo, salida = _correr([shutil.which('sh'), os.path.join(self.raiz, 'comprobar.sh')], self.tmp,
+        # extractall no conserva el modo 755: check.sh llama a process.sh con sh
+        codigo, salida = _correr([shutil.which('sh'), os.path.join(self.raiz, 'check.sh')], self.tmp,
                                  CONFIGPARSER_PYTHON=sys.executable)
         self.assert_listo(codigo, salida)
         self.assertIn('Python %s (%s)' % (sys.version.split()[0], sys.executable), salida)
 
-    @unittest.skipUnless(os.name == 'nt', 'comprobar.cmd solo corre en Windows')
+    @unittest.skipUnless(os.name == 'nt', 'check.cmd solo corre en Windows')
     def test_a_comprobar_cmd(self):
-        ruta = os.path.join(self.raiz, 'comprobar.cmd')
+        ruta = os.path.join(self.raiz, 'check.cmd')
         codigo, salida = _correr('cmd.exe /d /s /c ""%s""' % ruta, self.tmp, CONFIGPARSER_PYTHON=sys.executable)
         self.assert_listo(codigo, salida)
 
@@ -144,14 +144,14 @@ class TestB_CopiaDanada(_ConEntrega):
         _con_captura(self.raiz)
         _escribir(os.path.join(self.raiz, 'motor', 'fmc_acp.py'), '# alterado\n', 'a')
         esperado = P.COPIA_DANADA % 'motor/fmc_acp.py'
-        for guion in ('procesar.py', 'comprobar.py'):
+        for guion in ('process.py', 'check.py'):
             with self.subTest(guion=guion):
                 codigo, salida = _correr(AISLADO + [os.path.join(self.raiz, guion)], self.tmp)
                 self.assertEqual(codigo, 1, salida)
                 self.assertIn('ERROR [PRE-01]: ' + esperado, salida)
                 self.assertNotIn('Pre-check: passed', salida)
                 self.assertEqual(_corridas(self.raiz), [])
-                self.assertEqual(os.listdir(os.path.join(self.raiz, 'entrada')), [P.CAPTURA_NOMBRE])
+                self.assertEqual(os.listdir(os.path.join(self.raiz, 'input')), [P.CAPTURA_NOMBRE])
 
     def test_b_archivo_faltante(self):
         os.remove(os.path.join(self.raiz, 'motor', 'netcap', 'util.py'))
@@ -166,7 +166,7 @@ class TestB_Lista(unittest.TestCase):
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='previa_lista_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        self.archivos = {'procesar.py': b'x\r\n', 'motor/a.py': b'y\n', 'config/opciones.ini': b'z'}
+        self.archivos = {'process.py': b'x\r\n', 'motor/a.py': b'y\n', 'config/opciones.ini': b'z'}
         for rel, data in self.archivos.items():
             os.makedirs(os.path.dirname(os.path.join(self.raiz, rel)), exist_ok=True)
             with open(os.path.join(self.raiz, rel), 'wb') as fh:
@@ -182,16 +182,16 @@ class TestB_Lista(unittest.TestCase):
     def test_crlf_lf_y_asterisco(self):
         for fin in ('\r\n', '\n'):
             with self.subTest(fin=repr(fin)):
-                self.lista([self.linea('procesar.py'), self.linea('motor/a.py', ' *'),
+                self.lista([self.linea('process.py'), self.linea('motor/a.py', ' *'),
                             self.linea('config/opciones.ini')], fin)
                 self.assertEqual(P.copia_integra(self.raiz), 2)
 
     def test_lista_danada(self):
         for linea, cita in (('basura', P.SUMAS), ('a' * 64 + '  ../fuera.py', P.SUMAS),
-                            ('a' * 64 + '  /etc/x', P.SUMAS), (self.linea('procesar.py')[:-1], 'procesar.p'),
+                            ('a' * 64 + '  /etc/x', P.SUMAS), (self.linea('process.py')[:-1], 'process.p'),
                             ('b' * 64 + '  motor/a.py', 'motor/a.py')):
             with self.subTest(linea=linea):
-                self.lista([self.linea('procesar.py'), linea], '\r\n')
+                self.lista([self.linea('process.py'), linea], '\r\n')
                 with self.assertRaises(P.ErrorConfig) as cm:
                     P.copia_integra(self.raiz)
                 self.assertEqual(str(cm.exception), P.COPIA_DANADA % cita)
@@ -220,17 +220,17 @@ class TestD_SinLista(_ConEntrega):
         self.assertEqual(codigo, 0, out + err)
         self.assertIn('\n%s\n' % P.LINEA_SIN_SUMAS, out)
         self.assertEqual(LINEA.findall(out), ['not checked'])
-        self.assertEqual(len(glob.glob(os.path.join(glob.escape(self.raiz), 'salida', '*', 'export.zip'))), 1)
+        self.assertEqual(len(glob.glob(os.path.join(glob.escape(self.raiz), 'output', '*', 'export.zip'))), 1)
 
 
 class _Arbol(unittest.TestCase):
-    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en entrada/."""
+    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en input/."""
 
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='previa_arbol_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
         _con_captura(self.raiz)
-        self.salida = os.path.join(self.raiz, 'salida')
+        self.salida = os.path.join(self.raiz, 'output')
         self.prueba = os.path.join(self.salida, P.PRUEBA)
 
     def assert_error(self, mensaje, parches, motivo='PRE-02'):
@@ -280,7 +280,7 @@ class TestE_Escritura(_Arbol):
 
 
 class TestF_Espacio(_Arbol):
-    """(f) Espacio insuficiente (simulado): código 1 con las dos cifras; se necesita máx(200 MB, 4 × entrada/)."""
+    """(f) Espacio insuficiente (simulado): código 1 con las dos cifras; se necesita máx(200 MB, 4 × input/)."""
 
     def test_f_minimo_200(self):
         parche = lambda: mock.patch('motor.previa.shutil.disk_usage', return_value=Uso(10 ** 12, 0, 150 * MB))  # noqa
@@ -299,20 +299,20 @@ class TestF_Espacio(_Arbol):
                     self.assertEqual(P.espacio(self.salida, 60 * MB), 240)
 
     def test_f_tamano_de_entrada(self):
-        _escribir(os.path.join(self.raiz, 'entrada', 'sub', 'b.txt'), 'x' * 1000)
-        self.assertEqual(P.tamano(os.path.join(self.raiz, 'entrada')), len(P.CAPTURA) + 1000)
+        _escribir(os.path.join(self.raiz, 'input', 'sub', 'b.txt'), 'x' * 1000)
+        self.assertEqual(P.tamano(os.path.join(self.raiz, 'input')), len(P.CAPTURA) + 1000)
         self.assertEqual(P.tamano(None), 0)
 
 
 class TestG_Orden(unittest.TestCase):
-    """(g) procesar.py ejecuta 1 a 4 (copia, escritura, espacio, línea) antes de crear salida/<fecha_hora>/."""
+    """(g) process.py ejecuta 1 a 4 (copia, escritura, espacio, línea) antes de crear output/<fecha_hora>/."""
 
     def test_g_orden(self):
         raiz = tempfile.mkdtemp(prefix='previa_orden_')
         self.addCleanup(shutil.rmtree, raiz, True)
         _con_captura(raiz)
-        _escribir(os.path.join(raiz, 'procesar.py'), 'x')
-        _escribir(os.path.join(raiz, P.SUMAS), '%s  procesar.py\r\n' % hashlib.sha256(b'x').hexdigest())
+        _escribir(os.path.join(raiz, 'process.py'), 'x')
+        _escribir(os.path.join(raiz, P.SUMAS), '%s  process.py\r\n' % hashlib.sha256(b'x').hexdigest())
         orden = []
 
         def espiar(nombre, original):
@@ -335,7 +335,7 @@ class TestG_Orden(unittest.TestCase):
 
 
 class TestH_Entrega(unittest.TestCase):
-    """(h) La entrega y su SHA256SUMS.txt traen comprobar.py y sus lanzadores."""
+    """(h) La entrega y su SHA256SUMS.txt traen check.py y sus lanzadores."""
 
     def test_h_entrega(self):
         tmp = tempfile.mkdtemp(prefix='previa_entrega_')
@@ -344,7 +344,7 @@ class TestH_Entrega(unittest.TestCase):
         base = 'ConfigParser_v%s/' % E.version()
         with zipfile.ZipFile(zpath) as zf:
             sums = zf.read(base + 'SHA256SUMS.txt').decode('ascii')
-            for nombre, modo in (('comprobar.py', 0o100644), ('comprobar.cmd', 0o100644), ('comprobar.sh', 0o100755)):
+            for nombre, modo in (('check.py', 0o100644), ('check.cmd', 0o100644), ('check.sh', 0o100755)):
                 with self.subTest(nombre=nombre):
                     self.assertIn(nombre, rels)
                     zi = zf.getinfo(base + nombre)
@@ -359,24 +359,24 @@ class TestH_Entrega(unittest.TestCase):
         def leer(nombre):
             with open(os.path.join(RAIZ, nombre), 'rb') as fh:
                 return fh.read()
-        cmd, sh = leer('comprobar.cmd'), leer('comprobar.sh')
+        cmd, sh = leer('check.cmd'), leer('check.sh')
         self.assertEqual(cmd.count(b'\n'), cmd.count(b'\r\n'))
         texto = cmd.decode('ascii')
         self.assertEqual(texto.split('\r\n')[0], '@echo off')
-        self.assertEqual(texto.rstrip().splitlines()[-1], '"%~dp0procesar.cmd" comprobar')   # sin call
+        self.assertEqual(texto.rstrip().splitlines()[-1], '"%~dp0process.cmd" check')   # sin call
         self.assertNotIn('python.exe', texto)
         self.assertNotIn('CONFIGPARSER_PYTHON', texto)
         self.assertNotIn(b'\r', sh)
         texto = sh.decode('ascii')
         self.assertTrue(texto.startswith('#!/bin/sh\n'))
-        self.assertEqual(texto.rstrip().splitlines()[-1], 'exec sh "$(dirname "$0")/procesar.sh" comprobar')
+        self.assertEqual(texto.rstrip().splitlines()[-1], 'exec sh "$(dirname "$0")/process.sh" check')
         self.assertNotIn('python3', texto)
-        self.assertIn('if /i "%~1"=="comprobar" set "CP_GUION=comprobar.py"', leer('procesar.cmd').decode('ascii'))
+        self.assertIn('if /i "%~1"=="check" set "CP_GUION=check.py"', leer('process.cmd').decode('ascii'))
 
     def test_h_modulos_del_producto(self):
-        """previa.py importa solo hashlib, os, shutil y datetime (y de motor); comprobar.py, solo os, sys y motor."""
+        """previa.py importa solo hashlib, os, shutil y datetime (y de motor); check.py, solo os, sys y motor."""
         for nombre, permitidos in (('motor/previa.py', {'hashlib', 'os', 'shutil', 'datetime'}),
-                                   ('comprobar.py', {'os', 'sys', 'motor'})):
+                                   ('check.py', {'os', 'sys', 'motor'})):
             with open(os.path.join(RAIZ, *nombre.split('/')), encoding='utf-8') as fh:
                 arbol = ast.parse(fh.read())
             usados = set()
@@ -390,7 +390,7 @@ class TestH_Entrega(unittest.TestCase):
 
 
 class TestI_ConfigInvalida(unittest.TestCase):
-    """(i) Con una config/ inválida, comprobar da el mismo error que procesar (y no crea nada en salida/)."""
+    """(i) Con una config/ inválida, comprobar da el mismo error que procesar (y no crea nada en output/)."""
 
     def test_i_mismo_error(self):
         for ini, motivo in (('[general]\nclave_rara = 1\n', 'CFG-03'),
@@ -408,7 +408,7 @@ class TestI_ConfigInvalida(unittest.TestCase):
                     self.assertTrue(err.startswith('ERROR [%s]: config/opciones.ini' % motivo), err)
                     errores.append(err)
                 self.assertEqual(errores[0], errores[1])
-                self.assertFalse(os.path.exists(os.path.join(raiz, 'salida')))
+                self.assertFalse(os.path.exists(os.path.join(raiz, 'output')))
 
 
 if __name__ == '__main__':

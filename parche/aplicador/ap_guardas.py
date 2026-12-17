@@ -8,9 +8,9 @@
   motor/. Solo es una guarda: la versión se reconoce por huella (§3.1).
 - Archivos a tocar (EP8, D70): cada uno se renombra sobre sí mismo y se abre en r+b, sin cambiarlo, y su carpeta
   admite escritura. Uno de solo lectura o abierto por otro proceso: PAR-19, sin cambios.
-- Corrida en curso (EP9, §3.2): la sonda de la 1.6.1 sobre salida/EN_USO.txt (sin crearla, escribirla ni borrarla)
+- Corrida en curso (EP9, §3.2): la sonda de la 1.6.1 sobre output/EN_USO.txt (sin crearla, escribirla ni borrarla)
   y, si la versión instalada no toma la marca (1.6.0), la heurística de la carpeta de corrida más reciente. Nunca
-  escribe en salida/ (D69).
+  escribe en output/ (D69).
 - Confirmación escrita (REPARAR y corrida en curso; EN-D: se escribe REPAIR o CONTINUE):
   la pide ctx.preguntar (la consola; inyectable en las pruebas) y
   queda en el registro («confirmación escrita»).
@@ -28,7 +28,7 @@ from ap_comun import HISTORIAL, PUNTOS, SUMAS, V3, ErrorParche, J, clave, gancho
 
 VERSION = re.compile(rb"^__version__ = '([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})'\s*$", re.M)
 LOCAL_EXTENDIDA = re.compile(r'\\\\\?\\[A-Za-z]:')   # \\?\C:\... es local; \\?\UNC\... es de red
-MARCA = 'salida/EN_USO.txt'
+MARCA = 'output/EN_USO.txt'
 TOMA_MARCA = 'motor/marca.py'   # las versiones con este módulo toman la marca (1.6.1 en adelante)
 NO_CORRIDA = ('comprobacion_', 'diagnostico_', '_acumulado')
 CONSOLA = ('local_only', 'consola.txt')
@@ -140,7 +140,7 @@ def bloqueos(ctx, sentido, objetivo, resultado='sin cambios', puntos=True):
 # --- corrida en curso (EP9, §3.2)
 
 def sonda(kit):
-    """True: una corrida viva tiene salida/EN_USO.txt; False: no hay marca o es huérfana; None: no se puede saber.
+    """True: una corrida viva tiene output/EN_USO.txt; False: no hay marca o es huérfana; None: no se puede saber.
     No crea, no escribe ni borra la marca."""
     ruta = J(kit, MARCA)
     if not os.path.isfile(ruta):

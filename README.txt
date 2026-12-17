@@ -8,21 +8,22 @@ it is sent.
 
 - It does not connect to any device or to the Internet.
 - It does not change, move or delete your files: it only writes to the
-  salida\ folder (output folder).
+  output\ folder (output folder).
 - It removes passwords, keys and SNMP communities before writing the package,
   and then checks that none is left. If it finds one, it does not create the
   package.
 - The package carries the real IP addresses and includes an IP inventory.
   If your organization cannot send them, turn on pseudonyms (see below).
 
-File and folder names stay in Spanish: entrada\ is the input folder, salida\
-the output folder, config\ the settings folder; LEEME.txt (this file) is the
-README and GUIA_CAMPO.txt the field guide.
+input\ is the input folder, output\ the output folder and config\ the
+settings folder; README.txt is this file and FIELD_GUIDE.txt the field
+guide. Some names inside config\ and output\ are still in Spanish; each
+one is explained where it appears.
 
 
 REQUIREMENTS
 ------------
-- Nothing to install. procesar.cmd (Windows) and procesar.sh (Linux) look for
+- Nothing to install. process.cmd (Windows) and process.sh (Linux) look for
   Python 3.8 or later, in this order: the one set in the CONFIGPARSER_PYTHON
   variable; on Windows, the one in the full kit (python folder, or python38
   on Windows earlier than 10); the system one (py or python on Windows;
@@ -35,21 +36,21 @@ REQUIREMENTS
 BEFORE PROCESSING: CHECK
 ------------------------
 On the computer where you will process, before copying the captures, run
-comprobar.cmd (the check; Windows, double-click) or, on Linux, from the
+check.cmd (the check; Windows, double-click) or, on Linux, from the
 folder:
-    sh comprobar.sh
-(with Python 3.8 or later this also works: python comprobar.py).
+    sh check.sh
+(with Python 3.8 or later this also works: python check.py).
 
 What it does: it checks that the ConfigParser copy is complete (against
-SHA256SUMS.txt), that salida\ can be written and that there is free space,
+SHA256SUMS.txt), that output\ can be written and that there is free space,
 and it processes a sample capture (a made-up lab device) with your config\.
-It does not read or need entrada\ (the input folder). What it creates stays
-in salida\comprobacion_<date_time>\ and can be deleted.
+It does not read or need input\ (the input folder). What it creates stays
+in output\comprobacion_<date_time>\ and can be deleted.
 
 "READY: this computer can process." means that the copy is intact, that the
 folder can be written, that there is space and that the sample run created
-its package with your config\: copy your files to entrada\ and run procesar.
-procesar repeats the three checks every time, before processing; if one
+its package with your config\: copy your files to input\ and run process.
+process repeats the three checks every time, before processing; if one
 fails, it processes nothing (code 1).
 
 Just above "READY" the console must show the encryption line:
@@ -62,12 +63,12 @@ consultant.
 
 Each error carries a code to read out by phone, for example
 "ERROR [PRE-02]: ..."; warnings, "Warning [PRE-09]: ...". The field guide
-(GUIA_CAMPO.txt, section "Reason codes") says what to do with each one.
+(FIELD_GUIDE.txt, section "Reason codes") says what to do with each one.
 The three most common messages and what to do:
 - "ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (<file>)."
   A program file is missing or changed (cut-off copy, antivirus). Do not
   copy anything over the folder or delete it: you would lose your
-  configuration. Run diagnostico.cmd and follow the field guide, section
+  configuration. Run diagnose.cmd and follow the field guide, section
   "Reinstall without losing data". The files in config\ are not checked: you
   can change them.
 - "ERROR [PRE-02]: Cannot write to <folder> (<type>)."
@@ -77,14 +78,14 @@ The three most common messages and what to do:
   empty folder.
 - "ERROR [PRE-03]: Not enough free space on <drive>: there are X MB and
   Y MB are needed."
-  200 MB are needed, or 4 times the size of entrada\ if that is more. Free
+  200 MB are needed, or 4 times the size of input\ if that is more. Free
   up space or move the whole ConfigParser folder (cut and paste) to another
   local drive.
 Without SHA256SUMS.txt (a copy put together by hand) the console says
 "Warning [PRE-10]: copy integrity not checked" and goes on. Any other error
-of comprobar is the same one procesar would give (for example, an invalid
+of check is the same one process would give (for example, an invalid
 config\opciones.ini): fix it and check again.
-With config\age_destinatarios.txt, comprobar also encrypts its sample
+With config\age_destinatarios.txt, check also encrypts its sample
 package (see "ENCRYPTED OUTPUT").
 
 
@@ -100,11 +101,11 @@ HOW TO USE IT
    one of those folders, move it whole (cut and paste) to a local disk; never
    copy anything over it. Keep the path short (a kit path longer than about
    190 characters does not work on Windows) and do not use % in folder names.
-   Then run comprobar (see above).
+   Then run check (see above).
    To install 1.6.1 in place of an earlier folder (1.6.0, or a folder that
    was not the kit), follow the field guide, section "Installing this
    version in place of an earlier folder".
-2. Copy your files to the entrada\ folder (subfolders are allowed):
+2. Copy your files to the input\ folder (subfolders are allowed):
    - command outputs (.txt, .log), Word documents (.docx) or RTF; each
      command preceded by the device prompt line ("device# command"; see
      "IF A FILE IS SKIPPED");
@@ -115,11 +116,11 @@ HOW TO USE IT
      processing it; a command capture goes as .txt);
    - the "Access Control Policy Report" PDF exported from the FMC (without
      opening it or saving it again with another program).
-3. Windows: double-click procesar.cmd. Linux: in a terminal, from the
+3. Windows: double-click process.cmd. Linux: in a terminal, from the
    folder:
-       sh procesar.sh
+       sh process.sh
    If you already have Python 3.8 or later, this also works:
-       python procesar.py
+       python process.py
    The first lines show the ConfigParser version and which Python it runs
    with. If reading takes a while, every 5 seconds it says
    "Processing file i of N".
@@ -150,7 +151,7 @@ configuration as partial.
 CAPTURE TIME (CLOCK OFFSET)
 ---------------------------
 The clock offset of each device is measured against a UTC time that comes in
-the capture itself, never against the time you run procesar (you may process
+the capture itself, never against the time you run process (you may process
 days later). Any of these works, with an explicit time zone:
   - the UTC time your capture tool writes after "show clock";
   - a stamp at the start of the line, for example [2026-12-04T10:43:03Z] or
@@ -171,21 +172,21 @@ RESULT
 ------
 Each run creates a new folder; an earlier one is never overwritten:
 
-  salida\<date_time>\export\            what is sent (review it first)
-  salida\<date_time>\export.zip         the package
-  salida\<date_time>\export.zip.sha256  its SHA-256
-  salida\<date_time>\local_only\        run log, run trace
+  output\<date_time>\export\            what is sent (review it first)
+  output\<date_time>\export.zip         the package
+  output\<date_time>\export.zip.sha256  its SHA-256
+  output\<date_time>\local_only\        run log, run trace
                                         (diagnostico.txt), pseudonym map
                                         and consola.txt (what was shown on
                                         screen): NOT sent
-  salida\llave_seudonimos.txt           only with pseudonyms (pseudonym
+  output\llave_seudonimos.txt           only with pseudonyms (pseudonym
                                         key): NOT sent
 
 With config\age_destinatarios.txt, also (see "ENCRYPTED OUTPUT"):
 
-  salida\<date_time>\export.zip.age         the encrypted package: what you
+  output\<date_time>\export.zip.age         the encrypted package: what you
                                             take
-  salida\<date_time>\export.zip.age.sha256  its SHA-256
+  output\<date_time>\export.zip.age.sha256  its SHA-256
 
 The Excel workbook of each Access Control Policy stays in export\acp\.
 
@@ -212,8 +213,8 @@ block that ends each run that leaves a package. It says:
     devices that were not on the list".
 
 Second pass: capture again what is missing (each command with the device
-prompt), copy the new files to entrada\ next to the ones already there and
-run again. Each run creates a new folder in salida\ and does not touch the
+prompt), copy the new files to input\ next to the ones already there and
+run again. Each run creates a new folder in output\ and does not touch the
 earlier ones; the last one gathers everything.
 
 Before sending:
@@ -226,7 +227,7 @@ Before sending:
    is no encryption and with the client's written agreement (see "ENCRYPTED
    OUTPUT").
 
-What was shown on screen stays in salida\<date_time>\local_only\consola.txt
+What was shown on screen stays in output\<date_time>\local_only\consola.txt
 (not sent). With code 3 there is no wrap-up block: see "IF THE SECRET CHECK
 FINDS A SECRET".
 
@@ -235,7 +236,7 @@ ENCRYPTED OUTPUT
 ----------------
 If config\age_destinatarios.txt exists (one or two public keys, one per line:
 the lead consultant's always and the client's, if they provide one; see
-config\LEEME.txt and CONSTANCIA_CIFRADO.txt), each run that ends with code
+config\LEEME.txt and ENCRYPTION_RECORD.txt), each run that ends with code
 0 or 2 encrypts export.zip in age format (an open format; nothing to install)
 and leaves export.zip.age and export.zip.age.sha256. Before it finishes, it
 reads the encrypted file back and checks that it decrypts to exactly
@@ -246,10 +247,10 @@ office, with one of the private keys.
 What you take and what stays:
 - You take: export.zip.age, export.zip.age.sha256 and export.zip.sha256.
 - Stays on this computer, unencrypted, for the client to review: export\ and
-  export.zip. Also local_only\ and salida\llave_seudonimos.txt, which are
+  export.zip. Also local_only\ and output\llave_seudonimos.txt, which are
   never taken.
 
-Before processing, the pre-check (and comprobar) runs a self-test of the
+Before processing, the pre-check (and check) runs a self-test of the
 encryption and reads config\age_destinatarios.txt; if something is wrong, it
 processes nothing (code 1) and says which line to fix.
 
@@ -257,13 +258,13 @@ With a single key, after "Encryption: export.zip.age (1 recipient)", its
 SHA-256 and "Take only...", the console warns: "Warning [PRE-11]: only one
 recipient: if its private key is lost, nobody can open the output.". That is
 expected if the client declined to give their key (it is recorded in
-CONSTANCIA_CIFRADO.txt).
+ENCRYPTION_RECORD.txt).
 
 If it could not encrypt, the console says "ERROR [COR-01]: The output could
 not be encrypted (<type>); export.zip was left unencrypted in <folder>. Run
-procesar again; if it fails again, do not take export.zip without the
+process again; if it fails again, do not take export.zip without the
 client's written agreement." and the code is 4: no
-half-written export.zip.age is left. Run procesar again (it creates a new
+half-written export.zip.age is left. Run process again (it creates a new
 folder) or, if it happens again, tell the project team.
 
 With config\age_destinatarios.txt, before the "SITE WRAP-UP" block the
@@ -317,7 +318,7 @@ line and write
 
 With pseudonyms, each IPv4 address is replaced by a pseudonym (for example
 N3fa21c.15) across the whole package, also in the IP inventory and inside
-the Excel workbooks. The first run saves salida\llave_seudonimos.txt (the
+the Excel workbooks. The first run saves output\llave_seudonimos.txt (the
 pseudonym key) and later runs reuse it, so the same IP address gets the same
 pseudonym in every run.
 
@@ -373,7 +374,7 @@ below, the reason. The details of all files are in export\tables\files.csv
                        project team the file name and the reason.
 
 A skipped file is never copied into the package. Fix the file and run
-procesar again (each run creates a new folder).
+process again (each run creates a new folder).
 
 
 IF THE SECRET CHECK FINDS A SECRET (CODE 3)
@@ -386,7 +387,7 @@ length; never the value) and, below, "Input files involved (N):" with their
 names.
 
 If it then says "What to do":
-  1) move ALL the files on the list out of entrada\, not just the first one:
+  1) move ALL the files on the list out of input\, not just the first one:
      any one left stops the run again;
   2) run again: the package will be created without them;
   3) capture those commands again with the secret filter (see
@@ -404,34 +405,34 @@ EXIT CODE (for automation)
   0  everything processed
   2  finished with warnings (skipped files, commands without a parser,
      ACP report with validation errors, etc.): review the summary
-  1  error: old Python, empty entrada\, invalid configuration, failed
+  1  error: old Python, empty input\, invalid configuration, failed
      pre-check (damaged copy, no write access, no space, encryption
      recipients, another run in progress, a half-applied patch), internal
      error or interruption (Ctrl+C). With code 1 nothing is taken, even if
-     there are files in salida\.
+     there are files in output\.
      "Could not write to the output folder": free up space or check the
-     permissions of salida\
+     permissions of output\
   3  the secret check found a secret: the package was not created
      (see "IF THE SECRET CHECK FINDS A SECRET")
   4  the output could not be encrypted: export.zip was left unencrypted and
      there is no export.zip.age (see "ENCRYPTED OUTPUT")
 
 
-IF SOMETHING FAILS: DIAGNOSTICO.CMD
+IF SOMETHING FAILS: DIAGNOSE.CMD
 -----------------------------------
 Write down the code in brackets (for example PRE-02 or PAR-07) and, if it
 says "Internal ERROR", the reference [ref ...]: they are read out by phone.
-The last error stays in salida\ultimo_error.txt (code, program -procesar or
-comprobar-, version, date and reference; never the error message).
+The last error stays in output\ultimo_error.txt (code, program -procesar or
+check-, version, date and reference; never the error message).
 
-Then run diagnostico.cmd (the diagnostic; double-click; on Linux:
-sh diagnostico.sh). It works even if the copy is damaged or a patch is
-half-applied, does not connect to the network and only writes to salida\. It
-leaves salida\diagnostico_<date_time>\ with diagnostico.txt (the summary;
+Then run diagnose.cmd (the diagnostic; double-click; on Linux:
+sh diagnose.sh). It works even if the copy is damaged or a patch is
+half-applied, does not connect to the network and only writes to output\. It
+leaves output\diagnostico_<date_time>\ with diagnostico.txt (the summary;
 read it before sending it) and diagnostico.zip.age (or an unencrypted
 diagnostico.zip, if there is no config\age_destinatarios.txt). It carries no
 captures, passwords, device names or IP addresses. The names of your files in
-entrada\ stay only in local_only\correspondencia.txt, which is not sent.
+input\ stay only in local_only\correspondencia.txt, which is not sent.
 Send diagnostico.txt and the zip to the project team.
 
 
@@ -440,14 +441,14 @@ PATCHES
 ConfigParser changes may arrive as a patch:
 ConfigParser_parche_<version>_a_<version>.zip, with its PARCHE.txt, which
 explains step by step how to check its SHA-256 and apply it. A patch
-changes only the program: never config\, entrada\, salida\ or the python\
+changes only the program: never config\, input\, output\ or the python\
 folder.
 
 Each patch leaves in the historial_parches\ folder (patch history) its log
 and what is needed to go back (REVERTIR.cmd) or to finish it if it is cut
 off (CONTINUAR.cmd). Do not delete historial_parches\.
 
-If a patch was left half-applied, procesar and comprobar do not run
+If a patch was left half-applied, process and check do not run
 (ERROR [PRE-07]) and say what to run; PARCHE_A_MEDIAS_LEAME.txt (the
 half-applied patch README) appears in the folder. Do not copy anything over
 the folder or delete it: follow that file.
@@ -462,9 +463,9 @@ config\LEEME.txt. Normally you do not need to touch anything.
 
 CHECKING THE DELIVERY (optional)
 --------------------------------
-SHA256SUMS.txt has the SHA-256 of each file of the delivery. comprobar and
-procesar already check it on their own (pre-check), except for the files in
+SHA256SUMS.txt has the SHA-256 of each file of the delivery. check and
+process already check it on their own (pre-check), except for the files in
 config\. To do it by hand in PowerShell, from the ConfigParser folder:
-  Get-FileHash .\procesar.py -Algorithm SHA256
-and compare it with the procesar.py line in SHA256SUMS.txt (the same for
+  Get-FileHash .\process.py -Algorithm SHA256
+and compare it with the process.py line in SHA256SUMS.txt (the same for
 each file in motor\, in its subfolders, and in config\).

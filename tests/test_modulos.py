@@ -7,7 +7,7 @@ parche/** si la carpeta existe. No entran tests/ ni tools/.
 Reglas, sobre el árbol sintáctico (ast, sin ast.unparse; compatible con Python 3.8):
   [importación] Nivel 0: solo ALLOWED_MODULES y __future__ (las listas de tests/netcap/test_netcap_parser.py),
                 nunca FORBIDDEN_MODULES. Los guiones de la raíz pueden importar motor, salvo SIN_MOTOR (161-D2).
-                EXCEPCIONES, por archivo: diagnostico_plantillas solo desde diagnostico.py.
+                EXCEPCIONES, por archivo: diagnose_templates solo desde diagnose.py.
                 Las relativas solo en motor/ y sin salir de motor/.
                 161-E1: un .py de parche/ importa además sus módulos hermanos (los .py de su misma carpeta) por
                 nombre, y nunca motor ni nada de la raíz del kit (lo reemplaza mientras corre).
@@ -38,7 +38,7 @@ EXCEPCIONES = {
     'motor/orquestador.py': {'configparser': 'lee config/opciones.ini',
                              'time': 'pausa entre reintentos al leer export.zip (W-07)'},
     'motor/cifrado_primitivas.py': {'struct': 'empaqueta y desempaqueta enteros de las primitivas de cifrado'},
-    'diagnostico.py': {'diagnostico_plantillas': 'sus plantillas y el validador, en la raíz y sin motor (161-D2)'},
+    'diagnose.py': {'diagnose_templates': 'sus plantillas y el validador, en la raíz y sin motor (161-D2)'},
     'motor/fmc_acp.py': {
         'time': 'sello de fecha UTC (time.gmtime) de la herramienta ACP',
         'bisect': 'subsecuencia creciente máxima en _lis (hallado en 161-A)',
@@ -48,7 +48,7 @@ EXCEPCIONES = {
     'parche/aplicador/ap_reintentos.py': {'time': 'pausa entre reintentos (161-E2)'},
 }
 
-SIN_MOTOR = ('diagnostico_plantillas.py',)   # 161-D2: se importa con la copia dañada o mezclada
+SIN_MOTOR = ('diagnose_templates.py',)   # 161-D2: se importa con la copia dañada o mezclada
 
 ENTRADAS_PARCHE = ('parche', 'parche/aplicador')   # 161-E1: carpetas de parche/ con puntos de entrada
 TAMANO_MAXIMO = 25600   # 161-E1: cada .py de parche/, 25 KB como máximo
@@ -200,7 +200,7 @@ class TestModulosDelProducto(unittest.TestCase):
         cls.problemas = {rel: problemas(fuente, rel) for rel, fuente in cls.archivos.items()}
 
     def test_alcance(self):
-        for rel in ('procesar.py', 'comprobar.py', 'motor/__init__.py', 'motor/orquestador.py', FACHADA,
+        for rel in ('process.py', 'check.py', 'motor/__init__.py', 'motor/orquestador.py', FACHADA,
                     'motor/netcap/util.py', 'motor/netcap/parsers/cisco.py'):
             self.assertIn(rel, self.archivos)
         self.assertEqual([r for r in self.archivos if r.split('/')[0] in ('tests', 'tools')], [])
@@ -223,7 +223,7 @@ class TestModulosDelProducto(unittest.TestCase):
 
     def test_puntos_de_entrada(self):
         self._sin('entrada')
-        self.assertTrue(set(self.problemas) >= {'procesar.py', 'comprobar.py'})
+        self.assertTrue(set(self.problemas) >= {'process.py', 'check.py'})
 
     def test_sin_problemas_de_otra_clase(self):
         for rel, probs in sorted(self.problemas.items()):
@@ -270,11 +270,11 @@ class TestProblemasMuerde(unittest.TestCase):
             return fh.read()
 
     def test_marca_unicodedata_y_subprocess(self):
-        for rel in ('motor/orquestador.py', 'motor/netcap/util.py', 'procesar.py', 'parche/aplicar.py'):
+        for rel in ('motor/orquestador.py', 'motor/netcap/util.py', 'process.py', 'parche/aplicar.py'):
             for linea in ('import unicodedata', 'import subprocess', 'from subprocess import run'):
                 with self.subTest(archivo=rel, linea=linea):
                     self.assertMarca('importación', rel, linea + '\n')
-        for rel in ('motor/orquestador.py', 'motor/netcap/util.py', 'procesar.py'):   # sembrado en el texto real
+        for rel in ('motor/orquestador.py', 'motor/netcap/util.py', 'process.py'):   # sembrado en el texto real
             for linea in ('import unicodedata', 'import subprocess'):
                 with self.subTest(sembrado=rel, linea=linea):
                     self.assertMarca('importación', rel, self._real(rel) + '\n' + linea + '\n')
@@ -285,7 +285,7 @@ class TestProblemasMuerde(unittest.TestCase):
                        'import os\nos.spawnl(0, "x")\n', 'import os as o\no.system("x")\n',
                        'import os\nf = os.system\n', 'x = eval("1")\n', 'exec("x = 1")\n', 'compile("1", "", "eval")\n',
                        '__import__("os")\n'):
-            for rel in ('motor/orquestador.py', 'procesar.py', 'parche/bases/x.py'):
+            for rel in ('motor/orquestador.py', 'process.py', 'parche/bases/x.py'):
                 with self.subTest(archivo=rel, fuente=fuente):
                     self.assertMarca('llamada', rel, fuente)
 
@@ -295,25 +295,25 @@ class TestProblemasMuerde(unittest.TestCase):
                             ('motor/orquestador.py', 'from .netcap import util\n'),
                             ('motor/orquestador.py', 'from .netcap.util import fs_path\n'),
                             ('motor/orquestador.py', 'from . import netcap\n'),
-                            ('procesar.py', 'import netcap.util\n'),
-                            ('procesar.py', 'from motor.netcap import util\n'),
-                            ('procesar.py', 'import motor.netcap.util\n'),
+                            ('process.py', 'import netcap.util\n'),
+                            ('process.py', 'from motor.netcap import util\n'),
+                            ('process.py', 'import motor.netcap.util\n'),
                             ('parche/aplicar.py', 'import netcap.util\n')):
             with self.subTest(archivo=rel, fuente=fuente):
                 self.assertMarca('capas', rel, fuente)
 
     def test_marca_entrada_sin_dont_write_bytecode(self):
-        for rel in ('procesar.py', 'comprobar.py', 'parche/aplicar.py'):
+        for rel in ('process.py', 'check.py', 'parche/aplicar.py'):
             for fuente in (ENTRADA_SIN, ENTRADA_TARDE, ENTRADA_EN_FUNCION):
                 with self.subTest(archivo=rel, fuente=fuente):
                     self.assertMarca('entrada', rel, fuente)
-        real = self._real('procesar.py').replace('sys.dont_write_bytecode = True', 'pass')
-        self.assertMarca('entrada', 'procesar.py', real)
+        real = self._real('process.py').replace('sys.dont_write_bytecode = True', 'pass')
+        self.assertMarca('entrada', 'process.py', real)
 
     def test_marca_relativas_y_motor_fuera_de_lugar(self):
         for rel, fuente in (('motor/orquestador.py', 'from .. import tools\n'),
                             ('motor/netcap/util.py', 'from ... import tests\n'),
-                            ('procesar.py', 'from . import motor\n'),
+                            ('process.py', 'from . import motor\n'),
                             ('parche/aplicar.py', 'from .comun import x\n'),
                             ('motor/orquestador.py', 'import motor.previa\n'),
                             ('motor/previa.py', 'import configparser\n'),    # la excepción es solo de orquestador
@@ -322,16 +322,16 @@ class TestProblemasMuerde(unittest.TestCase):
                 self.assertMarca('importación', rel, fuente)
 
     def test_plantillas_del_diagnostico(self):
-        """161-D2: diagnostico_plantillas.py no importa motor; solo diagnostico.py importa diagnostico_plantillas."""
+        """161-D2: diagnose_templates.py no importa motor; solo diagnose.py importa diagnose_templates."""
         for fuente in ('import motor\n', 'from motor import traza\n', 'import motor.previa\n'):
             with self.subTest(fuente=fuente):
-                self.assertMarca('importación', 'diagnostico_plantillas.py', fuente)
-        self.assertEqual(problemas(self._real('diagnostico_plantillas.py'), 'diagnostico_plantillas.py'), [])
-        for rel in ('procesar.py', 'comprobar.py', 'motor/orquestador.py', 'motor/diagnostico_completo.py',
-                    'diagnostico_plantillas.py', 'parche/aplicar.py'):
+                self.assertMarca('importación', 'diagnose_templates.py', fuente)
+        self.assertEqual(problemas(self._real('diagnose_templates.py'), 'diagnose_templates.py'), [])
+        for rel in ('process.py', 'check.py', 'motor/orquestador.py', 'motor/diagnostico_completo.py',
+                    'diagnose_templates.py', 'parche/aplicar.py'):
             with self.subTest(archivo=rel):
-                self.assertMarca('importación', rel, 'import diagnostico_plantillas\n')
-        self.assertEqual(problemas('from diagnostico_plantillas import L\n', 'diagnostico.py'), [])
+                self.assertMarca('importación', rel, 'import diagnose_templates\n')
+        self.assertEqual(problemas('from diagnose_templates import L\n', 'diagnose.py'), [])
 
     def test_una_excepcion_no_habilita_un_prohibido(self):
         with mock.patch.dict(EXCEPCIONES, {'motor/orquestador.py': {'subprocess': 'prueba'}}):
@@ -345,9 +345,9 @@ class TestProblemasMuerde(unittest.TestCase):
                 ('motor/orquestador.py', 'import configparser\n'),
                 ('motor/netcap/parsers/a.py', 'import re\nfrom ..util import fs_path\nfrom .registro import _p2\n'),
                 (FACHADA, 'import sys\nfrom .netcap import util as _m_util\nfrom netcap import util as _m_util\n'),
-                ('procesar.py', ENTRADA_BUENA),
-                ('procesar.py', ENTRADA_EN_MAIN),
-                ('procesar.py', 'from motor import netcap_parser\n'),
+                ('process.py', ENTRADA_BUENA),
+                ('process.py', ENTRADA_EN_MAIN),
+                ('process.py', 'from motor import netcap_parser\n'),
                 ('parche/aplicar.py', 'import sys\nsys.dont_write_bytecode = True\n\nif __name__ == "__main__":\n'
                                       '    pass\n'),
                 ('motor/a.py', 'if __name__ == "__main__":\n    pass\n'),
@@ -367,7 +367,7 @@ class TestParche(unittest.TestCase):
             with self.subTest(fuente=fuente):
                 self.assertEqual(problemas(fuente, self.APLICADOR), [])
         raiz = [n[:-3] for n in os.listdir(RAIZ) if n.endswith('.py')]
-        self.assertTrue({'procesar', 'comprobar', 'diagnostico', 'diagnostico_plantillas'} <= set(raiz))
+        self.assertTrue({'process', 'check', 'diagnose', 'diagnose_templates'} <= set(raiz))
         for modulo in ['motor', 'motor.previa', 'ap_inexistente', 'netcap'] + raiz:
             for fuente in ('import %s\n' % modulo, 'from %s import x\n' % modulo):
                 with self.subTest(fuente=fuente):

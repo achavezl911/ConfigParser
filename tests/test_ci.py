@@ -165,21 +165,21 @@ class TestB(unittest.TestCase):
             os.makedirs(os.path.join(tmp, 'vacia'))
             with mock.patch.object(ci, 'MUESTRAS', os.path.join(tmp, 'vacia')), \
                     contextlib.redirect_stdout(io.StringIO()):
-                bien, detalle = ci.paso_procesar()      # entrada/ vacía: procesar.py da código 1
+                bien, detalle = ci.paso_procesar()      # input/ vacía: process.py da código 1
             self.assertFalse(bien)
             self.assertIn('código 1', detalle)
             real = ci.correr
 
-            def comprobar_falla(args, cwd=ci.RAIZ):   # D44: comprobar.py con código 1 es FALLA
-                return (1, 'ERROR: simulado') if args == ['comprobar.py'] else real(args, cwd)
+            def comprobar_falla(args, cwd=ci.RAIZ):   # D44: check.py con código 1 es FALLA
+                return (1, 'ERROR: simulado') if args == ['check.py'] else real(args, cwd)
             with mock.patch.object(ci, 'correr', side_effect=comprobar_falla), \
                     contextlib.redirect_stdout(io.StringIO()):
                 bien, detalle = ci.paso_comprobar()
             self.assertFalse(bien)
             self.assertIn('código 1; sin «READY»; 0 export.zip', detalle)
 
-            def cifrado_falla(args, cwd=ci.RAIZ):   # D45: procesar.py con código 4 (sin .age) es FALLA
-                return (4, 'ERROR: simulado') if args == ['procesar.py'] else real(args, cwd)
+            def cifrado_falla(args, cwd=ci.RAIZ):   # D45: process.py con código 4 (sin .age) es FALLA
+                return (4, 'ERROR: simulado') if args == ['process.py'] else real(args, cwd)
             with mock.patch.object(ci, 'correr', side_effect=cifrado_falla), \
                     contextlib.redirect_stdout(io.StringIO()):
                 bien, detalle = ci.paso_cifrado()

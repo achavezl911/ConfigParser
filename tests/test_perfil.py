@@ -277,12 +277,12 @@ class TestCorrida(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix='perfil_')
-        entrada = os.path.join(cls.tmp, 'entrada')
+        entrada = os.path.join(cls.tmp, 'input')
         os.makedirs(entrada)
         for nombre, (texto, fin, _v, _c, _m) in CAPTURAS.items():
             escribir(entrada, nombre, texto, fin)
         escribir(entrada, CONFIG[0], CONFIG[1], '\r\n')
-        cls.salida = os.path.join(cls.tmp, 'salida')
+        cls.salida = os.path.join(cls.tmp, 'output')
         cls.corrida = pipeline.run_pipeline(pipeline.Options([entrada], cls.salida, quiet=True,
                                                          run_time=selftest.SELFTEST_RUN_TIME))
         with open(os.path.join(cls.salida, 'export', 'tables', 'files.csv'), encoding='utf-8-sig') as fh:
@@ -339,7 +339,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='perfil_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        for d in ('entrada', 'config'):
+        for d in ('input', 'config'):
             os.makedirs(os.path.join(self.raiz, d))
 
     def correr(self):
@@ -353,7 +353,7 @@ class TestMarcaSembrada(Base):
     """Garantía: ningún texto del archivo sale por ninguna vía."""
 
     def test_la_marca_no_sale(self):
-        entrada = os.path.join(self.raiz, 'entrada')
+        entrada = os.path.join(self.raiz, 'input')
         escribir(entrada, 'a_captura.txt', P.CAPTURA)
         # EN-B2: «switchname lab-sw-08» y el Device name de la marca son dos nombres: no se lee en modo script
         escribir(entrada, 'b_script.txt', (
@@ -365,9 +365,9 @@ class TestMarcaSembrada(Base):
         motivo = perfil.MESSAGES['script_without_prompts'] % 2
         self.assertIn('  - b_script.txt: skipped_unsupported\n', consola)
         self.assertIn(cli.wrap_words(motivo, 104)[0], consola)
-        corrida = [os.path.join(self.raiz, 'salida', d) for d in os.listdir(os.path.join(self.raiz, 'salida'))
+        corrida = [os.path.join(self.raiz, 'output', d) for d in os.listdir(os.path.join(self.raiz, 'output'))
                    if d[:1].isdigit()][0]
-        todo = textos(os.path.join(self.raiz, 'salida'))
+        todo = textos(os.path.join(self.raiz, 'output'))
         conteos = ('lines=10;nonblank=10;max_len=<=80;cmd_bare=1;cmd_decorated=1;prefixed_prompt=2;config_sig=1;'
                    'json_xml=2')
         # que cada vía sí lleva el perfil (si no, la prueba de la marca no diría nada)
@@ -392,7 +392,7 @@ class TestMarcaSembrada(Base):
             self.assertIsNotNone(TR.plantilla_de(ln), ln)
         self.assertTrue([r for r in todo if r.endswith('.xlsx!xl/workbook.xml')])
         self.assertTrue([r for r in todo if '!' in r and r.split('!')[0].endswith('export.zip')])
-        # la marca: en ningún archivo de salida/ (con el interior de export.zip y del Excel) ni en la consola
+        # la marca: en ningún archivo de output/ (con el interior de export.zip y del Excel) ni en la consola
         self.assertNotIn(MARCA.lower(), consola.lower())
         self.assertEqual([r for r, t in todo.items() if MARCA.lower() in t.lower()], [])
 
@@ -417,7 +417,7 @@ class TestPlantillaPerfil(unittest.TestCase):
         self.assertEqual((buenas[0], nombres[0], omitidas), (self.BUENA, 'PERFIL', len(malas)))
 
     def test_evento_del_observador(self):
-        t = TR.Traza(tempfile.gettempdir(), 'procesar', ultimo_error=False)
+        t = TR.Traza(tempfile.gettempdir(), 'process', ultimo_error=False)
         conteos = self.BUENA.split('(', 1)[1][:-1]
         t('inicio_archivo', {'numero': 3, 'extension': '.txt', 'tamano': 10, 'sha256': 'ab' * 32})
         t('perfil_archivo', {'numero': 3, 'veredicto': 'prefixed_prompts', 'conteos': conteos})

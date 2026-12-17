@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ConfigParser: procesa lo que hay en entrada/ y deja el paquete en salida/<fecha_hora>/export.zip.
+"""ConfigParser: procesa lo que hay en input/ y deja el paquete en output/<fecha_hora>/export.zip.
 
-Uso: procesar.cmd (Windows) o sh procesar.sh (Linux), que buscan Python (D43); con Python 3.8 o posterior también
-python procesar.py. Sin banderas; los ajustes opcionales van en config/ (ver config/LEEME.txt).
+Uso: process.cmd (Windows) o sh process.sh (Linux), que buscan Python (D43); con Python 3.8 o posterior también
+python process.py. Sin banderas; los ajustes opcionales van en config/ (ver config/LEEME.txt).
 """
 
 import os
 import sys
 
-# Escribe solo en salida/: sin cachés de Python (__pycache__) junto al producto.
+# Escribe solo en output/: sin cachés de Python (__pycache__) junto al producto.
 sys.dont_write_bytecode = True
 
 # El texto de PRE-01 (motor/previa.py, COPIA_DANADA % 'motor'): aquí motor/ puede no importarse.
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (motor). Do not copy anything over the folder or '
-                'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
+                'delete it: you would lose your configuration. Run diagnose.cmd and follow the field guide, '
                 'section "Reinstall without losing data".')
 # W-05: la frase de ruta larga de motor/previa.py (RUTA_LARGA y RUTA_LARGA_TEXTO): desde unos 212 caracteres de carpeta,
 # motor/ no se puede importar en Windows y esta es la única PRE-01 que se ve
@@ -33,7 +33,7 @@ def _pausa():
 
 if __name__ == '__main__':
     if sys.version_info < (3, 8):
-        print('ConfigParser needs Python 3.8 or later (current version: %s). Run procesar.cmd from the full kit (it '
+        print('ConfigParser needs Python 3.8 or later (current version: %s). Run process.cmd from the full kit (it '
               'has Python in the python folder) or set CONFIGPARSER_PYTHON to the path of a Python 3.8 or later.'
               % sys.version.split()[0])
         _pausa()

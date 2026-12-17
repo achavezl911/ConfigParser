@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""diagnostico.py autónomo (1.6.1, 161-D1; DISENO_DIAGNOSTICO_161.md D79 a D81 y ensayos EG).
+"""diagnose.py autónomo (1.6.1, 161-D1; DISENO_DIAGNOSTICO_161.md D79 a D81 y ensayos EG).
 
-- Estático: tamaño, solo ALLOWED_MODULES más diagnostico_plantillas y, dentro de _motor, motor.diagnostico_completo
+- Estático: tamaño, solo ALLOWED_MODULES más diagnose_templates y, dentro de _motor, motor.diagnostico_completo
   (161-D2), listas cerradas iguales a motor/traza.py, aviso D85 igual al de motor/ubicacion.py (también con la forma
   8.3, simulada con un enlace), lanzadores derivados de los de procesar (simulación del .cmd) y entrada con
   SHA256SUMS.txt.
@@ -39,8 +39,8 @@ for _p in (RAIZ, os.path.join(RAIZ, 'tools')):
         sys.path.insert(0, _p)
 
 import armar_entrega as E  # noqa: E402
-import diagnostico as DG  # noqa: E402
-import diagnostico_plantillas as DP  # noqa: E402
+import diagnose as DG  # noqa: E402
+import diagnose_templates as DP  # noqa: E402
 from motor import previa as P  # noqa: E402
 from motor import traza as T  # noqa: E402
 from motor import ubicacion as U  # noqa: E402
@@ -49,8 +49,8 @@ from tests.netcap.test_netcap_parser import ALLOWED_MODULES  # noqa: E402
 MARCA = 'MARCAFUGA'
 DIARIO = {'parche': '1.6.0_a_1.6.1', 'base': '1.6.0', 'destino': '1.6.1', 'sentido': 'aplicar', 'paso': 6,
           'huella_objetivo': 'ab' * 32}
-MODULOS = ("import sys, json; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import diagnostico; "
-           "c = diagnostico.main(sys.argv[1]); print('MOTOR=' + json.dumps(sorted(m for m in sys.modules "
+MODULOS = ("import sys, json; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import diagnose; "
+           "c = diagnose.main(sys.argv[1]); print('MOTOR=' + json.dumps(sorted(m for m in sys.modules "
            "if m == 'motor' or m.startswith('motor.')))); sys.exit(c)")
 REGISTRO = [
     '2026-12-08 10:00:00 · apply 1.6.0_a_1.6.1 · start · version by fingerprint 1.6.0',
@@ -97,8 +97,8 @@ def _correr(args, cwd, env=None, timeout=300):
 class TestEstatico(unittest.TestCase):
 
     def test_tamano_y_modulos(self):
-        """Solo ALLOWED_MODULES y diagnostico_plantillas; motor, solo en _motor y solo motor.diagnostico_completo."""
-        for rel, extra in (('diagnostico.py', {'diagnostico_plantillas'}), ('diagnostico_plantillas.py', set())):
+        """Solo ALLOWED_MODULES y diagnose_templates; motor, solo en _motor y solo motor.diagnostico_completo."""
+        for rel, extra in (('diagnose.py', {'diagnose_templates'}), ('diagnose_templates.py', set())):
             datos = _leer(rel)
             self.assertLessEqual(len(datos), 25600)
             arbol = ast.parse(datos.decode('utf-8'))
@@ -117,7 +117,7 @@ class TestEstatico(unittest.TestCase):
                         modulos.add(nodo.module.split('.')[0])
             self.assertLessEqual(modulos, set(ALLOWED_MODULES) | extra, rel)
             self.assertNotIn('motor', modulos)
-        self.assertEqual(len([n for f in ast.walk(ast.parse(_leer('diagnostico.py').decode('utf-8')))
+        self.assertEqual(len([n for f in ast.walk(ast.parse(_leer('diagnose.py').decode('utf-8')))
                               if isinstance(f, ast.FunctionDef) and f.name == '_motor' for n in ast.walk(f)
                               if isinstance(n, ast.ImportFrom)]), 1)
 
@@ -161,22 +161,22 @@ class TestEstatico(unittest.TestCase):
         self.assertIsNone(DG.servicio(raiz, {'OneDrive': os.path.join(tmp, 'otra')}))
 
     def test_lanzadores_derivados_de_procesar(self):
-        """Simulación del .cmd: es procesar.cmd (probado en Windows) con otra cabecera y otro guion."""
-        cmd, proc = _leer('diagnostico.cmd').decode('ascii'), _leer('procesar.cmd').decode('ascii')
+        """Simulación del .cmd: es process.cmd (probado en Windows) con otra cabecera y otro guion."""
+        cmd, proc = _leer('diagnose.cmd').decode('ascii'), _leer('process.cmd').decode('ascii')
         self.assertEqual(cmd.count('\n'), cmd.count('\r\n'))
         self.assertIsNone(re.search(r'[A-Za-z]:[\\/]|\\\\', cmd))
-        quitar = 'if /i "%~1"=="comprobar" set "CP_GUION=comprobar.py"\r\n'
+        quitar = 'if /i "%~1"=="check" set "CP_GUION=check.py"\r\n'
         cuerpo = lambda t: t[t.index('setlocal'):]   # noqa: E731
-        pre01 = ('Run diagnostico.cmd and follow', 'Follow')   # EN-M: sin diagnostico.py no manda a correrlo
-        self.assertEqual(cuerpo(cmd), cuerpo(proc).replace(quitar, '').replace('CP_GUION=procesar.py',
-                                                                                 'CP_GUION=diagnostico.py')
+        pre01 = ('Run diagnose.cmd and follow', 'Follow')   # EN-M: sin diagnose.py no manda a correrlo
+        self.assertEqual(cuerpo(cmd), cuerpo(proc).replace(quitar, '').replace('CP_GUION=process.py',
+                                                                                 'CP_GUION=diagnose.py')
                          .replace(*pre01))
-        self.assertNotIn('procesar.py', cmd)
-        sh, psh = _leer('diagnostico.sh').decode('ascii'), _leer('procesar.sh').decode('ascii')
+        self.assertNotIn('process.py', cmd)
+        sh, psh = _leer('diagnose.sh').decode('ascii'), _leer('process.sh').decode('ascii')
         self.assertTrue(sh.startswith('#!/bin/sh\n'))
         self.assertNotIn('\r', sh)
-        viejo = 'guion=procesar.py\nif [ "${1:-}" = comprobar ]; then\n    guion=comprobar.py\nfi\n'
-        self.assertEqual(sh[sh.index('aqui='):], psh[psh.index('aqui='):].replace(viejo, 'guion=diagnostico.py\n')
+        viejo = 'guion=process.py\nif [ "${1:-}" = check ]; then\n    guion=check.py\nfi\n'
+        self.assertEqual(sh[sh.index('aqui='):], psh[psh.index('aqui='):].replace(viejo, 'guion=diagnose.py\n')
                          .replace(*pre01))
 
     def test_entrega(self):
@@ -186,8 +186,8 @@ class TestEstatico(unittest.TestCase):
         base = 'ConfigParser_v%s/' % E.version()
         with zipfile.ZipFile(zpath) as zf:
             sums = zf.read(base + 'SHA256SUMS.txt').decode('ascii')
-            for nombre, modo in (('diagnostico.py', 0o100644), ('diagnostico.cmd', 0o100644),
-                                 ('diagnostico.sh', 0o100755)):
+            for nombre, modo in (('diagnose.py', 0o100644), ('diagnose.cmd', 0o100644),
+                                 ('diagnose.sh', 0o100755)):
                 self.assertIn(nombre, rels)
                 zi = zf.getinfo(base + nombre)
                 self.assertEqual(zi.external_attr >> 16, modo)
@@ -235,7 +235,7 @@ class TestValidador(unittest.TestCase):
         'estado_paso': (['start', 'failure'], ['roto', 'inicio']),
         'accion': (['replaced', 'kept aside'], ['borrado', 'reemplazado']),
         'resultado': (['applied', 'terminal state'], ['roto', 'estado terminal']),
-        'archivo_config': (['zones_map.csv', 'salida/llave_seudonimos.txt'], ['swplantanorte01.csv', 'zones.csv']),
+        'archivo_config': (['zones_map.csv', 'output/llave_seudonimos.txt'], ['swplantanorte01.csv', 'zones.csv']),
         'estado_config': (['valid', 'present', 'not present'], ['roto', 'válido']),
         'llave8': (['qpzry9x8', 'acdefghj'], ['qpzry9x', 'qpzry9xb', 'QPZRY9X8', 'swbio1no']),
         'corrida': (['20261208_101010', '20261208_101010_12'], ['comprobacion_20261208_101010', '2026120_101010']),
@@ -311,11 +311,11 @@ class _ConKit(unittest.TestCase):
         return os.path.join(self.raiz, *rel.split('/'))
 
     def diag(self, env=None):
-        return _correr([sys.executable, '-I', '-B', self.ruta('diagnostico.py')], self.tmp, env)
+        return _correr([sys.executable, '-I', '-B', self.ruta('diagnose.py')], self.tmp, env)
 
     def paquete(self):
         """(texto de diagnostico.txt, {miembro: texto} del zip, correspondencia) del único paquete."""
-        carpetas = glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*'))
+        carpetas = glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnostico_*'))
         self.assertEqual(len(carpetas), 1)
         self.assertEqual(sorted(os.listdir(carpetas[0])), ['diagnostico.txt', 'diagnostico.zip', 'local_only'])
         txt = _leer('diagnostico.txt', carpetas[0]).decode('utf-8')
@@ -356,8 +356,8 @@ class TestEG4_Alterado(_ConKit):
     def test_procesar_da_1_y_diagnostico_nombra_el_archivo(self):
         with open(self.ruta('motor/netcap/util.py'), 'ab') as fh:
             fh.write(b'# alterado\n')
-        _escribir(self.ruta('entrada/' + P.CAPTURA_NOMBRE), P.CAPTURA)   # la previa mira entrada/ antes
-        codigo, salida = _correr([sys.executable, '-I', '-B', self.ruta('procesar.py')], self.tmp)
+        _escribir(self.ruta('input/' + P.CAPTURA_NOMBRE), P.CAPTURA)   # la previa mira input/ antes
+        codigo, salida = _correr([sys.executable, '-I', '-B', self.ruta('process.py')], self.tmp)
         self.assertEqual(codigo, 1, salida)
         self.assertIn(P.COPIA_DANADA % 'motor/netcap/util.py', salida)
         codigo, salida = self.diag()
@@ -382,7 +382,7 @@ class TestEG4_Alterado(_ConKit):
         txt = self.paquete()[0]
         self.assertIn('Integrity: extra files none\r\n', txt)
         self.assertNotIn('carpeta de parche', txt)
-        shutil.rmtree(self.ruta('salida'))
+        shutil.rmtree(self.ruta('output'))
         aqui, todo = 'ConfigParser_parche_1.6.0_a_1.6.1', 'ConfigParser_parche_1.6.1_a_1.6.2'
         _escribir(self.ruta(aqui + '/PARCHE.txt'), b'parche sintetico\r\n')
         _escribir(self.ruta(aqui + '/aplicador/aplicar.py'), b'# sintetico\n')
@@ -396,18 +396,18 @@ class TestEG4_Alterado(_ConKit):
         self.assert_valido(txt)
 
     def test_sin_plantillas_codigo_1_sin_traza(self):
-        """161-D2: sin diagnostico_plantillas.py (o dañado) no hay paquete: texto fijo con PRE-01 y código 1."""
+        """161-D2: sin diagnose_templates.py (o dañado) no hay paquete: texto fijo con PRE-01 y código 1."""
         for datos in (None, b'def roto(:\n'):
             with self.subTest(datos=datos):
                 if datos is None:
-                    os.remove(self.ruta('diagnostico_plantillas.py'))
+                    os.remove(self.ruta('diagnose_templates.py'))
                 else:
-                    _escribir(self.ruta('diagnostico_plantillas.py'), datos)
+                    _escribir(self.ruta('diagnose_templates.py'), datos)
                 codigo, salida = self.diag()
                 self.assertEqual((codigo, salida.splitlines()), (1, [
-                    'Diagnostic [PRE-01]: diagnostico_plantillas.py is missing or damaged; follow the field guide, '
+                    'Diagnostic [PRE-01]: diagnose_templates.py is missing or damaged; follow the field guide, '
                     'section "Reinstall without losing data".']))
-                self.assertFalse(os.path.exists(self.ruta('salida')))
+                self.assertFalse(os.path.exists(self.ruta('output')))
 
 
 class TestEG7_Lanzadores(_ConKit):
@@ -419,19 +419,19 @@ class TestEG7_Lanzadores(_ConKit):
         txt = self.paquete()[0]
         self.assertIn('Integrity: version by fingerprint %s (SHA256SUMS.txt) · ' % E.version(), txt)
         self.assertIn('Mode: full, with the engine · intact copy\r\n', txt)
-        self.assertIn('Check run: comprobar · code 0\r\n', txt)
+        self.assertIn('Check run: check · code 0\r\n', txt)
         self.assert_valido(txt)
-        self.assertEqual(sorted(os.listdir(self.ruta('salida'))), [os.path.basename(
-            glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*'))[0])])
+        self.assertEqual(sorted(os.listdir(self.ruta('output'))), [os.path.basename(
+            glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnostico_*'))[0])])
 
-    @unittest.skipUnless(os.name == 'posix', 'diagnostico.sh solo corre en POSIX')
+    @unittest.skipUnless(os.name == 'posix', 'diagnose.sh solo corre en POSIX')
     def test_sh(self):
-        self.comprobar(*_correr([shutil.which('sh'), self.ruta('diagnostico.sh')], self.tmp,
+        self.comprobar(*_correr([shutil.which('sh'), self.ruta('diagnose.sh')], self.tmp,
                                 {'CONFIGPARSER_PYTHON': sys.executable}))
 
-    @unittest.skipUnless(os.name == 'nt', 'diagnostico.cmd solo corre en Windows')
+    @unittest.skipUnless(os.name == 'nt', 'diagnose.cmd solo corre en Windows')
     def test_cmd(self):
-        self.comprobar(*_correr('cmd.exe /d /s /c ""%s""' % self.ruta('diagnostico.cmd'), self.tmp,
+        self.comprobar(*_correr('cmd.exe /d /s /c ""%s""' % self.ruta('diagnose.cmd'), self.tmp,
                                 {'CONFIGPARSER_PYTHON': sys.executable}))
 
     def test_py_aislado_desde_otra_carpeta(self):
@@ -447,33 +447,33 @@ class TestEG10_SinEscritura(_ConKit):
     def comprobar(self, codigo, salida):
         self.assertEqual(codigo, 1, salida)
         lineas = salida.splitlines()
-        self.assertEqual(lineas[-1], 'No package [PRE-02]: could not write to salida/; copy this summary')
+        self.assertEqual(lineas[-1], 'No package [PRE-02]: could not write to output/; copy this summary')
         self.assertIn('Patch journal: patch 1.6.0_a_1.6.1 · direction apply · step 6 [PRE-07]', lineas)
         self.assertNotIn('Traceback', salida)
         for ln in lineas:
             self.assertTrue(DP.plantilla_de(ln), ln)
 
     def test_salida_es_un_archivo(self):
-        _escribir(self.ruta('salida'), b'no es carpeta')
+        _escribir(self.ruta('output'), b'no es carpeta')
         self.comprobar(*self.diag())
-        self.assertEqual(_leer('salida', self.raiz), b'no es carpeta')
+        self.assertEqual(_leer('output', self.raiz), b'no es carpeta')
 
     @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'permisos POSIX sin root')
     def test_salida_sin_permiso(self):
-        os.makedirs(self.ruta('salida'))
-        _escribir(self.ruta('salida/EN_USO.txt'), b'marca')
-        os.chmod(self.ruta('salida'), 0o500)
-        self.addCleanup(os.chmod, self.ruta('salida'), 0o700)
+        os.makedirs(self.ruta('output'))
+        _escribir(self.ruta('output/EN_USO.txt'), b'marca')
+        os.chmod(self.ruta('output'), 0o500)
+        self.addCleanup(os.chmod, self.ruta('output'), 0o700)
         codigo, salida = self.diag()
         self.comprobar(codigo, salida)
-        self.assertIn('In-use marker: salida/EN_USO.txt from 0 min ago · read-only: no [PRE-08]', salida)
-        self.assertEqual(os.listdir(self.ruta('salida')), ['EN_USO.txt'])
+        self.assertIn('In-use marker: output/EN_USO.txt from 0 min ago · read-only: no [PRE-08]', salida)
+        self.assertEqual(os.listdir(self.ruta('output')), ['EN_USO.txt'])
 
     @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'permisos POSIX sin root')
     def test_seccion_que_falla_no_muestra_traza(self):
-        os.makedirs(self.ruta('salida'))
-        os.chmod(self.ruta('salida'), 0o200)   # sin permiso de lectura ni de paso: stat falla
-        self.addCleanup(os.chmod, self.ruta('salida'), 0o700)
+        os.makedirs(self.ruta('output'))
+        os.chmod(self.ruta('output'), 0o200)   # sin permiso de lectura ni de paso: stat falla
+        self.addCleanup(os.chmod, self.ruta('output'), 0o700)
         codigo, salida = self.diag()
         self.comprobar(codigo, salida)
         self.assertIn('In-use marker: could not be read (PermissionError)', salida)
@@ -524,7 +524,7 @@ class TestEG11_SinMotor(_ConKit):
         codigo_c = ("import json, runpy, sys; sys.dont_write_bytecode = True\n"
                     "def roto(*a, **k):\n    raise TypeError('%s')\n"
                     "json.loads = roto\nrunpy.run_path(sys.argv[1], run_name='__main__')" % MARCA)
-        codigo, salida = _correr([sys.executable, '-I', '-c', codigo_c, self.ruta('diagnostico.py')], self.tmp)
+        codigo, salida = _correr([sys.executable, '-I', '-c', codigo_c, self.ruta('diagnose.py')], self.tmp)
         self.assertEqual((codigo, salida.splitlines()), (1, ['Internal diagnostic error [COR-03]: TypeError']))
 
 
@@ -541,10 +541,10 @@ class TestEG12_Presupuesto(_ConKit):
         return codigo, out.getvalue(), time.monotonic() - inicio
 
     def test_entrada_grande_por_bytes(self):
-        with open(self.ruta('entrada/grande.bin'), 'wb') as fh:
+        with open(self.ruta('input/grande.bin'), 'wb') as fh:
             fh.truncate(512 << 20)   # disperso: 512 MB sin ocupar disco
         for i in range(5):
-            _escribir(self.ruta('entrada/z%d.txt' % i), b'hostname r%d\n' % i)
+            _escribir(self.ruta('input/z%d.txt' % i), b'hostname r%d\n' % i)
         codigo, salida, segundos = self.main(PRESUPUESTO_B=16 << 20)
         self.assertEqual(codigo, 0, salida)
         self.assertLess(segundos, 60)
@@ -558,7 +558,7 @@ class TestEG12_Presupuesto(_ConKit):
 
     def test_tiempo_agotado_y_detalle_acotado(self):
         for i in range(4):
-            _escribir(self.ruta('entrada/sub/a%d.cfg' % i), b'interface x\n')
+            _escribir(self.ruta('input/sub/a%d.cfg' % i), b'interface x\n')
         codigo, salida, segundos = self.main(PRESUPUESTO_S=0, MAX_DETALLE=3)
         self.assertEqual(codigo, 0, salida)
         txt = self.paquete()[0]
@@ -569,15 +569,15 @@ class TestEG12_Presupuesto(_ConKit):
 
 
 class TestFuga(_ConKit):
-    """Parte de EG1: marcas en nombres de entrada/, un sobrante, la ruta del kit, el diario y el registro."""
+    """Parte de EG1: marcas en nombres de input/, un sobrante, la ruta del kit, el diario y el registro."""
 
     CARPETA = '%s_ruta (ñ)' % MARCA
 
     def test_ninguna_marca_sale(self):
         r = self.ruta
-        _escribir(r('entrada/%s_swplantanorte01.txt' % MARCA), 'hostname %s\nip address 10.1.2.3\n' % MARCA)
-        _escribir(r('entrada/%s_dir/sub.%s' % (MARCA, MARCA)), b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' + b'x' * 50)
-        _escribir(r('entrada/b.docx'), b'PK\x03\x04' + MARCA.encode())
+        _escribir(r('input/%s_swplantanorte01.txt' % MARCA), 'hostname %s\nip address 10.1.2.3\n' % MARCA)
+        _escribir(r('input/%s_dir/sub.%s' % (MARCA, MARCA)), b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' + b'x' * 50)
+        _escribir(r('input/b.docx'), b'PK\x03\x04' + MARCA.encode())
         _escribir(r('motor/%s_sobrante.py' % MARCA), '# %s\n' % MARCA)
         _escribir(r('%s.docx' % MARCA), MARCA)
         _escribir(r('historial_parches/EN_CURSO.json'), json.dumps(dict(DIARIO, nota=MARCA)))
@@ -596,7 +596,7 @@ class TestFuga(_ConKit):
             self.assertNotIn('swplantanorte01', texto)
             self.assertNotIn('10.1.2.3', texto)
             self.assertNotIn(self.tmp, texto)
-        with open(glob.glob(os.path.join(glob.escape(self.ruta('salida')), 'diagnostico_*', 'diagnostico.zip'))[0],
+        with open(glob.glob(os.path.join(glob.escape(self.ruta('output')), 'diagnostico_*', 'diagnostico.zip'))[0],
                   'rb') as fh:
             self.assertNotIn(MARCA.encode(), fh.read())
         self.assert_valido(txt, omitidas=len(EDITADAS))
@@ -663,7 +663,7 @@ class TestListasDelAplicador(_ConKit):
         txt = self.sin_motor(motor=True)
         self.assertIn('Kit Python: python/ matches\r\nKit Python: python38/ no list\r\n', txt)
         _escribir(self.ruta('python/python.exe'), b'MZ alterado')
-        shutil.rmtree(self.ruta('salida'))
+        shutil.rmtree(self.ruta('output'))
         txt = self.sin_motor()
         self.assertIn('Integrity: mismatch python/python.exe\r\n', txt)
         self.assertIn('Kit Python: python/ mismatch\r\n', txt)
@@ -672,7 +672,7 @@ class TestListasDelAplicador(_ConKit):
 class TestMarca(_ConKit):
 
     def test_marca_vieja_de_solo_lectura_no_se_toca(self):
-        ruta = self.ruta('salida/EN_USO.txt')
+        ruta = self.ruta('output/EN_USO.txt')
         _escribir(ruta, b'1.6.1 2026-12-08 08:00:00')
         hace = time.time() - 3600
         os.utime(ruta, (hace, hace))
@@ -681,10 +681,10 @@ class TestMarca(_ConKit):
         antes = os.stat(ruta)
         codigo, salida = self.diag()
         self.assertEqual(codigo, 0, salida)
-        self.assertRegex(salida, r'In-use marker: salida/EN_USO\.txt from (60|61) min ago · read-only: yes \[PRE-08\]')
+        self.assertRegex(salida, r'In-use marker: output/EN_USO\.txt from (60|61) min ago · read-only: yes \[PRE-08\]')
         despues = os.stat(ruta)
         self.assertEqual((despues.st_mtime, despues.st_mode), (antes.st_mtime, antes.st_mode))
-        self.assertEqual(_leer('salida/EN_USO.txt', self.raiz), b'1.6.1 2026-12-08 08:00:00')
+        self.assertEqual(_leer('output/EN_USO.txt', self.raiz), b'1.6.1 2026-12-08 08:00:00')
         self.assert_valido(self.paquete()[0])
 
 

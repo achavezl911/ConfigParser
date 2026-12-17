@@ -1,14 +1,14 @@
 @echo off
 rem ConfigParser: diagnostico para Windows (1.6.1, D79). Busca Python 3.8 o
-rem posterior como procesar.cmd (CONFIGPARSER_PYTHON; el del kit; py -3 y
-rem python del sistema) y corre diagnostico.py de esta misma carpeta. No
-rem llama a procesar.cmd: sirve aunque la copia este mezclada o danada.
-rem Devuelve el codigo de diagnostico.py.
+rem posterior como process.cmd (CONFIGPARSER_PYTHON; el del kit; py -3 y
+rem python del sistema) y corre diagnose.py de esta misma carpeta. No
+rem llama a process.cmd: sirve aunque la copia este mezclada o danada.
+rem Devuelve el codigo de diagnose.py.
 rem Sin el guion, PRE-01 (W-03); CONFIGPARSER_PYTHON que no sirve, un aviso (W-17).
 setlocal EnableExtensions DisableDelayedExpansion
 set "CP_DIR=%~dp0"
 set "CP_ARG="
-set "CP_GUION=diagnostico.py"
+set "CP_GUION=diagnose.py"
 if not exist "%CP_DIR%%CP_GUION%" goto sin_guion
 
 if not defined CONFIGPARSER_PYTHON goto kit

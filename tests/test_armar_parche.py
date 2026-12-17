@@ -8,9 +8,9 @@ sin la historia de git:
   - una sola carpeta raíz y nada del producto fuera de carga/; lanzadores en CRLF y LF, con 755 en los .sh;
     aplicador/ con la compuerta; carga/ = la entrega del árbol; listas/ = las bases y el destino;
   - la lista destino es el SHA256SUMS.txt del kit completo (tools/armar_kit.py) con el mismo Python, byte a byte, y
-    LICENCIAS/ va en carga/;
+    LICENSES/ va en carga/;
   - D74: la huella del zip no va dentro del zip; PARCHE.txt dice cómo calcularla con certutil (dos formatos);
-  - rechazos (código 1, sin zip): destino no mayor que una base, bases con Python distinto, LICENCIAS/ sin zips,
+  - rechazos (código 1, sin zip): destino no mayor que una base, bases con Python distinto, LICENSES/ sin zips,
     zips de otro Python, datos del cliente o llaves en el árbol;
   - D75: armar_parche.py y lo que importa, sin subprocess, ctypes ni red.
 EP12 y EP15 (con la base 1.6.0 de git) están en test_parche_invariante.py.
@@ -78,8 +78,8 @@ class TestArmarParche(unittest.TestCase):
         cls.arbol = K.copiar_rama(os.path.join(cls.tmp, 'arbol'), DESTINO)
         cls.raiz = mock.patch.object(E, 'RAIZ', cls.arbol)
         cls.raiz.start()
-        cls.bases = {'1.6.0': lista(PYTHON, ('procesar.py', 'motor/__init__.py')),
-                     '1.6.5': lista(PYTHON, ('procesar.py', 'motor/__init__.py', 'motor/sintetico.py'))}
+        cls.bases = {'1.6.0': lista(PYTHON, ('process.py', 'motor/__init__.py')),
+                     '1.6.5': lista(PYTHON, ('process.py', 'motor/__init__.py', 'motor/sintetico.py'))}
         cls.carpeta_bases = escribir_bases(os.path.join(cls.tmp, 'bases'), cls.bases)
         cls.zpath, cls.zsha, cls.rels = AP.armar(cls.carpeta_bases, os.path.join(cls.tmp, 'd1'))
         cls.zpath2, cls.zsha2, _ = AP.armar(cls.carpeta_bases, os.path.join(cls.tmp, 'd2'))
@@ -155,7 +155,7 @@ class TestArmarParche(unittest.TestCase):
                          {'APLICAR_PARCHE.cmd', 'aplicar_parche.sh', 'PARCHE.txt', 'aplicador', 'carga', 'listas'})
         fuera = [r for r in rels if not r.startswith('carga/')]
         self.assertEqual([r for r in fuera if r in self.entrega or r.split('/')[0] in
-                          ('motor', 'config', 'python', 'python38', 'entrada', 'salida', 'LICENCIAS')], [])
+                          ('motor', 'config', 'python', 'python38', 'input', 'output', 'LICENSES', 'LICENCIAS')], [])
         for info in self.infos:
             with self.subTest(miembro=info.filename):
                 self.assertEqual(info.date_time, E.FECHA)
@@ -172,9 +172,9 @@ class TestArmarParche(unittest.TestCase):
         self.assertEqual(self.leer('aplicador/compuerta.py'), leer(os.path.join(K.RAIZ, 'parche', 'compuerta.py')))
         self.assertEqual(self.leer('aplicador/ap_secuencia.py'), leer(os.path.join(K.APLICADOR, 'ap_secuencia.py')))
         carga = dict((r[6:], self.leer(r)) for r in self.rels if r.startswith('carga/'))
-        self.assertEqual(carga, self.entrega)   # sin python/, python38/, entrada/, salida/ ni SHA256SUMS.txt
+        self.assertEqual(carga, self.entrega)   # sin python/, python38/, input/, output/ ni SHA256SUMS.txt
         for rel in ('config/opciones.ini', 'config/LEEME.txt', 'config/zones_map.ejemplo.csv', 'motor/__init__.py',
-                    'COMANDOS_CAPTURA.txt', 'procesar.cmd'):
+                    'CAPTURE_COMMANDS.txt', 'process.cmd'):
             self.assertIn(rel, carga)
         self.assertIn(b"__version__ = '%s'" % DESTINO.encode('ascii'), carga['motor/__init__.py'])
         listas = sorted(r for r in self.rels if r.startswith('listas/'))
@@ -192,24 +192,32 @@ class TestArmarParche(unittest.TestCase):
         self.assertEqual(dict(lineas), esperado)
 
     def test_d_lista_destino_igual_al_kit_completo_con_licencias(self):
-        """Con los zips de Python: la lista destino = SHA256SUMS.txt de armar_kit, byte a byte; LICENCIAS/ en carga/."""
+        """Con los zips de Python: la lista destino = SHA256SUMS.txt de armar_kit, byte a byte; LICENSES/ en carga/."""
         zdir = os.path.join(self.tmp, 'zips')
         py, py38, terceros = K.zips_python(zdir)
         _, _, rels = AK.armar(py, py38, os.path.join(self.tmp, 'kit'), terceros)
         kit = leer_zip(os.path.join(self.tmp, 'kit', 'ConfigParser_kit_v%s.zip' % DESTINO))[2]
         sumas = kit['ConfigParser_v%s/SHA256SUMS.txt' % DESTINO]
         sin_producto = b''.join(ln for ln in sumas.splitlines(True)
-                                if re.search(rb'  (python|python38|LICENCIAS)/', ln))
+                                if re.search(rb'  (python|python38|LICENSES)/', ln))
         bases = escribir_bases(os.path.join(self.tmp, 'bases_kit'), {'1.6.0': sin_producto + lista({}, ('a.py',))})
         destino = os.path.join(self.tmp, 'd_kit')
         zpath, _, prels = AP.armar(bases, destino, py, py38, terceros)
         datos = leer_zip(zpath)[2]
         self.assertEqual(datos['%s/listas/%s.txt' % (RAIZ_ZIP, DESTINO)], sumas)
-        licencias = [r for r in rels if r.startswith('LICENCIAS/')]
+        licencias = [r for r in rels if r.startswith('LICENSES/')]
         self.assertEqual(len(licencias), 2)
         for r in licencias:
             self.assertEqual(datos['%s/carga/%s' % (RAIZ_ZIP, r)], kit['ConfigParser_v%s/%s' % (DESTINO, r)])
         self.assertFalse([r for r in prels if r.startswith(('carga/python', 'carga/SHA256SUMS'))])
+        # EN-P1: una base como la 1.6.0, con LICENCIAS/: la misma lista destino (LICENSES/) y la misma carga
+        vieja = escribir_bases(os.path.join(self.tmp, 'bases_160'),
+                               {'1.6.0': sin_producto.replace(b'  LICENSES/', b'  LICENCIAS/') + lista({}, ('a.py',))})
+        self.assertIn(b'  LICENCIAS/', leer(os.path.join(vieja, '1.6.0.txt')))
+        zvieja = AP.armar(vieja, os.path.join(self.tmp, 'd_kit_160'), py, py38, terceros)[0]
+        base_160 = '%s/listas/1.6.0.txt' % RAIZ_ZIP   # la lista base va tal cual; lo demás, igual
+        self.assertEqual({r: d for r, d in leer_zip(zvieja)[2].items() if r != base_160},
+                         {r: d for r, d in datos.items() if r != base_160})
         otra = escribir_bases(os.path.join(self.tmp, 'bases_otra'), {'1.6.0': sumas.replace(b'Lib/', b'lib/')})
         self.sin_zip(['--bases', otra, '--python', py, '--python38', py38, '--terceros', terceros],
                      'no son los de la base', 'python38/Lib/sintetico.py')
@@ -229,10 +237,10 @@ class TestArmarParche(unittest.TestCase):
             self.assertNotIn(hueco, texto)
 
     def test_e_parche_txt_final(self):
-        """161-G: PARCHE.txt final (DISENO_PARCHES_161.md §2, §4 y D74; D85), en UTF-8 sin BOM como LEEME.txt y
-        GUIA_CAMPO.txt. Habla de la versión del árbol y lo que dice de los lanzadores es cierto para cada base."""
+        """161-G: PARCHE.txt final (DISENO_PARCHES_161.md §2, §4 y D74; D85), en UTF-8 sin BOM como README.txt y
+        FIELD_GUIDE.txt. Habla de la versión del árbol y lo que dice de los lanzadores es cierto para cada base."""
         plantilla = leer(os.path.join(K.RAIZ, *AP.PLANTILLA.split('/')))
-        for datos in (plantilla, leer(os.path.join(K.RAIZ, 'LEEME.txt')), self.entrega['GUIA_CAMPO.txt']):
+        for datos in (plantilla, leer(os.path.join(K.RAIZ, 'README.txt')), self.entrega['FIELD_GUIDE.txt']):
             self.assertFalse(datos.startswith(b'\xef\xbb\xbf'))
             datos.decode('utf-8')
         texto = plantilla.decode('utf-8').replace('\r\n', '\n')   # checkout con CRLF en Windows
@@ -249,20 +257,24 @@ class TestArmarParche(unittest.TestCase):
                  'historial_parches\\<target>\\CONTINUAR.cmd', 'historial_parches\\aplicacion_<date_time>.txt',
                  'the PAR-', '6. With "READY", delete the extracted folder', 'Do not delete historial_parches\\',
                  'historial_parches\\<target>\\REVERTIR.cmd', 'Use it only if',
-                 'Last resort', 'into a NEW folder', 'Move (cut and paste) config\\, entrada\\ and salida\\',
-                 'Do not delete the old folder until comprobar says "READY"',
+                 'Last resort', 'into a NEW folder', 'Move (cut and paste) config\\, input\\ and output\\',
+                 'Do not delete the old folder until check says "READY"',
                  'OneDrive, Google Drive, Dropbox, iCloud or in a network\n  folder',
                  'move it whole (cut and paste) to a local disk', 'Never copy anything over')
         for parte in pasos:
             self.assertIn(parte, texto)
         posiciones = [texto.index(p) for p in pasos[:1] + pasos[5:8] + pasos[9:10] + pasos[14:15]]
         self.assertEqual(posiciones, sorted(posiciones))
-        self.assertIn('This patch does not change comprobar.cmd.', texto)   # EN-D: procesar.cmd cambió (textos en inglés)
+        # EN-P1: los lanzadores cambian de nombre; cierto para cada base (antes: «does not change comprobar.cmd»)
+        self.assertIn('This patch renames procesar.cmd to process.cmd and comprobar.cmd to check.cmd.', texto)
         for v, datos in AP.leer_bases(os.path.join(K.RAIZ, 'parche', 'bases')).items():
             base = dict(AP.lineas(datos, v))
-            for rel in ('comprobar.cmd',):
-                with self.subTest(base=v, lanzador=rel):
-                    self.assertEqual(base[rel], K.sha(self.entrega[rel]))
+            for viejo, nuevo in (('procesar.cmd', 'process.cmd'), ('comprobar.cmd', 'check.cmd')):
+                with self.subTest(base=v, lanzador=nuevo):
+                    self.assertIn(viejo, base)
+                    self.assertNotIn(nuevo, base)
+                    self.assertIn(nuevo, self.entrega)
+                    self.assertNotIn(viejo, self.entrega)
 
     def test_f_rechazo_por_version(self):
         for bases, texto in (({'1.6.9': self.bases['1.6.0']}, 'base 1.6.9'),
@@ -275,19 +287,19 @@ class TestArmarParche(unittest.TestCase):
     def test_f_rechazo_por_python_distinto(self):
         otro = dict(PYTHON, **{'python38/python.exe': 'd' * 64})
         carpeta = escribir_bases(os.path.join(self.tmp, 'bases_py'), {'1.6.0': self.bases['1.6.0'],
-                                                                       '1.6.5': lista(otro, ('procesar.py',))})
+                                                                       '1.6.5': lista(otro, ('process.py',))})
         self.sin_zip(['--bases', carpeta], 'difieren en Python')
 
     def test_f_base_real_sin_zips(self):
-        self.sin_zip(['--bases', os.path.join(K.RAIZ, 'parche', 'bases')], 'LICENCIAS/',
+        self.sin_zip(['--bases', os.path.join(K.RAIZ, 'parche', 'bases')], 'LICENSES/',
                      'indique --python y --python38 con los zips del kit base')
 
     def test_g_rechazo_por_secretos(self):
         llave = b'AGE-SECRET-KEY-1' + b'Q' * 58 + b'\n'
         trampas = (('config/age_destinatarios.txt', b'# destinatario sintetico\nage1sintetico\n'),
-                   ('entrada/lab-sw-01.txt', b'hostname lab-sw-01\n'),
-                   ('entrada/sub/.gitkeep', b''),
-                   ('salida/20261201_090000/export.zip', b'PK sintetico'),
+                   ('input/lab-sw-01.txt', b'hostname lab-sw-01\n'),
+                   ('input/sub/.gitkeep', b''),
+                   ('output/20261201_090000/export.zip', b'PK sintetico'),
                    ('mi_identidad.txt', b'sintetica\n'),
                    ('config/notas.txt', b'# llave sintetica\n' + llave),
                    ('motor/_sintetico.py', b'# ' + llave),
@@ -299,13 +311,13 @@ class TestArmarParche(unittest.TestCase):
                 K.escribir_arbol(self.arbol, {rel: datos})
                 try:
                     self.sin_zip(['--bases', self.carpeta_bases],
-                                 'GUIA_CAMPO.txt' if rel.startswith('docs/') else rel)
+                                 'FIELD_GUIDE.txt' if rel.startswith('docs/') else rel)
                 finally:
                     if previo is None:
                         os.remove(ruta)
                     else:
                         K.escribir_arbol(self.arbol, {rel: previo})
-        for carpeta in ('entrada/sub', 'salida'):
+        for carpeta in ('input/sub', 'output'):
             shutil.rmtree(os.path.join(self.arbol, carpeta), ignore_errors=True)
         self.assertEqual(AP.armar(self.carpeta_bases, os.path.join(self.tmp, 'd3'))[1], self.zsha)
 

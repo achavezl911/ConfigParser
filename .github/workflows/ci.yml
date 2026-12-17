@@ -50,7 +50,7 @@ jobs:
       - run: python tools/ci_local.py
 
   # D48: arma el kit de campo con los Python embebibles oficiales (tools/terceros.json), lo extrae en una ruta con
-  # espacios y acentos y corre los lanzadores: comprobar.cmd (código 0) y procesar.cmd con las muestras (0 o 2),
+  # espacios y acentos y corre los lanzadores: check.cmd (código 0) y process.cmd con las muestras (0 o 2),
   # con cifrado y con cada Python del kit (AUD-13).
   kit:
     name: kit de campo (windows-latest)
@@ -80,9 +80,9 @@ jobs:
             --python38 "$env:RUNNER_TEMP\zips\python-3.8.10-embed-amd64.zip" --destino "$env:RUNNER_TEMP\kit"
           if ($LASTEXITCODE -ne 0) { exit 1 }
       # AUD-13: con una identidad de prueba (fuera del kit y del repositorio) en config\age_destinatarios.txt; dos
-      # pasadas, python\ y python38\ (CONFIGPARSER_PYTHON); en cada una, «Encryption: export.zip.age» en comprobar.cmd y
-      # un único salida\*\export.zip.age que tools/descifrar.py abre y que es idéntico al export.zip de su carpeta.
-      - name: Extraer en C:\kit prueba ñá\ y correr comprobar.cmd y procesar.cmd con cifrado (python\ y python38\)
+      # pasadas, python\ y python38\ (CONFIGPARSER_PYTHON); en cada una, «Encryption: export.zip.age» en check.cmd y
+      # un único output\*\export.zip.age que tools/descifrar.py abre y que es idéntico al export.zip de su carpeta.
+      - name: Extraer en C:\kit prueba ñá\ y correr check.cmd y process.cmd con cifrado (python\ y python38\)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -101,14 +101,14 @@ jobs:
           $linea = "$($age1[0])".Trim() + "`r`n"
           [IO.File]::WriteAllText($destinatarios, $linea, [Text.Encoding]::ASCII)
           Get-ChildItem -File "$env:GITHUB_WORKSPACE\tests\netcap\samples\inputs" |
-            Copy-Item -Destination (Join-Path $raiz 'entrada')
+            Copy-Item -Destination (Join-Path $raiz 'input')
           Set-Location -LiteralPath $raiz
           foreach ($carpeta in @('python', 'python38')) {
             if ($carpeta -eq 'python38') {
-              Remove-Item -LiteralPath (Join-Path $raiz 'salida') -Recurse -Force
+              Remove-Item -LiteralPath (Join-Path $raiz 'output') -Recurse -Force
               $env:CONFIGPARSER_PYTHON = "$raiz\python38\python.exe"
             }
-            foreach ($lanzador in @('comprobar.cmd', 'procesar.cmd')) {
+            foreach ($lanzador in @('check.cmd', 'process.cmd')) {
               $consola = @(cmd /c "$lanzador <NUL 2>&1")
               $codigo = $LASTEXITCODE
               $consola | ForEach-Object { Write-Host $_ }
@@ -116,17 +116,17 @@ jobs:
               $usado = if ($py.Count -ge 1) { "$($py[0])" } else { 'sin línea «Python …»' }
               Write-Host "Pasada ${carpeta}: $lanzador, código $codigo; $usado"
               if (-not ($usado -like "*\$carpeta\python.exe)")) { exit 1 }
-              if ($lanzador -eq 'comprobar.cmd') {
+              if ($lanzador -eq 'check.cmd') {
                 if ($codigo -ne 0) { exit 1 }
                 if (-not (($consola -join "`n").Contains('Encryption: export.zip.age'))) {
-                  Write-Host 'comprobar.cmd: falta la línea «Encryption: export.zip.age»'
+                  Write-Host 'check.cmd: falta la línea «Encryption: export.zip.age»'
                   exit 1
                 }
                 continue
               }
               if ($codigo -ne 0 -and $codigo -ne 2) { exit 1 }
-              $ages = @(Get-ChildItem -File -Path "$raiz\salida\*\export.zip.age" -ErrorAction SilentlyContinue)
-              Write-Host "procesar.cmd: $($ages.Count) salida\*\export.zip.age"
+              $ages = @(Get-ChildItem -File -Path "$raiz\output\*\export.zip.age" -ErrorAction SilentlyContinue)
+              Write-Host "process.cmd: $($ages.Count) output\*\export.zip.age"
               if ($ages.Count -ne 1) { exit 1 }
               $claro = Join-Path $ages[0].DirectoryName 'export.zip'
               $descifrado = Join-Path $env:RUNNER_TEMP "descifrado_$carpeta.zip"

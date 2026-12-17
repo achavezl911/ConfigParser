@@ -7,7 +7,7 @@
      (1.6.5 con un módulo de más, y 1.6.9), con las listas del kit base (y de la 1.6.5) y los mismos zips.
   3. Cada zip se extrae dentro del kit y se aplica con aplicar_parche.sh (paso 11 incluido: comprobar da READY).
   4. EP12: el kit parchado es idéntico al kit completo destino que arma tools/armar_kit.py de la rama con el mismo
-     Python, fuera de config/, entrada/, salida/, historial_parches/ y la carpeta extraída del parche, incluida la
+     Python, fuera de config/, input/, output/, historial_parches/ y la carpeta extraída del parche, incluida la
      lista (SHA256SUMS.txt) byte a byte, que es también listas/<destino>.txt del parche.
      EP15: 1.6.0 → 1.6.5 → 1.6.9 (dos parches) da el mismo árbol que 1.6.0 → 1.6.9 con el parche que acepta las
      dos bases (y que el kit completo 1.6.9).
@@ -33,7 +33,7 @@ from tests import kit_parche as K
 
 INTERMEDIA, FINAL = '1.6.5', '1.6.9'
 SOBRA = 'motor/_cadena_intermedia.py'   # solo en la 1.6.5: la 1.6.9 lo quita
-EXCLUIDAS = ('config', 'entrada', 'salida', 'historial_parches')
+EXCLUIDAS = ('config', 'input', 'output', 'historial_parches')
 
 
 def herramienta(codigo, nombre, argv, salida):
@@ -64,7 +64,7 @@ def leer(ruta):
 
 def arbol(kit):
     """{ruta: huella} del kit fuera de EXCLUIDAS y de las carpetas de parche extraídas (incluye SHA256SUMS.txt,
-    python/, python38/ y LICENCIAS/; un temporal o un PARCHE_A_MEDIAS_LEAME.txt olvidados se notan)."""
+    python/, python38/ y LICENSES/; un temporal o un PARCHE_A_MEDIAS_LEAME.txt olvidados se notan)."""
     out = {}
     for base, dirs, nombres in os.walk(kit):
         rel = os.path.relpath(base, kit).replace(os.sep, '/')
@@ -140,9 +140,9 @@ class TestInvariante(unittest.TestCase):
         self.assertEqual(sorted(set(actual) ^ set(self.arbol_final)), [])
         self.assertEqual(sorted(r for r in actual if actual[r] != self.arbol_final[r]), [])
         self.assertEqual(leer(os.path.join(kit, K.SUMAS)), self.lista_final)
-        self.assertTrue(any(r.startswith('LICENCIAS/') for r in actual))
+        self.assertTrue(any(r.startswith('LICENSES/') for r in actual))
         if os.name == 'posix':
-            for sh in ('procesar.sh', 'comprobar.sh', 'diagnostico.sh'):
+            for sh in ('process.sh', 'check.sh', 'diagnose.sh'):
                 self.assertTrue(os.access(os.path.join(kit, sh), os.X_OK), sh)
 
     def test_ep12_parchado_igual_al_kit_completo(self):
@@ -157,7 +157,7 @@ class TestInvariante(unittest.TestCase):
         self.aplicar(kit, self.parche, FINAL)
         self.assertIgualAlFinal(kit)
         self.assertEqual(leer(os.path.join(kit, 'config', 'opciones.ini')), opciones)   # D69
-        self.assertEqual(os.listdir(os.path.join(kit, 'entrada')), [])
+        self.assertEqual(os.listdir(os.path.join(kit, 'entrada')), [])   # la base 1.6.0: el parche no toca entrada/
 
     def test_ep15_cadena(self):
         cadena = self.kit('ep15_cadena')

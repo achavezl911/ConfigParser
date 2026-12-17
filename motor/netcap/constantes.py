@@ -287,9 +287,9 @@ FILE_STATUS_REASON_DEFAULT = 'File not processed.'
 WARNING_PREFIX = 'WARNING: '   # advertencias de run.log (run.warn y el aviso de pipeline)
 # 1.6.0 (D40): fallas de escritura. Textos fijos: tipo de excepción y errno, nunca str(exc) (puede citar una ruta).
 WRITE_FATAL_TEXT = ('Could not write to the output folder (%s, errno %s). Check the free space and the '
-                    'permissions of salida\\ and run again.')
+                    'permissions of output\\ and run again.')
 NOT_WRITTEN_ACTION = ('The rest of the package is complete. To write them, check the free space and the permissions '
-                      'of salida\\ and run again.')
+                      'of output\\ and run again.')
 NOT_WRITTEN_MESSAGE = 'output not written: %s (%s)'   # message de files.csv y del Excel: ruta y tipo
 
 # 1.6.1 (EN-F2): textos de presentación que comparten el HTML, el Excel, los .md y el manifiesto
@@ -307,9 +307,9 @@ SECRET_FILES_HEAD = 'Input files involved (%d):'
 SECRET_NOTIFY = ('Do not deliver anything. Tell the project team; they will ask you to read out the lines of '
                  'local_only\\run.log they need. Do not send the file.')
 SECRET_UNATTRIBUTED = 'Matches with no attributable input file: %d. ' + SECRET_NOTIFY
-SECRET_WHAT_TO_DO = ('What to do: 1) move those files out of entrada\\ (all of them); 2) run again: the package '
+SECRET_WHAT_TO_DO = ('What to do: 1) move those files out of input\\ (all of them); 2) run again: the package '
                      'will be created without them; 3) capture those commands again with the secret filter '
-                     '(LEEME.txt) and run again.')
+                     '(README.txt) and run again.')
 
 # Nombres de puerto conocidos (ASA/IOS/pfSense) -> número
 PORT_NAMES = {

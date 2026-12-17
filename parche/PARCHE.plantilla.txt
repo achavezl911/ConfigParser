@@ -2,22 +2,22 @@ ConfigParser: patch from <bases> to <target>
 =================================================
 
 This patch brings a ConfigParser <bases> copy to version <target>. It changes only the program:
-it does not touch your configuration (config\, the settings folder), entrada\ (input folder) or
-salida\ (output folder), or the kit Python (python\ and python38\).
-This patch does not change comprobar.cmd.
+it does not touch your configuration (config\, the settings folder), input\ (input folder) or
+output\ (output folder), or the kit Python (python\ and python38\).
+This patch renames procesar.cmd to process.cmd and comprobar.cmd to check.cmd.
 
 What 1.6.1 brings
   - Everything you see is in English: console, report, Excel workbook, diagnostic and documents.
     File and folder names do not change.
-  - diagnostico.cmd: if something fails, it gathers in salida\ what the project team needs to
+  - diagnose.cmd: if something fails, it gathers in output\ what the project team needs to
     understand the failure, without captures, passwords, device names or IP addresses. It works
     even if the copy is damaged.
   - Each error and each warning carries a code to read out by phone, for example ERROR [PRE-02].
-    The last error stays in salida\ultimo_error.txt.
+    The last error stays in output\ultimo_error.txt.
   - If the copy is damaged, ConfigParser no longer asks you to copy it over (you would lose your
-    configuration): it points to diagnostico.cmd and to the field guide.
+    configuration): it points to diagnose.cmd and to the field guide.
   - It warns if the folder is in OneDrive, Google Drive, Dropbox, iCloud or in a network folder,
-    and it does not let two procesar runs work at the same time in the same folder.
+    and it does not let two process runs work at the same time in the same folder.
   - A .txt captured with a script without device prompts can be read in script mode.
   - Later changes will arrive as patches like this one.
 
@@ -49,16 +49,16 @@ Before you start: where the folder is
   not match, do not extract it and report it.
 
 2. Close ConfigParser
-  Close all procesar, comprobar and diagnostico windows.
+  Close all process, check and diagnose windows.
 
 3. Extract the zip INSIDE the ConfigParser folder
-  It is the folder that has procesar.cmd. "Extract here" or "Extract all" both work. The folder
+  It is the folder that has process.cmd. "Extract here" or "Extract all" both work. The folder
   <folder>\ appears inside it.
 
 4. Apply the patch
   Double-click <folder>\APLICAR_PARCHE.cmd, with the same Windows user that runs ConfigParser.
   (Linux: sh <folder>/aplicar_parche.sh.)
-  The patch checks the copy, changes the program and at the end runs comprobar. It must end with
+  The patch checks the copy, changes the program and at the end runs check. It must end with
   "READY: this computer can process."
   If the copy does not fully match the expected version, it lists the different files and offers
   REPAIR: if you type it, the patch brings the copy to <target> and keeps the different files so
@@ -80,20 +80,20 @@ Before you start: where the folder is
 
 Going back to the earlier version (REVERTIR)
   historial_parches\<target>\REVERTIR.cmd leaves the program as it was before the patch; your
-  configuration, entrada\ and salida\ are not touched. Use it only if after the patch procesar or
-  comprobar fail where they used to work, or if the project team asks you to. If you applied
+  configuration, input\ and output\ are not touched. Use it only if after the patch process or
+  check fail where they used to work, or if the project team asks you to. If you applied
   several patches, revert the latest one first.
 
 Last resort: reinstall without losing data
   Only if the copy is damaged and neither this patch nor REVERTIR fixes it, or if the project team
   asks you to:
   1. Extract the kit zip the project team delivered (keep it) into a NEW folder.
-  2. Move (cut and paste) config\, entrada\ and salida\ from the old folder to the new folder.
+  2. Move (cut and paste) config\, input\ and output\ from the old folder to the new folder.
      When Windows asks whether to replace the files of config\, accept replacing them. If you skip
      them, the new folder keeps the factory configuration and the old one is not lost: it is
      still in the old folder.
   3. Apply this patch in the new folder (or repair with it: type REPAIR if it is offered).
-  4. Do not delete the old folder until comprobar says "READY" in the new one.
+  4. Do not delete the old folder until check says "READY" in the new one.
   This applies to copies of this same version, in English. To replace a 1.6.0 folder (in Spanish)
-  or a folder that was not the kit, follow the field guide (GUIA_CAMPO.txt), section "Installing
+  or a folder that was not the kit, follow the field guide (FIELD_GUIDE.txt), section "Installing
   this version in place of an earlier folder".

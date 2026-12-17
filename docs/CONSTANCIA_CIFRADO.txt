@@ -20,13 +20,13 @@ Place: ________________________________________   Date: ____________________
    Lead consultant (always):          age1... _ _ _ _ _ _ _ _
    Client (optional):                 age1... _ _ _ _ _ _ _ _   [ ] n/a
 
-3. Key rehearsal (comprobar test file, before the visit)
+3. Key rehearsal (check test file, before the visit)
    Key                    Result                                Date
    Lead consultant        [ ] opens [ ] does not open           ____________
    Client                 [ ] opens [ ] does not open  [ ] n/a  ____________
 
 4. Last run on site (the output that is taken)
-   Folder: salida\_______________________________ (date_time)
+   Folder: output\_______________________________ (date_time)
    SHA-256 of export.zip.age (64 characters):
    ________________ ________________ ________________ ________________
 

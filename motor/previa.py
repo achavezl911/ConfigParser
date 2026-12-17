@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """Verificación previa (1.6.0, D44): lo que puede fallar se comprueba antes de procesar.
 
-Comprobaciones, en orden (verificar): copia íntegra contra SHA256SUMS.txt, escritura en salida/ y espacio libre.
+Comprobaciones, en orden (verificar): copia íntegra contra SHA256SUMS.txt, escritura en output/ y espacio libre.
 Después, si hay config/age_destinatarios.txt (D45, destinatarios): autoprueba del cifrado y lectura de las llaves.
 Cada falla lanza ErrorConfig con un texto fijo (código 1 y nada procesado). No imprime nada: devuelve los datos
-de la línea de consola. También escribe la captura sintética de comprobar.py (escribir_captura).
+de la línea de consola. También escribe la captura sintética de check.py (escribir_captura).
 
 1.6.1 (161-B): cada ErrorConfig lleva su código de motivo (motivos.py). Antes, el diario de parches
 (diario_parches.py, D73). La previa sigue tolerando que falte SHA256SUMS.txt: el aplicador de parches depende de eso.
@@ -26,18 +26,18 @@ FACTOR_ENTRADA = 4
 
 # 161-B: el texto anterior mandaba copiar la carpeta encima, y eso hace perder la configuración
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or '
-                'delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, '
+                'delete it: you would lose your configuration. Run diagnose.cmd and follow the field guide, '
                 'section "Reinstall without losing data".')
-# EN-M: el PRE-01 de diagnostico.cmd/.sh sin diagnostico.py no manda a correr el diagnóstico (es lo que falta)
-COPIA_DANADA_DIAG = COPIA_DANADA.replace('Run diagnostico.cmd and follow', 'Follow')
+# EN-M: el PRE-01 de diagnose.cmd/.sh sin diagnose.py no manda a correr el diagnóstico (es lo que falta)
+COPIA_DANADA_DIAG = COPIA_DANADA.replace('Run diagnose.cmd and follow', 'Follow')
 SIN_ESCRITURA = ('Cannot write to %s (%s). Move the whole ConfigParser folder (cut and paste) to a local disk '
                  'where you can write; from a CD or other read-only media, copy the whole folder to a new, empty '
                  'folder.')
 SIN_ESPACIO = 'Not enough free space on %s: there are %d MB and %d MB are needed.'
 # W-05: con la carpeta del kit de más de RUTA_LARGA caracteres, Windows no maneja las rutas de adentro (MAX_PATH, 260):
 # en Windows 11, 190 funciona; de 192 a 211 falla la captura de comprobar (PRE-02) y desde 212 la copia parece dañada
-# (PRE-01). PRE-01, PRE-02 y el diagnóstico agregan RUTA_LARGA_TEXTO (copias en procesar.py, comprobar.py y
-# diagnostico.py, que no importan motor/; una prueba fija que son iguales). Solo en Windows: en Linux no hay ese límite.
+# (PRE-01). PRE-01, PRE-02 y el diagnóstico agregan RUTA_LARGA_TEXTO (copias en process.py, check.py y
+# diagnose.py, que no importan motor/; una prueba fija que son iguales). Solo en Windows: en Linux no hay ese límite.
 RUTA_LARGA = 190
 RUTA_LARGA_TEXTO = (' The ConfigParser folder path has %d characters and Windows cannot handle it: move the whole '
                     'folder to a short path, for example C:\\ConfigParser\\, and run again.')
@@ -51,7 +51,7 @@ NOMBRE_PARECIDO = ('There is a recipients file with another name (%s). Rename it
                    'may hide the .txt extension) and run again.')
 AUTOPRUEBA_FALLA = COPIA_DANADA
 
-# Captura sintética de comprobar.py: un equipo de laboratorio, rangos de documentación (RFC 5737), sin secretos.
+# Captura sintética de check.py: un equipo de laboratorio, rangos de documentación (RFC 5737), sin secretos.
 CAPTURA_NOMBRE = 'lab-sw-01.txt'
 CAPTURA = '''lab-sw-01#show version
 Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E8, RELEASE SOFTWARE (fc1)
@@ -113,9 +113,9 @@ def ruta_larga(raiz):
 def verificar(raiz, entrada):
     """Corre las tres comprobaciones en orden. Devuelve (archivos verificados o None sin SHA256SUMS.txt, MB libres).
 
-    entrada: carpeta cuyo tamaño fija el espacio necesario (None en comprobar.py, que no lee entrada/)."""
+    entrada: carpeta cuyo tamaño fija el espacio necesario (None en check.py, que no lee input/)."""
     n = copia_integra(raiz)
-    salida = os.path.join(raiz, 'salida')
+    salida = os.path.join(raiz, 'output')
     escritura(salida)
     libre = espacio(salida, tamano(entrada))
     return n, libre
@@ -161,7 +161,7 @@ def sha256(ruta):
 
 
 def escritura(salida):
-    """Crea salida/ si falta; escribe, relee y borra un archivo de prueba (se borra aunque algo falle)."""
+    """Crea output/ si falta; escribe, relee y borra un archivo de prueba (se borra aunque algo falle)."""
     prueba = netcap.fs_path(os.path.join(salida, PRUEBA))
     datos = b'ConfigParser: write test\r\n' + os.urandom(16)
     try:
@@ -193,7 +193,7 @@ def _borrar(ruta, estricto):
 
 
 def espacio(salida, tamano_entrada):
-    """MB libres en la unidad de salida/; falla si son menos que máx(200 MB, 4 × entrada)."""
+    """MB libres en la unidad de output/; falla si son menos que máx(200 MB, 4 × entrada)."""
     try:
         libre = shutil.disk_usage(salida).free
     except OSError as exc:

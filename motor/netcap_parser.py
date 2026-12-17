@@ -60,7 +60,7 @@ import os
 import sys
 
 # Como guion (python motor/netcap_parser.py), el Python portátil de Windows (archivo ._pth) y el modo aislado (-I)
-# no agregan la carpeta del guion a sys.path: se agrega aquí, igual que en procesar.py, para que la rama sin paquete
+# no agregan la carpeta del guion a sys.path: se agrega aquí, igual que en process.py, para que la rama sin paquete
 # de la fachada encuentre netcap/. Importado como paquete (motor.netcap_parser) no cambia nada.
 if not __package__ and os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

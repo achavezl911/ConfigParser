@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Marca de corrida en curso salida/EN_USO.txt (1.6.1, 161-B; DISENO_PARCHES_161.md §3.2).
+"""Marca de corrida en curso output/EN_USO.txt (1.6.1, 161-B; DISENO_PARCHES_161.md §3.2).
 
 Criterios: la marca existe durante la corrida de procesar (comprobar no la toma) y se borra en todos los finales,
 antes de la pausa; una huérfana no bloquea; dos procesos a la vez (el segundo da código 1, PRE-08); un proceso
@@ -62,15 +62,15 @@ def _orq(funcion, raiz):
 
 
 class _Base(unittest.TestCase):
-    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en entrada/: procesar da código 0."""
+    """Árbol mínimo (sin SHA256SUMS.txt) con la captura sintética en input/: procesar da código 0."""
 
     def setUp(self):
         self.raiz = tempfile.mkdtemp(prefix='marca_')
         self.addCleanup(shutil.rmtree, self.raiz, True)
-        os.makedirs(os.path.join(self.raiz, 'entrada'))
-        with open(os.path.join(self.raiz, 'entrada', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
+        os.makedirs(os.path.join(self.raiz, 'input'))
+        with open(os.path.join(self.raiz, 'input', P.CAPTURA_NOMBRE), 'w', encoding='ascii') as fh:
             fh.write(P.CAPTURA)
-        self.salida = os.path.join(self.raiz, 'salida')
+        self.salida = os.path.join(self.raiz, 'output')
         self.marca = os.path.join(self.salida, M.NOMBRE)
 
     def corridas(self):
@@ -272,7 +272,7 @@ class TestCorridaCortada(_Base):
                 self.huerfana()
                 antes = self.anteriores()
                 out, lineas = self.correr()
-                linea = O.CORTADA % os.path.join('salida', self.CORTADA, 'export')
+                linea = O.CORTADA % os.path.join('output', self.CORTADA, 'export')
                 self.assertEqual(lineas, [linea])
                 self.assertFalse(self.existe(self.CORTADA, 'export'))
                 self.assertTrue(self.existe(self.CORTADA, 'local_only/run.log'))   # local_only/ queda
@@ -297,7 +297,7 @@ class TestCorridaCortada(_Base):
         la terminada (con export.zip) no se tocan. Si la más reciente terminó, no se borra nada."""
         self.anteriores()
         self.archivos(self.VIEJA, 'export/reports/resumen.md', 'local_only/run.log')
-        self.assertEqual(O.corrida_cortada(self.salida), [O.CORTADA % os.path.join('salida', self.CORTADA, 'export')])
+        self.assertEqual(O.corrida_cortada(self.salida), [O.CORTADA % os.path.join('output', self.CORTADA, 'export')])
         self.assertFalse(self.existe(self.CORTADA, 'export'))
         self.assertTrue(self.existe(self.VIEJA, 'export/reports/resumen.md'))
         self.assert_terminadas_intactas()
@@ -320,7 +320,7 @@ class TestCorridaCortada(_Base):
         self.anteriores()
         with mock.patch.object(O.shutil, 'rmtree'):   # como un archivo abierto por otro programa en Windows
             lineas = O.corrida_cortada(self.salida)
-        self.assertEqual(lineas, [O.CORTADA_QUEDA % os.path.join('salida', self.CORTADA, 'export')])
+        self.assertEqual(lineas, [O.CORTADA_QUEDA % os.path.join('output', self.CORTADA, 'export')])
         self.assertTrue(lineas[0].endswith('Do not take anything from that folder.'))
         self.assertTrue(self.existe(self.CORTADA, 'export/manifest.json'))
 

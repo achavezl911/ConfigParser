@@ -3,7 +3,7 @@
 # To encrypt the output, copy this file with the exact name
 # age_destinatarios.txt, in this same folder, and write the project's public
 # keys below, one per line. If age_destinatarios.txt exists, each run leaves
-# salida\<date_time>\export.zip.age; if it does not exist, the output is not
+# output\<date_time>\export.zip.age; if it does not exist, the output is not
 # encrypted.
 #
 # Format of each line: the full age X25519 public key, "age1" followed by 58

@@ -1,17 +1,13 @@
 #!/bin/sh
-# ConfigParser: lanzador para Linux (D43). Busca Python 3.8 o posterior y corre
-# procesar.py de esta misma carpeta. Orden: CONFIGPARSER_PYTHON, python3, python.
-# Devuelve el codigo de procesar.py. Uso: sh procesar.sh
-# Con el argumento comprobar corre comprobar.py (D44: lo usa comprobar.sh).
-# 1.6.1: sin el guion, PRE-01 (W-03); CONFIGPARSER_PYTHON que no sirve, un aviso (W-17).
+# ConfigParser: diagnostico para Linux (1.6.1, D79). Busca Python 3.8 o posterior
+# como process.sh (CONFIGPARSER_PYTHON, python3, python) y corre diagnose.py
+# de esta misma carpeta. No llama a process.sh. Uso: sh diagnose.sh
+# Sin el guion, PRE-01 (W-03); CONFIGPARSER_PYTHON que no sirve, un aviso (W-17).
 aqui=$(dirname "$0")
-guion=procesar.py
-if [ "${1:-}" = comprobar ]; then
-    guion=comprobar.py
-fi
+guion=diagnose.py
 if [ ! -f "$aqui/$guion" ]; then
     # W-03: sin el guion (copia cortada, antivirus) el texto de PRE-01 de motor/previa.py y codigo 1
-    printf 'ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or delete it: you would lose your configuration. Run diagnostico.cmd and follow the field guide, section "Reinstall without losing data".\n' "$guion" >&2
+    printf 'ERROR [PRE-01]: The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or delete it: you would lose your configuration. Follow the field guide, section "Reinstall without losing data".\n' "$guion" >&2
     exit 1
 fi
 prueba='import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)'

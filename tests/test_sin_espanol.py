@@ -13,7 +13,7 @@ sin ella el área se omite y el informe lo dice): la consola de un parche aplica
 nada que revertir, PAR-11), de la oferta de REPAIR rechazada y del uso sin argumentos; PARCHE_A_MEDIAS_LEAME.txt (lo
 que el aplicador escribe para el operador) y las constantes de texto de ap_codigos (TEXTOS sigue en motivos). El
 registro (historial_parches/registro.txt y aplicacion_<fecha>.txt) se mide en diagnóstico: sus plantillas son las de
-diagnostico_plantillas.PLANTILLAS_REGISTRO (ap_plantillas.py, EN-G).
+diagnose_templates.PLANTILLAS_REGISTRO (ap_plantillas.py, EN-G).
 
 EN-F1: los textos fijos que el programa escribe dentro de una columna excluida (COLUMNAS_ENTRADA) no se ven al revisar
 la salida; se cuentan aparte en el área reporte, tomados del código (tablas.TEXTOS_VALOR, los de value_sanitized de
@@ -27,7 +27,7 @@ EN-I: obligatoria. MAXIMO = 0: falla con cualquier coincidencia y con cualquier 
 los huecos de identificador del producto (HUECOS_IDENTIFICADOR: ruta y función de la pila, ruta de un archivo) no se
 revisan en las líneas que casan con una plantilla (sin_identificadores).
 
-Qué no se revisa, por ruta o por columna y nunca por contenido: EXCLUIDAS (rutas de salida/) y COLUMNAS_ENTRADA
+Qué no se revisa, por ruta o por columna y nunca por contenido: EXCLUIDAS (rutas de output/) y COLUMNAS_ENTRADA
 (columnas del Excel y de las tablas de los .md con valores de la entrada). Un fixture cuyo nombre trae una marca
 entra con otro nombre (RENOMBRAR): su nombre es un valor de la entrada que sale en la bitácora y en el reporte.
 
@@ -57,7 +57,7 @@ for _p in (RAIZ, os.path.join(RAIZ, 'tools'), os.path.join(RAIZ, 'parche', 'apli
 import ap_codigos  # noqa: E402
 import armar_entrega as E  # noqa: E402
 import buscar_espanol as B  # noqa: E402
-import diagnostico_plantillas as DP  # noqa: E402
+import diagnose_templates as DP  # noqa: E402
 from motor import cifrado as C  # noqa: E402
 from motor import motivos  # noqa: E402
 from motor import orquestador as O  # noqa: E402
@@ -80,13 +80,13 @@ LIMPIAS = ('01_ftd_lab-ftd-01.txt', '08_fmc_connection_events_lab-ftd-01.csv')
 ACP_PDF = tuple(os.path.join(HERE, 'acp', 'fixture', 'v2', n) for n in ('acp_planta_v1.pdf', 'acp_planta_v2.pdf'))
 RENOMBRAR = {'25_v123_lab-sw-42_copia.txt': '25_v123_lab-sw-42_dup.txt'}
 
-LANZADORES = ('procesar.cmd', 'procesar.sh', 'comprobar.cmd', 'comprobar.sh', 'diagnostico.cmd', 'diagnostico.sh',
+LANZADORES = ('process.cmd', 'process.sh', 'check.cmd', 'check.sh', 'diagnose.cmd', 'diagnose.sh',
               'parche/APLICAR_PARCHE.cmd', 'parche/aplicar_parche.sh')
-DOCUMENTOS = ('LEEME.txt', 'docs/GUIA_CAMPO.md', 'docs/CIFRADO.md', 'docs/CONSTANCIA_CIFRADO.txt',
+DOCUMENTOS = ('README.txt', 'docs/GUIA_CAMPO.md', 'docs/CIFRADO.md', 'docs/CONSTANCIA_CIFRADO.txt',
               'parche/PARCHE.plantilla.txt', 'README.md')
-DOCUMENTOS_KIT = ('COMANDOS_CAPTURA.txt',)   # generado al armar la entrega (de COMMAND_CATALOG)
+DOCUMENTOS_KIT = ('CAPTURE_COMMANDS.txt',)   # generado al armar la entrega (de COMMAND_CATALOG)
 
-# Salidas de salida/ que se revisan: (patrón de la ruta relativa al kit, área, lector)
+# Salidas de output/ que se revisan: (patrón de la ruta relativa al kit, área, lector)
 REVISADAS = (
     (r'(^|/)export/tables/files\.csv$', 'netcap', 'files'),
     (r'(^|/)local_only/run\.log$', 'netcap', 'texto'),
@@ -96,10 +96,10 @@ REVISADAS = (
     (r'(^|/)export/[^/]+\.xlsx$', 'reporte', 'xlsx'),
     (r'(^|/)export/acp/[^/]+\.xlsx$', 'reporte', 'xlsx'),   # EN-I: Excel de ACP por política
     (r'(^|/)local_only/diagnostico\.txt$', 'diagnóstico', 'texto'),
-    (r'^salida/ultimo_error\.txt$', 'diagnóstico', 'texto'),
-    (r'^salida/diagnostico_[^/]+/diagnostico\.txt$', 'diagnóstico', 'texto'),
+    (r'^output/ultimo_error\.txt$', 'diagnóstico', 'texto'),
+    (r'^output/diagnostico_[^/]+/diagnostico\.txt$', 'diagnóstico', 'texto'),
 )
-EXCLUIDAS = (   # (patrón, motivo): lo que no se revisa de salida/
+EXCLUIDAS = (   # (patrón, motivo): lo que no se revisa de output/
     (r'(^|/)export/(configs_sanitized|raw_sanitized)/', 'copia saneada de la entrada'),
     (r'(^|/)export/tables/[^/]+\.csv$', 'tablas CSV salvo files.csv (los mismos datos que las hojas del Excel)'),
     (r'(^|/)export/diagrams/', 'diagramas DOT (fuera del encargo)'),
@@ -107,9 +107,9 @@ EXCLUIDAS = (   # (patrón, motivo): lo que no se revisa de salida/
     (r'(^|/)export\.zip(\.age)?(\.sha256)?$', 'zip de export/ (mismo contenido) y su huella'),
     (r'(^|/)local_only/consola\.txt$', 'copia de la consola (ya contada en consola)'),
     (r'(^|/)local_only/(pseudonym_map\.csv|correspondencia\.txt)$', 'correspondencia con valores de la entrada'),
-    (r'^salida/llave_seudonimos\.txt$', 'llave de seudónimos'),
-    (r'^salida/diagnostico_[^/]+/diagnostico\.zip(\.age)?$', 'zip del diagnóstico (mismo diagnostico.txt)'),
-    (r'^salida/comprobacion_[^/]+/entrada_sintetica/', 'captura sintética de comprobar (es su entrada)'),
+    (r'^output/llave_seudonimos\.txt$', 'llave de seudónimos'),
+    (r'^output/diagnostico_[^/]+/diagnostico\.zip(\.age)?$', 'zip del diagnóstico (mismo diagnostico.txt)'),
+    (r'^output/comprobacion_[^/]+/entrada_sintetica/', 'captura sintética de comprobar (es su entrada)'),
 )
 # Columnas (clave CSV) con valores de la entrada: no se revisan sus celdas (el encabezado sí). '*' = en toda tabla.
 COLUMNAS_ENTRADA = {
@@ -291,9 +291,9 @@ class Medicion(object):
     def kit(self, escenario, entrada=()):
         raiz = os.path.join(self.base, escenario, self.nombre)
         shutil.copytree(self.limpio, raiz)
-        os.makedirs(os.path.join(raiz, 'entrada'), exist_ok=True)
+        os.makedirs(os.path.join(raiz, 'input'), exist_ok=True)
         for n in entrada:
-            shutil.copy(os.path.join(MUESTRAS, n), os.path.join(raiz, 'entrada', RENOMBRAR.get(n, n)))
+            shutil.copy(os.path.join(MUESTRAS, n), os.path.join(raiz, 'input', RENOMBRAR.get(n, n)))
         self.kits.append((escenario, raiz))
         return raiz
 
@@ -312,7 +312,7 @@ class Medicion(object):
                 pila.enter_context(p)
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 codigo = O.main(raiz)
-        return self.consola(escenario, 'procesar', codigo, out.getvalue(), err.getvalue())
+        return self.consola(escenario, 'process', codigo, out.getvalue(), err.getvalue())
 
     def consola(self, escenario, comando, codigo, out, err):
         self.codigos.append((escenario, comando, codigo))
@@ -322,24 +322,24 @@ class Medicion(object):
 
     def escenarios(self):
         raiz = self.kit('correcta', LIMPIAS)
-        yield 'correcta', [self.correr('correcta', raiz, c) for c in ('procesar', 'comprobar', 'diagnostico')], \
+        yield 'correcta', [self.correr('correcta', raiz, c) for c in ('process', 'check', 'diagnose')], \
             [0, 0, 0]
         raiz = self.kit('pre')
         with open(os.path.join(raiz, 'motor', 'marca.py'), 'a', encoding='utf-8') as fh:
             fh.write('# alterado\n')
-        yield 'pre', [self.correr('pre', raiz, c) for c in ('procesar', 'comprobar', 'diagnostico')], [1, 1, 0]
+        yield 'pre', [self.correr('pre', raiz, c) for c in ('process', 'check', 'diagnose')], [1, 1, 0]
         raiz = self.kit('cfg', LIMPIAS)
         with open(os.path.join(raiz, 'config', 'opciones.ini'), 'w', encoding='utf-8') as fh:
             fh.write('[general\nx = 1\n')
-        yield 'cfg', [self.correr('cfg', raiz, c) for c in ('procesar', 'comprobar')], [1, 1]
+        yield 'cfg', [self.correr('cfg', raiz, c) for c in ('process', 'check')], [1, 1]
         raiz = self.kit('codigo2', sorted(os.listdir(MUESTRAS)))
-        yield 'codigo2', [self.correr('codigo2', raiz, c) for c in ('procesar', 'diagnostico')], [2, 0]
+        yield 'codigo2', [self.correr('codigo2', raiz, c) for c in ('process', 'diagnose')], [2, 0]
         raiz = self.kit('acp', LIMPIAS)
         for pdf in ACP_PDF:
-            shutil.copy(pdf, os.path.join(raiz, 'entrada'))
-        yield 'acp', [self.correr('acp', raiz, 'procesar')], [0]
+            shutil.copy(pdf, os.path.join(raiz, 'input'))
+        yield 'acp', [self.correr('acp', raiz, 'process')], [0]
         raiz = self.kit('codigo3', LIMPIAS[:1])
-        with open(os.path.join(raiz, 'entrada', 'c3_lab-c3-a.txt'), 'w', encoding='utf-8') as fh:
+        with open(os.path.join(raiz, 'input', 'c3_lab-c3-a.txt'), 'w', encoding='utf-8') as fh:
             fh.write(captura('lab-c3-a', VALOR))
         yield 'codigo3', [self.en_proceso('codigo3', raiz, mock.patch.object(
             segmentacion, 'raw_candidate_redact', deja_pasar))], [3]
@@ -414,7 +414,7 @@ class Medicion(object):
     # --- salidas ----------------------------------------------------------------------------------------------
 
     def salidas(self, escenario, raiz):
-        base = os.path.join(raiz, 'salida')
+        base = os.path.join(raiz, 'output')
         for d, _subdirs, archivos in os.walk(base):
             for a in archivos:
                 ruta = os.path.join(d, a)
@@ -454,8 +454,8 @@ class Medicion(object):
             self.agregar([(1, _sin_huecos(texto))], 'reporte', 'tablas.TEXTOS_VALOR/%s' % clave)
         for rel in LANZADORES:
             self.agregar(B.textos_lanzador(_leer(os.path.join(RAIZ, rel))), 'lanzadores', rel)
-        for nombre, plantillas in (('diagnostico_plantillas.PLANTILLAS', DP.PLANTILLAS),
-                                   ('diagnostico_plantillas.PLANTILLAS_REGISTRO', DP.PLANTILLAS_REGISTRO),
+        for nombre, plantillas in (('diagnose_templates.PLANTILLAS', DP.PLANTILLAS),
+                                   ('diagnose_templates.PLANTILLAS_REGISTRO', DP.PLANTILLAS_REGISTRO),
                                    ('traza.PLANTILLAS', TR.PLANTILLAS)):
             for clave, texto in plantillas:
                 self.agregar(B.textos_lineas(_sin_huecos(texto)), 'diagnóstico', '%s/%s' % (nombre, clave))
@@ -473,7 +473,7 @@ class Medicion(object):
                   'Orígenes con más coincidencias:']
         top = collections.Counter('%s · %s' % (c.area, c.origen) for c in self.todas).most_common(10)
         lineas += ['  %6d  %s' % (n, o) for o, n in top]
-        lineas += ['', 'Excluido de salida/ (archivos):'] + ['  %5d  %s' % (n, m) for m, n in
+        lineas += ['', 'Excluido de output/ (archivos):'] + ['  %5d  %s' % (n, m) for m, n in
                                                             sorted(self.excluidas.items())]
         lineas += ['Excluido por columna: ' + '; '.join('%s: %s' % (t, ', '.join(c))
                                                         for t, c in sorted(COLUMNAS_ENTRADA.items()))]
@@ -497,8 +497,8 @@ class TestHerramienta(unittest.TestCase):
         self.assertEqual(c[-1].linea, 2)
 
     def test_ingles_con_rutas_da_cero(self):
-        texto = ('Copy the captures to entrada\\ and run procesar.cmd.\n'
-                 'Open salida\\20261211_101500\\export\\reporte.html; the package is export.zip.age.\n'
+        texto = ('Copy the captures to input\\ and run process.cmd.\n'
+                 'Open output\\20261211_101500\\export\\reporte.html; the package is export.zip.age.\n'
                  'Check config/equipos_esperados.txt, config\\opciones.ini and LEEME.txt.\n'
                  'If a patch stops halfway, run historial_parches\\1.6.0_a_1.6.1\\CONTINUAR.cmd.\n'
                  'SHA-256 73106ac5571ebecca40202af966de7b7f2a10bc6 · ERROR [PRE-01] · Warning [PRE-09]\n')
@@ -507,7 +507,7 @@ class TestHerramienta(unittest.TestCase):
     def test_permitido_solo_en_rutas(self):
         self.assertEqual(B.marcas('see config/equipos_esperados.txt'), [])
         self.assertEqual(B.marcas('equipos_esperados is optional'), ['equipos'])
-        self.assertEqual(B.marcas('salida\\<corrida>\\export'), ['corrida'])
+        self.assertEqual(B.marcas('output\\<corrida>\\export'), ['corrida'])
 
     def test_lectores(self):
         self.assertEqual(B.textos_lanzador('@echo off\r\nset X=1\r\n>&2 echo No se pudo.\r\n'), [(3, ' No se pudo.')])

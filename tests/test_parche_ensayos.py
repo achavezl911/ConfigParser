@@ -16,8 +16,8 @@ import unittest
 from tests import kit_parche as K
 from tests.kit_parche import BASE, DANADA, DANADA_160, COMPUERTA, Corte, DESTINO, LEEME, LISTO_160, SUMAS, cortar
 import ap_comun   # noqa: E402  (kit_parche pone parche/aplicador/ en sys.path)
-import diagnostico
-import diagnostico_plantillas as DP
+import diagnose
+import diagnose_templates as DP
 
 P = None
 CAMBIA = 'motor/previa.py'   # cambia de la 1.6.0 a la 1.6.1 (161-B)
@@ -65,7 +65,8 @@ class Base(unittest.TestCase):
                 self.assertNotIn(DANADA, salida)
                 self.assertNotIn(DANADA_160, salida)
                 self.assertNotIn('Traceback', salida)
-                bien = codigo == 0 and (guion == 'procesar.py' or 'READY' in salida or LISTO_160 in salida)   # o la base
+                bien = codigo == 0 and (guion in ('process.py', 'procesar.py') or 'READY' in salida
+                                        or LISTO_160 in salida)   # o la base
                 compuerta = codigo == 1 and COMPUERTA in salida
                 self.assertTrue(bien or compuerta, (codigo, salida[-400:]))
                 vistos.append('compuerta' if compuerta else 'correcta')
@@ -86,7 +87,7 @@ class TestEP1Aplicar(Base):
         self.assertEqual(sorted(os.listdir(K.historial(kit))), [
             'CONTINUAR.cmd', 'REVERTIR.cmd', 'aplicador', 'continuar.sh', 'estado_previo.json', 'listas',
             'respaldo', 'revertir.sh'])
-        codigo, salida = K.correr([os.path.join(kit, 'comprobar.py')])
+        codigo, salida = K.correr([os.path.join(kit, 'check.py')])
         self.assertEqual(codigo, 0, salida)
         self.assertIn('READY', salida)
 
@@ -99,13 +100,13 @@ class TestEP1Aplicar(Base):
         self.assertIn('Patch applied', salida)
         self.assertIn('READY', salida)
         self.assertEqual(K.arbol(kit), P.arbol_destino)
-        # después del paso 11 solo cambia salida/ (lo escribe comprobar); config/ y entrada/ siguen iguales
-        self.assertEqual({r: d for r, d in K.cliente(kit).items() if not r.startswith('salida')},
-                         {r: d for r, d in antes.items() if not r.startswith('salida')})
+        # después del paso 11 solo cambia output/ (lo escribe comprobar); config/ y input/ siguen iguales
+        self.assertEqual({r: d for r, d in K.cliente(kit).items() if not r.startswith('output')},
+                         {r: d for r, d in antes.items() if not r.startswith('output')})
         codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'revertir.sh')])
         self.assertEqual(codigo, 0, salida)
         self.assertIn('Patch reverted: ConfigParser %s.' % BASE, salida)
-        self.assertIn(LISTO_160, salida)   # comprobar.py de la base 1.6.0
+        self.assertIn(LISTO_160, salida)   # check.py de la base 1.6.0
         self.assertEqual(K.arbol(kit), P.arbol_base)
 
 
@@ -198,7 +199,7 @@ sys.exit(aplicar.main(['aplicar', '--kit', %r]))
         codigo, salida = K.correr([envoltura])
         self.assertEqual(codigo, -signal.SIGKILL, salida)
         self.assertEqual((_diario(kit)['sentido'], _diario(kit)['paso']), ('aplicar', 6))
-        self.assertEqual(self.assertCorridas(kit, 'sigkill'), ['compuerta', 'compuerta'])
+        self.assertEqual(self.assertCorridas(kit, 'sigkill'), ['compuerta'] * 4)   # EN-P1: los de la 1.6.1 y la 1.6.0
         codigo, salida = K.correr(['sh', os.path.join(K.historial(kit), 'continuar.sh')])
         self.assertEqual(codigo, 0, salida)
         self.assertIn('READY', salida)
@@ -392,17 +393,17 @@ class TestFallas(Base):
 
 
 class TestContratoDiagnostico(Base):
-    """§3.4: el diario y las listas que deja el aplicador los lee diagnostico.py; el registro solo tiene líneas de
+    """§3.4: el diario y las listas que deja el aplicador los lee diagnose.py; el registro solo tiene líneas de
     PLANTILLAS_REGISTRO, sin rutas absolutas ni archivos del cliente."""
 
     def test_diario_listas_y_registro(self):
         kit = self.kit()
         with self.assertRaises(Corte):
             K.aplicar('aplicar', kit, gancho=cortar('aplicar', 'paso6:'))
-        d = diagnostico.leer_diario(kit)
+        d = diagnose.leer_diario(kit)
         self.assertEqual({k: d[k] for k in ('parche', 'sentido', 'paso')},
                          {'parche': '%s_a_%s' % (BASE, DESTINO), 'sentido': 'aplicar', 'paso': 6})
-        listas, malas = diagnostico.listas_aplicador(kit)
+        listas, malas = diagnose.listas_aplicador(kit)
         self.assertEqual(([v for v, _ in listas], malas), ([DESTINO, BASE], 0))
         self.assertEqual(K.continuar(kit)[0], 0)
         self.assertEqual(K.revertir(kit)[0], 0)
@@ -424,7 +425,7 @@ class TestContratoDiagnostico(Base):
             with self.subTest(archivo=n):
                 self.assertEqual(DP.validar(lineas, DP.PLANTILLAS_REGISTRO)[1], 0, lineas)
                 for prohibido in (kit, os.path.expanduser('~'), 'lab-sw', 'opciones.ini', 'equipos_esperados',
-                                  'salida/', 'entrada/'):
+                                  'output/', 'input/'):
                     self.assertNotIn(prohibido, texto)
         with open(os.path.join(hist, 'registro.txt'), encoding='utf-8') as fh:
             fines = [ln.split(' · end · ')[1] for ln in fh.read().splitlines() if ' · end · ' in ln]
