@@ -1,0 +1,95 @@
+# Palabras de los textos literales de la 1.6.0 que ya no salen en los de hoy (1.6.1, EN-Q3). La usa
+# tests/test_sin_espanol.py con buscar_espanol.restos(): un texto literal de motor/ o de los guiones de la raíz que
+# traiga una de estas palabras hace fallar la prueba.
+# Se generó una sola vez, con buscar_espanol.textos_codigo() y palabras(): las palabras de dos letras o más de b714045
+# (1.6.0, todo en español) menos las de la 1.6.1 sin contar lo que excluye EXCEPCIONES_CODIGO de esa prueba. Se
+# quitaron a mano las que también son inglés, siglas y trozos de expresiones regulares, y los identificadores con «_»
+# que ya se reconocen por una de sus piezas. «red» se queda: es la de «red 10.1.0.0/16».
+# Si un texto en inglés necesita una de estas palabras, se borra de aquí; si aparece español que no está, se agrega.
+abarca abierto abra abrir abrirlo accesible acceso acción acepta aceptan aceptar aciertos activa activo acuerdo
+adicionales administración administrador administradores administrativa administrativamente administrativo admite
+advertencias adyacencia adyacentes afectado afirma afirmar agregada agregadas agregado agregados agregó agrupa
+agrupada agrupadas agrupados ahora ahí alarmas alcance alguna alineación almacenamiento alta alterna ambiguo ambiguos
+ambos ancho anexos anotación anotada anterior anteriores antes antiguo antigüedad anuncia anunciadas anunciante
+análisis aparece aparecen aparecer aparezcan apariciones aplica aplicación aplicada aplicó aprobación apruebe apruebo
+archivos argumentos aristas armar arranque artefacto aserciones aserción asignado asignados asignar asociaciones
+asociación asociada así atribuible auditoría aumente ausencia ausente autenticación autochequeo automática
+automáticamente autoritativa autorizada autorizadas autónomo avance avise aviso baja binario bloque bloquea bloqueado
+bloqueados bloqueen bloqueo borde borró busque bórrela bórrelo calcula cambia cambiar cambiaron cambio cambios cambió
+campo candidato candidatos cant cantidad capacidades captura capturada capturadas capturado capturados capturas
+capturó cargador carpetas carta categoria categoría categorías catálogo caídas celda celdas cero cerrar certificado
+certificados chasis cierre cifra cita clase clasificacion clasificación cliente clásica clásico cobertura codificación
+coinciden coincidencia coincidencias colisiones columna columnas comandos combinaciones comentario comilla como
+compara comparación comparan comparando comparar compatibilidad completar completarlas completos componente
+componentes comprimido comprobacion comprobar comunicación comunidad comunidades común concepto concluyente condicion
+condicional condición conectada conectados conexiones conexión confiable confiables confianza confidencial configura
+configuraciones configuración configurada configurado configurados configurar confirmado confirmar conflicto conocido
+conocidos conservados conservan consideran consulta consultado consultas consultor contadores contener contenido
+contenía contexto contienen continua continuación contraseñas contrastar controles convierte copia copiar copie corre
+correcta correcto corregir correo correr corresponde corriente corrupta corta cortada cortas costo crea creación crear
+credenciales critica cruce cruda crudas crítica cuadra cuadre cualquier cualquiera cuando cubren cuenta cuerpo cuya
+cuál cuántica código cómo cópielo dato dañada dañadas declara declarados declarar decodificada deducido defecto defina
+definida definido definidos degradada degradado dejaron deje dejó delimitador demás dentro desaparecen descarga
+descargar descartes descomprima desconocido descripcion descripción descubrimiento desea desfasado desfase
+deshabilitada deshabilitado deshabilitados deshabilitar despues después destinos destraducciones destraducción detecta
+detectada determinado determinó diagrama diccionario diferencia diferencias direccionamiento direcciones dirección
+directo directorio directorios disco diseño dispara disparados disponibilidad disponible dispositivo dispositivos
+distancia distinguen distintas distinto documentación documento dominio dominios donde duplicado duplicados días dónde
+dúplex eco efectivas ej ejecucion ejecución ejecutable ejecutar ejecute ejecutivo elemento eliminada eliminadas
+eliminado eliminados ella ellos emparejada emparejadas emparejamiento emparejan emparejaron encabezados encima
+encontrada encontrados encontraron enlaces enruta enrutada entidad entradas entre entregada entregue enviada enviados
+enviar enviarse envía envíe envío equipo error_en_fuente error_parser errores esa esas escaneando escaneo escriba
+escribe escribieron escribir escribió escrita escritas ese esos espacio espanol español espera esperaba esperaban
+esperada esperado esta estaban estabilidad establecer establecida establecido estados estadísticas estar estas
+estatica estrato están estándar estática estáticas estático estén etiqueta etiquetas evaluables evaluación evaluada
+evaluadas evaluados evaluaron evaluó evalúa evalúan eventos evidencia exactamente exacto excede excepción excesivas
+excluida exclusión excluye existe existen existente existiendo explícita expone exporta exportaciones exportado
+exportados exportar exporte exposición expuestos extensión externa externas extracción extrae extrajeron extrajo
+extraído extraídos extremo falló falta faltan faltantes faltar falte familia fase fecha fechas figura figuran fijo
+fijos fila filas filtrado filtrar filtro finales firma flujo flujos fondo formato fragmentos fue fuente_ha
+fuente_hostname función fácilmente física físicas gana garantizarse generación generado generador generará genere
+generó geolocalización gestor gigantes glosario grupos guarda guardado guardan guardar guardarlo guarde guárdelo guía
+haber haberse habilitada habilitadas habilitado habilitar hacer hacia hallazgo hallazgos hay hecho herramienta
+heurística hoja hojas homologar hora horaria huérfana identidad identifica identificada identificador idéntica
+idéntico idénticos ignorada ignoradas igual imagen implementada implicados impreso imprimir imágenes inactiva
+incluidas incluyan incluye incompleta incondicional incorrecto incrusta indica indicada indican indicar indique
+inestable inferido información informan informativa informe iniciador inicial inseguro insertadas insertar inspección
+insuficiente insumos integridad intentos interfaz interno internos interpretó interrumpido intrusiones intrusión
+inventario invertido inválida inválido inválidos ir irse juntas junto lectura leeme legítima leyendo libre libro
+licencia listado listados listo literales lleva lleve longitud léame límite límites línea líneas lógica lógico mapa
+marcada marcadas matriz mayor medio mejor memoria menor metadatos mide midió miembro miembros migrar misma mismo
+modelo modifica modificada modificadas modificado modificados modifican mostrada mostrar movida movidas muestra
+muestran mueva muévalo más máscara máximo método métrica múltiples nada nadie nativa necesita negado ni ninguno ningún
+nivel niveles no_contiene nombres nota notas notificación nueva nuevo numeración numérico nunca número números objeto
+objetos obligatorias observado observó obtenido octeto ocultar ocurrencia ocurrencias omite omitido omitidos omitió
+operativo organizacion organización origen orígenes otra otras padre palabra pantalla papel paquetes parecido pares
+participan partidas partido partió parámetros pasiva patrones pedir pegue periodo permanente permisiva permiso
+permisos permite permitida permitidas permitido pero peso pida pide pierde plano plataforma plataformas podrá podrían
+políticas ponen ponga porque portada portadora posición posterior potencia precompartidas prefijos presencia presione
+primera primero principales prioridad privada privadas probablemente procesado procesador procesados procesan
+procesando procesar procesaron proceso procesó profundidad propia propio protocolo provee proveedor provistas proyecto
+pruebas publico pudieron pudo puedan puede pueden puente puerto puertos pág pérdida pública públicos quedado quedan
+quedaron quedaría quedó quita quitado quitó qué rango raíz reales recarga recepción recibe recibida recibidos reciente
+recomendaciones recomendación reconocible reconocibles reconocida reconocido reconocidos reconstruidos reconstruyó
+recuperarlo recuperaron red redaccion redacciones redacción redactada redactadas redactado redactados redactaron redes
+redundancia redundante reemplazada reemplazadas reemplazar reemplazaron reenvía reenvío referencia referenciada
+referenciado referenciados referencias regenere registra registrados registrar registros regla reglas reinicio
+relacionada relativo reloj remota remotas remoto renglón renombrada renombradas renómbrelo reordenar repartir repetida
+repetido repetidos reportes repositorio respaldo respecto respondedor responsable restablecer resto restos restringido
+restringir restáurela resuelta resultado resumen retirar retirarla reunidos reutiliza reutilizada reversibles
+revierten revisar revisión revisé robusto rol rotar rutas ruteo réplicas saber saldrá salen salidas salto saltos salvo
+sean secciones sección secretos secuencia secundaria secundarias seg segmentacion segmentación seguida seguidas
+segunda segundo segundos segura seguridad seguro según seleccionada seleccionados seleccione sello separados serie
+servicio servicios servidor servidores sesiones sesión seudo seudonimiza seudonimización seudonimizadas seudonimizar
+seudónimos severidad señuelo siempre significado siguen siguiente simples sin_estado sincronización sincronizado
+sincronizar sino sintetica sintética sistema sitio sobre sobrecarga sobrescribe sobrescribir sobrescrito sombreada
+sombreado soportado soporte su subido subredes subsección subtipo suficiente sugerido suman supera superan superar
+supuestos sí tabla tablas tabulador tabuladores tal tamaño también tardías tasa temperatura tendrán tener termina
+terminada terminador terminan texto_claro tienen tipo todas todo todos toma tomó topología traducciones traducción
+traducida tramas transceptor transceptores transmisión transmitida tras traslapados troncal troncales truncado
+truncados truncaron tráfico tránsito técnica término típicamente título títulos túnel túneles ubicar ultima umbral una
+unidades unido unieron unir unión uno usa usada usados usan usar uso usuario usuarios utilizable va vacio vacía vacío
+validación validada validado validados validar valor valores varias varios veces vecino vecinos velocidad venta
+verificaciones verificación verificada verificados verificarlo verifique vez vida viene virtuales visor visto voltaje
+volver volvieron volvió vpn_par vuelva válida válidas vía ya zona zonas ábralo árbol área áreas él índice íntegra
+ópticos última último únicos

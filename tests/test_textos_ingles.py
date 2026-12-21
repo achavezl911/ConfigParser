@@ -29,6 +29,7 @@ from motor import netcap_parser as N  # noqa: E402
 from motor.manejador_acp import ManejadorACP  # noqa: E402
 from motor.netcap import comparacion  # noqa: E402
 from motor.netcap.parsers import registro  # noqa: E402
+from motor.netcap.politicas.acp import _acp_device_id  # noqa: E402
 
 ACP_TEXTOS = os.path.join(HERE, 'acp', 'fixture', 'acp_textos.pdf')   # generar_fixture_textos.py
 MUESTRAS = os.path.join(HERE, 'netcap', 'samples', 'inputs')
@@ -201,6 +202,13 @@ class TestAcp(_Base):
         libro = F.XlsxBook()
         libro.add_sheet('x', [['a'], [True], [False]])
         self.assertEqual(_cadenas(io.BytesIO(libro.to_bytes())), ['a', 'Yes', 'No'])
+
+    def test_politica_sin_nombre(self):
+        """EN-Q3: device_id de una política sin nombre, o cuyo nombre no deja ninguna letra."""
+        run = mock.Mock(pseudo_key=None)
+        self.assertEqual([_acp_device_id(run, n, set()) for n in ('', '¿?', 'LAB Policy')],
+                         ['acp-unnamed', 'acp-unnamed', 'acp-lab-policy'])
+        self.assertEqual(_acp_device_id(run, '', {'acp-unnamed'}), 'acp-unnamed-2')
 
     def test_propiedades_del_libro(self):
         with zipfile.ZipFile(self.libro) as z:

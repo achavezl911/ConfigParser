@@ -133,9 +133,9 @@ output\diagnose_<fh>\        1.6.1 (D80): diagnostic.txt y diagnostic.zip.age (o
 `00_README_REVIEW.md`, manifiesto), también los nombres de archivos y carpetas (`ARQUITECTURA.md` §20.9; un nombre
 de la 1.6.0 se detiene con `CFG-11`). El libro de Netcap tiene las hojas Cover, Summary, Findings, Occurrences, Coverage, Missing commands, una
 por tabla (entre ellas "IP inventory") y Data dictionary; el de la ACP, Summary, ACP rules, Rules (detail), Objects, Group members, Variable Sets,
-Configuration y Validation. Excepción: los encabezados de los CSV son los nombres internos de las columnas y 28 (24 nombres distintos, en 13 de las
-48 tablas) siguen en español: `condicion`, `confianza`, `ocurrencias`, `tipo`, `rol`, `dominio`… El Excel y el HTML
-muestran su etiqueta en inglés (`COLUMN_LABELS`). `local_only\` lleva además la traza técnica `trace.txt` (D77, siempre; pila
+Configuration y Validation. Los encabezados de los CSV son los nombres internos de las columnas, también en inglés: 28 de ellos, en 13 de
+las 48 tablas, cambiaron de nombre en la 1.6.1 (tabla de nombres viejos y nuevos en `CHANGELOG.md`). El Excel y el HTML
+muestran su etiqueta (`COLUMN_LABELS`). `local_only\` lleva además la traza técnica `trace.txt` (D77, siempre; pila
 normalizada, nunca mensajes ni valores). Un error interno muestra una referencia `módulo:línea@versión` para dictar.
 
 Desde la 1.6.0 un nombre de `export/` que sale de la entrada y pasa de 120 caracteres queda
@@ -197,7 +197,7 @@ ConfigParser/
 ├── tools/                   armar_entrega.py (entrega reproducible + SHA256SUMS.txt), armar_kit.py y
 │                            terceros.json (kit de campo), ci_local.py (comprobación), llaves.py y descifrar.py
 │                            (oficina); 1.6.1: armar_parche.py (zip del parche) y buscar_espanol.py (detector
-│                            de español visible); nada de tools/ va en la entrega
+│                            de español visible) con palabras_160.txt; nada de tools/ va en la entrega
 ├── docs/                    ARQUITECTURA.md (decisiones), CONTEXTO_IA.md (este documento), CIFRADO.md,
 │                            GUIA_CAMPO.md (FIELD_GUIDE.txt), CONSTANCIA_CIFRADO.txt (ENCRYPTION_RECORD.txt), netcap/ (especificación, supuestos,
 │                            changelog), acp/ (explicación para auditoría, cambios)
@@ -312,7 +312,7 @@ lee en modo guion (cada comando conocido abre un comando; el nombre del equipo s
   (`set_hostname_if_unknown`), de la configuración o del prompt final. Diseño: `ARQUITECTURA.md` §15.
 - **Estados de `commands.csv`.** `parsed`, `empty`, `truncated`, `unparsed` (sin parser: advertencia, código 2),
   `control` (control de sesión, contenedor de show tech), `tech_section` (sección de show tech sin parser, no es
-  advertencia), `source_error`, `error_parser`, `expected_empty`.
+  advertencia), `source_error`, `parser_error`, `expected_empty`.
 - **Parsers.** Funciones registradas con un decorador `@register((familias), 'firma del comando')`, por ejemplo
   `@register(('clish',), 'show:2 access-control-config:2')`. Las familias son `cisco`, `clish` (FTD), `edgeos`,
   `routeros`, `pfsense` y `hios`; hay 46 parsers. Cada parser declara si está validado con salida real
@@ -464,7 +464,8 @@ tablas), por ejemplo: `files`, `commands`, `devices`,
 `ip_inventory`. Las tablas que vienen de una captura llevan `source_ref`. Una tabla vacía se escribe igual, solo
 con encabezados. Ningún campo lleva saltos de línea. Se declaran en `TABLE_COLUMNS` / `TABLE_DESCRIPTIONS`; la
 hoja del Excel, en `XLSX_SHEETS`; los encabezados que muestran el Excel y el HTML, en `COLUMN_LABELS` (en inglés
-desde la 1.6.1; el CSV lleva el nombre interno). La especificación completa está
+desde la 1.6.1; el CSV lleva el nombre interno, también en inglés: `data_source`, `condition`, `confidence`,
+`occurrences`…). Una palabra nueva en el nombre de una tabla o columna se aprueba en `tests/test_sin_espanol.py`. La especificación completa está
 en `docs/netcap/ESPECIFICACION_*.md`.
 
 Columnas nuevas de la 1.5.0 (al final de su tabla, con su entrada en el diccionario del libro): `devices.config_filter`
@@ -479,16 +480,16 @@ agrega parsers ni cambia las otras 47 tablas; `inventario_ip_rows(run, tablas)` 
 `build_tables` y solo lee. Código en `motor/netcap/inventario_ip.py` (`inv_addresses`, `inventario_ip_rows`,
 `inventario_resumen`, `inventario_linea`). Diseño: `ARQUITECTURA.md` §14.
 
-**Columnas:** `ip`, `prefix_len`, `tipo` (`host` | `network`), `rol`, `device_id`, `interfaz`, `vrf`, `mac`, `red`,
-`dominio`, `detalle`, `tabla_origen`, `source_ref`.
+**Columnas:** `ip`, `prefix_len`, `type` (`host` | `network`), `role`, `device_id`, `interface`, `vrf`, `mac`, `network`,
+`domain`, `detail`, `source_table`, `source_ref`.
 
-- `host`: `prefix_len` = 32; `red` = la red conectada más específica del mismo equipo que la contiene (de
+- `host`: `prefix_len` = 32; `network` = la red conectada más específica del mismo equipo que la contiene (de
   `interfaces`, principal y secundarias), o vacío.
-- `network`: `ip` = dirección de red; `red` = el mismo CIDR.
-- `dominio`: el de la interfaz para las filas de `interfaces`; si no, por IP con `networks_map`; si no, el dominio
+- `network`: `ip` = dirección de red; `network` = el mismo CIDR.
+- `domain`: el de la interfaz para las filas de `interfaces`; si no, por IP con `networks_map`; si no, el dominio
   conocido de la interfaz de la fila en el mismo equipo; si no, `UNKNOWN`.
 
-Los valores de `tipo` y `rol` están en inglés desde la 1.6.1.
+Los nombres de las columnas y los valores de `type` y `role` están en inglés desde la 1.6.1.
 
 | Tabla origen | Roles |
 |---|---|
@@ -496,13 +497,13 @@ Los valores de `tipo` y `rol` están en inglés desde la 1.6.1.
 | `devices` | `management` |
 | `arp` | `arp` (con MAC) |
 | `neighbors` | `neighbor`; en HSRP/VRRP, `vip` (IP del grupo) y `standby` (router en espera) |
-| `routes` | `next_hop` (host); `routed_network` (network, sin `0.0.0.0/0`; `detalle` = protocolo) |
+| `routes` | `next_hop` (host); `routed_network` (network, sin `0.0.0.0/0`; `detail` = protocolo) |
 | `vpn_peers` | `vpn_peer`, `vpn_local` (host); `vpn_remote_network` (network) |
 | `ntp_associations` | `ntp` |
-| `mgmt_plane` | `management_service` (`detalle` = elemento de gestión) |
-| `nat_rules` | `nat_original`, `nat_translated` (`detalle` = sección y línea) |
-| `objects` | `object`; en los equipos virtuales `acp-*`, `acp_object` (`detalle` = nombre del objeto) |
-| `flows` | `flow_source`, `flow_destination` (una fila por equipo, rol e IP; `detalle` = conexiones y flujos) |
+| `mgmt_plane` | `management_service` (`detail` = elemento de gestión) |
+| `nat_rules` | `nat_original`, `nat_translated` (`detail` = sección y línea) |
+| `objects` | `object`; en los equipos virtuales `acp-*`, `acp_object` (`detail` = nombre del objeto) |
+| `flows` | `flow_source`, `flow_destination` (una fila por equipo, rol e IP; `detail` = conexiones y flujos) |
 
 **Reglas de extracción (`inv_addresses`):**
 
@@ -514,13 +515,13 @@ Los valores de `tipo` y `rol` están en inglés desde la 1.6.1.
   solas.
 - Un rango se convierte en sus CIDR exactos (`ipaddress.summarize_address_range`).
 - Sin duplicados: las filas iguales salvo `source_ref` se funden y juntan hasta 4 referencias.
-- Orden determinista: `tipo` (`network` primero), `ip` numérica, `prefix_len`, `device_id`, `rol`, `interfaz`,
-  `detalle`.
+- Orden determinista: `type` (`network` primero), `ip` numérica, `prefix_len`, `device_id`, `role`, `interface`,
+  `detail`.
 
 **Salidas:** `tables/ip_inventory.csv`, hoja "IP inventory" del Excel (después de Interfaces), Data dictionary,
 manifiesto y autochequeo. `summary.md`, `report.html`, `00_README_REVIEW.md`, la hoja Summary y la consola dicen
 `IP inventory: N unique hosts and M unique networks (K rows)` (hosts = direcciones distintas de tipo `host`; networks =
-pares dirección/longitud distintos de tipo `network`). Con seudonimización, `ip`, `red` y cualquier IPv4 de `detalle` salen
+pares dirección/longitud distintos de tipo `network`). Con seudonimización, `ip`, `network` y cualquier IPv4 de `detail` salen
 seudonimizadas.
 
 ### 6.13 Paquete `motor/netcap/` (Netcap 1.7.0): convenciones y dónde buscar
@@ -586,7 +587,8 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 8. Lo no resuelto nunca se interpreta como "any".
 9. Un PDF que no es una ACP no aporta ningún contenido al paquete.
 10. Las tablas existentes no cambian entre versiones salvo decisión explícita: una versión nueva solo agrega
-    tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
+    tablas o columnas al final (regresión contra las muestras y contra la versión anterior). Decisión explícita de la
+    1.6.1: 28 columnas de 13 tablas pasan a tener su nombre en inglés, en la misma posición y con el mismo contenido.
 11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
 12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPAIR`). Nunca
     escribe en `output/` ni en `input/` ni en la configuración del cliente. Deja el estado previo para revertir.
@@ -610,7 +612,7 @@ corrida con `CFG-11`, que nombra el nombre nuevo (`ARQUITECTURA.md` §20.9).
 | Archivo | Efecto |
 |---|---|
 | `zones_map.csv` | dominio por equipo e interfaz o zona (`device,interface_or_zone,domain`) |
-| `networks_map.csv` | dominio por red (`cidr,domain`); también da el `dominio` del inventario de IP |
+| `networks_map.csv` | dominio por red (`cidr,domain`); también da el `domain` del inventario de IP |
 | `lifecycle.csv` | fechas de fin de venta y soporte por modelo o versión; columnas `type,value,end_of_sale,end_of_support,note` (1.6.1; las de la 1.6.0 se siguen leyendo) |
 | `logo.png` | logo en la portada del HTML |
 | `options.ini` | `[general]`: `organization`, `project`, `pseudonymize = yes|no` (por defecto `no`: IP reales). Una clave desconocida detiene la corrida (`CFG-03`); una de la 1.6.0 (`organizacion`, `proyecto`, `seudonimizar`) también, y el texto nombra la nueva. Un parche nunca toca `options.ini` (D69) |
@@ -721,11 +723,12 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
 - **1.6.1** (`docs/ARQUITECTURA.md` §20.8): `tests/test_motivos.py`, `tests/test_traza.py`,
   `tests/test_diagnostico*.py`, `tests/test_parche*.py`, `tests/test_armar_parche.py`, `tests/test_perfil.py`,
   `tests/test_modo_script.py`, `tests/test_previa_161.py`, `tests/test_marca.py`, `tests/test_windows_161.py` (los
-  arreglos de Windows simulados en cualquier sistema), `tests/test_sin_espanol.py` (detector de español visible en 0),
+  arreglos de Windows simulados en cualquier sistema), `tests/test_sin_espanol.py` (detector de español visible en 0, lista cerrada de palabras de los nombres y textos del código),
+  `tests/test_columnas_ingles.py`, `tests/test_textos_ingles.py`,
   `tests/test_nombres_ingles.py` (nombres del kit, del parche, del historial y del diagnóstico)
   y `tests/test_documentos_161.py` (los textos citados en `README.txt` y la guía existen en el código; §7 igual a
   `ARQUITECTURA.md` §3).
-- **Suite actual:** 926 pruebas (1.6.1; en Linux se omiten 12) y selftest 608/608:
+- **Suite actual:** 973 pruebas (1.6.1; en Linux se omiten 12) y selftest 608/608:
   `python3 -m unittest discover -s tests -t .`. CI: la matriz Linux y Windows con Python 3.8 y 3.x corre
   `tools/ci_local.py`; el trabajo `kit` arma el kit en Windows y corre `check.cmd` y `process.cmd` con cifrado
   con `python\` y `python38\`, buscando «Encryption: export.zip.age».
@@ -755,7 +758,7 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   Si alimenta una tabla nueva, se declara en `TABLE_COLUMNS`/`TABLE_DESCRIPTIONS`. Requiere una muestra
   sintética y marcar `validated` solo si se probó con salida real.
 - **Nueva fuente para el inventario de IP:** se agrega un bloque en `inventario_ip_rows` que lea la tabla (nunca
-  el modelo ni la fuente) con un rol nuevo, su documentación en `COLUMN_LABELS['rol']` y su prueba con resultado
+  el modelo ni la fuente) con un rol nuevo, su documentación en `COLUMN_LABELS['role']` y su prueba con resultado
   esperado.
 - **Nueva verificación:** se agrega al catálogo (ID, texto, recomendación), al método correspondiente de
   `CheckEngine` (`add` y `cover`) y a la documentación. Toda verificación de ausencia exige la configuración

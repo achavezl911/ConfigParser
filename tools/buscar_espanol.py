@@ -22,9 +22,14 @@ Los formatos (Excel, HTML, CSV, lanzadores) se leen con las funciones textos_*; 
 (línea, texto) para buscar(). Qué se revisa de cada área y qué se excluye lo decide quien llama
 (tests/test_sin_espanol.py).
 
+EN-Q3: la lista corta de PALABRAS no ve «usuario» ni «permitidas». Para los textos del código hay otra,
+palabras_160.txt: las palabras que salían en los literales de la 1.6.0, cuando todo estaba en español, y ya no salen en los de hoy.
+textos_codigo() saca los literales de un módulo y restos() dice qué palabras de esa lista trae cada uno.
+
 Uso: python tools/buscar_espanol.py [--area ÁREA] ARCHIVO...    (código 0 siempre; el detalle va a stdout)
 """
 
+import ast
 import collections
 import csv
 import html.parser
@@ -297,6 +302,64 @@ def textos_xlsx(datos, columnas_de=None):
                 lineas.extend((n, t) for _j, t in celdas if t)
             out[hoja] = lineas
     return out
+
+
+# --- textos literales del código (EN-Q3) -----------------------------------------------------------------------------
+
+LISTA_160 = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'palabras_160.txt')
+_IDENTIFICADOR = re.compile(r'\w+\Z')
+_CONSTANTE = re.compile(r'[A-Z0-9]+(?:_[A-Z0-9]+)+\Z')
+_HUECO = re.compile(r'\\[A-Za-z]|\{\w*\}|%\(\w+\)[a-z]?')
+
+
+def textos_codigo(fuente):
+    """[(definición de primer nivel, línea, texto)] de los literales de texto de un módulo de Python. Sin los docstrings
+    ni los nombres internos (R2): un literal que es un identificador usado como clave de diccionario, como índice o en
+    .get/.setdefault/.pop. Las claves que salen en el paquete las revisa la lista cerrada de nombres."""
+    arbol = ast.parse(fuente)
+    omitir = set()
+    for n in ast.walk(arbol):
+        claves = []
+        if isinstance(n, ast.Expr):
+            omitir.add(id(n.value))
+        elif isinstance(n, ast.Dict):
+            claves = n.keys
+        elif isinstance(n, ast.Subscript):   # en 3.8 el índice viene dentro de ast.Index
+            claves = [n.slice if isinstance(n.slice, ast.Constant) else getattr(n.slice, 'value', None)]
+        elif isinstance(n, ast.Call) and getattr(n.func, 'attr', '') in ('get', 'setdefault', 'pop'):
+            claves = n.args[:1]
+        omitir.update(id(k) for k in claves if isinstance(k, ast.Constant) and isinstance(k.value, str) and
+                      _IDENTIFICADOR.match(k.value))
+    out = []
+    for d in arbol.body:
+        nombre = getattr(d, 'name', '')
+        if isinstance(d, ast.Assign):
+            nombre = getattr(d.targets[0], 'id', '')
+        out.extend((nombre, n.lineno, n.value) for n in ast.walk(d)
+                   if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in omitir)
+    return out
+
+
+def palabras(texto):
+    """Palabras de un literal, en minúsculas: cada identificador completo («error_parser») y sus piezas. Sin los huecos
+    ({nombre}, %(nombre)s) ni las secuencias de una expresión regular (\\b); un NOMBRE_DE_CONSTANTE cuenta solo entero."""
+    if _CONSTANTE.match(texto):
+        return {texto.lower()}
+    out = set()
+    for p in re.findall(r'[^\W\d]\w*', _HUECO.sub(' ', texto).lower()):
+        out.add(p)
+        out.update(re.findall(r'[^\W\d_]+', p))
+    return out
+
+
+def lista_160():
+    """Las palabras de palabras_160.txt (su encabezado dice cómo se generó)."""
+    return frozenset(p for ln in leer(LISTA_160).splitlines() if not ln.startswith('#') for p in ln.split())
+
+
+def restos(texto, lista):
+    """Palabras de la lista de la 1.6.0 que trae un literal, en orden alfabético."""
+    return sorted(palabras(texto) & lista)
 
 
 # --- informe ---------------------------------------------------------------------------------------------------------

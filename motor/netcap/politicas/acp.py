@@ -55,11 +55,11 @@ def _acp_note(info, text):
 def _acp_device_id(run, politica, taken):
     """acp-<política> en minúsculas; con seudonimización, la política ya seudonimizada (un nombre de archivo de
     export/ nunca lleva una IPv4 real)."""
-    name = politica or 'sin-nombre'
+    name = politica or 'unnamed'
     key = getattr(run, 'pseudo_key', None)
     if key is not None:
         name = Pseudonymizer(key).apply(name)
-    base = 'acp-' + (re.sub(r'[^a-z0-9._-]+', '-', name.lower()).strip('-.') or 'sin-nombre')
+    base = 'acp-' + (re.sub(r'[^a-z0-9._-]+', '-', name.lower()).strip('-.') or 'unnamed')
     did, n = base, 1
     while did in taken:
         n += 1

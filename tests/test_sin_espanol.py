@@ -27,6 +27,11 @@ EN-I: obligatoria. MAXIMO = 0: falla con cualquier coincidencia y con cualquier 
 los huecos de identificador del producto (HUECOS_IDENTIFICADOR: ruta y función de la pila, ruta de un archivo) no se
 revisan en las líneas que casan con una plantilla (sin_identificadores).
 
+EN-Q3: lo que la lista corta del detector no ve. (1) Lista cerrada de nombres: cada tabla, columna, clave de los JSON
+del paquete y estado de commands.csv y files.csv, partido por «_», usa solo palabras de PALABRAS_APROBADAS. (2) Textos
+del código: ningún literal de motor/ ni de los guiones de la raíz trae una palabra de tools/palabras_160.txt, salvo en
+las definiciones de EXCEPCIONES_CODIGO.
+
 Qué no se revisa, por ruta o por columna y nunca por contenido: EXCLUIDAS (rutas de output/) y COLUMNAS_ENTRADA
 (columnas del Excel y de las tablas de los .md con valores de la entrada). Un fixture cuyo nombre trae una marca
 entra con otro nombre (RENOMBRAR): su nombre es un valor de la entrada que sale en la bitácora y en el reporte.
@@ -34,10 +39,13 @@ entra con otro nombre (RENOMBRAR): su nombre es un valor de la entrada que sale 
 Ejecutar desde la raíz del repositorio:  python -m unittest tests.test_sin_espanol
 """
 
+import ast
 import collections
 import contextlib
+import csv
 import glob
 import io
+import json
 import os
 import re
 import shutil
@@ -175,13 +183,123 @@ CRUDO_F3 = (_P(r'^# .*, líneas \d+-\d+ - comando: '), _P(r'^# <bloque omitido: 
 META_F3 = (_P(r'<REDACTED:tipo>'),)
 
 
+# EN-Q3: las palabras de los nombres que ve quien lee el paquete (tablas, columnas, claves de los JSON y estados). Único
+# lugar. Una palabra nueva se agrega solo si es inglés, una sigla o una abreviatura del campo.
+PALABRAS_APROBADAS = frozenset("""
+    a abr acl acp action ad address addresses adjacent admin adv advertised after age alarms align alignment
+    ambiguous app applied area areas arguments arp artifact as asbr associations attached auth b basis before
+    begin best bgp blocks border bridge by bytes c candidate capabilities captured carri category certificates
+    change changes channel channels check checked checks classification clock code col command commands comment
+    complete components condition confidence config configs configuration connections control corrupted cost
+    counts coverage critical cross csv current data dbm dc decoded descr description destination detail device
+    devices direction discards domain domains drops dst duplex duplicate ecmp edges empty enabled encoding end
+    endings engine entries err errno error errors established evaluated events evidence excess expected external
+    externals failover fcs file files filter finding findings first flows fmc format forward from giants ha high
+    hitcnt hits hop host hostname id if ignored image images in inactive include index informational initiator
+    input inputs interface interfaces inventory ip ips ipv4 ipv6 is item items key kind last late len level
+    license lifecycle lina line lines link links local locprf log lookups low lsa lsdb ma mac management manager
+    mapped marker mask matches matrix max mb media medium members memory message method metric mgmt mode model
+    most multi name nameif nat native nbr neighbor neighbors netcap network networks next note notification ntp
+    object objects occurrences offset omitted only oper or order origin original ospf out outputs outside
+    overflow overhead overwrite parsed parser passive path patterns peer peers pf pid plane platform policy port
+    ports prefix prefixes prio priority process product profile protected protocol pseudo pseudonymize query
+    rancid rate raw rcv rd reach real reason received recommendation records redaction redactions ref reference
+    register registry reload remote replicates reset resolved responder result rib role rom root route router
+    routers routes row rule rules run runts rx s sanitized scan scanned script scrubbed secondary secret section
+    security seen segmentation selected sen seq serial serials server services session sessions severity sha256
+    shadowed short single size skipped sn source span speed src standby start state stats status stp stratum
+    stub subnets summary sw synced table tag tags tech temperature time to too tool topology total transceivers
+    translate translated truncated tx type types undersize unit units unparsed unsupported untranslate uptime
+    use used utc v validated value values version versions via vid vip vlan vlans voltage vpn vrf vrfs weak
+    weight xmit zone zones
+""".split())
+AYUDA_NOMBRES = ('Palabras que no están aprobadas. Si son inglés (o una sigla), agréguelas a PALABRAS_APROBADAS en '
+                 'tests/test_sin_espanol.py; si son español, cambie el nombre: ')
+AYUDA_CODIGO = ('Textos del código con palabras de la 1.6.0 en español. Tradúzcalos; si el texto ya es inglés, borre la '
+                'palabra de tools/palabras_160.txt: ')
+ESTADOS_ARCHIVO = {'parsed', 'error', 'skipped_duplicate', 'skipped_unsupported', 'skipped_protected', 'skipped_corrupted'}
+ESTADOS_COMANDO = {'parsed', 'unparsed', 'truncated', 'empty', 'expected_empty', 'control', 'tech_section',
+                   'source_error', 'parser_error'}
+# Literales que se quedan en español (15 definiciones): {archivo: (definiciones de primer nivel o None = todo, motivo)}
+EXCEPCIONES_CODIGO = {
+    'motor/fmc_acp.py': ((
+        'RuleDiff', '_diff_rule_pair', 'compare_reports', 'build_compare_workbook', 'run_compare', '_HOW_NORM',
+        '_KIND_STYLE', 'process', 'run', 'main', 'gui_mode', 'path_warning'),
+        'comparación de dos reportes, línea de comandos y ventanas de fmc_acp.py: uso de desarrollo'),
+    'motor/netcap/cli.py': (('build_arg_parser',), 'netcap_parser.py --help: uso de desarrollo'),
+    'motor/netcap/selftest.py': (None, '--selftest: uso de desarrollo'),
+    'motor/netcap/comparacion.py': (('LEGACY_PATTERNS',), 'valores de la 1.6.0 que --diff traduce al leer'),
+}
+# Los textos que EN-Q2 corrigió (DISENO_161_COLUMNAS.md §1.2 y §7), como salían antes
+TEXTOS_VIEJOS = (
+    'evaluada', 'Grupo de %s (inferido)', 'Grupo (tipo no determinado)', 'regla %s, %s: "%s"', 'objeto %s: "%s"', 'objeto ',
+    '%s (reglas %s)', 'Objeto', '(sección no identificada)', 'Sí', 'xref no clásica en %d', 'no hay "startxref"',
+    'xref corrupta', 'entrada xref inválida', 'xref sin avance', 'trailer inválido', 'error_parser',
+    '(respaldo RANCID: %s)', 'pf regla %d', 'show ip bgp neighbors <ip-del-vecino> advertised-routes', 'usuario %s',
+    'red %s', 'red DR %s', 'trunk (permitidas %s)', 'comunidad SNMP (security=%s)', '(incompleta)', 'incompleta',
+    'permanente', 'activa', 'deshabilitada', 'dominio %s', 'redundancia %s', 'hitcnt padre=%s, suma ACE=%s',
+    '<dc:title>Extracción de Access Control Policy (FMC)</dc:title>', '<div class="aviso %s" id="aviso-ip">',
+)
+
+
+def sin_aprobar(nombres):
+    """Los nombres con alguna palabra fuera de PALABRAS_APROBADAS: ['nombre (palabra, ...)']."""
+    out = []
+    for n in sorted(set(nombres)):
+        malas = [p for p in n.lower().split('_') if p and p not in PALABRAS_APROBADAS]
+        if malas:
+            out.append('%s (%s)' % (n, ', '.join(malas)))
+    return out
+
+
+def claves_json(dato):
+    """Todas las claves de un JSON, a cualquier profundidad, sin las que son nombres de tabla (counts del manifiesto) ni
+    rutas del programa (product_files_sha256)."""
+    if isinstance(dato, dict):
+        out = set(k for k in dato if k not in TABLE_COLUMNS and not k.endswith('.py'))
+        return out.union(*[claves_json(v) for v in dato.values()])
+    if isinstance(dato, list):
+        return set().union(*[claves_json(v) for v in dato])
+    return set()
+
+
+def modulos():
+    """Rutas (con /) de los módulos de motor/ y de los guiones de la raíz."""
+    rutas = glob.glob(os.path.join(RAIZ, 'motor', '**', '*.py'), recursive=True) + glob.glob(os.path.join(RAIZ, '*.py'))
+    return sorted(os.path.relpath(r, RAIZ).replace(os.sep, '/') for r in rutas)
+
+
+def estados_del_codigo():
+    """Los estados que el código de motor/ puede asignar: los literales de cada asignación a «x.status» (también en una
+    tupla), a la variable «status» de segmentacion.py (commands.csv) y el 'status' que devuelve ManejadorACP."""
+    out = set()
+
+    def textos(nodo):
+        out.update(n.value for n in ast.walk(nodo) if isinstance(n, ast.Constant) and isinstance(n.value, str))
+    for rel in modulos():
+        for n in ast.walk(ast.parse(_leer(os.path.join(RAIZ, rel)))):
+            if isinstance(n, ast.Assign):
+                for t in n.targets:
+                    pares = [(t, n.value)]
+                    if isinstance(t, ast.Tuple) and isinstance(n.value, ast.Tuple):
+                        pares = zip(t.elts, n.value.elts)
+                    for destino, valor in pares:
+                        if getattr(destino, 'attr', '') == 'status' or (
+                                getattr(destino, 'id', '') == 'status' and rel.endswith('/segmentacion.py')):
+                            textos(valor)
+            elif isinstance(n, ast.Dict) and rel == 'motor/manejador_acp.py':
+                for k, v in zip(n.keys, n.values):
+                    if getattr(k, 'value', '') == 'status':
+                        textos(v)
+    return out - {''}
+
+
 def _coincide(valor, especificaciones):
     return any(valor == e if isinstance(e, str) else e.search(valor) for e in especificaciones)
 
 
 def valores_f3(rel, texto, origen):
     """Coincidencias de VALORES_F3, CRUDO_F3 y META_F3 en un archivo de export/ (rel: ruta relativa)."""
-    import csv
     out = []
     m = re.search(r'(?:^|/)export/tables/([^/]+)\.csv$', rel)
     if m:
@@ -280,6 +398,8 @@ class Medicion(object):
         self.sin_clasificar = set()
         self.excluidas = collections.Counter()
         self.sin_aplicador = None
+        self.claves = set()    # EN-Q3: claves de los JSON del paquete
+        self.estados = set()   # EN-Q3: estados de commands.csv y files.csv
         self.f3 = []   # EN-F3: coincidencias de VALORES_F3, CRUDO_F3 y META_F3
         self.identificadores = [0]   # EN-I: huecos de identificador en blanco (sin_identificadores)
 
@@ -424,6 +544,10 @@ class Medicion(object):
                     f3 = valores_f3(rel, _leer(ruta), origen)   # EN-F3: lista cerrada, también en rutas excluidas
                     self.f3 += f3
                     self.todas += f3
+                if re.search(r'(^|/)export/(manifest\.json|configs_sanitized/[^/]+\.meta\.json)$', rel):
+                    self.claves |= claves_json(json.loads(_leer(ruta)))
+                elif re.search(r'(^|/)export/tables/(commands|files)\.csv$', rel):
+                    self.estados |= set(f['status'] for f in csv.DictReader(io.StringIO(_leer(ruta))))
                 regla = next((r for r in REVISADAS if re.search(r[0], rel)), None)
                 if regla is None:
                     motivo = next((m for p, m in EXCLUIDAS if re.search(p, rel)), None)
@@ -573,6 +697,74 @@ class TestHerramienta(unittest.TestCase):
         self.assertIn('replaced', pares[1][1])
 
 
+class TestNombres(unittest.TestCase):
+    """EN-Q3: lista cerrada de palabras (las claves de los JSON, en TestEspanolVisible, que ya corre las muestras)."""
+
+    def test_tablas_y_columnas(self):
+        nombres = list(TABLE_COLUMNS) + [c for cols in TABLE_COLUMNS.values() for c in cols]
+        self.assertEqual(sin_aprobar(nombres), [], AYUDA_NOMBRES)
+
+    def test_estados(self):
+        estados = estados_del_codigo()
+        self.assertLessEqual(ESTADOS_ARCHIVO | ESTADOS_COMANDO, estados)   # la lectura del código los halla todos
+        self.assertEqual(sin_aprobar(estados), [], AYUDA_NOMBRES)
+
+    def test_reconoce_los_nombres_viejos(self):
+        """Los que se escaparon en la 1.6.1 (EN-Q1) y las palabras que siguen válidas por dentro."""
+        viejos = ('fuente_hostname plataforma_validada fuente_ha fuente artefacto coincide categoria objeto cambio antes '
+                  'despues condicion confianza ocurrencias clasificacion cruce tipo rol interfaz red dominio detalle '
+                  'tabla_origen fuente_plataforma estado evaluada inventario_ip').split()
+        self.assertEqual([v for v in viejos if not sin_aprobar([v])], [])
+        self.assertEqual(sin_aprobar(['source_estado']), ['source_estado (estado)'])
+        self.assertEqual(claves_json({'a': [{'b': {'c': 1}}], 'counts': {'routes': 1}}), {'a', 'b', 'c', 'counts'})
+
+
+class TestTextosDelCodigo(unittest.TestCase):
+    """EN-Q3: ningún literal del producto trae palabras que solo salían en los textos en español de la 1.6.0."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.lista = B.lista_160()
+        cls.textos = [(rel, d, n, t) for rel in modulos()
+                      for d, n, t in B.textos_codigo(_leer(os.path.join(RAIZ, rel)))]
+
+    @staticmethod
+    def exenta(rel, definicion):
+        nombres, _motivo = EXCEPCIONES_CODIGO.get(rel, ((), ''))
+        return nombres is None or definicion in nombres
+
+    def test_ningun_texto_en_espanol(self):
+        malos = ['%s:%d: %s' % (rel, n, ', '.join(B.restos(t, self.lista))) for rel, d, n, t in self.textos
+                 if not self.exenta(rel, d) and B.restos(t, self.lista)]
+        self.assertEqual(malos, [], AYUDA_CODIGO)
+
+    def test_cada_texto_corregido_da_marca(self):
+        self.assertEqual([t for t in TEXTOS_VIEJOS if not B.restos(t, self.lista)], [])
+
+    def test_las_excepciones_hacen_falta(self):
+        """Una excepción que ya no tapa nada (o cuya definición ya no existe) se quita."""
+        usadas = set((rel, d) for rel, d, _n, t in self.textos if self.exenta(rel, d) and B.restos(t, self.lista))
+        for rel, (nombres, motivo) in EXCEPCIONES_CODIGO.items():
+            self.assertTrue(motivo)
+            for nombre in nombres or ():
+                self.assertIn((rel, nombre), usadas)
+            self.assertIn(rel, set(r for r, _d in usadas))
+
+    def test_lista(self):
+        self.assertGreater(len(self.lista), 1000)
+        self.assertEqual(self.lista & PALABRAS_APROBADAS, frozenset())
+        for p in ('usuario', 'permitidas', 'comunidad', 'red', 'objeto', 'error_parser'):
+            self.assertIn(p, self.lista)
+
+    def test_lectura_del_codigo(self):
+        fuente = ('"""docstring"""\nX = {"tipo": "red uno", "dos palabras": 1}\n'
+                  'def f(r):\n    "otro"\n    return r["rol"], r.get("zona", "sin zona"), f"{r} usuario"\n')
+        self.assertEqual(sorted(B.textos_codigo(fuente)),
+                         [('X', 2, 'dos palabras'), ('X', 2, 'red uno'), ('f', 5, ' usuario'), ('f', 5, 'sin zona')])
+        self.assertEqual(B.palabras(r'\bpf {tipo} %(rol)s error_parser 12'), {'pf', 'error_parser', 'error', 'parser'})
+        self.assertEqual(B.palabras('CABECERA_INCOMPLETA'), {'cabecera_incompleta'})
+
+
 class TestEspanolVisible(unittest.TestCase):
 
     def test_informe(self):
@@ -596,6 +788,11 @@ class TestEspanolVisible(unittest.TestCase):
         if MAXIMO is not None:
             self.assertLessEqual(len(m.todas), MAXIMO, m.detalle)
             self.assertEqual(m.sin_clasificar, set(), m.detalle)
+        # EN-Q3: las claves de los JSON y los estados que salieron en las corridas
+        self.assertLessEqual({'evaluated', 'secret_scan', 'line_start', 'product'}, m.claves)
+        self.assertEqual(sin_aprobar(m.claves), [], AYUDA_NOMBRES)
+        self.assertLessEqual({'parsed', 'unparsed', 'skipped_corrupted'}, m.estados)
+        self.assertEqual(m.estados - ESTADOS_ARCHIVO - ESTADOS_COMANDO, set())
         shutil.rmtree(carpeta, True)   # W-16: con la prueba en verde no queda nada en la carpeta temporal
 
 

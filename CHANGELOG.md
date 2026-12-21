@@ -44,6 +44,52 @@ sees:
     `CFG-11` until the operator renames, and after "Patch applied" the console says so.
   - **`--diff`** still reads a 1.6.0 package (`tables\cambios.csv`, `inventario_ip.csv`) as if it had the new names.
   - Office tools that read `export.zip` by name have to look for the new names.
+- **English column names in the CSV files (EN-Q1).** 28 headers in 13 of the 48 tables; same tables, same position,
+  same content. The labels in the Excel workbook and `report.html` do not change. Whoever reads the CSV files from another
+  program has to use the new names:
+
+  | Table | 1.6.0 | 1.6.1 |
+  |---|---|---|
+  | `devices` | `fuente_hostname`, `fuente_plataforma`, `plataforma_validada` | `hostname_source`, `platform_source`, `platform_validated` |
+  | `units` | `fuente_ha` | `ha_source` |
+  | `routes` | `fuente`, `artefacto` | `data_source`, `artifact` |
+  | `nat_rules` | `fuente` | `data_source` |
+  | `vlans` | `fuente` | `data_source` |
+  | `port_channels` | `fuente` | `data_source` |
+  | `route_summary` | `coincide` | `matches` |
+  | `changes` (`cambios` in 1.6.0) | `categoria`, `objeto`, `cambio`, `antes`, `despues` | `category`, `object`, `change`, `before`, `after` |
+  | `findings` | `condicion`, `confianza`, `ocurrencias` | `condition`, `confidence`, `occurrences` |
+  | `finding_items` | `confianza` | `confidence` |
+  | `redactions` | `clasificacion` | `classification` |
+  | `rancid_inventory` | `cruce` | `cross_check` |
+  | `ip_inventory` (`inventario_ip` in 1.6.0) | `tipo`, `rol`, `interfaz`, `red`, `dominio`, `detalle`, `tabla_origen` | `type`, `role`, `interface`, `network`, `domain`, `detail`, `source_table` |
+
+- **Remaining Spanish texts (EN-Q2, EN-Q3).** Old (1.6.0) → new (1.6.1):
+
+  | Where | 1.6.0 | 1.6.1 |
+  |---|---|---|
+  | `manifest.json` and `configs_sanitized\*.meta.json`, key | `evaluada` | `evaluated` |
+  | `commands.csv`, status | `error_parser` | `parser_error` |
+  | `commands.csv`, command of a RANCID backup of unknown type | `(respaldo RANCID: x)` | `(RANCID backup: x)` |
+  | `missing_commands.txt` | `<ip-del-vecino>` | `<neighbor-ip>` |
+  | `policy_rules.csv` and findings, pfSense rule without a label | `pf regla 12` | `pf rule 12` |
+  | `mgmt_plane.csv` and findings | `usuario X`, `comunidad SNMP` | `user X`, `SNMP community` |
+  | `topology_edges.csv` and OSPF diagrams | `red …`, `red DR …` | `network …`, `network DR …` |
+  | `interfaces.csv`, `vlan` | `trunk (permitidas …)` | `trunk (allowed …)` |
+  | `arp.csv`, `mac` and `type` | `(incompleta)`, `incompleta`, `permanente` | `(incomplete)`, `incomplete`, `permanent` |
+  | `vlans.csv`, status in RouterOS | `activa`, `deshabilitada` | `active`, `disabled` |
+  | `neighbors.csv`, vPC/VLT domain | `dominio N` | `domain N` |
+  | `devices.csv`, `ha_mode` | `redundancia …` | `redundancy …` |
+  | Reports, hit counter note | `hitcnt padre=…, suma ACE=…` | `parent hitcnt=…, ACE sum=…` |
+  | `device_id` of an ACP policy without a name | `acp-sin-nombre` | `acp-unnamed` |
+  | ACP workbook, group type | `Grupo de Network (inferido)`, `Grupo (tipo no determinado)` | `Group of Network (inferred)`, `Group (type not determined)` |
+  | ACP workbook, Validation sheet | `regla 12, …`, `objeto X: …`, `X (reglas 3, 5)` | `rule 12, …`, `object X: …`, `X (rules 3, 5)` |
+  | ACP workbook, rare cases | `Objeto`, `(sección no identificada)`, `Sí` | `Object`, `(unidentified section)`, `Yes` |
+  | ACP workbook, Validation sheet with a damaged PDF | `no hay "startxref"`, `xref no clásica en N`, `xref corrupta`, `entrada xref inválida`, `xref sin avance`, `trailer inválido` | `no "startxref" found`, `non-classic xref at N`, `corrupt xref`, `invalid xref entry`, `xref does not advance`, `invalid trailer` |
+  | ACP workbook, file properties | `Extracción de Access Control Policy (FMC)`, `fmc_acp_pdf_a_excel` | `Access Control Policy extraction (FMC)`, `fmc_acp` |
+
+  `--diff` against a 1.6.0 package translates the ones it compares (`routes.fuente`, `pf regla N`, `dominio N`,
+  `redundancia …`, `trunk (permitidas …)`).
 - **`options.ini` options in English:** `organization`, `project`, `pseudonymize = yes | no`. A 1.6.0 option
   (`organizacion`, `proyecto`, `seudonimizar`) stops the run with `CFG-03`, which names the new option. A patch never
   touches `config\` (D69). `lifecycle.csv` takes the new columns (`type,value,end_of_sale,end_of_support,note`)
@@ -121,6 +167,10 @@ sees:
   area at 0; input values are left out by column or path, product identifiers in the diagnostic by hole type).
   EN-P5: the 1.6.0 names are marks too; the only exceptions are the compatibility pairs (an old name next to its new
   one: `CFG-11`, `PRE-06`, `--diff`, the patch tool on a 1.6.0 base) and repository paths.
+  EN-Q3: every table, column, JSON key and status in the package uses only words of a closed list, and no text in the
+  code has a word that only appeared in the Spanish texts of 1.6.0 (`tools/palabras_160.txt`; development-only texts are
+  left out by function).
+- `tests/test_columnas_ingles.py` and `tests/test_textos_ingles.py`: one case per renamed column and per text above.
 - `tests/test_nombres_160.py` (`CFG-11`), `tests/test_nombres_ingles.py` (names in the kit, the patch, the history and
   the diagnostic).
 - `tests/test_documentos_161.py`: guide sections, one row per code with the catalog description, no old texts, quoted

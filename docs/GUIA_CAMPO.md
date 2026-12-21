@@ -92,7 +92,7 @@ carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …
 
 - **Code 2: finished with warnings** (skipped files, commands not processed). It also ends with "SITE WRAP-UP" and
   "Encryption: export.zip.age (…)", but "Files skipped or with errors: N" is not 0, or the "Commands: …" line of the
-  summary counts `unparsed`, `truncated` or `error_parser` (other warnings stay in `local_only\run.log`, in
+  summary counts `unparsed`, `truncated` or `parser_error` (other warnings stay in `local_only\run.log`, in
   "WARNING: …" lines). There is a package and it is encrypted. What to do: read the reason for each file; capture
   again; run again.
 

@@ -454,7 +454,7 @@ class TestIpRealesPorDefecto(Base):
         self.assertIn('**Warning: this package contains the real IP addresses.**', leeme)
         self.assertIn('pseudonymize = yes in config/options.ini', leeme)
         html = _texto(os.path.join(s, 'export', 'report.html'))
-        self.assertIn('<div class="aviso ip-real" id="aviso-ip"><b>Warning: this package contains the real IP '
+        self.assertIn('<div class="notice ip-real" id="notice-ip"><b>Warning: this package contains the real IP '
                       'addresses.</b>', html)
         inv = self._inventario(s)
         self.assertTrue([r for r in inv if r['ip'] == IP_COMUN and r['role'] == 'flow_source'])
@@ -522,7 +522,7 @@ class TestIpRealesPorDefecto(Base):
         self.assertEqual(man['ip_addresses'], 'pseudonymized')
         self.assertIn('**The IP addresses in this package are pseudonymized.**',
                       miembros['export/00_README_REVIEW.md'])
-        self.assertIn('class="aviso ip-pseudo"', miembros['export/report.html'])
+        self.assertIn('class="notice ip-pseudo"', miembros['export/report.html'])
         self.assertNotIn('contains the real IP addresses', miembros['export/report.html'])
 
 

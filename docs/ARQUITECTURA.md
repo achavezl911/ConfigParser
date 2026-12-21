@@ -64,7 +64,8 @@ Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y e
 8. Lo no resuelto nunca se interpreta como "any".
 9. Un PDF que no es una ACP no aporta ningún contenido al paquete.
 10. Las tablas existentes no cambian entre versiones salvo decisión explícita: una versión nueva solo agrega
-    tablas o columnas al final (regresión contra las muestras y contra la versión anterior).
+    tablas o columnas al final (regresión contra las muestras y contra la versión anterior). Decisión explícita de la
+    1.6.1: 28 columnas de 13 tablas pasan a tener su nombre en inglés, en la misma posición y con el mismo contenido.
 11. El paquete dice siempre, de forma visible, si lleva las IP reales o seudónimos.
 12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPAIR`). Nunca
     escribe en `output/` ni en `input/` ni en la configuración del cliente. Deja el estado previo para revertir.
@@ -1205,8 +1206,8 @@ La 1.6.1 se entrega como kit completo (reinstalación, §11 de la guía de campo
 Kit completo (no parche sobre la 1.6.0): `ConfigParser_v1.6.1.zip` y el kit de campo, con Python embebible. Todo lo
 que ven el operador, el cliente y quien lee el paquete está en inglés (consola, códigos de motivo, `files.csv`,
 `run.log`, reportes, Excel, HTML, `00_README_REVIEW.md`, manifiesto, diagnóstico, traza, `config\` y documentos de
-la entrega), también los **nombres** de archivos y carpetas (§20.9). Excepción: 28 encabezados de los CSV de `tables\`
-(`CONTEXTO_IA.md` §5). Netcap 1.9.1; motor ACP 1.2.0. Las decisiones D66–D85 están en §19;
+la entrega), también los **nombres** de archivos y carpetas y los encabezados de los
+CSV de `tables\` (§20.9). Netcap 1.9.1; motor ACP 1.2.0. Las decisiones D66–D85 están en §19;
 esta sección describe lo construido, sin repetirlas. El detalle para el cliente, en inglés: `CHANGELOG.md`.
 
 ### 20.2. Qué módulo hace qué (nuevo o cambiado desde la 1.6.0)
@@ -1224,10 +1225,10 @@ esta sección describe lo construido, sin repetirlas. El detalle para el cliente
 | `diagnose.py`, `diagnose_templates.py`, `motor/diagnostico_completo.py`, `diagnose.cmd`/`.sh` | Diagnóstico autónomo y validador de plantillas (D79–D81) |
 | `motor/netcap/perfil.py` | Perfil de estructura de un `.txt` sin prompts (§20.6) |
 | `motor/netcap/util.py` | `fs_path` (`\\?\`) y `with_retries` (5 intentos, 1 s) |
-| `motor/netcap/comparacion.py` | `--diff` contra una exportación de la 1.6.0: `LEGACY_VALUES` y `LEGACY_PATTERNS` traducen los valores viejos al leer y `LEGACY_TABLES` los nombres de tabla (§20.9) |
+| `motor/netcap/comparacion.py` | `--diff` contra una exportación de la 1.6.0: `LEGACY_VALUES` y `LEGACY_PATTERNS` traducen los valores viejos al leer, `LEGACY_TABLES` los nombres de tabla y `LEGACY_COLUMNS` los de columna (§20.9) |
 | `parche/` (`compuerta.py`, `aplicador/`, `APPLY_PATCH.cmd`, `apply_patch.sh`, `PARCHE.plantilla.txt`, `bases/`) | Aplicador de parches (D66–D76); códigos `PAR-01` a `PAR-24`. En el zip, `aplicador/` sale como `applier\` y la plantilla como `PATCH.txt` |
 | `tools/armar_parche.py` | Arma `ConfigParser_patch_<base>_to_<destino>.zip` |
-| `tools/buscar_espanol.py` | Detector de español visible; obligatorio en 0 desde EN-I; desde EN-P5 también marca los nombres viejos (§20.9) |
+| `tools/buscar_espanol.py` | Detector de español visible; obligatorio en 0 desde EN-I; desde EN-P5 también marca los nombres viejos y desde EN-Q3 revisa los textos del código con `tools/palabras_160.txt` (§20.9) |
 | `process.cmd`/`.sh`, `check.cmd`/`.sh` | Comprueban su guion y avisan de `CONFIGPARSER_PYTHON` (§20.5) |
 
 ### 20.3. Códigos de motivo
@@ -1286,13 +1287,13 @@ con la base `parche/bases/1.6.0.txt`).
 
 ### 20.8. Pruebas y versiones
 
-- Suite: **926 pruebas** (12 omitidas en Linux: las que solo corren en Windows y las que piden herramientas
+- Suite: **973 pruebas** (12 omitidas en Linux: las que solo corren en Windows y las que piden herramientas
   externas); selftest **608/608**; `tests/test_modulos.py` (20) con `python -m unittest`.
 - `tests/test_windows_161.py`: los arreglos de Windows simulados en cualquier sistema (ruta larga con `EN_WINDOWS`
   fijado en los dos sentidos, `fs_path` desviado, `PermissionError`); W-02 en `test_diagnostico_completo`, W-03 y W-17
   en `test_lanzadores`, W-06 en `test_marca`, W-08, W-11 y W-18 en `test_parche` y `test_parche_e2`.
 - Otras de la 1.6.1: `test_motivos`, `test_traza`, `test_diagnostico*`, `test_parche*`, `test_armar_parche`,
-  `test_perfil`, `test_modo_script`, `test_previa_161`, `test_marca`, `test_sin_espanol` (detector en 0) y
+  `test_perfil`, `test_modo_script`, `test_previa_161`, `test_marca`, `test_sin_espanol` (detector en 0), `test_columnas_ingles`, `test_textos_ingles` y
   `test_documentos_161` (textos citados en `README.txt` y la guía existen en el código; garantías iguales en §3 y en
   `CONTEXTO_IA.md` §7).
 - `tools/ci_local.py`: suite, selftest, entrega armada dos veces e idéntica, `check`, `process` y corrida
@@ -1302,7 +1303,7 @@ con la base `parche/bases/1.6.0.txt`).
   `process.cmd` con cifrado (`python\` y `python38\`), buscando «Encryption: export.zip.age».
 - ConfigParser 1.6.1; Netcap 1.9.1; motor ACP 1.2.0. Probado en Windows 11 con Python 3.13, 3.15.2 y 3.8.10.
 
-### 20.9. Nombres en inglés (EN-P)
+### 20.9. Nombres en inglés (EN-P, EN-Q)
 
 Lo que ve el operador va en inglés, también los nombres de archivos y carpetas; la 1.6.1 no se había entregado, así
 que sale con ellos sin cambiar de versión. Tabla completa (1.6.0 → 1.6.1) en `CHANGELOG.md`. Decisiones:
@@ -1314,6 +1315,9 @@ que sale con ellos sin cambiar de versión. Tabla completa (1.6.0 → 1.6.1) en 
 | R3 | El paquete también: `00_README_REVIEW.md`, `report.html`, `missing_commands.txt`, `reports\summary.md`…, `tables\changes.csv` e `ip_inventory.csv`. Las herramientas de oficina que lean `export.zip` por nombre deben buscar los nuevos |
 | R4 | Un nombre de la 1.6.0 que el operador traiga se detiene con `CFG-11` (código 1, nada procesado), que nombra el nombre nuevo; así nunca conviven dos nombres. `diagnose` lo informa y sigue |
 | R5 | Sigue siendo la 1.6.1 |
+| C1 | 28 encabezados de CSV, en 13 de las 48 tablas, pasan a inglés; mismas tablas, misma posición y mismo contenido. Es la decisión explícita que pide la garantía 10 (§3). Tabla completa en `CHANGELOG.md` |
+| C2 | Un dato que significa lo mismo lleva el nombre que ya tenía en otra tabla (`interface`, `domain`, `object`, `type`, `role`, `category`, `condition`); su descripción en `COLUMN_LABELS` dice qué es en cada una. `fuente` es `data_source` porque `source` ya existía con otro sentido |
+| C5 | `--diff` sigue leyendo paquetes de la 1.6.0: traduce al leer la única columna que usa (`routes.fuente`, `comparacion.LEGACY_COLUMNS`) y los textos que compara (`pf regla N`, `dominio N`, `redundancia …`, `trunk (permitidas …)`, en `LEGACY_PATTERNS`). Una política sin nombre pasa de `acp-sin-nombre` a `acp-unnamed` sin traducción: `--diff` ya no empareja los equipos `acp-*` |
 
 - **`CFG-11`** (`previa.NOMBRES_VIEJOS`, en `orquestador._inicio` después del diario de parches y antes de leer
   `config\`): `config\opciones.ini`, `age_destinatarios.txt`, `equipos_esperados.txt`, `ciclo.csv`, `entrada\`, `salida\`
@@ -1330,3 +1334,12 @@ que sale con ellos sin cambiar de versión. Tabla completa (1.6.0 → 1.6.1) en 
   `COMPATIBILIDAD` (un nombre viejo junto a su nombre nuevo en la misma línea: `CFG-11`, PRE-06, `--diff` y el aplicador
   sobre una base 1.6.0; cada par dice por qué y una prueba lo fija contra el código) y `FUENTES` (rutas del repositorio,
   R2). `tests/test_nombres_ingles.py` revisa los nombres del kit, del parche, del historial y del diagnóstico.
+- **Detector, nombres y textos del código** (EN-Q3, C6, `tests/test_sin_espanol.py`): la lista corta de palabras no vio las
+  columnas ni textos como «usuario X». Ahora falla también si:
+  - una tabla, una columna, una clave de `manifest.json` o de los `.meta.json`, o un estado de `commands.csv` o
+    `files.csv` trae una palabra que no está en `PALABRAS_APROBADAS`. Si es inglés, se agrega ahí;
+  - un texto literal de `motor/` o de los guiones de la raíz trae una palabra de `tools/palabras_160.txt`: las que
+    salían en los textos de la 1.6.0, en español, y ya no salen en los de hoy. Quedan fuera los nombres internos (claves de
+    diccionario) y las 15 definiciones de `EXCEPCIONES_CODIGO`, cada grupo con su motivo: la comparación de reportes y la
+    línea de comandos de `fmc_acp.py`, `--help` y `--selftest` de Netcap y `LEGACY_PATTERNS`.
+  Límite: una palabra en español que no estaba en la 1.6.0 no se reconoce; se agrega a la lista.
