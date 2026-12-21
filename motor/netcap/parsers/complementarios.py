@@ -88,7 +88,7 @@ def parse_route_summary(block, dev, ctx):
         if len(toks) < 2 or not re.match(r'^[a-z][\w-]*$', toks[0][1], re.I) or not toks[1][1].isdigit():
             continue
         rec = {'source': toks[0][1].lower(), 'networks': '', 'subnets': '', 'replicates': '', 'overhead': '',
-               'memory_bytes': '', 'routes_csv': '', 'coincide': '', 'ref': block.ref(ln)}
+               'memory_bytes': '', 'routes_csv': '', 'matches': '', 'ref': block.ref(ln)}
         for c, v in toks[1:]:
             k = min(cols, key=lambda x: abs(x[0] - c))[1]
             rec[k] = to_int(v, v)

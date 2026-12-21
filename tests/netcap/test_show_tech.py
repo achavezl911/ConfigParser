@@ -212,7 +212,7 @@ class TestMuestraA(_ConCorrida):
         d = self.fila('devices', 'lab-sw-61')
         self.assertEqual((d['hostname'], d['platform'], d['model'], d['sw_version']),
                          ('lab-sw-61', 'cisco_ios', 'WS-C3750X-48P', '12.2(55)SE12'))
-        self.assertEqual(d['fuente_hostname'], 'show version')   # 'lab-sw-61 uptime is ...'
+        self.assertEqual(d['hostname_source'], 'show version')   # 'lab-sw-61 uptime is ...'
         self.assertEqual(d['config_complete'], 'yes')            # show running-config dentro del show tech
         self.assertEqual(d['serials'], 'FDO1111A0AA;FDO1111A0AB')
         self.assertEqual(d['ha_mode'], 'stack (2)')
@@ -284,7 +284,7 @@ class TestMuestraB(_ConCorrida):
         d = self.fila('devices', 'lab-sw-62')
         self.assertEqual((d['hostname'], d['platform'], d['model'], d['sw_version']),
                          ('lab-sw-62', 'cisco_iosxe', 'C9300-48P', '16.12.4'))
-        self.assertEqual(d['fuente_hostname'], 'prompt')
+        self.assertEqual(d['hostname_source'], 'prompt')
         self.assertEqual(d['config_complete'], 'yes')
         f = [x for x in self.t['files'] if x['file'] == B][0]
         self.assertEqual(f['devices'], 'lab-sw-62')   # 'Switch#   Role', 'Switch#<TAB><TAB>UDI' no son prompts
@@ -323,7 +323,7 @@ class TestMuestraC(_ConCorrida):
         d = self.fila('devices', 'lab-sw-63')
         self.assertEqual((d['hostname'], d['platform'], d['model'], d['sw_version']),
                          ('lab-sw-63', 'cisco_ios', 'WS-C2960X-48TS-L', '15.2(7)E8'))
-        self.assertEqual(d['fuente_hostname'], 'config')   # no del nombre del archivo (no lo lleva)
+        self.assertEqual(d['hostname_source'], 'config')   # no del nombre del archivo (no lo lleva)
         self.assertEqual(d['config_complete'], 'yes')
 
     def test_filas_y_hallazgos(self):

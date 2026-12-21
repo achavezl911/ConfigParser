@@ -159,7 +159,7 @@ class TestFixtureV2(unittest.TestCase):
     def test_d16_confianza(self):
         for r in self.items:
             if r['device_id'].startswith('acp-'):
-                self.assertEqual(r['confianza'], 'inferred' if r['check'] == 'FL-05' else 'confirmed by config',
+                self.assertEqual(r['confidence'], 'inferred' if r['check'] == 'FL-05' else 'confirmed by config',
                                  r)
 
     def test_d17_fl05(self):
@@ -188,7 +188,7 @@ class TestFixtureV2(unittest.TestCase):
 
     def test_tablas(self):
         d = [x for x in self.t['devices'] if x['device_id'] == PLANTA][0]
-        self.assertEqual((d['hostname'], d['platform'], d['fuente_plataforma'], d['source_files']),
+        self.assertEqual((d['hostname'], d['platform'], d['platform_source'], d['source_files']),
                          ('ACP-Planta', 'cisco_fmc_acp', 'PDF ACP', 'acp_planta_v2.pdf'))
         self.assertTrue(d['manager'].startswith('host=FMC'))
         pr = [x for x in self.t['policy_rules'] if x['device_id'] == PLANTA]

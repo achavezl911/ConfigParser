@@ -42,19 +42,21 @@ COLUMN_LABELS = {
     'last_reload_reason': ('Last reload reason', 'Reason for the last reload'), 'ha_mode': ('HA mode', 'High availability mode'),
     'management_ip': ('Management IP', 'Management address'), 'manager': ('Manager', 'Central manager (FMC)'),
     'config_complete': ('Complete configuration', 'Whether the captured configuration is complete'), 'source_files': ('Source files', 'Files the data comes from'),
-    'fuente_hostname': ('Hostname source', 'Where the hostname comes from (prompt, config, show version, label or PDF ACP (Name))'),
-    'fuente_plataforma': ('Platform source', 'content, prompt, signature or PDF ACP; empty if not determined'), 'plataforma_validada': ('Platform validated', 'Whether the platform was determined with validated evidence'),
+    'hostname_source': ('Hostname source', 'Where the hostname comes from (prompt, config, show version, label or PDF ACP (Name))'),
+    'platform_source': ('Platform source', 'content, prompt, signature or PDF ACP; empty if not determined'), 'platform_validated': ('Platform validated', 'Whether the platform was determined with validated evidence'),
     'clock': ('Clock', 'Time shown by the device'), 'clock_offset_s': ('Clock offset (s)', 'Device time in UTC minus the capture time reference (clock_ref), in seconds; empty without a reference with an explicit time zone (never measured against the run time)'),
     'lifecycle': ('Lifecycle', 'End of sale and end of support dates given in config/lifecycle.csv'),
     'unit': ('Unit', 'Physical or logical unit'), 'serial': ('Serial', 'Serial number'), 'ha_role': ('HA role', 'High availability role'),
-    'ha_state': ('HA state', 'High availability state'), 'fuente_ha': ('HA source', 'Where the HA role and state come from'),
+    'ha_state': ('HA state', 'High availability state'), 'ha_source': ('HA source', 'Where the HA role and state come from'),
     'source_ref': ('Reference', 'Source file and line'), 'name': ('Name', 'Name'), 'descr': ('Description', 'Component description'),
     'pid': ('PID', 'Product identifier'), 'vid': ('VID', 'Hardware version'), 'sn': ('Serial', 'Component serial number'),
     'line_start': ('First line', 'First line of the block'), 'line_end': ('Last line', 'Last line of the block'),
     'command': ('Command', 'Captured or suggested command'), 'parser': ('Parser', 'Function that parsed the command'),
     'records': ('Records', 'Records extracted'), 'validated': ('Validated', 'Parser validated with a real sample (yes/no)'),
-    'interface': ('Interface', 'Interface'), 'nameif_or_zone': ('Nameif or zone', 'Logical name of the interface or zone'),
-    'domain': ('Domain', 'Security domain (IT, OT, OT-DMZ, MGMT, EXTERNAL or UNKNOWN)'), 'domain_source': ('Domain source', 'zones_map, networks_map, heuristic (INFERRED) or empty'),
+    'interface': ('Interface', 'Interface; in ip_inventory, the device interface associated with the address'), 'nameif_or_zone': ('Nameif or zone', 'Logical name of the interface or zone'),
+    'domain': ('Domain', 'Security domain (IT, OT, OT-DMZ, MGMT, EXTERNAL or UNKNOWN). In ip_inventory: domain of the '
+               'interface; if it has none, the domain networks_map gives for the IP; UNKNOWN if it cannot be resolved'),
+    'domain_source': ('Domain source', 'zones_map, networks_map, heuristic (INFERRED) or empty'),
     'vrf': ('VRF', 'Virtual routing table'), 'ipv4': ('IPv4', 'IPv4 address'), 'prefix_len': ('Prefix length', 'Mask bits'),
     'standby_ip': ('Standby IP', 'Address of the standby unit'), 'secondary_ips': ('Secondary IPs', 'Secondary addresses'),
     'vip': ('VIP', 'Virtual addresses (CARP, HSRP, VRRP)'), 'admin_status': ('Admin status', 'Configured status'),
@@ -65,7 +67,7 @@ COLUMN_LABELS = {
     'protocol': ('Protocol', 'Protocol'), 'prefix': ('Prefix', 'Destination network'), 'next_hop': ('Next hop', 'Next-hop'),
     'ad': ('Distance', 'Administrative distance'), 'metric': ('Metric', 'Metric'), 'age': ('Age', 'Age of the route or of the LSA (LS age, seconds)'),
     'selected': ('Selected', 'Selected route'), 'ecmp_index': ('ECMP index', 'Position among equal-cost routes'),
-    'fuente': ('Source', 'Where the data comes from (runtime, config or rancid_header; several are joined with ";")'), 'artefacto': ('Artifact', 'Route 0.0.0.0/len of an interface without an address (yes/no)'),
+    'data_source': ('Source', 'Where the data comes from (runtime, config or rancid_header; several are joined with ";")'), 'artifact': ('Artifact', 'Route 0.0.0.0/len of an interface without an address (yes/no)'),
     'neighbor_id': ('Neighbor ID', 'Router-id or name of the neighbor'), 'neighbor_ip': ('Neighbor IP', 'Neighbor address'),
     'local_interface': ('Local interface', 'Local interface'), 'remote_interface': ('Remote interface', 'Neighbor interface'),
     'remote_name': ('Remote name', 'Neighbor name'), 'remote_platform': ('Remote platform', 'Neighbor platform'),
@@ -95,14 +97,14 @@ COLUMN_LABELS = {
     'src_if': ('Source interface', 'Source interface'), 'src': ('Source', 'Source'), 'src_port': ('Source port', 'Source port'),
     'dst_if': ('Destination interface', 'Destination interface'), 'dst': ('Destination', 'Destination'), 'dst_port': ('Destination port', 'Destination port'),
     'hitcnt': ('Hits', 'Hit counter'), 'inactive': ('Inactive', 'Inactive entry'), 'applied_as': ('Applied as', 'Where the ACL is applied'),
-    'policy': ('Policy', 'Policy'), 'section': ('Section', 'Section'), 'order': ('Order', 'Evaluation order'), 'category': ('Category', 'Category'),
+    'policy': ('Policy', 'Policy'), 'section': ('Section', 'Section'), 'order': ('Order', 'Evaluation order'), 'category': ('Category', 'Category of the rule; in changes, category of the change (devices, routes, neighbors, findings)'),
     'src_zones': ('Source zones', 'Source zones'), 'dst_zones': ('Destination zones', 'Destination zones'),
     'src_domains': ('Source domains', 'Source domains'), 'dst_domains': ('Destination domains', 'Destination domains'),
     'src_networks': ('Source networks', 'Source networks'), 'dst_networks': ('Destination networks', 'Destination networks'),
     'dst_ports': ('Destination ports', 'Destination ports'), 'log_dc': ('DC logging', 'Logging to the Defense Center'),
     'log_begin': ('Log at beginning', 'Logging at the beginning of the connection'), 'log_end': ('Log at end', 'Logging at the end of the connection'),
     'ips_policy': ('IPS policy', 'Intrusion policy'), 'hits_acl': ('ACL hits', 'Hits in the ACL'), 'hits_policy': ('Policy hits', 'Hits in the policy'),
-    'shadowed_by': ('Shadowed by', 'Earlier rules that cover it'), 'type': ('Type', 'Type'), 'real_if': ('Real interface', 'Real interface (NAT)'),
+    'shadowed_by': ('Shadowed by', 'Earlier rules that cover it'), 'type': ('Type', 'Type; in ip_inventory, host (one address) or network (network address and length)'), 'real_if': ('Real interface', 'Real interface (NAT)'),
     'mapped_if': ('Mapped interface', 'Mapped interface (NAT)'), 'original': ('Original', 'Original address'), 'translated': ('Translated', 'Translated address'),
     'translate_hits': ('Translate hits', 'Translation hits'), 'untranslate_hits': ('Untranslate hits', 'Untranslation hits'),
     'real_domain': ('Real domain', 'Domain of the real address'), 'kind': ('Kind', 'Object class or type'), 'members': ('Members', 'Members'),
@@ -122,7 +124,7 @@ COLUMN_LABELS = {
     'from_state': ('Previous state', 'Previous state'), 'to_state': ('New state', 'New state'), 'reason': ('Reason', 'Reason'),
     'networks': ('Networks', 'Networks'), 'subnets': ('Subnets', 'Subnets'), 'replicates': ('Replicates', 'Replicates'), 'overhead': ('Overhead', 'Overhead (bytes)'),
     'memory_bytes': ('Memory (bytes)', 'Memory used'), 'routes_csv': ('Routes in the table', 'Routes from the same source in the Routes sheet'),
-    'coincide': ('Matches', 'Whether the summary matches the routing table'), 'in_use': ('In use', 'Translations in use'), 'most_used': ('Most used', 'Peak number of translations in use'),
+    'matches': ('Matches', 'Whether the summary matches the routing table'), 'in_use': ('In use', 'Translations in use'), 'most_used': ('Most used', 'Peak number of translations in use'),
     'query': ('Query', 'Queried address or prefix'), 'result': ('Result', 'Result of the query'),
     'temperature_c': ('Temperature (°C)', 'Transceiver temperature'), 'voltage_v': ('Voltage (V)', 'Voltage'), 'current_ma': ('Current (mA)', 'Current'),
     'tx_dbm': ('Tx (dBm)', 'Transmitted power'), 'rx_dbm': ('Rx (dBm)', 'Received power'), 'alarms': ('Alarms', 'Transceiver alarms'),
@@ -132,7 +134,11 @@ COLUMN_LABELS = {
     'excess_col': ('Excessive collisions', 'Excess-Col'), 'carri_sen': ('Carrier sense lost', 'Carri-Sen'), 'runts': ('Runts', 'Runt frames'),
     'giants': ('Giants', 'Giant frames'), 'root_priority': ('Root priority', 'Root bridge priority'), 'root_address': ('Root MAC', 'Root bridge address'),
     'root_cost': ('Root cost', 'Cost to the root'), 'root_port': ('Root port', 'Port towards the root'), 'bridge_priority': ('Bridge priority', 'Local priority'),
-    'bridge_address': ('Bridge MAC', 'Local bridge address'), 'is_root': ('Is root', 'Whether the device is the root'), 'role': ('Role', 'Port role'),
+    'bridge_address': ('Bridge MAC', 'Local bridge address'), 'is_root': ('Is root', 'Whether the device is the root'),
+    'role': ('Role', 'In stp: role of the port. In ip_inventory: role of the address: interface, secondary, standby, vip, '
+             'connected_network, management, arp, neighbor, next_hop, routed_network, vpn_peer, vpn_local, '
+             'vpn_remote_network, ntp, management_service, nat_original, nat_translated, object, acp_object, '
+             'flow_source or flow_destination'),
     'cost': ('Cost', 'Cost'), 'prio_nbr': ('Priority.Number', 'Port priority and number'), 'enabled': ('Enabled', 'Whether it is enabled'),
     'address': ('Address', 'Address'), 'area_type': ('Area type', 'Stub, NSSA or normal'), 'network_type': ('Network type', 'OSPF network type'),
     'ospf_state': ('OSPF state', 'State of the OSPF interface'), 'passive': ('Passive', 'Passive interface'), 'neighbors': ('Neighbors', 'Neighbors'),
@@ -143,8 +149,8 @@ COLUMN_LABELS = {
     'total': ('Total', 'Total value'), 'rate': ('Rate (/s)', 'Rate per second'), 'ipv6': ('IPv6', 'Value for IPv6'), 'areas': ('Areas', 'OSPF areas'),
     'abr': ('ABR', 'Area border router'), 'asbr': ('ASBR', 'Autonomous system boundary router'), 'links': ('Links', 'Links in the LSDB'),
     'externals': ('Externals', 'External LSAs advertised'), 'external_tags': ('External tags', 'Tags of the externals (BGP AS n)'),
-    'seen_by': ('Seen by', 'Devices whose LSDB shows it'), 'stub_areas': ('Stub areas', 'Stub areas of the router'), 'categoria': ('Category', 'Category of the change (devices, routes, neighbors, findings)'),
-    'objeto': ('Object', 'Object that changed'), 'cambio': ('Change', 'added, removed or modified'), 'antes': ('Before', 'Previous value'), 'despues': ('After', 'New value'),
+    'seen_by': ('Seen by', 'Devices whose LSDB shows it'), 'stub_areas': ('Stub areas', 'Stub areas of the router'),
+    'change': ('Change', 'added, removed or modified'), 'before': ('Before', 'Previous value'), 'after': ('After', 'New value'),
     'device': ('Device', 'Device (FMC)'), 'src_zone': ('Source zone', 'Source zone'), 'dst_zone': ('Destination zone', 'Destination zone'),
     'src_domain': ('Source domain', 'Source domain'), 'dst_domain': ('Destination domain', 'Destination domain'), 'src_ip': ('Source IP', 'Source IP'),
     'dst_ip': ('Destination IP', 'Destination IP'), 'app': ('Application', 'Application'), 'rule': ('Rule', 'Rule'), 'connections': ('Connections', 'Connections'),
@@ -154,23 +160,17 @@ COLUMN_LABELS = {
     'a_device': ('Device A', 'End A'), 'a_interface': ('Interface A', 'Interface of end A'), 'b_device': ('Device B', 'End B'),
     'b_interface': ('Interface B', 'Interface of end B'), 'resolved': ('Resolved', 'Whether end B is a captured device'),
     'finding_id': ('ID', 'Finding identifier'), 'check': ('Check', 'Check code'), 'severity': ('Severity', 'critical, high, medium, low or informational'),
-    'object': ('Object', 'Affected object'), 'evidence_ref': ('Evidence', 'File and line of the evidence'), 'recommendation_category': ('Recommendation', 'Recommendation category'),
-    'domain_note': ('Domain note', 'Note about domains or assumptions'), 'condicion': ('Condition', 'Evaluated condition'), 'confianza': ('Confidence', 'confirmed by output, confirmed by config, inferred or inconclusive'),
-    'ocurrencias': ('Occurrences', 'Grouped occurrences'), 'item_id': ('Occurrence ID', 'Occurrence identifier'),
-    'clasificacion': ('Classification', 'secret, file_reference, fixed_value or public_block'), 'host': ('Host', 'Inventory device'),
+    'object': ('Object', 'Affected object; in changes, the object that changed'), 'evidence_ref': ('Evidence', 'File and line of the evidence'), 'recommendation_category': ('Recommendation', 'Recommendation category'),
+    'domain_note': ('Domain note', 'Note about domains or assumptions'), 'confidence': ('Confidence', 'confirmed by output, confirmed by config, inferred or inconclusive'),
+    'occurrences': ('Occurrences', 'Grouped occurrences'), 'item_id': ('Occurrence ID', 'Occurrence identifier'),
+    'classification': ('Classification', 'secret, file_reference, fixed_value or public_block'), 'host': ('Host', 'Inventory device'),
     'comment': ('Comment', 'Inventory comment'), 'format': ('Format', 'rancid2 or rancid3'), 'captured': ('Captured', 'Whether there is a capture of the device'),
-    'cruce': ('Cross-check', 'captured, not_captured or outside_inventory'), 'condition': ('Condition', 'Condition for requesting the command'),
-    # 1.5.0: inventario_ip
-    'tipo': ('Type', 'host (one address) or network (network address and length)'),
-    'rol': ('Role', 'Role of the address: interface, secondary, standby, vip, connected_network, management, arp, '
-            'neighbor, next_hop, routed_network, vpn_peer, vpn_local, vpn_remote_network, ntp, management_service, '
-            'nat_original, nat_translated, object, acp_object, flow_source or flow_destination'),
-    'interfaz': ('Interface', 'Device interface associated with the address'),
-    'red': ('Network', 'For a host: the connected network of the same device that contains it; for a network: its own CIDR'),
-    'dominio': ('Domain', 'Domain of the interface; if it has none, the domain networks_map gives for the IP; UNKNOWN if it cannot be resolved'),
-    'detalle': ('Detail', 'Context: protocol and neighbor, object, NAT section and line, management item or '
+    'cross_check': ('Cross-check', 'captured, not_captured or outside_inventory'), 'condition': ('Condition', 'Evaluated condition; in missing_commands, condition for requesting the command'),
+    # 1.5.0: inventario_ip (type, role, interface y domain, arriba: la descripción dice qué son en cada tabla)
+    'network': ('Network', 'For a host: the connected network of the same device that contains it; for a network: its own CIDR'),
+    'detail': ('Detail', 'Context: protocol and neighbor, object, NAT section and line, management item or '
                 'aggregated connections ("N connections in M flows")'),
-    'tabla_origen': ('Source table', 'Table the address was taken from'),
+    'source_table': ('Source table', 'Table the address was taken from'),
 }
 
 
@@ -182,8 +182,8 @@ XLSX_MAX_ROWS = 1048575          # filas de datos por hoja (más el encabezado =
 XLSX_WIDTH_SAMPLE = 2000         # filas que se miden para calcular anchos
 XLSX_WRAP_COLS = ('description', 'members', 'reason', 'value_sanitized', 'evidence_ref', 'evidence', 'message',
                   'domain_note', 'rules', 'services', 'src_networks', 'dst_networks', 'dst_ports', 'ports',
-                  'interfaces', 'condicion', 'attached_routers', 'remote_networks', 'shadowed_by', 'source_files',
-                  'source_ref', 'spec', 'comment', 'detalle')
+                  'interfaces', 'condition', 'attached_routers', 'remote_networks', 'shadowed_by', 'source_files',
+                  'source_ref', 'spec', 'comment', 'detail')
 _XML_BAD = re.compile('[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]')
 _NUM_RE = re.compile(r'^-?(?:0|[1-9]\d{0,13})(?:\.\d{1,8})?$')
 _INT_RE = re.compile(r'^-?(?:0|[1-9]\d{0,14})$')
@@ -359,10 +359,11 @@ class XlsxWriter(object):
             return self.pseudo.apply(v)
         return v
 
-    def sheet(self, name, columns, rows, links=None, title_rows=None, headers=None):
+    def sheet(self, name, columns, rows, links=None, title_rows=None, headers=None, no_wrap=()):
         """Hoja con encabezado, filas alternas, autofiltro y primera fila inmovilizada.
 
         links: {(índice_fila, columna): 'Hoja'!A1}. title_rows: filas de portada (sin encabezado ni filtro).
+        no_wrap: columnas de XLSX_WRAP_COLS que en esta hoja van sin ajuste de línea.
         """
         idx = len(self.sheets) + 1
         path = 'xl/worksheets/sheet%d.xml' % idx
@@ -421,7 +422,7 @@ class XlsxWriter(object):
               + '</row>\n')
             sev_col = columns.index('severity') if 'severity' in columns else -1
             letters = [_col_letter(j) for j in range(len(columns))]
-            base = [((XlsxStyles.WRAP, XlsxStyles.WRAP_ALT) if c in XLSX_WRAP_COLS else
+            base = [((XlsxStyles.WRAP, XlsxStyles.WRAP_ALT) if c in XLSX_WRAP_COLS and c not in no_wrap else
                      (XlsxStyles.CELL, XlsxStyles.CELL_ALT)) for c in columns]
             pseudo = self.pseudo
             scrub_cell = self.scrub_cell
@@ -599,7 +600,8 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
                          links if k == 0 else None)
         if table == 'checks_coverage':
             miss = missing_command_rows(run, devices, tables)
-            xw.sheet(SHEET_MISSING, ['device_id', 'platform', 'condition', 'reason', 'command'], miss)
+            xw.sheet(SHEET_MISSING, ['device_id', 'platform', 'condition', 'reason', 'command'], miss,
+                     no_wrap=('condition',))   # EN-Q1: el ajuste de línea de 'condition' es para findings
     for table in TABLE_COLUMNS:
         if table not in names.values() and tables.get(table):
             xw.sheet(table[:31], TABLE_COLUMNS[table], tables[table])

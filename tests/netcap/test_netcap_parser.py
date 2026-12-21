@@ -1027,7 +1027,7 @@ class TestBackupsAndPromptless(unittest.TestCase):
         self.assertEqual([r['host'] for r in inv], ['10.0.0.1', '10.0.0.2', '10.0.0.3'])
         self.assertEqual([r['state'] for r in inv], ['up', 'down', 'up'])
         self.assertTrue(all(r['captured'] == 'no' for r in inv))
-        out = [r['device_id'] for r in t['rancid_inventory'] if r['cruce'] == 'outside_inventory']
+        out = [r['device_id'] for r in t['rancid_inventory'] if r['cross_check'] == 'outside_inventory']
         self.assertEqual(out, ['r9'])
         self.assertEqual(files['r9.txt']['devices'], 'r9')
         self.assertEqual([c['command'] for c in t['commands']], ['show version', 'exit'])
@@ -1735,9 +1735,9 @@ class TestV12Products(unittest.TestCase):
         N.run_pipeline(N.Options([a_in], oa, quiet=True))
         run = N.run_pipeline(N.Options([b_in], ob, quiet=True, diff=os.path.join(oa, 'export.zip')))
         ch = run.tables['changes']
-        self.assertTrue(any(r['categoria'] == 'interfaces' and r['cambio'] == 'modified' and
-                            'ipv4=10.40.0.1' in r['antes'] and 'ipv4=10.40.0.2' in r['despues'] for r in ch), ch)
-        self.assertTrue(any(r['categoria'] == 'neighbors' and r['cambio'] == 'removed' for r in ch), ch)
+        self.assertTrue(any(r['category'] == 'interfaces' and r['change'] == 'modified' and
+                            'ipv4=10.40.0.1' in r['before'] and 'ipv4=10.40.0.2' in r['after'] for r in ch), ch)
+        self.assertTrue(any(r['category'] == 'neighbors' and r['change'] == 'removed' for r in ch), ch)
         with open(os.path.join(ob, 'export', 'report.html'), encoding='utf-8') as fh:
             self.assertIn('Changes since the previous run', fh.read())
         with self.assertRaises(N.FatalError):
@@ -1796,7 +1796,7 @@ class TestV12Products(unittest.TestCase):
                                  'state': 'último handshake 2026-12-01 10:00:00 UTC'}]}
         self.assertEqual(diff_rows(previo, nuevo), [])
         previo['finding_items'][0]['severity'] = 'alta'
-        self.assertEqual([(r['cambio'], r['antes'], r['despues']) for r in diff_rows(previo, nuevo)],
+        self.assertEqual([(r['change'], r['before'], r['after']) for r in diff_rows(previo, nuevo)],
                          [('modified', 'severity=high', 'severity=low')])
 
     def test_diff_valores_previos_en_espanol_f3(self):
@@ -1804,9 +1804,9 @@ class TestV12Products(unittest.TestCase):
         las categorías de changes.csv salen en inglés."""
         from motor.netcap.comparacion import diff_rows
         nuevo = {'routes': [{'device_id': 'r1', 'table': 'static_config', 'prefix': '10.9.0.0', 'prefix_len': '16',
-                             'next_hop': '10.0.0.1', 'fuente': 'runtime'}],
+                             'next_hop': '10.0.0.1', 'data_source': 'runtime'}],
                  'nat_rules': [{'device_id': 'r1', 'section': 'source', 'line': '10', 'type': 'masquerade',
-                                'original': 'any', 'translated': 'interface', 'fuente': 'config'}],
+                                'original': 'any', 'translated': 'interface', 'data_source': 'config'}],
                  'neighbors': [{'device_id': 'sw1', 'protocol': 'hsrp', 'neighbor_ip': '10.1.1.1',
                                 'neighbor_id': 'group 10', 'remote_name': 'active=10.1.1.2; standby=10.1.1.3',
                                 'state': 'Active'}]}
@@ -1819,7 +1819,7 @@ class TestV12Products(unittest.TestCase):
                                  'state': 'Active'}]}
         self.assertEqual(diff_rows(previo, nuevo), [])
         previo['neighbors'][0]['state'] = 'Standby'
-        self.assertEqual([(r['categoria'], r['objeto'], r['antes']) for r in diff_rows(previo, nuevo)],
+        self.assertEqual([(r['category'], r['object'], r['before']) for r in diff_rows(previo, nuevo)],
                          [('neighbors', 'hsrp 10.1.1.1 group 10 active=10.1.1.2; standby=10.1.1.3', 'state=Standby')])
 
     def test_version(self):
@@ -2154,7 +2154,7 @@ class TestV122Garbage(unittest.TestCase):
                                                     'vpn_peers', 'units', 'vlans', 'arp', 'mgmt_plane')),
             'findings': sorted((f['device_id'], f['check'], f['severity'], f['object']) for f in t['finding_items']),
             'status': sorted((c['device_id'], c['command'], c['status']) for c in t['commands']),
-            'redactions': sorted((r['device_id'], r['type'], r['clasificacion']) for r in t['redactions']),
+            'redactions': sorted((r['device_id'], r['type'], r['classification']) for r in t['redactions']),
         }
 
     def test_annotations_anywhere_change_nothing(self):

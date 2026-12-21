@@ -240,7 +240,7 @@ class TestCorrida(unittest.TestCase):
     def test_nxos_datos_y_referencias(self):
         self.assertEqual(sorted(self.filas['netmiko_nxos.txt']['devices'].split(';')), ['lab-nx-11'])
         d = self.equipos['lab-nx-11']
-        self.assertEqual((d['fuente_hostname'], d['sw_version'], d['model']), ('config', '9.3(8)',
+        self.assertEqual((d['hostname_source'], d['sw_version'], d['model']), ('config', '9.3(8)',
                                                                                'Nexus9000 C93180YC-EX'))
         filas = [r for r in self.corrida.tables['interfaces'] if r['device_id'] == 'lab-nx-11']
         self.assertEqual(sum(1 for r in filas if r['port_status'] == 'connected'), 30)
@@ -263,7 +263,7 @@ class TestCorrida(unittest.TestCase):
     def test_nombre_desde_el_archivo(self):
         dev = self.corrida.registry['lab-ftd-07']
         self.assertEqual(dev.facts.get('device_id_source'), INFERRED_FILENAME_SOURCE)
-        self.assertEqual(self.equipos['lab-ftd-07']['fuente_hostname'], 'label')
+        self.assertEqual(self.equipos['lab-ftd-07']['hostname_source'], 'label')
         # el nombre del encabezado de show version (lab-ftd-06, el equipo de netmiko_ftd.txt) no lo reemplaza
         self.assertEqual((self.equipos['lab-ftd-07']['source_files'], self.equipos['lab-ftd-06']['source_files']),
                          ('lab-ftd-07.txt', 'netmiko_ftd.txt'))

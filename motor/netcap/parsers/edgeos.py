@@ -204,14 +204,14 @@ def parse_edgeos_config(block, dev, ctx):
                 dev.routes.append(RouteRec(table='static_config', code='S', protocol='static',
                                            prefix=str(net.network_address), prefix_len=net.prefixlen, next_hop=p[5],
                                            interface='', ad=dist, metric='', age='', selected='', ecmp_index='',
-                                           ref=r, fuente='config', artefacto=''))
+                                           ref=r, data_source='config', artifact=''))
         elif p[:3] == ['protocols', 'static', 'interface-route'] and len(p) >= 6 and p[4] == 'next-hop-interface':
             net = make_net(p[3])
             if net is not None:
                 dev.routes.append(RouteRec(table='static_config', code='S', protocol='static',
                                            prefix=str(net.network_address), prefix_len=net.prefixlen, next_hop='',
                                            interface=p[5], ad='1', metric='', age='', selected='', ecmp_index='',
-                                           ref=r, fuente='config', artefacto=''))
+                                           ref=r, data_source='config', artifact=''))
         elif p[:3] in (['service', 'nat', 'rule'], ['nat', 'source', 'rule'], ['nat', 'destination', 'rule']) and \
                 len(p) > 4:
             key = (p[1] if p[0] == 'nat' else '', p[3])
@@ -267,5 +267,5 @@ def parse_edgeos_config(block, dev, ctx):
                         (nr.get('outside-address address') or nr.get('translation address') or
                          ('interface' if typ == 'masquerade' else '')),
                         'translate_hits': '', 'untranslate_hits': '', 'internal_host': nr.get('inside-address address', ''),
-                        'ref': nr['ref'], 'fuente': 'config'})
+                        'ref': nr['ref'], 'data_source': 'config'})
     return n

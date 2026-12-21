@@ -62,6 +62,11 @@ def _read_previous_tables(path):
 LEGACY_TABLES = {'cambios': 'changes', 'inventario_ip': 'ip_inventory'}
 
 
+# EN-Q1: columnas con nombre en español en un paquete 1.6.0 o anterior -> nombre de hoy, por tabla. Solo las que lee
+# diff_rows; se traducen antes que LEGACY_VALUES, que ya usa los nombres de hoy.
+LEGACY_COLUMNS = {'routes': {'fuente': 'data_source'}}
+
+
 # EN-F1: valores de una exportación previa (1.6.0 o anterior) en español que la 1.6.1 escribe en inglés. Se traducen
 # al leerla para que --diff no informe como cambio la sola traducción. Por tabla: {campo: {valor viejo: valor nuevo}}.
 LEGACY_VALUES = {
@@ -74,8 +79,8 @@ LEGACY_VALUES = {
     'vpn_peers': {'state': {'conectado': 'connected', 'instalada': 'installed', 'configurado': 'configured',
                             'sin handshake': 'no handshake'}},
     # EN-F3: tabla de ruteo de la configuración, origen del dato y NAT 'masquerade' de EdgeOS
-    'routes': {'table': {'config_estatica': 'static_config'}, 'fuente': {'ejecucion': 'runtime'}},
-    'nat_rules': {'translated': {'interfaz': 'interface'}, 'fuente': {'ejecucion': 'runtime'}},
+    'routes': {'table': {'config_estatica': 'static_config'}, 'data_source': {'ejecucion': 'runtime'}},
+    'nat_rules': {'translated': {'interfaz': 'interface'}},
 }
 LEGACY_PATTERNS = {   # (tabla, campo): [(regex, reemplazo)]
     ('finding_items', 'object'): [(re.compile(r'^rol '), 'role ')],
@@ -88,12 +93,17 @@ LEGACY_PATTERNS = {   # (tabla, campo): [(regex, reemplazo)]
 
 
 def _legacy(table, row):
-    """La fila de la exportación previa con los valores traducidos de LEGACY_VALUES y LEGACY_PATTERNS."""
+    """La fila de la exportación previa con las columnas de LEGACY_COLUMNS y los valores de LEGACY_VALUES y
+    LEGACY_PATTERNS traducidos, en ese orden."""
+    cols = LEGACY_COLUMNS.get(table, {})
     maps = LEGACY_VALUES.get(table, {})
     pats = dict((f, p) for (t, f), p in LEGACY_PATTERNS.items() if t == table)
-    if not maps and not pats:
+    if not cols and not maps and not pats:
         return row
     row = dict(row)
+    for viejo, nuevo in cols.items():
+        if viejo in row and nuevo not in row:
+            row[nuevo] = row.pop(viejo)
     for field in set(maps) | set(pats):
         v = row.get(field)
         if not isinstance(v, str):
@@ -117,8 +127,8 @@ def diff_rows(prev, tables, norm=None):
         old = [_legacy(table, r) for r in old]
         new = tables.get(table, [])
         if table == 'routes':
-            new = [r for r in new if r.get('fuente') != 'config']
-            old = [r for r in old if r.get('fuente', 'runtime') != 'config']
+            new = [r for r in new if r.get('data_source') != 'config']
+            old = [r for r in old if r.get('data_source', 'runtime') != 'config']
 
         def k(r):
             return tuple(_cell(r.get(c, '')) for c in key)
@@ -132,24 +142,24 @@ def diff_rows(prev, tables, norm=None):
             if kk not in om:
                 n += 1
                 if n <= DIFF_CAP:
-                    push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
-                          'cambio': 'added', 'antes': '', 'despues': ''})
+                    push({'category': cat, 'device_id': kk[0], 'object': ' '.join(x for x in kk[1:] if x),
+                          'change': 'added', 'before': '', 'after': ''})
             elif fields:
                 diffs = [(f, _cell(om[kk].get(f, '')), norm(_cell(nm[kk].get(f, '')))) for f in fields
                          if f in om[kk] and _cell(om[kk].get(f, '')) != norm(_cell(nm[kk].get(f, '')))]
                 if diffs:
                     n += 1
                     if n <= DIFF_CAP:
-                        push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
-                              'cambio': 'modified', 'antes': '; '.join('%s=%s' % (f, a) for f, a, _b in diffs),
-                              'despues': '; '.join('%s=%s' % (f, b) for f, _a, b in diffs)})
+                        push({'category': cat, 'device_id': kk[0], 'object': ' '.join(x for x in kk[1:] if x),
+                              'change': 'modified', 'before': '; '.join('%s=%s' % (f, a) for f, a, _b in diffs),
+                              'after': '; '.join('%s=%s' % (f, b) for f, _a, b in diffs)})
         for kk in om:
             if kk not in nm:
                 n += 1
                 if n <= DIFF_CAP:
-                    push({'categoria': cat, 'device_id': kk[0], 'objeto': ' '.join(x for x in kk[1:] if x),
-                          'cambio': 'removed', 'antes': '', 'despues': ''})
+                    push({'category': cat, 'device_id': kk[0], 'object': ' '.join(x for x in kk[1:] if x),
+                          'change': 'removed', 'before': '', 'after': ''})
         if n > DIFF_CAP:
-            push({'categoria': cat, 'device_id': '', 'objeto': '(%d more changes not listed)' % (n - DIFF_CAP),
-                  'cambio': 'summary', 'antes': '', 'despues': ''})
+            push({'category': cat, 'device_id': '', 'object': '(%d more changes not listed)' % (n - DIFF_CAP),
+                  'change': 'summary', 'before': '', 'after': ''})
     return rows

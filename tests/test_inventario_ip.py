@@ -138,10 +138,10 @@ class TestDirecciones(unittest.TestCase):
                             'evaluated': 'yes', 'evidence': 'a.txt:5'}]
         run = mock.Mock(resolver=N.DomainResolver([], []))
         rows = N.inventario_ip_rows(run, t)
-        self.assertEqual([(r['ip'], r['prefix_len'], r['tipo'], r['detalle'], r['source_ref']) for r in rows],
+        self.assertEqual([(r['ip'], r['prefix_len'], r['type'], r['detail'], r['source_ref']) for r in rows],
                          [('10.2.0.0', '16', 'network', 'NG-1', 'a.txt:3'),
                           ('192.0.2.10', '32', 'host', 'NG-1', 'a.txt:3;a.txt:9')])
-        self.assertEqual(set(r['dominio'] for r in rows), {N.UNKNOWN_DOMAIN})
+        self.assertEqual(set(r['domain'] for r in rows), {N.UNKNOWN_DOMAIN})
         self.assertEqual(list(rows[0].keys()), COLS)
 
 
@@ -169,74 +169,74 @@ class TestMuestras(unittest.TestCase):
     def test_columnas_y_orden(self):
         with open(os.path.join(self.export, 'tables', 'ip_inventory.csv'), encoding='utf-8-sig') as fh:
             self.assertEqual(next(csv.reader(fh)), COLS)
-        clave = [(0 if r['tipo'] == 'network' else 1, N.ip_to_int(r['ip']), int(r['prefix_len']), r['device_id'],
-                  r['rol'], r['interfaz'], r['detalle']) for r in self.rows]
+        clave = [(0 if r['type'] == 'network' else 1, N.ip_to_int(r['ip']), int(r['prefix_len']), r['device_id'],
+                  r['role'], r['interface'], r['detail']) for r in self.rows]
         self.assertEqual(clave, sorted(clave))
         self.assertEqual(len(set(tuple(r[c] for c in COLS) for r in self.rows)), len(self.rows))
-        self.assertTrue(all(r['tipo'] in ('host', 'network') for r in self.rows))
-        self.assertTrue(all(r['prefix_len'] == '32' for r in self.rows if r['tipo'] == 'host'))
+        self.assertTrue(all(r['type'] in ('host', 'network') for r in self.rows))
+        self.assertTrue(all(r['prefix_len'] == '32' for r in self.rows if r['type'] == 'host'))
 
     def test_ios_sintetico(self):
         d = 'lab-sw-95'
-        self.esperar(ip='10.95.20.2', tipo='host', rol='interface', device_id=d, interfaz='Vlan20',
-                     red='10.95.20.0/24', tabla_origen='interfaces')
-        self.esperar(ip='10.95.20.0', prefix_len='24', tipo='network', rol='connected_network', device_id=d,
-                     interfaz='Vlan20', red='10.95.20.0/24')
-        self.esperar(ip='10.95.21.2', rol='secondary', device_id=d, red='10.95.21.0/24')
-        self.esperar(ip='10.95.21.0', prefix_len='24', rol='connected_network', device_id=d, interfaz='Vlan20')
+        self.esperar(ip='10.95.20.2', type='host', role='interface', device_id=d, interface='Vlan20',
+                     network='10.95.20.0/24', source_table='interfaces')
+        self.esperar(ip='10.95.20.0', prefix_len='24', type='network', role='connected_network', device_id=d,
+                     interface='Vlan20', network='10.95.20.0/24')
+        self.esperar(ip='10.95.21.2', role='secondary', device_id=d, network='10.95.21.0/24')
+        self.esperar(ip='10.95.21.0', prefix_len='24', role='connected_network', device_id=d, interface='Vlan20')
         # HSRP (show standby brief): la IP virtual y el router en espera
-        self.esperar(ip='10.95.20.1', rol='vip', device_id=d, interfaz='Vl20', red='10.95.20.0/24',
-                     tabla_origen='neighbors')
-        self.esperar(ip='10.95.20.3', rol='standby', device_id=d, interfaz='Vl20', tabla_origen='neighbors')
-        self.esperar(ip='10.95.0.123', rol='ntp', device_id=d, tabla_origen='ntp_associations', red='')
-        self.esperar(ip='10.95.0.123', rol='management_service', device_id=d, detalle='ntp', tabla_origen='mgmt_plane')
-        self.esperar(ip='10.95.0.50', rol='management_service', device_id=d, detalle='logging_host')
-        self.assertTrue(_fila(self.rows, ip='10.95.99.1', rol='next_hop', device_id=d, red='10.95.99.0/24'))
-        self.assertTrue(_fila(self.rows, ip='10.96.0.0', prefix_len='16', tipo='network', rol='routed_network',
+        self.esperar(ip='10.95.20.1', role='vip', device_id=d, interface='Vl20', network='10.95.20.0/24',
+                     source_table='neighbors')
+        self.esperar(ip='10.95.20.3', role='standby', device_id=d, interface='Vl20', source_table='neighbors')
+        self.esperar(ip='10.95.0.123', role='ntp', device_id=d, source_table='ntp_associations', network='')
+        self.esperar(ip='10.95.0.123', role='management_service', device_id=d, detail='ntp', source_table='mgmt_plane')
+        self.esperar(ip='10.95.0.50', role='management_service', device_id=d, detail='logging_host')
+        self.assertTrue(_fila(self.rows, ip='10.95.99.1', role='next_hop', device_id=d, network='10.95.99.0/24'))
+        self.assertTrue(_fila(self.rows, ip='10.96.0.0', prefix_len='16', type='network', role='routed_network',
                               device_id=d))
 
     def test_ios_muestras(self):
-        self.esperar(ip='10.50.1.30', rol='interface', device_id='lab-core-01', interfaz='GigabitEthernet0/0',
-                     vrf='Mgmt-vrf', dominio='MGMT', red='10.50.1.0/24')
-        self.esperar(ip='10.50.1.30', rol='management', device_id='lab-core-01', tabla_origen='devices')
-        self.esperar(ip='10.10.10.0', prefix_len='24', rol='connected_network', device_id='lab-core-01',
-                     interfaz='Vlan10', dominio='IT')
-        self.esperar(ip='10.50.1.123', rol='management_service', device_id='lab-core-01', detalle='ntp')
-        self.esperar(ip='10.53.10.254', rol='vip', device_id='lab-sw-53', interfaz='Vl10')
-        self.esperar(ip='10.53.10.2', rol='standby', device_id='lab-sw-53', interfaz='Vl10')
+        self.esperar(ip='10.50.1.30', role='interface', device_id='lab-core-01', interface='GigabitEthernet0/0',
+                     vrf='Mgmt-vrf', domain='MGMT', network='10.50.1.0/24')
+        self.esperar(ip='10.50.1.30', role='management', device_id='lab-core-01', source_table='devices')
+        self.esperar(ip='10.10.10.0', prefix_len='24', role='connected_network', device_id='lab-core-01',
+                     interface='Vlan10', domain='IT')
+        self.esperar(ip='10.50.1.123', role='management_service', device_id='lab-core-01', detail='ntp')
+        self.esperar(ip='10.53.10.254', role='vip', device_id='lab-sw-53', interface='Vl10')
+        self.esperar(ip='10.53.10.2', role='standby', device_id='lab-sw-53', interface='Vl10')
 
     def test_asa_y_ftd(self):
-        self.esperar(ip='10.70.1.4', rol='standby', device_id='lab-asa-01', interfaz='Ethernet1/1.101',
-                     red='10.70.1.0/24', dominio='OT')
-        self.esperar(ip='10.70.50.0', prefix_len='24', tipo='network', rol='management_service', device_id='lab-asa-01',
-                     detalle='ssh_access')
-        self.esperar(ip='10.20.30.15', rol='nat_original', device_id='lab-ftd-01', detalle='section manual, line 2',
-                     dominio='OT')
-        self.esperar(ip='203.0.113.5', rol='nat_translated', device_id='lab-ftd-01', detalle='section manual, line 2')
-        self.esperar(ip='203.0.113.2', rol='nat_translated', device_id='lab-ftd-01', red='203.0.113.0/29')
-        self.esperar(ip='10.10.10.0', prefix_len='24', tipo='network', rol='object', device_id='lab-ftd-01',
-                     detalle='NET_IT_USERS')
-        self.esperar(ip='10.10.11.0', prefix_len='24', rol='object', device_id='lab-ftd-01', detalle='NG_IT_USERS')
-        self.esperar(ip='10.20.40.20', rol='object', device_id='lab-ftd-01', detalle='OBJ_JUMP_HOST')
-        self.esperar(ip='10.124.51.10', rol='object', device_id='lab-fw-51', detalle='NG_WEB')
-        self.esperar(ip='10.10.80.1', rol='vip', device_id='lab-pf-01', interfaz='igb1')
-        self.esperar(ip='203.0.113.20', rol='nat_original', device_id='lab-pf-01', detalle='section pf, line 2')
+        self.esperar(ip='10.70.1.4', role='standby', device_id='lab-asa-01', interface='Ethernet1/1.101',
+                     network='10.70.1.0/24', domain='OT')
+        self.esperar(ip='10.70.50.0', prefix_len='24', type='network', role='management_service', device_id='lab-asa-01',
+                     detail='ssh_access')
+        self.esperar(ip='10.20.30.15', role='nat_original', device_id='lab-ftd-01', detail='section manual, line 2',
+                     domain='OT')
+        self.esperar(ip='203.0.113.5', role='nat_translated', device_id='lab-ftd-01', detail='section manual, line 2')
+        self.esperar(ip='203.0.113.2', role='nat_translated', device_id='lab-ftd-01', network='203.0.113.0/29')
+        self.esperar(ip='10.10.10.0', prefix_len='24', type='network', role='object', device_id='lab-ftd-01',
+                     detail='NET_IT_USERS')
+        self.esperar(ip='10.10.11.0', prefix_len='24', role='object', device_id='lab-ftd-01', detail='NG_IT_USERS')
+        self.esperar(ip='10.20.40.20', role='object', device_id='lab-ftd-01', detail='OBJ_JUMP_HOST')
+        self.esperar(ip='10.124.51.10', role='object', device_id='lab-fw-51', detail='NG_WEB')
+        self.esperar(ip='10.10.80.1', role='vip', device_id='lab-pf-01', interface='igb1')
+        self.esperar(ip='203.0.113.20', role='nat_original', device_id='lab-pf-01', detail='section pf, line 2')
 
     def test_arp_vecino_ruta_vpn_flujo(self):
-        self.esperar(ip='10.30.0.5', rol='arp', device_id='lab-er-22', mac='00:11:22:33:44:05', interfaz='eth2',
-                     red='10.30.0.0/24', tabla_origen='arp')
-        self.esperar(ip='10.10.99.11', rol='neighbor', device_id='lab-core-01', interfaz='GigabitEthernet1/0/47',
-                     detalle='cdp LAB-ACC-01.lab.local')
-        self.esperar(ip='10.10.98.1', rol='neighbor', device_id='lab-core-01', detalle='lldp lab-wan-r1')
-        self.esperar(ip='10.10.99.1', rol='next_hop', device_id='lab-acc-01', vrf='global', red='10.10.99.0/24')
-        self.esperar(ip='10.10.10.0', prefix_len='24', tipo='network', rol='routed_network', device_id='lab-wan-r1',
-                     detalle='ospf', interfaz='eth1')
-        self.esperar(ip='192.0.2.31', rol='vpn_peer', device_id='lab-er-22', dominio='EXTERNAL')
-        self.esperar(ip='198.51.100.2', rol='vpn_local', device_id='lab-er-22', red='198.51.100.0/30')
-        self.esperar(ip='10.10.10.55', rol='flow_source', device_id='lab-ftd-01', detalle='6600 connections in 2 flows',
-                     tabla_origen='flows', dominio='IT')
-        self.esperar(ip='10.20.40.10', rol='flow_destination', device_id='lab-ftd-01',
-                     detalle='2309 connections in 3 flows')
+        self.esperar(ip='10.30.0.5', role='arp', device_id='lab-er-22', mac='00:11:22:33:44:05', interface='eth2',
+                     network='10.30.0.0/24', source_table='arp')
+        self.esperar(ip='10.10.99.11', role='neighbor', device_id='lab-core-01', interface='GigabitEthernet1/0/47',
+                     detail='cdp LAB-ACC-01.lab.local')
+        self.esperar(ip='10.10.98.1', role='neighbor', device_id='lab-core-01', detail='lldp lab-wan-r1')
+        self.esperar(ip='10.10.99.1', role='next_hop', device_id='lab-acc-01', vrf='global', network='10.10.99.0/24')
+        self.esperar(ip='10.10.10.0', prefix_len='24', type='network', role='routed_network', device_id='lab-wan-r1',
+                     detail='ospf', interface='eth1')
+        self.esperar(ip='192.0.2.31', role='vpn_peer', device_id='lab-er-22', domain='EXTERNAL')
+        self.esperar(ip='198.51.100.2', role='vpn_local', device_id='lab-er-22', network='198.51.100.0/30')
+        self.esperar(ip='10.10.10.55', role='flow_source', device_id='lab-ftd-01', detail='6600 connections in 2 flows',
+                     source_table='flows', domain='IT')
+        self.esperar(ip='10.20.40.10', role='flow_destination', device_id='lab-ftd-01',
+                     detail='2309 connections in 3 flows')
 
     def test_exclusiones(self):
         ips = set(r['ip'] for r in self.rows)
@@ -250,7 +250,7 @@ class TestMuestras(unittest.TestCase):
         h, m, k = N.inventario_resumen(self.corrida.tables)
         linea = 'IP inventory: %d unique hosts and %d unique networks (%d rows)' % (h, m, k)
         self.assertEqual(k, len(self.rows))
-        self.assertEqual(h, len(set(r['ip'] for r in self.rows if r['tipo'] == 'host')))
+        self.assertEqual(h, len(set(r['ip'] for r in self.rows if r['type'] == 'host')))
         self.assertIn(linea, self.out)
         for rel in ('reports/summary.md', '00_README_REVIEW.md', 'report.html'):
             with open(os.path.join(self.export, rel), encoding='utf-8') as fh:
@@ -294,8 +294,8 @@ class TestFixtureV2(unittest.TestCase):
             rows = _leer_csv(os.path.join(tmp, 'o', 'export', 'tables', 'ip_inventory.csv'))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        acp = [(r['ip'], r['prefix_len'], r['tipo'], r['detalle'], r['dominio']) for r in rows
-               if r['device_id'] == 'acp-acp-planta' and r['rol'] == 'acp_object']
+        acp = [(r['ip'], r['prefix_len'], r['type'], r['detail'], r['domain']) for r in rows
+               if r['device_id'] == 'acp-acp-planta' and r['role'] == 'acp_object']
         self.assertEqual(acp, [
             ('10.10.10.0', '24', 'network', 'NET-USUARIOS', 'IT'),
             ('10.20.30.0', '24', 'network', 'NET-PLC', 'OT'),
@@ -306,12 +306,12 @@ class TestFixtureV2(unittest.TestCase):
             ('10.20.40.20', '32', 'host', 'HOST-SALTO', 'OT-DMZ'),
             ('203.0.113.10', '32', 'host', 'HOST-EXTERNO', 'EXTERNAL'),
         ])
-        self.assertTrue(all(r['tabla_origen'] == 'objects' for r in rows if r['rol'] == 'acp_object'))
-        self.assertFalse([r for r in rows if r['rol'] == 'object' and r['device_id'].startswith('acp-')])
+        self.assertTrue(all(r['source_table'] == 'objects' for r in rows if r['role'] == 'acp_object'))
+        self.assertFalse([r for r in rows if r['role'] == 'object' and r['device_id'].startswith('acp-')])
         # flujos del CSV del FMC en sus equipos destino
-        self.assertTrue(_fila(rows, ip='10.10.10.40', rol='flow_source', device_id='lab-ftd-11',
-                              detalle='35 connections in 1 flow'))
-        self.assertTrue(_fila(rows, ip='10.20.30.60', rol='flow_destination', device_id='lab-ftd-12'))
+        self.assertTrue(_fila(rows, ip='10.10.10.40', role='flow_source', device_id='lab-ftd-11',
+                              detail='35 connections in 1 flow'))
+        self.assertTrue(_fila(rows, ip='10.20.30.60', role='flow_destination', device_id='lab-ftd-12'))
 
 
 if __name__ == '__main__':

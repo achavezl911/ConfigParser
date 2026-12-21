@@ -52,7 +52,7 @@ class CheckEngine(CheckEngineV12):
         self.findings.append({'check': check, 'severity': severity, 'device_id': device_id, 'object': str(obj),
                               'description': desc, 'evidence_ref': evidence,
                               'recommendation_category': CHECKS[check][1], 'domain_note': note,
-                              'confianza': conf})
+                              'confidence': conf})
 
     def cover(self, device_id, check, evaluated, reason):
         self.coverage.append({'device_id': device_id, 'check': check, 'evaluated': si_no(evaluated),
@@ -717,7 +717,7 @@ def group_findings(occurrences):
         occ = groups[k]
         fid = 'F-%04d' % i
         sev = min((f['severity'] for f in occ), key=lambda x: sev_idx[x])
-        confs = _unique(f['confianza'] for f in occ)
+        confs = _unique(f['confidence'] for f in occ)
         notes = _unique(f['domain_note'] for f in occ if f['domain_note'])
         refs = _unique(f['evidence_ref'] for f in occ if f['evidence_ref'])
         if len(occ) == 1:
@@ -730,8 +730,8 @@ def group_findings(occurrences):
         grouped.append({'finding_id': fid, 'check': k[1], 'severity': sev, 'device_id': k[0], 'object': obj,
                         'description': desc, 'evidence_ref': ';'.join(refs[:12]) + (';...' if len(refs) > 12 else ''),
                         'recommendation_category': CHECKS[k[1]][1], 'domain_note': '; '.join(notes),
-                        'condicion': CHECKS[k[1]][0], 'confianza': occ[0]['confianza'] if occ else confs[0],
-                        'ocurrencias': len(occ)})
+                        'condition': CHECKS[k[1]][0], 'confidence': occ[0]['confidence'] if occ else confs[0],
+                        'occurrences': len(occ)})
         for j, f in enumerate(occ, 1):
             ev = f['evidence_ref'].split(';')[0] if f['evidence_ref'] else ''
             fname, _sep, line = ev.rpartition(':') if ':' in ev else (ev, '', '')

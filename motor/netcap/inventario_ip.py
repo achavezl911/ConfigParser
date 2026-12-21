@@ -148,9 +148,9 @@ def inventario_ip_rows(run, tables):
         if not domain:
             domain = (resolver.by_ip(net) if resolver is not None else None) or \
                 if_domain.get((did, interfaz)) or UNKNOWN_DOMAIN
-        row = {'ip': str(ipaddress.IPv4Address(v)), 'prefix_len': str(plen), 'tipo': kind, 'rol': rol,
-               'device_id': did, 'interfaz': interfaz, 'vrf': vrf, 'mac': mac, 'red': red, 'dominio': domain,
-               'detalle': detalle, 'tabla_origen': tabla}
+        row = {'ip': str(ipaddress.IPv4Address(v)), 'prefix_len': str(plen), 'type': kind, 'role': rol,
+               'device_id': did, 'interface': interfaz, 'vrf': vrf, 'mac': mac, 'network': red, 'domain': domain,
+               'detail': detalle, 'source_table': tabla}
         key = tuple(row[c] for c in TABLE_COLUMNS['ip_inventory'][:-1])
         prev = rows.get(key)
         row['source_ref'] = _inv_refs(prev['source_ref'] if prev else '', ref)
@@ -238,17 +238,17 @@ def inventario_ip_rows(run, tables):
         add(did, 'host', v, 32, rol, 'flows', _inv_refs(*refs),
             detalle='%d connection%s in %d flow%s' % (conn, '' if conn == 1 else 's', nflows, '' if nflows == 1 else 's'))
     out = list(rows.values())
-    out.sort(key=lambda r: (0 if r['tipo'] == 'network' else 1, ip_to_int(r['ip']), int(r['prefix_len']),
-                            r['device_id'], r['rol'], r['interfaz'], r['detalle'], r['vrf'], r['mac'], r['red'],
-                            r['dominio'], r['tabla_origen'], r['source_ref']))
+    out.sort(key=lambda r: (0 if r['type'] == 'network' else 1, ip_to_int(r['ip']), int(r['prefix_len']),
+                            r['device_id'], r['role'], r['interface'], r['detail'], r['vrf'], r['mac'], r['network'],
+                            r['domain'], r['source_table'], r['source_ref']))
     return out
 
 
 def inventario_resumen(tables):
     """(hosts únicos, redes únicas, filas) de inventario_ip."""
     rows = tables.get('ip_inventory', [])
-    hosts = set(r['ip'] for r in rows if r['tipo'] == 'host')
-    redes = set((r['ip'], r['prefix_len']) for r in rows if r['tipo'] == 'network')
+    hosts = set(r['ip'] for r in rows if r['type'] == 'host')
+    redes = set((r['ip'], r['prefix_len']) for r in rows if r['type'] == 'network')
     return len(hosts), len(redes), len(rows)
 
 

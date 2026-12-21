@@ -461,10 +461,10 @@ class CheckEngineV12(object):
                     if (u.get('ha_role') or '').lower().startswith('secondary') and \
                             (u.get('ha_state') or '').lower() == 'active':
                         ev = _first_ref(u.get('ref', '')) or dev.facts.get('ha_prompt_ref', '')
-                        if 'prompt' in (u.get('fuente_ha') or '') and dev.facts.get('ha_prompt_ref'):
+                        if 'prompt' in (u.get('ha_source') or '') and dev.facts.get('ha_prompt_ref'):
                             ev = dev.facts['ha_prompt_ref']
                         self.add('HA-01', 'low', did, u.get('unit') or 'unit', 'The secondary unit is active '
-                                 '(%s).' % (u.get('fuente_ha') or u.get('source') or 'output'), ev,
+                                 '(%s).' % (u.get('ha_source') or u.get('source') or 'output'), ev,
                                  conf=CONF_OUTPUT)
                         break
                 manual = [e for e in dev.failover_events if re.search(r'Set by the config command|failover active',
@@ -498,7 +498,7 @@ class CheckEngineV12(object):
         """L2-01 (C-13): VLAN referenciada en un puerto (acceso o troncal) que no existe en la base de VLAN."""
         did = dev.device_id
         base_sources = bool(dev.cfg.get('vlans_rancid') or dev.cfg.get('vlans_cfg') or
-                            any('show_vlan' in (v.get('fuente') or '') for v in dev.vlans))
+                            any('show_vlan' in (v.get('data_source') or '') for v in dev.vlans))
         if not base_sources or not dev.config_blocks:
             self.cover(did, 'L2-01', False, 'no VLAN database (RANCID !VLAN:, vlan N or show vlan) and configuration')
             return
@@ -528,8 +528,8 @@ class CheckEngineV12(object):
         if not dev.arp:
             self.cover(did, 'RT-01', False, 'no ARP table captured')
             return
-        statics = [r for r in dev.routes if r['protocol'] == 'static' and r['fuente'] != 'config'] or \
-            [r for r in dev.routes if r['fuente'] == 'config']
+        statics = [r for r in dev.routes if r['protocol'] == 'static' and r['data_source'] != 'config'] or \
+            [r for r in dev.routes if r['data_source'] == 'config']
         if not statics:
             self.cover(did, 'RT-01', False, 'no static routes')
             return
@@ -675,7 +675,7 @@ class CheckEngineV12(object):
             nets = [(iface_net(rec), rec) for rec in d.ifaces.values()]
             nets = [(n, rec) for n, rec in nets if n is not None]
             for r in d.routes:
-                if r['fuente'] == 'config' or route_is_artifact(r) or r['protocol'] in ('connected', 'local') or \
+                if r['data_source'] == 'config' or route_is_artifact(r) or r['protocol'] in ('connected', 'local') or \
                         str(r['prefix_len']) == '0':
                     continue
                 if transit(d, r):

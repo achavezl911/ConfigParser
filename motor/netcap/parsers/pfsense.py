@@ -435,7 +435,7 @@ def _pf_xml_model(block, dev, ctx):
                             'mapped_if': o.get('interface', ''), 'original': dst + (':' + port if port else '') +
                             ('/' + o['protocol'] if o.get('protocol') else ''),
                             'translated': target + (':' + lport if lport else ''), 'translate_hits': '',
-                            'untranslate_hits': '', 'internal_host': target, 'ref': o['_ref'], 'fuente': 'config'})
+                            'untranslate_hits': '', 'internal_host': target, 'ref': o['_ref'], 'data_source': 'config'})
             n += 1
         elif o['_kind'] == 'filter':
             rule_i += 1

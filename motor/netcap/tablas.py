@@ -63,8 +63,8 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
             'manager': ('host=%s; version=%s; registration=%s' % (mgr['host'], mgr['version'], mgr['registration'])
                         if mgr else ''),
             'config_complete': si_no(dev.config_complete), 'source_files': ';'.join(sorted(dev.source_files)),
-            'fuente_hostname': f.get('hostname_source', ''), 'fuente_plataforma': f.get('platform_source', ''),
-            'plataforma_validada': f.get('platform_validated', ''), 'clock': f.get('clock', ''),
+            'hostname_source': f.get('hostname_source', ''), 'platform_source': f.get('platform_source', ''),
+            'platform_validated': f.get('platform_validated', ''), 'clock': f.get('clock', ''),
             'clock_offset_s': f.get('clock_offset_s', ''), 'lifecycle': f.get('lifecycle', ''),
             'rom_version': f.get('rom_version', ''), 'image_file': f.get('image_file', ''),
             'config_register': f.get('config_register', ''), 'license': f.get('license', ''),
@@ -73,7 +73,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
         for u in dev.units:
             t['units'].append({'device_id': did, 'unit': u['unit'], 'model': u.get('model', ''),
                                'serial': u.get('serial', ''), 'ha_role': u.get('ha_role', ''),
-                               'ha_state': u.get('ha_state', ''), 'fuente_ha': u.get('fuente_ha', ''),
+                               'ha_state': u.get('ha_state', ''), 'ha_source': u.get('ha_source', ''),
                                'source_ref': u.get('ref', '')})
         for c in dev.inventory:
             row = dict((k, c.get(k, '')) for k in ('name', 'descr', 'pid', 'vid', 'sn'))
@@ -102,9 +102,9 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
                               'source_ref': v.get('ref', '')})
         for r in dev.routes:
             r['device_id'] = did  # se reutiliza el registro (sin copia) para no duplicar memoria
-            if not r['fuente']:
-                r['fuente'] = 'runtime'
-            r['artefacto'] = 'yes' if route_is_artifact(r) else 'no'
+            if not r['data_source']:
+                r['data_source'] = 'runtime'
+            r['artifact'] = 'yes' if route_is_artifact(r) else 'no'
             t['routes'].append(r)
         for n in sorted(dev.neighbors, key=lambda x: ({'ospf': 0, 'bgp': 1, 'eigrp': 2, 'cdp': 3, 'lldp': 4}
                                                          .get(x['protocol'], 9), x['ref'])):
@@ -147,7 +147,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
                                    'real_if': n['real_if'], 'mapped_if': n['mapped_if'], 'original': n['original'],
                                    'translated': n['translated'], 'translate_hits': n['translate_hits'],
                                    'untranslate_hits': n['untranslate_hits'], 'real_domain': n.get('real_domain', ''),
-                                   'fuente': n.get('fuente', 'runtime'), 'source_ref': n.get('ref', '')})
+                                   'data_source': n.get('data_source', 'runtime'), 'source_ref': n.get('ref', '')})
         for o in dev.objects:
             t['objects'].append({'device_id': did, 'kind': o['kind'], 'name': o['name'], 'members': o['members'],
                                  'source_ref': o.get('ref', '')})
@@ -175,7 +175,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
     for dev in devices:
         for file_name, line, rtype, klass in dev.redactions:
             reds.append({'file': file_name, 'line': line, 'device_id': dev.device_id, 'type': rtype,
-                         'clasificacion': klass})
+                         'classification': klass})
     reds.sort(key=lambda r: (r['file'], int(r['line']), r['type']))
     t['redactions'] = reds
     t['rancid_inventory'] = rancid_inventory_rows(run, devices)
@@ -190,7 +190,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
 def rancid_inventory_rows(run, devices):
     """router.db cruzado con los equipos capturados: por hostname (con o sin dominio) o por IP de una interfaz.
 
-    cruce: 'captured' (en el inventario y con captura), 'not_captured' (en el inventario, sin captura) o
+    cross_check: 'captured' (en el inventario y con captura), 'not_captured' (en el inventario, sin captura) o
     'outside_inventory' (capturado y ausente del router.db). Solo se cruza si hay un router.db.
     """
     if not run.rancid_inventory:
@@ -216,14 +216,14 @@ def rancid_inventory_rows(run, devices):
         row = dict(r)
         row['captured'] = si_no(bool(did))
         row['device_id'] = did
-        row['cruce'] = 'captured' if did else 'not_captured'
+        row['cross_check'] = 'captured' if did else 'not_captured'
         if did:
             seen.add(did)
         rows.append(row)
     for dev in devices:
         if dev.device_id not in seen:
             rows.append({'host': '', 'type': '', 'state': '', 'comment': '', 'format': '', 'captured': 'yes',
-                         'device_id': dev.device_id, 'cruce': 'outside_inventory', 'source_ref': ''})
+                         'device_id': dev.device_id, 'cross_check': 'outside_inventory', 'source_ref': ''})
     return rows
 
 

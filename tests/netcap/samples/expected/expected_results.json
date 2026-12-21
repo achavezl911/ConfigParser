@@ -1044,7 +1044,7 @@
         "check": "FW-11",
         "object": "snmp-ro",
         "severity": "informational",
-        "confianza": "inconclusive"
+        "confidence": "inconclusive"
       },
       {
         "id": "C-06",
@@ -1186,7 +1186,7 @@
         "check": "FW-01",
         "object": "USER_RULE: OpenVPN any",
         "severity": "high",
-        "confianza": "confirmed by output",
+        "confidence": "confirmed by output",
         "description_contains": [
           "interface openvpn"
         ],
@@ -1770,8 +1770,8 @@
         },
         "expect": {
           "platform": "cisco_asa",
-          "fuente_plataforma": "signature",
-          "plataforma_validada": "no"
+          "platform_source": "signature",
+          "platform_validated": "no"
         }
       },
       {
@@ -1784,7 +1784,7 @@
         "expect": {
           "ha_role": "Secondary",
           "ha_state": "Active",
-          "fuente_ha": "show failover"
+          "ha_source": "show failover"
         }
       },
       {
@@ -1915,7 +1915,7 @@
         },
         "expect": {
           "platform": "cisco_iosxe",
-          "fuente_plataforma": "signature",
+          "platform_source": "signature",
           "config_complete": "yes"
         }
       },
@@ -2501,7 +2501,7 @@
         "table": "routes",
         "match": {
           "device_id": "lab-mt-54",
-          "fuente": "config"
+          "data_source": "config"
         },
         "count": 1
       }

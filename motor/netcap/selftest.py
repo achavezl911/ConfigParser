@@ -103,8 +103,8 @@ def _assert_device(check, run, t, did, exp):
     ifs = _rows(t, 'interfaces', did)
     units = _rows(t, 'units', did)
     nbrs = _rows(t, 'neighbors', did)
-    # v1.2.0: las rutas estáticas de la configuración (fuente=config) no son parte de la tabla en ejecución.
-    routes = [r for r in _rows(t, 'routes', did) if r.get('fuente') != 'config']
+    # v1.2.0: las rutas estáticas de la configuración (data_source=config) no son parte de la tabla en ejecución.
+    routes = [r for r in _rows(t, 'routes', did) if r.get('data_source') != 'config']
     cmds = _rows(t, 'commands', did)
 
     def iface_lookup(name):
@@ -480,12 +480,12 @@ def _assert_v121(check, run, t, outputs, v):
         ok = len(rows) == 1
         if ok and 'severity' in fp:
             ok = rows[0]['severity'] == fp['severity']
-        if ok and 'confianza' in fp:
-            ok = rows[0]['confianza'] == fp['confianza']
+        if ok and 'confidence' in fp:
+            ok = rows[0]['confidence'] == fp['confidence']
         if ok:
             ok = all(x in rows[0]['description'] for x in fp.get('description_contains', ())) and \
                 not any(x in rows[0]['description'] for x in fp.get('description_not_contains', ()))
-        check(name, ok, 'obtenido=%r' % [(r['severity'], r['confianza']) for r in rows])
+        check(name, ok, 'obtenido=%r' % [(r['severity'], r['confidence']) for r in rows])
     for fa in v['findings_absent']:
         rows = [f for f in items if f['device_id'] == fa['device'] and f['check'] == fa['check'] and
                 f['object'] == fa['object']]
@@ -579,7 +579,7 @@ def _assert_v121(check, run, t, outputs, v):
     allxml = ''.join(sheets.values())
     for x in xv['numeric_values_must_appear']:
         check('v121.xlsx.numero.%s' % x, '<v>%s</v>' % x in allxml, '')
-    grouped = [f for f in t['findings'] if int(f['ocurrencias']) > 1]
+    grouped = [f for f in t['findings'] if int(f['occurrences']) > 1]
     check('v121.C-25.descripcion_agrupada', bool(grouped) and all(
         f['description'].endswith(xv['grouped_descriptions_end_with']) and
         xv['grouped_descriptions_must_not_contain'] not in f['description'] for f in grouped), '')
@@ -628,7 +628,7 @@ def selftest_assertions(samples_dir, workdir, expected=None):
     check('run.devices_total', len(t['devices']) == exp['run']['devices_total'], 'obtenido=%d' % len(t['devices']))
     # --- secretos ---
     sec = exp['secrets']
-    reds = [r for r in t['redactions'] if r['clasificacion'] == CLASS_SECRET]
+    reds = [r for r in t['redactions'] if r['classification'] == CLASS_SECRET]
     certs = [r for r in t['redactions'] if r['type'] == 'certificate_block']
     check('secrets.redactions_total', len(reds) == sec['redactions_total'], 'obtenido=%d' % len(reds))
     check('secrets.certificate_blocks_removed', len(certs) == sec['certificate_blocks_removed'],

@@ -35,19 +35,19 @@
       {
         "device_id": "fw1",
         "type": "radius_key",
-        "clasificacion": "secret",
+        "classification": "secret",
         "line": 23
       },
       {
         "device_id": "fw1",
         "type": "aaa_server_key",
-        "clasificacion": "secret",
+        "classification": "secret",
         "line": 24
       },
       {
         "device_id": "fw1",
         "type": "ldap_password",
-        "clasificacion": "secret",
+        "classification": "secret",
         "line": 27
       },
       {
@@ -93,19 +93,19 @@
       {
         "device_id": "fw1",
         "type": "storage_key",
-        "clasificacion": "fixed_value",
+        "classification": "fixed_value",
         "line": 38
       },
       {
         "device_id": "fw1",
         "type": "url_password",
-        "clasificacion": "secret",
+        "classification": "secret",
         "line": 43
       },
       {
         "device_id": "fw1",
         "type": "certificate_block",
-        "clasificacion": "public_block"
+        "classification": "public_block"
       },
       {
         "device_id": "sw1",
@@ -175,13 +175,13 @@
       {
         "device_id": "er1",
         "type": "private_key",
-        "clasificacion": "file_reference",
+        "classification": "file_reference",
         "line": 7
       },
       {
         "device_id": "er1",
         "type": "private_key",
-        "clasificacion": "secret",
+        "classification": "secret",
         "line": 9
       },
       {
@@ -314,12 +314,12 @@
       {
         "device_id": "er1",
         "line": 16,
-        "clasificacion": "secret"
+        "classification": "secret"
       },
       {
         "device_id": "er1",
         "line": 7,
-        "clasificacion": "secret"
+        "classification": "secret"
       }
     ],
     "mgmt_plane": [
@@ -339,7 +339,7 @@
     {
       "table": "redactions",
       "where": {
-        "clasificacion": "secret"
+        "classification": "secret"
       },
       "count": 49
     }

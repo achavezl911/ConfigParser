@@ -457,8 +457,8 @@ class TestIpRealesPorDefecto(Base):
         self.assertIn('<div class="aviso ip-real" id="aviso-ip"><b>Warning: this package contains the real IP '
                       'addresses.</b>', html)
         inv = self._inventario(s)
-        self.assertTrue([r for r in inv if r['ip'] == IP_COMUN and r['rol'] == 'flow_source'])
-        self.assertTrue([r for r in inv if r['rol'] == 'acp_object'])   # el ACP sintético es un equipo virtual
+        self.assertTrue([r for r in inv if r['ip'] == IP_COMUN and r['role'] == 'flow_source'])
+        self.assertTrue([r for r in inv if r['role'] == 'acp_object'])   # el ACP sintético es un equipo virtual
 
     def test_llave_previa_no_se_toca(self):
         self.poner(*LIMPIAS)
@@ -516,7 +516,7 @@ class TestIpRealesPorDefecto(Base):
         inv = self._inventario(s)
         self.assertTrue(inv)
         self.assertTrue(all(r['ip'].startswith('N') for r in inv), [r['ip'] for r in inv][:5])
-        self.assertTrue(all(r['red'].startswith('N') for r in inv if r['red']))
+        self.assertTrue(all(r['network'].startswith('N') for r in inv if r['network']))
         self.assertIn(self.mapa(s)[IP_COMUN], [r['ip'] for r in inv])
         man = json.loads(miembros['export/manifest.json'])
         self.assertEqual(man['ip_addresses'], 'pseudonymized')
@@ -892,8 +892,8 @@ class TestRevisionTextos(Base):
     def test_tx29_singular(self):
         from motor.netcap import inventario_ip
         from motor.netcap.politicas import acp
-        tablas = {'ip_inventory': [{'ip': '10.0.0.1', 'prefix_len': '', 'tipo': 'host'},
-                                    {'ip': '10.0.0.0', 'prefix_len': '24', 'tipo': 'network'}]}
+        tablas = {'ip_inventory': [{'ip': '10.0.0.1', 'prefix_len': '', 'type': 'host'},
+                                    {'ip': '10.0.0.0', 'prefix_len': '24', 'type': 'network'}]}
         self.assertEqual(inventario_ip.inventario_linea(tablas),
                          'IP inventory: 1 unique host and 1 unique network (2 rows)')
         vista = {'acp': {'disable': False}}

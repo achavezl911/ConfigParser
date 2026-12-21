@@ -366,8 +366,8 @@ def dedupe_rows(rows, ignore=()):
 class RouteRec(Record):
     """Una entrada de tabla de ruteo (una fila de routes.csv)."""
     __slots__ = ('device_id', 'table', 'code', 'protocol', 'prefix', 'prefix_len', 'next_hop', 'interface', 'ad',
-                 'metric', 'age', 'selected', 'ecmp_index', 'ref', 'fuente', 'artefacto')
-    INTERN = ('table', 'code', 'protocol', 'next_hop', 'interface', 'age', 'ad', 'metric', 'fuente', 'artefacto')
+                 'metric', 'age', 'selected', 'ecmp_index', 'ref', 'data_source', 'artifact')
+    INTERN = ('table', 'code', 'protocol', 'next_hop', 'interface', 'age', 'ad', 'metric', 'data_source', 'artifact')
 
 
 class MacRec(Record):

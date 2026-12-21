@@ -35,14 +35,14 @@ def _vlan_key(v):
 
 
 def _merge_vlans(dev):
-    """VLAN por fuente (show_vlan > rancid_header > config); la columna fuente lista todas las que la traen."""
+    """VLAN por fuente (show_vlan > rancid_header > config); la columna data_source lista todas las que la traen."""
     prio = ('show_vlan', 'rancid_header', 'config')
     by = collections.OrderedDict()
     for v in dev.vlans:
-        v.setdefault('fuente', 'show_vlan')
+        v.setdefault('data_source', 'show_vlan')
         by.setdefault(str(v['vlan']), []).append(v)
     for v in dev.cfg.get('vlans_rancid', []):
-        by.setdefault(str(v['vlan']), []).append(dict(v, fuente='rancid_header'))
+        by.setdefault(str(v['vlan']), []).append(dict(v, data_source='rancid_header'))
     cfg_vlans = dev.cfg.get('vlans_cfg', [])
     if cfg_vlans:
         access = collections.defaultdict(list)
@@ -57,11 +57,12 @@ def _merge_vlans(dev):
         for v in cfg_vlans:
             ports = access.get(v['vlan'], []) + ['%s (trunk)' % x for x in trunk.get(v['vlan'], [])]
             by.setdefault(v['vlan'], []).append({'vlan': v['vlan'], 'name': v['name'], 'status': '',
-                                                 'ports': ', '.join(ports), 'ref': v['ref'], 'fuente': 'config'})
+                                                 'ports': ', '.join(ports), 'ref': v['ref'], 'data_source': 'config'})
     out = []
     for vid in sorted(by, key=_vlan_key):
-        recs = sorted(by[vid], key=lambda x: prio.index(x['fuente']) if x['fuente'] in prio else 9)
-        row = {'vlan': vid, 'fuente': ';'.join(_unique(r['fuente'] for r in recs)), 'ref': recs[0].get('ref', '')}
+        recs = sorted(by[vid], key=lambda x: prio.index(x['data_source']) if x['data_source'] in prio else 9)
+        row = {'vlan': vid, 'data_source': ';'.join(_unique(r['data_source'] for r in recs)),
+               'ref': recs[0].get('ref', '')}
         for k in ('name', 'status', 'ports'):
             row[k] = next((r.get(k) for r in recs if r.get(k)), '')
         out.append(row)
@@ -74,7 +75,7 @@ PC_PROTOCOL = {'active': 'LACP', 'passive': 'LACP', 'desirable': 'PAgP', 'auto':
 def _config_port_channels(dev):
     """Sin show etherchannel summary: miembros y modo desde la configuración (estado desconocido)."""
     for pc in dev.port_channels:
-        pc.setdefault('fuente', 'show')
+        pc.setdefault('data_source', 'show')
     if dev.port_channels or not dev.cfg.get('channel_groups'):
         return
     groups = collections.OrderedDict()
@@ -92,7 +93,7 @@ def _config_port_channels(dev):
                                   'protocol': ';'.join(_unique(PC_PROTOCOL.get(m, m) for m in modes)),
                                   'status': 'unknown', 'members': ';'.join(e['iface'] for e in members),
                                   'ref': (po['refs'][0] if po and po['refs'] else members[0]['ref']),
-                                  'fuente': 'config'})
+                                  'data_source': 'config'})
 
 
 def _resolve_nat_text(dev, name):
@@ -107,7 +108,7 @@ def _resolve_nat_text(dev, name):
 def _config_nat_rules(dev):
     """NAT de la configuración del ASA cuando no se capturó show nat detail (sin contadores)."""
     for n in dev.nat:
-        n.setdefault('fuente', 'runtime')
+        n.setdefault('data_source', 'runtime')
     if dev.nat or not dev.cfg.get('nat_config'):
         return
     order = collections.Counter()
@@ -119,7 +120,7 @@ def _config_nat_rules(dev):
                         'translated': _resolve_nat_text(dev, e['translated']), 'translate_hits': '',
                         'untranslate_hits': '', 'spec': e['value'], 'ref': e['ref'],
                         'dst_original': e['dst_original'], 'dst_translated': e['dst_translated'],
-                        'service': e['service'], 'fuente': 'config'})
+                        'service': e['service'], 'data_source': 'config'})
 
 
 HA_SUFFIX_ROLE = {'pri': 'Primary', 'sec': 'Secondary'}
@@ -130,7 +131,7 @@ def _derive_ha(dev):
     """Rol y estado HA del ASA/FTD: show failover > sufijo del prompt (/pri/act) > failover lan unit (rol)."""
     for u in dev.units:
         if u.get('ha_role') or u.get('ha_state'):
-            u.setdefault('fuente_ha', u.get('source', '') if u.get('source') == 'show failover' else 'output')
+            u.setdefault('ha_source', u.get('source', '') if u.get('source') == 'show failover' else 'output')
     if dev.platform not in ('cisco_asa', 'cisco_ftd'):
         return
     if any(u.get('ha_role') or u.get('ha_state') for u in dev.units):
@@ -160,7 +161,7 @@ def _derive_ha(dev):
                           'source': 'HA', 'ref': dev.facts.get('failover_lan_unit_ref', '')})
     u = dev.units[0]
     u['ha_role'], u['ha_state'] = role, state
-    u['fuente_ha'] = '; '.join(x for x in ('role: ' + role_src if role_src else '',
+    u['ha_source'] = '; '.join(x for x in ('role: ' + role_src if role_src else '',
                                             'state: ' + state_src if state_src else '') if x)
     # C-16: una referencia por campo cuando salen de archivos distintos
     refs = {'serial': u.get('ref', '')}
@@ -204,7 +205,7 @@ def _route_summary_check(dev):
     """show route summary contra routes.csv (rutas en ejecución, sin locales ni artefactos)."""
     if not dev.route_summary:
         return
-    runtime = [r for r in dev.routes if r['fuente'] != 'config' and not route_is_artifact(r)]
+    runtime = [r for r in dev.routes if r['data_source'] != 'config' and not route_is_artifact(r)]
     prefixes = collections.defaultdict(set)
     for r in runtime:
         code = route_code_norm(r['code'] or '')
@@ -212,7 +213,7 @@ def _route_summary_check(dev):
     for rec in dev.route_summary:
         src = rec['source']
         if not runtime:
-            rec['routes_csv'], rec['coincide'] = '', 'no routing table'
+            rec['routes_csv'], rec['matches'] = '', 'no routing table'
             continue
         if src == 'total':
             n = len(set().union(*[v for k, v in prefixes.items() if k != 'L'])) if prefixes else 0
@@ -221,7 +222,7 @@ def _route_summary_check(dev):
                 rec['routes_csv'] = n
                 exp = rec['networks'] + (rec['subnets'] or 0) - (internal['networks'] or 0) - \
                     (internal['subnets'] or 0)
-                rec['coincide'] = si_no(exp == n)
+                rec['matches'] = si_no(exp == n)
                 continue
         elif src in ROUTE_SUMMARY_CODES:
             n = len(set().union(*[prefixes.get(c, set()) for c in ROUTE_SUMMARY_CODES[src]]))
@@ -229,7 +230,7 @@ def _route_summary_check(dev):
             continue
         expected = (rec['networks'] or 0) + (rec['subnets'] or 0) if isinstance(rec['networks'], int) else None
         rec['routes_csv'] = n
-        rec['coincide'] = si_no(expected == n) if expected is not None else ''
+        rec['matches'] = si_no(expected == n) if expected is not None else ''
 
 
 def finalize_v12(run, dev):

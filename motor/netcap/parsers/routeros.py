@@ -192,7 +192,7 @@ def parse_ros_export(block, dev, ctx):
                                                prefix=str(net.network_address), prefix_len=net.prefixlen,
                                                next_hop=gw if is_ipv4(gw) else '', interface='' if is_ipv4(gw) else gw,
                                                ad=kv.get('distance', '1'), metric='', age='', selected='',
-                                               ecmp_index=i, ref=r, fuente='config', artefacto=''))
+                                               ecmp_index=i, ref=r, data_source='config', artifact=''))
                 n += 1
         elif section == '/interface vlan' and s.startswith('add') and kv.get('vlan-id') and kv.get('name'):
             dev.vlans.append({'vlan': kv['vlan-id'], 'name': kv['name'], 'status': 'deshabilitada' if

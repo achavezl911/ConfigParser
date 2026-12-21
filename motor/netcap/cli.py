@@ -216,7 +216,7 @@ def print_console_summary(run):
         print('Details per file: export/tables/files.csv')
     print('Devices: %d' % len(t['devices']))
     print('Commands: %s' % (', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)) or 'none'))   # W-13
-    kl = collections.Counter(r['clasificacion'] for r in t['redactions'])
+    kl = collections.Counter(r['classification'] for r in t['redactions'])
     n_sec, n_cert, n_ref, n_fijo = (kl.get(c, 0) for c in (CLASS_SECRET, CLASS_PUBLIC_BLOCK, CLASS_FILE_REF,
                                                            CLASS_FIXED))
     print('Redactions: %d %s (%d %s kept; %d %s and %d %s not redacted)'   # EN-K: singular y plural

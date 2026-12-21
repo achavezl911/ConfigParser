@@ -18,7 +18,7 @@
       "check": "SEC-01",
       "object": "radius_key",
       "severity": "high",
-      "confianza": "confirmed by config"
+      "confidence": "confirmed by config"
     },
     {
       "device_id": "fw2",
@@ -94,7 +94,7 @@
       "device_id": "r3",
       "check": "ST-04",
       "object": "vti10",
-      "confianza": "confirmed by output"
+      "confidence": "confirmed by output"
     },
     {
       "device_id": "r5",
@@ -158,7 +158,7 @@
       "check": "MG-09",
       "object": "USER_RULE: gui gestion (igb0)",
       "description~": "members of table <Mgmt> not captured",
-      "confianza": "confirmed by output"
+      "confidence": "confirmed by output"
     }
   ],
   "no_rows": {
@@ -278,14 +278,14 @@
     {
       "device_id": "r5",
       "check": "MG-08",
-      "ocurrencias": "3",
+      "occurrences": "3",
       "object": "3 occurrences",
-      "confianza": "confirmed by config"
+      "confidence": "confirmed by config"
     },
     {
       "device_id": "fw2",
       "check": "FW-12",
-      "ocurrencias": "1",
+      "occurrences": "1",
       "object": "inside"
     }
   ],

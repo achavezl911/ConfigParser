@@ -140,7 +140,7 @@ class TestConfiguracionFiltrada(_Corrida):
         self.assertEqual(run.registry['lab-fw-74'].config_scope(), 'filtrada')
         self.assertEqual(self.cobertura(run, 'lab-fw-74', 'MG-05'), ('yes', 'evaluated'))
         h = self.hallazgos(run, 'lab-fw-74', 'MG-05')
-        self.assertEqual([x['confianza'] for x in h], [N.CONF_OUTPUT])
+        self.assertEqual([x['confidence'] for x in h], [N.CONF_OUTPUT])
         for check in ('FW-11', 'FW-12'):
             self.assertEqual(self.cobertura(run, 'lab-fw-74', check), ('yes', 'evaluated'), check)
 
@@ -204,7 +204,7 @@ class TestConfiguracionFiltrada(_Corrida):
         obtenido = dict(((c['device_id'], c['check']), (c['evaluated'], c['reason']))
                         for c in run.tables['checks_coverage'] if c['check'] in checks)
         self.assertEqual(obtenido, ANTES_COBERTURA)
-        obtenido = sorted((f['device_id'], f['check'], f['description'], f['confianza'])
+        obtenido = sorted((f['device_id'], f['check'], f['description'], f['confidence'])
                           for f in run.tables['finding_items'] if f['check'] in checks)
         self.assertEqual(obtenido, ANTES_HALLAZGOS)
         obtenido = sorted((r['device_id'], r['item'], r['value_sanitized'], r['evaluated'])
@@ -346,7 +346,7 @@ class TestReferenciaHora(_Corrida):
         self.assertEqual(dev['clock_ref'], 'lab-r-80.txt:1')
         f = self.mg11(run, 'lab-r-80', 'clock offset')
         self.assertEqual(len(f), 1)
-        self.assertEqual(f[0]['confianza'], 'inferred')
+        self.assertEqual(f[0]['confidence'], 'inferred')
         self.assertIn('-6183 s', f[0]['description'])
         self.assertIn('file header', f[0]['description'])
         self.assertIn('lab-r-80.txt:1', f[0]['evidence_ref'])
@@ -435,7 +435,7 @@ class TestReferenciaHora(_Corrida):
         self.assertEqual((int(dev['clock_offset_s']), dev['clock_ref']), (-1800, 'lab-r-84.txt:4'))
         f = self.mg11(run, 'lab-r-84', 'clock offset')
         self.assertIn('annotated by the capture tool', f[0]['description'])
-        self.assertEqual(f[0]['confianza'], 'inferred')
+        self.assertEqual(f[0]['confidence'], 'inferred')
 
 
 class TestCsvNoReconocido(unittest.TestCase):

@@ -4,45 +4,45 @@
   "secret_scan": "ok",
   "aligned_configs": true,
   "devices": [
-    {"device_id": "fw2", "platform": "cisco_asa", "fuente_hostname": "prompt", "fuente_plataforma": "content"},
-    {"device_id": "sw2", "platform": "cisco_iosxe", "fuente_hostname": "config"},
-    {"device_id": "r2", "platform": "edgeos", "fuente_plataforma": "prompt"}
+    {"device_id": "fw2", "platform": "cisco_asa", "hostname_source": "prompt", "platform_source": "content"},
+    {"device_id": "sw2", "platform": "cisco_iosxe", "hostname_source": "config"},
+    {"device_id": "r2", "platform": "edgeos", "platform_source": "prompt"}
   ],
   "rows": {
     "units": [
-      {"device_id": "fw2", "ha_role": "Secondary", "ha_state": "Active", "fuente_ha~": "prompt (/sec)"}
+      {"device_id": "fw2", "ha_role": "Secondary", "ha_state": "Active", "ha_source~": "prompt (/sec)"}
     ],
     "routes": [
-      {"device_id": "fw2", "table": "static_config", "prefix": "0.0.0.0", "prefix_len": "0", "next_hop": "203.0.113.9", "interface": "INET", "fuente": "config"},
-      {"device_id": "fw2", "table": "static_config", "prefix": "10.30.0.0", "prefix_len": "16", "next_hop": "10.20.0.254", "fuente": "config"},
-      {"device_id": "sw2", "table": "static_config", "prefix": "0.0.0.0", "next_hop": "10.0.20.1", "fuente": "config"},
-      {"device_id": "sw2", "table": "Mgmt-vrf", "prefix": "0.0.0.0", "next_hop": "10.99.0.1", "fuente": "config"},
-      {"device_id": "r2", "prefix": "0.0.0.0", "prefix_len": "30", "interface": "wg5", "fuente": "runtime", "artefacto": "yes"},
-      {"device_id": "r2", "prefix": "10.40.254.0", "prefix_len": "30", "artefacto": "no"}
+      {"device_id": "fw2", "table": "static_config", "prefix": "0.0.0.0", "prefix_len": "0", "next_hop": "203.0.113.9", "interface": "INET", "data_source": "config"},
+      {"device_id": "fw2", "table": "static_config", "prefix": "10.30.0.0", "prefix_len": "16", "next_hop": "10.20.0.254", "data_source": "config"},
+      {"device_id": "sw2", "table": "static_config", "prefix": "0.0.0.0", "next_hop": "10.0.20.1", "data_source": "config"},
+      {"device_id": "sw2", "table": "Mgmt-vrf", "prefix": "0.0.0.0", "next_hop": "10.99.0.1", "data_source": "config"},
+      {"device_id": "r2", "prefix": "0.0.0.0", "prefix_len": "30", "interface": "wg5", "data_source": "runtime", "artifact": "yes"},
+      {"device_id": "r2", "prefix": "10.40.254.0", "prefix_len": "30", "artifact": "no"}
     ],
     "nat_rules": [
-      {"device_id": "fw2", "section": "auto", "line": "1", "type": "static", "real_if": "inside", "mapped_if": "INET", "original": "10.20.0.50/32 (SRV-WEB)", "translated": "203.0.113.12", "fuente": "config"},
-      {"device_id": "fw2", "section": "manual", "line": "1", "type": "static", "original": "10.20.0.0/24 (NET-IN)", "fuente": "config"},
-      {"device_id": "fw2", "section": "manual-after-auto", "line": "1", "type": "dynamic", "translated": "interface", "fuente": "config"}
+      {"device_id": "fw2", "section": "auto", "line": "1", "type": "static", "real_if": "inside", "mapped_if": "INET", "original": "10.20.0.50/32 (SRV-WEB)", "translated": "203.0.113.12", "data_source": "config"},
+      {"device_id": "fw2", "section": "manual", "line": "1", "type": "static", "original": "10.20.0.0/24 (NET-IN)", "data_source": "config"},
+      {"device_id": "fw2", "section": "manual-after-auto", "line": "1", "type": "dynamic", "translated": "interface", "data_source": "config"}
     ],
     "vlans": [
-      {"device_id": "sw2", "vlan": "1", "name": "default", "status": "active", "fuente": "rancid_header", "ports~": "Gi1/0/8"},
-      {"device_id": "sw2", "vlan": "10", "name": "USERS", "fuente": "rancid_header;config", "ports": "Gi1/0/9, Gi1/0/10"},
-      {"device_id": "sw2", "vlan": "20", "name": "SERVERS", "fuente": "rancid_header;config", "ports~": "Port-channel1 (trunk)"},
-      {"device_id": "sw2", "vlan": "30", "fuente": "config"},
-      {"device_id": "sw2", "vlan": "1002", "status": "act/unsup", "fuente": "rancid_header"}
+      {"device_id": "sw2", "vlan": "1", "name": "default", "status": "active", "data_source": "rancid_header", "ports~": "Gi1/0/8"},
+      {"device_id": "sw2", "vlan": "10", "name": "USERS", "data_source": "rancid_header;config", "ports": "Gi1/0/9, Gi1/0/10"},
+      {"device_id": "sw2", "vlan": "20", "name": "SERVERS", "data_source": "rancid_header;config", "ports~": "Port-channel1 (trunk)"},
+      {"device_id": "sw2", "vlan": "30", "data_source": "config"},
+      {"device_id": "sw2", "vlan": "1002", "status": "act/unsup", "data_source": "rancid_header"}
     ],
     "port_channels": [
-      {"device_id": "sw2", "port_channel": "Port-channel1", "protocol": "LACP", "status": "unknown", "members": "TenGigabitEthernet1/1/1;TenGigabitEthernet1/1/2", "fuente": "config"}
+      {"device_id": "sw2", "port_channel": "Port-channel1", "protocol": "LACP", "status": "unknown", "members": "TenGigabitEthernet1/1/1;TenGigabitEthernet1/1/2", "data_source": "config"}
     ],
     "neighbors": [
       {"device_id": "r2", "protocol": "ubnt", "remote_name": "r3", "neighbor_ip": "10.40.0.9"}
     ],
     "rancid_inventory": [
-      {"host": "10.40.0.1", "state": "up", "device_id": "r2", "cruce": "captured"},
-      {"host": "sw2", "device_id": "sw2", "cruce": "captured"},
-      {"host": "10.250.0.9", "state": "down", "comment": "retirado", "cruce": "not_captured"},
-      {"device_id": "fw2", "cruce": "outside_inventory"}
+      {"host": "10.40.0.1", "state": "up", "device_id": "r2", "cross_check": "captured"},
+      {"host": "sw2", "device_id": "sw2", "cross_check": "captured"},
+      {"host": "10.250.0.9", "state": "down", "comment": "retirado", "cross_check": "not_captured"},
+      {"device_id": "fw2", "cross_check": "outside_inventory"}
     ]
   },
   "no_rows": {

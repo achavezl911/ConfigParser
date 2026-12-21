@@ -21,14 +21,14 @@
     {
       "device_id": "fw3",
       "platform": "cisco_asa",
-      "fuente_plataforma": "signature",
-      "plataforma_validada": "no"
+      "platform_source": "signature",
+      "platform_validated": "no"
     },
     {
       "device_id": "sw3",
       "platform": "cisco_ios",
-      "fuente_plataforma": "signature",
-      "plataforma_validada": "no"
+      "platform_source": "signature",
+      "platform_validated": "no"
     }
   ],
   "rows": {
@@ -69,14 +69,14 @@
         "networks": "0",
         "subnets": "2",
         "routes_csv": "2",
-        "coincide": "yes"
+        "matches": "yes"
       },
       {
         "device_id": "fw3",
         "source": "static",
         "networks": "1",
         "subnets": "0",
-        "coincide": "yes"
+        "matches": "yes"
       },
       {
         "device_id": "fw3",
@@ -90,7 +90,7 @@
         "source": "total",
         "networks": "3",
         "subnets": "2",
-        "coincide": "yes"
+        "matches": "yes"
       }
     ],
     "nat_stats": [

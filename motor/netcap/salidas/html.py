@@ -266,7 +266,7 @@ def build_html_report(run, tables, devices, leeme):
                          'confidence: %s · recommendation: %s</p><p>%s</p><p class="ev mono">Evidence: %s</p></div>'
                          % (s, _h(f['finding_id']), s, SEVERITY_LABEL[s], _h(f['finding_id']), _h(f['check']),
                             _h(CHECKS[f['check']][0]), _h(safe_name(f['device_id'])), _h(f['device_id']),
-                            _h(f['ocurrencias']), _h(f['confianza']), _h(f['recommendation_category']),
+                            _h(f['occurrences']), _h(f['confidence']), _h(f['recommendation_category']),
                             _h(f['description']), _h(ev)))
     body.append(sec('findings', 'Findings', ''.join(cards) or '<p>No findings.</p>'))
     # Por equipo
@@ -274,7 +274,7 @@ def build_html_report(run, tables, devices, leeme):
     for d in tables['devices']:
         did = d['device_id']
         pairs = [(k, d.get(c, '')) for k, c in (
-            ('Platform', 'platform'), ('Platform source', 'fuente_plataforma'), ('Model', 'model'),
+            ('Platform', 'platform'), ('Platform source', 'platform_source'), ('Model', 'model'),
             ('Version', 'sw_version'), ('Serials', 'serials'), ('High availability', 'ha_mode'),
             ('Management IP', 'management_ip'), ('Complete configuration', 'config_complete'),
             ('Files', 'source_files'), ('Lifecycle', 'lifecycle'), ('Clock (offset s)', 'clock_offset_s'))
@@ -321,9 +321,9 @@ def build_html_report(run, tables, devices, leeme):
         ann += '<h3>%s reports</h3>' % _h(kind.upper()) + _html_table(
             ['c%d' % i for i in range(len(items[0]))],
             [dict(('c%d' % i, v) for i, (_k, v) in enumerate(p)) for p in items], [k for k, _v in items[0]])
-    red = collections.Counter((r['type'], r['clasificacion']) for r in tables['redactions'])
+    red = collections.Counter((r['type'], r['classification']) for r in tables['redactions'])
     ann += '<h3>Redactions (without values)</h3>' + _html_table(
-        ['type', 'clasificacion', 'n'], [{'type': k[0], 'clasificacion': k[1], 'n': v} for k, v in sorted(red.items())],
+        ['type', 'classification', 'n'], [{'type': k[0], 'classification': k[1], 'n': v} for k, v in sorted(red.items())],
         ['Type', 'Classification', 'Count'])
     miss = missing_command_rows(run, devices, tables)
     by_dev = collections.OrderedDict()

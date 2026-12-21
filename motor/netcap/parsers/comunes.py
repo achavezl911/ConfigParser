@@ -89,8 +89,8 @@ def _config_route(dev, ifname, net, mask, nh, ad, ref_, table):
     plen = mask_to_len(mask) if '.' in str(mask) else to_int(mask)
     dev.routes.append(RouteRec(table=table, code='S', protocol='static', prefix=net,
                                prefix_len=plen if plen is not None else '', next_hop=nh, interface=ifname, ad=ad,
-                               metric='', age='', selected='', ecmp_index='', ref=ref_, fuente='config',
-                               artefacto=''))
+                               metric='', age='', selected='', ecmp_index='', ref=ref_, data_source='config',
+                               artifact=''))
 
 
 def _ios_config_route(dev, toks, ref_):
