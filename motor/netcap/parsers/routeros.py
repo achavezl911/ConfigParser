@@ -195,8 +195,8 @@ def parse_ros_export(block, dev, ctx):
                                                ecmp_index=i, ref=r, data_source='config', artifact=''))
                 n += 1
         elif section == '/interface vlan' and s.startswith('add') and kv.get('vlan-id') and kv.get('name'):
-            dev.vlans.append({'vlan': kv['vlan-id'], 'name': kv['name'], 'status': 'deshabilitada' if
-                              kv.get('disabled') == 'yes' else 'activa', 'ports': [kv.get('interface', '')], 'ref': r})
+            dev.vlans.append({'vlan': kv['vlan-id'], 'name': kv['name'], 'status': 'disabled' if
+                              kv.get('disabled') == 'yes' else 'active', 'ports': [kv.get('interface', '')], 'ref': r})
             dev.iface(kv['name'])['vlan'] = kv['vlan-id']
             n += 1
         elif section.startswith(('/interface ethernet', '/interface bridge', '/interface wireguard')) and \
@@ -366,9 +366,9 @@ def parse_ros_snmp_community(block, dev, ctx):
             sec = m.group(1) if m else ''
         r = block.ref(rec['_ln'])
         if sec in ('none', ''):
-            dev.cfg['snmp_v12'].append({'value': 'comunidad SNMP (security=%s)' % (sec or '?'), 'ref': r})
+            dev.cfg['snmp_v12'].append({'value': 'SNMP community (security=%s)' % (sec or '?'), 'ref': r})
         else:
-            dev.cfg['snmp_v3'].append({'value': 'comunidad SNMP (security=%s)' % sec, 'ref': r})
+            dev.cfg['snmp_v3'].append({'value': 'SNMP community (security=%s)' % sec, 'ref': r})
         n += 1
     dev.flags.add('snmp_evidence')
     return n

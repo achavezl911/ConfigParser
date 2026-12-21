@@ -510,7 +510,7 @@ PASS v122.files_message.21_v122_basura_asa_lab-fw-31.txt
 PASS v122.salidas_sin.#### HERRAMIENTA
 PASS v122.salidas_sin.HERRAMIENTA [2026-
 PASS v122.sin_estado.truncated
-PASS v122.sin_estado.error_parser
+PASS v122.sin_estado.parser_error
 PASS v123.rtf.present.lab-sw-41.MG-04.snmp
 PASS v123.varias_capturas.absent.lab-sw-42.MG-06
 PASS v123.rtf.devices.lab-sw-41
@@ -531,7 +531,7 @@ PASS v123.salidas_sin.MobaXterm
 PASS v123.salidas_sin.\cf0
 PASS v123.salidas_sin.\par 
 PASS v123.sin_estado.truncated
-PASS v123.sin_estado.error_parser
+PASS v123.sin_estado.parser_error
 PASS v123.varias_capturas.cuenta.mac_table.lab-sw-42
 PASS v123.varias_capturas.cuenta.units.lab-sw-42
 PASS v123.show_snmp_host.redaccion.22_v123_rtf_mobaxterm_lab-sw-41.rtf.doc.9
@@ -553,7 +553,7 @@ PASS v124.routeros_nombre.interfaces.lab-mt-52,SRV-FARM
 PASS v124.files_message.26_v124_ios_lab-sw-50.txt
 PASS v124.salidas_sin.CANARY-V124
 PASS v124.sin_estado.truncated
-PASS v124.sin_estado.error_parser
+PASS v124.sin_estado.parser_error
 PASS v124.bgp_estado_pegado.cuenta.bgp_rib.lab-sw-50
 PASS v124.routeros_ecmp_estatica.cuenta.routes.lab-mt-52,10.20.0.0
 PASS v124.dos_palabras.redaccion.26_v124_ios_lab-sw-50.txt.11
@@ -579,7 +579,7 @@ PASS v125.routeros_export_sin_prompt.devices.lab-mt-54
 PASS v125.salidas_sin.CANARY-V125
 PASS v125.salidas_sin.Bienvenido al equipo de laboratorio
 PASS v125.sin_estado.truncated
-PASS v125.sin_estado.error_parser
+PASS v125.sin_estado.parser_error
 PASS v125.cdp_sin_duplicar_interfaz.cuenta.topology_edges.lab-sw-53,cdp
 PASS v125.routeros_export_rutas.cuenta.routes.lab-mt-54,config
 PASS v125.script_multilinea.redaccion.30_v125_routeros_export_lab-mt-54.rsc.25

@@ -99,8 +99,8 @@ def parse_ros_vlans(block, dev, ctx):
         if not name or not vid or not vid[0].isdigit():
             continue
         parent = (r.get('INTERFACE') or '').split()
-        dev.vlans.append({'vlan': vid[0], 'name': name[0], 'status': 'deshabilitada' if 'X' in r['_flags']
-                          else 'activa', 'ports': parent[:1], 'ref': block.ref(r['_ln'])})
+        dev.vlans.append({'vlan': vid[0], 'name': name[0], 'status': 'disabled' if 'X' in r['_flags']
+                          else 'active', 'ports': parent[:1], 'ref': block.ref(r['_ln'])})
         dev.iface(name[0])['vlan'] = vid[0]
         n += 1
     return n

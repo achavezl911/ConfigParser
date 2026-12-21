@@ -13,7 +13,7 @@
         "status": "unparsed"
       },
       {
-        "status": "error_parser"
+        "status": "parser_error"
       }
     ]
   },

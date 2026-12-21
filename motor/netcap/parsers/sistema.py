@@ -168,7 +168,7 @@ def parse_show_redundancy(block, dev, ctx):
             side = 'peer'
         m = re.match(r'^Redundancy Mode \(Operational\)\s*=\s*(.+)$', s)
         if m:
-            dev.set_fact('ha_mode', 'redundancia %s' % m.group(1).strip())
+            dev.set_fact('ha_mode', 'redundancy %s' % m.group(1).strip())
         m = re.match(r'^Current Software state\s*=\s*(.+)$', s)
         if m and side:
             states[side] = (m.group(1).strip(), ln)

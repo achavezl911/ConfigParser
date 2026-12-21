@@ -22,7 +22,7 @@ if MOTOR not in sys.path:
 import netcap_parser as N  # noqa: E402
 
 RUN_TIME = datetime.datetime(2026, 12, 1, 12, 0, 0, tzinfo=datetime.timezone.utc)
-NET = 'red 10.10.0.0/24'
+NET = 'network 10.10.0.0/24'
 
 
 # --- Muestra del criterio: un área, 4 routers, una red de tránsito, dos punto a punto, un stub, tres externas -------
@@ -184,8 +184,8 @@ class TestLsdbCriterio(unittest.TestCase):
         self.assertEqual(sorted(d), ['export/diagrams/ospf_area_0.dot', 'export/diagrams/ospf_graph.dot'])
         area = d['export/diagrams/ospf_area_0.dot']
         for line in ('"10.255.1.3" [label="10.255.1.3 (ASBR)"];',
-                     '"red 10.10.0.0/24" [shape=ellipse, label="transit\\n10.10.0.0/24"];',
-                     '"10.255.1.1" -- "red 10.10.0.0/24" [label="1"];',
+                     '"network 10.10.0.0/24" [shape=ellipse, label="transit\\n10.10.0.0/24"];',
+                     '"10.255.1.1" -- "network 10.10.0.0/24" [label="1"];',
                      '"10.255.1.2" -- "10.255.1.4" [label="10"];', '"10.255.1.3" -- "10.255.1.4" [label="10"];'):
             self.assertIn(line, area)
         self.assertEqual(area.count(' -- '), 5)

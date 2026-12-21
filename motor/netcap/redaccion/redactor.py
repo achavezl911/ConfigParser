@@ -352,18 +352,18 @@ class Redactor(object):
         return out
 
     def _cred_label(self, rule, line):
-        """Etiqueta legible de la credencial (sin valor): enable, usuario X, línea vty..."""
+        """Etiqueta legible de la credencial (sin valor): enable, user X, línea vty..."""
         s = line[:512].strip()
         m = re.match(r'^username\s+(\S+)', s)
         if m:
-            return 'usuario %s' % m.group(1)
+            return 'user %s' % m.group(1)
         if s.startswith('enable'):
             return 'enable'
         if rule.rtype == 'line_password':
             return self.top_line
         m = re.search(r'login user (\S+)', s)
         if m:
-            return 'usuario %s' % m.group(1)
+            return 'user %s' % m.group(1)
         return rule.rtype
 
 

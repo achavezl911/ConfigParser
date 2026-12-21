@@ -106,7 +106,7 @@ def _suggest_fix(platform, cmd):
         if m:
             return m.group(1)
     if re.match(r'^show ip bgp neighbors\s+advertised-routes$', c):
-        return 'show ip bgp neighbors <ip-del-vecino> advertised-routes'
+        return 'show ip bgp neighbors <neighbor-ip> advertised-routes'
     if c.startswith('how '):
         c = 's' + c
     if c == 'show cry':

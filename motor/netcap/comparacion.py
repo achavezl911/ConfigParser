@@ -83,12 +83,18 @@ LEGACY_VALUES = {
     'nat_rules': {'translated': {'interfaz': 'interface'}},
 }
 LEGACY_PATTERNS = {   # (tabla, campo): [(regex, reemplazo)]
-    ('finding_items', 'object'): [(re.compile(r'^rol '), 'role ')],
+    # EN-Q2: regla de pfSense sin etiqueta ('pf regla 12')
+    ('finding_items', 'object'): [(re.compile(r'^rol '), 'role '), (re.compile(r'^pf regla (?=\d+$)'), 'pf rule ')],
     ('vpn_peers', 'state'): [(re.compile(r'^último handshake '), 'last handshake '),
                              (re.compile(r'túnel '), 'tunnel ')],
     # EN-F3: grupos HSRP/VRRP ('grupo 10', 'activo=<ip>; standby=<ip>')
-    ('neighbors', 'neighbor_id'): [(re.compile(r'^grupo (?=\S+$)'), 'group ')],
+    # EN-Q2: y dominio vPC/VLT ('dominio 10')
+    ('neighbors', 'neighbor_id'): [(re.compile(r'^grupo (?=\S+$)'), 'group '),
+                                   (re.compile(r'^dominio (?=\S+$)'), 'domain ')],
     ('neighbors', 'remote_name'): [(re.compile(r'^activo=(?=\S*; standby=)'), 'active=')],
+    # EN-Q2: 'redundancia sso' (show redundancy) y 'trunk (permitidas 10,20)' (show interfaces trunk)
+    ('devices', 'ha_mode'): [(re.compile(r'^redundancia '), 'redundancy ')],
+    ('interfaces', 'vlan'): [(re.compile(r'^trunk \(permitidas (?=\S+\)$)'), 'trunk (allowed ')],
 }
 
 

@@ -98,7 +98,7 @@ def parse_interfaces_trunk(block, dev, ctx):
             rec['refs'].append(block.ref(ln))
             n += 1
         elif section == 'allowed':
-            rec['vlan'] = 'trunk (permitidas %s)' % parts[1]
+            rec['vlan'] = 'trunk (allowed %s)' % parts[1]
     return n
 
 
@@ -325,7 +325,7 @@ def parse_arp(block, dev, ctx):
             continue
         toks = s.replace('(', ' ').replace(')', ' ').split()
         ip = mip.group(1)
-        mac = mm.group(1).lower() if mm else '(incompleta)'
+        mac = mm.group(1).lower() if mm else '(incomplete)'
         iface = ''
         if ' on ' in s:
             iface = s.split(' on ', 1)[1].split()[0]
@@ -355,7 +355,7 @@ def parse_arp(block, dev, ctx):
                 age = between[0]   # NX-OS: IP, edad (hh:mm:ss), MAC, interfaz
             elif after_mac and after_mac[-1].isdigit() and iface and toks[0] == iface:
                 age = after_mac[-1]   # ASA: nameif, IP, MAC, edad en segundos
-        typ = 'permanente' if 'permanent' in s else ('incompleta' if incomplete else '')
+        typ = 'permanent' if 'permanent' in s else ('incomplete' if incomplete else '')
         if toks and toks[-1] == 'ARPA' or ' ARPA ' in s:
             typ = 'ARPA'
         dev.arp.append(ArpRec(vrf=vrf, ip=ip, mac=mac, interface=iface, age=age, type=typ, ref=block.ref(ln)))

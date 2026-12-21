@@ -881,7 +881,7 @@ class TestCLI(unittest.TestCase):
                     N.PARSER_REGISTRY[i] = (entry[0], entry[1], original, entry[3])
         self.assertEqual(code, 2)
         with open(os.path.join(o, 'export', 'tables', 'commands.csv'), encoding='utf-8-sig') as fh:
-            self.assertIn('show system info,error_parser', fh.read())  # v1.2.0 §2.13
+            self.assertIn('show system info,parser_error', fh.read())  # v1.2.0 §2.13
         for base, _d, files in os.walk(o):
             for f in files:
                 with open(os.path.join(base, f), 'rb') as fh:
@@ -1075,7 +1075,7 @@ class TestPhase2Parsers(unittest.TestCase):
                            'Gi1/0/47    on               802.1q         trunking      1', '',
                            'Port        Vlans allowed on trunk', 'Gi1/0/47    10,30,98-99', '',
                            'Port        Vlans allowed and active in management domain', 'Gi1/0/47    10,30')
-        self.assertEqual(dev.iface('GigabitEthernet1/0/47')['vlan'], 'trunk (permitidas 10,30,98-99)')
+        self.assertEqual(dev.iface('GigabitEthernet1/0/47')['vlan'], 'trunk (allowed 10,30,98-99)')
         dev, n, _c, _b = P(N.parse_interfaces_description, 'cisco', 'show interfaces description',
                            'Interface                      Status         Protocol Description',
                            'Gi1/0/1                        up             up       SCADA-HMI-01',
@@ -1132,7 +1132,7 @@ class TestPhase2Parsers(unittest.TestCase):
         dev, n, _c, _b = P(N.parse_arp, 'pfsense', 'arp -an',
                            '? (10.10.80.254) at 0c:c4:7a:00:00:01 on igb1 permanent [ethernet]',
                            '? (10.10.80.9) at (incomplete) on igb1 expired [ethernet]')
-        self.assertEqual([(a['mac'], a['interface']) for a in dev.arp], [('0c:c4:7a:00:00:01', 'igb1'), ('(incompleta)', 'igb1')])
+        self.assertEqual([(a['mac'], a['interface']) for a in dev.arp], [('0c:c4:7a:00:00:01', 'igb1'), ('(incomplete)', 'igb1')])
         dev, n, _c, _b = P(N.parse_arp, 'edgeos', 'show arp',
                            'Address                  HWtype  HWaddress           Flags Mask            Iface',
                            '10.10.98.2               ether   00:aa:bb:cc:00:01   C                     eth1')
@@ -2209,7 +2209,7 @@ class TestV122Garbage(unittest.TestCase):
         self.assertIn(b.exit_code, (0, 2))
         self.assertEqual(b.secret_scan['result'], 'ok')
         self.assertEqual(self._summary(a)['devices'], self._summary(b)['devices'])
-        self.assertFalse([c for c in b.tables['commands'] if c['status'] == 'error_parser'])
+        self.assertFalse([c for c in b.tables['commands'] if c['status'] == 'parser_error'])
         self.assertEqual(self._summary(a)['redactions'], self._summary(b)['redactions'])
         outputs = N._read_all_outputs(os.path.join(self.work, 'o_dirty'))
         for key, val in outputs.items():

@@ -224,7 +224,7 @@ class TestMuestraA(_ConCorrida):
         r = self.fila('interfaces', 'lab-sw-61', interface='GigabitEthernet1/0/2')
         self.assertEqual((r['oper_status'], r['vlan'], r['description']), ('err-disabled', '20', 'CAM-LAB-02'))
         r = self.fila('interfaces', 'lab-sw-61', interface='Port-channel1')
-        self.assertEqual(r['vlan'], 'trunk (permitidas 10,20,99)')
+        self.assertEqual(r['vlan'], 'trunk (allowed 10,20,99)')
         self.assertIn('a_tech_ios122_sin_prompt.txt:287', r['source_ref'])   # línea real de show interfaces trunk
         r = self.fila('vlans', 'lab-sw-61', vlan='10')
         self.assertEqual((r['name'], r['ports'], r['source_ref']),

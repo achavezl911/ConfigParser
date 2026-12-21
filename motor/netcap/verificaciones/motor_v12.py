@@ -539,7 +539,7 @@ class CheckEngineV12(object):
             v = (a['vrf'] or '').lower()
             v = '' if v in ('global', 'default') else v
             arp_by_vrf[v]   # la VRF se capturó aunque solo tenga entradas incompletas
-            if a['mac'] != '(incompleta)':
+            if a['mac'] != '(incomplete)':
                 arp_by_vrf[v].add(a['ip'])   # una entrada Incomplete no es ARP resuelto
         nets = [n for n in (iface_net(rec) for rec in dev.ifaces.values()) if n is not None and n.prefixlen < 32]
         seen = set()

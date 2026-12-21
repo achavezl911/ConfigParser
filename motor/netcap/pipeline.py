@@ -140,7 +140,7 @@ def run_pipeline(opts):
     run.finding_items = finding_items
     run.coverage = coverage
     run.devices = devices
-    unparsed = sum(1 for c in tables['commands'] if c['status'] in ('unparsed', 'truncated', 'error_parser'))
+    unparsed = sum(1 for c in tables['commands'] if c['status'] in ('unparsed', 'truncated', 'parser_error'))
     skipped = sum(1 for f in run.files if f.status != 'parsed')
     write_outputs(run, opts, key, devices, tables)
     if run.secret_scan.get('result') != 'ok':

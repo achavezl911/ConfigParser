@@ -86,7 +86,7 @@ def parse_vpc(block, dev, ctx):
         st = d.get('peer status', ('', 0))[0]
         ka = d.get('vpc keep-alive status', ('', 0))[0]
         dev.neighbors.append(_new_neighbor('vpc', block, d['vpc domain id'][1],
-                                           neighbor_id='dominio %s' % d['vpc domain id'][0], state=st,
+                                           neighbor_id='domain %s' % d['vpc domain id'][0], state=st,
                                            remote_name='keep-alive: %s' % ka if ka else '',
                                            established='formed ok' in st.lower()))
         n += 1
@@ -109,7 +109,7 @@ def parse_vlt(block, dev, ctx):
     role = d.get('role', ('', 0))[0]
     if role:
         dev.set_fact('ha_mode', 'VLT %s' % role)
-    dev.neighbors.append(_new_neighbor('vlt', block, dom[1], neighbor_id='dominio %s' % dom[0], state=st,
+    dev.neighbors.append(_new_neighbor('vlt', block, dom[1], neighbor_id='domain %s' % dom[0], state=st,
                                        remote_name='ICL: %s' % d.get('icl link status', ('', 0))[0]
                                        if 'icl link status' in d else '', established=st.lower() == 'up'))
     return 1

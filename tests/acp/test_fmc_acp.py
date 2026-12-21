@@ -48,7 +48,9 @@ def _sin_fecha_ni_version(b):
 
 
 def _sin_textos(b):
-    """XML sin el contenido de los nodos de texto ni los nombres de hoja (1.6.1, EN-F2)."""
+    """XML sin el contenido de los nodos de texto ni los nombres de hoja (1.6.1, EN-F2), y sin el título ni el autor
+    de docProps/core.xml (EN-Q2)."""
+    b = re.sub(rb'(<dc:(title|creator)>)[^<]*(</dc:\2>)', rb'\1\3', b)
     b = re.sub(rb'(<(?:t|vt:lpstr)(?: [^>]*)?>)[^<]*(</(?:t|vt:lpstr)>)', rb'\1\2', b)
     if b.find(b'<sst ') >= 0:   # tabla de cadenas: solo textos (dos textos pueden coincidir al traducirse)
         return b''

@@ -413,8 +413,8 @@ def _assert_v123(check, run, t, outputs, v):
         files = json.loads(meta).get('files', []) if meta else []
         rows = [f for f in files if f.get('source_file') == cm['source_file']]
         ok = len(rows) == 1
-        if ok and 'evaluada' in cm:
-            ok = all(b.get('evaluada') == cm['evaluada'] for b in rows[0]['blocks'])
+        if ok and 'evaluated' in cm:
+            ok = all(b.get('evaluated') == cm['evaluated'] for b in rows[0]['blocks'])
         if ok and 'contains' in cm:
             ok = cm['contains'] in outputs.get('export/' + rows[0]['sanitized_file'], '')
         check('v123.configs_sanitized.%s.%s' % (cm['device'], cm['source_file']), ok, '')
@@ -804,7 +804,7 @@ def selftest_assertions(samples_dir, workdir, expected=None):
 def run_selftest(samples_dir):
     """--selftest: imprime PASS/FAIL por aserción; código 0 solo si todo pasa."""
     if not os.path.isdir(fs_path(samples_dir)):
-        raise FatalError('No existe el directorio --samples.')
+        raise FatalError('The --samples folder does not exist.')
     work = tempfile.mkdtemp(prefix='netcap_selftest_')
     try:
         results = selftest_assertions(samples_dir, work)

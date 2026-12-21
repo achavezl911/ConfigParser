@@ -329,7 +329,7 @@ def build_ftd_views(run, dev):
         if parent_hits and v['hits_acl'] is not None:
             children = sum(r['hitcnt'] or 0 for r in v['acl_rows'] if r.get('parent') is not None)
             if sum(parent_hits) != children:
-                run.counter_notes.append((dev.device_id, v['object'], 'hitcnt padre=%s, suma ACE=%s'
+                run.counter_notes.append((dev.device_id, v['object'], 'parent hitcnt=%s, ACE sum=%s'
                                           % (sum(parent_hits), children)))
     return list(views.values())
 
@@ -555,7 +555,7 @@ def build_pf_views(run, dev):
     """Una vista por regla de filtrado de pfctl -s rules."""
     views = []
     for r in dev.pf_rules:
-        obj = r['label'] or 'pf regla %d' % r['line']
+        obj = r['label'] or 'pf rule %d' % r['line']
         v = _new_view(dev, obj, r['label'], r['category'], r['action'], r['ref'])
         v['order'] = r['line']
         v['is_permit'] = r['action'] == 'pass'

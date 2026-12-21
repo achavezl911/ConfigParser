@@ -375,9 +375,9 @@ def config_sanitized_files(dev):
                 'alignment': 'line N = line N of the source',
                 'blocks': [dict({'line_start': cb['start'], 'line_end': cb['end'], 'command': cb['cmd'],
                                  'complete': bool(cb['complete'])},
-                                **({'evaluada': 'no (identical to another capture of the same device)'}
+                                **({'evaluated': 'no (identical to another capture of the same device)'}
                                    if cb.get('duplicate') else
-                                   ({'evaluada': 'no (replaced by a newer configuration)'}
+                                   ({'evaluated': 'no (replaced by a newer configuration)'}
                                     if cb.get('superseded') else {})))
                            for cb in blocks],
                 'omitted_lines_certificates': _ranges(omitted),

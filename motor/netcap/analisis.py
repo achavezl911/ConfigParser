@@ -436,20 +436,20 @@ def lsdb_unique(devices):
 
 
 def _lsdb_transit_names(nets):
-    """(área, DR) -> 'red <prefijo>/<máscara>' según el LSA de red (Link State ID = IP del DR, Network Mask)."""
+    """(área, DR) -> 'network <prefijo>/<máscara>' según el LSA de red (Link State ID = IP del DR, Network Mask)."""
     names = {}
     for _did, r in nets:
         mlen = r.get('mask_len')
         net = make_net(r['lsa_id'], mlen) if is_ipv4(r['lsa_id']) and str(mlen).isdigit() else None
         if net is not None:
-            names.setdefault((ospf_area_key(r['area']), r['lsa_id']), 'red %s' % net)
+            names.setdefault((ospf_area_key(r['area']), r['lsa_id']), 'network %s' % net)
     return names
 
 
 def _lsdb_graph(devices):
     """Grafo de la LSDB sin duplicados: {área: {'name', 'routers', 'nets', 'edges'}}. Aristas punto a punto
-    (router <-> router) y de red de tránsito (cada router adjunto <-> red); la red es 'red <prefijo>/<máscara>' si hay
-    LSA de red, si no 'red DR <IP del DR>'. edges: (a, b) -> {'metric', 'refs'}."""
+    (router <-> router) y de red de tránsito (cada router adjunto <-> red); la red es 'network <prefijo>/<máscara>'
+    si hay LSA de red, si no 'network DR <IP del DR>'. edges: (a, b) -> {'metric', 'refs'}."""
     links, _exts, nets = lsdb_unique(devices)
     names = _lsdb_transit_names(nets)
     areas = collections.OrderedDict()
@@ -467,7 +467,7 @@ def _lsdb_graph(devices):
             e['refs'].append(ref)
 
     def transit(g, ak, dr):
-        name = names.get((ak, dr)) or 'red DR %s' % dr
+        name = names.get((ak, dr)) or 'network DR %s' % dr
         g['nets'].setdefault(name, dr)
         return name
 
@@ -499,7 +499,7 @@ def lsdb_edges(devices, lookup):
         for (a, b), e in g['edges'].items():
             ends = []
             for x in (a, b):
-                if x.startswith('red '):
+                if x.startswith('network '):
                     ends.append((x, True))
                 else:
                     d = lookup(x)
@@ -507,7 +507,7 @@ def lsdb_edges(devices, lookup):
             (na, ra), (nb, rb) = ends
             if na == nb:
                 continue
-            if not b.startswith('red '):
+            if not b.startswith('network '):
                 (na, ra), (nb, rb) = sorted(ends)
             x = edges.setdefault((na, nb), {'resolved': True, 'refs': set()})
             x['resolved'] = x['resolved'] and ra and rb
@@ -533,7 +533,7 @@ def diagram_ospf_areas(tables, devices):
             tag = (' (ABR)' if r.get('abr') == 'yes' else '') + (' (ASBR)' if r.get('asbr') == 'yes' else '')
             lines.append('  %s [label=%s];' % (dot_id(rid), dot_id(rid + tag)))
         for name, dr in sorted(g['nets'].items()):
-            label = 'transit\\n%s' % (name[len('red '):] if not name.startswith('red DR ') else 'DR ' + dr)
+            label = 'transit\\n%s' % (name[len('network '):] if not name.startswith('network DR ') else 'DR ' + dr)
             lines.append('  %s [shape=ellipse, label=%s];' % (dot_id(name), dot_id(label)))
         for (a, b), e in sorted(g['edges'].items()):
             attr = ' [label=%s]' % dot_id(str(e['metric'])) if e['metric'] != '' else ''
@@ -627,7 +627,7 @@ def diagram_ospf(run, tables):
                 seen_edges.add(k)
                 lines.append('  %s -- %s [label=%s];' % (dot_id(k[0]), dot_id(k[1]), dot_id(str(r['metric']))))
         elif 'transit' in lt:
-            net = 'red ' + r['link_id']
+            net = 'network ' + r['link_id']
             if net not in seen_nodes:
                 seen_nodes.add(net)
                 lines.append('  %s [shape=ellipse, label=%s];' % (dot_id(net), dot_id('transit\\nDR ' + r['link_id'])))

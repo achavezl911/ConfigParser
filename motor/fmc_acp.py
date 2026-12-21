@@ -381,7 +381,7 @@ class PdfDocument(object):
         try:
             sx = d.rfind(b'startxref')
             if sx < 0:
-                raise PdfError('no hay "startxref"')
+                raise PdfError('no "startxref" found')
             off = Lexer(d, sx + 9).next()
             seen = set()
             first = True
@@ -408,7 +408,7 @@ class PdfDocument(object):
         d = self.data
         lex = Lexer(d, off)
         if lex.next() != 'xref':
-            raise PdfError('xref no clásica en %d' % off)
+            raise PdfError('non-classic xref at %d' % off)
         while True:
             save = lex.pos
             start = lex.next()
@@ -416,13 +416,13 @@ class PdfDocument(object):
                 break
             count = lex.next()
             if not isinstance(start, int) or not isinstance(count, int):
-                raise PdfError('xref corrupta')
+                raise PdfError('corrupt xref')
             lex.skip_ws()
             p = lex.pos
             for i in range(count):
                 m = re.match(rb'\s*(\d{10})\s+(\d{5})\s+([nf])', d[p:p + 24])
                 if not m:
-                    raise PdfError('entrada xref inválida')
+                    raise PdfError('invalid xref entry')
                 p += m.end()
                 while p < len(d) and d[p] in b' \r\n':
                     p += 1
@@ -434,10 +434,10 @@ class PdfDocument(object):
                         self.offsets[num] = int(m.group(1))
             lex.pos = p
             if lex.pos == save:
-                raise PdfError('xref sin avance')
+                raise PdfError('xref does not advance')
         trailer = parse_object(lex)
         if not isinstance(trailer, dict):
-            raise PdfError('trailer inválido')
+            raise PdfError('invalid trailer')
         return trailer
 
     def _rebuild(self):
@@ -1566,7 +1566,7 @@ def _interpret_tables(rep, seq):
         elif is_rule_header and k1 != 'referenced objects':
             # Título "N:nombre" fuera de la sección Rules (p. ej. si se perdió el
             # encabezado "Rules" por una página dañada): se trata como regla.
-            _rule_table(rep, t, h2 or '(sección no identificada)')
+            _rule_table(rep, t, h2 or '(unidentified section)')
             if not getattr(rep, '_warned_rules_outside', False):
                 rep._warned_rules_outside = True
                 rep.issue('ADVERTENCIA', 'Sections', 'Rules were found outside the "Rules" section (from rule '
@@ -1657,7 +1657,7 @@ def _rule_table(rep, t, category):
 
 def _object_table(rep, t):
     h1, h2, h3 = t.path
-    otype = h2 or 'Objeto'
+    otype = h2 or 'Object'
     if h3:
         otype = '%s - %s' % (h2, h3)
     k2 = _section_key(h2)
@@ -1970,14 +1970,14 @@ def analyze(rep):
                 continue
             new, j, a = rejoin_wrapped(vals, known)
             r.fields[f] = new
-            joins.extend('regla %s, %s: "%s"' % (r.number, f, x) for x in j)
+            joins.extend('rule %s, %s: "%s"' % (r.number, f, x) for x in j)
             amb.extend((r.number, f, x, y, p) for x, y, p in a)
     for o in rep.objects:
         if o.values and not o.attrs:
             new, j, a = rejoin_wrapped(o.values, known)
             o.values = new
-            joins.extend('objeto %s: "%s"' % (o.name, x) for x in j)
-            amb.extend(('objeto ' + o.name, '', x, y, p) for x, y, p in a)
+            joins.extend('object %s: "%s"' % (o.name, x) for x in j)
+            amb.extend(('object ' + o.name, '', x, y, p) for x, y, p in a)
     by_name = {}
     for o in rep.objects:
         by_name.setdefault(o.name, []).append(o)
@@ -2028,7 +2028,7 @@ def analyze(rep):
 
     for g in groups:
         t = gtype(g)
-        g.subtype = 'Grupo de %s (inferido)' % t if t else 'Grupo (tipo no determinado)'
+        g.subtype = 'Group of %s (inferred)' % t if t else 'Group (type not determined)'
 
     # Familia de cada objeto (Network / Port / URL, o None si no se sabe) para que un
     # nombre solo cuente como uso en los campos de regla de su mismo tipo (p. ej. la
@@ -2105,7 +2105,7 @@ def analyze(rep):
                     continue
                 missing.setdefault(v, set()).add(r.number)
     if missing:
-        sample = ', '.join('%s (reglas %s)' % (k, ', '.join(str(x) for x in sorted(v)[:5]))
+        sample = ', '.join('%s (rules %s)' % (k, ', '.join(str(x) for x in sorted(v)[:5]))
                            for k, v in sorted(missing.items())[:15])
         rep.issue('INFO', 'References', 'Names used in rules that are not in "Referenced Objects" (they may be '
                   'system objects or literals): %d. %s' % (len(missing), sample))
@@ -2206,7 +2206,7 @@ class XlsxBook(object):
                     continue
                 ref = '%s%d' % (col_letter(ci), ri)
                 if isinstance(v, bool):
-                    v = 'Sí' if v else 'No'
+                    v = 'Yes' if v else 'No'
                 if isinstance(v, (int, float)):
                     s = style if style is not None else ST_NUM
                     cells.append('<c r="%s" s="%d"><v>%s</v></c>' % (ref, s, repr(v) if isinstance(v, float) else v))
@@ -2278,8 +2278,8 @@ class XlsxBook(object):
                 '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
                 'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
                 'xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
-                '<dc:title>Extracción de Access Control Policy (FMC)</dc:title>'
-                '<dc:creator>fmc_acp_pdf_a_excel %s</dc:creator>'
+                '<dc:title>Access Control Policy extraction (FMC)</dc:title>'
+                '<dc:creator>fmc_acp %s</dc:creator>'
                 '<dcterms:created xsi:type="dcterms:W3CDTF">%s</dcterms:created>'
                 '<dcterms:modified xsi:type="dcterms:W3CDTF">%s</dcterms:modified>'
                 '</cp:coreProperties>' % (__version__, now, now))

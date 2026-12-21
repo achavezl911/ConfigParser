@@ -331,7 +331,7 @@ class FileProcessor(object):
     def _start_rancid(self, ctype, lineno):
         """Respaldo de RANCID: todo el archivo es una configuración (con encabezado de comentarios)."""
         self.rancid = ctype
-        family, cmd = RANCID_FAMILIES.get(ctype, (None, '(respaldo RANCID: %s)' % ctype))
+        family, cmd = RANCID_FAMILIES.get(ctype, (None, '(RANCID backup: %s)' % ctype))
         self.session = Session(family)
         self.redactor.start_block(family, cmd)
         self._start_block(family, cmd, lineno)
@@ -662,7 +662,7 @@ class FileProcessor(object):
                 else:
                     status = 'parsed'
             except Exception as exc:  # el bloque queda sin datos; nunca se registra su contenido
-                status = 'error_parser'
+                status = 'parser_error'
                 self.run.log('Parser %s failed on %s (exception type: %s)'
                              % (b.parser_name, b.ref(), type(exc).__name__))
                 dev.notes.append(('parser_error', b.ref(), b.parser_name, type(exc).__name__))
