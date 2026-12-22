@@ -154,6 +154,8 @@ CHECKS = collections.OrderedDict([
                'presence')),
     ('L2-01', ('VLAN referenced on a port but missing from the VLAN database', 'create the VLAN or remove it from the port',
                'presence')),
+    # --- 1.8.0 ---
+    ('MG-12', ('Running configuration changed after it was last saved', 'save the running configuration', 'presence')),
 ])
 
 # Verificaciones del catálogo v1.0 (expected_results.json de samples/ se compara solo contra estas).

@@ -8,9 +8,10 @@ import os
 import re
 
 from .constantes import FatalError
-from .util import dot_id, fs_path, host_key, si_no, to_int
+from .util import dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_no, to_int
 from .ipv4 import is_ipv4, make_net
 from .modelo import expand_iface, iface_key
+from .parsers.comunes import TZ_OFFSETS
 
 
 # =============================================================================
@@ -323,6 +324,108 @@ def clock_offsets(run, devices):
             dev.facts['clock_dt_utc'] = utc
             if cr:
                 dev.facts['clock_offset_s'] = int((utc - cr['utc']).total_seconds())
+
+
+# --- Configuración sin guardar (1.8.0, R-10) ---------------------------------------------
+
+IOS_SAVE_PLATFORMS = ('cisco_ios', 'cisco_iosxe', 'cisco_wlc9800')
+_SAVE_MARKS = (
+    ('changed', re.compile(r'^!\s*Last configuration change at (?P<when>.+?)(?:\s+by\s+(?P<user>\S+))?\s*$')),
+    ('saved', re.compile(r'^!\s*NVRAM config last updated at (?P<when>.+?)(?:\s+by\s+(?P<user>\S+))?\s*$')),
+    ('saved', re.compile(r'^: Written by (?P<user>\S+) at (?P<when>.+?)\s*$')),
+    ('unchanged', re.compile(r'^!\s*No configuration change since last restart')))
+_NORMAL_STAMP_RE = re.compile(r'^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d) (\S+)$')
+
+
+def _config_mark(when, user, evidence):
+    """Una marca de hora de la configuración: como la escribe el equipo ('raw') y normalizada ('text')."""
+    return {'raw': when + (' by ' + user if user else ''), 'text': normalize_cisco_timestamp(when), 'user': user or '',
+            'ref': evidence}
+
+
+def _mark_times(dev, mark):
+    """(hora local, hora UTC) de una marca; UTC es None si la zona no se conoce, y las dos si no se entiende."""
+    m = _NORMAL_STAMP_RE.match(mark['text'])
+    if not m:
+        return None, None
+    try:
+        local = datetime.datetime(*[int(x) for x in m.groups()[:6]])
+    except ValueError:
+        return None, None
+    tz = m.group(7).upper()
+    off = TZ_OFFSETS.get(tz)
+    utc = local - datetime.timedelta(hours=off) if off is not None else None
+    return local, device_clock_utc(dev, {'tz': tz, 'local': local, 'utc': utc})
+
+
+def _block_marks(cb):
+    """La primera marca de cada clase de un bloque de configuración."""
+    out = {}
+    for ln, t in cb['lines']:
+        if t[:1] not in ('!', ':'):
+            continue
+        for kind, rx in _SAVE_MARKS:
+            m = rx.match(t.strip()) if kind not in out else None
+            if m:
+                g = m.groupdict()
+                out[kind] = _config_mark(g.get('when') or '', g.get('user'), ref(cb['file'], ln))
+    return out
+
+
+def _running_marks(run, dev):
+    """(bloque, marcas) de la configuración en uso más reciente, o (None, {}). Nunca show startup-config. Entran también
+    los bloques que merge() dejó como copia: la huella no ve las marcas, y la copia puede ser la de después de guardar.
+    Con hora de cambio en todos gana la mayor (y luego la de guardado); si no, el último en el orden de los archivos."""
+    pos = dict((info.name, i) for i, info in enumerate(run.files))
+    found = []
+    for cb in dev.config_blocks + dev.superseded_config_blocks:
+        if cb.get('startup'):
+            continue
+        marks = _block_marks(cb)
+        if marks or cb.get('complete') or cb.get('exclude') is not None:
+            found.append((cb, marks))
+    if not found:
+        return None, {}
+    found.sort(key=lambda x: (pos.get(x[0]['file'], -1), x[0]['start']))
+    changed = [_mark_times(dev, mk['changed']) if 'changed' in mk else (None, None) for _cb, mk in found]
+    if all(local for local, _utc in changed):
+        saved = [_mark_times(dev, mk['saved']) if 'saved' in mk else (None, None) for _cb, mk in found]
+        k = 1 if all(utc for _local, utc in changed) else 0
+        best = max(range(len(found)), key=lambda i: (changed[i][k], saved[i][k] or datetime.datetime.min, i))
+        return found[best]
+    return found[-1]
+
+
+def config_saves(run, devices):
+    """devices.csv: last_config_saved y unsaved_changes ('yes', 'no', 'unknown'). Las dos horas salen de la misma
+    captura y se comparan en UTC; con una zona desconocida, 'unknown'. Nunca contra la hora de la corrida."""
+    for dev in devices:
+        state = 'unknown'
+        ios = dev.platform in IOS_SAVE_PLATFORMS
+        if ios or dev.platform == 'cisco_asa':
+            cb, marks = _running_marks(run, dev)
+            changed, saved, unchanged = marks.get('changed'), marks.get('saved'), 'unchanged' in marks
+            if ios and changed:
+                by = ' by ' + changed['user'] if changed['user'] else ''
+                dev.facts['last_config_change'] = changed['text'] + by
+            elif ios and unchanged:
+                dev.facts.pop('last_config_change', None)   # la que hubiera es de otro bloque (show startup-config)
+            elif not ios:
+                # ASA: la hora del cambio está en show version; solo vale la del mismo archivo que la configuración
+                mods = [e for e in dev.cfg.get('config_modified', []) if cb is None or e['file'] == cb['file']]
+                unchanged = bool(mods) and not mods[-1]['value']
+                changed = _config_mark(mods[-1]['value'], '', mods[-1]['ref']) if mods and not unchanged else None
+            if saved:
+                dev.facts['last_config_saved'] = saved['raw']
+            if unchanged:
+                state = 'no'
+            elif changed and saved:
+                a, b = _mark_times(dev, changed)[1], _mark_times(dev, saved)[1]
+                if a is not None and b is not None:
+                    state = 'yes' if a > b else 'no'
+                    dev.facts['config_save_marks'] = {'changed': changed['text'], 'saved': saved['text'],
+                                                      'ref': changed['ref'] + ';' + saved['ref']}
+        dev.facts['unsaved_changes'] = state
 
 
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------

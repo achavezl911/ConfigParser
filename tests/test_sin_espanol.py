@@ -205,11 +205,11 @@ PALABRAS_APROBADAS = frozenset("""
     ports prefix prefixes prio priority process product profile protected protocol pseudo pseudonymize query
     rancid rate raw rcv rd reach real reason received recommendation records redaction redactions ref reference
     register registry reload remote replicates reset resolved responder result rib role rom root route router
-    routers routes row rule rules run runts rx s sanitized scan scanned script scrubbed secondary secret section
+    routers routes row rule rules run runts rx s sanitized saved scan scanned script scrubbed secondary secret section
     security seen segmentation selected sen seq serial serials server services session sessions severity sha256
     shadowed short single size skipped sn source span speed src standby start state stats status stp stratum
     stub subnets summary sw synced table tag tags tech temperature time to too tool topology total transceivers
-    translate translated truncated tx type types undersize unit units unparsed unsupported untranslate uptime
+    translate translated truncated tx type types undersize unit units unparsed unsaved unsupported untranslate uptime
     use used utc v validated value values version versions via vid vip vlan vlans voltage vpn vrf vrfs weak
     weight xmit zone zones
 """.split())

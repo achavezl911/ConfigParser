@@ -1,0 +1,171 @@
+# -*- coding: utf-8 -*-
+"""ConfigParser 1.8.0 (180-B, R-10): devices.last_config_saved, devices.unsaved_changes y MG-12. Solo muestras
+sintéticas."""
+
+import re
+import unittest
+
+from tests.netcap.test_v150 import N, _Corrida, asa
+
+MOTIVO = 'no saved-configuration time in the capture'
+LUN = '09:00:00 UTC Mon Nov 23 2026'
+MAR = '10:00:00 UTC Tue Nov 24 2026'
+MIE = '17:42:42 UTC Wed Nov 25 2026'
+JUE = '08:00:00 UTC Thu Nov 26 2026'
+SIN_CAMBIO = '! No configuration change since last restart'
+
+
+def ios(cambio=None, guardada=None, cuerpo=(), cmd='show running-config', antes=('Current configuration : 2048 bytes',),
+        extra=()):
+    marcas = list(extra)
+    if cambio:
+        marcas.append('! Last configuration change at %s by netadmin' % cambio)
+    if guardada:
+        marcas.append('! NVRAM config last updated at %s by netadmin' % guardada)
+    return (['lab-sw-90#' + cmd] + list(antes) + ['!'] + marcas + ['!', 'version 15.2', '!', 'hostname lab-sw-90', '!'] +
+            list(cuerpo) + ['interface GigabitEthernet0/1', ' ip address 10.90.1.1 255.255.255.0', '!', 'end', '',
+                            'lab-sw-90#'])
+
+
+def startup(cambio, guardada):
+    return ios(cambio, guardada, cmd='show startup-config', antes=('Using 2048 out of 65536 bytes',))
+
+
+def asa_version(linea, host='lab-fw-90'):
+    return ['%s# show version' % host, '', 'Cisco Adaptive Security Appliance Software Version 9.12(4)', '',
+            '%s up 10 days 2 hours' % host, linea, '%s# ' % host]
+
+
+def asa_config(escrita=None, cmd='show running-config'):
+    lineas = asa('lab-fw-90', cmd, [])
+    if escrita:
+        lineas.insert(2, ': Written by enable_15 at %s' % escrita)
+    return lineas
+
+
+def modificada(hora):
+    return 'Configuration last modified by enable_15 at %s' % hora
+
+
+class TestSinGuardar(_Corrida):
+
+    def comprobar(self, archivos, estado, guardada='', cambio=None, did='lab-sw-90'):
+        """Corre los archivos y comprueba las dos columnas, la cobertura y el hallazgo MG-12; devuelve el hallazgo."""
+        if isinstance(archivos, list):
+            archivos = {'a.txt': archivos}
+        run = self.corrida(archivos, 'in%d' % getattr(self, 'n', 0))
+        self.n = getattr(self, 'n', 0) + 1
+        dev = [d for d in run.tables['devices'] if d['device_id'] == did][0]
+        self.assertEqual((dev['unsaved_changes'], dev['last_config_saved']), (estado, guardada))
+        if cambio is not None:
+            self.assertEqual(dev['last_config_change'], cambio)
+        self.assertEqual(self.cobertura(run, did, 'MG-12'),
+                         ('no', MOTIVO) if estado == 'unknown' else ('yes', 'evaluated'))
+        items = [f for f in run.tables['finding_items'] if f['check'] == 'MG-12']
+        self.assertEqual(len(items), 1 if estado == 'yes' else 0)
+        return items[0] if items else None
+
+    def test_columnas_y_catalogo(self):
+        self.assertEqual(N.TABLE_COLUMNS['devices'][-2:], ['last_config_saved', 'unsaved_changes'])
+        for c in ('last_config_saved', 'unsaved_changes'):
+            self.assertIn(c, N.COLUMN_LABELS)
+        self.assertEqual(N.CHECKS['MG-12'][0], 'Running configuration changed after it was last saved')
+
+    def test_sin_guardar(self):
+        f = self.comprobar(ios(MIE, MAR), 'yes', MAR + ' by netadmin', '2026-11-25 17:42:42 UTC by netadmin')
+        self.assertEqual((f['severity'], f['confidence'], f['object'], f['evidence_ref']),
+                         ('medium', 'confirmed by output', 'running-config', 'a.txt:4;a.txt:5'))
+        self.assertEqual(f['description'], 'Configuration changed at 2026-11-25 17:42:42 UTC and last saved at '
+                         '2026-11-24 10:00:00 UTC: a reload would lose the difference. Entering configuration mode '
+                         'without changing anything also updates the first time.')
+
+    def test_guardada(self):
+        self.comprobar(ios(MIE, JUE), 'no', JUE + ' by netadmin')
+        self.comprobar(ios(MIE, MIE), 'no', MIE + ' by netadmin')   # la misma hora no es «sin guardar»
+
+    def test_sin_una_marca(self):
+        self.comprobar(ios(MIE), 'unknown')
+        self.comprobar(ios(None, MAR), 'unknown', MAR + ' by netadmin')
+        self.comprobar(ios(), 'unknown')
+
+    def test_sin_cambios_desde_el_reinicio(self):
+        self.comprobar(ios(None, MAR, extra=[SIN_CAMBIO]), 'no', MAR + ' by netadmin', '')
+        # la hora vieja de show startup-config no llena last_config_change
+        self.comprobar(startup(LUN, MAR) + ios(None, MAR, extra=[SIN_CAMBIO]), 'no', MAR + ' by netadmin', '')
+
+    def test_zonas_distintas(self):
+        # 10:30 EST son las 15:30 UTC: por la hora local parecería guardada
+        self.comprobar(ios('10:30:00 EST Wed Nov 25 2026', '12:00:00 UTC Wed Nov 25 2026'), 'yes',
+                       '12:00:00 UTC Wed Nov 25 2026 by netadmin')
+        self.comprobar(ios('12:00:00 UTC Wed Nov 25 2026', '10:30:00 EST Wed Nov 25 2026'), 'no',
+                       '10:30:00 EST Wed Nov 25 2026 by netadmin')
+
+    def test_zona_desconocida_y_zona_configurada(self):
+        cambio, guardada = '10:30:00 LAB Wed Nov 25 2026', '12:00:00 UTC Wed Nov 25 2026'
+        self.comprobar(ios(cambio, guardada), 'unknown', guardada + ' by netadmin')
+        self.comprobar(ios(cambio, guardada, ['clock timezone LAB -6 0']), 'yes', guardada + ' by netadmin')
+
+    def test_startup_en_el_mismo_archivo(self):
+        for lineas in (ios(MIE, JUE) + startup(LUN, LUN), startup(LUN, LUN) + ios(MIE, JUE)):
+            self.comprobar(lineas, 'no', JUE + ' by netadmin', '2026-11-25 17:42:42 UTC by netadmin')
+        # la marca de guardado del startup no completa la que le falta a la configuración en uso
+        self.comprobar(ios(MIE) + startup(LUN, LUN), 'unknown')
+        # solo startup-config, también abreviado: no hay configuración en uso que evaluar
+        self.comprobar(startup(MIE, MAR), 'unknown')
+        self.comprobar(ios(MIE, MAR, cmd='sh star'), 'unknown')
+
+    def test_dos_capturas_antes_y_despues_de_guardar(self):
+        # el guardado no cambia la configuración: la segunda captura es la misma huella y merge() la aparta
+        antes, despues = ios(MIE, MAR), ios(MIE, JUE)
+        self.comprobar({'a.txt': antes, 'b.txt': despues}, 'no', JUE + ' by netadmin')
+        self.comprobar({'a.txt': despues, 'b.txt': antes}, 'no', JUE + ' by netadmin')
+        self.comprobar(antes + despues, 'no', JUE + ' by netadmin')
+        # una captura más vieja, ya guardada, no tapa el cambio nuevo
+        vieja = ios(LUN, MAR, ['vlan 10'])
+        self.comprobar({'a.txt': antes, 'b.txt': vieja}, 'yes', MAR + ' by netadmin')
+
+    def test_captura_posterior_sin_marcas(self):
+        # la configuración en uso más reciente es la segunda y no dice nada: no se usa la primera
+        self.comprobar(ios(MIE, MAR) + ios(cmd='show running-config | exclude ^!'), 'unknown')
+        # un trozo sin marcas no es la configuración en uso
+        self.comprobar(ios(MIE, MAR) + ['lab-sw-90#show running-config interface GigabitEthernet0/1',
+                                        'interface GigabitEthernet0/1', 'end', '', 'lab-sw-90#'], 'yes',
+                       MAR + ' by netadmin')
+
+    def test_asa(self):
+        did = 'lab-fw-90'
+        cambio, guardada = '17:45:38.259 UTC Nov 16 2026', '09:00:00.100 UTC Mon Nov 16 2026'
+        version = asa_version(modificada(cambio))
+        f = self.comprobar(version + asa_config(guardada), 'yes', guardada + ' by enable_15', did=did)
+        self.assertEqual(f['evidence_ref'], 'a.txt:6;a.txt:10')
+        tarde = '17:45:42.011 UTC Nov 16 2026'
+        self.comprobar(version + asa_config(tarde), 'no', tarde + ' by enable_15', did=did)
+        self.comprobar(version + asa_config(), 'unknown', did=did)
+        self.comprobar(asa_config(guardada), 'unknown', guardada + ' by enable_15', did=did)
+        self.comprobar(version + asa_config(guardada, 'show startup-config'), 'unknown', did=did)
+        # de otro archivo no se sabe si se guardó entre las dos capturas
+        self.comprobar({'a.txt': version, 'b.txt': asa_config(guardada)}, 'unknown', guardada + ' by enable_15', did=did)
+        self.comprobar(asa_version('Configuration has not been modified since last system restart'), 'no', '', '',
+                       did=did)
+
+    def test_ftd_nxos_y_otros(self):
+        ftd = [x.replace('ASA Version 9.12(4)', 'NGFW Version 7.2.5') for x in
+               asa_version(modificada(MIE)) + asa_config(MAR)]
+        ftd = ['> show version', '-------------------[ lab-fw-90 ]--------------------',
+               'Model                     : Cisco Firepower 1140 Threat Defense (78) Version 7.2.5 (Build 208)', ''] + ftd
+        run = self.corrida({'f.txt': ftd}, 'ftd')
+        dev = [d for d in run.tables['devices'] if d['platform'] == 'cisco_ftd']
+        self.assertEqual([(d['unsaved_changes'], d['last_config_saved']) for d in dev], [('unknown', '')])
+        nx = ['lab-nx-90# show running-config', '', '!Command: show running-config',
+              '!Running configuration last done at: Wed Nov 25 17:00:00 2026', '!Time: Wed Nov 25 18:00:00 2026', '',
+              'version 9.3(8) Bios:version 05.45', 'hostname lab-nx-90', '', 'lab-nx-90# ']
+        self.comprobar(nx, 'unknown', '', 'Wed Nov 25 17:00:00 2026', did='lab-nx-90')
+
+    def test_no_depende_de_la_hora_de_la_corrida(self):
+        # las dos marcas en el futuro de la corrida (1 de diciembre de 2026)
+        lejos = [re.sub('2026', '2031', x) for x in (MIE, MAR)]
+        self.comprobar(ios(*lejos), 'yes', lejos[1] + ' by netadmin')
+
+
+if __name__ == '__main__':
+    unittest.main()

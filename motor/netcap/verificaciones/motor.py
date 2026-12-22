@@ -14,8 +14,9 @@ from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
-from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity,
-                     _pairs_cross, _unknown_involved, afirma_ausencia, excluida_por_filtro, is_external_iface)
+from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, MOTIVO_SIN_GUARDADO, NOTE_UNKNOWN_DOMAIN, _domain_note,
+                     _lower_severity, _pairs_cross, _unknown_involved, afirma_ausencia, excluida_por_filtro,
+                     is_external_iface)
 from .motor_v12 import CheckEngineV12
 
 # Motivo de no evaluada de una verificación de ausencia con configuración parcial o filtrada
@@ -549,6 +550,21 @@ class CheckEngine(CheckEngineV12):
                              'Configuration backup over unencrypted %s (%s).' % (m.group(1).upper(), ctx),
                              ref(cb['file'], ln), conf=CONF_CONFIG)
 
+    def unsaved(self, dev):
+        """MG-12 (1.8.0, R-10): la configuración en uso cambió después de la última vez que se guardó. Las marcas las
+        compara analisis.config_saves; con 'unknown' no se evalúa."""
+        did = dev.device_id
+        state = dev.facts.get('unsaved_changes', 'unknown')
+        if state == 'unknown':
+            self.cover(did, 'MG-12', False, MOTIVO_SIN_GUARDADO)
+            return
+        self.cover(did, 'MG-12', True, 'evaluated')
+        if state == 'yes':
+            m = dev.facts['config_save_marks']
+            self.add('MG-12', 'medium', did, 'running-config', 'Configuration changed at %s and last saved at %s: a '
+                     'reload would lose the difference. Entering configuration mode without changing anything also '
+                     'updates the first time.' % (m['changed'], m['saved']), m['ref'], conf=CONF_OUTPUT)
+
     def _cfg_ref(self, dev):
         for cb in dev.config_blocks:
             if cb['complete']:
@@ -687,6 +703,7 @@ def evaluate_checks(run, devices, flows):
     for dev in devices_real:
         eng.secrets(dev)
         eng.backups(dev)
+        eng.unsaved(dev)
         eng.clock(dev)
         eng.v12_checks(dev, devices_real)
     eng.cross_device(devices_real)

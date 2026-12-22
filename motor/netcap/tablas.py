@@ -69,7 +69,9 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
             'rom_version': f.get('rom_version', ''), 'image_file': f.get('image_file', ''),
             'config_register': f.get('config_register', ''), 'license': f.get('license', ''),
             'config_filter': ';'.join(dev.config_exclusions()),
-            'clock_ref': (f.get('clock_ref') or {}).get('ref', '')})
+            'clock_ref': (f.get('clock_ref') or {}).get('ref', ''),
+            'last_config_saved': f.get('last_config_saved', ''),
+            'unsaved_changes': f.get('unsaved_changes', 'unknown')})
         for u in dev.units:
             t['units'].append({'device_id': did, 'unit': u['unit'], 'model': u.get('model', ''),
                                'serial': u.get('serial', ''), 'ha_role': u.get('ha_role', ''),

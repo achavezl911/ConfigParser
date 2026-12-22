@@ -96,8 +96,8 @@ class TestConfiguracionFiltrada(_Corrida):
         fila = self.equipo(run, 'lab-sw-70')
         self.assertEqual(fila['config_complete'], 'no')
         self.assertEqual(fila['config_filter'], 'password|passwd|secret|key|community|snmp-server|authentication|://')
-        # B (D27) agregó clock_ref después de config_filter
-        self.assertEqual(N.TABLE_COLUMNS['devices'][-2:], ['config_filter', 'clock_ref'])
+        # B (D27) agregó clock_ref después de config_filter; la 1.8.0 (180-B), dos columnas más
+        self.assertEqual(N.TABLE_COLUMNS['devices'][-4:-2], ['config_filter', 'clock_ref'])
         self.assertIn('config_filter', N.COLUMN_LABELS)
 
     def test_b_ios_filtrado_sin_ntp_ni_salida_operativa(self):

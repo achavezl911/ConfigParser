@@ -27,6 +27,8 @@ MOTIVO_SIN_REFERENCIA = 'no time reference with an explicit time zone in the cap
 # 1.5.0 (D27, ajuste en D30): con '*' o '.' en show clock y sin referencia hay hallazgo, pero el desfase no se mide
 MOTIVO_MARCA_SIN_REFERENCIA = ('show clock flag evaluated; the clock offset was not measured because the capture has '
                                'no time reference with an explicit time zone')
+# 1.8.0 (R-10): MG-12 sin las dos marcas comparables
+MOTIVO_SIN_GUARDADO = 'no saved-configuration time in the capture'
 
 _EJ_TELNET = ('line vty 0 4', ' transport input telnet', ' transport input all',
               'telnet 192.0.2.0 255.255.255.0 inside', 'feature telnet')

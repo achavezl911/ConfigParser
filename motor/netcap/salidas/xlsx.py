@@ -89,6 +89,10 @@ COLUMN_LABELS = {
     'clock_ref': ('Time reference', 'Source of the UTC time the offset is measured against: file:line of the '
                   'annotation after show clock, of the stamp with a time zone on its line or of the header, or the name '
                   'of the file with a stamp; empty if the capture has no reference'),
+    'last_config_saved': ('Last configuration save', 'Date the running configuration was last saved, as the device '
+                          'writes it; empty if the capture does not show it'),
+    'unsaved_changes': ('Unsaved changes', 'Whether the running configuration changed after it was last saved: yes, no '
+                        'or unknown'),
     'state': ('State', 'State'), 'remote_as': ('Remote AS', 'Autonomous system of the neighbor'), 'prefixes_received': ('Prefixes received', 'Prefixes received from the neighbor'),
     'established': ('Established', 'Adjacency established'), 'drops': ('Connections dropped', 'BGP connections dropped'),
     'last_reset': ('Last reset', 'Last reset of the BGP session'), 'notification': ('Notification', 'Notification Error Message of the last reset'),

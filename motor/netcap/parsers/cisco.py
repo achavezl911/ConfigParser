@@ -68,7 +68,11 @@ def _parse_asa_version(block, dev, ctx, mate):
         m = re.match(r'^Configuration last modified by (\S+) at (.+?)\s*$', s)
         if m and not mate:
             dev.set_fact('last_config_change', '%s by %s' % (normalize_cisco_timestamp(m.group(2)), m.group(1)))
+            # 1.8.0 (R-10): con su archivo, para compararla con ': Written by' de la misma captura
+            dev.cfg['config_modified'].append({'value': m.group(2), 'file': block.file, 'ref': block.ref(ln)})
             n += 1
+        elif not mate and s.startswith('Configuration has not been modified since last system restart'):
+            dev.cfg['config_modified'].append({'value': '', 'file': block.file, 'ref': block.ref(ln)})
     return n
 
 
@@ -1062,7 +1066,10 @@ def parse_cisco_running_config(block, dev, ctx):
     exclude = config_exclusions(block, term) if terminated and not extra else None
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
                               'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(lines), 'complete': complete,
-                              'exclude': exclude})
+                              'exclude': exclude,
+                              # 1.8.0 (R-10): show startup-config trae marcas viejas; no es la configuración en uso
+                              'startup': len(tokens) > 1 and tokens[1].lower().startswith('st') or
+                              any(re.match(r'^Using \d+ out of \d+ bytes', t) for t in nonblank[:3])})
     if is_asa:
         return _parse_asa_config(block, dev, ctx)
     for _ln, t in lines[:40]:
@@ -1405,6 +1412,9 @@ def _parse_ios_config(block, dev, ctx):
                 if m.group(2):
                     val += ' by ' + m.group(2)
                 dev.set_fact('last_config_change', val)
+            m = re.match(r'^!Running configuration last done at:\s*(.+?)\s*$', s)   # NX-OS, sin zona (1.8.0, R-10)
+            if m:
+                dev.set_fact('last_config_change', m.group(1))
             if not t[:1].isspace():
                 ctxl = None
             continue
