@@ -401,8 +401,6 @@ class FileProcessor(object):
     def _on_prompt(self, kind, host, cmd, lineno, tech_section=False):
         """Prompt con su comando: cierra el bloque anterior y abre uno nuevo. 1.6.0 (D22): una sección de un show
         tech-support entra por aquí con tech_section=True (mismo equipo, host=None) y el mismo flujo."""
-        if self.block is not None:
-            self.block.own_prompt = not host or host_key(host) == self.session.host
         self._close_block()
         self.pre_tech = False
         self.header_open = False

@@ -499,7 +499,8 @@ def parse_ios_vrf(block, dev, ctx):
                 if full not in cur['interfaces']:
                     cur['interfaces'].append(full)
                 dev.iface(full)['vrf'] = name if name else dev.iface(full)['vrf']
-                dev.vrf_shown.append({'iface': iface_key(full), 'vrf': cur_name, 'file': block.file, 'start': block.line_start})
+                dev.vrf_shown.append({'iface': iface_key(full), 'vrf': cur_name, 'file': block.file,
+                                      'start': block.line_start})
     for vname, v in dev.vrfs.items():
         for i in v['interfaces']:
             dev.iface(i)['vrf'] = vname
@@ -1055,8 +1056,6 @@ def parse_cisco_running_config(block, dev, ctx):
     marker = ': end' if is_asa else 'end'
     terminated = any(t.rstrip() == marker for t in nonblank[-10:])
     nxos = any(t.startswith('!Command: show running-config') for t in nonblank[:10])
-    # NX-OS y un filtro no muestran el final: vale como tal el prompt del mismo equipo
-    cut_iface = not terminated and _last_iface_cut(nonblank, block.own_prompt and (nxos or partial))
     if nxos and not terminated:
         terminated = True   # NX-OS no imprime 'end': la configuración empieza con '!Command: show running-config'
     if not terminated and not partial:
@@ -1072,7 +1071,7 @@ def parse_cisco_running_config(block, dev, ctx):
     exclude = config_exclusions(block, term) if terminated and not extra else None
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
                               'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(lines), 'complete': complete,
-                              'exclude': exclude, 'partial': partial, 'cut_iface': cut_iface,
+                              'exclude': exclude, 'truncated': block.truncated,
                               # 1.8.0 (R-10): show startup-config trae marcas viejas; no es la configuración en uso
                               'startup': len(tokens) > 1 and tokens[1].lower().startswith('st') or
                               any(re.match(r'^Using \d+ out of \d+ bytes', t) for t in nonblank[:3])})
@@ -1085,24 +1084,6 @@ def parse_cisco_running_config(block, dev, ctx):
             dev.facts.setdefault('config_version_major', int(mv.group(1)))
             break
     return _parse_ios_config(block, dev, ctx)
-
-
-# 1.8.0 (P-3): lo que sigue al último bloque de interfaz en una configuración: '!' en IOS y ASA; en NX-OS, estas secciones.
-AFTER_IFACE_RE = re.compile(r'^(?:!\s*$|cli alias |icam monitor |line (?:console|vty)\b|boot (?:nxos|kickstart|system) |'
-                            r'router (?:bgp|eigrp|isis|ospf|ospfv3|rip) )')
-
-
-def _last_iface_cut(lines, ended):
-    """P-3: True si el último bloque de interfaz está cortado: no hay nada detrás y no se vio el final (ended), o la primera
-    línea sin sangría que lo sigue no se reconoce como configuración (un aviso, el prompt de otro equipo). En la duda,
-    cortado."""
-    after = None
-    for t in lines:
-        if t.split()[0] == 'interface':
-            after = ''
-        elif after == '' and not t[0].isspace():
-            after = t
-    return after is not None and (not AFTER_IFACE_RE.match(after) if after else not ended)
 
 
 def config_exclusions(block, terminator):

@@ -400,7 +400,6 @@ class Block(object):
         self.validated = ''
         self.buffer = False
         self.truncated = False
-        self.own_prompt = False   # 1.8.0 (P-3): lo cierra un prompt o una sección del mismo equipo
         self.status = ''
         self.records = 0
         self.control = False

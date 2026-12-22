@@ -423,16 +423,18 @@ def _block_marks(zones, cb):
     return out
 
 
-def _captures(dev, zones, asa):
-    """Las capturas del equipo, sin orden, cada una con su lugar ('file', 'start') y sus bloques. Nunca show startup-config. Entran también los bloques que merge() dejó como
-    copia: la huella no ve las marcas, y la copia puede ser la de después de guardar."""
+def _captures(dev, zones, asa, startup=False, truncated=False):
+    """Las capturas del equipo, sin orden, cada una con su lugar ('file', 'start') y sus bloques. Entran también los
+    bloques que merge() dejó como copia: la huella no ve las marcas, y la copia puede ser la de después de guardar.
+    startup: las de show startup-config, en lugar de las de la configuración en uso; truncated: también las truncadas
+    sin marcas."""
     pieces = []
     for cb in dev.config_blocks + dev.superseded_config_blocks:
-        if cb.get('startup'):
+        if bool(cb.get('startup')) != startup:
             continue
         marks = _block_marks(zones, cb)
         whole = cb.get('complete') or cb.get('exclude') is not None
-        if not (marks or whole):
+        if not (marks or whole or truncated and cb.get('truncated')):
             continue
         cap = {'save': marks.get('save')}
         if not asa:
@@ -521,99 +523,71 @@ def config_saves(run, devices):
         dev.facts['unsaved_changes'] = state
 
 
-# --- Ciclo de vida provisto por el usuario -----------------------------------------------
+# --- VRF y dominio de una interfaz con varias capturas (1.8.0, R-06; P-3) -----------------
 
 def _config_vrfs(cb):
-    """Lo que afirma un bloque de configuración: ({interfaz: VRF}, {interfaz: VRF}) de sus interfaces completas y de la
-    cortada, si la última lo está (P-3). '' si no se leyó una VRF; en una parcial o filtrada no dice nada: el
-    filtro la pudo quitar."""
-    ifaces, cur = [], None
-    for t in (t for _ln, t in cb['lines'] if t.strip()):
+    """{interfaz: VRF} de un bloque de configuración. '' si la interfaz está y no dice VRF: solo en una completa; una
+    truncada, parcial o filtrada no la vio y no dice nada (P-3)."""
+    out, cur = {}, None
+    for _ln, t in cb['lines']:
         toks = t.split()
+        if not toks:
+            continue
         if not t[0].isspace():
-            cur = [iface_key(toks[1]), ''] if toks[0] == 'interface' and len(toks) > 1 else None
-            ifaces += [cur] if cur else []
-        elif cur and config_iface_vrf(toks) is not None:
-            cur[1] = config_iface_vrf(toks)
-    cut = dict([ifaces.pop()] if ifaces and cb.get('cut_iface') else [])
-    return dict((key, vrf) for key, vrf in ifaces if vrf or cb.get('partial') is False), cut
+            cur = iface_key(toks[1]) if toks[0] == 'interface' and len(toks) > 1 else None
+            if cur is not None:
+                out.setdefault(cur, '')
+        elif cur is not None and config_iface_vrf(toks) is not None:
+            out[cur] = config_iface_vrf(toks)
+    whole = cb.get('complete') and not cb.get('truncated')
+    return dict((key, vrf) for key, vrf in out.items() if vrf or whole)
 
 
-def _newest_vrfs(captures):
-    """{interfaz: (VRF leídas que pueden valer, VRF para el dominio si la duda viene de un bloque cortado)}. Entre las
-    completas cuentan las que no son anteriores a otra; en una misma captura, la VRF que se nombra gana a la que falta. P-3:
-    un bloque cortado anterior a una completa no cuenta; si no, solo sirve si nombra la misma VRF. Para el dominio, la VRF
-    de la completa; si no nombra ninguna, la leída, como en la 1.6.1 (P-4)."""
+def _iface_vrfs(dev, startup=False):
+    """{interfaz: VRF que cuentan} (P-3): las de las capturas que hablan de ella y no son anteriores a otra sin truncar.
+    Más de una, si se contradicen. Una sección suelta o un comando show son de la captura que los precede en su archivo
+    o, si no, de la primera; en un archivo sin capturas, son una sin hora."""
+    captures = [dict(c, vrfs={}) for c in _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', startup, True)]
+    said = [(cb['file'], cb['start'], key, vrf) for cb in dev.config_blocks + dev.superseded_config_blocks
+            if bool(cb.get('startup')) == startup for key, vrf in _config_vrfs(cb).items()]
+    if not startup:
+        said += [(r['file'], r['start'], r['iface'], r['vrf']) for r in dev.vrf_shown]
+    for name, start, key, vrf in said:
+        near = [c for c in captures if c['file'] == name]
+        if not near:
+            near = [{'file': name, 'start': start, 'blocks': [], 'vrfs': {}}]
+            captures += near
+        cap = ([c for c in near if c['start'] <= start] or near[:1])[-1]
+        cap['vrfs'].setdefault(key, set()).add(vrf)
     out = {}
-    for key in set(k for c in captures for k in list(c['vrfs']) + list(c['cut'])):
-        whole = [c for c in captures if key in c['vrfs']]
-        vrfs = set()
-        for c in [c for c in whole if not any(_newer(o, c) for o in whole if o is not c)] or whole:
-            vrfs |= c['vrfs'][key] - {''} or c['vrfs'][key]
-        cut = [c['cut'][key] for c in captures if key in c['cut'] and key not in c['vrfs'] and
-               not any(_newer(o, c) for o in whole)]
-        read = set(v for vs in cut for v in vs)
-        doubt = '' in read or not read <= vrfs if whole else len(read) > 1 or '' in read and len(cut) > 1
-        read -= {''}
-        out[key] = vrfs | read or {''}, doubt and ((vrfs if vrfs - {''} else read) or {''})
-    return out
-
-
-def _iface_vrfs(dev):
-    """Lo de _newest_vrfs con las capturas del equipo: más de una VRF, si se contradicen y las horas no dicen cuál vale
-    (P-2). Una sección suelta o un comando show son de la captura que los precede en su archivo o, si no, de
-    la primera; en un archivo sin configuración ni hora, son una captura sin hora."""
-    zones = _zone_configs(dev)
-    captures = [dict(c, vrfs={}, cut={}) for c in _captures(dev, zones, dev.platform == 'cisco_asa')]
-    startups, loose = [], []
-    for cb in dev.config_blocks + dev.superseded_config_blocks:
-        whole, cut = _config_vrfs(cb)
-        said = [('vrfs', k, v) for k, v in whole.items()] + [('cut', k, v) for k, v in cut.items()]
-        owner = [c for c in captures if any(x is cb for x in c['blocks'])]
-        if cb.get('startup'):
-            owner = [dict(_block_marks(zones, cb), vrfs={}, cut={})]
-            startups += owner
-        for kind, key, vrf in said:
-            if owner:
-                owner[0][kind].setdefault(key, set()).add(vrf)
-            else:
-                loose.append((cb['file'], cb['start'], kind, key, vrf))
-    loose += [(r['file'], r['start'], 'vrfs', r['iface'], r['vrf']) for r in dev.vrf_shown]
-    timed = list(captures)
-    untimed = {}
-    for name, start, kind, key, vrf in loose:
-        caps = sorted((c for c in timed if c['file'] == name), key=lambda c: c['start'])
-        if not caps and name not in untimed:
-            untimed[name] = {'vrfs': {}, 'cut': {}}
-            captures.append(untimed[name])
-        cap = (([c for c in caps if c['start'] <= start] or caps[:1])[-1:] or [untimed[name]])[0]
-        cap[kind].setdefault(key, set()).add(vrf)
-    out = _newest_vrfs(captures)
-    for key, vrfs in _newest_vrfs(startups).items():   # show startup-config solo vale si nadie más habla
-        out.setdefault(key, vrfs)
+    for key in set(k for c in captures for k in c['vrfs']):
+        have = [c for c in captures if key in c['vrfs']]
+        whole = [c for c in have if not any(cb.get('truncated') for cb in c['blocks'])]
+        out[key] = set()
+        for c in have:
+            if not any(_newer(o, c) for o in whole if o is not c):
+                out[key] |= c['vrfs'][key] - {''} or c['vrfs'][key]   # en una captura, la VRF que se nombra gana a la que falta
     return out
 
 
 def interface_vrfs(run, devices):
     """1.8.0 (R-06): interfaces.vrf y su dominio con varias capturas, sin depender del nombre ni del orden de los archivos
     (P-1): vale la captura más reciente; si se contradicen y no se sabe cuál es, la VRF es 'unknown' y el dominio,
-    UNKNOWN, salvo que con todas salga el mismo (P-2). Si la duda viene de un bloque cortado (P-3), el dominio sale como en
-    la 1.6.1, y es UNKNOWN si alguna fila vrf: aplica al equipo y ninguna nombra la interfaz. La IP de gestión sale de esa
-    VRF. Deja en run.log las filas vrf: de --zones que no coincidieron."""
+    UNKNOWN, salvo que con todas salga el mismo (P-2, P-3). La IP de gestión sale de esa VRF. Deja en run.log las filas
+    vrf: de --zones que no coincidieron."""
     seen = set()
     for dev in devices:
-        said = _iface_vrfs(dev)
+        said = _iface_vrfs(dev, startup=True)   # solo valen si nadie más habla de la interfaz
+        said.update(_iface_vrfs(dev))
         for key, rec in dev.ifaces.items():
-            vrfs, cut = said.get(key) or ({rec['vrf'] or ''}, False)
+            vrfs = said.get(key) or {rec['vrf'] or ''}
             seen.update((dev.device_id.lower(), v.lower()) for v in vrfs if v)
-            if vrfs == {rec['vrf'] or ''} and not cut:
+            if vrfs == {rec['vrf'] or ''}:
                 continue
-            found = [run.resolver.resolve_iface(dev.device_id, dict(rec, vrf=v)) for v in sorted(cut or vrfs)]
-            by_vrf = any(want in ('*', dev.device_id.lower()) for want, _name, _dom in run.resolver.vrfs)
-            rec['vrf_options'], rec['vrf_cut'] = vrfs, bool(cut)   # los lee RT-02
-            rec['vrf'] = min(vrfs) if len(vrfs) == 1 and not cut else 'unknown'
-            if len(set(dom for dom, _src in found)) == 1 and not (cut and by_vrf and found[0][1] != 'zones_map'):
-                # la fuente menos firme de las que coinciden
+            found = [run.resolver.resolve_iface(dev.device_id, dict(rec, vrf=v)) for v in sorted(vrfs)]
+            rec['vrf_options'] = vrfs   # las lee RT-02
+            rec['vrf'] = min(vrfs) if len(vrfs) == 1 else 'unknown'
+            if len(set(dom for dom, _src in found)) == 1:   # la fuente menos firme de las que coinciden
                 rec['domain'], rec['domain_source'] = max(found, key=lambda x: (x[1] == INFERRED_SOURCE, x[1]))
             else:
                 rec['domain'], rec['domain_source'] = UNKNOWN_DOMAIN, ''
@@ -622,6 +596,8 @@ def interface_vrfs(run, devices):
         if not any(vrf == name.lower() and want in ('*', did) for did, vrf in seen):
             run.log('zones_map.csv: vrf:%s did not match any interface' % name)
 
+
+# --- Ciclo de vida provisto por el usuario -----------------------------------------------
 
 def load_lifecycle(path):
     """CSV del usuario: type (model|version), value, end_of_sale, end_of_support[, note] (EN-G; también los encabezados
