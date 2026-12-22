@@ -4,8 +4,8 @@
 import collections
 import re
 
-from ..constantes import (CHECKS, CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, FIREWALL_PLATFORMS,
-                          INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS,
+from ..constantes import (CHECKS, CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, EXTERNAL_LIKE,
+                          FIREWALL_PLATFORMS, INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS,
                           SEC01_EXCLUDED_TYPES, SEVERITIES, UNKNOWN_DOMAIN, WEAK_CREDENTIAL_STORAGE)
 from ..util import _unique, host_key, ref, si_no
 from ..ipv4 import is_ipv4
@@ -79,7 +79,7 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'FW-01', True, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluated')
             for v in user_views:
                 if v['is_permit'] and v['any_any_ip']:
-                    crit = (v['src_domains'] & {'IT', 'EXTERNAL'}) and ('OT' in v['dst_domains'])
+                    crit = (v['src_domains'] & {'IT', *EXTERNAL_LIKE}) and ('OT' in v['dst_domains'])
                     sev = 'critical' if crit else 'high'
                     pfr = v.get('pf')
                     if pfr:
@@ -163,7 +163,7 @@ class CheckEngine(CheckEngineV12):
                              % (v['name'] or v['object'], ', '.join(sorted(set(bad))),
                                 '/'.join(sorted(v['src_domains'])), '/'.join(sorted(v['dst_domains']))),
                              v['ref'], note)
-                if (v['src_domains'] & {'IT', 'EXTERNAL'}) and 'OT' in v['dst_domains']:
+                if (v['src_domains'] & {'IT', *EXTERNAL_LIKE}) and 'OT' in v['dst_domains']:
                     ind = []
                     for proto, lo, hi in v['services']:
                         for p, port, name in INDUSTRIAL_PORTS:
@@ -247,25 +247,24 @@ class CheckEngine(CheckEngineV12):
                 n['real_domain'] = real_dom
                 identity = n.get('original') and n.get('original') == n.get('translated')
                 dt = (n.get('dst_translated') or '').strip()
-                if dt and dt != (n.get('dst_original') or '').strip() and real_dom == 'EXTERNAL' and \
-                        mapped_dom != 'EXTERNAL':
+                if dt and dt != (n.get('dst_original') or '').strip() and real_dom in EXTERNAL_LIKE and \
+                        mapped_dom not in EXTERNAL_LIKE:
                     # 'destination static' escrito desde la interfaz externa: el destino traducido queda expuesto
                     host_dom = run.resolver.by_ip(dt.split('/')[0]) if is_ipv4(dt.split('/')[0]) else None
                     host_dom = host_dom or mapped_dom
                     sev = 'critical' if host_dom == 'OT' else 'high'
                     note = NOTE_UNKNOWN_DOMAIN if host_dom == UNKNOWN_DOMAIN else ''
                     self.add('FW-07', sev, did, '%s %s' % (n['section'], n['line']),
-                             'Destination NAT exposes %s (%s) to EXTERNAL as %s.'
-                             % (dt, host_dom, n.get('dst_original') or ''), n['ref'], note)
+                             'Destination NAT exposes %s (%s) to %s as %s.'
+                             % (dt, host_dom, real_dom, n.get('dst_original') or ''), n['ref'], note)
                     continue
-                if static and not identity and mapped_dom == 'EXTERNAL' and real_dom != 'EXTERNAL':
+                if static and not identity and mapped_dom in EXTERNAL_LIKE and real_dom not in EXTERNAL_LIKE:
                     sev = 'critical' if real_dom == 'OT' else 'high'
                     note = NOTE_UNKNOWN_DOMAIN if real_dom == UNKNOWN_DOMAIN else ''
                     self.add('FW-07', sev, did, '%s %s' % (n['section'], n['line']),
-                             'NAT %s exposes %s (%s) to EXTERNAL as %s.' % (n['type'], n.get('internal_host') or
-                                                                           n['original'], real_dom, n['translated']
-                                                                           if n.get('section') != 'pf'
-                                                                           else n['original']),
+                             'NAT %s exposes %s (%s) to %s as %s.'
+                             % (n['type'], n.get('internal_host') or n['original'], real_dom, mapped_dom,
+                                n['translated'] if n.get('section') != 'pf' else n['original']),
                              n['ref'], note)
         else:
             self.cover(did, 'FW-07', False, 'no NAT rules captured (show nat detail / pfctl -s nat)')
@@ -295,7 +294,7 @@ class CheckEngine(CheckEngineV12):
             obj = '%s -> %s/%s' % (r['src_ip'], r['dst_ip'], r['dst_port'])
             svc = (r['protocol'], r['dst_port'])
             if allowed:
-                if r['src_domain'] in ('IT', 'EXTERNAL') and r['dst_domain'] == 'OT':
+                if r['src_domain'] in ('IT',) + EXTERNAL_LIKE and r['dst_domain'] == 'OT':
                     for p, port, name in INDUSTRIAL_PORTS:
                         if svc == (p, port):
                             self.add('FL-01', 'critical', did, obj, 'Permitted flow %s/%s (%s) from %s to OT: %s '
@@ -405,7 +404,8 @@ class CheckEngine(CheckEngineV12):
                     # v1.2.0: EXTERNAL por dominio, por IP pública o por contener el next-hop de la ruta por defecto
                     ext, ext_why = is_external_iface(self.run, dev, e['if'])
                     if anyorig or ext:
-                        why = 'from any source' if anyorig else 'through an EXTERNAL interface (%s)' % ext_why
+                        why = 'from any source' if anyorig else 'through %s interface (%s)' % (
+                            'a THIRD-PARTY' if ext_why.startswith('THIRD-PARTY') else 'an EXTERNAL', ext_why)
                         self.add('MG-02', 'high', did, e['value'], '%s management %s: "%s".'
                                  % (kind.upper(), why, e['value']), e['ref'])
         elif ios and afirma_ausencia(dev, 'MG-02'):

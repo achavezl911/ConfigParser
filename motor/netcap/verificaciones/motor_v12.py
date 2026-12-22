@@ -692,7 +692,8 @@ class CheckEngineV12(object):
         for d in devices:
             self.cover(d.device_id, 'RT-03', True, 'evaluated')
         for prefix, doms in where.items():
-            if len(doms) < 2:
+            # 1.8.0 (R-06): dos VRF de un solo equipo en dominios distintos son lo normal, no un hallazgo
+            if len(doms) < 2 or len(set(x[0] for v in doms.values() for x in v)) < 2:
                 continue
             text = '; '.join('%s on %s' % (dom, ', '.join(sorted(set(x[0] for x in v)))) for dom, v in sorted(doms.items()))
             for dom, v in doms.items():

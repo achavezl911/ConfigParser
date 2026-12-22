@@ -52,9 +52,12 @@ WEAK_CREDENTIAL_STORAGE = ('type_0', 'type_7', 'cleartext', 'type_5', 'md5')
 
 # Dominios válidos y heurística por nombre (sección 8). Las palabras cortas se
 # comparan como palabra completa; las largas como subcadena.
-DOMAINS = ('IT', 'OT', 'OT-DMZ', 'MGMT', 'EXTERNAL')
+DOMAINS = ('IT', 'OT', 'OT-DMZ', 'MGMT', 'EXTERNAL', 'THIRD-PARTY')
+EXTERNAL_LIKE = ('EXTERNAL', 'THIRD-PARTY')   # 1.8.0 (R-06): un tercero se trata como EXTERNAL; nunca se infiere
 UNKNOWN_DOMAIN = 'UNKNOWN'
 INFERRED_SOURCE = 'INFERRED'   # fuente del dominio tomado por la heurística de nombre
+VRF_SOURCE = 'zones_map_vrf'   # 1.8.0 (R-06): fuente del dominio dado por una fila vrf:<nombre> de zones_map.csv
+MAP_SOURCES = ('zones_map', VRF_SOURCE, 'networks_map')   # dominio definido en un mapa del usuario
 DOMAIN_HEURISTICS = [
     ('EXTERNAL', ('OUTSIDE', 'INTERNET'), ('WAN', 'ISP')),
     ('MGMT', ('MGMT', 'MANAGEMENT', 'DIAGNOSTIC'), ('OOB',)),
@@ -99,18 +102,20 @@ CHECKS = collections.OrderedDict([
     ('FW-04', ('Insecure protocol permitted between different domains', 'disable the protocol', 'presence')),
     ('FW-05', ('Permit rule without logging', 'enable logging', 'presence')),
     ('FW-06', ('Permit between different domains without an intrusion policy', 'enable intrusion inspection', 'presence')),
-    ('FW-07', ('Static NAT or rdr exposing an internal host to EXTERNAL', 'restrict external exposure', 'presence')),
+    ('FW-07', ('Static NAT or rdr exposing an internal host to EXTERNAL or THIRD-PARTY', 'restrict external exposure', 'presence')),
     ('FW-08', ('NAT rule with no translations in either direction', 'review and remove the unused rule', 'presence')),
     ('FW-09', ('Permissive default action or no default block', 'set a default block', 'presence')),
-    ('FW-10', ('Industrial port permitted from IT or EXTERNAL to OT', 'restrict the source', 'presence')),
-    ('FL-01', ('Permitted flow to an industrial port from IT or EXTERNAL to OT', 'restrict the source', 'presence')),
+    ('FW-10', ('Industrial port permitted from IT, EXTERNAL or THIRD-PARTY to OT', 'restrict the source', 'presence')),
+    ('FL-01', ('Permitted flow to an industrial port from IT, EXTERNAL or THIRD-PARTY to OT', 'restrict the source',
+               'presence')),
     ('FL-02', ('Permitted cleartext management flow', 'disable the protocol', 'presence')),
     ('FL-03', ('Flow permitted by an any-any rule (FW-01)', 'restrict the rule', 'presence')),
     ('FL-04', ('Blocked flows between domains involving OT or OT-DMZ', 'validate the source of the blocked attempts', 'presence')),
     ('FL-05', ('Rule with no connections in the exported FMC events', 'confirm usage and remove the rule if it is '
                'not needed', 'presence')),
     ('MG-01', ('Telnet enabled for management', 'disable the protocol', 'presence')),
-    ('MG-02', ('Management from any source or through an EXTERNAL interface', 'restrict the management source', 'presence/absence')),
+    ('MG-02', ('Management from any source or through an EXTERNAL or THIRD-PARTY interface',
+               'restrict the management source', 'presence/absence')),
     ('MG-03', ('Unencrypted HTTP server enabled (ip http server)', 'disable the service', 'presence')),
     ('MG-04', ('SNMP v1/v2c with a configured community', 'migrate to a secure protocol (SNMPv3)', 'presence')),
     ('MG-05', ('No NTP server', 'configure time synchronization', 'absence')),

@@ -7,11 +7,12 @@ import datetime
 import os
 import re
 
-from .constantes import FatalError
+from .constantes import INFERRED_SOURCE, UNKNOWN_DOMAIN, FatalError
 from .util import dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_no, to_int
 from .ipv4 import is_ipv4, make_net
 from .modelo import expand_iface, iface_key
 from .parsers.comunes import TZ_OFFSETS
+from .parsers.cisco import config_iface_vrf
 
 
 # =============================================================================
@@ -422,7 +423,7 @@ def _block_marks(zones, cb):
 
 
 def _captures(dev, zones, asa):
-    """Las capturas del equipo, sin orden. Nunca show startup-config. Entran también los bloques que merge() dejó como
+    """Las capturas del equipo, sin orden, cada una con sus bloques en 'blocks'. Nunca show startup-config. Entran también los bloques que merge() dejó como
     copia: la huella no ve las marcas, y la copia puede ser la de después de guardar."""
     pieces = []
     for cb in dev.config_blocks + dev.superseded_config_blocks:
@@ -437,17 +438,18 @@ def _captures(dev, zones, asa):
             cap['change'] = marks.get('change') or marks.get(SIN_CAMBIOS)
             if not whole and '|' in cb['cmd']:   # '| include ...': lo que falta lo pudo quitar el filtro
                 cap = dict((k, v) for k, v in cap.items() if v)
-        pieces.append((cb['file'], cb['start'], cap))
+        pieces.append((cb['file'], cb['start'], cap, [cb]))
     for e in dev.cfg.get('config_modified', []):
         mk = _config_mark(zones, e['value'], e['user'], e['ref']) if e['value'] else SIN_CAMBIOS
-        pieces.append((e['file'], e['start'], {'change': mk}))
+        pieces.append((e['file'], e['start'], {'change': mk}, []))
     # En un archivo, show version y la configuración que le sigue (o al revés) son la misma captura
     out, last = [], None
-    for name, _start, cap in sorted(pieces, key=lambda x: x[:2]):
+    for name, _start, cap, blocks in sorted(pieces, key=lambda x: x[:2]):
         if name == last and not set(cap) & set(out[-1]):
             out[-1].update(cap)
+            out[-1]['blocks'] += blocks
         else:
-            out.append(dict(cap))
+            out.append(dict(cap, blocks=blocks))
         last = name
     return out
 
@@ -519,6 +521,73 @@ def config_saves(run, devices):
 
 
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------
+
+def _config_vrfs(cb):
+    """{interfaz: VRF} de un bloque de configuración; '' si la interfaz está y no dice VRF."""
+    out, cur = {}, None
+    for _ln, t in cb['lines']:
+        toks = t.split()
+        if not toks:
+            continue
+        if not t[0].isspace():
+            cur = iface_key(toks[1]) if toks[0] == 'interface' and len(toks) > 1 else None
+            if cur is not None:
+                out.setdefault(cur, '')
+        elif cur is not None and config_iface_vrf(toks) is not None:
+            out[cur] = config_iface_vrf(toks)
+    return out
+
+
+def _iface_vrfs(dev):
+    """{interfaz: VRF posibles}: lo que dicen la configuración más reciente y los comandos show que no son de un archivo
+    con una configuración anterior. Más de una, si las capturas se contradicen y las horas no dicen cuál vale (P-2)."""
+    whole = [c for c in _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa')
+             if any(cb.get('complete') or cb.get('exclude') is not None for cb in c['blocks'])]
+    newest = [c for c in whole if not any(_newer(o, c) for o in whole if o is not c)] or whole
+    current = set(cb['file'] for c in newest for cb in c['blocks'])
+    old = set(cb['file'] for c in whole for cb in c['blocks']) - current
+    superseded = [cb for c in whole if not any(c is x for x in newest) for cb in c['blocks']]
+    blocks = [cb for cb in dev.config_blocks + dev.superseded_config_blocks if not cb.get('startup')]
+    if not blocks:   # solo show startup-config
+        blocks = dev.config_blocks + dev.superseded_config_blocks
+    said = {}   # (interfaz, archivo) -> VRF
+    for cb in blocks:
+        if cb['file'] in old or any(cb is x for x in superseded):
+            continue
+        for key, vrf in _config_vrfs(cb).items():
+            if vrf or cb.get('complete'):   # sin VRF en una configuración parcial o filtrada: no dice nada
+                said.setdefault((key, cb['file']), set()).add(vrf)
+    for r in dev.vrf_shown:
+        if r['file'] not in old:
+            said.setdefault((r['iface'], r['file']), set()).add(r['vrf'])
+    out = {}
+    for (key, _file), vrfs in said.items():   # en una captura, la VRF que se nombra gana a la que falta
+        out.setdefault(key, set()).update(vrfs - {''} or vrfs)
+    return out
+
+
+def interface_vrfs(run, devices):
+    """1.8.0 (R-06): interfaces.vrf y su dominio con varias capturas, sin depender del nombre ni del orden de los archivos
+    (P-1): vale la captura más reciente; si se contradicen y no se sabe cuál es, la VRF es 'unknown' y el dominio,
+    UNKNOWN, salvo que con todas salga el mismo (P-2). Deja en run.log las filas vrf: de --zones que no coincidieron."""
+    seen = set()
+    for dev in devices:
+        said = _iface_vrfs(dev)
+        for key, rec in dev.ifaces.items():
+            vrfs = said.get(key) or {rec['vrf'] or ''}
+            seen.update((dev.device_id.lower(), v.lower()) for v in vrfs if v)
+            if vrfs == {rec['vrf'] or ''}:
+                continue
+            found = [run.resolver.resolve_iface(dev.device_id, dict(rec, vrf=v)) for v in sorted(vrfs)]
+            rec['vrf'] = vrfs.pop() if len(vrfs) == 1 else 'unknown'
+            if len(set(dom for dom, _src in found)) == 1:   # la fuente menos firme de las que coinciden
+                rec['domain'], rec['domain_source'] = max(found, key=lambda x: (x[1] == INFERRED_SOURCE, x[1]))
+            else:
+                rec['domain'], rec['domain_source'] = UNKNOWN_DOMAIN, ''
+    for want, name, _dom in run.resolver.vrfs:
+        if not any(vrf == name.lower() and want in ('*', did) for did, vrf in seen):
+            run.log('zones_map.csv: vrf:%s did not match any interface' % name)
+
 
 def load_lifecycle(path):
     """CSV del usuario: type (model|version), value, end_of_sale, end_of_support[, note] (EN-G; también los encabezados

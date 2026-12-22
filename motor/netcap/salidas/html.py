@@ -96,7 +96,7 @@ table.compact{font-size:8pt}
 GLOSSARY = [
     ('ACL', 'Access control list.'), ('ABR / ASBR', 'Area border router / autonomous system boundary router (OSPF).'),
     ('CARP / pfsync', 'pfSense high availability: virtual addresses and state synchronization.'),
-    ('Domain', 'IT, OT, OT-DMZ, MGMT or EXTERNAL; UNKNOWN if it could not be resolved.'),
+    ('Domain', 'IT, OT, OT-DMZ, MGMT, EXTERNAL or THIRD-PARTY; UNKNOWN if it could not be resolved.'),
     ('INFERRED', 'Data deduced by heuristics (interface, file or label name), not by a map.'),
     ('LSDB', 'OSPF link-state database.'), ('NAT', 'Address translation.'),
     ('Occurrence', 'Each object that triggers a check; a finding groups those of one device.'),

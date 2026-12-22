@@ -18,8 +18,15 @@ copy one with the exact name and edit it.
                      (organizacion, proyecto, seudonimizar) are no longer
                      accepted: CFG-03 names the new option.
   zones_map.csv      Interface or zone -> domain (IT, OT, OT-DMZ, MGMT,
-                     EXTERNAL). Columns: device,interface_or_zone,domain
-                     (device = * for all devices).
+                     EXTERNAL, THIRD-PARTY). Columns:
+                     device,interface_or_zone,domain
+                     (device = * for all devices). THIRD-PARTY is for
+                     networks of vendors and other third parties: it is
+                     treated like EXTERNAL and is never inferred from a name.
+                     vrf:<name> in interface_or_zone gives the domain to
+                     every interface in that VRF (case does not matter). A
+                     row with the name of the interface wins over its VRF,
+                     and the VRF wins over networks_map.csv.
                      Example: zones_map.example.csv
   networks_map.csv   Network -> domain. Columns: cidr,domain.
                      Example: networks_map.example.csv

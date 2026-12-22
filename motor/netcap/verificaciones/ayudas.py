@@ -6,7 +6,7 @@ import datetime
 import ipaddress
 import re
 
-from ..constantes import INFERRED_SOURCE, SEVERITIES, UNKNOWN_DOMAIN
+from ..constantes import EXTERNAL_LIKE, INFERRED_SOURCE, MAP_SOURCES, SEVERITIES, UNKNOWN_DOMAIN
 from ..util import ref
 from ..ipv4 import iface_net, is_ipv4
 from ..modelo import iface_key
@@ -141,15 +141,15 @@ def _default_next_hops(dev):
 
 
 def is_external_iface(run, dev, name):
-    """Interfaz EXTERNAL por dominio (mapas), por dirección pública o porque contiene el next-hop por defecto.
+    """Interfaz EXTERNAL o THIRD-PARTY por dominio (mapas), por dirección pública o porque contiene el next-hop por defecto.
 
     Devuelve (bool, motivo).
     """
     rec = dev.iface_by_nameif(name) or dev.ifaces.get(iface_key(name))
     dom, src = iface_domain(run, dev, name) if name else (UNKNOWN_DOMAIN, '')
-    if dom == 'EXTERNAL':
-        return True, 'EXTERNAL domain'
-    if src in ('zones_map', 'networks_map') and dom != UNKNOWN_DOMAIN:
+    if dom in EXTERNAL_LIKE:
+        return True, '%s domain' % dom
+    if src in MAP_SOURCES and dom != UNKNOWN_DOMAIN:
         return False, ''   # el mapa del usuario dice que la interfaz no es EXTERNAL: se respeta
     if rec is None:
         return False, ''

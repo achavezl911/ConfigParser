@@ -3,3 +3,5 @@ device,interface_or_zone,domain
 *,INSIDE,IT
 lab-ftd-01,DMZ,OT-DMZ
 *,MGMT,MGMT
+*,vrf:VENDOR,THIRD-PARTY
+lab-sw-01,vrf:PLANT,OT

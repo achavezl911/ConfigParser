@@ -57,6 +57,7 @@ class DeviceData(object):
                   'failover_events', 'route_summary', 'nat_stats', 'route_lookups', 'transceivers',
                   'interface_errors', 'stp', 'ospf_interfaces', 'ospf_border_routers', 'lsdb_network',
                   'lsdb_summary', 'bgp_rib', 'bgp_advertised', 'pf_state_stats',
+                  'vrf_shown',   # 1.8.0 (R-06): VRF de una interfaz según un comando show
                   # v1.2.5: configuraciones que solo se escriben en configs_sanitized (no alimentan verificaciones)
                   'export_config_blocks')
 
@@ -315,7 +316,7 @@ DEDUP_LIST_ATTRS = ('units', 'inventory', 'routes', 'neighbors', 'acl_rows', 'na
                     'vlans', 'port_channels', 'arp', 'macs', 'span', 'vpn', 'ntp_assoc', 'lsdb_router',
                     'lsdb_external', 'failover_events', 'route_summary', 'nat_stats', 'route_lookups', 'transceivers',
                     'interface_errors', 'stp', 'ospf_interfaces', 'ospf_border_routers', 'lsdb_network',
-                    'lsdb_summary', 'bgp_rib', 'bgp_advertised', 'pf_state_stats')
+                    'lsdb_summary', 'bgp_rib', 'bgp_advertised', 'pf_state_stats', 'vrf_shown')
 _REF_KEYS = ('ref', 'refs', 'source_ref')
 # 1.5.0 (D29): campos que cambian entre dos capturas del mismo registro y no lo hacen distinto (la edad del LSA)
 DEDUP_IGNORE = {'lsdb_router': ('age',)}

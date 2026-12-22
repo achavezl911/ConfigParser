@@ -6,7 +6,7 @@ import ipaddress
 import os
 import re
 
-from .constantes import DOMAINS, INFERRED_SOURCE, FatalError, UNKNOWN_DOMAIN
+from .constantes import DOMAINS, INFERRED_SOURCE, VRF_SOURCE, FatalError, UNKNOWN_DOMAIN
 from .util import fs_path
 from .ipv4 import make_net
 from .modelo import iface_key
@@ -39,14 +39,17 @@ def domain_heuristic(name):
     return None
 
 
+VRF_PREFIX = 'vrf:'   # 1.8.0 (R-06): fila de --zones que asigna el dominio por VRF
 LOOPBACK_NET = ipaddress.IPv4Network('127.0.0.0/8')
 
 
 class DomainResolver(object):
-    """Resuelve el dominio de una interfaz, zona o IP: --zones, --networks, heurística, DESCONOCIDO."""
+    """Resuelve el dominio de una interfaz, zona o IP: --zones (nombre y luego VRF), --networks, heurística,
+    DESCONOCIDO."""
 
     def __init__(self, zones_rows, network_rows):
-        self.zones = zones_rows
+        self.zones = [r for r in zones_rows if not r[1].startswith(VRF_PREFIX)]
+        self.vrfs = [(dev, name[len(VRF_PREFIX):], dom) for dev, name, dom in zones_rows if name.startswith(VRF_PREFIX)]
         self.nets = sorted(network_rows, key=lambda x: -x[0].prefixlen)
 
     @staticmethod
@@ -67,7 +70,14 @@ class DomainResolver(object):
                 dom = rec.get('domain', '').upper()
                 if dom not in DOMAINS:
                     raise FatalError('Invalid domain in --zones: %s' % dom)
-                rows.append((rec.get('device', '*').lower() or '*', rec.get('interface_or_zone', '').lower(), dom))
+                name = rec.get('interface_or_zone', '')
+                if name.lower().startswith(VRF_PREFIX):   # 1.8.0 (R-06): el nombre, como se escribió, para run.log
+                    name = VRF_PREFIX + name[len(VRF_PREFIX):].strip()
+                    if name == VRF_PREFIX:
+                        raise FatalError('Invalid row in --zones: vrf: without a name (use vrf:<name>).')
+                else:
+                    name = name.lower()
+                rows.append((rec.get('device', '*').lower() or '*', name, dom))
         return rows
 
     @staticmethod
@@ -98,6 +108,16 @@ class DomainResolver(object):
                     return dom
         return None
 
+    def by_vrf(self, device, vrf):
+        """Dominio de una fila vrf:<nombre>, sin distinguir mayúsculas; la del equipo gana a la de '*'."""
+        if not vrf:
+            return None
+        for want in ((device or '').lower(), '*'):
+            for dev, name, dom in self.vrfs:
+                if dev == want and name.lower() == vrf.lower():
+                    return dom
+        return None
+
     def by_ip(self, addr):
         net = make_net(addr) if isinstance(addr, str) else addr
         if net is None:
@@ -115,6 +135,9 @@ class DomainResolver(object):
             dom = self.by_name(device, name)
             if dom:
                 return dom, 'zones_map'
+        dom = self.by_vrf(device, rec.get('vrf'))
+        if dom:
+            return dom, VRF_SOURCE
         if rec.get('ipv4') and rec.get('prefix_len') not in ('', None):
             dom = self.by_ip('%s/32' % rec['ipv4'])
             if dom:

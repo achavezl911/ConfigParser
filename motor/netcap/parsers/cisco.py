@@ -9,7 +9,7 @@ from ..constantes import PORT_NAMES
 from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version_zeros
 from ..ipv4 import classful_len, is_contiguous_mask, is_ipv4, make_net, mask_to_len
 from ..comandos import casa_palabra, exclusiones, patron_exclusion
-from ..modelo import RouteRec, expand_iface
+from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import command_tokens, register
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
                       _new_neighbor, _rancid_vlan_line, expand_vlan_list)
@@ -491,6 +491,7 @@ def parse_ios_vrf(block, dev, ctx):
             cur = dev.vrfs.setdefault(name, {'rd': '', 'interfaces': [], 'ref': block.ref(ln)})
             if rd and rd != '<not set>':
                 cur['rd'] = rd
+            cur_name = name
             n += 1
         if cur is not None:
             for i in ifs:
@@ -498,6 +499,7 @@ def parse_ios_vrf(block, dev, ctx):
                 if full not in cur['interfaces']:
                     cur['interfaces'].append(full)
                 dev.iface(full)['vrf'] = name if name else dev.iface(full)['vrf']
+                dev.vrf_shown.append({'iface': iface_key(full), 'vrf': cur_name, 'file': block.file})
     for vname, v in dev.vrfs.items():
         for i in v['interfaces']:
             dev.iface(i)['vrf'] = vname
@@ -1392,6 +1394,16 @@ def _parse_asa_config(block, dev, ctx):
     return n
 
 
+def config_iface_vrf(toks):
+    """VRF de una línea de interfaz: '[ip] vrf forwarding X' (IOS, ASA) o 'vrf member X' (NX-OS); None si es otra línea.
+    'vrf member default' es la tabla global: ''."""
+    if toks[:2] == ['vrf', 'member'] and len(toks) > 2:
+        return '' if toks[2] == 'default' else toks[2]
+    if (toks[:2] == ['vrf', 'forwarding'] or toks[:3] == ['ip', 'vrf', 'forwarding']) and len(toks) >= 3:
+        return toks[-1]
+    return None
+
+
 def _parse_ios_config(block, dev, ctx):
     n = 0
     ctxl = None
@@ -1509,8 +1521,10 @@ def _parse_ios_config(block, dev, ctx):
             elif toks[0] == 'shutdown':
                 cur_if['admin'] = 'down'
                 cur_if['cfg_shutdown'] = True
-            elif (toks[:2] == ['vrf', 'forwarding'] or toks[:3] == ['ip', 'vrf', 'forwarding']) and len(toks) >= 3:
-                vname = toks[-1]
+            elif toks[:2] == ['vrf', 'member'] and len(toks) > 2:   # NX-OS (1.8.0, R-06)
+                cur_if['vrf'] = config_iface_vrf(toks)
+            elif config_iface_vrf(toks) is not None:
+                vname = config_iface_vrf(toks)
                 cur_if['vrf'] = vname
                 v = dev.vrfs.setdefault(vname, {'rd': '', 'interfaces': [], 'ref': r})
                 if cur_if['interface'] not in v['interfaces']:
@@ -1776,6 +1790,9 @@ def parse_nxos_ip_brief(block, dev, ctx):
         rec['admin'] = m.group(5)
         if vrf and vrf != 'default':
             rec['vrf'] = rec['vrf'] or vrf
+        if vrf:
+            dev.vrf_shown.append({'iface': iface_key(m.group(1)), 'vrf': '' if vrf == 'default' else vrf,
+                                  'file': block.file})
         rec['refs'].append(block.ref(ln))
         n += 1
     return n

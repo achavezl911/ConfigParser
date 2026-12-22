@@ -54,9 +54,9 @@ COLUMN_LABELS = {
     'command': ('Command', 'Captured or suggested command'), 'parser': ('Parser', 'Function that parsed the command'),
     'records': ('Records', 'Records extracted'), 'validated': ('Validated', 'Parser validated with a real sample (yes/no)'),
     'interface': ('Interface', 'Interface; in ip_inventory, the device interface associated with the address'), 'nameif_or_zone': ('Nameif or zone', 'Logical name of the interface or zone'),
-    'domain': ('Domain', 'Security domain (IT, OT, OT-DMZ, MGMT, EXTERNAL or UNKNOWN). In ip_inventory: domain of the '
+    'domain': ('Domain', 'Security domain (IT, OT, OT-DMZ, MGMT, EXTERNAL, THIRD-PARTY or UNKNOWN). In ip_inventory: domain of the '
                'interface; if it has none, the domain networks_map gives for the IP; UNKNOWN if it cannot be resolved'),
-    'domain_source': ('Domain source', 'zones_map, networks_map, heuristic (INFERRED) or empty'),
+    'domain_source': ('Domain source', 'zones_map, zones_map_vrf, networks_map, heuristic (INFERRED) or empty'),
     'vrf': ('VRF', 'Virtual routing table'), 'ipv4': ('IPv4', 'IPv4 address'), 'prefix_len': ('Prefix length', 'Mask bits'),
     'standby_ip': ('Standby IP', 'Address of the standby unit'), 'secondary_ips': ('Secondary IPs', 'Secondary addresses'),
     'vip': ('VIP', 'Virtual addresses (CARP, HSRP, VRRP)'), 'admin_status': ('Admin status', 'Configured status'),
