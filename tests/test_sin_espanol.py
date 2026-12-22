@@ -232,6 +232,7 @@ EXCEPCIONES_CODIGO = {
 }
 # Los textos que EN-Q2 corrigió (DISENO_161_COLUMNAS.md §1.2 y §7), como salían antes
 TEXTOS_VIEJOS = (
+    'EtherNet/IP E/S',   # 180-A
     'evaluada', 'Grupo de %s (inferido)', 'Grupo (tipo no determinado)', 'regla %s, %s: "%s"', 'objeto %s: "%s"', 'objeto ',
     '%s (reglas %s)', 'Objeto', '(sección no identificada)', 'Sí', 'xref no clásica en %d', 'no hay "startxref"',
     'xref corrupta', 'entrada xref inválida', 'xref sin avance', 'trailer inválido', 'error_parser',
@@ -620,6 +621,16 @@ class TestHerramienta(unittest.TestCase):
                           'verificación'])
         self.assertEqual(B.formato(c[0]), 'x · prueba:1 · revise')
         self.assertEqual(c[-1].linea, 2)
+
+    def test_siglas(self):
+        """180-A: «EtherNet/IP E/S» llegó a la 1.6.1 porque ninguna marca era una sigla."""
+        for sigla in B.SIGLAS:
+            with self.subTest(sigla=sigla):
+                self.assertIn(sigla, B.marcas('udp/2222 (x %s) y' % sigla))
+                self.assertIn(sigla, B.restos('x ' + sigla, frozenset()))
+        for texto in ('EtherNet/IP I/O', 'N/A', 'ASA/FTD', 'motor/E/S.py', 'TIME/S', 'e/s', 'CORE/SW'):
+            with self.subTest(texto=texto):
+                self.assertEqual((B.marcas(texto), B.restos(texto, frozenset())), ([], []))
 
     def test_ingles_con_rutas_da_cero(self):
         texto = ('Copy the captures to input\\ and run process.cmd.\n'

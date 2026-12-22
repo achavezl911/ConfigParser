@@ -44,6 +44,20 @@ def tearDownModule():
         P.borrar()
 
 
+def _rutas_largas(base):
+    """180-A: si el sistema deja crear una ruta de más de 300 caracteres (Windows, solo con LongPathsEnabled)."""
+    tope = os.path.join(base, 'largas')
+    ruta = os.path.join(tope, *['k' * 50] * 6)
+    try:
+        os.makedirs(ruta)
+        with open(os.path.join(ruta, 'x'), 'wb'):
+            return True
+    except OSError:
+        return False
+    finally:
+        shutil.rmtree(tope, ignore_errors=True)
+
+
 def _alterar(kit, rel=CAMBIA):
     with open(ap_comun.J(kit, rel), 'ab') as fh:
         fh.write(b'# alterado (sintetico)\n')
@@ -492,7 +506,16 @@ class TestEP10Extraccion(Base):
 
 class TestEP13Rutas(Base):
 
+    def test_rutas_largas(self):
+        if os.name == 'posix':
+            self.assertTrue(_rutas_largas(P.tmp))
+        with mock.patch.object(os, 'makedirs', side_effect=FileNotFoundError(2, 'simulado')):   # como Windows (206 o 3)
+            self.assertFalse(_rutas_largas(P.tmp))
+        self.assertFalse(os.path.exists(os.path.join(P.tmp, 'largas')))
+
     def test_ruta_dificil_con_los_sh(self):
+        if os.name == 'nt' and not _rutas_largas(P.tmp):
+            self.skipTest('Windows sin rutas largas (LongPathsEnabled): el kit pasa de 260 caracteres')
         nombre = 'Configuración (sitio) & más ñandú '
         donde = os.path.join(P.tmp, nombre + 'x' * max(1, 205 - len(os.path.join(P.tmp, nombre))))
         self.assertGreater(len(donde), 200)

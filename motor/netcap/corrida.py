@@ -78,7 +78,9 @@ class Run(object):
         now = getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         self.started = now
         self.started_iso = now.strftime('%Y-%m-%dT%H:%M:%SZ')
-        self.started_file = now.strftime('%Y%m%d-%H%M%S')
+        # 1.8.0 (180-A): solo para el nombre del Excel, el sello de la carpeta (hora local); run_time manda
+        stamp = None if getattr(opts, 'run_time', None) else getattr(opts, 'file_stamp', None)
+        self.started_file = stamp or now.strftime('%Y%m%d-%H%M%S')
 
     SECRET_REGISTRY_CAP = 1000000   # candidatos; los valores redactados no tienen tope
 

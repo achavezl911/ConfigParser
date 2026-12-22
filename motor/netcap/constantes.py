@@ -17,7 +17,7 @@ INDUSTRIAL_PORTS = [
     ('tcp', 20000, 'DNP3'),
     ('udp', 20000, 'DNP3'),
     ('tcp', 44818, 'EtherNet/IP'),
-    ('udp', 2222, 'EtherNet/IP E/S'),
+    ('udp', 2222, 'EtherNet/IP I/O'),
     ('tcp', 102, 'S7 / ISO-TSAP'),
     ('udp', 47808, 'BACnet/IP'),
     ('tcp', 4840, 'OPC UA'),

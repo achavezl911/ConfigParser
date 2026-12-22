@@ -48,13 +48,14 @@ class Options(object):
                  include_raw=False, overwrite=False, max_file_mb=500, quiet=False, logo=None, org_label='',
                  project_label='', diff=None, lifecycle=None, stale_days=7, bgp_drops=10, clock_skew=300,
                  inject_secret_for_test=False, run_time=None, external_handlers=None, manifest_extra=None,
-                 observer=None, retry_wait=None):
+                 observer=None, retry_wait=None, file_stamp=None):
         # 1.3.0: {extensión: manejador} (p. ej. {'.pdf': ManejadorACP}); sin manejadores, igual que la 1.2.5
         self.observer = observer   # ConfigParser 1.6.1 (161-C): util.OBSERVER_EVENTS; sin observador, igual
         self.retry_wait = retry_wait   # ConfigParser 1.6.1 (W-07): util.with_retries; sin ella, un solo intento
         self.external_handlers = dict(external_handlers or {})
         self.manifest_extra = dict(manifest_extra or {})   # 1.3.0: claves que agrega el producto al manifiesto
         self.run_time = run_time  # solo pruebas: hora de corrida fija (determinismo)
+        self.file_stamp = file_stamp   # ConfigParser 1.8.0 (180-A): sello del nombre del Excel; sin él, la hora UTC
         self.logo = logo
         self.org_label = org_label or ''
         self.project_label = project_label or ''

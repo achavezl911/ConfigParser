@@ -8,6 +8,7 @@ quien la corre).
 
 Marcas:
 - los caracteres de CARACTERES (á é í ó ú ü ñ ¿ ¡, en mayúsculas y minúsculas);
+- las siglas y abreviaturas de SIGLAS, tal como están escritas (180-A: «E/S» son dos letras y ninguna palabra);
 - las palabras de PALABRAS y los nombres viejos de NOMBRES_VIEJOS, como palabra completa y sin distinguir mayúsculas.
   El límite de palabra es cualquier carácter que no sea letra ni dígito, así que «_» separa («equipos_esperados» trae
   «equipos» y «esperados») y un hash no.
@@ -44,6 +45,8 @@ CARACTERES = 'áéíóúüñ¿¡ÁÉÍÓÚÜÑ'
 PALABRAS = ('de', 'la', 'el', 'los', 'las', 'del', 'que', 'se', 'no se', 'por', 'para', 'con', 'una', 'archivo',
             'archivos', 'equipo', 'equipos', 'carpeta', 'ejecute', 'revise', 'corrida', 'paquete', 'copia', 'falta',
             'faltan', 'hallazgo', 'verificación', 'aviso')
+# 180-A: siglas y abreviaturas en español. Distinguen mayúsculas y no cuentan dentro de una ruta («e/s/x»).
+SIGLAS = ('E/S', 'N/D', 'S/D', 'IHM', 'RRHH', 'EE. UU.', 'EE.UU.', 'y/o', 'c/u', 'p. ej.')
 # EN-P5: nombres de la 1.6.0 y de la 1.6.1 anterior a EN-P que pasaron a inglés (docs/ARQUITECTURA.md §20.9).
 # Son marca en cualquier parte, para que no vuelva ninguno; las piezas que ya son palabra de PALABRAS no se repiten.
 # Con extensión, los que también son palabra de un dato de las muestras (una regla «Sin-Registro-Permiso», un archivo
@@ -91,6 +94,7 @@ _ALNUM = r'[^\W_]'   # letra o dígito: los dígitos no separan, para que un has
 _MARCAS = re.compile(r'(?<!%s)(%s)(?!%s)' % (
     _ALNUM, '|'.join(p.replace(' ', r'\s+') for p in sorted(PALABRAS, key=len, reverse=True)), _ALNUM),
     re.IGNORECASE)
+_SIGLA = re.compile(r'(?<![\w/\\])(?:%s)(?![\w/\\])' % '|'.join(re.escape(s) for s in SIGLAS))
 _CARACTER = re.compile('[%s]' % CARACTERES)
 _PIEZA = re.compile(r'[^\s"\'`«»“”‘’()\[\]<>{},;|*]+')
 
@@ -126,13 +130,14 @@ def _sin_fuentes(linea):
 
 
 def marcas(linea):
-    """Marcas de una línea, en orden: palabras y nombres viejos (en minúsculas) y caracteres que no son parte de una
-    palabra marcada."""
+    """Marcas de una línea, en orden: palabras y nombres viejos (en minúsculas), siglas y caracteres que no son parte de
+    una palabra marcada."""
     linea = _compatibles(linea)
     pos = [(m.start(), ' '.join(m.group(0).lower().split())) for m in _MARCAS.finditer(linea)]
     ocupadas = set(i for m in _MARCAS.finditer(linea) for i in range(m.start(), m.end()))
     pos.extend((m.start(), m.group(0).lower()) for m in _VIEJOS.finditer(_sin_fuentes(linea))
                if m.start() not in ocupadas)
+    pos.extend((m.start(), m.group(0)) for m in _SIGLA.finditer(linea))
     linea = _MARCAS.sub(_tapar, linea)
     pos.extend((m.start(), m.group(0)) for m in _CARACTER.finditer(linea))
     return [marca for _i, marca in sorted(pos)]
@@ -358,8 +363,8 @@ def lista_160():
 
 
 def restos(texto, lista):
-    """Palabras de la lista de la 1.6.0 que trae un literal, en orden alfabético."""
-    return sorted(palabras(texto) & lista)
+    """Palabras de la lista de la 1.6.0 y SIGLAS que trae un literal, en orden alfabético."""
+    return sorted(palabras(texto) & lista | set(_SIGLA.findall(texto)))
 
 
 # --- informe ---------------------------------------------------------------------------------------------------------

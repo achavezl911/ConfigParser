@@ -10,6 +10,7 @@ Ejecutar desde la raíz: python -m unittest tests.test_windows_161
 """
 
 import contextlib
+import glob
 import inspect
 import io
 import os
@@ -61,7 +62,12 @@ def _kit(raiz):
 class _Tmp(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='win161_')
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.addCleanup(self.borrar)
+
+    def borrar(self):
+        """180-A: por fs_path (en Windows, lo de más de 260 caracteres no se borra sin \\\\?\\); no queda ninguna."""
+        shutil.rmtree(util.fs_path(self.tmp), ignore_errors=True)
+        self.assertEqual(glob.glob(glob.escape(self.tmp) + '*'), [])
 
 
 class TestRutaLarga(_Tmp):
@@ -82,12 +88,12 @@ class TestRutaLarga(_Tmp):
         self.assertIn('C:\\ConfigParser\\', P.RUTA_LARGA_TEXTO)
 
     def test_ruta_larga(self):
-        corta, larga = self.tmp, _honda(self.tmp, P.RUTA_LARGA + 1)
+        corta, larga = self.tmp, _honda(os.path.join(self.tmp, 'a'), P.RUTA_LARGA + 1)
         with mock.patch.object(P, 'EN_WINDOWS', False):   # EN-M: fuera de Windows sin límite (sin suponer Linux)
             self.assertEqual(P.ruta_larga(larga), '')
         with mock.patch.object(P, 'EN_WINDOWS', True):
             self.assertEqual(P.ruta_larga(corta), '')
-            self.assertEqual(P.ruta_larga(_honda(self.tmp + 'b', P.RUTA_LARGA)), '')   # 190 justo: funciona
+            self.assertEqual(P.ruta_larga(_honda(os.path.join(self.tmp, 'b'), P.RUTA_LARGA)), '')   # 190 justo: funciona
             self.assertEqual(P.ruta_larga(larga), P.RUTA_LARGA_TEXTO % (P.RUTA_LARGA + 1))
 
     def test_pre01_y_pre02_de_procesar_y_comprobar(self):

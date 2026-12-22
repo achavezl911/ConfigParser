@@ -121,6 +121,17 @@ def _legacy(table, row):
     return row
 
 
+# 1.8.0 (D96): hallazgos de verificaciones que el paquete anterior no tenía: una sola fila, no «added» uno por uno
+NEW_CHECKS = '(%d findings from checks that the previous package did not have: %s)'
+
+
+def _new_checks(prev, items):
+    """Verificaciones de items (finding_items) que no están en checks_coverage del paquete anterior. Sin esa tabla, o
+    vacía, no se sabe cuáles tenía: ninguna."""
+    known = set(r.get('check') for r in prev.get('checks_coverage') or ())
+    return set(r['check'] for r in items) - known if known else set()
+
+
 def diff_rows(prev, tables, norm=None):
     """changes.csv: agregado / eliminado / modificado por categoría, con antes y después. norm normaliza el valor
     actual como quedó escrito (depurado) para compararlo con el de la exportación previa."""
@@ -140,6 +151,10 @@ def diff_rows(prev, tables, norm=None):
             return tuple(_cell(r.get(c, '')) for c in key)
         om = collections.OrderedDict((k(r), r) for r in old)
         nm = collections.OrderedDict((k(r), r) for r in new)
+        nuevas = _new_checks(prev, new) if table == 'finding_items' else set()
+        omitidos = [kk for kk in nm if nuevas and nm[kk]['check'] in nuevas]
+        for kk in omitidos:
+            del nm[kk]
         n = 0
 
         def push(row):
@@ -167,5 +182,8 @@ def diff_rows(prev, tables, norm=None):
                           'change': 'removed', 'before': '', 'after': ''})
         if n > DIFF_CAP:
             push({'category': cat, 'device_id': '', 'object': '(%d more changes not listed)' % (n - DIFF_CAP),
+                  'change': 'summary', 'before': '', 'after': ''})
+        if omitidos:
+            push({'category': cat, 'device_id': '', 'object': NEW_CHECKS % (len(omitidos), ', '.join(sorted(nuevas))),
                   'change': 'summary', 'before': '', 'after': ''})
     return rows

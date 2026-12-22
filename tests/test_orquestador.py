@@ -7,10 +7,12 @@ Cada prueba arma una copia del producto en una carpeta temporal (process.py, mot
 
 import contextlib
 import csv
+import datetime
 import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -249,6 +251,43 @@ class TestEntradaYConfig(Base):
                               'config/zones_map.csv bad')
         for viejo in O.CLAVES_VIEJAS:
             self.assertNotIn(viejo, msg)
+
+
+class TestNombreDelExcel(Base):
+    """180-A: el Excel lleva el sello de la carpeta de la corrida (hora local); lo de dentro sigue en UTC."""
+
+    HORA_LOCAL = datetime.datetime(2026, 12, 22, 23, 30, 5)
+
+    def reloj(self):
+        falso = mock.Mock(wraps=datetime)
+        falso.datetime.now.return_value = self.HORA_LOCAL
+        return mock.patch.object(O, 'datetime', falso)
+
+    def excel(self, *partes):
+        export = os.path.join(self.raiz, 'output', *(partes + ('export',)))
+        man = json.loads(_texto(os.path.join(export, 'manifest.json')))
+        nombres = [n for n in os.listdir(export) if n.endswith('.xlsx')]
+        self.assertEqual([o['path'] for o in man['outputs'] if re.match(r'netcap_.*xlsx', o['path'])], nombres)
+        self.assertNotIn('2026-12-22T23:30:05', json.dumps(man))   # la hora del paquete no sale del sello
+        return nombres
+
+    def test_procesar(self):
+        self.poner(LIMPIAS[0])
+        with self.reloj():
+            for carpeta in ('20261222_233005', '20261222_233005_2'):   # la segunda, en el mismo segundo
+                code, out, err = self.correr()
+                self.assertEqual(code, 0, out + err)
+                self.assertEqual(self.excel(carpeta), ['netcap_20261222_233005.xlsx'])
+
+    def test_comprobar(self):
+        with self.reloj(), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(O.comprobar(self.raiz), 0)
+        self.assertEqual(self.excel('check_20261222_233005', 'result'), ['netcap_20261222_233005.xlsx'])
+
+    def test_netcap_directo_en_utc(self):
+        self.poner(LIMPIAS[0])
+        run = N.run_pipeline(N.Options([self.entrada], os.path.join(self.raiz, 'output', 'd'), quiet=True))
+        self.assertEqual(self.excel('d'), [run.started.strftime('netcap_%Y%m%d-%H%M%S.xlsx')])
 
 
 class TestCorrida(Base):

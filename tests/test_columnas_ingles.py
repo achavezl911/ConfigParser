@@ -176,6 +176,37 @@ class TestCorrida(unittest.TestCase):
         self.assertEqual(set((r['category'], r['change']) for r in falsos), {('routes', 'removed')})
         self.assertEqual(len(falsos), len([r for r in rutas if r['fuente'] == 'config']))
 
+    def quitar(self, previo, checks, tablas=('checks_coverage', 'finding_items', 'findings')):
+        """Deja el paquete como si su versión no tuviera esas verificaciones."""
+        for tabla in tablas:
+            path = os.path.join(previo, 'tables', tabla + '.csv')
+            filas = _leer_csv(path)
+            with open(path, 'w', encoding='utf-8-sig', newline='') as fh:
+                w = csv.DictWriter(fh, list(filas[0]))
+                w.writeheader()
+                w.writerows(r for r in filas if r['check'] not in checks)
+
+    def test_diff_verificacion_que_el_previo_no_tenia(self):
+        """180-A (D96): paquete de la 1.6.0 y de la 1.6.1 sin dos verificaciones: una sola fila y ningún added."""
+        items = _leer_csv(os.path.join(self.tablas, 'finding_items.csv'))
+        checks = sorted(set(r['check'] for r in items))[:2]
+        n = len(set((r['device_id'], r['check'], r['object']) for r in items if r['check'] in checks))
+        self.assertGreater(n, 1)
+        fila = {'category': 'findings', 'device_id': '', 'change': 'summary', 'before': '', 'after': '',
+                'object': '(%d findings from checks that the previous package did not have: %s)'
+                          % (n, ', '.join(checks))}
+        v161 = os.path.join(self.tmp, 'sin161')
+        shutil.copytree(os.path.join(self.salida, 'export'), v161)
+        for nombre, previo in (('161', v161), ('160', self.paquete_160('sin160'))):
+            with self.subTest(previo=nombre):
+                self.quitar(previo, checks)
+                self.assertEqual(self.comparar(previo, 'dsin' + nombre), [fila])
+
+    def test_toda_verificacion_con_hallazgos_tiene_cobertura(self):
+        cobertura = set(r['check'] for r in _leer_csv(os.path.join(self.tablas, 'checks_coverage.csv')))
+        self.assertEqual(set(r['check'] for r in _leer_csv(os.path.join(self.tablas, 'finding_items.csv'))) - cobertura,
+                         set())
+
     def test_diff_contra_un_paquete_de_hoy(self):
         self.assertEqual(self.comparar(os.path.join(self.salida, 'export.zip'), 'dhoy'), [])
 
@@ -188,6 +219,41 @@ class TestCorrida(unittest.TestCase):
         self.assertEqual(estilos(X.SHEET_FINDINGS, 'J') - {est.WRAP, est.WRAP_ALT}, set())
         self.assertEqual(estilos(X.SHEET_MISSING, 'C') - {est.CELL, est.CELL_ALT}, set())
         self.assertTrue(estilos(X.SHEET_FINDINGS, 'J') and estilos(X.SHEET_MISSING, 'C'))
+
+
+class TestDiffVerificaciones(unittest.TestCase):
+    """180-A (D96): diff_rows con verificaciones que el paquete anterior no tenía."""
+
+    @staticmethod
+    def item(check, objeto='x', equipo='sw1'):
+        return {'device_id': equipo, 'check': check, 'object': objeto, 'severity': 'low'}
+
+    def filas(self, cobertura, viejos, nuevos):
+        previo = {'finding_items': viejos}
+        if cobertura is not None:
+            previo['checks_coverage'] = [{'device_id': 'sw1', 'check': c, 'evaluated': 'no'} for c in cobertura]
+        return [(r['device_id'], r['object'], r['change'])
+                for r in comparacion.diff_rows(previo, {'finding_items': nuevos})]
+
+    def test_verificacion_nueva_una_fila(self):
+        nuevos = [self.item('MG-13'), self.item('MG-12'), self.item('MG-12'), self.item('MG-12', 'y'),
+                  self.item('MG-01', 'nuevo')]
+        self.assertEqual(self.filas(['MG-01'], [self.item('MG-01', 'viejo')], nuevos), [
+            ('sw1', 'MG-01 nuevo', 'added'), ('sw1', 'MG-01 viejo', 'removed'),
+            ('', '(3 findings from checks that the previous package did not have: MG-12, MG-13)', 'summary')])
+
+    def test_verificacion_no_evaluada_antes_si_se_lista(self):
+        self.assertEqual(self.filas(['MG-01'], [], [self.item('MG-01')]), [('sw1', 'MG-01 x', 'added')])
+
+    def test_sin_checks_coverage_como_antes(self):
+        for cobertura in (None, []):
+            with self.subTest(cobertura=cobertura):
+                self.assertEqual(self.filas(cobertura, [], [self.item('MG-12')]), [('sw1', 'MG-12 x', 'added')])
+
+    def test_no_cuenta_para_el_tope(self):
+        nuevos = [self.item('MG-01')] + [self.item('MG-12', str(i)) for i in range(3)]
+        with mock.patch.object(comparacion, 'DIFF_CAP', 1):
+            self.assertEqual([c for _d, _o, c in self.filas(['MG-01'], [], nuevos)], ['added', 'summary'])
 
 
 class TestDiffFilas(unittest.TestCase):

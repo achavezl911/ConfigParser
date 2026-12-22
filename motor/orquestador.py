@@ -160,7 +160,9 @@ def _correr(raiz, consola, traza):
         for linea in cortada:
             print(linea)
         extra, llave_previa = _seudonimos(base, seudo)
-        opts = _opciones(raiz, ['--input', entrada, '--output', carpeta_salida(base)] + args + extra)
+        carpeta = carpeta_salida(base)
+        opts = _opciones(raiz, ['--input', entrada, '--output', carpeta] + args + extra)
+        opts.file_stamp = sello(carpeta)
         return _ejecutar(opts, base, seudo, llave_previa, traza, destinatarios=destinatarios, consola=consola,
                          cierre=True, esperados=esperados, log=cortada)
 
@@ -182,6 +184,7 @@ def _comprobar(raiz, consola, traza, autoprueba=None):
     carpeta = carpeta_salida(base, 'check_')
     entrada = os.path.join(carpeta, 'synthetic_input')
     opts = _opciones(raiz, ['--input', entrada, '--output', os.path.join(carpeta, 'result')] + args + extra)
+    opts.file_stamp = sello(carpeta)
     previa.escribir_captura(entrada)
     if autoprueba is not None:   # 161-D2: la marca propia; diagnostico borra solo la carpeta que la tiene
         autoprueba['carpeta'] = carpeta
@@ -541,6 +544,11 @@ def carpeta_salida(base, prefijo=''):
         n += 1
         ruta = os.path.join(base, '%s_%d' % (sello, n))
     return ruta
+
+
+def sello(carpeta):
+    """180-A: el AAAAMMDD_HHMMSS de una carpeta de carpeta_salida (sin prefijo ni _2), para el nombre del Excel."""
+    return re.search(r'([0-9]{8}_[0-9]{6})(?:_[0-9]+)?\Z', os.path.basename(carpeta)).group(1)
 
 
 def validar_llave(path):
