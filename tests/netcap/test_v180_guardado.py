@@ -12,6 +12,7 @@ LUN = '09:00:00 UTC Mon Nov 23 2026'
 MAR = '10:00:00 UTC Tue Nov 24 2026'
 MIE = '17:42:42 UTC Wed Nov 25 2026'
 JUE = '08:00:00 UTC Thu Nov 26 2026'
+ASA_SIN_CAMBIO = 'Configuration has not been modified since last system restart'
 SIN_CAMBIO = '! No configuration change since last restart'
 
 
@@ -79,6 +80,17 @@ class TestSinGuardar(_Corrida):
                          '2026-11-24 10:00:00 UTC: a reload would lose the difference. Entering configuration mode '
                          'without changing anything also updates the first time.')
 
+    def test_iosxe_y_c9800(self):
+        for modelo, plataforma in (('C9300-48P', 'cisco_iosxe'), ('C9800-L-F-K9', 'cisco_wlc9800')):
+            version = ['lab-sw-90#show version', 'Cisco IOS XE Software, Version 17.03.05',
+                       'Cisco IOS Software [Amsterdam], Catalyst L3 Switch Software, Version 17.3.5, RELEASE SOFTWARE',
+                       'cisco %s (X86) processor with 1331521K/6147K bytes of memory.' % modelo, '']
+            for guardada, estado in ((MAR, 'yes'), (JUE, 'no')):
+                lineas = version + ios(MIE, guardada)
+                run = self.corrida({'x.txt': lineas}, '%s_%s' % (plataforma, estado))
+                self.assertEqual([d['platform'] for d in run.tables['devices']], [plataforma])
+                self.comprobar(lineas, estado, guardada + ' by netadmin')
+
     def test_guardada(self):
         self.comprobar(ios(MIE, JUE), 'no', JUE + ' by netadmin')
         self.comprobar(ios(MIE, MIE), 'no', MIE + ' by netadmin')   # la misma hora no es «sin guardar»
@@ -113,6 +125,8 @@ class TestSinGuardar(_Corrida):
         # solo startup-config, también abreviado: no hay configuración en uso que evaluar
         self.comprobar(startup(MIE, MAR), 'unknown')
         self.comprobar(ios(MIE, MAR, cmd='sh star'), 'unknown')
+        # pegado bajo otro comando: lo delata su primera línea
+        self.comprobar(ios(MIE, MAR, antes=('Using 2048 out of 65536 bytes',)), 'unknown')
 
     def test_dos_capturas_antes_y_despues_de_guardar(self):
         # el guardado no cambia la configuración: la segunda captura es la misma huella y merge() la aparta
@@ -143,10 +157,24 @@ class TestSinGuardar(_Corrida):
         self.comprobar(version + asa_config(), 'unknown', did=did)
         self.comprobar(asa_config(guardada), 'unknown', guardada + ' by enable_15', did=did)
         self.comprobar(version + asa_config(guardada, 'show startup-config'), 'unknown', did=did)
-        # de otro archivo no se sabe si se guardó entre las dos capturas
-        self.comprobar({'a.txt': version, 'b.txt': asa_config(guardada)}, 'unknown', guardada + ' by enable_15', did=did)
-        self.comprobar(asa_version('Configuration has not been modified since last system restart'), 'no', '', '',
-                       did=did)
+        self.comprobar(asa_version(ASA_SIN_CAMBIO), 'no', '', '', did=did)
+
+    def test_asa_en_archivos_distintos(self):
+        did = 'lab-fw-90'
+        cambio, guardada = '12:00:00 UTC Nov 16 2026', '11:00:00 UTC Mon Nov 16 2026'
+        version, texto = asa_version(modificada(cambio)), '2026-11-16 12:00:00 UTC by enable_15'
+        for a, b in ((version, asa_config(guardada)), (asa_config(guardada), version)):
+            self.comprobar({'a.txt': a, 'b.txt': b}, 'yes', guardada + ' by enable_15', texto, did=did)
+        self.comprobar({'a.txt': asa_version(ASA_SIN_CAMBIO), 'b.txt': asa_config()}, 'no', '', '', did=did)
+        # dos show version: sin cambios desde el reinicio en el último; o la hora mayor, en cualquier orden
+        self.comprobar({'a.txt': version, 'b.txt': asa_version(ASA_SIN_CAMBIO)}, 'no', '', '', did=did)
+        vieja = asa_version(modificada('10:00:00 UTC Nov 16 2026'))
+        for a, b in ((version, vieja), (vieja, version)):
+            self.comprobar({'a.txt': a, 'b.txt': b, 'c.txt': asa_config(guardada)}, 'yes', guardada + ' by enable_15',
+                           texto, did=did)
+        # el del archivo de la configuración gana al de otro archivo
+        self.comprobar({'a.txt': vieja + asa_config(guardada), 'b.txt': version}, 'no', guardada + ' by enable_15',
+                       '2026-11-16 10:00:00 UTC by enable_15', did=did)
 
     def test_ftd_nxos_y_otros(self):
         ftd = [x.replace('ASA Version 9.12(4)', 'NGFW Version 7.2.5') for x in

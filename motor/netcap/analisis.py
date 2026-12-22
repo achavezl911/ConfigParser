@@ -396,25 +396,39 @@ def _running_marks(run, dev):
     return found[-1]
 
 
+def _asa_change(dev, cb):
+    """(marca del cambio o None, sin cambios desde el reinicio) de un ASA: la hora está en show version. Se prefiere el
+    del archivo de la configuración en uso; si no lo tiene, vale el de cualquier otro. Entre varios gana la hora mayor
+    o, si alguno no tiene hora, el último en el orden de los archivos."""
+    mods = dev.cfg.get('config_modified', [])
+    mods = [e for e in mods if cb is not None and e['file'] == cb['file']] or mods
+    if not mods:
+        return None, False
+    marks = [_config_mark(e['value'], e.get('user'), e['ref']) if e['value'] else None for e in mods]
+    times = [_mark_times(dev, mk) if mk else (None, None) for mk in marks]
+    best = len(mods) - 1
+    if all(local for local, _utc in times):
+        k = 1 if all(utc for _local, utc in times) else 0
+        best = max(range(len(mods)), key=lambda i: (times[i][k], i))
+    return marks[best], marks[best] is None
+
+
 def config_saves(run, devices):
-    """devices.csv: last_config_saved y unsaved_changes ('yes', 'no', 'unknown'). Las dos horas salen de la misma
-    captura y se comparan en UTC; con una zona desconocida, 'unknown'. Nunca contra la hora de la corrida."""
+    """devices.csv: last_config_saved y unsaved_changes ('yes', 'no', 'unknown'). Las dos horas se comparan en
+    UTC; con una zona desconocida, 'unknown'. Nunca contra la hora de la corrida."""
     for dev in devices:
         state = 'unknown'
         ios = dev.platform in IOS_SAVE_PLATFORMS
         if ios or dev.platform == 'cisco_asa':
             cb, marks = _running_marks(run, dev)
             changed, saved, unchanged = marks.get('changed'), marks.get('saved'), 'unchanged' in marks
-            if ios and changed:
+            if not ios:
+                changed, unchanged = _asa_change(dev, cb)
+            if changed:
                 by = ' by ' + changed['user'] if changed['user'] else ''
                 dev.facts['last_config_change'] = changed['text'] + by
-            elif ios and unchanged:
-                dev.facts.pop('last_config_change', None)   # la que hubiera es de otro bloque (show startup-config)
-            elif not ios:
-                # ASA: la hora del cambio está en show version; solo vale la del mismo archivo que la configuración
-                mods = [e for e in dev.cfg.get('config_modified', []) if cb is None or e['file'] == cb['file']]
-                unchanged = bool(mods) and not mods[-1]['value']
-                changed = _config_mark(mods[-1]['value'], '', mods[-1]['ref']) if mods and not unchanged else None
+            elif unchanged:
+                dev.facts.pop('last_config_change', None)   # la que hubiera es de otro bloque u otra captura
             if saved:
                 dev.facts['last_config_saved'] = saved['raw']
             if unchanged:

@@ -68,8 +68,9 @@ def _parse_asa_version(block, dev, ctx, mate):
         m = re.match(r'^Configuration last modified by (\S+) at (.+?)\s*$', s)
         if m and not mate:
             dev.set_fact('last_config_change', '%s by %s' % (normalize_cisco_timestamp(m.group(2)), m.group(1)))
-            # 1.8.0 (R-10): con su archivo, para compararla con ': Written by' de la misma captura
-            dev.cfg['config_modified'].append({'value': m.group(2), 'file': block.file, 'ref': block.ref(ln)})
+            # 1.8.0 (R-10): con su archivo: se prefiere la de la captura de ': Written by'
+            dev.cfg['config_modified'].append({'value': m.group(2), 'user': m.group(1), 'file': block.file,
+                                               'ref': block.ref(ln)})
             n += 1
         elif not mate and s.startswith('Configuration has not been modified since last system restart'):
             dev.cfg['config_modified'].append({'value': '', 'file': block.file, 'ref': block.ref(ln)})
