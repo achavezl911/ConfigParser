@@ -583,7 +583,8 @@ class CheckEngineV12(object):
         for i in range(len(nets)):
             for j in range(i + 1, len(nets)):
                 (va, na, ra), (vb, nb, rb) = nets[i], nets[j]
-                if ra is rb or not va & vb or not na.overlaps(nb):
+                cut = ra.get('vrf_cut') or rb.get('vrf_cut')   # P-3: puede ser cualquier otra VRF
+                if ra is rb or not (va & vb or cut) or not na.overlaps(nb):
                     continue
                 if len(va | vb) > 1:   # 1.8.0 (P-2): solo se empalman si las dos están en la misma VRF, y no se sabe
                     doubtful = True

@@ -2,6 +2,7 @@
 """ConfigParser 1.8.0 (180-D, R-06): dominio THIRD-PARTY, filas vrf:<nombre> de zones_map.csv, 'vrf member' de NX-OS y
 RT-03 con dos equipos. Solo muestras sintéticas."""
 
+import itertools
 import os
 import unittest
 from unittest import mock
@@ -308,89 +309,127 @@ class TestVariasCapturas(_Mapas):
 
 
 class TestTruncadas(_Mapas):
-    """Correcciones 1, hallazgo 2: una configuración truncada también se ordena por su hora."""
+    """P-3: el bloque de interfaz cortado, en IOS, NX-OS y ASA y con los archivos en todos los órdenes."""
     ZONAS = TestVariasCapturas.ZONAS
     PLANT, CORP = ('PLANT', 'OT', 'zones_map_vrf'), ('CORP', 'IT', 'zones_map_vrf')
-    DUDOSA = ('unknown', 'UNKNOWN', '')
+    DUDOSA, SIN = ('unknown', 'UNKNOWN', ''), ('', 'UNKNOWN', '')
+    EQUIPOS = {'ios': ('lab-sw-80', 'Vlan10'), 'nxos': ('lab-nx-80', 'Vlan10'), 'asa': ('lab-fw-80', 'GigabitEthernet0/3')}
 
     @staticmethod
-    def cortada(*ifaces, cambio=None):
-        """Sin 'end': se corta después de la última línea de la última interfaz."""
-        lineas = ios('lab-sw-80', ifaces, cambio)
-        return lineas[:lineas.index('end') - 1] + ['lab-sw-80#']
+    def completa(plat, vrf='', dia=None, prov=' nameif PROV', extra=()):
+        """Una captura completa; dia: el 20, 25 o 30 de noviembre de 2026 (NX-OS no trae la zona horaria: a
+        menos de 26 h no hay orden), o None si no trae la hora."""
+        semana = dia and {20: 'Fri', 25: 'Wed', 30: 'Mon'}[dia]
+        if plat == 'nxos':
+            return nxos([('Vlan10', vrf and 'vrf member ' + vrf, '10.80.1.2')], dia and '%s Nov %d 09:00:00 2026' % (semana, dia))
+        if plat == 'ios':
+            return ios('lab-sw-80', [('Vlan10', vrf and 'vrf forwarding ' + vrf, '10.80.1.1')],
+                       dia and '08:00:00 UTC %s Nov %d 2026' % (semana, dia))
+        cap = asa(extra, prov=[prov] + ([' vrf forwarding ' + vrf] if vrf else []))
+        return cap[:2] + ([': Written by enable_15 at 08:00:00.000 UTC %s Nov %d 2026' % (semana, dia)] if dia else []) + cap[2:]
 
-    def caso(self, completa, cortada, espera):
-        self.assertEqual(self.en_los_dos_ordenes(completa, cortada, self.ZONAS, 'lab-sw-80')['Vlan10'], espera)
+    def cortada(self, plat, vrf='', dia=None, lineas=(), **kw):
+        """La misma captura cortada en la interfaz; en NX-OS, sin nada detrás."""
+        cap = self.completa(plat, vrf, dia, **kw)
+        corte = cap.index('interface ' + self.EQUIPOS[plat][1]) + (plat == 'asa') + bool(vrf) + 1
+        return cap[:corte] + list(lineas) + ([] if plat == 'nxos' else [cap[-1]])
 
-    def test_por_hora(self):
-        sw = TestVariasCapturas.sw
-        plant, corp = ('Vlan10', 'vrf forwarding PLANT', '10.80.1.1'), ('Vlan10', 'vrf forwarding CORP', '10.80.1.1')
-        self.caso(sw('PLANT', JUE), self.cortada(corp, cambio=MIE), self.PLANT)
-        self.caso(sw('PLANT', MIE), self.cortada(corp, cambio=JUE), self.CORP)
-        self.caso(sw('PLANT', JUE), self.cortada(corp), ('unknown', 'UNKNOWN', ''))
-        self.assertEqual(self.en_los_dos_ordenes(self.cortada(plant, cambio=JUE), self.cortada(corp, cambio=MIE), self.ZONAS,
-                                                 'lab-sw-80')['Vlan10'], self.PLANT)
+    def en_todos_los_ordenes(self, plat, capturas, zonas=None, redes=None):
+        did, nombre = self.EQUIPOS[plat]
+        salidas = [self.interfaces(self.correr(dict(('%d.txt' % i, c) for i, c in enumerate(orden)), zonas, redes), did)[nombre]
+                   for orden in itertools.permutations(capturas)]
+        self.assertEqual(len(set(salidas)), 1, salidas)
+        return salidas[0]
 
-    def test_la_vrf_que_falta(self):
-        sw = TestVariasCapturas.sw
-        sin, otra = ('Vlan10', '', '10.80.1.1'), ('Vlan20', '', '10.80.2.1')
-        self.caso(sw('PLANT', MIE), self.cortada(sin, otra, cambio=JUE), ('', 'UNKNOWN', ''))   # se leyó entera
-        self.caso(sw('PLANT', MIE), self.cortada(sin, cambio=JUE), ('', 'UNKNOWN', ''))         # la IP va después
-        self.caso(sw('PLANT', MIE), self.cortada(sin, cambio=JUE)[:-2] + ['lab-sw-80#'], self.PLANT)   # sin leer la IP
-        self.caso(sw('PLANT', MIE), self.cortada(otra, cambio=JUE), self.PLANT)                 # no llegó a ella
-        self.caso(sw('PLANT', MIE), self.cortada(cambio=JUE), self.PLANT)
-        self.caso(sw('PLANT', MIE), ['lab-sw-80#show running-config', '', 'lab-sw-80#show clock', 'lab-sw-80#'], self.PLANT)
+    def test_vrf_de_la_interfaz(self):
+        c, x = self.completa, self.cortada
+        casos = [
+            # la más vieja que la completa más reciente no cuenta
+            ([(c, 'PLANT', 25), (x, 'CORP', 20)], self.PLANT), ([(c, 'PLANT', 25), (x, '', 20)], self.PLANT),
+            ([(c, 'PLANT', 20), (c, 'CORP', 30), (x, 'PLANT', 25)], self.CORP),
+            # si no lo es: la misma VRF, otra o ninguna
+            ([(c, 'PLANT', 20), (x, 'PLANT', 25)], self.PLANT), ([(c, 'PLANT', None), (x, 'PLANT', None)], self.PLANT),
+            ([(c, 'PLANT', 20), (x, 'CORP', 25)], self.DUDOSA), ([(c, 'PLANT', None), (x, 'CORP', None)], self.DUDOSA),
+            ([(c, 'PLANT', 20), (x, 'PLA', 25)], self.DUDOSA), ([(c, 'PLANT', 20), (x, 'FIELD', 25)], self.DUDOSA),
+            ([(c, 'PLANT', 20), (x, '', 25)], self.DUDOSA), ([(c, '', 20), (x, '', 25)], self.DUDOSA),
+            ([(c, '', 20), (x, 'CORP', 25)], self.DUDOSA),
+            ([(c, 'PLANT', 20), (x, 'CORP', 25), (x, 'CORP', 30)], self.DUDOSA),
+            # todas cortadas: sin mirar la hora
+            ([(x, 'PLANT', 20), (x, 'PLANT', 25)], self.PLANT), ([(x, 'PLANT', 20), (x, 'CORP', 25)], self.DUDOSA),
+            ([(x, 'PLANT', 20), (x, 'FIELD', 25)], self.DUDOSA),   # las dos de OT, pero cortadas
+            ([(x, 'PLANT', 20), (x, 'PLANT', 25), (x, '', 30)], self.DUDOSA), ([(x, '', 20), (x, '', 25)], self.DUDOSA),
+            # una sola: lo leído
+            ([(x, 'PLANT', 20)], self.PLANT), ([(x, '', 20)], self.SIN)]
+        for plat in self.EQUIPOS:
+            for capturas, espera in casos:
+                with self.subTest(plat=plat, capturas=[(f is x, v, d) for f, v, d in capturas]):
+                    self.assertEqual(self.en_todos_los_ordenes(plat, [f(plat, v, d) for f, v, d in capturas], self.ZONAS), espera)
 
-    def en_la_vrf(self, linea, cambio=None):
-        """Se corta justo en la línea de la VRF."""
-        return self.cortada(('Vlan10', linea, '10.80.1.1'), cambio=cambio)[:-2] + ['lab-sw-80#']
+    def test_no_se_mira_en_que_linea_se_corto(self):
+        for plat in self.EQUIPOS:
+            for linea in (' description uplink address 10', ' vrf', ' ip address 10.80.1.1 255.255.255.0'):
+                with self.subTest(plat=plat, linea=linea):
+                    capturas = [self.completa(plat, 'PLANT', 20), self.cortada(plat, '', 25, [linea])]
+                    self.assertEqual(self.en_todos_los_ordenes(plat, capturas, self.ZONAS), self.DUDOSA)
 
-    def test_solo_lineas_a_medias(self):
-        x, y = (self.en_la_vrf('vrf forwarding ' + v) for v in ('PLANT', 'CORP'))
-        self.caso(x, y, self.DUDOSA)
-        self.caso(x, x, self.PLANT)
-        self.caso(x, self.en_la_vrf('vrf forwarding FIELD'), self.DUDOSA)   # las dos OT, pero a medias
-        self.caso(x, self.en_la_vrf('vrf forwarding PLA'), self.PLANT)
-        self.caso(self.en_la_vrf('vrf forwarding CORP', MIE), self.en_la_vrf('vrf forwarding PLANT', JUE), self.PLANT)
-        self.caso(x, self.en_la_vrf('vrf forwarding'), self.PLANT)
+    def test_dominio_con_la_vrf_dudosa(self):
+        for plat, (did, nombre) in self.EQUIPOS.items():
+            # con su IP: en NX-OS, la que falta en la configuración vigente no sale en interfaces
+            ip = ['  ip address 10.80.1.2/24'] if plat == 'nxos' else []
+            capturas = [self.completa(plat, 'PLANT', 20), self.cortada(plat, 'CORP', 25, ip)]
+            red = ['10.80.0.0/14,OT']
+            for zonas, redes, espera in (
+                    (None, red, ('OT', 'networks_map')), (['otro,vrf:PLANT,IT', '*,Vlan99,IT'], red, ('OT', 'networks_map')),
+                    (['*,vrf:OTRA,IT'], red, ('UNKNOWN', '')), ([did + ',vrf:PLANT,OT'], red, ('UNKNOWN', '')),
+                    (['*,vrf:PLANT,OT', '*,%s,MGMT' % nombre], red, ('MGMT', 'zones_map')), (None, None, ('UNKNOWN', ''))):
+                with self.subTest(plat=plat, zonas=zonas, redes=redes):
+                    self.assertEqual(self.en_todos_los_ordenes(plat, capturas, zonas, redes), ('unknown',) + espera)
 
-    def test_cortada_en_la_vrf(self):
-        """Correcciones 2: la línea puede estar a medias, pero ya contradice a la VRF vieja."""
-        sw = TestVariasCapturas.sw
-        for cambio in (JUE, None):
-            for leido in ('CORP', 'COR', 'FIELD', 'PLANT2'):   # FIELD es OT, pero el nombre puede seguir
-                for forma in ('vrf forwarding ', 'ip vrf forwarding '):
-                    self.caso(sw('PLANT', MIE), self.en_la_vrf(forma + leido, cambio), self.DUDOSA)
-            for linea in ('vrf forwarding PLANT', 'vrf forwarding PLA', 'ip vrf forwarding P', 'vrf forwarding', 'vrf forw',
-                          'vrf', 'description vrf'):
-                self.caso(sw('PLANT', MIE), self.en_la_vrf(linea, cambio), self.PLANT)
-            for linea in ('vrf forwarding CORP', 'vrf forwarding', 'vrf', 'vrf forwarding d'):   # la vieja no tenía VRF
-                self.caso(sw('', MIE), self.en_la_vrf(linea, cambio), self.DUDOSA)
-            self.caso(sw('', MIE), self.en_la_vrf('vrf receive CORP', cambio), ('', 'UNKNOWN', ''))   # no la asigna
-        self.caso(sw('PLANT', JUE), self.en_la_vrf('vrf forwarding CORP', MIE), self.PLANT)     # la cortada es la vieja
-        self.caso(sw('PLANT', MIE), self.en_la_vrf('vrf forwarding CORP', JUE)[:-1] + [' --More-- ', 'lab-sw-80#'], self.DUDOSA)
-        # la fila de la interfaz gana a cualquier VRF
-        ifaces = self.en_los_dos_ordenes(sw('PLANT', MIE), self.en_la_vrf('vrf forwarding CORP', JUE),
-                                         self.ZONAS + ['*,Vlan10,MGMT'], 'lab-sw-80')
-        self.assertEqual(ifaces['Vlan10'], ('unknown', 'MGMT', 'zones_map'))
-        # un show de la misma captura completa el nombre
-        self.caso(sw('PLANT', MIE), self.en_la_vrf('vrf forwarding COR', JUE) + TestVariasCapturas.show_vrf('CORP'), self.CORP)
+            # sin mirar la VRF: tampoco se infiere de su nombre
+            capturas = [self.completa(plat, 'OT_1', 20), self.cortada(plat, '', 25, ip)]
+            self.assertEqual(self.en_todos_los_ordenes(plat, capturas), self.DUDOSA)
 
-    def test_nxos_cortada(self):
-        """NX-OS no imprime 'end': la última línea siempre puede estar a medias."""
-        def nx(vrf, hora, lineas=2):
-            cap = nxos([('Vlan10', vrf, '10.80.1.2')], hora)
-            i = cap.index('interface Vlan10')
-            return cap[:i + lineas] + ['', 'lab-nx-80# ']
-        vieja = nx('vrf member PLANT', 'Mon Nov 23 09:00:00 2026', 3)
-        for vrf, lineas, espera in (('vrf member CORP', 2, self.DUDOSA), ('vrf member PL', 2, self.PLANT), ('', 1, self.PLANT),
-                                    ('', 2, ('', 'UNKNOWN', '')), ('vrf member CORP', 3, self.CORP)):
-            nueva = nx(vrf, 'Thu Nov 26 09:00:00 2026', lineas)
-            self.assertEqual(self.en_los_dos_ordenes(vieja, nueva, self.ZONAS, 'lab-nx-80')['Vlan10'], espera)
-        sin = nx('', 'Mon Nov 23 09:00:00 2026')
-        for vrf, espera in (('vrf member def', ('', 'UNKNOWN', '')), ('vrf member', self.DUDOSA)):
-            nueva = nx(vrf, 'Thu Nov 26 09:00:00 2026')
-            self.assertEqual(self.en_los_dos_ordenes(sin, nueva, self.ZONAS, 'lab-nx-80')['Vlan10'], espera)
+    def test_el_bloque_que_no_esta_cortado(self):
+        """Detrás del bloque hay otra línea de configuración o, en NX-OS, el indicador: se leyó entero."""
+        vieja = self.completa('ios', 'PLANT', 20)
+        for detras in ('!', 'interface Vlan20'):
+            nueva = self.cortada('ios', '', 25, [detras])
+            self.assertEqual(self.en_todos_los_ordenes('ios', [vieja, nueva], self.ZONAS), self.SIN)
+        nueva = self.completa('ios', '', 25)
+        for fin in (nueva.index('interface Vlan10'), nueva.index('version 17.3')):   # no llegó a la interfaz
+            self.assertEqual(self.en_todos_los_ordenes('ios', [vieja, nueva[:fin] + nueva[-1:]], self.ZONAS), self.PLANT)
+        vieja = self.completa('nxos', 'PLANT', 20)
+        for vrf, espera in (('', self.SIN), ('CORP', self.CORP)):
+            nueva = self.cortada('nxos', vrf, 25)
+            self.assertEqual(self.en_todos_los_ordenes('nxos', [vieja, nueva + ['lab-nx-80# ']], self.ZONAS), espera)
+            self.assertEqual(self.en_todos_los_ordenes('nxos', [vieja, nueva + ['lab-nx-80# show clock']], self.ZONAS), espera)
+            self.assertEqual(self.en_todos_los_ordenes('nxos', [vieja, nueva], self.ZONAS), self.DUDOSA)
+
+    def test_parcial_sin_nada_detras(self):
+        """Un filtro tampoco deja ver el final: el nombre de la última interfaz puede estar a medias."""
+        parcial = ['lab-sw-80#show running-config | section interface', 'interface Vlan10', ' vrf forwarding PLA']
+        vieja = self.completa('ios', 'PLANT')
+        self.assertEqual(self.en_todos_los_ordenes('ios', [vieja, parcial], self.ZONAS), self.DUDOSA)
+        parcial[-1] = ' ip address 10.80.1.1 255.255.255.0'   # con el indicador detrás está entera, y no dice nada
+        self.assertEqual(self.en_todos_los_ordenes('ios', [vieja, parcial + ['lab-sw-80#']], self.ZONAS), self.PLANT)
+
+    def test_un_show_de_la_misma_captura(self):
+        nueva = self.cortada('ios', 'COR', 25) + TestVariasCapturas.show_vrf('CORP')
+        self.assertEqual(self.en_todos_los_ordenes('ios', [self.completa('ios', 'PLANT', 20), nueva], self.ZONAS), self.CORP)
+
+    def test_sin_filas_vrf_no_se_pierde_fw_10(self):
+        """Validación 3: sin filas vrf:, el dominio sale como en la 1.6.1."""
+        acl = ['access-list INSIDE_IN extended permit tcp 10.83.0.0 255.255.255.0 host 10.82.0.15 eq 502 log',
+               'access-group INSIDE_IN in interface INSIDE_IT']
+        for vrf in ('PLANTA', 'VENDOR', ''):
+            for linea in ((), [' description address']):
+                capturas = [self.completa('asa', 'VENDOR', 20, prov=' nameif INSIDE_IT', extra=acl),
+                            self.cortada('asa', vrf, 25, linea, prov=' nameif INSIDE_IT', extra=acl)]
+                for x, y in (capturas, capturas[::-1]):
+                    run = self.correr({'a.txt': x, 'b.txt': y})
+                    self.assertEqual(self.interfaces(run, 'lab-fw-80')['GigabitEthernet0/3'],
+                                     ('VENDOR' if vrf == 'VENDOR' else 'unknown', 'IT', 'INFERRED'))
+                    self.assertEqual([h['severity'] for h in self.hallazgos(run, 'lab-fw-80', 'FW-10')], ['high'])
 
     def test_asa_no_pierde_fw_10(self):
         acl = ['access-list PROV_IN extended permit tcp 10.83.0.0 255.255.255.0 host 10.82.0.15 eq 502 log',
@@ -415,7 +454,8 @@ class TestTruncadas(_Mapas):
 
     def test_show_antes_de_la_configuracion(self):
         vieja = TestVariasCapturas.show_vrf('CORP') + TestVariasCapturas.sw('CORP', MIE)
-        self.caso(TestVariasCapturas.sw('PLANT', JUE), vieja, self.PLANT)
+        self.assertEqual(self.en_los_dos_ordenes(TestVariasCapturas.sw('PLANT', JUE), vieja, self.ZONAS, 'lab-sw-80')['Vlan10'],
+                         self.PLANT)
 
     def test_dos_sesiones_en_un_archivo(self):
         vieja, nueva = (TestVariasCapturas.sw(v, h) + TestVariasCapturas.show_vrf(v) for v, h in (('CORP', MIE), ('PLANT', JUE)))
@@ -451,17 +491,20 @@ class TestRT02(_Mapas):
         self.caso(self.sw('PLANT', 'CORP', cambio=MIE), self.sw('CORP', 'CORP', cambio=JUE), 1, si)
         self.caso(self.sw('PLANT', 'PLANT', 'CORP'), self.sw('PLANT', 'PLANT', 'PLANT'), 1, si)
 
-    def test_cortada_en_la_vrf(self):
+    def test_bloque_cortado(self):
         for hora in (JUE, None):
             for leido in ('CORP', 'COR', ''):
                 nueva = self.sw('PLANT', leido or 'X', cambio=hora)
                 corte = nueva.index(' vrf forwarding ' + (leido or 'X'))
                 nueva = nueva[:corte] + [' vrf forwarding ' + leido, 'lab-sw-80#']
                 self.caso(self.sw('PLANT', 'PLANT', cambio=MIE), nueva, *((0, self.DUDOSA) if leido else (1, ('yes', 'evaluated'))))
-        # si COR es CORP se empalma con Vlan10
+        # la VRF de un bloque cortado puede ser cualquiera: también la de Vlan10 (COR puede ser CORP)
         nueva = self.sw('CORP', 'COR', cambio=JUE)
         nueva = nueva[:nueva.index(' vrf forwarding COR') + 1] + ['lab-sw-80#']
         self.caso(self.sw('CORP', 'PLANT', cambio=MIE), nueva, 0, self.DUDOSA)
+        self.caso(self.sw('CORP', 'PLANT', cambio=MIE), nueva[:-2] + nueva[-1:], 0, self.DUDOSA)
+        # sin otra VRF a la vista no se pierde el hallazgo de la 1.6.1
+        self.caso(self.sw('', '', cambio=MIE), nueva[:nueva.index('interface Vlan10') + 1] + nueva[-1:], 1, ('yes', 'evaluated'))
 
 
 class TestIpDeGestion(_Mapas):

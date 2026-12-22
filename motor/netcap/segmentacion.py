@@ -613,6 +613,7 @@ class FileProcessor(object):
         if b is None:
             return
         self.block = None
+        b.at_eof = at_eof
         s = self.session
         dev = s.dev
         dev.source_files.add(self.info.name)

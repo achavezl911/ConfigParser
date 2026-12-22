@@ -400,6 +400,7 @@ class Block(object):
         self.validated = ''
         self.buffer = False
         self.truncated = False
+        self.at_eof = False   # 1.8.0 (P-3): el archivo termina en este bloque, sin otro prompt detrás
         self.status = ''
         self.records = 0
         self.control = False

@@ -1055,7 +1055,9 @@ def parse_cisco_running_config(block, dev, ctx):
     marker = ': end' if is_asa else 'end'
     terminated = any(t.rstrip() == marker for t in nonblank[-10:])
     nxos = any(t.startswith('!Command: show running-config') for t in nonblank[:10])
-    open_end = not terminated   # 1.8.0 (R-06): no se vio el final; la última línea puede estar a medias
+    # 1.8.0 (P-3): si el bloque acaba en una interfaz, está cortada. NX-OS y un filtro no muestran el final: solo si no hay
+    # nada detrás (ni prompt ni otro comando).
+    cut_end = block.at_eof or not (nxos or partial)
     if nxos and not terminated:
         terminated = True   # NX-OS no imprime 'end': la configuración empieza con '!Command: show running-config'
     if not terminated and not partial:
@@ -1071,7 +1073,7 @@ def parse_cisco_running_config(block, dev, ctx):
     exclude = config_exclusions(block, term) if terminated and not extra else None
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
                               'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(lines), 'complete': complete,
-                              'exclude': exclude, 'partial': partial, 'open_end': open_end,
+                              'exclude': exclude, 'partial': partial, 'cut_end': cut_end,
                               # 1.8.0 (R-10): show startup-config trae marcas viejas; no es la configuración en uso
                               'startup': len(tokens) > 1 and tokens[1].lower().startswith('st') or
                               any(re.match(r'^Using \d+ out of \d+ bytes', t) for t in nonblank[:3])})
