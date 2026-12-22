@@ -525,7 +525,7 @@ def config_saves(run, devices):
 
 def _config_vrfs(cb):
     """Lo que afirma un bloque de configuración: ({interfaz: VRF}, {interfaz: VRF}) de sus interfaces completas y de la
-    cortada, la última si la captura se corta (P-3). '' si no se leyó una VRF; en una parcial o filtrada no dice nada: el
+    cortada, si la última lo está (P-3). '' si no se leyó una VRF; en una parcial o filtrada no dice nada: el
     filtro la pudo quitar."""
     ifaces, cur = [], None
     for t in (t for _ln, t in cb['lines'] if t.strip()):
@@ -535,14 +535,15 @@ def _config_vrfs(cb):
             ifaces += [cur] if cur else []
         elif cur and config_iface_vrf(toks) is not None:
             cur[1] = config_iface_vrf(toks)
-    cut = dict([ifaces.pop()] if cur and cb.get('cut_end') else [])
+    cut = dict([ifaces.pop()] if ifaces and cb.get('cut_iface') else [])
     return dict((key, vrf) for key, vrf in ifaces if vrf or cb.get('partial') is False), cut
 
 
 def _newest_vrfs(captures):
-    """{interfaz: (VRF leídas que pueden valer, si la duda viene de un bloque cortado)}. Entre las completas cuentan las que
-    no son anteriores a otra; en una misma captura, la VRF que se nombra gana a la que falta. P-3: un bloque cortado
-    anterior a una completa no cuenta; si no, solo sirve si nombra la misma VRF."""
+    """{interfaz: (VRF leídas que pueden valer, VRF para el dominio si la duda viene de un bloque cortado)}. Entre las
+    completas cuentan las que no son anteriores a otra; en una misma captura, la VRF que se nombra gana a la que falta. P-3:
+    un bloque cortado anterior a una completa no cuenta; si no, solo sirve si nombra la misma VRF. Para el dominio, la VRF
+    de la completa; si no nombra ninguna, la leída, como en la 1.6.1 (P-4)."""
     out = {}
     for key in set(k for c in captures for k in list(c['vrfs']) + list(c['cut'])):
         whole = [c for c in captures if key in c['vrfs']]
@@ -553,7 +554,8 @@ def _newest_vrfs(captures):
                not any(_newer(o, c) for o in whole)]
         read = set(v for vs in cut for v in vs)
         doubt = '' in read or not read <= vrfs if whole else len(read) > 1 or '' in read and len(cut) > 1
-        out[key] = vrfs | (read - {''}) or {''}, doubt
+        read -= {''}
+        out[key] = vrfs | read or {''}, doubt and ((vrfs if vrfs - {''} else read) or {''})
     return out
 
 
@@ -595,8 +597,8 @@ def _iface_vrfs(dev):
 def interface_vrfs(run, devices):
     """1.8.0 (R-06): interfaces.vrf y su dominio con varias capturas, sin depender del nombre ni del orden de los archivos
     (P-1): vale la captura más reciente; si se contradicen y no se sabe cuál es, la VRF es 'unknown' y el dominio,
-    UNKNOWN, salvo que con todas salga el mismo (P-2). Si la duda viene de un bloque cortado (P-3), el dominio sale sin mirar
-    la VRF, y es UNKNOWN si alguna fila vrf: aplica al equipo y ninguna nombra la interfaz. La IP de gestión sale de esa
+    UNKNOWN, salvo que con todas salga el mismo (P-2). Si la duda viene de un bloque cortado (P-3), el dominio sale como en
+    la 1.6.1, y es UNKNOWN si alguna fila vrf: aplica al equipo y ninguna nombra la interfaz. La IP de gestión sale de esa
     VRF. Deja en run.log las filas vrf: de --zones que no coincidieron."""
     seen = set()
     for dev in devices:
@@ -606,9 +608,9 @@ def interface_vrfs(run, devices):
             seen.update((dev.device_id.lower(), v.lower()) for v in vrfs if v)
             if vrfs == {rec['vrf'] or ''} and not cut:
                 continue
-            found = [run.resolver.resolve_iface(dev.device_id, dict(rec, vrf=v)) for v in ([''] if cut else sorted(vrfs))]
+            found = [run.resolver.resolve_iface(dev.device_id, dict(rec, vrf=v)) for v in sorted(cut or vrfs)]
             by_vrf = any(want in ('*', dev.device_id.lower()) for want, _name, _dom in run.resolver.vrfs)
-            rec['vrf_options'], rec['vrf_cut'] = vrfs, cut   # los lee RT-02
+            rec['vrf_options'], rec['vrf_cut'] = vrfs, bool(cut)   # los lee RT-02
             rec['vrf'] = min(vrfs) if len(vrfs) == 1 and not cut else 'unknown'
             if len(set(dom for dom, _src in found)) == 1 and not (cut and by_vrf and found[0][1] != 'zones_map'):
                 # la fuente menos firme de las que coinciden

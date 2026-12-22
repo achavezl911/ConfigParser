@@ -385,9 +385,14 @@ class TestTruncadas(_Mapas):
                 with self.subTest(plat=plat, zonas=zonas, redes=redes):
                     self.assertEqual(self.en_todos_los_ordenes(plat, capturas, zonas, redes), ('unknown',) + espera)
 
-            # sin mirar la VRF: tampoco se infiere de su nombre
-            capturas = [self.completa(plat, 'OT_1', 20), self.cortada(plat, '', 25, ip)]
-            self.assertEqual(self.en_todos_los_ordenes(plat, capturas), self.DUDOSA)
+            # sin filas vrf: se infiere del nombre, como en la 1.6.1: el de la completa y, si no lo tiene, el leído
+            c, x = self.completa, self.cortada
+            for capturas, dominio in (([c(plat, 'OT_1', 20), x(plat, '', 25, ip)], 'OT'),
+                                      ([c(plat, 'OT_1', 20), x(plat, 'IT_1', 25, ip)], 'OT'),
+                                      ([c(plat, '', 20), x(plat, 'OT_1', 25, ip)], 'OT'),
+                                      ([x(plat, 'OT_1', 20, ip), x(plat, '', 25, ip)], 'OT')):
+                self.assertEqual(self.en_todos_los_ordenes(plat, capturas), ('unknown', dominio, 'INFERRED'))
+                self.assertEqual(self.en_todos_los_ordenes(plat, capturas, ['*,vrf:CORP,IT']), self.DUDOSA)
 
     def test_el_bloque_que_no_esta_cortado(self):
         """Detrás del bloque hay otra línea de configuración o, en NX-OS, el indicador: se leyó entero."""
@@ -404,6 +409,55 @@ class TestTruncadas(_Mapas):
             self.assertEqual(self.en_todos_los_ordenes('nxos', [vieja, nueva + ['lab-nx-80# ']], self.ZONAS), espera)
             self.assertEqual(self.en_todos_los_ordenes('nxos', [vieja, nueva + ['lab-nx-80# show clock']], self.ZONAS), espera)
             self.assertEqual(self.en_todos_los_ordenes('nxos', [vieja, nueva], self.ZONAS), self.DUDOSA)
+
+    @staticmethod
+    def con_aviso(cap, aviso):
+        """La captura cortada, sin su indicador final y con el aviso detrás."""
+        return [x for x in cap if x not in ('lab-sw-80#', 'lab-fw-80# ')] + list(aviso)
+
+    def avisos(self, plat):
+        did = self.EQUIPOS[plat][0]
+        return [['Connection to 192.0.2.5 closed by remote host.'], ['', 'client_loop: send disconnect: Broken pipe'],
+                ['=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.11.25 10:00:00 =~=~=~=~=~=~=~=~=~=~=~=', did + '# show clock', did + '# '],
+                ['lab-sw-99#'], ['lab-sw-99#show clock', 'lab-sw-99#'], ['ops@lab-jump:~$ ls', 'notas.txt', 'ops@lab-jump:~$ ']]
+
+    def test_aviso_detras_del_corte(self):
+        """Validación 4: lo que no es configuración ni el indicador del equipo no cierra el bloque."""
+        for plat in self.EQUIPOS:
+            vieja = self.completa(plat, 'PLANT', 20)
+            for aviso in self.avisos(plat):
+                for vrf in ('', 'COR'):
+                    with self.subTest(plat=plat, aviso=aviso[0], vrf=vrf):
+                        nueva = self.con_aviso(self.cortada(plat, vrf, 25), aviso)
+                        self.assertEqual(self.en_todos_los_ordenes(plat, [vieja, nueva], self.ZONAS), self.DUDOSA)
+                with self.subTest(plat=plat, aviso=aviso[0]):   # el aviso llega después de cerrarse el bloque
+                    detras = ['line console'] if plat == 'nxos' else ['!']
+                    nueva = self.con_aviso(self.cortada(plat, '', 25, detras), aviso)
+                    self.assertEqual(self.en_todos_los_ordenes(plat, [vieja, nueva], self.ZONAS), self.SIN)
+
+    def test_aviso_en_una_captura_completa(self):
+        nueva = self.completa('ios', '', 25)
+        nueva.insert(nueva.index(' ip address 10.80.1.1 255.255.255.0') + 1, '%SYS-5-CONFIG_I: Configured from console')
+        self.assertEqual(self.en_todos_los_ordenes('ios', [self.completa('ios', 'PLANT', 20), nueva], self.ZONAS), self.SIN)
+
+    def test_fw_10_con_la_vrf_cortada(self):
+        """Validación 4: ni se afirma con un aviso detrás, ni se pierde el que salía del nombre de la VRF."""
+        def acl(nameif, origen, destino):
+            return ['access-list A_IN extended permit tcp %s 255.255.255.0 host %s eq 502 log' % (origen, destino),
+                    'access-group A_IN in interface ' + nameif]
+
+        def casos(vrf, nameif, reglas, zonas, dominio, n):
+            for aviso in [['lab-fw-80# ']] + self.avisos('asa'):
+                capturas = [self.completa('asa', vrf, 20, prov=' nameif ' + nameif, extra=reglas),
+                            self.con_aviso(self.cortada('asa', '', 25, prov=' nameif ' + nameif), aviso)]
+                for x, y in (capturas, capturas[::-1]):
+                    with self.subTest(vrf=vrf, aviso=aviso[0]):
+                        run = self.correr({'a.txt': x, 'b.txt': y}, zonas)
+                        self.assertEqual(self.interfaces(run, 'lab-fw-80')['GigabitEthernet0/3'], ('unknown',) + dominio)
+                        self.assertEqual([h['severity'] for h in self.hallazgos(run, 'lab-fw-80', 'FW-10')], ['high'] * n)
+        casos('PLANT', 'INSIDE_IT', acl('INSIDE_IT', '10.83.0.0', '10.82.0.15'), ['*,vrf:PLANT,OT', '*,OT_NET,OT'], ('UNKNOWN', ''), 0)
+        casos('IT_1', 'CELDA', acl('CELDA', '10.83.0.0', '10.82.0.15'), None, ('IT', 'INFERRED'), 1)
+        casos('OT_1', 'CELDA', acl('OT_NET', '10.82.0.0', '10.83.0.15'), ['*,OT_NET,IT'], ('OT', 'INFERRED'), 1)
 
     def test_parcial_sin_nada_detras(self):
         """Un filtro tampoco deja ver el final: el nombre de la última interfaz puede estar a medias."""
@@ -490,6 +544,15 @@ class TestRT02(_Mapas):
         self.caso(self.sw('PLANT', 'PLANT'), self.sw('PLANT', 'PLANT', 'CORP'), 1, si)   # la dudosa no quita el seguro
         self.caso(self.sw('PLANT', 'CORP', cambio=MIE), self.sw('CORP', 'CORP', cambio=JUE), 1, si)
         self.caso(self.sw('PLANT', 'PLANT', 'CORP'), self.sw('PLANT', 'PLANT', 'PLANT'), 1, si)
+
+    def test_aviso_detras_del_corte(self):
+        """Validación 4: con el aviso, lo mismo que sin él."""
+        for otra, n, cobertura in (('', 0, self.DUDOSA), ('A', 1, ('yes', 'evaluated'))):
+            vieja, nueva = (ios('lab-sw-80', [('Vlan20', otra and 'vrf forwarding ' + otra, '10.80.1.2'),
+                                              ('Vlan10', 'vrf forwarding A', '10.80.1.1')], hora) for hora in (MIE, JUE))
+            nueva = nueva[:nueva.index('interface Vlan10') + 1]
+            for fin in ('lab-sw-80#', 'Connection to 192.0.2.5 closed by remote host.', 'lab-sw-99#'):
+                self.caso(vieja, nueva + [fin], n, cobertura)
 
     def test_bloque_cortado(self):
         for hora in (JUE, None):
