@@ -372,10 +372,10 @@ def _block_marks(cb):
     return out
 
 
-def _running_marks(run, dev):
-    """(bloque, marcas) de la configuración en uso más reciente, o (None, {}). Nunca show startup-config. Entran también
-    los bloques que merge() dejó como copia: la huella no ve las marcas, y la copia puede ser la de después de guardar.
-    Con hora de cambio en todos gana la mayor (y luego la de guardado); si no, el último en el orden de los archivos."""
+def _running_blocks(run, dev):
+    """[(bloque, marcas)] de la configuración en uso, en el orden de los archivos. Nunca show startup-config. Entran
+    también los bloques que merge() dejó como copia: la huella no ve las marcas, y la copia puede ser la de después de
+    guardar."""
     pos = dict((info.name, i) for i, info in enumerate(run.files))
     found = []
     for cb in dev.config_blocks + dev.superseded_config_blocks:
@@ -384,33 +384,49 @@ def _running_marks(run, dev):
         marks = _block_marks(cb)
         if marks or cb.get('complete') or cb.get('exclude') is not None:
             found.append((cb, marks))
+    return sorted(found, key=lambda x: (pos.get(x[0]['file'], -1), x[0]['start']))
+
+
+def _ios_marks(dev, found):
+    """Las marcas de la configuración en uso más reciente (IOS): con hora de cambio en todos los bloques gana la mayor
+    (y luego la de guardado); si no, el último en el orden de los archivos."""
     if not found:
-        return None, {}
-    found.sort(key=lambda x: (pos.get(x[0]['file'], -1), x[0]['start']))
+        return {}
     changed = [_mark_times(dev, mk['changed']) if 'changed' in mk else (None, None) for _cb, mk in found]
     if all(local for local, _utc in changed):
         saved = [_mark_times(dev, mk['saved']) if 'saved' in mk else (None, None) for _cb, mk in found]
         k = 1 if all(utc for _local, utc in changed) else 0
         best = max(range(len(found)), key=lambda i: (changed[i][k], saved[i][k] or datetime.datetime.min, i))
-        return found[best]
-    return found[-1]
+        return found[best][1]
+    return found[-1][1]
 
 
-def _asa_change(dev, cb):
-    """(marca del cambio o None, sin cambios desde el reinicio) de un ASA: la hora está en show version. Se prefiere el
-    del archivo de la configuración en uso; si no lo tiene, vale el de cualquier otro. Entre varios gana la hora mayor
-    o, si alguno no tiene hora, el último en el orden de los archivos."""
-    mods = dev.cfg.get('config_modified', [])
-    mods = [e for e in mods if cb is not None and e['file'] == cb['file']] or mods
-    if not mods:
-        return None, False
-    marks = [_config_mark(e['value'], e.get('user'), e['ref']) if e['value'] else None for e in mods]
-    times = [_mark_times(dev, mk) if mk else (None, None) for mk in marks]
-    best = len(mods) - 1
-    if all(local for local, _utc in times):
-        k = 1 if all(utc for _local, utc in times) else 0
-        best = max(range(len(mods)), key=lambda i: (times[i][k], i))
-    return marks[best], marks[best] is None
+def _asa_marks(dev, found):
+    """Las marcas de un ASA. La hora del cambio está en show version, no en la configuración, así que el orden lo dan
+    las horas y no los nombres de los archivos: el cambio es el mayor de todos los show version, y el guardado, el de la
+    configuración más reciente (la hora mayor entre la de su ': Written by' y la del show version de su archivo). Solo
+    'has not been modified', que no trae hora, vale según el orden: si es lo último que se leyó."""
+    mods = [(e['file'], _config_mark(e['value'], e['user'], e['ref']) if e['value'] else None)
+            for e in dev.cfg.get('config_modified', [])]
+    dated = [(name, mk) for name, mk in mods if mk]
+    times = [_mark_times(dev, mk) for _name, mk in dated]
+    times += [_mark_times(dev, mk['saved']) for _cb, mk in found if 'saved' in mk]
+    k = 1 if all(utc for local, utc in times if local) else 0
+    low, high = datetime.datetime.min, datetime.datetime.max
+    out = {}
+    if mods and not mods[-1][1]:
+        out['unchanged'] = True
+    elif dated:
+        # una hora ilegible podría ser la más reciente: gana, y el estado queda en 'unknown'
+        out['changed'] = max(dated, key=lambda x: _mark_times(dev, x[1])[k] or high)[1]
+    if found:
+        def recent(x):
+            saved = _mark_times(dev, x[1]['saved'])[k] or low if 'saved' in x[1] else low
+            return max([saved] + [_mark_times(dev, mk)[k] or low for name, mk in dated if name == x[0]['file']]), saved
+        best = max(found, key=recent)[1]
+        if 'saved' in best:
+            out['saved'] = best['saved']
+    return out
 
 
 def config_saves(run, devices):
@@ -420,10 +436,9 @@ def config_saves(run, devices):
         state = 'unknown'
         ios = dev.platform in IOS_SAVE_PLATFORMS
         if ios or dev.platform == 'cisco_asa':
-            cb, marks = _running_marks(run, dev)
+            found = _running_blocks(run, dev)
+            marks = _ios_marks(dev, found) if ios else _asa_marks(dev, found)
             changed, saved, unchanged = marks.get('changed'), marks.get('saved'), 'unchanged' in marks
-            if not ios:
-                changed, unchanged = _asa_change(dev, cb)
             if changed:
                 by = ' by ' + changed['user'] if changed['user'] else ''
                 dev.facts['last_config_change'] = changed['text'] + by

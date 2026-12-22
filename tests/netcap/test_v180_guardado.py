@@ -172,9 +172,37 @@ class TestSinGuardar(_Corrida):
         for a, b in ((version, vieja), (vieja, version)):
             self.comprobar({'a.txt': a, 'b.txt': b, 'c.txt': asa_config(guardada)}, 'yes', guardada + ' by enable_15',
                            texto, did=did)
-        # el del archivo de la configuración gana al de otro archivo
-        self.comprobar({'a.txt': vieja + asa_config(guardada), 'b.txt': version}, 'no', guardada + ' by enable_15',
-                       '2026-11-16 10:00:00 UTC by enable_15', did=did)
+        # un show version posterior, en otro archivo, cuenta aunque el de la configuración traiga el suyo
+        for a, b in ((vieja + asa_config(guardada), version), (version, vieja + asa_config(guardada))):
+            self.comprobar({'a.txt': a, 'b.txt': b}, 'yes', guardada + ' by enable_15', texto, did=did)
+
+    def dos_capturas(self, una, otra, *esperado):
+        """Las dos capturas en los dos órdenes: el resultado no depende del nombre del archivo."""
+        for a, b in ((una, otra), (otra, una)):
+            self.comprobar({'a.txt': a, 'b.txt': b}, *esperado, did='lab-fw-90')
+
+    def test_asa_dos_capturas_en_los_dos_ordenes(self):
+        texto = '2026-11-16 12:00:00 UTC by enable_15'
+        g11, g13 = '11:00:00 UTC Mon Nov 16 2026', '13:00:00 UTC Mon Nov 16 2026'
+        v10, v12 = [asa_version(modificada('%d:00:00 UTC Nov 16 2026' % h)) for h in (10, 12)]
+        self.dos_capturas(v12 + asa_config(g11), v10 + asa_config(g11), 'yes', g11 + ' by enable_15', texto)
+        self.dos_capturas(v12 + asa_config(), v10 + asa_config(), 'unknown', '', texto)
+        # la misma configuración, antes y después de guardar
+        self.dos_capturas(v12 + asa_config(g11), v12 + asa_config(g13), 'no', g13 + ' by enable_15', texto)
+        # la configuración más reciente no dice cuándo se guardó: no se usa la marca de la vieja
+        self.dos_capturas(v10 + asa_config(g11), v12 + asa_config(), 'unknown', '', texto)
+        # sin show version al lado, la configuración más reciente es la que se guardó después
+        self.dos_capturas(v12 + asa_config(g13), asa_config(g11), 'no', g13 + ' by enable_15', texto)
+        self.dos_capturas(v12 + asa_config(g11), asa_config(g13), 'no', g13 + ' by enable_15', texto)
+
+    def test_asa_varias_horas_con_zonas_distintas_o_ilegibles(self):
+        g = '13:00:00 UTC Mon Nov 16 2026'
+        utc, est = [asa_version(modificada(h)) for h in ('12:00:00 UTC Nov 16 2026', '09:00:00 EST Nov 16 2026')]
+        # 09:00 EST son las 14:00 UTC: es el cambio más reciente aunque su hora local sea menor
+        self.dos_capturas(utc + asa_config(g), est, 'yes', g + ' by enable_15', '2026-11-16 09:00:00 EST by enable_15')
+        # una hora que no se entiende podría ser la más reciente: no se afirma «guardada»
+        self.dos_capturas(utc + asa_config(g), asa_version(modificada('??')), 'unknown', g + ' by enable_15',
+                          '?? by enable_15')
 
     def test_ftd_nxos_y_otros(self):
         ftd = [x.replace('ASA Version 9.12(4)', 'NGFW Version 7.2.5') for x in
