@@ -499,7 +499,7 @@ def parse_ios_vrf(block, dev, ctx):
                 if full not in cur['interfaces']:
                     cur['interfaces'].append(full)
                 dev.iface(full)['vrf'] = name if name else dev.iface(full)['vrf']
-                dev.vrf_shown.append({'iface': iface_key(full), 'vrf': cur_name, 'file': block.file})
+                dev.vrf_shown.append({'iface': iface_key(full), 'vrf': cur_name, 'file': block.file, 'start': block.line_start})
     for vname, v in dev.vrfs.items():
         for i in v['interfaces']:
             dev.iface(i)['vrf'] = vname
@@ -1070,7 +1070,7 @@ def parse_cisco_running_config(block, dev, ctx):
     exclude = config_exclusions(block, term) if terminated and not extra else None
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
                               'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(lines), 'complete': complete,
-                              'exclude': exclude,
+                              'exclude': exclude, 'partial': partial,
                               # 1.8.0 (R-10): show startup-config trae marcas viejas; no es la configuración en uso
                               'startup': len(tokens) > 1 and tokens[1].lower().startswith('st') or
                               any(re.match(r'^Using \d+ out of \d+ bytes', t) for t in nonblank[:3])})
@@ -1523,6 +1523,7 @@ def _parse_ios_config(block, dev, ctx):
                 cur_if['cfg_shutdown'] = True
             elif toks[:2] == ['vrf', 'member'] and len(toks) > 2:   # NX-OS (1.8.0, R-06)
                 cur_if['vrf'] = config_iface_vrf(toks)
+                dev.flags.add('vrf_member')
             elif config_iface_vrf(toks) is not None:
                 vname = config_iface_vrf(toks)
                 cur_if['vrf'] = vname
@@ -1792,7 +1793,7 @@ def parse_nxos_ip_brief(block, dev, ctx):
             rec['vrf'] = rec['vrf'] or vrf
         if vrf:
             dev.vrf_shown.append({'iface': iface_key(m.group(1)), 'vrf': '' if vrf == 'default' else vrf,
-                                  'file': block.file})
+                                  'file': block.file, 'start': block.line_start})
         rec['refs'].append(block.ref(ln))
         n += 1
     return n

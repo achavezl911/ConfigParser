@@ -4,6 +4,7 @@ RT-03 con dos equipos. Solo muestras sintéticas."""
 
 import os
 import unittest
+from unittest import mock
 
 from tests import test_orquestador as TO
 from tests.netcap.test_v150 import N, _Corrida
@@ -168,6 +169,12 @@ class TestVrfDeLaConfiguracion(_Mapas):
         self.assertEqual(self.bitacora, ['zones_map.csv: vrf:default did not match any interface'])
         self.assertEqual(run.tables['vrfs'], [])   # la tabla vrfs no cambia: solo interfaces.vrf
 
+    def test_la_lee_el_parser(self):
+        cap = nxos([('Vlan10', 'vrf member PLANT', '10.80.1.2')])
+        with mock.patch.dict(N.run_pipeline.__globals__, interface_vrfs=mock.Mock()):   # sin la revisión entre capturas
+            run = self.correr({'a.txt': cap})
+        self.assertEqual(self.interfaces(run, 'lab-nx-80')['Vlan10'][0], 'PLANT')
+
     def test_las_formas_de_ios(self):
         cap = ios('lab-sw-80', [('Vlan10', 'vrf forwarding PLANT', '10.80.1.1'), ('Vlan20', 'ip vrf forwarding CORP', '10.80.2.1')])
         run = self.correr({'a.txt': cap}, ['*,vrf:PLANT,OT', '*,vrf:CORP,IT'])
@@ -252,7 +259,10 @@ class TestVariasCapturas(_Mapas):
         self.assertEqual(self.en_los_dos_ordenes(nxos([('Vlan10', '', '10.80.1.2')]), brief('default'), self.ZONAS, 'lab-nx-80'),
                          {'Vlan10': ('', 'UNKNOWN', '')})
         run = self.correr({'a.txt': brief('PLANT') + brief('PLANT')})
-        self.assertEqual(len(run.registry['lab-nx-80'].vrf_shown), 1)
+        dev = run.registry['lab-nx-80']
+        dev.vrf_shown += dev.vrf_shown   # una fila repetida no se conserva
+        dev.dedupe_lists()
+        self.assertEqual(len(dev.vrf_shown), 2)
 
     @staticmethod
     def parcial(vrf):
@@ -291,6 +301,121 @@ class TestVariasCapturas(_Mapas):
         otra = self.sw('PLANT', cmd='show startup-config')
         self.assertEqual(self.en_los_dos_ordenes(self.sw('CORP', cmd='show startup-config'), otra, self.ZONAS, 'lab-sw-80'),
                          {'Vlan10': ('unknown', 'UNKNOWN', '')})
+
+
+class TestTruncadas(_Mapas):
+    """Correcciones 1, hallazgo 2: una configuración truncada también se ordena por su hora."""
+    ZONAS = TestVariasCapturas.ZONAS
+    PLANT, CORP = ('PLANT', 'OT', 'zones_map_vrf'), ('CORP', 'IT', 'zones_map_vrf')
+
+    @staticmethod
+    def cortada(*ifaces, cambio=None):
+        """Sin 'end': se corta después de la última línea de la última interfaz."""
+        lineas = ios('lab-sw-80', ifaces, cambio)
+        return lineas[:lineas.index('end') - 1] + ['lab-sw-80#']
+
+    def caso(self, completa, cortada, espera):
+        self.assertEqual(self.en_los_dos_ordenes(completa, cortada, self.ZONAS, 'lab-sw-80')['Vlan10'], espera)
+
+    def test_por_hora(self):
+        sw = TestVariasCapturas.sw
+        plant, corp = ('Vlan10', 'vrf forwarding PLANT', '10.80.1.1'), ('Vlan10', 'vrf forwarding CORP', '10.80.1.1')
+        self.caso(sw('PLANT', JUE), self.cortada(corp, cambio=MIE), self.PLANT)
+        self.caso(sw('PLANT', MIE), self.cortada(corp, cambio=JUE), self.CORP)
+        self.caso(sw('PLANT', JUE), self.cortada(corp), ('unknown', 'UNKNOWN', ''))
+        self.assertEqual(self.en_los_dos_ordenes(self.cortada(plant, cambio=JUE), self.cortada(corp, cambio=MIE), self.ZONAS,
+                                                 'lab-sw-80')['Vlan10'], self.PLANT)
+
+    def test_la_vrf_que_falta(self):
+        sw = TestVariasCapturas.sw
+        sin, otra = ('Vlan10', '', '10.80.1.1'), ('Vlan20', '', '10.80.2.1')
+        self.caso(sw('PLANT', MIE), self.cortada(sin, otra, cambio=JUE), ('', 'UNKNOWN', ''))   # se leyó entera
+        self.caso(sw('PLANT', MIE), self.cortada(sin, cambio=JUE), self.PLANT)                  # se corta en ella
+        self.caso(sw('PLANT', MIE), self.cortada(otra, cambio=JUE), self.PLANT)                 # no llegó a ella
+        media = self.cortada(('Vlan10', 'vrf forwarding COR', '10.80.1.1'), cambio=JUE)
+        self.caso(sw('PLANT', MIE), [x for x in media if 'ip address' not in x], self.PLANT)    # una línea a medias
+        self.caso(sw('PLANT', MIE), self.cortada(cambio=JUE), self.PLANT)
+        self.caso(sw('PLANT', MIE), ['lab-sw-80#show running-config', '', 'lab-sw-80#show clock', 'lab-sw-80#'], self.PLANT)
+
+    def test_solo_lineas_a_medias(self):
+        x, y = ([t for t in self.cortada(('Vlan10', 'vrf forwarding ' + v, '10.80.1.1')) if 'ip address' not in t]
+                for v in ('PLANT', 'CORP'))
+        self.caso(x, y, ('unknown', 'UNKNOWN', ''))
+        self.caso(x, x, self.PLANT)
+
+    def test_asa_no_pierde_fw_10(self):
+        acl = ['access-list PROV_IN extended permit tcp 10.83.0.0 255.255.255.0 host 10.82.0.15 eq 502 log',
+               'access-group PROV_IN in interface PROV']
+
+        def fw(vrf, hora):
+            cap = asa(acl, prov=(' nameif PROV', ' vrf forwarding ' + vrf))
+            return cap[:2] + [': Written by enable_15 at %s' % hora] + cap[2:]
+        nueva = fw('VENDOR', '08:00:00.000 UTC Thu Nov 26 2026')
+        vieja = [x for x in fw('CORP', '08:00:00.000 UTC Wed Nov 25 2026') if x != ': end']
+        for x, y in ((nueva, vieja), (vieja, nueva)):
+            run = self.correr({'a.txt': x, 'b.txt': y}, ['*,OT_NET,OT', '*,vrf:VENDOR,THIRD-PARTY'])
+            self.assertEqual(len(self.hallazgos(run, 'lab-fw-80', 'FW-10')), 1)
+
+    def test_dos_sesiones_en_un_archivo(self):
+        vieja, nueva = (TestVariasCapturas.sw(v, h) + TestVariasCapturas.show_vrf(v) for v, h in (('CORP', MIE), ('PLANT', JUE)))
+        for x, y in ((vieja, nueva), (nueva, vieja)):   # cada show es de la configuración que lo precede
+            run = self.correr({'a.txt': x + y}, self.ZONAS)
+            self.assertEqual(self.interfaces(run, 'lab-sw-80')['Vlan10'], self.PLANT)
+
+    def test_startup_por_hora(self):
+        x, y = (TestVariasCapturas.sw(v, h, cmd='show startup-config') for v, h in (('CORP', MIE), ('PLANT', JUE)))
+        self.assertEqual(self.en_los_dos_ordenes(x, y, self.ZONAS, 'lab-sw-80')['Vlan10'], self.PLANT)
+
+
+class TestRT02(_Mapas):
+    """Correcciones 1, hallazgo 1: 'unknown' no es una VRF."""
+    DUDOSA = ('no', 'the captures of the device disagree on the VRF of an interface')
+
+    @staticmethod
+    def sw(*vrfs, cambio=None):
+        return ios('lab-sw-80', [('Vlan%d0' % i, v and 'vrf forwarding ' + v, '10.9.1.1') for i, v in enumerate(vrfs, 1)], cambio)
+
+    def caso(self, uno, otro, n, cobertura):
+        for x, y in ((uno, otro), (otro, uno)):
+            run = self.correr({'a.txt': x, 'b.txt': y})
+            self.assertEqual(len(self.hallazgos(run, 'lab-sw-80', 'RT-02')), n)
+            self.assertEqual(self.cobertura(run, 'lab-sw-80', 'RT-02'), cobertura)
+
+    def test_vrf_dudosa(self):
+        si = ('yes', 'evaluated')
+        self.caso(self.sw('PLANT', 'CORP'), self.sw('CORP', 'PLANT'), 0, self.DUDOSA)
+        self.caso(self.sw('PLANT', 'CORP'), self.sw('PLANT', 'PLANT'), 0, self.DUDOSA)   # una sola dudosa
+        self.caso(self.sw('PLANT', 'CORP'), self.sw('FIELD', 'VENDOR'), 0, si)           # en ningún caso es la misma
+        self.caso(self.sw('PLANT', 'PLANT'), self.sw('PLANT', 'PLANT', 'CORP'), 1, si)   # la dudosa no quita el seguro
+        self.caso(self.sw('PLANT', 'CORP', cambio=MIE), self.sw('CORP', 'CORP', cambio=JUE), 1, si)
+        self.caso(self.sw('PLANT', 'PLANT', 'CORP'), self.sw('PLANT', 'PLANT', 'PLANT'), 1, si)
+
+
+class TestIpDeGestion(_Mapas):
+    """Correcciones 1, hallazgo 3: management_ip sale de la VRF ya resuelta."""
+
+    def gestion(self, uno, otro):
+        out = []
+        for x, y in ((uno, otro), (otro, uno)):
+            run = self.correr({'a.txt': x, 'b.txt': y})
+            out.append((self.equipo(run, 'lab-nx-80')['management_ip'],
+                        [r['ip'] for r in run.tables['ip_inventory'] if r['role'] == 'management']))
+        self.assertEqual(out[0], out[1])
+        return out[0]
+
+    def test_nxos_en_los_dos_ordenes(self):
+        def nx(vrf, cambio=None, nombre='Vlan5', ip='10.9.5.1'):
+            return nxos([(nombre, 'vrf member ' + vrf, ip)], cambio)
+        lun, jue = 'Mon Nov 23 09:00:00 2026', 'Thu Nov 26 09:00:00 2026'
+        self.assertEqual(self.gestion(nx('management', lun), nx('PLANT', jue)), ('', []))
+        self.assertEqual(self.gestion(nx('PLANT', lun), nx('management', jue)), ('10.9.5.1/24', ['10.9.5.1']))
+        self.assertEqual(self.gestion(nx('PLANT'), nx('management')), ('', []))   # no se sabe
+
+    def test_nxos_mgmt0_primero(self):
+        def nx(*nombres):
+            return nxos([(n, 'vrf member management', ip) for n, ip in nombres])
+        vlan, mgmt = ('Vlan5', '10.9.5.1'), ('mgmt0', '10.9.6.1')
+        self.assertEqual(self.gestion(nx(vlan, mgmt), nx(mgmt, vlan))[0], '10.9.6.1/24')
 
 
 class TestIgualQueExternal(_Mapas):

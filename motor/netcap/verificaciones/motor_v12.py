@@ -13,7 +13,7 @@ from ..dominios import iface_domain
 from ..parsers.comunes import expand_vlan_list
 from ..consolidacion import route_is_artifact
 from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_SIN_REFERENCIA,
-                     P2P_IFACE_RE, SA_PARSERS,
+                     MOTIVO_VRF_DUDOSA, P2P_IFACE_RE, SA_PARSERS,
                      _acl_names_and_refs, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt,
                      _parse_handshake,
                      _port_list, _role_key, afirma_ausencia, edgeos_model, excluida_por_filtro, is_public_ipv4,
@@ -575,16 +575,18 @@ class CheckEngineV12(object):
                     continue
                 if n.prefixlen >= 32 or n.network_address == ipaddress.IPv4Address('0.0.0.0'):
                     continue
-                nets.append((rec['vrf'] or '', n, rec))
+                nets.append((rec.get('vrf_options') or {rec['vrf'] or ''}, n, rec))
         if len(nets) < 2:
             self.cover(did, 'RT-02', False, 'not enough interfaces with addressing')
             return
-        self.cover(did, 'RT-02', True, 'evaluated')
-        done = set()
+        done, doubtful = set(), False
         for i in range(len(nets)):
             for j in range(i + 1, len(nets)):
                 (va, na, ra), (vb, nb, rb) = nets[i], nets[j]
-                if va != vb or ra is rb or not na.overlaps(nb):
+                if ra is rb or not va & vb or not na.overlaps(nb):
+                    continue
+                if len(va | vb) > 1:   # 1.8.0 (P-2): solo se empalman si las dos están en la misma VRF, y no se sabe
+                    doubtful = True
                     continue
                 k = tuple(sorted((ra['interface'], rb['interface'])))
                 if k in done:
@@ -596,6 +598,8 @@ class CheckEngineV12(object):
                          % (na, ra['interface'], nb, rb['interface']), (ra['refs'] or [''])[0],
                          conf=CONF_OUTPUT if runtime or not (ra.get('in_config') and rb.get('in_config'))
                          else CONF_CONFIG)
+        ok = bool(done) or not doubtful
+        self.cover(did, 'RT-02', ok, 'evaluated' if ok else MOTIVO_VRF_DUDOSA)
 
     # --- entre equipos ---
     def cross_device(self, devices):

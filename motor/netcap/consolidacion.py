@@ -363,14 +363,6 @@ def finalize_device(run, dev):
                     if net is not None and ip in net and net.prefixlen < 32:
                         rec['prefix_len'] = net.prefixlen
                         break
-    # IP de gestión: show network (FTD), interfaces management-only o VRF de gestión
-    if not f.get('management_ip'):
-        for rec in dev.ifaces.values():
-            if rec['ipv4'] and (rec['management_only'] or (rec['vrf'] or '').lower() in ('mgmt-vrf', 'management',
-                                                                                         'mgmt')):
-                dev.facts['management_ip'] = '%s/%s' % (rec['ipv4'], rec['prefix_len']) \
-                    if rec['prefix_len'] not in ('', None) else rec['ipv4']
-                break
     for rec in dev.ifaces.values():
         dom, src = run.resolver.resolve_iface(dev.device_id, rec)
         rec['domain'], rec['domain_source'] = dom, src
@@ -383,6 +375,22 @@ def finalize_device(run, dev):
             dev.model = pid
             for u in dev.units:
                 u['model'] = u.get('model') or pid
+
+
+def interface_management_ip(dev):
+    """devices.management_ip si no la dio show network (FTD): la de una interfaz management-only o en la VRF de gestión.
+    1.8.0 (R-06): se llama con la VRF ya resuelta entre capturas. En NX-OS, mgmt0 primero y luego por nombre: el orden de
+    las interfaces depende del de los archivos."""
+    if dev.facts.get('management_ip'):
+        return
+    recs = list(dev.ifaces.items())
+    if 'vrf_member' in dev.flags:   # NX-OS: con solo la configuración, la plataforma puede ser 'unknown'
+        recs.sort(key=lambda x: (x[0] != 'mgmt0', x[0]))
+    for _key, rec in recs:
+        if rec['ipv4'] and (rec['management_only'] or (rec['vrf'] or '').lower() in ('mgmt-vrf', 'management', 'mgmt')):
+            dev.facts['management_ip'] = '%s/%s' % (rec['ipv4'], rec['prefix_len']) \
+                if rec['prefix_len'] not in ('', None) else rec['ipv4']
+            return
 
 
 def _dedupe_bgp_neighbors(dev):
