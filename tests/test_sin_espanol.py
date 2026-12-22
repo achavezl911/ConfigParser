@@ -198,7 +198,7 @@ PALABRAS_APROBADAS = frozenset("""
     hitcnt hits hop host hostname id if ignored image images in inactive include index informational initiator
     input inputs interface interfaces inventory ip ips ipv4 ipv6 is item items key kind last late len level
     license lifecycle lina line lines link links local locprf log lookups low lsa lsdb ma mac management manager
-    mapped marker mask matches matrix max mb media medium members memory message method metric mgmt mode model
+    manuf mapped marker mask matches matrix max mb media medium members memory message method metric mgmt mode model
     most multi name nameif nat native nbr neighbor neighbors netcap network networks next note notification ntp
     object objects occurrences offset omitted only oper or order origin original ospf out outputs outside
     overflow overhead overwrite parsed parser passive path patterns peer peers pf pid plane platform policy port
@@ -210,7 +210,7 @@ PALABRAS_APROBADAS = frozenset("""
     shadowed short single size skipped sn source span speed src standby start state stats status stp stratum
     stub subnets summary sw synced table tag tags tech temperature time to too tool topology total transceivers
     translate translated truncated tx type types undersize unit units unparsed unsaved unsupported untranslate uptime
-    use used utc v validated value values version versions via vid vip vlan vlans voltage vpn vrf vrfs weak
+    use used utc v validated value values vendor version versions via vid vip vlan vlans voltage vpn vrf vrfs weak
     weight xmit zone zones
 """.split())
 AYUDA_NOMBRES = ('Palabras que no están aprobadas. Si son inglés (o una sigla), agréguelas a PALABRAS_APROBADAS en '

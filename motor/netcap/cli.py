@@ -47,6 +47,7 @@ def build_arg_parser():
     p.add_argument('--project-label', metavar='TEXTO', default='', help='nombre del proyecto para la portada')
     p.add_argument('--diff', metavar='EXPORT_ANTERIOR', help='carpeta export/ (o export.zip) de una corrida previa')
     p.add_argument('--lifecycle', metavar='CSV', help='ciclo de vida: modelo o versión -> fechas (lo provee el usuario)')
+    p.add_argument('--manuf', metavar='ARCHIVO', help='fabricantes por prefijo de MAC (formato manuf de Wireshark)')
     p.add_argument('--stale-days', type=int, default=7, metavar='DÍAS', help='ST-05: handshake WireGuard antiguo')
     p.add_argument('--bgp-drops', type=int, default=10, metavar='N', help='ST-07: umbral de conexiones BGP caídas')
     p.add_argument('--clock-skew', type=int, default=300, metavar='SEG', help='desfase de reloj máximo (segundos)')
@@ -64,7 +65,7 @@ def options_from_args(args, **extra):
     return Options(args.input or [], args.output, args.zones, args.networks, args.pseudonymize,
                    args.pseudo_key_file, not args.no_raw, args.overwrite, args.max_file_mb, logo=args.logo,
                    org_label=args.org_label, project_label=args.project_label, diff=args.diff,
-                   lifecycle=args.lifecycle, stale_days=args.stale_days, bgp_drops=args.bgp_drops,
+                   lifecycle=args.lifecycle, manuf=args.manuf, stale_days=args.stale_days, bgp_drops=args.bgp_drops,
                    clock_skew=args.clock_skew, **extra)
 
 

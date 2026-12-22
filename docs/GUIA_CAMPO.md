@@ -341,7 +341,7 @@ column is the description of each code in the program.
 | CFG-03 | config/options.ini has an unknown option. | Fix or remove the option the console gives; a 1.6.0 option: write the new one it names (§13) |
 | CFG-04 | config/options.ini: pseudonymize is not "yes" or "no". | Write `yes` or `no` |
 | CFG-05 | config/expected_devices.txt could not be read (unreadable, NUL bytes or not UTF-8). | Save it as UTF-8 text, one name per line |
-| CFG-06 | A map in config/ (zones_map.csv, networks_map.csv or lifecycle.csv) could not be read. | Save it as UTF-8 CSV and check the line the console gives |
+| CFG-06 | A map in config/ (zones_map.csv, networks_map.csv, lifecycle.csv or manuf.txt) could not be read. | Save it as UTF-8 CSV and check the line the console gives |
 | CFG-07 | Netcap rejected a file in config/ or an option (FatalError; generic code). | Fix what the console says; if it is not clear, §9 |
 | CFG-08 | output/pseudonym_key.txt is not a valid pseudonym key. | Restore it from a backup; if it is deleted, the pseudonyms change |
 | CFG-09 | There are no files in input/. | Copy the captures to `input\` |

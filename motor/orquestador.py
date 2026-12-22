@@ -49,7 +49,7 @@ from .traza import Traza
 
 # config/<archivo> -> bandera de Netcap
 CONFIG_ARCHIVOS = (('zones_map.csv', '--zones'), ('networks_map.csv', '--networks'), ('lifecycle.csv', '--lifecycle'),
-                   ('logo.png', '--logo'))
+                   ('manuf.txt', '--manuf'), ('logo.png', '--logo'))
 OPCIONES = {'organization': '--org-label', 'project': '--project-label', 'pseudonymize': None}
 SI_NO = {'yes': True, 'no': False}
 # EN-G: claves de la 1.6.0; ya no se aceptan, CFG-03 dice cuál es la nueva
@@ -467,10 +467,10 @@ def leer_config(carpeta):
 
 
 def validar_mapa(carpeta, nombre):
-    """Un mapa de config/ (zones_map.csv, networks_map.csv o lifecycle.csv; otro nombre no se valida). ErrorConfig
+    """Un mapa de config/ (zones_map.csv, networks_map.csv, lifecycle.csv o manuf.txt; otro nombre no se valida). ErrorConfig
     CFG-07 (Netcap lo rechaza) o CFG-06 (ilegible). 161-D2: fuera de leer_config para diagnostico."""
     cargar = {'zones_map.csv': netcap.DomainResolver.load_zones, 'lifecycle.csv': netcap.load_lifecycle,
-              'networks_map.csv': netcap.DomainResolver.load_networks}.get(nombre)
+              'networks_map.csv': netcap.DomainResolver.load_networks, 'manuf.txt': netcap.load_manuf}.get(nombre)
     try:
         if cargar is not None:
             cargar(os.path.join(carpeta, nombre))

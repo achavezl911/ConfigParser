@@ -1,0 +1,24 @@
+# Vendor of each MAC address, by prefix. This example is never used.
+#
+# To use it, save the Wireshark manufacturer list ("manuf") in this same
+# folder with the exact name manuf.txt. ConfigParser does not include that
+# list and does not download it. If manuf.txt exists, the vendor column of
+# the arp, mac_table and ip_inventory tables is filled in; without it, the
+# column stays empty.
+#
+# Format: one prefix per line, with a TAB between the columns:
+#   prefix<TAB>short name<TAB>long name
+# - Prefixes of 24 bits (00:00:5E), 28 or 36 bits (with /28 or /36). The
+#   longest one that matches the address is used; other lines are ignored.
+# - The long name is used; if it is missing, the short one.
+# - Empty lines and lines that start with # are ignored.
+# - UTF-8 text. In PowerShell, do not create it with ">": that saves UTF-16
+#   and the run stops before processing with a message (code 1).
+#
+# The vendor is the one of the network card, not always the one of the
+# device. Multicast and locally administered addresses have no vendor.
+#
+# Example (invented names):
+00:00:5E	ExampleA	Example Alpha Networks
+00:00:5E:00:00:00/28	ExampleB	Example Beta Devices
+00:00:5E:00:50:00/36	ExampleC	Example Gamma Sensors

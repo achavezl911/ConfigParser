@@ -62,7 +62,7 @@ COLUMNAS = [
 ]
 TAMANOS = {'devices': 29, 'units': 8, 'routes': 16, 'nat_rules': 13, 'vlans': 7, 'port_channels': 7,
            'route_summary': 10, 'changes': 6, 'findings': 12, 'finding_items': 13, 'redactions': 5,
-           'rancid_inventory': 9, 'ip_inventory': 13}
+           'rancid_inventory': 9, 'ip_inventory': 14}
 # Valores de la 1.6.0 en las tablas que lee --diff: {(tabla, columna de hoy): {valor de hoy: valor de la 1.6.0}}
 VALORES_160 = {
     ('routes', 'table'): {'static_config': 'config_estatica'},

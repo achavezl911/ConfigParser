@@ -19,6 +19,7 @@ from .redaccion.crudo import raw_block_secret_reason
 from .redaccion.depuracion import build_scrubber, scrub_text
 from .redaccion.autochequeo import SecretValueCheck
 from .dominios import DomainResolver
+from .fabricantes import load_manuf
 from .corrida import Run
 from .politicas.acp import register_acp_policies
 from .consolidacion import finalize_device
@@ -48,7 +49,7 @@ class Options(object):
                  include_raw=False, overwrite=False, max_file_mb=500, quiet=False, logo=None, org_label='',
                  project_label='', diff=None, lifecycle=None, stale_days=7, bgp_drops=10, clock_skew=300,
                  inject_secret_for_test=False, run_time=None, external_handlers=None, manifest_extra=None,
-                 observer=None, retry_wait=None, file_stamp=None):
+                 observer=None, retry_wait=None, file_stamp=None, manuf=None):
         # 1.3.0: {extensión: manejador} (p. ej. {'.pdf': ManejadorACP}); sin manejadores, igual que la 1.2.5
         self.observer = observer   # ConfigParser 1.6.1 (161-C): util.OBSERVER_EVENTS; sin observador, igual
         self.retry_wait = retry_wait   # ConfigParser 1.6.1 (W-07): util.with_retries; sin ella, un solo intento
@@ -61,6 +62,7 @@ class Options(object):
         self.project_label = project_label or ''
         self.diff = diff
         self.lifecycle = lifecycle
+        self.manuf = manuf   # ConfigParser 1.8.0 (R-12): lista de fabricantes por prefijo de MAC
         self.stale_days = stale_days
         self.bgp_drops = bgp_drops
         self.clock_skew = clock_skew
@@ -111,6 +113,7 @@ def run_pipeline(opts):
     key = _load_pseudo_key(opts)
     run.pseudo_key = key   # 1.4.0: device_id de los equipos virtuales ACP sin IPv4 reales
     run.lifecycle = load_lifecycle(opts.lifecycle)
+    run.vendors = load_manuf(opts.manuf)
     run.prev_tables = _read_previous_tables(opts.diff) if opts.diff else None
     inputs = discover_inputs(opts.inputs, opts.output)
     prepare_output(opts.output, opts.overwrite)
@@ -454,6 +457,9 @@ def build_manifest(run, opts, ex):
         'configs_sanitized': getattr(run, 'config_metas', []),
         'ip_addresses': IP_PSEUDONYMIZED if opts.pseudonymize else IP_REAL,
     }
+    if run.vendors is not None:   # 1.8.0 (R-12): solo con --manuf
+        manifest['manuf'] = {'file': os.path.basename(opts.manuf), 'sha256': run.vendors.sha256,
+                             'prefixes': len(run.vendors.prefixes)}
     if ex.not_written:   # 1.6.0 (D40): solo si hay alguna
         manifest['outputs_not_written'] = [{'path': f['path'], 'type': f['type'], 'errno': f['errno']}
                                            for f in ex.not_written]

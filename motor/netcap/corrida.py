@@ -50,6 +50,7 @@ class Run(object):
         self.logs = []
         self.warnings = 0
         self.resolver = None
+        self.vendors = None   # 1.8.0 (R-12): fabricantes.VendorTable con --manuf
         self.findings = []
         self.coverage = []
         self.tables = collections.OrderedDict()

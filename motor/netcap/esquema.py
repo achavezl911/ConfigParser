@@ -43,8 +43,8 @@ TABLE_COLUMNS = collections.OrderedDict([
     # --- Fase 2 (prioridad 2, parsers validado=no) ---
     ('vlans', ['device_id', 'vlan', 'name', 'status', 'ports', 'data_source', 'source_ref']),
     ('port_channels', ['device_id', 'port_channel', 'protocol', 'status', 'members', 'data_source', 'source_ref']),
-    ('arp', ['device_id', 'vrf', 'ip', 'mac', 'interface', 'age', 'type', 'source_ref']),
-    ('mac_table', ['device_id', 'vlan', 'mac', 'type', 'port', 'source_ref']),
+    ('arp', ['device_id', 'vrf', 'ip', 'mac', 'interface', 'age', 'type', 'source_ref', 'vendor']),
+    ('mac_table', ['device_id', 'vlan', 'mac', 'type', 'port', 'source_ref', 'vendor']),
     ('span_sessions', ['device_id', 'session', 'type', 'state', 'source', 'direction', 'destination',
                        'source_ref']),
     ('vpn_peers', ['device_id', 'peer', 'local_address', 'kind', 'state', 'interface', 'remote_networks',
@@ -101,5 +101,5 @@ TABLE_COLUMNS = collections.OrderedDict([
                           'source_ref']),
     # --- 1.5.0 (ConfigParser 1.2.0): consolida las IPv4 de las tablas anteriores ---
     ('ip_inventory', ['ip', 'prefix_len', 'type', 'role', 'device_id', 'interface', 'vrf', 'mac', 'network', 'domain',
-                       'detail', 'source_table', 'source_ref']),
+                       'detail', 'source_table', 'source_ref', 'vendor']),
 ])

@@ -32,7 +32,7 @@ CATALOGO = (
     ('CFG-03', 'config/options.ini has an unknown option.'),
     ('CFG-04', 'config/options.ini: pseudonymize is not "yes" or "no".'),
     ('CFG-05', 'config/expected_devices.txt could not be read (unreadable, NUL bytes or not UTF-8).'),
-    ('CFG-06', 'A map in config/ (zones_map.csv, networks_map.csv or lifecycle.csv) could not be read.'),
+    ('CFG-06', 'A map in config/ (zones_map.csv, networks_map.csv, lifecycle.csv or manuf.txt) could not be read.'),
     ('CFG-07', 'Netcap rejected a file in config/ or an option (FatalError; generic code).'),
     ('CFG-08', 'output/pseudonym_key.txt is not a valid pseudonym key.'),
     ('CFG-09', 'There are no files in input/.'),

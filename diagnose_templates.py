@@ -23,8 +23,8 @@ EXCEPCIONES = frozenset([n for n, v in vars(sys.modules['builtins']).items()
     'ErrorConfig', 'FatalError', 'ErrorVerificacion', 'ErrorDestinatarios', 'ErrorAutoprueba', 'OtherException',
     'ErrorParche', 'FuenteDanada', 'FallaVerificacion'])   # 161-E1: las del aplicador de parches
 # 161-D2: archivos conocidos de config/ (y la llave de seudónimos de output/), en el orden del paquete
-CONFIG = ('zones_map.csv', 'networks_map.csv', 'lifecycle.csv', 'logo.png', 'options.ini', 'age_recipients.txt',
-          'expected_devices.txt', 'output/pseudonym_key.txt')
+CONFIG = ('zones_map.csv', 'networks_map.csv', 'lifecycle.csv', 'manuf.txt', 'logo.png', 'options.ini',
+          'age_recipients.txt', 'expected_devices.txt', 'output/pseudonym_key.txt')
 # EN-P2 (R4): (nombre de la 1.6.0, nombre nuevo); copia de motor/previa.NOMBRES_VIEJOS (una prueba fija que son iguales)
 NOMBRES_VIEJOS = (('config/opciones.ini', 'config/options.ini'),
                   ('config/age_destinatarios.txt', 'config/age_recipients.txt'),

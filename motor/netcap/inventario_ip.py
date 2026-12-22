@@ -8,6 +8,7 @@ import re
 from .constantes import UNKNOWN_DOMAIN
 from .esquema import TABLE_COLUMNS
 from .util import _cell, _unique, ref, to_int
+from .fabricantes import fill_vendors
 from .ipv4 import ip_to_int, is_contiguous_mask, is_contiguous_wildcard, is_ipv4, mask_to_len
 from .politicas.acp import ACP_PLATFORM
 
@@ -151,7 +152,7 @@ def inventario_ip_rows(run, tables):
         row = {'ip': str(ipaddress.IPv4Address(v)), 'prefix_len': str(plen), 'type': kind, 'role': rol,
                'device_id': did, 'interface': interfaz, 'vrf': vrf, 'mac': mac, 'network': red, 'domain': domain,
                'detail': detalle, 'source_table': tabla}
-        key = tuple(row[c] for c in TABLE_COLUMNS['ip_inventory'][:-1])
+        key = tuple(row[c] for c in TABLE_COLUMNS['ip_inventory'] if c not in ('source_ref', 'vendor'))
         prev = rows.get(key)
         row['source_ref'] = _inv_refs(prev['source_ref'] if prev else '', ref)
         rows[key] = row
@@ -241,6 +242,7 @@ def inventario_ip_rows(run, tables):
     out.sort(key=lambda r: (0 if r['type'] == 'network' else 1, ip_to_int(r['ip']), int(r['prefix_len']),
                             r['device_id'], r['role'], r['interface'], r['detail'], r['vrf'], r['mac'], r['network'],
                             r['domain'], r['source_table'], r['source_ref']))
+    fill_vendors(getattr(run, 'vendors', None), out)   # 1.8.0 (R-12)
     return out
 
 

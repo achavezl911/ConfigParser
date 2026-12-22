@@ -78,6 +78,7 @@ if __package__:
     from .netcap import esquema as _m_esquema
     from .netcap import util as _m_util
     from .netcap import ipv4 as _m_ipv4
+    from .netcap import fabricantes as _m_fabricantes
     from .netcap import comandos as _m_comandos
     from .netcap import entradas as _m_entradas
     from .netcap import seudonimizacion as _m_seudonimizacion
@@ -131,6 +132,7 @@ else:
     from netcap import esquema as _m_esquema
     from netcap import util as _m_util
     from netcap import ipv4 as _m_ipv4
+    from netcap import fabricantes as _m_fabricantes
     from netcap import comandos as _m_comandos
     from netcap import entradas as _m_entradas
     from netcap import seudonimizacion as _m_seudonimizacion
@@ -179,7 +181,7 @@ else:
     from netcap import pipeline as _m_pipeline
     from netcap import selftest as _m_selftest
     from netcap import cli as _m_cli
-_reexportar(_m_constantes, _m_esquema, _m_util, _m_ipv4, _m_comandos, _m_entradas, _m_seudonimizacion,
+_reexportar(_m_constantes, _m_esquema, _m_util, _m_ipv4, _m_fabricantes, _m_comandos, _m_entradas, _m_seudonimizacion,
             _m_redaccion_reglas, _m_redaccion_redactor, _m_redaccion_candidatos, _m_redaccion_crudo,
             _m_redaccion_depuracion, _m_redaccion_autochequeo, _m_modelo, _m_dominios, _m_parsers_registro,
             _m_parsers_comunes, _m_parsers_clish, _m_parsers_cisco, _m_parsers_edgeos, _m_parsers_routeros,

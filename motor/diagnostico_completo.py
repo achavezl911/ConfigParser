@@ -65,7 +65,7 @@ def _agotado(ctx):
 def configuracion(raiz, ctx):
     L, carpeta = ctx['L'], J(raiz, 'config')
     validadores = {'zones_map.csv': orquestador.validar_mapa, 'networks_map.csv': orquestador.validar_mapa,
-                   'lifecycle.csv': orquestador.validar_mapa, 'logo.png': None,
+                   'lifecycle.csv': orquestador.validar_mapa, 'manuf.txt': orquestador.validar_mapa, 'logo.png': None,
                    'options.ini': lambda c, n: orquestador.leer_opciones(J(c, n)),
                    orquestador.ESPERADOS: lambda c, n: orquestador.leer_esperados(c)}
     lineas = []
