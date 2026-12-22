@@ -2,6 +2,7 @@
 """ConfigParser 1.8.0 (180-B, R-10): devices.last_config_saved, devices.unsaved_changes y MG-12. Solo muestras
 sintéticas."""
 
+import itertools
 import re
 import unittest
 
@@ -166,8 +167,9 @@ class TestSinGuardar(_Corrida):
         for a, b in ((version, asa_config(guardada)), (asa_config(guardada), version)):
             self.comprobar({'a.txt': a, 'b.txt': b}, 'yes', guardada + ' by enable_15', texto, did=did)
         self.comprobar({'a.txt': asa_version(ASA_SIN_CAMBIO), 'b.txt': asa_config()}, 'no', '', '', did=did)
-        # dos show version: sin cambios desde el reinicio en el último; o la hora mayor, en cualquier orden
-        self.comprobar({'a.txt': version, 'b.txt': asa_version(ASA_SIN_CAMBIO)}, 'no', '', '', did=did)
+        # dos show version: «sin cambios» no trae hora, así que no se sabe cuál es el último (P-1); la hora se conserva
+        self.dos_capturas(version, asa_version(ASA_SIN_CAMBIO), 'unknown', '', texto)
+        # con hora en los dos, la mayor, en cualquier orden
         vieja = asa_version(modificada('10:00:00 UTC Nov 16 2026'))
         for a, b in ((version, vieja), (vieja, version)):
             self.comprobar({'a.txt': a, 'b.txt': b, 'c.txt': asa_config(guardada)}, 'yes', guardada + ' by enable_15',
@@ -202,7 +204,8 @@ class TestSinGuardar(_Corrida):
         self.dos_capturas(utc + asa_config(g), est, 'yes', g + ' by enable_15', '2026-11-16 09:00:00 EST by enable_15')
         # una hora que no se entiende podría ser la más reciente: no se afirma «guardada»
         self.dos_capturas(utc + asa_config(g), asa_version(modificada('??')), 'unknown', g + ' by enable_15',
-                          '?? by enable_15')
+                          '2026-11-16 12:00:00 UTC by enable_15')
+        self.comprobar(asa_version(modificada('??')), 'unknown', '', '?? by enable_15', did='lab-fw-90')
 
     def test_ftd_nxos_y_otros(self):
         ftd = [x.replace('ASA Version 9.12(4)', 'NGFW Version 7.2.5') for x in
@@ -221,6 +224,112 @@ class TestSinGuardar(_Corrida):
         # las dos marcas en el futuro de la corrida (1 de diciembre de 2026)
         lejos = [re.sub('2026', '2031', x) for x in (MIE, MAR)]
         self.comprobar(ios(*lejos), 'yes', lejos[1] + ' by netadmin')
+
+    def test_startup_no_llena_el_cambio(self):
+        # P-1: con dos show startup-config en dos archivos, la hora mayor y no la del primer archivo
+        self.permutar([startup(LUN, LUN), startup(MIE, MIE)], 'unknown', '', '2026-11-25 17:42:42 UTC by netadmin')
+
+    def test_nxos_dos_archivos(self):
+        nx = [['lab-nx-90# show running-config', '', '!Command: show running-config',
+               '!Running configuration last done at: %s' % h, '', 'version 9.3(8) Bios:version 05.45',
+               'hostname lab-nx-90', '', 'lab-nx-90# '] for h in ('Wed Nov 25 17:00:00 2026', 'Wed Oct 28 18:00:00 2026')]
+        self.permutar(nx, 'unknown', '', 'Wed Nov 25 17:00:00 2026', did='lab-nx-90')
+
+    def permutar(self, capturas, *esperado, **kw):
+        """Todas las permutaciones de los nombres de archivo dan el mismo resultado."""
+        textos = set()
+        for orden in itertools.permutations(capturas):
+            f = self.comprobar(dict(zip(('a.txt', 'b.txt', 'c.txt'), orden)), *esperado, **kw)
+            textos.add(f and f['description'])
+        self.assertEqual(len(textos), 1)
+
+    def test_todas_las_permutaciones_asa(self):
+        def v(h, zona='UTC'):
+            return asa_version(modificada('%s %s Nov 16 2026' % (h, zona)))
+
+        def g(h, zona='UTC'):
+            return '%s %s Mon Nov 16 2026' % (h, zona)
+        g09, g11, g13 = g('09:00:00'), g('11:00:00'), g('13:00:00')
+        v10, v12, sin = v('10:00:00'), v('12:00:00'), asa_version(ASA_SIN_CAMBIO)
+        c, c09, c11, c13 = asa_config(), asa_config(g09), asa_config(g11), asa_config(g13)
+        h10, h12 = '2026-11-16 10:00:00 UTC', '2026-11-16 12:00:00 UTC'
+        lab, vieja_lab = v('11:30:00', 'LAB'), asa_version(modificada('11:30:00 LAB Nov 10 2026'))
+        casos = (
+            # validación 1: show version y configuración en archivos distintos
+            ('sin cambios y configuración aparte', [sin, c], 'no', '', ''),
+            ('cambio y guardado aparte', [v12, c11], 'yes', g11, h12),
+            # validación 2
+            ('2a', [v12 + c11, v10 + c11], 'yes', g11, h12),
+            ('2b', [v10 + c11, v12], 'yes', g11, h12),
+            ('2b en tres archivos', [v10, c11, v12], 'yes', g11, h12),
+            ('2c', [v12 + c, v10 + c], 'unknown', '', h12),
+            # validación 3
+            ('3a', [v12 + c11, sin + c09], 'yes', g11, h12),
+            ('3a con una tercera', [v12 + c11, sin + c09, v10 + c09], 'yes', g11, h12),
+            ('reinicio después de guardar', [v12 + c11, sin + c13], 'no', g13, h12),
+            ('regresión: sin cambios sin hora', [v12 + c11, sin], 'unknown', g11, h12),
+            ('sin hora, pero todas dicen lo mismo', [v12 + c13, sin], 'no', g13, h12),
+            ('la misma hora de guardado', [v12 + c11, sin + c11], 'unknown', g11, h12),
+            ('zona desconocida que puede cambiarlo', [v12 + c13, lab], 'unknown', g13, h12),
+            ('zona desconocida, días antes', [v12 + c13, vieja_lab], 'no', g13, h12),
+            ('misma zona desconocida, se ordena', [v('11:30:00', 'LAB'), v('12:30:00', 'LAB')], 'unknown', '',
+             '2026-11-16 12:30:00 LAB'),
+            ('hora ilegible', [v12 + c13, asa_version(modificada('??'))], 'unknown', g13, h12),
+            ('pegadas en un archivo, la nueva sin guardado', [v10 + c11 + v12 + c], 'unknown', '', h12),
+            ('pegadas en un archivo, la nueva primero', [v12 + c + v10 + c11], 'unknown', '', h12),
+            ('empate de cambio, gana el guardado mayor', [v12 + c11, v12 + c09], 'yes', g11, h12),
+            ('las dos posibles dicen que no', [sin + c, v10 + c11], 'no', '', h10),
+            ('dos guardados en la misma zona desconocida', [asa_config(g('11:30:00', 'LAB')),
+                                                            asa_config(g('12:30:00', 'LAB'))], 'unknown',
+             g('12:30:00', 'LAB'), ''),
+            ('el guardado mayor, sin show version', [v10 + c11, c13], 'no', g13, h10),
+        )
+        for nombre, capturas, estado, guardada, cambio in casos:
+            with self.subTest(caso=nombre):
+                self.permutar(capturas, estado, guardada and guardada + ' by enable_15',
+                              cambio and cambio + ' by enable_15', did='lab-fw-90')
+
+    def test_todas_las_permutaciones_ios(self):
+        mie = '2026-11-25 17:42:42 UTC'
+        nueva = ios(MIE, MAR)
+
+        def sin(guardada, cuerpo=()):
+            return ios(None, guardada, cuerpo, extra=[SIN_CAMBIO])
+        vlan = ['vlan 10']
+        lab = ['clock timezone LAB -6 0']
+        filtro = 'show running-config | include %s'
+        casos = (
+            ('antes y después de guardar', [nueva, ios(MIE, JUE)], 'no', JUE, mie),
+            ('una vieja ya guardada', [nueva, ios(LUN, MAR, vlan)], 'yes', MAR, mie),
+            ('tres capturas', [nueva, ios(LUN, LUN, vlan), sin(LUN)], 'yes', MAR, mie),
+            ('3b', [nueva, sin(LUN)], 'yes', MAR, mie),
+            ('3b con otra configuración', [nueva, sin(LUN, vlan)], 'yes', MAR, mie),
+            ('reinicio después de guardar', [nueva, sin(JUE)], 'no', JUE, mie),
+            ('la misma hora de guardado', [nueva, sin(MAR)], 'unknown', MAR, mie),
+            ('sin cambios y sin guardado', [nueva, sin(None)], 'unknown', '', mie),
+            ('sin hora, pero todas dicen lo mismo', [ios(MIE, JUE), sin(JUE)], 'no', JUE, mie),
+            ('una captura sin marcas', [nueva, ios(cmd='show running-config | exclude ^!')], 'unknown', '', mie),
+            ('empate de cambio, gana el guardado mayor', [nueva, ios(MIE, LUN)], 'yes', MAR, mie),
+            ('startup en otro archivo', [ios(MIE, JUE), startup(LUN, LUN)], 'no', JUE, mie),
+            # un filtro '| include' solo aporta la marca que trae
+            ('solo la marca de cambio', [nueva, ios(MIE, cmd=filtro % 'Last')], 'yes', MAR, mie),
+            ('solo una marca de cambio posterior', [ios(LUN, MAR), ios(MIE, cmd=filtro % 'Last')], 'yes', MAR, mie),
+            # clock timezone cuenta aunque merge() aparte ese bloque; si dos se contradicen, la zona no se conoce
+            ('zona en una de las dos', [ios('10:30:00 LAB Wed Nov 25 2026', MAR, lab), ios(LUN, LUN)], 'yes', MAR,
+             '2026-11-25 10:30:00 LAB'),
+            ('zona contradictoria', [ios('10:30:00 LAB Wed Nov 25 2026', MAR, lab),
+                                     ios(LUN, LUN, ['clock timezone LAB -5 0'])], 'unknown', MAR,
+             '2026-11-25 10:30:00 LAB'),
+            ('zona contradictoria al guardar', [ios(None, '11:00:00 LAB Wed Nov 25 2026', lab),
+                                                ios(None, '11:30:00 LAB Wed Nov 25 2026', ['clock timezone LAB -5 0'])],
+             'unknown', '', ''),
+            # las horas se contradicen: el guardado mayor es de una y la hora mayor, de la otra
+            ('horas que se contradicen', [ios(MIE, LUN), sin(MAR)], 'unknown', '', mie),
+        )
+        for nombre, capturas, estado, guardada, cambio in casos:
+            with self.subTest(caso=nombre):
+                self.permutar(capturas, estado, guardada and guardada + ' by netadmin',
+                              cambio and cambio + ' by netadmin')
 
 
 if __name__ == '__main__':

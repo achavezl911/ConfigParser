@@ -326,39 +326,87 @@ def clock_offsets(run, devices):
                 dev.facts['clock_offset_s'] = int((utc - cr['utc']).total_seconds())
 
 
-# --- Configuración sin guardar (1.8.0, R-10) ---------------------------------------------
+# --- Configuración sin guardar (1.8.0, R-10; varias capturas: P-1) -------------------------
+#
+# Una captura es un dict con 'change' (marca del cambio, SIN_CAMBIOS o None si no la dice) y 'save' (marca de guardado o
+# None). En IOS las dos salen del mismo bloque; en ASA, 'change' sale de show version y 'save' de la configuración, que
+# pueden venir en archivos distintos: a esa captura le falta la otra clave.
 
 IOS_SAVE_PLATFORMS = ('cisco_ios', 'cisco_iosxe', 'cisco_wlc9800')
+SIN_CAMBIOS = 'unchanged'
 _SAVE_MARKS = (
-    ('changed', re.compile(r'^!\s*Last configuration change at (?P<when>.+?)(?:\s+by\s+(?P<user>\S+))?\s*$')),
-    ('saved', re.compile(r'^!\s*NVRAM config last updated at (?P<when>.+?)(?:\s+by\s+(?P<user>\S+))?\s*$')),
-    ('saved', re.compile(r'^: Written by (?P<user>\S+) at (?P<when>.+?)\s*$')),
-    ('unchanged', re.compile(r'^!\s*No configuration change since last restart')))
+    ('change', re.compile(r'^!\s*Last configuration change at (?P<when>.+?)(?:\s+by\s+(?P<user>\S+))?\s*$')),
+    ('change', re.compile(r'^!Running configuration last done at:\s*(?P<when>.+?)\s*$')),   # NX-OS, sin zona
+    ('save', re.compile(r'^!\s*NVRAM config last updated at (?P<when>.+?)(?:\s+by\s+(?P<user>\S+))?\s*$')),
+    ('save', re.compile(r'^: Written by (?P<user>\S+) at (?P<when>.+?)\s*$')),
+    (SIN_CAMBIOS, re.compile(r'^!\s*No configuration change since last restart')))
 _NORMAL_STAMP_RE = re.compile(r'^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d) (\S+)$')
+_NXOS_STAMP_RE = re.compile(r'^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d\d):(\d\d):(\d\d)\s+(\d{4})$')
+_ZoneConfig = collections.namedtuple('_ZoneConfig', 'cfg')   # lo que device_clock_utc lee de un equipo
 
 
-def _config_mark(when, user, evidence):
-    """Una marca de hora de la configuración: como la escribe el equipo ('raw') y normalizada ('text')."""
-    return {'raw': when + (' by ' + user if user else ''), 'text': normalize_cisco_timestamp(when), 'user': user or '',
-            'ref': evidence}
+def _zone_configs(dev):
+    """Las configuraciones de zona horaria distintas que hay en los bloques del equipo (las de show startup-config, solo
+    si no hay otra). No se usa dev.cfg: al unir archivos conserva solo la del bloque vigente."""
+    blocks = dev.config_blocks + dev.superseded_config_blocks
+    for startup in (False, True):
+        out = []
+        for cb in blocks:
+            if bool(cb.get('startup')) != startup:
+                continue
+            zc = {'timezone': [], 'summer_time': []}
+            for _ln, t in cb['lines']:
+                for key, prefix in (('timezone', 'clock timezone '), ('summer_time', 'clock summer-time ')):
+                    if t.startswith(prefix):
+                        zc[key].append({'value': ' '.join(t.split()[2:])})
+            if zc['timezone'] and zc not in out:
+                out.append(zc)
+        if out:
+            return [_ZoneConfig(zc) for zc in out]
+    return [_ZoneConfig({})]
 
 
-def _mark_times(dev, mark):
-    """(hora local, hora UTC) de una marca; UTC es None si la zona no se conoce, y las dos si no se entiende."""
-    m = _NORMAL_STAMP_RE.match(mark['text'])
-    if not m:
-        return None, None
+def _config_mark(zones, when, user, evidence):
+    """Una marca de hora: como la escribe el equipo ('raw'), normalizada ('text'), en hora local y en UTC (None si no se
+    conoce), y entre qué horas UTC pudo ser ('lo', 'hi'): con zona desconocida, de UTC-12 a UTC+14; ilegible,
+    cualquiera."""
+    mk = {'raw': when + (' by ' + user if user else ''), 'text': normalize_cisco_timestamp(when), 'user': user or '',
+          'ref': evidence, 'local': None, 'utc': None, 'tz': '', 'lo': datetime.datetime.min,
+          'hi': datetime.datetime.max}
+    m, nx = _NORMAL_STAMP_RE.match(mk['text']), _NXOS_STAMP_RE.match(mk['text'])
     try:
-        local = datetime.datetime(*[int(x) for x in m.groups()[:6]])
-    except ValueError:
-        return None, None
-    tz = m.group(7).upper()
-    off = TZ_OFFSETS.get(tz)
-    utc = local - datetime.timedelta(hours=off) if off is not None else None
-    return local, device_clock_utc(dev, {'tz': tz, 'local': local, 'utc': utc})
+        if m:
+            local, tz = datetime.datetime(*[int(x) for x in m.groups()[:6]]), m.group(7).upper()
+        elif nx:
+            local, tz = datetime.datetime(int(nx.group(6)), _MONTHS.get(nx.group(1).lower(), 0),
+                                          *[int(x) for x in nx.groups()[1:5]]), ''
+        else:
+            return mk
+        off = TZ_OFFSETS.get(tz)
+        clock = {'tz': tz, 'local': local, 'utc': local - datetime.timedelta(hours=off) if off is not None else None}
+        utcs = set(device_clock_utc(z, clock) for z in zones)
+        utc = utcs.pop() if len(utcs) == 1 else None
+        lo, hi = (utc, utc) if utc else (local - datetime.timedelta(hours=14), local + datetime.timedelta(hours=12))
+    except (ValueError, OverflowError):
+        return mk
+    # con dos configuraciones de la misma zona, el nombre no basta para comparar las horas locales
+    mk.update(local=local, utc=utc, tz=tz if len(zones) == 1 else '', lo=lo, hi=hi)
+    return mk
 
 
-def _block_marks(cb):
+def _later(a, b):
+    """True si la marca a es con seguridad posterior a la b."""
+    if a['tz'] and a['tz'] == b['tz'] and not (a['utc'] and b['utc']):
+        return a['local'] > b['local']
+    return a['lo'] > b['hi']
+
+
+def _mark_order(mk):
+    """Clave para elegir la hora mayor conocida; una ilegible va antes que cualquiera."""
+    return mk['local'] is not None, mk['utc'] or mk['local'] or datetime.datetime.min, mk['text'], mk['user'], mk['ref']
+
+
+def _block_marks(zones, cb):
     """La primera marca de cada clase de un bloque de configuración."""
     out = {}
     for ln, t in cb['lines']:
@@ -368,92 +416,105 @@ def _block_marks(cb):
             m = rx.match(t.strip()) if kind not in out else None
             if m:
                 g = m.groupdict()
-                out[kind] = _config_mark(g.get('when') or '', g.get('user'), ref(cb['file'], ln))
+                out[kind] = SIN_CAMBIOS if kind == SIN_CAMBIOS else _config_mark(zones, g['when'], g.get('user'),
+                                                                               ref(cb['file'], ln))
     return out
 
 
-def _running_blocks(run, dev):
-    """[(bloque, marcas)] de la configuración en uso, en el orden de los archivos. Nunca show startup-config. Entran
-    también los bloques que merge() dejó como copia: la huella no ve las marcas, y la copia puede ser la de después de
-    guardar."""
-    pos = dict((info.name, i) for i, info in enumerate(run.files))
-    found = []
+def _captures(dev, zones, asa):
+    """Las capturas del equipo, sin orden. Nunca show startup-config. Entran también los bloques que merge() dejó como
+    copia: la huella no ve las marcas, y la copia puede ser la de después de guardar."""
+    pieces = []
     for cb in dev.config_blocks + dev.superseded_config_blocks:
         if cb.get('startup'):
             continue
-        marks = _block_marks(cb)
-        if marks or cb.get('complete') or cb.get('exclude') is not None:
-            found.append((cb, marks))
-    return sorted(found, key=lambda x: (pos.get(x[0]['file'], -1), x[0]['start']))
-
-
-def _ios_marks(dev, found):
-    """Las marcas de la configuración en uso más reciente (IOS): con hora de cambio en todos los bloques gana la mayor
-    (y luego la de guardado); si no, el último en el orden de los archivos."""
-    if not found:
-        return {}
-    changed = [_mark_times(dev, mk['changed']) if 'changed' in mk else (None, None) for _cb, mk in found]
-    if all(local for local, _utc in changed):
-        saved = [_mark_times(dev, mk['saved']) if 'saved' in mk else (None, None) for _cb, mk in found]
-        k = 1 if all(utc for _local, utc in changed) else 0
-        best = max(range(len(found)), key=lambda i: (changed[i][k], saved[i][k] or datetime.datetime.min, i))
-        return found[best][1]
-    return found[-1][1]
-
-
-def _asa_marks(dev, found):
-    """Las marcas de un ASA. La hora del cambio está en show version, no en la configuración, así que el orden lo dan
-    las horas y no los nombres de los archivos: el cambio es el mayor de todos los show version, y el guardado, el de la
-    configuración más reciente (la hora mayor entre la de su ': Written by' y la del show version de su archivo). Solo
-    'has not been modified', que no trae hora, vale según el orden: si es lo último que se leyó."""
-    mods = [(e['file'], _config_mark(e['value'], e['user'], e['ref']) if e['value'] else None)
-            for e in dev.cfg.get('config_modified', [])]
-    dated = [(name, mk) for name, mk in mods if mk]
-    times = [_mark_times(dev, mk) for _name, mk in dated]
-    times += [_mark_times(dev, mk['saved']) for _cb, mk in found if 'saved' in mk]
-    k = 1 if all(utc for local, utc in times if local) else 0
-    low, high = datetime.datetime.min, datetime.datetime.max
-    out = {}
-    if mods and not mods[-1][1]:
-        out['unchanged'] = True
-    elif dated:
-        # una hora ilegible podría ser la más reciente: gana, y el estado queda en 'unknown'
-        out['changed'] = max(dated, key=lambda x: _mark_times(dev, x[1])[k] or high)[1]
-    if found:
-        def recent(x):
-            saved = _mark_times(dev, x[1]['saved'])[k] or low if 'saved' in x[1] else low
-            return max([saved] + [_mark_times(dev, mk)[k] or low for name, mk in dated if name == x[0]['file']]), saved
-        best = max(found, key=recent)[1]
-        if 'saved' in best:
-            out['saved'] = best['saved']
+        marks = _block_marks(zones, cb)
+        whole = cb.get('complete') or cb.get('exclude') is not None
+        if not (marks or whole):
+            continue
+        cap = {'save': marks.get('save')}
+        if not asa:
+            cap['change'] = marks.get('change') or marks.get(SIN_CAMBIOS)
+            if not whole and '|' in cb['cmd']:   # '| include ...': lo que falta lo pudo quitar el filtro
+                cap = dict((k, v) for k, v in cap.items() if v)
+        pieces.append((cb['file'], cb['start'], cap))
+    for e in dev.cfg.get('config_modified', []):
+        mk = _config_mark(zones, e['value'], e['user'], e['ref']) if e['value'] else SIN_CAMBIOS
+        pieces.append((e['file'], e['start'], {'change': mk}))
+    # En un archivo, show version y la configuración que le sigue (o al revés) son la misma captura
+    out, last = [], None
+    for name, _start, cap in sorted(pieces, key=lambda x: x[:2]):
+        if name == last and not set(cap) & set(out[-1]):
+            out[-1].update(cap)
+        else:
+            out.append(dict(cap))
+        last = name
     return out
 
 
+def _newer(a, b):
+    """True si las horas prueban que la captura a es posterior a la b: alguna de a es mayor que todas las de b o, si no
+    la hay en ningún sentido, se guardó después. «Sin cambios desde el reinicio» no trae hora y el reinicio borra la del
+    cambio anterior: contra esa captura solo cuenta la hora de guardado."""
+    def hours(c, kinds=('change', 'save')):
+        return [c[k] for k in kinds if isinstance(c.get(k), dict)]
+
+    def beats(x, y):
+        theirs = hours(y)
+        mine = hours(x, ('save',)) if y.get('change') == SIN_CAMBIOS else hours(x)
+        return bool(theirs) and any(all(_later(m, t) for t in theirs) for m in mine)
+    if beats(a, b) or beats(b, a):
+        return beats(a, b)
+    return SIN_CAMBIOS not in (a.get('change'), b.get('change')) and bool(a.get('save') and b.get('save')) and \
+        _later(a['save'], b['save'])
+
+
+def _newest(captures, kind):
+    """Las capturas que pueden ser la más reciente entre las que traen 'change' o 'save': una, si las horas alcanzan."""
+    have = [c for c in captures if kind in c]
+    return [c for c in have if not any(_newer(o, c) for o in have if o is not c)] or have
+
+
+def _save_state(change, save):
+    if change == SIN_CAMBIOS:
+        return 'no'
+    if not (change and save and change['utc'] and save['utc']):
+        return 'unknown'
+    return 'yes' if change['utc'] > save['utc'] else 'no'
+
+
 def config_saves(run, devices):
-    """devices.csv: last_config_saved y unsaved_changes ('yes', 'no', 'unknown'). Las dos horas se comparan en
-    UTC; con una zona desconocida, 'unknown'. Nunca contra la hora de la corrida."""
+    """devices.csv: last_config_saved y unsaved_changes ('yes', 'no', 'unknown'), y last_config_change con la hora mayor
+    conocida. P-1: nada depende del nombre ni del orden de los archivos. Se evalúan todas las capturas que pueden ser la
+    más reciente; si no llevan todas al mismo valor, 'unknown'. Nunca se compara con la hora de la corrida."""
     for dev in devices:
+        zones = _zone_configs(dev)
+        captures = _captures(dev, zones, dev.platform == 'cisco_asa')
+        changes = [c['change'] for c in captures if isinstance(c.get('change'), dict)]
+        if not captures:   # solo show startup-config
+            changes = [mk['change'] for mk in (_block_marks(zones, cb) for cb in dev.config_blocks +
+                                               dev.superseded_config_blocks) if 'change' in mk]
+        if changes:
+            mk = max(changes, key=_mark_order)
+            dev.facts['last_config_change'] = mk['text'] + (' by ' + mk['user'] if mk['user'] else '')
+        elif captures:
+            dev.facts.pop('last_config_change', None)   # la que hubiera es de show startup-config
         state = 'unknown'
-        ios = dev.platform in IOS_SAVE_PLATFORMS
-        if ios or dev.platform == 'cisco_asa':
-            found = _running_blocks(run, dev)
-            marks = _ios_marks(dev, found) if ios else _asa_marks(dev, found)
-            changed, saved, unchanged = marks.get('changed'), marks.get('saved'), 'unchanged' in marks
-            if changed:
-                by = ' by ' + changed['user'] if changed['user'] else ''
-                dev.facts['last_config_change'] = changed['text'] + by
-            elif unchanged:
-                dev.facts.pop('last_config_change', None)   # la que hubiera es de otro bloque u otra captura
-            if saved:
-                dev.facts['last_config_saved'] = saved['raw']
-            if unchanged:
-                state = 'no'
-            elif changed and saved:
-                a, b = _mark_times(dev, changed)[1], _mark_times(dev, saved)[1]
-                if a is not None and b is not None:
-                    state = 'yes' if a > b else 'no'
-                    dev.facts['config_save_marks'] = {'changed': changed['text'], 'saved': saved['text'],
-                                                      'ref': changed['ref'] + ';' + saved['ref']}
+        if dev.platform in IOS_SAVE_PLATFORMS or dev.platform == 'cisco_asa':
+            newest, saves = _newest(captures, 'change'), _newest(captures, 'save')
+            raws = set(c['save']['raw'] if c['save'] else '' for c in saves)
+            if len(raws) == 1:
+                dev.facts['last_config_saved'] = raws.pop()
+            # las dos marcas, de la misma captura; de dos solo si a alguna le falta la otra parte (ASA)
+            pairs = [(a.get('change'), b.get('save')) for a in newest or [{}] for b in saves or [{}]
+                     if a is b or 'save' not in a or 'change' not in b]
+            states = set(_save_state(*p) for p in pairs)
+            if len(states) == 1:
+                state = states.pop()
+            if state == 'yes':
+                change, save = max(pairs, key=lambda p: (_mark_order(p[0]), _mark_order(p[1])))
+                dev.facts['config_save_marks'] = {'changed': change['text'], 'saved': save['text'],
+                                                  'ref': change['ref'] + ';' + save['ref']}
         dev.facts['unsaved_changes'] = state
 
 
