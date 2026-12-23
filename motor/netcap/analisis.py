@@ -931,7 +931,7 @@ def mirror_sessions(run, devices):
 # --- Reglas de un firewall con varias capturas (1.8.0, R-08; P-1 y P-2) --------------------
 
 _ACL_FIELDS = ('acl', 'line', 'row_type', 'rule_id', 'action', 'protocol', 'src_if', 'src', 'src_port', 'dst_if', 'dst',
-               'dst_port', 'inactive', 'time_range')
+               'dst_port', 'inactive', 'time_range', 'remark', 'source')
 _IFACE_FIELDS = ('nameif', 'ipv4', 'prefix_len', 'management_only')
 
 
@@ -940,9 +940,13 @@ def _whole_config(cap):
                for cb in cap.config_blocks)
 
 
+def _whole_list(cap):
+    return bool(cap.acl_rows) and any(ALL_ACLS_RE.match(c['command'].strip()) for c in cap.commands)
+
+
 def _policy_content(cap):
     """Lo que una captura dice de la política, sin referencias ni contadores."""
-    return repr([[[r.get(k) for k in _ACL_FIELDS] for r in cap.acl_rows if r['row_type'] != 'remark'],
+    return repr([[[r.get(k) for k in _ACL_FIELDS] for r in cap.acl_rows],   # con los remark: también nombran una ACL
                  sorted([name, meta['applied'], bool(meta.get('control_plane'))] for name, meta in cap.acl_meta.items()
                         if meta.get('applied')),
                  [[o['kind'], o['name'], o.get('proto', ''), o['members']] for o in cap.objects],
@@ -950,7 +954,7 @@ def _policy_content(cap):
                  [sorted((k, r[k]) for k in r if k != 'ref') for r in cap.pf_rules],
                  sorted([key] + [rec[k] for k in _IFACE_FIELDS] for key, rec in cap.ifaces.items()
                         if rec['nameif'] or rec['ipv4']),
-                 _whole_config(cap)])
+                 _whole_config(cap), _whole_list(cap)])
 
 
 def _policy_version(run, dev, layers):
@@ -958,7 +962,7 @@ def _policy_version(run, dev, layers):
     dice todo lo suyo: lo que no trae, no existe."""
     v = DeviceData()
     v.__dict__.update((k, x) for k, x in dev.__dict__.items() if k != '_obj_idx')   # el índice de objetos es de dev
-    v.acl_rows, v.objects, v.pf_rules, v.acc = [], [], [], None
+    v.acl_rows, v.objects, v.pf_rules, v.acc, v.acl_hidden = [], [], [], None, set()
     v.acl_meta, v.ifaces = collections.OrderedDict(), collections.OrderedDict()
     acls, objects, applied, all_acls, whole = set(), set(), None, False, False
     for cap in layers:
@@ -967,6 +971,8 @@ def _policy_version(run, dev, layers):
         if whole:
             continue
         whole = _whole_config(cap)
+        rules = set(r['acl'] for r in cap.acl_rows if r['row_type'] != 'remark')
+        v.acl_hidden |= cap.acl_hidden | rules & acls - set(r['acl'] for r in v.acl_rows if r['row_type'] != 'remark')
         if not all_acls:
             rows = [r for r in cap.acl_rows if r['acl'] not in acls]
             v.acl_rows += rows
@@ -974,7 +980,7 @@ def _policy_version(run, dev, layers):
                 acls.add(name)
                 v.acl_meta[name] = dict((k, x) for k, x in cap.acl_meta.get(name, {}).items()
                                         if k not in ('applied', 'control_plane'))
-        all_acls = all_acls or bool(cap.acl_rows) and any(ALL_ACLS_RE.match(c['command'].strip()) for c in cap.commands)
+        all_acls = all_acls or _whole_list(cap)
         new = [o for o in cap.objects if (o['kind'], o['name']) not in objects]
         v.objects += new
         objects.update((o['kind'], o['name']) for o in new)

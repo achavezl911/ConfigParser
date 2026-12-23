@@ -271,10 +271,13 @@ def merge_config_acls(dev):
     Si la misma ACL aparece en varios bloques de configuración, se usa el primero.
     """
     present = set(r['acl'] for r in dev.acl_rows)
+    with_rules = set(r['acl'] for r in dev.acl_rows if r['row_type'] != 'remark')
     first_block = {}
     rows = []
     for r in dev.cfg.get('acl_config_rows', []):
         if r['acl'] in present:
+            if r['row_type'] != 'remark' and r['acl'] not in with_rules:
+                dev.acl_hidden.add(r['acl'])   # show access-list cortado en los remark
             continue
         blk = first_block.setdefault(r['acl'], r['cfg_block'])
         if blk != r['cfg_block']:

@@ -211,10 +211,6 @@ def _acc_unread(values, parse):
 # Campos de una regla de access-control-config con los que el puerto no dice qué deja pasar la regla (1.8.0, R-08)
 ACC_CONDITIONS_RE = re.compile(r'^(?:application|url|category|reputation|time range)')
 
-# Por qué FW-13 y FW-14 no evalúan una regla (1.8.0, R-08)
-OPEN_UNREAD = 'application, URL or time condition, or an object that could not be resolved'
-OPEN_ANY = 'the source or destination is any, with no zone'
-
 
 def _new_view(dev, obj, name, category, action, ref_):
     return {'device_id': dev.device_id, 'platform': dev.platform, 'object': obj, 'name': name,
@@ -229,8 +225,8 @@ def _new_view(dev, obj, name, category, action, ref_):
             'any_service': False, 'service_condition': False, 'service_doubt': False, 'network_doubt': False,
             # 1.8.0 (R-08): dominios de las interfaces de salida, si la ACL del ASA solo filtra lo que sale por ellas
             'out_domains': None,
-            # 1.8.0 (R-08): lados de una regla de la ACP que no tienen dominio, y por qué
-            'open_sides': {}}
+            # 1.8.0 (R-08): lados de una regla de la ACP que son any (todos los dominios) y lados sin resolver
+            'any_sides': set(), 'unread_sides': set()}
 
 
 def _finish_view_domains(run, dev, v, applied_if=None):
@@ -531,6 +527,16 @@ def expand_ace_row(dev, row, cap=ACE_EXPANSION_CAP):
                 new.update({'protocol': p, 'dst_port': port, 'src': s, 'dst': d})
                 out.append(new)
     return out
+
+
+def policy_hidden(dev):
+    """1.8.0 (R-08): True si un show access-list cortado en los remark oculta las reglas de una ACL que filtra tránsito."""
+    if dev.platform == 'cisco_ftd':   # una lista entera termina en la ACE de la acción por defecto, no en un remark
+        rows = [r for r in dev.acl_rows if r['acl'].startswith('CSM_FW_ACL_')]
+        return any(name.startswith('CSM_FW_ACL_') for name in dev.acl_hidden) or \
+            bool(dev.acc and dev.acc['rules'] and rows) and rows[-1]['row_type'] == 'remark'
+    metas = [dev.acl_meta.get(name, {}) for name in dev.acl_hidden if not name.startswith('CSM_FW_ACL_')]
+    return any(meta.get('applied') and not meta.get('control_plane') for meta in metas)
 
 
 def build_asa_views(run, dev):

@@ -69,6 +69,7 @@ class DeviceData(object):
         self.ifaces = collections.OrderedDict()
         self.vrfs = collections.OrderedDict()
         self.acl_meta = collections.OrderedDict()
+        self.acl_hidden = set()   # 1.8.0 (R-08): ACL de las que solo se usan los remark y otra fuente trae sus reglas
         self.acc = None
         self.cfg = collections.defaultdict(list)
         self.flags = set()

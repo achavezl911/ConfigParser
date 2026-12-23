@@ -2,6 +2,7 @@
 """ConfigParser 1.8.0 (180-I, R-08): acceso remoto a OT (FW-13 y FL-06) y salida desde OT (FW-14 y FL-07). Solo muestras
 sintéticas."""
 
+import copy
 import csv
 import io
 import itertools
@@ -26,7 +27,7 @@ APLICADAS = ('access-group IT_IN in interface INSIDE_IT', 'access-group OT_IN in
 IT, OT, PLC = '10.1.0.0 255.255.255.0', '10.2.0.0 255.255.255.0', 'host 10.2.0.10'
 SI = ('yes', 'evaluated')
 DUDA = 'the captures of the device disagree on the firewall rules'
-SIN_ZONA = 'evaluated; %d %s not evaluated: the source or destination is any, with no zone'
+CORTADA = ('no', 'a truncated show access-list hides the rules of the configuration')
 SIN_SERVICIO = ('evaluated; %d %s not evaluated: application, URL or time condition, or an object that could not be resolved')
 CUALQUIERA = 'permits any service from %s to OT, including remote access and industrial ports.'
 UNA = ('yes', SIN_SERVICIO % (1, 'rule'))
@@ -364,6 +365,50 @@ class TestVariasCapturas(_OT):
         vacia = [FW + '# show access-list', 'access-list cached ACL log flows: total 0, denied 0 (deny-flow-max 4096)', FW + '# ']
         self.assertEqual(self.todos(config(self.RDP), vacia), (SI, ['tcp/3389']))
 
+    def test_igual_contenido_y_una_tercera(self):
+        """Dos capturas que solo difieren en los remark o en si la lista es entera no se funden según el orden."""
+        remark = [FW + '# show access-list', 'access-list %s line 1 remark hola', FW + '# ']
+        cortada = [x % 'IT_IN' if '%s' in x else x for x in remark]
+        self.assertEqual(self.todos(ASA, cortada, config(self.RDP)), (CORTADA, []))
+        con_nombre = [FW + '# show access-list IT_IN'] + cortada[1:]
+        self.assertEqual(self.todos(ASA, con_nombre, config(self.RDP)), (CORTADA, []))
+        ajena = [x % 'MGMT_IN' if '%s' in x else x for x in remark]
+        self.assertEqual(self.todos(ASA, ajena, config(self.RDP)), (('no', DUDA), []))
+        otra = 'PROV_IN permit tcp 10.4.0.0 255.255.255.0 %s eq 22' % PLC
+        self.assertEqual(self.todos(mostrada(self.RDP, cmd='show access-list IT_IN'), mostrada(self.RDP), config(self.RDP, otra)),
+                         (('yes', 'evaluated; ' + DUDA), ['tcp/3389']))
+        # la misma regla por un comando show y por la configuración: la confianza tampoco depende del orden
+        suelta, resto = ([x for x in c if x != ': end'] for c in (config(self.RDP, ifaces=(), aplicadas=()), config()))
+        self.assertEqual(self.todos(mostrada(self.RDP, cmd='show access-list IT_IN'), suelta, resto), (SI, ['tcp/3389']))
+
+    def test_lista_cortada_que_oculta_la_acl(self):
+        """En los remark no hay reglas: no se dice «evaluated» aunque haya otra ACL a la vista."""
+        cortada = [FW + '# show access-list', 'access-list IT_IN line 1 remark hola', FW + '# ']
+        otra = 'PROV_IN permit tcp 10.4.0.0 255.255.255.0 %s eq 22' % PLC
+        for reglas in ((self.RDP, 'PROV_IN deny ip any any'), (self.RDP, otra), (self.WEB, otra)):
+            for check in ('FW-13', 'FW-14'):
+                self.assertEqual(self.todos(cortada, config(*reglas), check=check), (CORTADA, []))
+                for archivo in (cortada + config(*reglas), config(*reglas) + cortada):
+                    self.assertEqual(self.todos(archivo, check=check), (CORTADA, []))
+        # la lista trae entera otra ACL y se corta en la de la regla
+        larga = mostrada(otra)[:-1] + cortada[1:]
+        for archivos in ((larga, config(self.RDP, otra)), (larga + config(self.RDP, otra),), (config(self.RDP, otra) + larga,)):
+            self.assertEqual(self.todos(*archivos), (CORTADA, []))
+        # con otro archivo que no trae reglas; y si vale otra configuración más reciente, la oculta ya no cuenta
+        self.assertEqual(self.todos(config(self.RDP, otra) + cortada, ASA), (CORTADA, []))
+        self.assertEqual(self.todos(config(self.RDP, sello=self.LUN) + cortada, config(self.CIERRA, otra, sello=self.MIE)),
+                         (SI, ['tcp/22']))
+        # la configuración tampoco tiene reglas en esa ACL: no se oculta nada
+        vacia = [x.replace('extended permit tcp any any eq 9', 'remark hola') for x in config('IT_IN permit tcp any any eq 9', otra)]
+        self.assertEqual(self.todos(vacia + cortada), (SI, ['tcp/22']))
+        # una ACL sin aplicar, o de control-plane, no filtra el tránsito
+        self.assertEqual(self.todos(config(self.WEB, otra, aplicadas=APLICADAS[1:]) + cortada), (SI, ['tcp/22']))
+        cp = ('access-group IT_IN in interface INSIDE_IT control-plane',) + APLICADAS[1:]
+        self.assertEqual(self.todos(config(self.WEB, otra, aplicadas=cp) + cortada), (SI, ['tcp/22']))
+        # FW-04 no cambia: evalúa lo que ve
+        self.ver(config('IT_IN permit tcp %s %s eq 23' % (IT, PLC), 'PROV_IN deny ip any any') + cortada, 'FW-04')
+        self.assertEqual((self.cobertura(self.run_, FW, 'FW-04'), self.items), (SI, []))
+
     def test_acl_que_ya_no_esta(self):
         otra = 'PROV_IN permit tcp 10.4.0.0 255.255.255.0 %s eq 22' % PLC
         self.assertEqual(self.todos(ASA + mostrada(self.WEB), mostrada(self.WEB, otra)), (('no', DUDA), []))
@@ -593,6 +638,39 @@ class TestFTD(_OT):
                 if archivos == (lista, todo):   # comparar capturas no repite las notas de contadores
                     self.assertEqual(run.counter_notes, [(did, '268435500', 'Rule Hits=9, ACL=5')])
 
+    def test_lista_cortada_en_los_remark(self):
+        """C: la lista de CSM_FW_ACL_ empieza por los remark; si se corta ahí, oculta la regla de la configuración."""
+        inicio = ['> show version', '-------------------[ %s ]--------------------' % FTD,
+                  'Model                     : Cisco Firepower 2110 Threat Defense (77) Version 7.0.1 (Build 84)', '']
+        remarks = ['remark rule-id 268435500: ACCESS POLICY: POL - Mandatory', 'remark rule-id 268435500: L7 RULE: R1']
+        ace_ = 'advanced permit tcp ifc INSIDE_IT any ifc OT_NET host 10.2.0.9 eq 3389 rule-id 268435500'
+        lista = ['> show access-list'] + ['access-list CSM_FW_ACL_ line %d %s' % x for x in enumerate(remarks, 1)] + ['> ']
+        conf = ['> show running-config', ': Saved', 'NGFW Version 7.0.1', 'hostname ' + FTD] + [
+            'access-list CSM_FW_ACL_ ' + x for x in remarks + [ace_]] + ['access-group CSM_FW_ACL_ global', ': end', '> ']
+        politica = acc(('R1', self.BASE + [('Destination Ports', 'RDP (protocol 6, port 3389)')]))
+
+        def salen(*archivos):
+            out = []
+            for orden in itertools.permutations(archivos):
+                run = self.correr(dict(('%s_%d.txt' % (FTD, i), x) for i, x in enumerate(orden)), ZONAS, REDES)
+                did, = [d['device_id'] for d in run.tables['devices']]
+                out.append([(self.cobertura(run, did, c), [f['severity'] for f in self.hallazgos(run, did, c)])
+                            for c in ('FW-13', 'FW-14')])
+            self.assertEqual(out, out[:1] * len(out))
+            return out[0]
+        self.assertEqual(salen(inicio + conf), [(SI, ['medium']), (SI, [])])
+        self.assertEqual(salen(inicio + politica), [(SI, ['medium']), (SI, [])])
+        for otra in (conf, politica):
+            self.assertEqual(salen(inicio, inicio + lista, inicio + otra), [(CORTADA, [])] * 2)
+            self.assertEqual(salen(inicio + lista + otra), [(CORTADA, [])] * 2)
+            self.assertEqual(salen(inicio + otra + lista), [(CORTADA, [])] * 2)
+        # sin otra fuente no hay nada oculto; y si el nombre de la regla cambió, no depende del orden
+        sola = lista[:-1] + ['access-list CSM_FW_ACL_ line 3 %s (hitcnt=5) 0x1a2b3c4d' % ace_]
+        self.assertEqual(salen(inicio + sola + ['access-list CSM_FW_ACL_ line 4 remark rule-id 268435501: L7 RULE: R2', '> ']),
+                         [(SI, ['medium']), (SI, [])])
+        otro_nombre = [x.replace('RULE: R1', 'RULE: R9') for x in sola]
+        self.assertEqual(salen(inicio + sola + ['> '], inicio + otro_nombre + ['> '])[0], (('no', DUDA), []))
+
     def test_redes_que_no_se_leyeron(self):
         """Sin zonas, una red con solo su nombre no es «cualquier red»."""
         base = [('Action', 'Allow'), ('Source Zones', 'OT_NET')]
@@ -675,6 +753,10 @@ class TestPoliticaPDF(unittest.TestCase):
         class Cambia(ACP.ManejadorACP):
             def procesar(self, ruta, archivo):
                 res = ACP.ManejadorACP.procesar(self, ruta, archivo)
+                if res.get('carga') is not None:
+                    objetos = res['carga']['rep'].objects
+                    objetos.append(copy.copy(objetos[0]))
+                    objetos[-1].otype, objetos[-1].name, objetos[-1].values = 'Object Groups', 'GRUPO-VACIO', []
                 for r in res['carga']['rep'].rules if res.get('carga') is not None else ():
                     if r.name == 'Historiador-FQDN':
                         r.fields.update((k.replace('_', ' '), v) for k, v in campos.items())
@@ -718,27 +800,30 @@ class TestPoliticaPDF(unittest.TestCase):
         self.assertEqual(self.regla(Destination_Ports=['TCP (6):23'])[1], [])   # FW-04
         self.assertEqual(self.regla(Source_Ports=['TCP (6):1024-65535', 'PUERTO-QUE-FALTA'])[1], [])
 
-    def test_un_lado_any_sin_zona(self):
-        """Sin zona y con la red en any no hay dominio: la regla se cuenta como no evaluada."""
-        no = '; ' + SIN_ZONA.split('; ')[1] % (1, 'rule')
-        a_ot = dict(Source_Zones=[], Source_Networks=[])
-        de_ot = dict(Source_Zones=['OT_SCADA'], Destination_Zones=[], Destination_Networks=[], Destination_Ports=['TCP (6):443'])
-        for campos in (dict(a_ot, Destination_Ports=['TCP (6):3389']), dict(a_ot, Destination_Networks=['10.20.0.0/16'])):
+    def test_un_lado_any(self):
+        """any (o vacío) en zona y red incluye todos los dominios, como en FTD; lo no resuelto se cuenta sin evaluar."""
+        a_ot, todos = dict(Source_Zones=[], Source_Networks=[]), 'EXTERNAL/IT/THIRD-PARTY'
+        rdp, texto = dict(Destination_Ports=['TCP (6):3389']), 'Rule "Historiador-FQDN" permits remote access port tcp/3389 (rdp) from %s to OT.'
+        sale = ('FW-14', 'medium', 'Rule "Historiador-FQDN" permits tcp/%d from OT to EXTERNAL/THIRD-PARTY.')
+        for campos, esperado in (
+                (dict(a_ot, **rdp), [('FW-13', 'high', texto % todos)]),
+                (dict(rdp, Source_Zones=['any'], Source_Networks=['any']), [('FW-13', 'high', texto % todos)]),
+                (a_ot, [('FW-13', 'high', 'Rule "Historiador-FQDN" ' + CUALQUIERA % todos)]),
+                (dict(a_ot, Destination_Ports=['TCP (6):443']), []),
+                (dict(rdp, Source_Zones=[], Source_Networks=['10.10.0.0/16']), [('FW-13', 'medium', texto % 'IT')]),   # manda la red
+                (dict(rdp, Source_Zones=[], Source_Networks=['10.20.40.0/24']), []),   # OT-DMZ
+                (dict(Source_Zones=['OT_SCADA'], Destination_Zones=[], Destination_Networks=[], Destination_Ports=['TCP (6):443']),
+                 [sale[:2] + (sale[2] % 443,)]),
+                (dict(a_ot, Destination_Zones=[], Destination_Networks=[], **rdp),
+                 [('FW-13', 'high', texto % todos), sale[:2] + (sale[2] % 3389,)])):
             with self.subTest(campos=campos):
                 motivo, items = self.regla(**campos)
-                self.assertEqual(items, [])
-                self.assertTrue(motivo.endswith(no), motivo)
-                self.assertNotIn('not evaluated', self.motivo14)
-        motivo, items = self.regla(**de_ot)
-        self.assertEqual((items, 'not evaluated' in motivo), ([], False))
-        self.assertTrue(self.motivo14.endswith(no), self.motivo14)
-        # un puerto que no es de acceso remoto no importa a FW-13; lo que no se resolvió se dice con su motivo
-        self.assertNotIn('not evaluated', self.regla(**dict(a_ot, Destination_Ports=['TCP (6):443']))[0])
-        self.assertNotIn('not evaluated', self.regla(Source_Zones=[], Source_Networks=['10.20.40.0/24'],   # OT-DMZ
-                                                     Destination_Ports=['TCP (6):3389'])[0])
-        motivo, items = self.regla(Source_Zones=[], Source_Networks=['RED-QUE-FALTA'], Destination_Ports=['TCP (6):3389'])
-        self.assertEqual(items, [])
-        self.assertTrue(motivo.endswith('; ' + SIN_SERVICIO.split('; ')[1] % (1, 'rule')), motivo)
+                self.assertEqual([x[:3] for x in items], esperado)
+                self.assertNotIn('not evaluated', motivo + self.motivo14)
+        for zonas, redes in (([], ['RED-QUE-FALTA']), ([], ['10.20.40.0/24', 'RED-QUE-FALTA']), (['GRUPO-VACIO'], [])):
+            motivo, items = self.regla(Source_Zones=zonas, Source_Networks=redes, **rdp)
+            self.assertEqual(items, [])
+            self.assertTrue(motivo.endswith('; ' + SIN_SERVICIO.split('; ')[1] % (1, 'rule')), motivo)
 
     def test_salida(self):
         for app in ({}, {'Applications': ['HTTPS']}):   # FW-14 no depende del servicio
