@@ -162,6 +162,9 @@ CHECKS = collections.OrderedDict([
     # --- 1.8.0 ---
     ('MG-12', ('Running configuration changed after it was last saved', 'save the running configuration', 'presence')),
     ('MG-13', ('Remote logging server without a path', 'restore the path to the logging server', 'presence')),
+    ('L2-02', ('Mirror session source missing or down', 'review the source ports of the mirror session', 'presence')),
+    ('L2-03', ('Mirror destination receives much less traffic than its sources', 'review the mirror session and the speed of '
+               'its destination', 'presence')),
 ])
 
 # Verificaciones del catálogo v1.0 (expected_results.json de samples/ se compara solo contra estas).

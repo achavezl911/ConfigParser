@@ -13,7 +13,8 @@ from ..dominios import iface_domain
 from ..parsers.comunes import expand_vlan_list
 from ..consolidacion import route_is_artifact
 from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_NTP_DUDOSO,
-                     MOTIVO_SIN_REFERENCIA, MOTIVO_SOLO_NTP, MOTIVO_VRF_DUDOSA, P2P_IFACE_RE, SA_PARSERS,
+                     MOTIVO_SIN_REFERENCIA, MOTIVO_SIN_SPAN, MOTIVO_SOLO_NTP, MOTIVO_VRF_DUDOSA, MOTIVOS_SPAN, P2P_IFACE_RE,
+                     SA_PARSERS,
                      _acl_names_and_refs, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt,
                      _parse_handshake,
                      _port_list, _role_key, afirma_ausencia, edgeos_model, excluida_por_filtro, is_public_ipv4,
@@ -28,6 +29,8 @@ CLOCK_REF_SOURCES = {'anotacion': 'the UTC time annotated by the capture tool af
 
 # 1.8.0 (R-09): un equipo recién reiniciado tarda varios minutos en elegir servidor
 NTP_SETTLE_MINUTES = 30
+# 1.8.0 (R-11): con menos tráfico en los orígenes, L2-03 no compara
+MIRROR_MIN_BPS = 1000000
 _UPTIME_UNITS = (('y', 525600), ('w', 10080), ('d', 1440), ('h', 60), ('m', 1), ('s', 1 / 60.0))
 
 
@@ -138,6 +141,7 @@ class CheckEngineV12(object):
         self._rt01(dev)
         self._rt02(dev)
         self._l201(dev)
+        self._l202_l203(dev)
         return did
 
     # --- MG-08 / MG-09 ---
@@ -579,6 +583,71 @@ class CheckEngineV12(object):
                     self.add('L2-01', 'low', did, rec['interface'], 'Trunk %s allows VLAN(s) %s, which do not '
                              'exist in the VLAN database.' % (rec['interface'], ', '.join(miss)),
                              rec.get('trunk_ref') or (rec['refs'] or [''])[0], conf=CONF_CONFIG)
+
+    def _l202_l203(self, dev):
+        """1.8.0 (R-11). L2-02: un puerto de origen de una sesión SPAN no está en la salida de interfaces o está caído.
+        L2-03: el destino envía menos de la mitad de la suma de sus orígenes. Los datos, de analisis.mirror_sessions."""
+        did = dev.device_id
+        sessions = dev.facts.get('mirror_sessions')
+        if not sessions:   # [] es que no hay sesiones: evaluada y sin hallazgo
+            why = 'evaluated' if sessions is not None else MOTIVO_SIN_SPAN if 'mirror_sessions' in dev.facts else \
+                MOTIVOS_SPAN['platform']
+            self.cover(did, 'L2-02', sessions is not None, why)
+            self.cover(did, 'L2-03', sessions is not None, why)
+            return
+        for check, one in (('L2-02', self._mirror_sources), ('L2-03', self._mirror_traffic)):
+            said = [one(did, s) if not s['why'] else s['why'] for s in sessions]   # 'found', '' (sin hallazgo) o el motivo
+            doubts = set(said) - {'found', '', 'sources', 'scope'}
+            ok = 'found' in said or '' in said and not doubts   # las que no aplican no cuentan si hay otra evaluada
+            self.cover(did, check, ok, 'evaluated' if ok else '; '.join(sorted(MOTIVOS_SPAN[w] for w in doubts or set(said))))
+
+    def _mirror_sources(self, did, s):
+        ports = s['ports']
+        if 'vlan' in s['source_kinds'] or not ports:
+            return 'sources'
+        if not s['interfaces']:
+            return 'interfaces'
+        missing = [p for p in ports if p['state'] == 'missing']
+        down = sorted((p for p in ports if p['state'] == 'down'), key=lambda p: not p['twin'])
+        unknown = len(ports) - len(missing) - len(down) - sum(1 for p in ports if p['state'] == 'up')
+        if not missing and not down:
+            return ('captures' if any(p['state'] is None for p in ports) else 'port') if unknown else ''
+        none_up = len(missing) + len(down) == len(ports) and s['source_kinds'] == {'interface'}
+        room, parts, refs = 8, [], [s['ref']]   # 8 puertos como máximo en el texto, con los de la misma posición
+        for group, label in ((missing, 'not in the interface output'), (down, 'down')):
+            names = []
+            for p in group:
+                room -= 2 if p['twin'] else 1
+                if room < 0:
+                    names.append('...')
+                    break
+                names.append(p['name'] + (' [%s, in the same position, is up]' % p['twin'] if p['twin'] else ''))
+                refs.append(p['ref'])
+            if group:
+                parts.append('%d %s (%s)' % (len(group), label, ', '.join(names)))
+        if unknown:
+            parts.append('%d not evaluated' % unknown)
+        severe = missing or none_up or any(p['twin'] for p in down)
+        self.add('L2-02', 'medium' if severe else 'low', did, 'monitor session %s' % s['session'],
+                 'Mirror session %s has %d source port%s: %s%s.' % (
+                     s['session'], len(ports), '' if len(ports) == 1 else 's', ', '.join(parts),
+                     '; none of its sources is up' if none_up else ''),
+                 ';'.join(_unique(refs)), conf=CONF_OUTPUT)
+        return 'found'
+
+    def _mirror_traffic(self, did, s):
+        if s['kinds'] != {'local'} or s['filter'] or s['source_kinds'] != {'interface'}:
+            return 'scope'
+        found = False
+        for r in s['rates']:
+            if r and r['total'] > MIRROR_MIN_BPS and 2 * r['out'] < r['total']:
+                found = True
+                self.add('L2-03', 'informational', did, 'monitor session %s destination %s' % (s['session'], r['dest']),
+                         'Destination %s of mirror session %s sends %d bps, less than half of the %d bps that its sources '
+                         'add up to in the mirrored directions (averages over %s s). A destination slower than its sources '
+                         'also explains it.' % (r['dest'], s['session'], r['out'], r['total'], r['interval']),
+                         '%s;%s' % (s['ref'], r['ref']), conf=CONF_INFERRED)
+        return 'found' if found else '' if s['rates'] and all(s['rates']) else 'rates'
 
     def _rt01(self, dev):
         did = dev.device_id

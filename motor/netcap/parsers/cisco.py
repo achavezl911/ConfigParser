@@ -12,7 +12,8 @@ from ..comandos import casa_palabra, exclusiones, patron_exclusion, resto_tras
 from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import command_tokens, register
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
-                      _new_neighbor, _rancid_vlan_line, expand_vlan_list, iface_shown, route_table_shown)
+                      _new_neighbor, _rancid_vlan_line, expand_vlan_list, iface_shown, port_state, ports_shown,
+                      route_table_shown)
 
 
 # =============================================================================
@@ -419,6 +420,7 @@ def parse_ios_int_status(block, dev, ctx):
     """show interfaces status: nombre truncado, connected/notconnect/err-disabled, VLAN/trunk."""
     header = None
     n = 0
+    shown, clean = [], True
     for ln, t in block.lines:
         tt = t.expandtabs()
         if header is None:
@@ -449,6 +451,10 @@ def parse_ios_int_status(block, dev, ctx):
         if header.get('dell'):
             vlan = tt[header['vlan']:].split()[0] if len(tt) > header['vlan'] and tt[header['vlan']:].split() else ''
             status = {'up': 'connected', 'down': 'notconnect'}.get(status, status)
+        if re.match(r'^[A-Za-z][A-Za-z-]*\d[\d/.:]*$', port):
+            shown.append((ln, port, port_state(status)))
+        elif not re.match(r'^Port\s+Name\s+Status\b', tt):   # el encabezado puede repetirse
+            clean = False
         rec = dev.iface(port)
         rec.update((k, v) for k, v in extra.items() if v)
         if name and not rec['description']:
@@ -468,6 +474,7 @@ def parse_ios_int_status(block, dev, ctx):
         rec['refs'].append(block.ref(ln))
         rec['status_ref'] = block.ref(ln)
         n += 1
+    ports_shown(dev, block, shown, 'show:2 interfaces:3 status:2', clean, shown[-1][0] if shown else 0)
     return n
 
 

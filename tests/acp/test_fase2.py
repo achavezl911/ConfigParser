@@ -184,7 +184,7 @@ class TestFixtureV2(unittest.TestCase):
             self.assertIn('has no NAT rules', self.cov(PLANTA, chk)['reason'])
         n = sum(1 for c in self.t['checks_coverage'] if c['device_id'] == PLANTA)
         self.assertEqual(n, len(N.CHECKS))
-        self.assertEqual(len(N.CHECKS), 46)
+        self.assertEqual(len(N.CHECKS), 48)
 
     def test_tablas(self):
         d = [x for x in self.t['devices'] if x['device_id'] == PLANTA][0]

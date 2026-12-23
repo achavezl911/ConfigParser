@@ -7,6 +7,7 @@ import re
 
 from ..util import MONTHS, _unique, to_int
 from ..ipv4 import is_ipv4, mask_to_len
+from ..comandos import exclusiones, resto_tras
 from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import register
 
@@ -93,6 +94,29 @@ def iface_shown(dev, block, ln, name, nameif='', state=''):
     con su archivo, para MG-13. En dev.ifaces, al unir archivos, queda solo uno."""
     dev.cfg['iface_shown'].append({'iface': iface_key(name), 'name': expand_iface(name), 'nameif': nameif, 'state': state,
                                    'file': block.file, 'start': block.line_start, 'ref': block.ref(ln)})
+
+
+_PORT_DOWN_RE = re.compile(r'^(?:down|administratively|notconnec|disabled|err-?disab|sfpabsen|xcvrabsen|xcvrinval|faulty|inactive|'
+                           r'suspended|suspnd|linkflap|nooperme)', re.I)
+
+
+def port_state(word):
+    """'up', 'down' o '' (no se sabe; así 'monitoring', el destino de una sesión SPAN) del estado que da un comando show."""
+    if word.lower() in ('up', 'connected'):
+        return 'up'
+    return 'down' if _PORT_DOWN_RE.match(word) else ''
+
+
+def ports_shown(dev, block, rows, spec, clean, last):
+    """1.8.0 (R-11): los puertos de una salida de interfaces, con su archivo, para L2-02. rows: [(línea, nombre, estado)].
+    whole: la salida los lista todos, así que uno que falta no existe: el comando es spec sin argumentos ni filtro, se
+    entendieron todas las líneas (clean) y no se cortó, tampoco en el paginador (last: la última línea entendida)."""
+    if not rows:
+        return
+    whole = clean and not block.truncated and last >= block.paged and exclusiones(block.cmd) in (None, []) and \
+        resto_tras(block.base_cmd().split(), spec) == []
+    dev.cfg['ports_shown'].append({'ports': dict((iface_key(name), (name, state, block.ref(ln))) for ln, name, state in rows),
+                                   'whole': whole, 'file': block.file, 'start': block.line_start, 'ref': block.ref()})
 
 
 def route_table_shown(dev, block, table, nets, whole):

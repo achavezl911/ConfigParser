@@ -749,6 +749,156 @@ def interface_rates(run, devices):
                 rec['in_rate_bps'] = rec['out_rate_bps'] = rec['rate_interval'] = 'unknown'
 
 
+# --- Sesiones SPAN y el estado de sus puertos (1.8.0, R-11; varias capturas: P-1 y P-2) ------
+
+SPAN_CONFIG_PLATFORMS = IOS_SAVE_PLATFORMS + ('cisco_nxos',)
+SPAN_PLATFORMS = SPAN_CONFIG_PLATFORMS + ('dell_os9', 'dell_os10', 'hios')
+# Los puertos que show interfaces status siempre lista; de otro (Vlan1, sup-eth0, Gi0/0.10) no se dice que no existe
+_LISTED_PORT_RE = re.compile(r'^(?:[a-z]*ethernet|[a-z]*gige|port-channel)\d+(?:/\d+)*$')
+_SPEED_PORT_RE = re.compile(r'^((?!app)[a-z]*ethernet|[a-z]*gige)(\d+(?:/\d+)+)$')
+
+
+def _config_sessions(cb):
+    """Las sesiones que nombra un bloque de configuración y si está entero (una que no nombra, no está)."""
+    named = set(m.group(1) for m in (re.match(r'^monitor session (\d+)\b', t) for _ln, t in cb['lines']) if m)
+    lines = ('monitor session 1', 'monitor session 1 source interface Gi1/0/1', 'monitor session 1 destination interface Gi1/0/2')
+    hidden = any(patron_exclusion(p).search(x) for p in cb.get('exclude') or [] for x in lines)
+    return named, (cb.get('complete') or cb.get('exclude') is not None) and not cb.get('truncated') and not hidden
+
+
+def _says_session(cap, num):
+    """Lo que una captura dice de una sesión: su contenido (dict), 'configured' (está, sin su salida), 'absent' o None."""
+    if num in cap.get('sessions', ()):
+        return cap['sessions'][num]
+    if cap.get('all_sessions'):
+        return 'absent'
+    if any(num in named for named, _whole in cap.get('span_config', ())):
+        return 'configured'
+    return 'absent' if any(whole for _named, whole in cap.get('span_config', ())) else None
+
+
+def _session_content(s):
+    """El contenido de una sesión, comparable entre capturas: orígenes {(puerto, sentido, clase)}, destinos y lo demás."""
+    ways = {'rx': ('in',), 'tx': ('out',)}
+    return (tuple(sorted(set((iface_key(p), way, kind) for p, d, kind in s['sources'] for way in ways.get(d, ('in', 'out'))))),
+            tuple(sorted(set(iface_key(d) for d in s['dest']))), tuple(sorted(set(s['kinds']))), s['filter'], s['cut'])
+
+
+def _port_status(captures, key):
+    """(estado, referencia) de un puerto según las capturas más recientes que hablan de él: 'up', 'down', 'missing' (no está
+    en una salida entera), '' (no se sabe) o None (se contradicen)."""
+    said = []
+    for c in captures:
+        if key in c.get('ports', ()):
+            said.append((c, c['ports'][key][1], c['ports'][key][2]))
+        elif c.get('all_ports') and _LISTED_PORT_RE.match(key):
+            said.append((c, 'missing', c['all_ports']))
+    last = [x for x in said if not any(_newer(o[0], x[0]) for o in said if o is not x)]
+    states = set(x[1] for x in last)
+    return (states.pop() if len(states) == 1 else None if states else ''), min([x[2] for x in last] or [''])
+
+
+def _port_order(key):
+    return re.sub(r'\d+', '', key), [int(x) for x in re.findall(r'\d+', key)]
+
+
+def _place(e):
+    return e['file'], e['start']
+
+
+def _mirror_ports(captures, s):
+    """L2-02: agrega a la sesión sus puertos de origen, cada uno con su estado, su evidencia y, si no está arriba, otro de
+    la misma posición y otra velocidad que sí lo está."""
+    names = dict((iface_key(p), p) for p, _d, kind in s['sources'] if kind == 'interface')
+    active = {}
+    for key in sorted(set(k for c in captures for k in c.get('ports', ()))):
+        m = _SPEED_PORT_RE.match(key)
+        if m:
+            active.setdefault(m.group(2), []).append(key)
+    out = []
+    for key in sorted(names, key=_port_order):
+        state, evidence = _port_status(captures, key)
+        p = {'name': names[key], 'state': state, 'ref': evidence, 'twin': ''}
+        m = _SPEED_PORT_RE.match(key)
+        for other in active.get(m.group(2), ()) if m and state in ('down', 'missing') else ():
+            if other != key and not p['twin'] and _port_status(captures, other)[0] == 'up':
+                p['twin'] = min(c['ports'][other][0] for c in captures if other in c.get('ports', ()))
+        out.append(p)
+    return out
+
+
+def _mirror_rates(dev, commands, s, sources):
+    """L2-03: por cada destino, su tasa de salida y la suma de sus orígenes según el sentido; None si falta una o no salen
+    todas del mismo comando (de commands) y del mismo intervalo."""
+    out = []
+    for dest in sorted(set(s['dest']), key=lambda d: _port_order(iface_key(d))):
+        need = [(key, 'in_rate_bps' if way == 'in' else 'out_rate_bps') for key, way, _kind in sources]
+        need.append((iface_key(dest), 'out_rate_bps'))
+        recs = [dev.ifaces.get(key) or {} for key, _col in need]
+        rates = [rec.get(col, '') for rec, (_key, col) in zip(recs, need)]
+        common = set(commands).intersection(*[rec.get('rate_cmds', ()) for rec in recs])
+        every = set(rec.get('rate_interval') for rec in recs)
+        if common and len(every) == 1 and all(r.isdigit() for r in rates):
+            out.append({'dest': dest, 'out': int(rates[-1]), 'total': sum(int(r) for r in rates[:-1]),
+                        'interval': every.pop(), 'ref': ref(*min(common))})
+        else:
+            out.append(None)
+    return out
+
+
+def mirror_sessions(run, devices):
+    """L2-02 y L2-03: las sesiones SPAN vigentes con el estado y las tasas de sus puertos, o por qué no se sabe ('why').
+    No depende del nombre ni del orden de los archivos: de cada sesión cuentan las capturas que no son anteriores a otra
+    que habla de ella, y de sus puertos, las que no son anteriores a esas; si se contradicen, no se sabe. Una
+    configuración más reciente que nombra la sesión no dice sus puertos: tampoco se sabe."""
+    for dev in devices:
+        if dev.platform not in SPAN_PLATFORMS and not dev.cfg.get('span_shown'):
+            continue
+        captures = _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', False, True)
+        if dev.platform in SPAN_CONFIG_PLATFORMS:
+            for cb in dev.config_blocks + dev.superseded_config_blocks:
+                if not cb.get('startup'):
+                    _capture_at(captures, cb['file'], cb['start']).setdefault('span_config', []).append(_config_sessions(cb))
+        for e in sorted(dev.cfg.get('span_shown', []), key=_place):
+            cap = _capture_at(captures, e['file'], e['start'])
+            if e['whole']:
+                cap.update(sessions={}, all_sessions=True)
+            cap.setdefault('sessions', {}).update(e['sessions'])
+        for e in sorted(dev.cfg.get('ports_shown', []), key=_place):
+            cap = _capture_at(captures, e['file'], e['start'])
+            cap.setdefault('ports', {}).update(e['ports'])
+            cap['all_ports'] = e['ref'] if e['whole'] else cap.get('all_ports', '')
+        commands = [_place(e) for e in dev.cfg.get('rates_shown', [])]
+        nums = set(n for c in captures for n in c.get('sessions', ()))
+        nums.update(n for c in captures for named, _whole in c.get('span_config', ()) for n in named)
+        out = []
+        for num in sorted(nums, key=int):
+            says = [(c, _says_session(c, num)) for c in captures]
+            says = [(c, x) for c, x in says if x is not None]
+            says = [(c, x) for c, x in says if not any(_newer(o, c) for o, _x in says if o is not c)]
+            shown = [(c, x) for c, x in says if isinstance(x, dict)]
+            if all(x == 'absent' for _c, x in says):
+                continue   # ya no está
+            s = {'session': num, 'why': 'session'}
+            out.append(s)
+            if any(x == 'absent' for _c, x in says) or len(set(_session_content(x) for _c, x in shown)) > 1:
+                s['why'] = 'captures'
+                continue
+            if not shown or shown[0][1]['cut']:
+                continue
+            found = min((x for _c, x in shown), key=lambda x: (x['sources'], x['dest'], x['ref']))
+            sources = _session_content(found)[0]
+            usable = [c for c in captures if not any(_newer(o, c) for o, _x in shown if o is not c)]
+            s.update(why='', ref=min(x['ref'] for _c, x in shown), kinds=set(found['kinds']), filter=found['filter'],
+                     source_kinds=set(kind for _p, _way, kind in sources), interfaces=any(c.get('ports') for c in usable),
+                     ports=_mirror_ports(usable, found))
+            s['rates'] = _mirror_rates(dev, [c for c in commands if any(_capture_at(captures, *c) is u for u in usable)],
+                                       found, sources)
+        known = out or nums or any(c.get('all_sessions') or any(whole for _n, whole in c.get('span_config', ()))
+                                   for c in captures)
+        dev.facts['mirror_sessions'] = out if known else None
+
+
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------
 
 def load_lifecycle(path):

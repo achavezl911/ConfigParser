@@ -44,6 +44,17 @@ MOTIVOS_SYSLOG = {
     'table': 'no complete routing table with routes for the VRF of the logging server',
     'vrf': 'logging server without use-vrf: the complete routing tables of VRF default and management are needed and must '
            'give the same result'}
+# 1.8.0 (R-11): por qué no se evalúan L2-02 y L2-03
+MOTIVO_SIN_SPAN = 'no complete show monitor session output or running configuration in the capture'
+MOTIVOS_SPAN = {
+    'platform': 'only IOS, IOS-XE, NX-OS, Dell and Hirschmann',
+    'session': 'no complete show monitor session output as recent as the configuration',
+    'captures': 'the captures of the device disagree on the mirror session or on the status of its ports',
+    'sources': 'the sources of the mirror sessions are not ports',
+    'interfaces': 'no interface status in the capture',
+    'port': 'the interface output does not tell the status of every source port',
+    'scope': 'only local mirror sessions with ports as sources and no VLAN filter are compared',
+    'rates': 'the rates of the ports of the mirror session are missing or not from the same command and interval'}
 
 _EJ_TELNET = ('line vty 0 4', ' transport input telnet', ' transport input all',
               'telnet 192.0.2.0 255.255.255.0 inside', 'feature telnet')
