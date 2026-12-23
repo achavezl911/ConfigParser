@@ -423,15 +423,52 @@ class TestP3(_Mapas):
                     ([(c, 'key_1', None), (f, 'key_1', None)], ('key_1', 'UNKNOWN', '')),
                     ([(c, 'key_1', 20), (f, 'PLANT', 25)], self.PLANT)], self.ZONAS)   # la que nombra otra sí cuenta
 
+    def test_5_el_filtro_oculta_la_vrf(self):
+        """La filtrada dice las VRF que su filtro oculta: nunca deja valer una más vieja que no oculta."""
+        c, f = self.completa, self.filtrada
+        oculta = ('key_1', 'UNKNOWN', '')
+        self.casos([([(c, 'key_1', 20), (c, 'PLANT', 25), (f, '', 30)], oculta), ([(c, 'PLANT', 20), (c, 'key_1', 25), (f, '', 30)], oculta),
+                    ([(c, 'FIELD', 20), (c, 'PLANT', 25), (f, '', 30)], self.SIN),
+                    ([(c, 'key_1', 20), (c, 'key_2', 25), (f, '', 30)], self.DUDOSA)], self.ZONAS)
+        acl = ['access-list A_IN extended permit tcp 10.83.0.0 255.255.255.0 host 10.82.0.15 eq 502 log',
+               'access-group A_IN in interface INSIDE_IT']
+        capturas = [g('asa', vrf, dia, nameif='INSIDE_IT', extra=acl) for g, vrf, dia in ((c, 'key_1', 20), (c, 'PLANT', 25), (f, '', 30))]
+        self.assertEqual(self.en_todos_los_ordenes('asa', capturas, ['*,OT_NET,OT', '*,vrf:PLANT,OT'], check='FW-10')[:4],
+                         ('key_1', 'IT', 'INFERRED', 1))
+        capturas = [self.os10('password_v', '', 20), self.os10('PLANT', '', 25), self.os10('', '', 30, self.EXCEPT)]
+        for orden in itertools.permutations(capturas):
+            run = self.correr(dict(('%d.txt' % i, x) for i, x in enumerate(orden)), self.ZONAS)
+            self.assertEqual(self.vlans(run), {'vlan10': 'password_v', 'vlan20': ''})
+
+    def test_5_lo_oculto_es_de_cada_interfaz(self):
+        for plat, (did, nombre) in self.EQUIPOS.items():
+            vieja = self.completa(plat, 'PLANT', 20)
+            vieja.insert(vieja.index(' nameif OT_NET' if plat == 'asa' else 'interface Vlan5') + 1,
+                         '  vrf member key_1' if plat == 'nxos' else ' vrf forwarding key_1')
+            ifaces = self.en_los_dos_ordenes(vieja, self.filtrada(plat, '', 25), self.ZONAS, did)
+            with self.subTest(plat=plat):
+                self.assertEqual((ifaces[nombre][0], ifaces['GigabitEthernet0/2' if plat == 'asa' else 'Vlan5'][0]), ('', 'key_1'))
+        vieja, nueva = self.os10('PLANT', 'password_v', 20), self.os10('', '', 25, self.EXCEPT)
+        for x, y in ((vieja, nueva), (nueva, vieja)):
+            self.assertEqual(self.vlans(self.correr({'a.txt': x, 'b.txt': y})), {'vlan10': '', 'vlan20': 'password_v'})
+
+    EXCEPT = 'show running-configuration | except password'
+
+    @staticmethod
+    def os10(vlan10, vlan20='', dia=None, cmd='show running-configuration'):
+        cap = ['lab-dl-1# ' + cmd, '! Version 10.5.2.0'] + (
+            ['! Last configuration change at 08:00:00 UTC %s Nov %d 2026' % ({20: 'Fri', 25: 'Wed', 30: 'Mon'}[dia], dia)] if dia else [])
+        for nombre, vrf, ip in (('vlan10', vlan10, '10.80.1.1'), ('vlan20', vlan20, '10.80.1.2')):
+            cap += ['!', 'interface ' + nombre] + ([' ip vrf forwarding ' + vrf] if vrf else []) + [' ip address %s/24' % ip]
+        return cap + ['!', 'lab-dl-1# ']
+
+    def vlans(self, run):
+        return dict((nombre.lower(), v[0]) for nombre, v in self.interfaces(run, 'lab-dl-1').items())
+
     def test_1_dell_os10_sin_end(self):
         """OS10 no imprime 'end': el motor no la marca truncated."""
-        def os10(vlan10, vlan20='', dia=None, cmd='show running-configuration'):
-            cap = ['lab-dl-1# ' + cmd, '! Version 10.5.2.0'] + (
-                ['! Last configuration change at 08:00:00 UTC %s Nov %d 2026' % ({20: 'Fri', 25: 'Wed'}[dia], dia)] if dia else [])
-            for nombre, vrf, ip in (('vlan10', vlan10, '10.80.1.1'), ('vlan20', vlan20, '10.80.1.2')):
-                cap += ['!', 'interface ' + nombre] + ([' ip vrf forwarding ' + vrf] if vrf else []) + [' ip address %s/24' % ip]
-            return cap + ['!', 'lab-dl-1# ']
-        for cmd in ('show running-configuration', 'show running-configuration | except password'):
+        os10 = self.os10
+        for cmd in ('show running-configuration', self.EXCEPT):
             for uno, otro, vrf, n, evaluada in (
                     (os10('PLANT', '', 20, cmd), os10('', '', 25, cmd), '', 1, 'yes'),
                     (os10('PLANT', 'PLANT', 20, cmd), os10('CORP', 'CORP', 25, cmd), 'CORP', 1, 'yes'),
@@ -439,7 +476,7 @@ class TestP3(_Mapas):
                 for x, y in ((uno, otro), (otro, uno)):
                     with self.subTest(cmd=cmd, vrf=vrf):
                         run = self.correr({'a.txt': x, 'b.txt': y})
-                        self.assertEqual([r['vrf'] for r in run.tables['interfaces'] if r['interface'].lower() == 'vlan10'], [vrf])
+                        self.assertEqual(self.vlans(run)['vlan10'], vrf)
                         self.assertEqual(len(self.hallazgos(run, 'lab-dl-1', 'RT-02')), n)
                         self.assertEqual(self.cobertura(run, 'lab-dl-1', 'RT-02')[0], evaluada)
 

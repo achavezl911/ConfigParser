@@ -547,8 +547,8 @@ def _config_vrfs(cb):
 def _iface_vrfs(dev, startup=False):
     """{interfaz: VRF que cuentan} (P-3): las de las capturas que hablan de ella y no son anteriores a otra sin truncar.
     Más de una, si se contradicen. Una sección suelta o un comando show son de la captura que los precede en su archivo
-    o, si no, de la primera; en un archivo sin capturas, son una sin hora. Una filtrada no dice «sin VRF» si su filtro quita
-    la línea con que otra captura la nombra."""
+    o, si no, de la primera; en un archivo sin capturas, son una sin hora. Una filtrada sin VRF dice las que otras
+    capturas nombran en esa interfaz con una línea que su filtro quita (P-3.5)."""
     captures = [dict(c, vrfs={}) for c in _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', startup, True)]
     said = [(cb['file'], cb['start'], key, vrf, line, cb.get('exclude') or [])
             for cb in dev.config_blocks + dev.superseded_config_blocks if bool(cb.get('startup')) == startup
@@ -558,16 +558,15 @@ def _iface_vrfs(dev, startup=False):
     named = {}
     for _name, _start, key, vrf, line, _exclude in said:
         if vrf:
-            named.setdefault(key, set()).add(line)
+            named.setdefault(key, set()).add((vrf, line))
     for name, start, key, vrf, line, exclude in said:
-        if not line and any(patron_exclusion(p).search(x) for p in exclude for x in named.get(key, ())):
-            continue
+        hidden = set(v for v, x in named.get(key, ()) if not line and any(patron_exclusion(p).search(x) for p in exclude))
         near = [c for c in captures if c['file'] == name]
         if not near:
             near = [{'file': name, 'start': start, 'blocks': [], 'vrfs': {}}]
             captures += near
         cap = ([c for c in near if c['start'] <= start] or near[:1])[-1]
-        cap['vrfs'].setdefault(key, set()).add(vrf)
+        cap['vrfs'].setdefault(key, set()).update(hidden or {vrf})
     out = {}
     for key in set(k for c in captures for k in c['vrfs']):
         have = [c for c in captures if key in c['vrfs']]
