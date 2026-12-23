@@ -82,9 +82,35 @@ class TestRegla(_Ntp):
                                         MALO)), (('yes', SOLO_NTP), []))
         self.assertEqual(self.mg11(estado(BUEN_ESTADO)), (('yes', SOLO_NTP), []))
 
-    def test_un_mensaje_de_consola_no_es_un_servidor(self):
-        self.assertEqual(self.mg11(asoc(MALO, '*Nov 25 17:42:42.120: %SYS-5-CONFIG_I: Configured from console'))[1],
-                         [('ntp', TEXTO)])
+    def test_solo_un_servidor_cuenta_como_elegido(self):
+        """Ni las leyendas ni los mensajes de consola que empiezan con '*' apagan la regla."""
+        for linea in ('*Nov 25 17:42:42.120: %SYS-5-CONFIG_I: Configured from console',
+                      '*Nov 25 2026 17:42:42.120: %SYS-5-CONFIG_I: Configured from console',
+                      '*17:42:42.120: %SYS-5-CONFIG_I: Configured from console',
+                      '* master (synced), # master (unsynced), + selected, - candidate, ~ configured',
+                      ' * sys_peer, # selected, + candidate, - outlyer, x falseticker, ~ configured',
+                      '* Current time source, + Candidate , x False ticker',
+                      '* - selected for sync, + -  peer mode(active),'):
+            self.assertEqual(self.mg11(asoc(MALO, linea))[1], [('ntp', TEXTO)], linea)
+        for linea in ('*~2001:DB8:95:0:0:0:0:5', '*~ntp-lab   10.95.9.9  2  30  64  377  1.0  0.1  0.5'):
+            self.assertEqual(self.mg11(asoc(MALO, linea))[1], [], linea)
+
+    def test_reach_con_refid_en_ceros(self):
+        """0.0.0.0 es un refid en IOS y ASA (la columna es la de siempre) y una dirección local en NX-OS."""
+        ceros = MALO.replace('.INIT.', '0.0.0.0')
+        self.assertEqual(self.mg11(asoc(ceros)), (('yes', SOLO_NTP), [('ntp', TEXTO)]))
+        fila = self.run_.tables['ntp_associations'][0]
+        self.assertEqual((fila['reference'], fila['stratum'], fila['reach']), ('0.0.0.0', '16', '0'))
+        fw = asa('lab-fw-95', 'show running-config', [])[:-1] + [
+            'lab-fw-95# show ntp associations',
+            '      address         ref clock     st  when  poll reach  delay  offset    disp',
+            ' ~10.95.0.5         0.0.0.0           16     -    64    0     0.0    0.00  16000.']
+        self.assertEqual(self.mg11(fw, 'lab-fw-95')[1], [('ntp', TEXTO)])
+        nx = ['%s# show ntp peer-status' % DID, '    remote       local      st   poll   reach  delay   vrf',
+              '=10.95.0.5     0.0.0.0    16   64     0      0.00000 default']
+        self.assertEqual(self.mg11(nx)[1], [('ntp', TEXTO)])
+        nx[2] = '=10.95.0.5     0.0.0.0    16   64     17     0.00121 default'
+        self.assertEqual(self.mg11(nx)[1], [('ntp', TEXTO.replace('reach 0', 'reach 17'))])
 
     def test_no_evaluada(self):
         self.assertEqual(self.mg11([]), (('no', SIN_RELOJ), []))
@@ -113,6 +139,8 @@ class TestRegla(_Ntp):
         self.assertEqual(self.mg11(estado(MAL_ESTADO)), (('yes', SOLO_NTP), [('ntp', TEXTO_ESTADO)]))
         self.assertEqual(self.mg11(estado('Clock is synchronized, stratum 16, reference is 10.95.0.5'))[1],
                          [('ntp', 'NTP is not synchronized: show ntp status reports stratum 16.')])
+        self.assertEqual(self.mg11(estado('Clock is unsynchronized, stratum 5, reference is 10.95.0.5'))[1],
+                         [('ntp', 'NTP is not synchronized: show ntp status reports unsynchronized, stratum 5.')])
         self.assertEqual(self.mg11(asoc(MALO) + estado(MAL_ESTADO))[1], [('ntp', TEXTO)])
         # no dice qué servidores hay: MG-05 no cambia
         self.assertEqual(self.mg11(estado('%NTP is not enabled.')), (('no', SIN_RELOJ), []))
@@ -171,6 +199,13 @@ class TestVariasCapturas(_Ntp):
         cob, items = self.mg11([estado(BUEN_ESTADO), asoc(MALO) + reloj('.')])
         self.assertEqual((cob, [o for o, _t in items]), (('yes', MARCA_SIN_REF), ['show clock']))
 
+    def test_la_marca_de_show_clock_contra_ntp(self):
+        """Lo que daba la 1.6.1 con la captura marcada primero sale en todos los órdenes (P-1, P-4)."""
+        for otra in (asoc(BUENO) + reloj(), estado(BUEN_ESTADO) + reloj(), reloj()):
+            for marcada in (reloj('.'), asoc(MALO) + reloj('.')):
+                cob, items = self.mg11([marcada, otra])
+                self.assertEqual((cob, [o for o, _t in items]), (('yes', MARCA_SIN_REF), ['show clock']))
+
     def test_la_marca_de_show_clock_en_una_sola(self):
         cob, items = self.mg11([asoc(MALO) + reloj('.'), asoc(MALO) + reloj()])
         self.assertEqual((cob, [o for o, _t in items]), (('yes', MARCA_SIN_REF), ['show clock']))
@@ -204,7 +239,7 @@ class TestOtrasPlataformas(_Ntp):
 
     def test_aireos(self):
         for est, quiere in (('In Sync', True), ('Synched', True), ('Not Synched', False), ('Unsynchronized', False),
-                            ('Not Tried', False), ('AUTH DISABLED', None)):
+                            ('Not Tried', False), ('Out of Sync', False), ('AUTH DISABLED', None)):
             b = N.Block('hios', 'show time', 1, 'x.txt')
             b.lines = [(2, '       1           0            10.95.0.5      %s         AUTH DISABLED' % est)]
             dev = N.DeviceData()
@@ -224,8 +259,14 @@ class TestOtrasPlataformas(_Ntp):
             dev = N.DeviceData()
             N.parse_ntp(b, dev, None)
             self.assertEqual([e['synced'] for e in dev.cfg['ntp_state']], quiere, lineas)
-        # la lista y la tabla nombran el mismo servidor: es uno
-        self.assertEqual(self.mg11(['%s#show ntp' % DID] + lista + tabla)[1], [('ntp', TEXTO)])
+        # la lista y la tabla nombran el mismo servidor: es uno; la leyenda no es un servidor elegido
+        leyenda = ['* Current time source, + Candidate , x False ticker']
+        ise = ['%s#show ntp' % DID] + lista + ['unsynchronised', '  polling server every 64 s']
+        self.assertEqual(self.mg11(ise + tabla + leyenda)[1], [('ntp', TEXTO)])
+        # formato nuevo de ISE, que la tabla no lee: no evaluada, como en la 1.6.1
+        self.assertEqual(self.mg11(['%s#show ntp' % DID] + lista +
+                                   ['^? 10.95.0.5                     0   6     0     -     +0ns[   +0ns] +/-    0ns'] +
+                                   leyenda), (('no', SIN_RELOJ), []))
 
 
 class TestCatalogo(unittest.TestCase):

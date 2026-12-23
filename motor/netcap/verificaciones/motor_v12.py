@@ -87,8 +87,9 @@ class CheckEngineV12(object):
         cr = dev.facts.get('clock_ref')
         utc = dev.facts.get('clock_dt_utc')
         ntp, ntp_text, ntp_ref = _ntp_sync(dev)
-        # La marca de otra captura cuenta si la salida de NTP la confirma: así el orden de los archivos no decide
-        flags = dev.cfg['clock_flags'] if c.get('unsynced') or ntp == 'unsynced' else []
+        # Cuenta la marca de cualquier captura, no solo la de clock_info: así el orden de los archivos no decide (P-1) y
+        # no se pierde el hallazgo que ya daba la 1.6.1 (P-4)
+        flags = dev.cfg['clock_flags']
         flag = min(flags, key=lambda e: (e['flag'], e['ref'] != c.get('ref'), e['ref'])) if flags else None
         if not c:
             ok, why = False, 'no show clock / date'

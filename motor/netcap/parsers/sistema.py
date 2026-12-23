@@ -5,7 +5,7 @@ import collections
 import re
 
 from ..comandos import casa_palabra
-from ..ipv4 import IPV4_FULL_RE, is_ipv4
+from ..ipv4 import is_ipv4
 from .registro import _p2, command_tokens, register
 from .comunes import _kv_dict
 from .cisco import (parse_cdp_detail, parse_cisco_routes, parse_inventory, parse_nxos_ip_brief, parse_ospf_neighbors,
@@ -21,9 +21,9 @@ def _es_peer_status(block):
     return len(toks) > 2 and casa_palabra(toks[2], 'peer-status:5')
 
 
-# Un '*' delante de un servidor que la tabla no lee (IPv6, nombre sin punto); no la leyenda de las marcas ni un
-# mensaje de consola ('*Nov 25 17:42:42: %...')
-_NTP_SELECTED_RE = re.compile(r'^\s*\*~?\s*(?!sys\.peer|master\b|[-*\s]|[A-Z][a-z]{2}\s+\d)\S')
+# Un '*' delante de un servidor que la tabla no lee: un IPv6 (a veces solo en su línea) o cualquier nombre seguido de
+# refid y estrato. Las leyendas de las marcas y los mensajes de consola no tienen esa forma.
+_NTP_SELECTED_RE = re.compile(r'^\s*\*~?\s*(?:(?=\S*::|(?:[0-9A-Fa-f]+:){7})[0-9A-Fa-f:.]+(?:\s|$)|\S+\s+\S+\s+\d{1,2}\s)')
 _NTP_STATUS_RE = re.compile(r'^\s*Clock is (un)?synchroni[sz]ed(?:,\s*stratum (\d+))?', re.I)
 
 
@@ -90,8 +90,8 @@ def parse_ntp(block, dev, ctx):
                      r'(?:[a-z]\s+)?(\S+)\s+(\d+)\s+(\d+)', s)
         if m and m.group(3) not in ('refid', 'ref'):
             mark = m.group(1).strip()
-            # ntpq/IOS: when poll reach | NX-OS: local st poll reach
-            nx = IPV4_FULL_RE.match(m.group(3)) is not None and m.group(3) in ('0.0.0.0',) or peer_status
+            # ntpq/IOS: when poll reach | NX-OS: local st poll reach. Un refid 0.0.0.0 también sale en IOS y ASA
+            nx = peer_status
             reach = m.group(7) if not nx else m.group(6)
             _ntp(dev, block, ln, m.group(2), '' if nx else m.group(3), m.group(4), reach, mark,
                  '*' in mark)
