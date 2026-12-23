@@ -8,15 +8,15 @@ import ipaddress
 import os
 import re
 
-from .constantes import INFERRED_SOURCE, UNKNOWN_DOMAIN, FatalError
-from .util import dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_no, to_int
+from .constantes import FIREWALL_PLATFORMS, INFERRED_SOURCE, UNKNOWN_DOMAIN, FatalError
+from .util import _unique, dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_no, to_int
 from .ipv4 import is_ipv4, make_net
 from .comandos import patron_exclusion
-from .modelo import expand_iface, iface_key
+from .modelo import DeviceData, expand_iface, iface_key
 from .parsers.comunes import TZ_OFFSETS, expand_vlan_list
 from .parsers.cisco import config_iface_vrf, config_syslog_server
 from .parsers.conmutacion import config_span
-from .consolidacion import interface_management_ip
+from .consolidacion import interface_management_ip, merge_config_acls
 
 
 # =============================================================================
@@ -926,6 +926,106 @@ def mirror_sessions(run, devices):
         known = out or nums or any(c.get('all_sessions') or any(whole for _n, whole in c.get('span_config', ()))
                                    for c in captures)
         dev.facts['mirror_sessions'] = out if known else None
+
+
+# --- Reglas de un firewall con varias capturas (1.8.0, R-08; P-1 y P-2) --------------------
+
+_ALL_ACLS_RE = re.compile(r'^sh\S*\s+access-l\S*$', re.I)   # show access-list, sin nombre ni filtro
+_ACL_FIELDS = ('acl', 'line', 'row_type', 'rule_id', 'action', 'protocol', 'src_if', 'src', 'src_port', 'dst_if', 'dst',
+               'dst_port', 'inactive', 'time_range')
+_IFACE_FIELDS = ('nameif', 'ipv4', 'prefix_len', 'management_only')
+
+
+def _whole_config(cap):
+    return any((cb.get('complete') or cb.get('exclude') is not None) and not cb.get('truncated') and not cb.get('startup')
+               for cb in cap.config_blocks)
+
+
+def _policy_content(cap):
+    """Lo que una captura dice de la política, sin referencias ni contadores."""
+    return repr([[[r.get(k) for k in _ACL_FIELDS] for r in cap.acl_rows if r['row_type'] != 'remark'],
+                 sorted([name, meta['applied'], bool(meta.get('control_plane'))] for name, meta in cap.acl_meta.items()
+                        if meta.get('applied')),
+                 [[o['kind'], o['name'], o.get('proto', ''), o['members']] for o in cap.objects],
+                 [[r['name'], r.get('section', ''), sorted(r['fields'].items())] for r in (cap.acc or {}).get('rules', [])],
+                 [sorted((k, r[k]) for k in r if k != 'ref') for r in cap.pf_rules],
+                 sorted([key] + [rec[k] for k in _IFACE_FIELDS] for key, rec in cap.ifaces.items()
+                        if rec['nameif'] or rec['ipv4']),
+                 _whole_config(cap)])
+
+
+def _policy_version(run, dev, layers):
+    """El equipo con la política de la primera captura; lo que ella no dice, de las siguientes. Una configuración entera
+    dice todo lo suyo: lo que no trae, no existe."""
+    v = DeviceData()
+    v.__dict__.update((k, x) for k, x in dev.__dict__.items() if k != '_obj_idx')   # el índice de objetos es de dev
+    v.acl_rows, v.objects, v.pf_rules, v.acc = [], [], [], None
+    v.acl_meta, v.ifaces = collections.OrderedDict(), collections.OrderedDict()
+    acls, objects, applied, all_acls, whole = set(), set(), None, False, False
+    for cap in layers:
+        v.acc = v.acc or cap.acc
+        v.pf_rules = v.pf_rules or cap.pf_rules
+        if whole:
+            continue
+        whole = _whole_config(cap)
+        if not all_acls:
+            rows = [r for r in cap.acl_rows if r['acl'] not in acls]
+            v.acl_rows += rows
+            for name in _unique(r['acl'] for r in rows):
+                acls.add(name)
+                v.acl_meta[name] = dict((k, x) for k, x in cap.acl_meta.get(name, {}).items()
+                                        if k not in ('applied', 'control_plane'))
+        all_acls = all_acls or bool(cap.acl_rows) and any(_ALL_ACLS_RE.match(c['command'].strip()) for c in cap.commands)
+        new = [o for o in cap.objects if (o['kind'], o['name']) not in objects]
+        v.objects += new
+        objects.update((o['kind'], o['name']) for o in new)
+        if applied is None and any(m.get('applied') for m in cap.acl_meta.values()):
+            applied = cap.acl_meta
+        for key, rec in cap.ifaces.items():
+            mine = v.ifaces.setdefault(key, dict(rec, **dict.fromkeys(_IFACE_FIELDS)))
+            for k in _IFACE_FIELDS:
+                if mine[k] is None and rec[k] not in ('', None):
+                    mine[k] = rec[k]
+    for name, meta in v.acl_meta.items():
+        said = (applied or {}).get(name, {})
+        meta.update(applied=said.get('applied') or [], control_plane=said.get('control_plane', False))
+    for key, rec in v.ifaces.items():
+        old = dev.ifaces.get(key)
+        if old is not None:
+            rec.update((k, old[k]) for k in ('vrf', 'admin'))
+            if rec['prefix_len'] is None and rec['ipv4'] == old['ipv4']:
+                rec['prefix_len'] = old['prefix_len']
+        rec.update((k, '') for k in ('nameif', 'ipv4', 'prefix_len') if rec[k] is None)
+        if old is not None and all(rec[k] == old[k] for k in ('nameif', 'ipv4', 'prefix_len')):
+            rec['domain'], rec['domain_source'] = old['domain'], old['domain_source']
+        else:
+            rec['domain'], rec['domain_source'] = run.resolver.resolve_iface(dev.device_id, rec)
+    return v
+
+
+def policy_versions(run, devices):
+    """FW-13 y FW-14 con varias capturas: la política según cada una de las que cuentan, completada con las demás, sin
+    depender del nombre ni del orden de los archivos. No cuenta la que es anterior a otra con la configuración entera.
+    Con una sola captura, o si todas dicen lo mismo, no hay nada que comparar."""
+    for dev in devices:
+        caps = run.policy_captures.pop(dev.device_id, [])
+        if dev.platform not in FIREWALL_PLATFORMS or len(caps) < 2:
+            continue
+        for cap in caps:
+            merge_config_acls(cap)
+        said = [(cap, _policy_content(cap)) for cap in caps]
+        dated = _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa')
+        dated = [[c for c in dated if c['file'] in cap.source_files] for cap, _x in said]
+        keep = {}
+        for i, (cap, content) in enumerate(said):
+            older = [j for j, (o, _x) in enumerate(said) if j != i and _whole_config(o) and
+                     all(any(_newer(a, b) for a in dated[j]) for b in dated[i])]
+            if not (dated[i] and older):
+                keep.setdefault(content, cap)
+        if len(keep) > 1 or len(set(x for _c, x in said)) > 1:
+            order = sorted(keep)
+            run.policy_versions[dev.device_id] = [
+                _policy_version(run, dev, [keep[x]] + [keep[y] for y in order if y != x]) for x in order]
 
 
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------

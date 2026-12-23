@@ -268,6 +268,23 @@ class DeviceData(object):
             setattr(self, a, dedupe_rows(getattr(self, a), DEDUP_IGNORE.get(a, ())))
 
 
+def policy_capture(dev):
+    """1.8.0 (R-08): lo que una captura dice de las reglas (ACL, objetos, access-control-config, pf e interfaces), antes de
+    unirla con las demás del mismo equipo. merge() no conserva de qué captura salió cada regla."""
+    cap = DeviceData()
+    cap.device_id = dev.device_id
+    cap.acc = dev.acc
+    cap.source_files = set(dev.source_files)
+    for attr in ('acl_rows', 'objects', 'pf_rules', 'config_blocks', 'commands'):
+        setattr(cap, attr, list(getattr(dev, attr)))
+    cap.cfg['acl_config_rows'] = list(dev.cfg.get('acl_config_rows', []))
+    for name, meta in dev.acl_meta.items():
+        cap.acl_meta[name] = dict((k, v.copy() if isinstance(v, (dict, list)) else v) for k, v in meta.items())
+    for key, rec in dev.ifaces.items():
+        cap.ifaces[key] = dict(rec)
+    return cap
+
+
 class Record(object):
     """Registro compacto (con __slots__) que se usa como un dict: r['campo'], r.get(), r.update()."""
     __slots__ = ()

@@ -5,8 +5,9 @@ import collections
 import re
 
 from ..constantes import (CHECKS, CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, EXTERNAL_LIKE,
-                          FIREWALL_PLATFORMS, INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS,
-                          SEC01_EXCLUDED_TYPES, SEVERITIES, UNKNOWN_DOMAIN, WEAK_CREDENTIAL_STORAGE)
+                          FIREWALL_PLATFORMS, INDUSTRIAL_PORTS, INFERRED_SOURCE, INSECURE_HTTP,
+                          INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS, REMOTE_ACCESS_PORTS, SEC01_EXCLUDED_TYPES,
+                          SEVERITIES, UNKNOWN_DOMAIN, WEAK_CREDENTIAL_STORAGE)
 from ..util import _unique, host_key, ref, si_no
 from ..ipv4 import is_ipv4
 from ..redaccion.reglas import CLASS_SECRET
@@ -14,13 +15,32 @@ from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
-from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG, MOTIVOS_SYSLOG,
-                     NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity, _pairs_cross, _unknown_involved, afirma_ausencia,
-                     excluida_por_filtro, is_external_iface)
+from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, MOTIVO_REGLAS_DUDOSAS, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG,
+                     MOTIVOS_SYSLOG, NOTE_INFERRED_DOMAIN, NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity, _pairs_cross,
+                     _unknown_involved, afirma_ausencia, excluida_por_filtro, is_external_iface)
 from .motor_v12 import CheckEngineV12
 
 # Motivo de no evaluada de una verificación de ausencia con configuración parcial o filtrada
 PARTIAL_NO_EVIDENCE = 'partial or filtered configuration: no evidence in the capture (absence is not asserted)'
+NOT_FIREWALL = 'not applicable: the platform is not a firewall (ASA, FTD or pfSense)'
+NO_POLICY = 'no policy captured (show access-list, show access-control-config or pfctl -s rules)'
+FLOW_CHECKS = ('FL-01', 'FL-02', 'FL-03', 'FL-04', 'FL-06', 'FL-07')
+TO_OT = ('IT',) + EXTERNAL_LIKE   # 1.8.0 (R-08): orígenes de FW-13 y FL-06
+SERVICES_CAP = 8                  # 1.8.0 (R-08): puertos que nombra un hallazgo de salida desde OT
+
+
+def _rule_confidence(v):
+    note = _domain_note(v)
+    if note and INFERRED_NOTE_RE.search(note):
+        return CONF_INFERRED
+    rows = v.get('acl_rows') or []
+    return CONF_CONFIG if rows and all(r.get('source') == 'config' for r in rows) else CONF_OUTPUT
+
+
+def _some(items):
+    """Los primeros SERVICES_CAP y cuántos faltan."""
+    more = len(items) - SERVICES_CAP
+    return ', '.join(items[:SERVICES_CAP]) + (' and %d more' % more if more > 0 else '')
 
 
 class CheckEngine(CheckEngineV12):
@@ -65,14 +85,7 @@ class CheckEngine(CheckEngineV12):
         is_fw = dev.platform in FIREWALL_PLATFORMS
         has_policy = bool(views)
         user_views = [v for v in views if v['category'] == 'user']
-        noapl = 'not applicable: the platform is not a firewall (ASA, FTD or pfSense)'
-        nopol = 'no policy captured (show access-list, show access-control-config or pfctl -s rules)'
-        def vconf(v):
-            note = _domain_note(v)
-            if note and INFERRED_NOTE_RE.search(note):
-                return CONF_INFERRED
-            rows = v.get('acl_rows') or []
-            return CONF_CONFIG if rows and all(r.get('source') == 'config' for r in rows) else CONF_OUTPUT
+        noapl, nopol = NOT_FIREWALL, NO_POLICY
         # FW-01
         acp = dev.platform == ACP_PLATFORM
         if is_fw and has_policy:
@@ -96,7 +109,8 @@ class CheckEngine(CheckEngineV12):
                     self.add('FW-01', sev, did, v['object'],
                              'Rule "%s" permits source any, destination any and protocol ip/any (%s -> %s).'
                              % (v['name'] or v['object'], '/'.join(sorted(v['src_domains'])),
-                                '/'.join(sorted(v['dst_domains']))), v['ref'], _domain_note(v), conf=vconf(v))
+                                '/'.join(sorted(v['dst_domains']))), v['ref'], _domain_note(v),
+                             conf=_rule_confidence(v))
         else:
             self.cover(did, 'FW-01', False, noapl if not is_fw else nopol)
         # FW-02
@@ -224,6 +238,81 @@ class CheckEngine(CheckEngineV12):
         else:
             self.cover(did, 'FW-09', False, noapl if not is_fw else 'no default action captured')
 
+    # --- acceso directo a OT y desde OT (1.8.0, R-08) ---
+    @staticmethod
+    def ot_rules(views):
+        """Lo que FW-13 y FW-14 dicen de una política: ({(verificación, regla, severidad, texto, nota): (referencia,
+        confianza)}, reglas hacia OT cuyo servicio no se sabe). UNKNOWN no cuenta como origen ni como destino; una regla
+        con FW-01 no se repite, ni los puertos que ya reporta FW-04."""
+        out, unclear = {}, set()
+        insecure = set((p, port) for p, port, _name in INSECURE_PORTS)
+        for v in views:
+            if v['category'] != 'user' or not v['is_permit'] or v['any_any_ip'] or not (v['aces'] or v.get('acp')):
+                continue
+            for check, sources, targets in (('FW-13', TO_OT, ('OT',)), ('FW-14', ('OT',), EXTERNAL_LIKE)):
+                src, dst = v['src_domains'] & set(sources), v['dst_domains'] & set(targets)
+                if v['out_domains'] is not None:
+                    dst &= v['out_domains']
+                if not src or not dst:
+                    continue
+                if v['network_doubt']:
+                    unclear.add((check, v['object']))
+                    continue
+                label, origin = v['name'] or v['object'], '/'.join(sorted(src))
+                severity = 'medium'
+                if check == 'FW-14':
+                    names = ['%s/%s' % (p, lo if lo == hi else '%d-%d' % (lo, hi)) for p, lo, hi in v['services']]
+                    what = 'any service' if v['any_service'] else not v['service_doubt'] and _some(names) or 'traffic'
+                    desc = 'Rule "%s" permits %s from OT to %s.' % (label, what, '/'.join(sorted(dst)))
+                else:
+                    if src & set(EXTERNAL_LIKE):
+                        severity = 'high'
+                    ports = ['%s/%d (%s)' % (p, port, name) for p, port, name in REMOTE_ACCESS_PORTS
+                             if (p, port) not in insecure and any(p == proto and lo <= port <= hi
+                                                                  for proto, lo, hi in v['services'])]
+                    if v['any_service']:
+                        desc = 'Rule "%s" permits any service from %s to OT, including remote access and industrial ' \
+                               'ports.' % (label, origin)
+                    elif ports:
+                        desc = 'Rule "%s" permits remote access port %s from %s to OT.' % (label, ', '.join(ports), origin)
+                    else:
+                        if v['service_doubt']:
+                            unclear.add((check, v['object']))
+                        continue
+                known = dict(v, src_domains=src, dst_domains=dst)   # UNKNOWN no baja la severidad ni la confianza
+                out.setdefault((check, str(v['object']), severity, desc, _domain_note(known)),
+                               (v['ref'], _rule_confidence(known)))
+        return out, unclear
+
+    def ot_access(self, dev, views):
+        """FW-13 y FW-14. Con varias capturas que no dicen lo mismo de las reglas (run.policy_versions), solo se afirma lo
+        que sale con todas."""
+        did = dev.device_id
+        run = self.run
+        notes = len(run.counter_notes)
+        versions = [build_rule_views(run, v) for v in run.policy_versions.get(did, ())] or [views]
+        del run.counter_notes[notes:]   # las de estas vistas ya están
+        if dev.platform not in FIREWALL_PLATFORMS or not any(versions):
+            for check in ('FW-13', 'FW-14'):
+                self.cover(did, check, False, NO_POLICY if dev.platform in FIREWALL_PLATFORMS else NOT_FIREWALL)
+            return
+        found = [self.ot_rules(x) for x in versions]
+        for check in ('FW-13', 'FW-14'):
+            keys = [set(k for k in out if k[0] == check) for out, _unclear in found]
+            sure = set.intersection(*keys)
+            unclear = set(x for _out, rules in found for x in rules if x[0] == check)
+            disagree = any(k != sure for k in keys)
+            why = acp_check_reason(dev, views, check) if dev.platform == ACP_PLATFORM else 'evaluated'
+            if unclear:
+                why += '; %d %s not evaluated: application, URL or time condition, or an object that could not be ' \
+                       'resolved' % (len(unclear), 'rule' if len(unclear) == 1 else 'rules')
+            if disagree:
+                why = '%s; %s' % (why, MOTIVO_REGLAS_DUDOSAS) if sure else MOTIVO_REGLAS_DUDOSAS
+            self.cover(did, check, bool(sure) or not disagree, why)
+            for key in sorted(sure):
+                evidence, conf = found[0][0][key]
+                self.add(check, key[2], did, key[1], key[3], evidence, key[4], conf=conf)
+
     def nat(self, dev):
         did = dev.device_id
         run = self.run
@@ -282,12 +371,14 @@ class CheckEngine(CheckEngineV12):
     # --- flujos ---
     def flows(self, did, rows, fw01_names, captured):
         if not rows:
-            for c in ('FL-01', 'FL-02', 'FL-03', 'FL-04'):
+            for c in FLOW_CHECKS:
                 if captured:
                     self.cover(did, c, False, 'no FMC connection events for the device')
             return
-        for c in ('FL-01', 'FL-02', 'FL-03', 'FL-04'):
+        for c in FLOW_CHECKS:
             self.cover(did, c, True, 'evaluated')
+        clear = set((p, port) for p, port, _name in CLEAR_ADMIN_PORTS)
+        outbound = collections.OrderedDict()   # 1.8.0 (FL-07): por equipo de origen
         blocked_pairs = collections.OrderedDict()
         for r in rows:
             allowed = r['action'] and not re.search(r'block|deny|drop|reset|reject', r['action'], re.I)
@@ -305,6 +396,15 @@ class CheckEngine(CheckEngineV12):
                     if svc == (p, port):
                         self.add('FL-02', 'high', did, obj, 'Permitted cleartext management flow %s/%s (%s): %s '
                                  'connections.' % (p, port, name, r['connections']), r['ref'])
+                note = NOTE_INFERRED_DOMAIN if r['domain_inferred'] else ''
+                if r['src_domain'] in TO_OT and r['dst_domain'] == 'OT':
+                    for p, port, name in REMOTE_ACCESS_PORTS:
+                        if svc == (p, port) and svc not in clear:   # los de FL-02 no se repiten
+                            self.add('FL-06', 'high' if r['src_domain'] in EXTERNAL_LIKE else 'medium', did, obj,
+                                     'Permitted remote access flow %s/%s (%s) from %s to OT: %s connections (rule "%s").'
+                                     % (p, port, name, r['src_domain'], r['connections'], r['rule']), r['ref'], note)
+                if r['src_domain'] == 'OT' and r['dst_domain'] in EXTERNAL_LIKE:
+                    outbound.setdefault(r['src_ip'], []).append(r)
                 if r['rule'] in fw01_names:
                     self.add('FL-03', 'high', did, obj, 'Flow permitted by the any-any rule "%s" (FW-01): %s '
                              'connections.' % (r['rule'], r['connections']), r['ref'])
@@ -314,6 +414,15 @@ class CheckEngine(CheckEngineV12):
                     k = (r['src_zone'], r['dst_zone'])
                     bp = blocked_pairs.setdefault(k, {'connections': 0, 'ref': r['ref'], 'doms': doms})
                     bp['connections'] += r['connections']
+        for ip, out in outbound.items():
+            n = len(set(r['dst_ip'] for r in out))
+            ports = sorted(set((r['protocol'], r['dst_port'] if isinstance(r['dst_port'], int) else -1) for r in out))
+            self.add('FL-07', 'medium', did, ip, 'Permitted outbound flows from %s (OT) to %d %s in %s: %s; %s connections.'
+                     % (ip, n, 'destination' if n == 1 else 'destinations',
+                        '/'.join(sorted(set(r['dst_domain'] for r in out))),
+                        _some(['%s/%d' % (p, port) if port >= 0 else p or 'unknown protocol' for p, port in ports]),
+                        sum(r['connections'] or 0 for r in out)), out[0]['ref'],
+                     NOTE_INFERRED_DOMAIN if any(r['domain_inferred'] for r in out) else '')
         for (sz, dz), bp in blocked_pairs.items():
             self.add('FL-04', 'informational', did, '%s -> %s' % (sz, dz), 'Blocked flows %s (%s) -> %s (%s): %s '
                      'connections.' % (sz, bp['doms'][0], dz, bp['doms'][1], bp['connections']), bp['ref'])
@@ -674,10 +783,13 @@ def flow_rows(run):
         device, sz, dz, sip, dip, proto, port, action, rule = key
         did = host_key(device)
 
+        inferred = []
+
         def dom(zone, ip):
             if zone:
-                d, _s = run.resolver.resolve_zone(did, zone)
+                d, s = run.resolver.resolve_zone(did, zone)
                 if d != UNKNOWN_DOMAIN:
+                    inferred.append(s == INFERRED_SOURCE)
                     return d
             return run.resolver.by_ip(ip) if is_ipv4(ip) else UNKNOWN_DOMAIN
 
@@ -686,7 +798,8 @@ def flow_rows(run):
                     'dst_port': port, 'app': ';'.join(sorted(acc['apps'])), 'action': action, 'rule': rule,
                     'connections': acc['connections'], 'initiator_bytes': acc['initiator_bytes'],
                     'responder_bytes': acc['responder_bytes'], 'first_seen': acc['first_seen'] or '',
-                    'last_seen': acc['last_seen'] or '', 'ref': acc['ref'], 'device_id': did})
+                    'last_seen': acc['last_seen'] or '', 'ref': acc['ref'], 'device_id': did,
+                    'domain_inferred': any(inferred)})   # 1.8.0 (R-08): se evalúa después de los dos dominios
     out.sort(key=lambda r: (r['device'], r['src_zone'], r['dst_zone'], r['src_ip'], r['dst_ip'], r['protocol'],
                             str(r['dst_port']), r['action'], r['rule']))
     return out
@@ -705,6 +818,7 @@ def evaluate_checks(run, devices, flows):
         views = build_rule_views(run, dev)
         run.rule_views[dev.device_id] = views
         eng.firewall(dev, views)
+        eng.ot_access(dev, views)
         eng.nat(dev)
         # D18: las reglas FW-01 del PDF cuentan para FL-03 en cada equipo destino de la política
         targets = [dev.device_id] + ([host_key(d) for d in dev.acp['destinos'] if d]

@@ -47,6 +47,19 @@ CLEAR_ADMIN_PORTS = [
     ('tcp', 514, 'rsh'),
 ]
 
+# Acceso remoto a OT (FW-13, FL-06; 1.8.0, R-08). Los puertos que ya reporta FW-04 o FL-02 no se repiten.
+REMOTE_ACCESS_PORTS = [
+    ('tcp', 22, 'ssh'),
+    ('tcp', 23, 'telnet'),
+    ('tcp', 135, 'msrpc'),
+    ('tcp', 139, 'netbios-ssn'),
+    ('tcp', 445, 'smb'),
+    ('tcp', 3389, 'rdp'),
+    ('tcp', 5900, 'vnc'),
+    ('tcp', 5985, 'winrm'),
+    ('tcp', 5986, 'winrm-https'),
+]
+
 # Tipos de almacenamiento de credenciales que MG-07 considera débiles.
 WEAK_CREDENTIAL_STORAGE = ('type_0', 'type_7', 'cleartext', 'type_5', 'md5')
 
@@ -165,6 +178,10 @@ CHECKS = collections.OrderedDict([
     ('L2-02', ('Mirror session source missing or down', 'review the source ports of the mirror session', 'presence')),
     ('L2-03', ('Mirror destination receives much less traffic than its sources', 'review the mirror session and the speed of '
                'its destination', 'presence')),
+    ('FW-13', ('Remote access permitted directly to OT', 'use an intermediate zone (OT-DMZ)', 'presence')),
+    ('FW-14', ('Direct outbound access permitted from OT', 'use an intermediate zone (OT-DMZ)', 'presence')),
+    ('FL-06', ('Permitted remote access flow directly to OT', 'use an intermediate zone (OT-DMZ)', 'presence')),
+    ('FL-07', ('Permitted outbound flow from OT', 'use an intermediate zone (OT-DMZ)', 'presence')),
 ])
 
 # Verificaciones del catálogo v1.0 (expected_results.json de samples/ se compara solo contra estas).

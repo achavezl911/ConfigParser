@@ -203,6 +203,15 @@ def _acc_networks(values):
     return nets
 
 
+def _acc_unread(values, parse):
+    """True si el campo de access-control-config trae algo que no es 'any' y no se pudo leer nada de él."""
+    return any(x.strip().lower() not in ('', 'any') for x in values or []) and not parse(values)
+
+
+# Campos de una regla de access-control-config con los que el puerto no dice qué deja pasar la regla (1.8.0, R-08)
+ACC_CONDITIONS_RE = re.compile(r'^(?:application|url|category|reputation|time range)')
+
+
 def _new_view(dev, obj, name, category, action, ref_):
     return {'device_id': dev.device_id, 'platform': dev.platform, 'object': obj, 'name': name,
             'category': category, 'action': action, 'is_permit': False, 'aces': [], 'acl_rows': [], 'parents': [],
@@ -210,7 +219,12 @@ def _new_view(dev, obj, name, category, action, ref_):
             'src_networks': [], 'dst_networks': [], 'dst_ports': [], 'logging': None, 'ips_policy': '',
             'hits_acl': None, 'hits_policy': None, 'has_counters': False, 'src_domains': set(),
             'dst_domains': set(), 'domain_sources': set(), 'services': [], 'ref': ref_, 'shadowed_by': [],
-            'shadow_kind': '', 'any_any_ip': False, 'acl_action': ''}
+            'shadow_kind': '', 'any_any_ip': False, 'acl_action': '',
+            # 1.8.0 (R-08): permite cualquier servicio; una condición impide saberlo; el servicio no se sabe; las redes no
+            # se saben
+            'any_service': False, 'service_condition': False, 'service_doubt': False, 'network_doubt': False,
+            # 1.8.0 (R-08): dominios de las interfaces de salida, si la ACL del ASA solo filtra lo que sale por ellas
+            'out_domains': None}
 
 
 def _finish_view_domains(run, dev, v, applied_if=None):
@@ -239,6 +253,11 @@ def _finish_view_domains(run, dev, v, applied_if=None):
             v['services'].append((a.proto, a.dport[0], a.dport[1]))
         if a.proto is None and a.src == ANY and a.dst == ANY:
             v['any_any_ip'] = True
+        # 1.8.0 (R-08): ip o TCP con todos los puertos de destino. Lo no resuelto o con horario no cuenta
+        if a.proto == 'unknown' or a.proto == 'tcp' and 'unknown' in (a.sport, a.dport):
+            v['service_doubt'] = True
+        elif a.proto is None or a.proto == 'tcp' and a.dport == FULL_PORTS:
+            v['service_doubt' if a.conditional or v['service_condition'] else 'any_service'] = True
     if not v['aces'] and not v['src_domains']:
         v['src_domains'] |= all_domains(run, dev)[0]
     if not v['aces'] and not v['dst_domains']:
@@ -311,6 +330,10 @@ def build_ftd_views(run, dev):
         v = _new_view(dev, name, name, 'user', '', ar['ref'])
         v['order'] = len(views) + 1
         _apply_acc_rule(v, ar)
+        # 1.8.0 (R-08): un valor que no se pudo leer se toma abajo como 'any'; las verificaciones de OT no lo afirman
+        v['service_condition'] = v['service_condition'] or _acc_unread(_acc_field(ar, 'destination ports'), _acc_services)
+        v['network_doubt'] = any(not zones and _acc_unread(_acc_field(ar, field), _acc_networks) for zones, field in (
+            (v['src_zones'], 'source networks'), (v['dst_zones'], 'destination networks')))
         for sn in _acc_networks(_acc_field(ar, 'source networks')) or ['any']:
             for dn in _acc_networks(_acc_field(ar, 'destination networks')) or ['any']:
                 for svc in _acc_services(_acc_field(ar, 'destination ports')) or [(None, 0, 65535)]:
@@ -346,6 +369,8 @@ def _apply_acc_rule(v, ar):
     v['ips_policy'] = _first(_acc_field(ar, 'intrusion policy'))
     v['hits_policy'] = to_int(_first(_acc_field(ar, 'rule hits')))
     v['acc_ref'] = ar['ref']
+    v['service_condition'] = any(ACC_CONDITIONS_RE.match(k) and x.strip().lower() not in ('', 'any', 'none')
+                                 for k, vals in ar['fields'].items() for x in vals)
 
 
 ACE_EXPANSION_CAP = 512
@@ -547,6 +572,8 @@ def build_asa_views(run, dev):
                 v['has_counters'] = True
             v['is_permit'] = first['action'] in ('permit', 'trust')
             _finish_view_domains(run, dev, v, applied_ifs[0] if applied_ifs else None)
+            if applied and all(a.startswith('out:') for a in applied):
+                v['out_domains'] = set(iface_domain(run, dev, a[4:])[0] for a in applied)
             views.append(v)
     return views
 
