@@ -198,11 +198,42 @@ class TestTasas(_Base):
         self.assertEqual(self.leer({'a.txt': nx}, 'Ethernet1/1', NX), ('3928', '4184', '30'))
         # sin la salida del primer intervalo no se mezcla con la del segundo
         self.assertEqual(self.leer({'a.txt': nx[:5] + nx[6:]}, 'Ethernet1/1', NX), ('3928', '', '30'))
+        self.assertEqual(self.leer({'a.txt': nx[:5] + nx[-1:]}, 'Ethernet1/1', NX), ('3928', '', '30'))
+
+    def test_no_toma_las_tasas_de_otra_interfaz(self):
+        """Falta o no se reconoce el encabezado de la segunda: sus tasas no son de la primera (validación 1)."""
+        otra = tasas(0, 7, puerto='Serial0/0/0')[1:]
+        hw = '  Hardware is GT96K Serial'
+        una, sola = tasas(900, 800), tasas(1, 2)[:3]
+        for cab in ('Serial0/0/0 is standby mode, line protocol is down', 'Serial0/0/1 is reset, line protocol is down',
+                    ' --More--         Serial0/0/0 is down, line protocol is down', 'Ethernet1/2 is suspended'):
+            for resto in ([cab] + otra[2:], [cab, hw] + otra[2:]):
+                self.assertEqual(self.leer({'a.txt': una + resto}), ('900', '800', '300'), cab)
+                self.assertEqual(self.leer({'a.txt': sola + resto}), ('', '', ''), cab)
+        # sin encabezado: lo delata la segunda línea Hardware o la segunda tasa de entrada
+        self.assertEqual(self.leer({'a.txt': sola + [hw] + otra[2:]}), ('', '', ''))
+        self.assertEqual(self.leer({'a.txt': una + otra[2:]}), ('900', '800', '300'))
+        self.assertEqual(self.leer({'a.txt': una[:4] + otra[2:]}), ('900', '', '300'))
+        # IOS-XE sin el módulo: dos líneas Hardware de la misma interfaz
+        self.assertEqual(self.leer({'a.txt': una[:2] + ['  Hardware is not present'] + una[2:]}), ('900', '800', '300'))
+        # la descripción no es un encabezado
+        desc = una[:3] + ['  Description: Gi1/0/9 is spare, line protocol is down'] + una[3:]
+        self.assertEqual(self.leer({'a.txt': desc}), ('900', '800', '300'))
+
+    def test_con_filtro_no_hay_tasas(self):
+        for filtro in ('include line protocol is up|rate', 'exclude is down', 'include 0/19 is|input rate 0'):
+            cmd = 'show interfaces | ' + filtro
+            self.assertEqual(self.leer({'a.txt': tasas(900, 800, cmd=cmd) + tasas(0, 0)[3:]}), ('', '', ''), filtro)
+
+    def test_comandos_que_dan_la_tasa(self):
+        for uno, otro in itertools.permutations((tasas(10, 20) + tasas(1, 2, puerto='Vlan1')[1:], tasas(10, 20))):
+            self.leer({'a.txt': uno, 'b.txt': otro})
+            self.assertEqual(self.dev.ifaces['gigabitethernet2/0/19']['rate_cmds'], {('a.txt', 1), ('b.txt', 1)})
 
     def test_en_una_captura_vale_el_ultimo_comando(self):
         uno = tasas(10, 20) + tasas(30, 40, cmd='show interfaces GigabitEthernet2/0/19')
         self.assertEqual(self.leer({'a.txt': uno}), ('30', '40', '300'))
-        self.assertEqual(self.dev.ifaces['gigabitethernet2/0/19']['rate_cmd'], ('a.txt', 7))
+        self.assertEqual(self.dev.ifaces['gigabitethernet2/0/19']['rate_cmds'], {('a.txt', 7)})
 
     def test_varias_capturas_vale_la_mas_reciente(self):
         self.assertEqual(self.en_todos_los_ordenes(config(LUN) + tasas(10, 20), config(MIE) + tasas(30, 40)),

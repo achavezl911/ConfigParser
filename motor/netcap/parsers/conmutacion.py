@@ -152,24 +152,52 @@ def _is_iface_detail_cmd(tokens, cmd):
 _RATE_RE = re.compile(r'^(\d+) (second|minute)s? (input|output) rate (\d+) bits/sec\b')
 
 
-def _rate_shown(dev, block, ln, name, rate, m):
-    """1.8.0 (R-11): anota una línea de tasa de la interfaz para analisis.interface_rates y devuelve su registro. NX-OS da
-    varios intervalos: vale el primero."""
-    seconds = str(int(m.group(1)) * (60 if m.group(2) == 'minute' else 1))
-    if rate is None:
-        rate = {'iface': iface_key(name), 'in': '', 'out': '', 'interval': seconds, 'file': block.file,
-                'start': block.line_start, 'line': ln, 'ref': block.ref(ln)}
-        dev.cfg['rates_shown'].append(rate)
-    way = 'in' if m.group(3) == 'input' else 'out'
-    if rate['interval'] == seconds:
-        rate[way] = m.group(4)
-    return rate
+_RATE_HEAD_RE = re.compile(r'^(\S+) is (?:administratively down|up|down|deleted)\b')
+_OTHER_HEAD_RE = re.compile(r'^\S*\d\S* is |\bline protocol is ')
+
+
+def _rates_shown(block, dev):
+    """1.8.0 (R-11): anota las tasas de cada interfaz para analisis.interface_rates. NX-OS da varios intervalos: vale el
+    primero. Una tasa es de la interfaz del encabezado anterior solo si no hay señal de que falta otro en medio: uno que no
+    se reconoce, o una segunda línea Hardware o de la misma tasa. Con un filtro (| include ...) no se anota ninguna: pudo
+    quitar encabezados o tasas sin dejar señal."""
+    if block.has_filter():
+        return
+    name = rate = None
+    hardware = False
+    for ln, t in block.lines:
+        s = t.strip()
+        if s.startswith('Description:'):
+            continue
+        head = _RATE_HEAD_RE.match(t)
+        if head or _OTHER_HEAD_RE.search(t):
+            name, rate, hardware = head.group(1) if head else None, None, False
+            continue
+        if re.match(r'^Hardware(?: is(?! not present)|:)', s):   # IOS-XE da las dos si falta el módulo
+            name = None if hardware else name
+            hardware = True
+            continue
+        m = _RATE_RE.match(s)
+        if not m or name is None:
+            continue
+        seconds = str(int(m.group(1)) * (60 if m.group(2) == 'minute' else 1))
+        way = 'in' if m.group(3) == 'input' else 'out'
+        if rate is None:
+            rate = {'iface': iface_key(name), 'in': '', 'out': '', 'interval': seconds, 'file': block.file,
+                    'start': block.line_start, 'line': ln, 'ref': block.ref(ln)}
+            dev.cfg['rates_shown'].append(rate)
+        if rate['interval'] == seconds:
+            if rate[way]:
+                name = None
+            else:
+                rate[way] = m.group(4)
 
 
 @_p2(('cisco',), _is_iface_detail_cmd)
 def parse_interface_detail(block, dev, ctx):
     """show interface[s] <if> / show interface detail (IOS, NX-OS, ASA/FTD, ISE): estado, IP, descripción y tasas."""
-    cur = rate = rate_of = None
+    _rates_shown(block, dev)
+    cur = None
     n = 0
     for ln, t in block.lines:
         s = t.strip()
@@ -204,11 +232,6 @@ def parse_interface_detail(block, dev, ctx):
             n += 1
             continue
         if cur is None:
-            continue
-        m = _RATE_RE.match(s)
-        if m:
-            rate = _rate_shown(dev, block, ln, cur['interface'], rate if rate_of is cur else None, m)
-            rate_of = cur
             continue
         m = re.match(r'^Description:\s*(.*)$', s)
         if m:

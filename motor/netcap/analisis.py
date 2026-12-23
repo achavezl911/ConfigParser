@@ -729,8 +729,8 @@ def syslog_paths(run, devices):
 
 def interface_rates(run, devices):
     """interfaces.in_rate_bps, out_rate_bps y rate_interval: los de la captura más reciente que los trae y, en ella, los del
-    último comando. Si las horas no dicen cuál es y no coinciden, 'unknown'. rate_cmd: archivo y línea del comando del que
-    salen, para comparar solo tasas de una misma salida."""
+    último comando. Si las horas no dicen cuál es y no coinciden, 'unknown'. rate_cmds: archivo y línea de cada comando que
+    las da, para comparar solo tasas de una misma salida."""
     for dev in devices:
         shown = dev.cfg.get('rates_shown')
         if not shown:
@@ -744,7 +744,7 @@ def interface_rates(run, devices):
             said = set((e['in'], e['out'], e['interval']) for e in last)
             if len(said) == 1:
                 rec['in_rate_bps'], rec['out_rate_bps'], rec['rate_interval'] = said.pop()
-                rec['rate_cmd'] = min((e['file'], e['start']) for e in last)
+                rec['rate_cmds'] = set((e['file'], e['start']) for e in last)
             elif said:
                 rec['in_rate_bps'] = rec['out_rate_bps'] = rec['rate_interval'] = 'unknown'
 
