@@ -528,6 +528,11 @@ PAGER_RE = re.compile(
 TIMESTAMP_PREFIX_RE = re.compile(r'^\[(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)\] ')
 
 
+def has_pager(line):
+    """True si la línea sin limpiar trae la marca de un paginador."""
+    return ('More' in line or 'Press any key' in line or 'to quit' in line) and bool(PAGER_RE.search(line))
+
+
 def _apply_backspaces(line):
     """Aplica retrocesos: cada \\b borra el carácter anterior."""
     out = []

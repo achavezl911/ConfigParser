@@ -556,8 +556,10 @@ def _parse_route_tail(tail):
     return ad, metric, nh, age, iface
 
 
-def _is_whole_route_cmd(block):
-    """show ip route [vrf X|all|*], sin protocolo, prefijo ni filtro."""
+def _is_whole_route_table(block):
+    """show ip route [vrf X|all|*], sin protocolo, prefijo ni filtro, y con la salida sin cortar."""
+    if block.truncated or block.paged:
+        return False
     rest = resto_tras(command_tokens('cisco', block.cmd), 'show:2 ip:2 route:1')
     return rest is not None and not block.has_filter() and (not rest or len(rest) == 2 and casa_palabra(rest[0], 'vrf'))
 
@@ -703,7 +705,7 @@ def parse_cisco_routes(block, dev, ctx):
         if h['declared'] > len(h['seen']) and not filtered:
             block.truncated = True
     for name in nets:
-        route_table_shown(dev, block, name, nets[name], _is_whole_route_cmd(block) and not (block.truncated or unread))
+        route_table_shown(dev, block, name, nets[name], _is_whole_route_table(block) and not unread)
     return n
 
 
@@ -1873,7 +1875,7 @@ def parse_nxos_routes(block, dev, ctx):
             idx += 1
             n += 1
     for name in nets:
-        route_table_shown(dev, block, name, nets[name], _is_whole_route_cmd(block) and not block.truncated)
+        route_table_shown(dev, block, name, nets[name], _is_whole_route_table(block))
     return n
 
 

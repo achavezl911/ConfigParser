@@ -9,7 +9,7 @@ from .constantes import (CAPTURE_ANNOTATION_RE, CAPTURE_ANNOTATION_UTC_RE, COMMA
                          ECHO_LOSS_PREFIXES, KNOWN_COMMAND_RE, MODIFYING_COMMAND_RE, SESSION_END_RE, SESSION_HOP_RE,
                          TECH_NO_PARSER_RE, TECH_PRELUDE_RE, TECH_SECTION_RE, is_show_tech)
 from .util import FAILOVER_PROMPT_SEGMENTS, filename_utc, host_key, iso_utc, observe, ref
-from .entradas import clean_line, iter_file_lines
+from .entradas import clean_line, has_pager, iter_file_lines
 from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADER_RE
 from .redaccion.redactor import Redactor
 from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
@@ -175,6 +175,8 @@ class FileProcessor(object):
         for lineno, raw, ended in iter_file_lines(info):
             last_ended = ended
             text, ts = clean_line(raw, info)
+            if self.block is not None and has_pager(raw):
+                self.block.paged = True   # Block.add lo quita si la salida sigue
             ts_utc = iso_utc(ts) if ts else None
             if ts_utc is not None:
                 self.line_stamps[lineno] = ts_utc

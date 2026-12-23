@@ -90,6 +90,16 @@ class _Syslog(_Corrida):
             self.assertEqual(x, out[0])
         return out[0]
 
+    def crudo(self, texto, did):
+        """Cobertura de MG-13 con un solo archivo, escrito tal cual."""
+        self.n += 1
+        d = os.path.join(self.work, 'crudo%d' % self.n)
+        os.makedirs(d)
+        with open(os.path.join(d, 'a.txt'), 'w', encoding='utf-8', newline='') as fh:
+            fh.write(texto)
+        run = N.run_pipeline(N.Options([d], d + '_out', quiet=True, run_time=N.SELFTEST_RUN_TIME))
+        return self.cobertura(run, did, 'MG-13')
+
     def hay(self, *archivos, did=SW, n=1):
         cob, items = self.mg13(*archivos, did=did)
         self.assertEqual((cob, len(items)), (SI, n))
@@ -141,6 +151,32 @@ class TestTabla(_Syslog):
         self.no_evaluada(CAPTURAS, c + rutas(LEJOS) + ['%s#show ip route 10.99.0.9' % SW, 'Routing entry for 10.99.0.0/16',
                                                        '  Known via "static", distance 1, metric 0'])
 
+    def test_tabla_cortada_en_el_paginador(self):
+        c = ios('logging host 10.99.0.9')
+        tabla = rutas(LEJOS)
+        borra = '\x08' * 10 + ' ' * 10 + '\x08' * 10
+        for corte in ([' --More-- '], [' --More-- ', ''], [' --More-- ' + borra + SW + '#'],
+                      [' --More-- \r' + ' ' * 10 + '\r' + SW + '#'], ['\x1b[7m--More--\x1b[27m']):
+            self.no_evaluada(TABLA, c + tabla + corte)
+            self.no_evaluada(TABLA, c, tabla + corte)
+        self.no_evaluada(TABLA, c + rutas(LEJOS, cmd='show ip route vrf *') + [' --More-- '])
+        # si la salida sigue después de la marca, la tabla está entera
+        self.hay(c + tabla[:-1] + [' --More-- ', tabla[-1]])
+        self.hay(c + tabla[:-1] + [' --More-- ' + borra + tabla[-1]])
+        self.bien(c + rutas(CERCA) + [' --More-- '])
+        # --More-- como final del archivo, sin prompt ni salto de línea
+        for fin in ('', '\n'):
+            self.assertEqual(self.crudo('\n'.join(c + tabla + [' --More-- ']) + fin, SW), ('no', TABLA))
+
+    def test_busqueda_con_prefijo_que_no_se_lee(self):
+        # sigue como en la 1.6.1: el comando se lee y deja su fila, aunque el prefijo no sirva
+        for prefijo in ('10.98.0.0/255.255.0.0', '10.98.0.0/33'):
+            self.hay(ios('logging host 10.99.0.9') + rutas(LEJOS) + [
+                '%s#show ip route 10.98.0.9' % SW, 'Routing entry for ' + prefijo,
+                '  Known via "static", distance 1, metric 0'])
+            self.assertEqual([r['status'] for r in self.run_.tables['commands'] if '10.98.0.9' in r['command']], ['parsed'])
+            self.assertEqual(len(self.run_.tables['route_lookups']), 1)
+
     def test_vrf(self):
         c = ios('logging host 10.99.0.9 vrf CORP transport udp port 514')
         self.assertEqual(self.hay(c + rutas(LEJOS, cmd='show ip route vrf CORP') + rutas(DEFECTO)), [
@@ -166,7 +202,7 @@ class TestTabla(_Syslog):
 
     def test_nombre_ipv6_y_sin_servidor(self):
         for linea in ('logging host siem.example.com', 'logging host ipv6 2001:db8::9', 'logging host 2001:db8::9',
-                      'logging host 255.255.255.255'):
+                      'logging host 255.255.255.255', 'logging host 239.1.1.9', 'logging host 127.0.0.1'):
             self.no_evaluada(DIRECCION, ios(linea) + rutas(LEJOS))
         self.no_evaluada(SIN_SYSLOG, ios('logging buffered 10000') + rutas(LEJOS))
         self.no_evaluada(SIN_SYSLOG, ['%s#show version' % SW, 'Cisco IOS Software, C2960X Software, Version 15.2(7)E'] +
@@ -198,6 +234,12 @@ class TestNxos(_Syslog):
             run = N.run_pipeline(N.Options([d], d + '_out', quiet=True, run_time=N.SELFTEST_RUN_TIME))
             self.assertEqual(self.cobertura(run, NX, 'MG-13'), esperado)
 
+    def test_tabla_cortada(self):
+        c = nx('logging server 10.99.0.9 5 use-vrf default') + rutas_nx('show ip route', default='10.50.0.0/16')
+        self.assertEqual(self.crudo('\n'.join(c) + '\n', NX), SI)
+        self.assertEqual(self.crudo('\n'.join(c + ['10.99.0.0/1']), NX), ('no', TABLA))   # a media línea
+        self.no_evaluada(TABLA, c + ['--More--'], did=NX)
+
     def test_sin_use_vrf(self):
         c = nx('logging server 10.99.0.9')
         todas = 'show ip route vrf all'
@@ -223,6 +265,8 @@ class TestInterfaz(_Syslog):
             self.assertIn('which is administratively down;', self.hay(self.C + salida, did=FW)[0][1])
         self.hay(self.C + brief('down', 'down'), did=FW)
         self.hay(self.C + brief('up', 'down'), did=FW)
+        self.hay(self.C + detalle(nameif='MANAGEMENT'), did=FW)   # el ASA no distingue mayúsculas en el nameif
+        self.hay(asa('logging host MANAGEMENT 10.8.0.9') + detalle(), did=FW)
 
     def test_ftd(self):
         c = [x.replace('ASA Version 9.16(4)', 'NGFW Version 7.2.5') for x in self.C]

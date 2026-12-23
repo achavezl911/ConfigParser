@@ -100,7 +100,7 @@ def route_table_shown(dev, block, table, nets, whole):
     de dev.routes porque al unir archivos pierde las rutas repetidas. whole: la tabla está entera y se leyó completa;
     si no, solo sirve para decir que una ruta está."""
     covered = []
-    for a, b in sorted((int(n.network_address), int(n.broadcast_address)) for n in nets):
+    for a, b in sorted((int(n.network_address), int(n.broadcast_address)) for n in nets if n is not None):
         if covered and a <= covered[-1][1] + 1:
             covered[-1] = (covered[-1][0], max(b, covered[-1][1]))
         else:
