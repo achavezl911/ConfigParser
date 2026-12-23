@@ -211,6 +211,10 @@ def _acc_unread(values, parse):
 # Campos de una regla de access-control-config con los que el puerto no dice qué deja pasar la regla (1.8.0, R-08)
 ACC_CONDITIONS_RE = re.compile(r'^(?:application|url|category|reputation|time range)')
 
+# Por qué FW-13 y FW-14 no evalúan una regla (1.8.0, R-08)
+OPEN_UNREAD = 'application, URL or time condition, or an object that could not be resolved'
+OPEN_ANY = 'the source or destination is any, with no zone'
+
 
 def _new_view(dev, obj, name, category, action, ref_):
     return {'device_id': dev.device_id, 'platform': dev.platform, 'object': obj, 'name': name,
@@ -224,7 +228,9 @@ def _new_view(dev, obj, name, category, action, ref_):
             # se saben
             'any_service': False, 'service_condition': False, 'service_doubt': False, 'network_doubt': False,
             # 1.8.0 (R-08): dominios de las interfaces de salida, si la ACL del ASA solo filtra lo que sale por ellas
-            'out_domains': None}
+            'out_domains': None,
+            # 1.8.0 (R-08): lados de una regla de la ACP que no tienen dominio, y por qué
+            'open_sides': {}}
 
 
 def _finish_view_domains(run, dev, v, applied_if=None):
@@ -573,7 +579,9 @@ def build_asa_views(run, dev):
             v['is_permit'] = first['action'] in ('permit', 'trust')
             _finish_view_domains(run, dev, v, applied_ifs[0] if applied_ifs else None)
             if applied and all(a.startswith('out:') for a in applied):
-                v['out_domains'] = set(iface_domain(run, dev, a[4:])[0] for a in applied)
+                # la interfaz de salida acota un destino any; el que nombra su red va a esa red
+                doms = [addr_domains(run, dev, a.dst, out[4:])[0] for a in v['aces'] for out in applied]
+                v['out_domains'] = set().union(*doms)
             views.append(v)
     return views
 

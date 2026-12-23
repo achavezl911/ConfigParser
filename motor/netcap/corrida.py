@@ -15,7 +15,6 @@ from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATU
 from .util import fs_path, host_key, observe, ref, sha256_file, to_int
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
-from .modelo import policy_capture
 from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, parse_fmc_port, parse_fmc_protocol
 from .segmentacion import FileProcessor
 
@@ -114,7 +113,6 @@ class Run(object):
         self.warnings += 1
 
     def registry_merge(self, device_id, dev, display):
-        self.policy_captures[device_id].append(policy_capture(dev))
         if device_id in self.registry:
             reg = self.registry[device_id]
             n0 = len(reg.config_conflicts)

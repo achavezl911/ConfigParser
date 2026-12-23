@@ -25,6 +25,7 @@ APLICADAS = ('access-group IT_IN in interface INSIDE_IT', 'access-group OT_IN in
 IT, OT, PLC = '10.1.0.0 255.255.255.0', '10.2.0.0 255.255.255.0', 'host 10.2.0.10'
 SI = ('yes', 'evaluated')
 DUDA = 'the captures of the device disagree on the firewall rules'
+SIN_ZONA = 'evaluated; %d %s not evaluated: the source or destination is any, with no zone'
 SIN_SERVICIO = ('evaluated; %d %s not evaluated: application, URL or time condition, or an object that could not be resolved')
 CUALQUIERA = 'permits any service from %s to OT, including remote access and industrial ports.'
 UNA = ('yes', SIN_SERVICIO % (1, 'rule'))
@@ -178,6 +179,23 @@ class TestFW13(_OT):
         # aplicada también a la entrada de otra: por ahí sale hacia cualquier lado
         self.assertEqual(len(self.textos('SALE permit tcp any any eq 22', aplicadas=[
             'access-group SALE in interface INSIDE_IT', 'access-group SALE out interface INSIDE_IT'])), 1)
+
+    def test_acl_de_salida_por_una_interfaz_sin_dominio(self):
+        """La regla nombra la red de destino: la interfaz solo acota un destino any."""
+        def sale(linea, nombre, ip, check='FW-13'):
+            archivo = config('S ' + linea, ifaces=((nombre, ip),), aplicadas=['access-group S out interface ' + nombre])
+            return self.ver(archivo, check, zonas=ZONAS)
+        for nombre, ip in (('core', '172.30.0.1'), ('DMZ_OT', '10.3.0.1')):
+            with self.subTest(nombre=nombre):
+                self.assertEqual(sale('permit tcp %s %s eq 3389' % (IT, PLC), nombre, ip), (SI, [
+                    ('S line 1', 'medium', 'Rule "S line 1" permits remote access port tcp/3389 (rdp) from IT to OT.')]))
+                self.assertEqual(sale('permit ip %s host 10.4.0.9' % OT, nombre, ip, 'FW-14'), (SI, [
+                    ('S line 1', 'medium', 'Rule "S line 1" permits any service from OT to THIRD-PARTY.')]))
+                self.assertEqual(sale('permit tcp %s any eq 3389' % IT, nombre, ip), (SI, []))
+                self.assertEqual(sale('permit ip %s any' % OT, nombre, ip, 'FW-14'), (SI, []))
+        dos = config('S permit tcp %s any eq 3389' % IT, ifaces=(('core', '172.30.0.1'), IFACES[2]), aplicadas=[
+            'access-group S out interface ' + n for n in ('core', 'OT_NET')])
+        self.assertEqual(len(self.ver(dos, 'FW-13')[1]), 1)
 
     def test_junto_con_fw10(self):
         self.assertEqual(len(self.textos('object-group service MIX tcp', ' port-object eq 502', ' port-object eq 22',
@@ -358,6 +376,104 @@ class TestVariasCapturas(_OT):
         self.assertEqual(self.todos(config(sale, self.RDP), config(sale, self.WEB), check='FW-14')[0], SI)   # solo dudan de FW-13
 
 
+class _SinContexto(object):
+    def platform(self, nombre):
+        pass
+
+    def set_hostname(self, nombre, fuente):
+        pass
+
+
+class TestVariasEnUnArchivo(_OT):
+    """Varias capturas en el mismo archivo dan lo mismo que en archivos separados."""
+    V = TestVariasCapturas
+    RDP, WEB, CIERRA, LUN, MIE = V.RDP, V.WEB, V.CIERRA, V.LUN, V.MIE
+
+    def uno(self, *capturas, check='FW-13'):
+        """Lo que sale con las capturas en un archivo, en todos los órdenes, y con cada una en el suyo."""
+        esperado = TestVariasCapturas.todos(self, *capturas, check=check)
+        for orden in itertools.permutations(capturas):
+            cobertura, items = self.ver([x for c in orden for x in c], check)
+            self.assertEqual((cobertura, [x[2].split(' port ')[-1].split(' (')[0] for x in items]), esperado)
+        return esperado
+
+    def test_con_hora_vale_la_mas_reciente(self):
+        self.assertEqual(self.uno(config(self.RDP, sello=self.LUN), config(self.CIERRA, sello=self.MIE)), (SI, []))
+        self.assertEqual(self.uno(config(self.CIERRA, sello=self.LUN), config(self.RDP, sello=self.MIE)), (SI, ['tcp/3389']))
+        cobertura, items = self.uno(config(self.RDP, sello=self.LUN), config(aplicadas=(), sello=self.MIE))   # sin la ACL
+        self.assertEqual((cobertura[1][:18], items), ('no policy captured', []))
+        cobertura, items = self.uno(config(self.RDP, sello=self.LUN), config(self.RDP, aplicadas=APLICADAS[1:], sello=self.MIE))
+        self.assertEqual((cobertura[1][:18], items), ('no policy captured', []))
+
+    def test_sin_hora_no_se_afirma(self):
+        arranque = config(self.RDP, cmd='show startup-config')
+        inactiva = config(self.RDP + ' inactive')
+        for otra in (config(self.CIERRA), config(), config(self.RDP, aplicadas=APLICADAS[1:]), inactiva, mostrada(self.CIERRA)):
+            self.assertEqual(self.uno(config(self.RDP), otra), (('no', DUDA), []))
+        self.assertEqual(self.uno(arranque, config(self.CIERRA)), (('no', DUDA), []))
+        self.assertEqual(self.uno(ASA + mostrada(self.RDP), mostrada(self.CIERRA)), (('no', DUDA), []))
+        self.assertEqual(self.uno(ASA + mostrada(self.WEB), mostrada(self.WEB, 'PROV_IN permit tcp 10.4.0.0 255.255.255.0 %s eq 22' % PLC)),
+                         (('no', DUDA), []))
+        self.assertEqual(self.uno(config('OT_IN permit ip %s any' % OT), config('OT_IN deny ip %s any' % OT), check='FW-14'),
+                         (('no', DUDA), []))
+        # cambia lo que hay detrás de un nombre: el grupo o la interfaz
+        uno, otro = (config('object-group service ADM tcp', ' port-object eq ' + p,
+                            'IT_IN permit tcp %s %s object-group ADM' % (IT, PLC)) for p in ('3389', '443'))
+        self.assertEqual(self.uno(uno, otro), (('no', DUDA), []))
+        uno, otro = (config('IT_IN permit tcp any any eq 3389', aplicadas=APLICADAS[:1], ifaces=IFACES[:2] + ((n, ip),))
+                     for n, ip in (('OT_NET', '10.2.0.1'), ('DMZ_OT', '10.3.0.1')))
+        self.assertEqual(self.uno(uno, otro), (('no', DUDA), []))
+
+    def test_tres_y_mezcladas(self):
+        self.assertEqual(self.uno(config(self.RDP, sello=self.LUN), config(self.WEB, sello='10:00:00.123 UTC Tue Nov 24 2026'),
+                                  config(self.CIERRA, sello=self.MIE)), (SI, []))
+        lunes = config(self.RDP, sello=self.LUN) + mostrada(self.RDP)
+        miercoles = config(self.CIERRA, sello=self.MIE) + mostrada(self.CIERRA)
+        self.assertEqual(self.ver(lunes + miercoles, 'FW-13'), (SI, []))
+        self.assertEqual(self.ver(miercoles + lunes, 'FW-13'), (SI, []))
+
+    def test_la_hora_del_show_version(self):
+        """La hora del cambio va con la captura que le sigue, no con la anterior."""
+        def con(regla, cambio):
+            return ASA[:-1] + ['Configuration last modified by admin at ' + cambio] + config(
+                regla, sello='10:00:00.123 UTC Sun Nov 22 2026')
+        self.assertEqual(self.uno(con(self.RDP, self.LUN), con(self.CIERRA, self.MIE)), (SI, []))
+        self.assertEqual(self.uno(con(self.CIERRA, self.LUN), con(self.RDP, self.MIE)), (SI, ['tcp/3389']))
+        # entre dos configuraciones no se sabe de cuál es: no se afirma, aunque la hora de guardado parezca ordenarlas
+        for a, b in ((self.RDP, self.CIERRA), (self.CIERRA, self.RDP)):
+            self.assertEqual(self.ver(config(a, sello=self.LUN) + con(b, self.MIE), 'FW-13'), (('no', DUDA), []))
+            self.assertEqual(self.ver(config(a, sello=self.LUN) + con(b, self.MIE) + config(self.WEB, sello=self.MIE), 'FW-13'),
+                             (('no', DUDA), []))
+        version = con(self.RDP, self.LUN)[:len(ASA)] + [FW + '# ']
+        self.assertEqual(self.ver(con(self.RDP, self.MIE) + config(self.CIERRA, sello=self.LUN), 'FW-13')[1][0][0], 'IT_IN line 1')
+        self.assertEqual(self.ver(config(self.RDP) + version + config(self.CIERRA), 'FW-13'), (('no', DUDA), []))
+        # con otro show version después, la hora sí es de la primera
+        self.assertEqual(self.ver(config(self.RDP, sello=self.LUN) + version + con(self.CIERRA, self.MIE), 'FW-13'), (SI, []))
+
+    def test_objeto_con_el_mismo_nombre_en_dos_bloques(self):
+        """Cada configuración tiene su objeto, aunque Python dé al segundo bloque la dirección del primero."""
+        dev, b = N.DeviceData(), N.Block('cisco', 'show running-config', 1, 'a.txt')
+        for inicio, port in ((1, '3389'), (50, '443')):
+            b.line_start = inicio
+            b.lines = [(inicio + i, x) for i, x in enumerate((': Saved', 'object-group service ADM tcp', ' port-object eq ' + port,
+                                                              ': end'), 1)]
+            N.parse_cisco_running_config(b, dev, _SinContexto())
+        self.assertEqual([o['members'] for o in dev.objects], [['port-object eq 3389'], ['port-object eq 443']])
+
+    def test_una_captura_sigue_siendo_una(self):
+        """Los comandos de la misma captura, o repetidos sin cambios, no se separan."""
+        completa = config('object-group service ADM tcp', ' port-object eq 3389',
+                          'IT_IN permit tcp %s %s object-group ADM' % (IT, PLC))
+        grupo = 'IT_IN permit tcp %s %s object-group ADM' % (IT, PLC)
+        desplegada = mostrada(grupo)
+        desplegada.insert(2, '  ' + ace(self.RDP, 1) + ' (hitcnt=0) 0x5e6f7a8b')
+        parcial = [FW + '# show running-config access-list', ace(grupo), FW + '# ']
+        for extra in ([], desplegada, parcial, completa, desplegada + parcial, desplegada * 2):
+            self.assertEqual(self.ver(completa + extra, 'FW-13')[0], SI)
+            self.assertEqual([x[0] for x in self.ver(completa + extra, 'FW-13')[1]], ['IT_IN line 1'])
+            self.assertNotIn(FW, self.run_.policy_versions)
+
+
 def acc(*reglas):
     out = ['> show access-control-config', '', '===============[ POL ]===============', 'Description               :',
            'Default Action            : Block', '', '===============[ Rule Set: Mandatory (User) ]================']
@@ -398,7 +514,7 @@ class TestFTD(_OT):
     def test_condiciones(self):
         """Con aplicación, URL u horario, o un puerto que no se pudo leer, no se dice «cualquier servicio»."""
         red = ('Destination Networks', '10.2.0.0/24')
-        for campo in (('Applications', 'SSH (846)'), ('URLs', 'www.example.com'), ('Category', 'Gambling'),
+        for campo in (('Applications', 'SSH (846)'), ('URLs', 'www.example.com'), ('Category', 'Gambling'), ('Reputation', 'High'),
                       ('Time Range', 'TURNO'), ('Destination Ports', ['OBJ_RARO (group)', 'OTRO'])):
             with self.subTest(campo=campo):
                 self.assertEqual(self.regla(red, campo), (UNA, []))
@@ -431,6 +547,10 @@ class TestFTD(_OT):
                 did, = [d['device_id'] for d in run.tables['devices']]
                 self.assertEqual((self.cobertura(run, did, 'FW-13'), [(f['severity'], f['description'])
                                                                       for f in self.hallazgos(run, did, 'FW-13')]), esperado)
+                # en un solo archivo, lo mismo
+                run1 = self.correr({FTD + '.txt': version + [y for x in orden for y in x]}, ZONAS, REDES)
+                self.assertEqual((self.cobertura(run1, did, 'FW-13'), [(f['severity'], f['description'])
+                                                                       for f in self.hallazgos(run1, did, 'FW-13')]), esperado)
                 if archivos == (lista, todo):   # comparar capturas no repite las notas de contadores
                     self.assertEqual(run.counter_notes, [(did, '268435500', 'Rule Hits=9, ACL=5')])
 
@@ -481,6 +601,32 @@ class TestPfSense(_OT):
         for x, y in ((uno, self.archivo), (self.archivo, uno)):
             run = self.correr({'a.txt': x, 'b.txt': y}, ZONAS, REDES)
             self.assertEqual((self.cobertura(run, PF, 'FW-13'), self.hallazgos(run, PF, 'FW-13')), (('no', DUDA), []))
+            self.assertEqual(self.ver(x + y, 'FW-13', did=PF), (('no', DUDA), []))
+            self.assertEqual(len(self.ver(x + x, 'FW-13', did=PF)[1]), len(self.ver(x, 'FW-13', did=PF)[1]))
+
+    def test_config_xml(self):
+        """Dos config.xml en un archivo: el comando se lee igual que antes y las reglas que cambian no se afirman."""
+        prompt = '[2.6.0-RELEASE][admin@%s.lab.local]/root: ' % PF
+
+        def xml(port):
+            return [prompt + 'cat /conf/config.xml', '<?xml version="1.0"?>', '<pfsense>', '<system>', '<hostname>%s</hostname>' % PF,
+                    '</system>', '<interfaces>', '<lan>', '<if>igb1</if>', '<descr>INSIDE_IT</descr>', '<ipaddr>10.1.0.1</ipaddr>',
+                    '<subnet>24</subnet>', '</lan>', '</interfaces>', '<filter>', '<rule>', '<type>pass</type>',
+                    '<interface>lan</interface>', '<protocol>tcp</protocol>', '<source>', '<address>10.1.0.0/24</address>', '</source>',
+                    '<destination>', '<address>10.2.0.0/24</address>', '<port>%d</port>' % port, '</destination>',
+                    '<descr>regla uno</descr>', '</rule>', '</filter>', '</pfsense>', prompt]
+        solo = self.ver(xml(3389), 'FW-13', did=PF)
+        self.assertEqual((solo[0], len(solo[1])), (SI, 1))
+        self.assertEqual(set(c['status'] for c in self.run_.tables['commands'] if 'config.xml' in c['command']), {'parsed'})
+        for a, b in ((3389, 443), (443, 3389)):
+            self.assertEqual(self.ver(xml(a) + xml(b), 'FW-13', did=PF), (('no', DUDA), []))
+        filtrado = [prompt + 'grep descr /cf/conf/config.xml', '<descr>regla uno</descr>', prompt]
+        self.assertEqual(len(self.ver(xml(3389) + filtrado, 'FW-13', did=PF)[1]), 1)
+        self.assertEqual(set(c['status'] for c in self.run_.tables['commands'] if 'config.xml' in c['command']), {'parsed'})
+        # config.xml y pfctl de la misma captura no se escriben igual: no son dos capturas
+        self.pf('pass in quick on igb1 inet proto tcp from 10.1.0.0/24 to 10.2.0.0/24 port = rdp')
+        self.assertEqual(self.ver(self.archivo + xml(3389), 'FW-13', did=PF)[0], SI)
+        self.assertNotIn(PF, self.run_.policy_versions)
 
 
 class TestPoliticaPDF(unittest.TestCase):
@@ -502,7 +648,9 @@ class TestPoliticaPDF(unittest.TestCase):
                      for n in ('finding_items', 'checks_coverage'))
         self.otras = [(c['evaluated'], c['reason'].split(':')[0]) for c in filas['checks_coverage']
                       if c['device_id'] == ACP.PLANTA and c['check'] in ('FL-06', 'FL-07')]
-        return [c['reason'] for c in filas['checks_coverage'] if (c['device_id'], c['check']) == (ACP.PLANTA, 'FW-13')][0], [
+        motivo, self.motivo14 = [[c['reason'] for c in filas['checks_coverage'] if (c['device_id'], c['check']) == (
+            ACP.PLANTA, check)][0] for check in ('FW-13', 'FW-14')]
+        return motivo, [
             (f['check'], f['severity'], f['description'], f['confidence']) for f in filas['finding_items']
             if f['device_id'] == ACP.PLANTA and f['object'] == '7' and f['check'] in ('FW-13', 'FW-14')]
 
@@ -529,6 +677,29 @@ class TestPoliticaPDF(unittest.TestCase):
         self.assertEqual(self.regla(Applications=['SSH'], Destination_Ports=['TCP (6):22'])[1], [
             ('FW-13', 'medium', 'Rule "Historiador-FQDN" permits remote access port tcp/22 (ssh) from IT to OT.', 'confirmed by config')])
         self.assertEqual(self.regla(Destination_Ports=['TCP (6):23'])[1], [])   # FW-04
+        self.assertEqual(self.regla(Source_Ports=['TCP (6):1024-65535', 'PUERTO-QUE-FALTA'])[1], [])
+
+    def test_un_lado_any_sin_zona(self):
+        """Sin zona y con la red en any no hay dominio: la regla se cuenta como no evaluada."""
+        no = '; ' + SIN_ZONA.split('; ')[1] % (1, 'rule')
+        a_ot = dict(Source_Zones=[], Source_Networks=[])
+        de_ot = dict(Source_Zones=['OT_SCADA'], Destination_Zones=[], Destination_Networks=[], Destination_Ports=['TCP (6):443'])
+        for campos in (dict(a_ot, Destination_Ports=['TCP (6):3389']), dict(a_ot, Destination_Networks=['10.20.0.0/16'])):
+            with self.subTest(campos=campos):
+                motivo, items = self.regla(**campos)
+                self.assertEqual(items, [])
+                self.assertTrue(motivo.endswith(no), motivo)
+                self.assertNotIn('not evaluated', self.motivo14)
+        motivo, items = self.regla(**de_ot)
+        self.assertEqual((items, 'not evaluated' in motivo), ([], False))
+        self.assertTrue(self.motivo14.endswith(no), self.motivo14)
+        # un puerto que no es de acceso remoto no importa a FW-13; lo que no se resolvió se dice con su motivo
+        self.assertNotIn('not evaluated', self.regla(**dict(a_ot, Destination_Ports=['TCP (6):443']))[0])
+        self.assertNotIn('not evaluated', self.regla(Source_Zones=[], Source_Networks=['10.20.40.0/24'],   # OT-DMZ
+                                                     Destination_Ports=['TCP (6):3389'])[0])
+        motivo, items = self.regla(Source_Zones=[], Source_Networks=['RED-QUE-FALTA'], Destination_Ports=['TCP (6):3389'])
+        self.assertEqual(items, [])
+        self.assertTrue(motivo.endswith('; ' + SIN_SERVICIO.split('; ')[1] % (1, 'rule')), motivo)
 
     def test_salida(self):
         for app in ({}, {'Applications': ['HTTPS']}):   # FW-14 no depende del servicio

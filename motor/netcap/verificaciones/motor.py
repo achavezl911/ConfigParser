@@ -15,6 +15,7 @@ from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
+from ..politicas.vistas import OPEN_ANY, OPEN_UNREAD
 from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, MOTIVO_REGLAS_DUDOSAS, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG,
                      MOTIVOS_SYSLOG, NOTE_INFERRED_DOMAIN, NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity, _pairs_cross,
                      _unknown_involved, afirma_ausencia, excluida_por_filtro, is_external_iface)
@@ -242,7 +243,7 @@ class CheckEngine(CheckEngineV12):
     @staticmethod
     def ot_rules(views):
         """Lo que FW-13 y FW-14 dicen de una política: ({(verificación, regla, severidad, texto, nota): (referencia,
-        confianza)}, reglas hacia OT cuyo servicio no se sabe). UNKNOWN no cuenta como origen ni como destino; una regla
+        confianza)}, reglas que no se pueden evaluar y por qué). UNKNOWN no cuenta como origen ni como destino; una regla
         con FW-01 no se repite, ni los puertos que ya reporta FW-04."""
         out, unclear = {}, set()
         insecure = set((p, port) for p, port, _name in INSECURE_PORTS)
@@ -253,10 +254,11 @@ class CheckEngine(CheckEngineV12):
                 src, dst = v['src_domains'] & set(sources), v['dst_domains'] & set(targets)
                 if v['out_domains'] is not None:
                     dst &= v['out_domains']
-                if not src or not dst:
+                sides = v['open_sides']
+                if not (src or 'src' in sides) or not (dst or 'dst' in sides):
                     continue
                 if v['network_doubt']:
-                    unclear.add((check, v['object']))
+                    unclear.add((check, v['object'], OPEN_UNREAD))
                     continue
                 label, origin = v['name'] or v['object'], '/'.join(sorted(src))
                 severity = 'medium'
@@ -277,8 +279,12 @@ class CheckEngine(CheckEngineV12):
                         desc = 'Rule "%s" permits remote access port %s from %s to OT.' % (label, ', '.join(ports), origin)
                     else:
                         if v['service_doubt']:
-                            unclear.add((check, v['object']))
+                            unclear.add((check, v['object'], OPEN_UNREAD))
                         continue
+                if not src or not dst:
+                    whys = [sides[k] for k, found in (('src', src), ('dst', dst)) if not found]
+                    unclear.add((check, v['object'], OPEN_UNREAD if OPEN_UNREAD in whys else OPEN_ANY))
+                    continue
                 known = dict(v, src_domains=src, dst_domains=dst)   # UNKNOWN no baja la severidad ni la confianza
                 out.setdefault((check, str(v['object']), severity, desc, _domain_note(known)),
                                (v['ref'], _rule_confidence(known)))
@@ -303,9 +309,10 @@ class CheckEngine(CheckEngineV12):
             unclear = set(x for _out, rules in found for x in rules if x[0] == check)
             disagree = any(k != sure for k in keys)
             why = acp_check_reason(dev, views, check) if dev.platform == ACP_PLATFORM else 'evaluated'
-            if unclear:
-                why += '; %d %s not evaluated: application, URL or time condition, or an object that could not be ' \
-                       'resolved' % (len(unclear), 'rule' if len(unclear) == 1 else 'rules')
+            for text in (OPEN_UNREAD, OPEN_ANY):
+                n = len(set(x[1] for x in unclear if x[2] == text))
+                if n:
+                    why += '; %d %s not evaluated: %s' % (n, 'rule' if n == 1 else 'rules', text)
             if disagree:
                 why = '%s; %s' % (why, MOTIVO_REGLAS_DUDOSAS) if sure else MOTIVO_REGLAS_DUDOSAS
             self.cover(did, check, bool(sure) or not disagree, why)

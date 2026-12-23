@@ -12,7 +12,7 @@ from .constantes import FIREWALL_PLATFORMS, INFERRED_SOURCE, UNKNOWN_DOMAIN, Fat
 from .util import _unique, dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_no, to_int
 from .ipv4 import is_ipv4, make_net
 from .comandos import patron_exclusion
-from .modelo import DeviceData, expand_iface, iface_key
+from .modelo import ALL_ACLS_RE, DeviceData, expand_iface, iface_key
 from .parsers.comunes import TZ_OFFSETS, expand_vlan_list
 from .parsers.cisco import config_iface_vrf, config_syslog_server
 from .parsers.conmutacion import config_span
@@ -930,7 +930,6 @@ def mirror_sessions(run, devices):
 
 # --- Reglas de un firewall con varias capturas (1.8.0, R-08; P-1 y P-2) --------------------
 
-_ALL_ACLS_RE = re.compile(r'^sh\S*\s+access-l\S*$', re.I)   # show access-list, sin nombre ni filtro
 _ACL_FIELDS = ('acl', 'line', 'row_type', 'rule_id', 'action', 'protocol', 'src_if', 'src', 'src_port', 'dst_if', 'dst',
                'dst_port', 'inactive', 'time_range')
 _IFACE_FIELDS = ('nameif', 'ipv4', 'prefix_len', 'management_only')
@@ -975,7 +974,7 @@ def _policy_version(run, dev, layers):
                 acls.add(name)
                 v.acl_meta[name] = dict((k, x) for k, x in cap.acl_meta.get(name, {}).items()
                                         if k not in ('applied', 'control_plane'))
-        all_acls = all_acls or bool(cap.acl_rows) and any(_ALL_ACLS_RE.match(c['command'].strip()) for c in cap.commands)
+        all_acls = all_acls or bool(cap.acl_rows) and any(ALL_ACLS_RE.match(c['command'].strip()) for c in cap.commands)
         new = [o for o in cap.objects if (o['kind'], o['name']) not in objects]
         v.objects += new
         objects.update((o['kind'], o['name']) for o in new)
@@ -1014,8 +1013,8 @@ def policy_versions(run, devices):
         for cap in caps:
             merge_config_acls(cap)
         said = [(cap, _policy_content(cap)) for cap in caps]
-        dated = _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa')
-        dated = [[c for c in dated if c['file'] in cap.source_files] for cap, _x in said]
+        zones = _zone_configs(dev)
+        dated = [[] if cap.undated else _captures(cap, zones, dev.platform == 'cisco_asa') for cap, _x in said]
         keep = {}
         for i, (cap, content) in enumerate(said):
             older = [j for j, (o, _x) in enumerate(said) if j != i and _whole_config(o) and

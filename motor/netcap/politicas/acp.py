@@ -9,7 +9,7 @@ from ..util import host_key
 from ..seudonimizacion import Pseudonymizer
 from ..modelo import DeviceData, determine_platform
 from ..dominios import domain_heuristic
-from .vistas import (ACE_EXPANSION_CAP, ANY, FULL_PORTS, NAce, _new_view, ace_covers, build_asa_views,
+from .vistas import (ACE_EXPANSION_CAP, ANY, FULL_PORTS, OPEN_ANY, OPEN_UNREAD, NAce, _new_view, ace_covers, build_asa_views,
                      build_ftd_views, build_pf_views)
 
 
@@ -271,6 +271,11 @@ def build_acp_views(run, dev):
         sd, ss = _acp_side_domains(run, dev, r['zonas_origen'], r['redes_origen'])
         dd, ds = _acp_side_domains(run, dev, r['zonas_destino'], r['redes_destino'])
         v['src_domains'], v['dst_domains'], v['domain_sources'] = sd, dd, ss | ds
+        # 1.8.0 (R-08): un lado sin zona y con la red en any o sin resolver no tiene dominio; la regla se declara sin evaluar
+        for side, zonas, redes in (('src', r['zonas_origen'], r['redes_origen']),
+                                   ('dst', r['zonas_destino'], r['redes_destino'])):
+            if (zonas.any or not zonas.elementos) and not (redes.elementos and not redes.any):
+                v['open_sides'][side] = OPEN_UNREAD if zonas.unknown or redes.unknown else OPEN_ANY
         svcs = []
         for p in ([] if r['puertos_destino'].any else r['puertos_destino'].elementos):
             if p[0] in ('tcp', 'udp') and (p[1], p[2]) != FULL_PORTS:

@@ -73,6 +73,7 @@ class DeviceData(object):
         self.cfg = collections.defaultdict(list)
         self.flags = set()
         self.source_files = set()
+        self.undated = False   # 1.8.0 (R-08): captura de la política con una hora que puede ser de otra
         for a in self.LIST_ATTRS:
             setattr(self, a, [])
         self.superseded_config_blocks = []   # configuraciones completas reemplazadas por una más reciente
@@ -274,15 +275,118 @@ def policy_capture(dev):
     cap = DeviceData()
     cap.device_id = dev.device_id
     cap.acc = dev.acc
-    cap.source_files = set(dev.source_files)
+    cap.undated = dev.undated
     for attr in ('acl_rows', 'objects', 'pf_rules', 'config_blocks', 'commands'):
         setattr(cap, attr, list(getattr(dev, attr)))
-    cap.cfg['acl_config_rows'] = list(dev.cfg.get('acl_config_rows', []))
+    for key in ('acl_config_rows', 'config_modified'):
+        cap.cfg[key] = list(dev.cfg.get(key, []))
     for name, meta in dev.acl_meta.items():
         cap.acl_meta[name] = dict((k, v.copy() if isinstance(v, (dict, list)) else v) for k, v in meta.items())
     for key, rec in dev.ifaces.items():
         cap.ifaces[key] = dict(rec)
     return cap
+
+
+ALL_ACLS_RE = re.compile(r'^sh\S*\s+access-l\S*$', re.I)   # show access-list, sin nombre ni filtro
+POLICY_PARSERS = ('parse_cisco_running_config', 'parse_asa_access_list', 'parse_cisco_show_version',
+                  'parse_ftd_acc', 'parse_pf_rules', 'parse_pf_config_xml')
+_ACE_FIELDS = ('line', 'action', 'protocol', 'src_if', 'src', 'src_port', 'dst_if', 'dst', 'dst_port')
+
+
+class _QuietContext(object):
+    """Contexto para leer otra vez un bloque: no cambia la sesión."""
+
+    def platform(self, name):
+        pass
+
+    def set_hostname(self, name, source):
+        pass
+
+    set_hostname_if_unknown = set_hostname
+
+
+class PolicySession(object):
+    """1.8.0 (R-08): las capturas de la política que trae una sesión. Un archivo puede tener varias (la configuración del
+    lunes y la del miércoles): cuando un bloque contradice lo que ya se leyó, empieza otra. DeviceData las mezcla."""
+
+    def __init__(self, dev):
+        self.dev = self.whole = dev   # dev: donde queda la captura en curso; whole: el equipo de la sesión
+        self.facts, self.complete, self.parts = {}, set(), []
+        self.hour_last = False   # lo último que se leyó de la política es la hora de un show version
+
+    def before(self, block):
+        """Lo que hay antes de leer un bloque que habla de la política."""
+        if block.parser_name not in POLICY_PARSERS:
+            return None
+        dev = self.whole
+        return [len(x) for x in self._lists(dev)], policy_capture(self.dev) if self.facts else None
+
+    def after(self, block, mark):
+        if mark is not None:
+            facts, complete = self._facts(block, mark[0])
+            if any(self.facts.get(k, x) != x or k not in self.facts and k[0] in self.complete for k, x in facts.items()) or \
+                    any(k not in facts and k[0] in complete for k in self.facts):
+                # la hora de un show version que está entre dos capturas puede ser de cualquiera de las dos
+                self._cut(mark[1], self.hour_last and ('modified', '') not in facts)
+                self.facts, self.complete = {}, set()
+            self.hour_last = ('modified', '') in facts
+            self.facts.update(facts)
+            self.complete |= complete
+        if self.dev is not self.whole:
+            block.parser(block, self.dev, _QuietContext())
+
+    def command(self, entry):
+        if self.dev is not self.whole:
+            self.dev.commands.append(entry)
+
+    def captures(self):
+        return self.parts + [policy_capture(self.dev)]
+
+    def _cut(self, cap, doubt):
+        cap.undated = cap.undated or doubt
+        self.parts.append(cap)
+        self.dev = DeviceData()
+        self.dev.undated = doubt
+
+    @staticmethod
+    def _lists(dev):
+        return (dev.acl_rows, dev.cfg['acl_config_rows'], dev.objects, dev.pf_rules, dev.config_blocks,
+                dev.cfg['config_modified'])
+
+    def _facts(self, block, sizes):
+        """({qué: lo que dice el bloque}, clases de las que el bloque dice todo: lo que no trae, no existe)."""
+        shown, config, objects, pf, blocks, modified = [x[n:] for x, n in zip(self._lists(self.whole), sizes)]
+        facts, complete = {}, set()
+        for kind, rows in (('shown', shown), ('config', config)):
+            for r in rows:
+                if r['row_type'] == 'remark':
+                    continue
+                ace = [r[k] for k in _ACE_FIELDS]
+                facts.setdefault((kind, r['acl']), []).append(ace + [r['inactive'], r.get('time_range')])
+                if r['parent'] is None:   # se compara con la otra fuente: la configuración no despliega los grupos
+                    facts.setdefault(('acl', r['acl']), []).append(ace)
+        if shown and ALL_ACLS_RE.match(block.cmd.strip()):
+            complete.update(('shown', 'acl'))
+        for o in objects:
+            facts.setdefault(('object', o['kind'], o['name']), []).append([o.get('proto', ''), o['members']])
+        if pf:
+            facts['pf', block.parser_name] = [sorted((k, r[k]) for k in r if k != 'ref') for r in pf]
+        if block.parser_name == 'parse_ftd_acc':
+            facts['acc', ''] = [[r['name'], r['section'], list(r['fields'].items())] for r in self.whole.acc['rules']]
+        if modified:
+            facts['modified', ''] = [e['value'] for e in modified]
+        for cb in blocks if block.parser_name == 'parse_cisco_running_config' else ():
+            iface = None
+            for _ln, t in cb['lines']:
+                if not t[:1].isspace():
+                    iface = t.strip() if t.startswith('interface ') else None
+                    if t.startswith('access-group '):
+                        facts.setdefault(('applied', ''), []).append(t.split())
+                elif iface and t.split()[:1] in (['nameif'], ['ip'], ['management-only']):
+                    facts.setdefault(('iface', iface), []).append(t.split())
+            if cb['complete'] or cb['exclude'] is not None:
+                complete.update(('config', 'acl', 'object', 'applied', 'iface'))
+        return facts, complete
 
 
 class Record(object):

@@ -1318,13 +1318,13 @@ def _parse_asa_config(block, dev, ctx):
                 ctxl = 'object'
                 kind = '%s %s' % (k, toks[1])
                 # 'object network X' aparece dos veces en la configuración del ASA (definición y bloque 'nat'):
-                # es el mismo objeto de este bloque de configuración
+                # es el mismo objeto de este bloque de configuración (id(block) se repite: Python reusa la dirección)
                 oidx = dev.__dict__.setdefault('_obj_index', {})
-                obj = oidx.get((id(block), kind, toks[2]))
+                obj = oidx.get((block.line_start, kind, toks[2]))
                 if obj is None:
                     obj = {'kind': kind, 'name': toks[2], 'members': [], 'ref': r,
                            'proto': toks[3] if len(toks) > 3 else ''}
-                    oidx[(id(block), kind, toks[2])] = obj
+                    oidx[(block.line_start, kind, toks[2])] = obj
                     dev.objects.append(obj)
                 n += 1
             elif k == ':' and s.startswith(': Hardware:'):
