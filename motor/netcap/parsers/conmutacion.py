@@ -7,7 +7,7 @@ from ..ipv4 import IPV4_FULL_RE, mask_to_len
 from ..comandos import casa_palabra, exclusiones, resto_tras
 from ..modelo import ArpRec, MacRec, iface_key
 from .registro import _p2
-from .comunes import _cmd_vrf, iface_shown, port_state, ports_shown
+from .comunes import _cmd_vrf, iface_shown, interrupted, port_state, ports_shown
 
 
 # =============================================================================
@@ -209,6 +209,8 @@ def _states_shown(block, dev):
             clean = False
         elif re.match(r'^\s{2,}\d', t):   # los contadores del último puerto
             last = ln
+        elif t[:1].strip() and not t.startswith('admin state is '):   # NX-OS; lo demás de un puerto lleva sangría
+            clean = False
     ports_shown(dev, block, rows, 'show:2 interfaces:3', clean, last)
 
 
@@ -455,6 +457,34 @@ def _span_sources(text, direction, kind):
     return out
 
 
+def config_span(lines):
+    """1.8.0 (R-11): {sesión: contenido} de las líneas 'monitor session' de una configuración de IOS o NX-OS, para saber si
+    otra captura dice lo mismo: orígenes, si alguno es una VLAN, destinos y filtro."""
+    out, cur = {}, None
+    for t in lines:
+        m = re.match(r'^monitor session (\d+)\b(.*)$', t)
+        if m:
+            cur = out.setdefault(m.group(1), {'sources': [], 'vlan': False, 'dest': [], 'filter': ''})
+        elif not t[:1].isspace():
+            cur = None
+        if cur is None:
+            continue
+        text = (m.group(2) if m else t).strip()
+        m = re.match(r'^(source|destination) interface (.+)$', text)
+        ports = re.sub(r'(?<=\d)\s+-\s+(?=\d)', '-', m.group(2)) if m else ''
+        ports = re.match(r'(?:[A-Za-z-]*\d[\d/.:-]*[\s,]*)*', ports).group(0)   # hasta 'rx', 'encapsulation'...
+        if m and m.group(1) == 'source':
+            way = re.search(r'\b(rx|tx)\s*$', text)
+            cur['sources'] += _span_sources(ports, way.group(1) if way else 'both', 'interface')
+        elif m:
+            cur['dest'] += [p for d in _ports_list(ports) for p in expand_port_range(d)]
+        elif re.match(r'^source (?:remote )?vlan ', text):
+            cur['vlan'] = True
+        elif re.match(r'^filter vlan ', text):
+            cur['filter'] += ',' + re.sub(r'\s+', '', text[len('filter vlan '):])
+    return out
+
+
 def _span_source_kind(label):
     """'vlan', 'interface' o '' (dirección IP, id de ERSPAN...) según el rótulo del origen."""
     if re.search(r'\bvlans?\b', label):
@@ -477,7 +507,7 @@ def _sessions_shown(block, dev, sessions, last, other):
     sesiones, solo si la salida no dice otra cosa). Si la salida se cortó, la última queda sin terminar ('cut')."""
     if exclusiones(block.cmd) not in (None, []):
         return
-    cut = block.truncated or last < block.paged
+    cut = block.truncated or last < block.paged or interrupted(block)
     said = {}
     for i, c in enumerate(sessions):
         s = said.setdefault(c['session'], {'kinds': [], 'sources': [], 'dest': [], 'filter': '', 'cut': False, 'ref': c['ref']})
@@ -488,7 +518,7 @@ def _sessions_shown(block, dev, sessions, last, other):
         s['cut'] = s['cut'] or bool(c.get('unread')) or cut and i == len(sessions) - 1
     rest = resto_tras(block.base_cmd().split(), 'show:2 monitor:3')
     rest = rest[1:] if rest and casa_palabra(rest[0], 'session:1') else rest
-    whole = not cut and (not rest or casa_palabra(rest[0], 'all:1')) and bool(sessions or not other)
+    whole = not cut and not any(c.get('unread') for c in sessions) and (not rest or casa_palabra(rest[0], 'all:1')) and bool(sessions or not other)
     if said or whole:
         dev.cfg['span_shown'].append({'sessions': said, 'whole': whole, 'file': block.file, 'start': block.line_start,
                                       'ref': block.ref()})
@@ -506,7 +536,7 @@ def parse_span(block, dev, ctx):
         s = t.strip()
         if not s or re.match(r'^-{3,}$', s):
             continue
-        other = other or not re.match(r'(?i)^%?\s*no\b.*\b(?:span|monitor|sessions?)\b', s)
+        other = other or not re.match(r'(?i)^(?:%|note:)?\s*no\b.*\b(?:span|monitor|sessions?)\b', s)
         m = re.match(r'^[Ss]ession(?:\s+Number)?[\s.:]*(\d+)\s*$', s)
         if m:
             cur = {'session': m.group(1), 'type': '', 'state': '', 'sources': [], 'dest': [], 'ref': block.ref(ln),
@@ -530,16 +560,18 @@ def parse_span(block, dev, ctx):
             continue
         m = re.match(r'^(.+?)(?:\s*:\s*|\.{2,}\s*)(.*)$', s)
         if not m:
+            if not all(re.match(r'^[A-Za-z-]*\d[\d/.:-]*$', p) for p in _ports_list(s)):
+                cur['unread'] = True   # otro texto: la sesión pudo quedar sin terminar
+                continue
+            last = ln
             if key == 'src':   # NX-OS parte las listas largas: solo para L2-02 y L2-03, la tabla queda como estaba
-                more = _span_sources(s, way, kind)
-                if all(re.match(r'^[A-Za-z-]*\d[\d/.:-]*$', p[0]) for p in more):
-                    cur.setdefault('more', []).extend(more)
-                    last = ln
-                else:
-                    cur['unread'] = True
+                cur.setdefault('more', []).extend(_span_sources(s, way, kind))
             continue
         k = re.sub(r'\s+', ' ', m.group(1).strip().lower())
-        last = ln if re.match(r'^[a-z][a-z ]*$', k) else last
+        if re.match(r'^[a-z][a-z0-9 /().-]*$', k) and not re.search(r' \d', k):
+            last = ln
+        else:   # un mensaje de la consola o del cierre de la conexión, no un campo
+            cur['unread'] = True
         v = m.group(2).strip()
         k = {'rx only': 'rx', 'tx only': 'tx', 'ingress': 'rx', 'egress': 'tx'}.get(k, k)
         if k == 'type':

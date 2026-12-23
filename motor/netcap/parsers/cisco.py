@@ -440,6 +440,7 @@ def parse_ios_int_status(block, dev, ctx):
             name = ''   # NX-OS: sin descripción
         rest = tt[header['status']:].split()
         if not rest:
+            clean = False   # una fila cortada
             continue
         status = rest[0].lower()
         vlan = rest[1] if len(rest) > 1 else ''
@@ -453,6 +454,7 @@ def parse_ios_int_status(block, dev, ctx):
             status = {'up': 'connected', 'down': 'notconnect'}.get(status, status)
         if re.match(r'^[A-Za-z][A-Za-z-]*\d[\d/.:]*$', port):
             shown.append((ln, port, port_state(status)))
+            clean = clean and (len(rest) > 3 or bool(header.get('dell')))   # sin VLAN, dúplex o velocidad: una fila cortada
         elif not re.match(r'^Port\s+Name\s+Status\b', tt):   # el encabezado puede repetirse
             clean = False
         rec = dev.iface(port)

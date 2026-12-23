@@ -107,13 +107,21 @@ def port_state(word):
     return 'down' if _PORT_DOWN_RE.match(word) else ''
 
 
+_INTERRUPTED_RE = re.compile(r'\^[CZ]|%\s*Interrupted', re.I)
+
+
+def interrupted(block):
+    """1.8.0 (R-11): True si alguien cortó la salida con Ctrl-C."""
+    return any(_INTERRUPTED_RE.search(t) for _ln, t in block.lines)
+
+
 def ports_shown(dev, block, rows, spec, clean, last):
     """1.8.0 (R-11): los puertos de una salida de interfaces, con su archivo, para L2-02. rows: [(línea, nombre, estado)].
     whole: la salida los lista todos, así que uno que falta no existe: el comando es spec sin argumentos ni filtro, se
     entendieron todas las líneas (clean) y no se cortó, tampoco en el paginador (last: la última línea entendida)."""
     if not rows:
         return
-    whole = clean and not block.truncated and last >= block.paged and exclusiones(block.cmd) in (None, []) and \
+    whole = clean and not block.truncated and not interrupted(block) and last >= block.paged and exclusiones(block.cmd) in (None, []) and \
         resto_tras(block.base_cmd().split(), spec) == []
     dev.cfg['ports_shown'].append({'ports': dict((iface_key(name), (name, state, block.ref(ln))) for ln, name, state in rows),
                                    'whole': whole, 'file': block.file, 'start': block.line_start, 'ref': block.ref()})

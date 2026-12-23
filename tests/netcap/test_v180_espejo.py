@@ -78,6 +78,16 @@ class _Espejo(_Corrida):
             self.assertEqual(x, out[0])
         return out[0]
 
+    def crudo(self, texto):
+        """Cobertura con un solo archivo, sin salto de línea al final."""
+        self.n += 1
+        d = os.path.join(self.work, 'crudo%d' % self.n)
+        os.makedirs(d)
+        with open(os.path.join(d, 'a.txt'), 'w', encoding='utf-8', newline='') as fh:
+            fh.write(texto)
+        run = N.run_pipeline(N.Options([d], d + '_out', quiet=True, run_time=N.SELFTEST_RUN_TIME))
+        return self.cobertura(run, SW, self.check)
+
     def hay(self, severidad, texto, *archivos, did=SW):
         cob, items = self.ver(*archivos, did=did)
         self.assertEqual((cob, [(i[0], i[2]) for i in items]), (SI, [(severidad, texto)]))
@@ -125,15 +135,19 @@ class TestOrigen(_Espejo):
         self.assertEqual(self.crudo('\n'.join(s)), ('no', PUERTO))
         self.assertEqual(self.crudo('\n'.join(s + [SW + '#'])), SI)
 
-    def crudo(self, texto):
-        """Cobertura con un solo archivo, sin salto de línea al final."""
-        self.n += 1
-        d = os.path.join(self.work, 'crudo%d' % self.n)
-        os.makedirs(d)
-        with open(os.path.join(d, 'a.txt'), 'w', encoding='utf-8', newline='') as fh:
-            fh.write(texto)
-        run = N.run_pipeline(N.Options([d], d + '_out', quiet=True, run_time=N.SELFTEST_RUN_TIME))
-        return self.cobertura(run, SW, self.check)
+    def test_salida_interrumpida(self):
+        """Una interrupción o una línea que no se entiende: la salida no está entera (validación 1)."""
+        s, uno = span(una('Gi1/0/1-2')), estado(Gi1_0_1='connected')
+        largo = interfaces(**{G1: (ARRIBA, 0, 0)})
+        falta = 'Mirror session 1 has 2 source ports: 1 not in the interface output (Gi1/0/2).'
+        self.hay('medium', falta, s + uno)
+        self.hay('medium', falta, s + largo)
+        fila = 'Gi1/0/3                      '
+        for otra in ('^C', '% Interrupted', 'Gi1/0/2   Enlace', fila + 'notc', fila + 'connected', fila + 'connected    1      a-fu',
+                     uno[-1] + '^C'):
+            self.no_evaluada(PUERTO, s + uno + [otra])
+        for otra in ('^C', '% Interrupted', '     1000 packets out^C', 'GigabitEther', 'Connection closed by foreign host.'):
+            self.no_evaluada(PUERTO, s + largo + [otra])
 
     def test_puerto_que_la_salida_no_lista(self):
         """show interfaces status no trae Vlan1 ni sup-eth0: no se dice que no existan."""
@@ -220,7 +234,7 @@ class TestOrigen(_Espejo):
 
     def test_sin_sesiones(self):
         ninguna = ['%s#show monitor session all' % SW, 'No SPAN configuration is present in the system.', '']
-        for c in (ninguna, ninguna[:1], config(), config(cmd=N.RUNNING_CONFIG_FILTER)):
+        for c in (ninguna, ninguna[:1], ninguna[:1] + ['Note: No sessions configured'], config(), config(cmd=N.RUNNING_CONFIG_FILTER)):
             self.bien(c + estado(Gi1_0_1='notconnect'))
             self.bien(c)   # sin sesiones no hacen falta las interfaces
         otro = estado(Gi1_0_1='notconnect')
@@ -245,9 +259,25 @@ class TestOrigen(_Espejo):
         e = estado(Gi1_0_1='notconnect', Gi1_0_2='connected')
         self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:5] + [' --More-- '])
         self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:5] + [' --More-- ', 'Connection closed by foreign host.'])
+        for otro in ('^C', '% Interrupted', 'Connection closed by foreign host.', 'client_loop: send disconnect: Broken pipe'):
+            for hasta in (2, 4, 7, 8):   # tras el nombre, el rótulo del origen, los orígenes y el destino
+                self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:hasta] + [otro])
+        for hasta in (7, 8):   # al final de la línea de los orígenes o del destino
+            cortada = span(una('Gi1/0/1'))[:hasta]
+            self.no_evaluada(SESION, e + cortada[:-1] + [cortada[-1] + '^C'])
+        # la que se cortó no dice que falten otras sesiones
+        self.hay('medium', 'Mirror session 2 has 1 source port: 1 down (Gi1/0/1); none of its sources is up.',
+                 e + span(una('Gi1/0/2'))[:7] + ['Connection closed by foreign host.'],
+                 span(una('Gi1/0/1', num='2'), cmd='show monitor session 2'))
         entera = span(una('Gi1/0/1'))
         self.hay('medium', 'Mirror session 1 has 1 source port: 1 down (Gi1/0/1); none of its sources is up.',
                  e + entera[:5] + [' --More-- '] + entera[5:])
+
+    def test_salida_de_sesiones_truncada_al_final_del_archivo(self):
+        s = estado(Gi1_0_1='notconnect', Gi1_0_2='connected') + span(una('Gi1/0/1'))
+        self.assertEqual(self.crudo('\n'.join(s[:-5])), ('no', SESION))   # la línea a medias es la de los orígenes o la que sigue
+        self.assertEqual(self.crudo('\n'.join(s[:-4])), ('no', SESION))
+        self.assertEqual(self.crudo('\n'.join(s + [SW + '#'])), SI)
 
     def test_nxos(self):
         def nx(cuatro):
@@ -300,6 +330,35 @@ class TestOrigen(_Espejo):
         self.no_evaluada(CAPTURAS, s + mala, span(una('Gi1/0/2', num='2')) + estado(Gi1_0_2='connected', Gi1_0_1='notconnect'))
         self.hay('medium', 'Mirror session 1 has 1 source port: 1 down (Gi1/0/1); none of its sources is up.',
                  s + mala, span(una('GigabitEthernet1/0/1')[:-1]) + mala, mala)
+
+    def test_la_configuracion_de_otra_captura_dice_otra_cosa(self):
+        """La configuración sin la salida de la sesión nombra otros puertos: se contradicen (P-2, validación 1)."""
+        a = span(una('Gi1/0/1')) + estado(Gi1_0_1='notconnect')
+        origen, destino = MON1
+        otras = ((origen.replace('0/1', '0/5'), destino), (origen + ' , Gi1/0/5', destino), (origen + ' - 2', destino),
+                 (origen + ' rx', destino), (origen, destino.replace('24', '23')), (destino,),
+                 MON1 + ('monitor session 1 filter vlan 5',), MON1 + ('monitor session 1 source vlan 10',))
+        for lineas in otras:
+            self.no_evaluada(CAPTURAS, a, config(*lineas))
+            self.no_evaluada(CAPTURAS, a, config(*lineas, sello=MIE))
+        self.no_evaluada(CAPTURAS, config(*MON1) + a, config(*otras[0]))
+        # una parcial no dice lo que falta, pero lo que nombra sí cuenta
+        parcial = 'show running-config | include monitor'
+        self.no_evaluada(CAPTURAS, a, ['%s#%s' % (SW, parcial)] + list(otras[0]))
+        caida = 'Mirror session 1 has %s: 1 down (Gi1/0/1); none of its sources is up.' % '1 source port'
+        self.hay('medium', caida, a, ['%s#%s' % (SW, parcial), origen])
+        # la misma sesión, escrita de otra forma
+        self.hay('medium', caida, a, config('monitor session 1 source interface GigabitEthernet1/0/1 both',
+                                            'monitor session 1 destination interface Gi1/0/24 encapsulation replicate'))
+        lista = sesion(*(puertos('Gi1/0/1-3,Gi1/0/5', 'RX Only') + ['Filter VLANs           : 5,7-9']))
+        self.hay('low', 'Mirror session 1 has 4 source ports: 1 down (Gi1/0/1).', span(lista) + estado(
+            Gi1_0_1='notconnect', Gi1_0_2='connected', Gi1_0_3='connected', Gi1_0_5='connected'), config(
+                'monitor session 1 source interface Gi1/0/1 - 3 , Gi1/0/5 rx', 'monitor session 1 filter vlan 5 , 7 - 9',
+                'monitor session 1 destination interface Gi2/0/24'))
+        self.hay('medium', caida, span(sesion('Source Ports           : ', '    Both               : Gi1/0/1',
+                                              'Destination IP Address : 192.0.2.9', tipo='ERSPAN Source Session')) +
+                 estado(Gi1_0_1='notconnect'), config('monitor session 1 type erspan-source', ' source interface Gi1/0/1',
+                                                      ' destination', '  erspan-id 101', '  ip address 192.0.2.9'))
 
     def test_en_una_captura_vale_el_ultimo_comando(self):
         s = span(una('Gi1/0/1'))
@@ -383,6 +442,13 @@ class TestTrafico(_Espejo):
                          did=FW)
         self.no_evaluada(SESION, config(*MON1) + interfaces(**{G1: (ARRIBA, 9000000, 0), G24: (ARRIBA, 0, 0)}))
 
+    def test_salida_de_sesiones_truncada_al_final_del_archivo(self):
+        s = interfaces(**{G1: (ARRIBA, 9000000, 0), G24: (ARRIBA, 0, 0)}) + span(
+            sesion(*(puertos('Gi1/0/1', destino='Gi1/0/24') + ['Filter VLANs           : 5'])))
+        self.assertEqual(self.crudo('\n'.join(s[:-1])), ('no', SESION))   # la línea a medias es la del filtro
+        self.assertEqual(self.crudo('\n'.join(s)), ('no', ALCANCE))
+        self.assertEqual(self.crudo('\n'.join(s[:-2] + [SW + '#'])), SI)
+
     def test_varias_capturas(self):
         s = span(una('Gi1/0/1'))
         poco = interfaces(**{G1: (ARRIBA, 9000000, 0), G24: (ARRIBA, 0, 0)})
@@ -395,6 +461,8 @@ class TestTrafico(_Espejo):
         # las tasas son anteriores a la sesión
         self.no_evaluada(TASAS, config(*MON1, sello=LUN) + poco, config(*MON1, sello=MIE) + s)
         self.no_evaluada(CAPTURAS, s + poco, span(una('Gi1/0/2')) + poco)
+        self.no_evaluada(CAPTURAS, s + poco, config(MON1[0].replace('0/1', '0/5'), MON1[1]))
+        self.hay('informational', self.texto(0, 9000000), s + poco, config(*MON1))
 
 
 if __name__ == '__main__':

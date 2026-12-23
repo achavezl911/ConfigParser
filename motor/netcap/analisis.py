@@ -13,8 +13,9 @@ from .util import dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_
 from .ipv4 import is_ipv4, make_net
 from .comandos import patron_exclusion
 from .modelo import expand_iface, iface_key
-from .parsers.comunes import TZ_OFFSETS
+from .parsers.comunes import TZ_OFFSETS, expand_vlan_list
 from .parsers.cisco import config_iface_vrf, config_syslog_server
+from .parsers.conmutacion import config_span
 from .consolidacion import interface_management_ip
 
 
@@ -751,16 +752,17 @@ def interface_rates(run, devices):
 
 # --- Sesiones SPAN y el estado de sus puertos (1.8.0, R-11; varias capturas: P-1 y P-2) ------
 
-SPAN_CONFIG_PLATFORMS = IOS_SAVE_PLATFORMS + ('cisco_nxos',)
-SPAN_PLATFORMS = SPAN_CONFIG_PLATFORMS + ('dell_os9', 'dell_os10', 'hios')
+SPAN_OTHER_CONFIG = ('dell_os9', 'dell_os10', 'hios')   # su configuración nombra las sesiones de otra forma
+SPAN_PLATFORMS = IOS_SAVE_PLATFORMS + ('cisco_nxos',) + SPAN_OTHER_CONFIG
 # Los puertos que show interfaces status siempre lista; de otro (Vlan1, sup-eth0, Gi0/0.10) no se dice que no existe
 _LISTED_PORT_RE = re.compile(r'^(?:[a-z]*ethernet|[a-z]*gige|port-channel)\d+(?:/\d+)*$')
 _SPEED_PORT_RE = re.compile(r'^((?!app)[a-z]*ethernet|[a-z]*gige)(\d+(?:/\d+)+)$')
 
 
 def _config_sessions(cb):
-    """Las sesiones que nombra un bloque de configuración y si está entero (una que no nombra, no está)."""
-    named = set(m.group(1) for m in (re.match(r'^monitor session (\d+)\b', t) for _ln, t in cb['lines']) if m)
+    """Las sesiones que nombra un bloque de configuración, con lo que dice de cada una, y si está entero (una que no
+    nombra, no está)."""
+    named = config_span(t for _ln, t in cb['lines'])
     lines = ('monitor session 1', 'monitor session 1 source interface Gi1/0/1', 'monitor session 1 destination interface Gi1/0/2')
     hidden = any(patron_exclusion(p).search(x) for p in cb.get('exclude') or [] for x in lines)
     return named, (cb.get('complete') or cb.get('exclude') is not None) and not cb.get('truncated') and not hidden
@@ -782,6 +784,27 @@ def _session_content(s):
     ways = {'rx': ('in',), 'tx': ('out',)}
     return (tuple(sorted(set((iface_key(p), way, kind) for p, d, kind in s['sources'] for way in ways.get(d, ('in', 'out'))))),
             tuple(sorted(set(iface_key(d) for d in s['dest']))), tuple(sorted(set(s['kinds']))), s['filter'], s['cut'])
+
+
+def _ways(sources):
+    return set((iface_key(p), way) for p, d, kind in sources if kind == 'interface'
+               for way in {'rx': ('in',), 'tx': ('out',)}.get(d, ('in', 'out')))
+
+
+def _config_disagrees(cap, num, s):
+    """True si la configuración de una captura sin la salida de la sesión no dice lo mismo que s, la salida de otra captura
+    (P-2). A una configuración que no está entera le pueden faltar líneas, no sobrar."""
+    for named, whole in cap.get('span_config', ()):
+        c = named.get(num)
+        if c is None:
+            continue
+        pairs = [(_ways(c['sources']), _ways(s['sources'])),
+                 (set(iface_key(d) for d in c['dest']), set(iface_key(d) for d in s['dest'] if re.search(r'/\d|^[A-Za-z]', d))),
+                 (set(expand_vlan_list(c['filter'])), set(expand_vlan_list(s['filter'].replace(';', ',')))),
+                 (set('v' if c['vlan'] else ''), set('v' if any(k == 'vlan' for _p, _d, k in s['sources']) else ''))]
+        if any(a - b or whole and a != b for a, b in pairs):
+            return True
+    return False
 
 
 def _port_status(captures, key):
@@ -855,7 +878,7 @@ def mirror_sessions(run, devices):
         if dev.platform not in SPAN_PLATFORMS and not dev.cfg.get('span_shown'):
             continue
         captures = _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', False, True)
-        if dev.platform in SPAN_CONFIG_PLATFORMS:
+        if dev.platform not in SPAN_OTHER_CONFIG:
             for cb in dev.config_blocks + dev.superseded_config_blocks:
                 if not cb.get('startup'):
                     _capture_at(captures, cb['file'], cb['start']).setdefault('span_config', []).append(_config_sessions(cb))
@@ -885,6 +908,9 @@ def mirror_sessions(run, devices):
                 s['why'] = 'captures'
                 continue
             if not shown or shown[0][1]['cut']:
+                continue
+            if any(x == 'configured' and _config_disagrees(c, num, shown[0][1]) for c, x in says):
+                s['why'] = 'captures'
                 continue
             found = min((x for _c, x in shown), key=lambda x: (x['sources'], x['dest'], x['ref']))
             sources = _session_content(found)[0]
