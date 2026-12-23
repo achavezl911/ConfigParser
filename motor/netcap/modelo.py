@@ -287,6 +287,12 @@ def policy_capture(dev):
     return cap
 
 
+def es_config_asa(lines):
+    """True si una configuración de Cisco es de un ASA o FTD; si no, es de IOS."""
+    return any(t.startswith(('ASA Version', 'NGFW Version', ': Saved', ': Written by', ': Serial Number', ': Hardware:',
+                             ' nameif ')) for _ln, t in lines)
+
+
 ALL_ACLS_RE = re.compile(r'^sh\S*\s+access-l\S*$', re.I)   # show access-list, sin nombre ni filtro
 POLICY_PARSERS = ('parse_cisco_running_config', 'parse_asa_access_list', 'parse_cisco_show_version',
                   'parse_ftd_acc', 'parse_pf_rules', 'parse_pf_config_xml')
@@ -319,7 +325,7 @@ class PolicySession(object):
         if block.parser_name not in POLICY_PARSERS:
             return None
         dev = self.whole
-        return [len(x) for x in self._lists(dev)], policy_capture(self.dev) if self.facts else None
+        return [len(x) for x in self._lists(dev)], policy_capture(self.dev) if self.facts or self.complete else None
 
     def after(self, block, mark):
         if mark is not None:
@@ -365,7 +371,7 @@ class PolicySession(object):
                 facts.setdefault((kind, r['acl']), []).append(ace + [r['inactive'], r.get('time_range')])
                 if r['parent'] is None:   # se compara con la otra fuente: la configuración no despliega los grupos
                     facts.setdefault(('acl', r['acl']), []).append(ace)
-        if shown and ALL_ACLS_RE.match(block.cmd.strip()):
+        if facts and ALL_ACLS_RE.match(block.cmd.strip()):   # con solo remark está cortado: no dice qué ACL hay
             complete.update(('shown', 'acl'))
         for o in objects:
             facts.setdefault(('object', o['kind'], o['name']), []).append([o.get('proto', ''), o['members']])
@@ -375,7 +381,7 @@ class PolicySession(object):
             facts['acc', ''] = [[r['name'], r['section'], list(r['fields'].items())] for r in self.whole.acc['rules']]
         if modified:
             facts['modified', ''] = [e['value'] for e in modified]
-        for cb in blocks if block.parser_name == 'parse_cisco_running_config' else ():
+        for cb in blocks if es_config_asa(block.lines) else ():
             iface = None
             for _ln, t in cb['lines']:
                 if not t[:1].isspace():

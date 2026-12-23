@@ -9,7 +9,7 @@ from ..constantes import PORT_NAMES
 from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version_zeros
 from ..ipv4 import classful_len, is_contiguous_mask, is_ipv4, make_net, mask_to_len
 from ..comandos import casa_palabra, exclusiones, patron_exclusion, resto_tras
-from ..modelo import RouteRec, expand_iface, iface_key
+from ..modelo import RouteRec, es_config_asa, expand_iface, iface_key
 from .registro import command_tokens, register
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
                       _new_neighbor, _rancid_vlan_line, expand_vlan_list, iface_shown, port_state, ports_shown,
@@ -1084,8 +1084,7 @@ def parse_conn_count(block, dev, ctx):
 def parse_cisco_running_config(block, dev, ctx):
     """show running-config (ASA/FTD o IOS/IOS-XE, se distingue por el contenido)."""
     lines = block.lines
-    is_asa = any(t.startswith(('ASA Version', 'NGFW Version', ': Saved', ': Written by', ': Serial Number',
-                               ': Hardware:', ' nameif ')) for _, t in lines)
+    is_asa = es_config_asa(lines)
     if lines and RANCID_HEADER_RE.match(lines[0][1]):
         _parse_rancid_cisco_header(block, dev, ctx, is_asa)
     tokens = command_tokens('cisco', block.cmd)

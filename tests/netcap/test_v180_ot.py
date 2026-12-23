@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from tests.acp import test_fase2 as ACP
 from tests.netcap.test_v150 import N
@@ -459,6 +460,44 @@ class TestVariasEnUnArchivo(_OT):
                                                               ': end'), 1)]
             N.parse_cisco_running_config(b, dev, _SinContexto())
         self.assertEqual([o['members'] for o in dev.objects], [['port-object eq 3389'], ['port-object eq 443']])
+
+    def estados(self):
+        return [c['status'] for c in self.run_.tables['commands'] if 'config' in c['command']]
+
+    def test_un_primer_bloque_sin_datos(self):
+        """Un bloque que no deja datos de la política no impide leer las configuraciones que siguen."""
+        def remark(acl):
+            return [FW + '# show access-list', 'access-list %s line 1 remark hola' % acl, FW + '# ']
+        lunes, miercoles = config(self.RDP, sello=self.LUN), config(self.CIERRA, sello=self.MIE)
+        for acl in ('MGMT_IN', 'CSM_FW_ACL_'):
+            for archivo in (remark(acl) + lunes + miercoles, lunes + remark(acl) + miercoles, miercoles + remark(acl) + lunes):
+                self.assertEqual(self.ver(archivo, 'FW-13'), (SI, []))
+                self.assertEqual(self.estados(), ['parsed'] * 2)
+            # cortado en los remark: no contradice a la configuración
+            for archivo in (remark(acl) + config(self.RDP), config(self.RDP) + remark(acl)):
+                cobertura, items = self.ver(archivo, 'FW-13')
+                self.assertEqual((cobertura, len(items), self.estados()), (SI, 1, ['parsed']))
+
+    def test_una_configuracion_entera_y_vacia(self):
+        """También es una captura: dice que no hay reglas."""
+        def vacia(**kw):
+            return config(ifaces=(), aplicadas=(), **kw)
+        self.assertEqual(self.uno(vacia(), config(self.RDP)), (('no', DUDA), []))
+        self.assertEqual(self.estados(), ['parsed'] * 2)
+        self.assertEqual(self.uno(vacia(sello=self.MIE), config(self.RDP, sello=self.LUN))[1], [])
+        self.assertEqual(self.uno(vacia(sello=self.LUN), config(self.RDP, sello=self.MIE)), (SI, ['tcp/3389']))
+
+    def test_otras_plataformas_no_se_separan(self):
+        """La configuración de un switch o router se lee como antes, aunque la primera no traiga ninguna IP."""
+        def ios(*lineas, cmd='show running-config'):
+            return ['lab-sw-95#' + cmd, 'version 15.2', 'hostname lab-sw-95', '!'] + list(lineas) + ['!', 'end', '', 'lab-sw-95#']
+        ip = ('interface Vlan10', ' ip address 10.1.0.2 255.255.255.0')
+        for primera in ('show running-config', 'show startup-config'):
+            for a, b in (((), ip), (ip, ()), (ip, ('interface Vlan10', ' ip address 10.1.0.3 255.255.255.0'))):
+                cortes = []
+                with mock.patch.object(N.PolicySession, '_cut', lambda *x: cortes.append(x)):
+                    self.ver(ios(*a, cmd=primera) + ios(*b), 'FW-13', did='lab-sw-95')
+                self.assertEqual((self.estados(), cortes), (['parsed'] * 2, []))
 
     def test_una_captura_sigue_siendo_una(self):
         """Los comandos de la misma captura, o repetidos sin cambios, no se separan."""
