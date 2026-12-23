@@ -93,6 +93,14 @@ COLUMN_LABELS = {
                           'writes it; empty if the capture does not show it'),
     'unsaved_changes': ('Unsaved changes', 'Whether the running configuration changed after it was last saved: yes, no '
                         'or unknown'),
+    'in_rate_bps': ('Input rate (bps)', 'Average input rate of the interface, in bits per second (show interfaces); '
+                    'unknown if the captures disagree and their times do not tell which one is newer'),
+    'out_rate_bps': ('Output rate (bps)', 'Average output rate of the interface, in bits per second (show interfaces); '
+                     'unknown if the captures disagree and their times do not tell which one is newer'),
+    'rate_interval': ('Rate interval (s)', 'Seconds over which the device averages the input and output rates'),
+    'span_kind': ('SPAN kind', 'local, rspan or erspan; empty if the output does not tell'),
+    'source_kind': ('Source kind', 'What the source of the session is: interface or vlan; empty if the output does not tell'),
+    'vlan_filter': ('VLAN filter', 'VLANs the session is limited to; empty if it has no filter'),
     'state': ('State', 'State'), 'remote_as': ('Remote AS', 'Autonomous system of the neighbor'), 'prefixes_received': ('Prefixes received', 'Prefixes received from the neighbor'),
     'established': ('Established', 'Adjacency established'), 'drops': ('Connections dropped', 'BGP connections dropped'),
     'last_reset': ('Last reset', 'Last reset of the BGP session'), 'notification': ('Notification', 'Notification Error Message of the last reset'),

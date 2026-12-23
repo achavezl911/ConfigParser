@@ -5,7 +5,7 @@ import re
 
 from ..ipv4 import IPV4_FULL_RE, mask_to_len
 from ..comandos import casa_palabra, resto_tras
-from ..modelo import ArpRec, MacRec
+from ..modelo import ArpRec, MacRec, iface_key
 from .registro import _p2
 from .comunes import _cmd_vrf, iface_shown
 
@@ -149,10 +149,27 @@ def _is_iface_detail_cmd(tokens, cmd):
     return not any(casa_palabra(sub, w + ':1') for sub in rest for w in _IFACE_SUBCOMMANDS)
 
 
+_RATE_RE = re.compile(r'^(\d+) (second|minute)s? (input|output) rate (\d+) bits/sec\b')
+
+
+def _rate_shown(dev, block, ln, name, rate, m):
+    """1.8.0 (R-11): anota una línea de tasa de la interfaz para analisis.interface_rates y devuelve su registro. NX-OS da
+    varios intervalos: vale el primero."""
+    seconds = str(int(m.group(1)) * (60 if m.group(2) == 'minute' else 1))
+    if rate is None:
+        rate = {'iface': iface_key(name), 'in': '', 'out': '', 'interval': seconds, 'file': block.file,
+                'start': block.line_start, 'line': ln, 'ref': block.ref(ln)}
+        dev.cfg['rates_shown'].append(rate)
+    way = 'in' if m.group(3) == 'input' else 'out'
+    if rate['interval'] == seconds:
+        rate[way] = m.group(4)
+    return rate
+
+
 @_p2(('cisco',), _is_iface_detail_cmd)
 def parse_interface_detail(block, dev, ctx):
-    """show interface[s] <if> / show interface detail (IOS, NX-OS, ASA/FTD, ISE): estado, IP y descripción."""
-    cur = None
+    """show interface[s] <if> / show interface detail (IOS, NX-OS, ASA/FTD, ISE): estado, IP, descripción y tasas."""
+    cur = rate = rate_of = None
     n = 0
     for ln, t in block.lines:
         s = t.strip()
@@ -187,6 +204,11 @@ def parse_interface_detail(block, dev, ctx):
             n += 1
             continue
         if cur is None:
+            continue
+        m = _RATE_RE.match(s)
+        if m:
+            rate = _rate_shown(dev, block, ln, cur['interface'], rate if rate_of is cur else None, m)
+            rate_of = cur
             continue
         m = re.match(r'^Description:\s*(.*)$', s)
         if m:
@@ -364,27 +386,76 @@ def parse_arp(block, dev, ctx):
     return n
 
 
+SPAN_RANGE_MAX = 64
+_PORT_RANGE_RE = re.compile(r'^((?:[A-Za-z][A-Za-z-]*)?(?:\d+/)*)(\d+)-(\d+)$')
+
+
+def expand_port_range(port):
+    """1.8.0 (R-11): 'Gi2/0/19-22' -> los cuatro puertos. Con más de SPAN_RANGE_MAX, o si no es un rango, queda igual."""
+    m = _PORT_RANGE_RE.match(port)
+    if not m or not m.group(1):
+        return [port]
+    first, last = int(m.group(2)), int(m.group(3))
+    if not 0 <= last - first < SPAN_RANGE_MAX:
+        return [port]
+    return ['%s%d' % (m.group(1), i) for i in range(first, last + 1)]
+
+
+def _span_sources(text, direction, kind):
+    """[(origen, sentido, clase)] de una lista de orígenes. Solo se expanden los rangos de puertos, no los de VLAN."""
+    out = []
+    for p in _ports_list(re.sub(r'(?<=\d)\s+-\s+(?=\d)', '-', text)):
+        if p.lower() in ('rx', 'tx', 'both', 'none'):
+            continue
+        for port in expand_port_range(p) if kind == 'interface' else [p]:
+            out.append((port, direction, kind if re.search(r'\d', port) else ''))   # 'CPU' no es un puerto
+    return out
+
+
+def _span_source_kind(label):
+    """'vlan', 'interface' o '' (dirección IP, id de ERSPAN...) según el rótulo del origen."""
+    if re.search(r'\bvlans?\b', label):
+        return 'vlan'
+    return 'interface' if re.search(r'port|intf|interface|^(?:source|src)s?$', label) else ''
+
+
+def _span_kind(typ, remote_vlan):
+    """'local', 'rspan', 'erspan' o '' según el tipo de la sesión y si nombra una VLAN remota."""
+    typ = typ.lower()
+    if 'erspan' in typ:
+        return 'erspan'
+    if remote_vlan or 'rspan' in typ or 'remote' in typ:
+        return 'rspan'
+    return 'local' if 'local' in typ else ''
+
+
 @_p2(('cisco', 'hios'), ['show:2 monitor:3 session:1 <REST>', 'show:2 monitor:3'])
 def parse_span(block, dev, ctx):
-    """show monitor session (IOS, NX-OS, Dell, HiOS): sesión, fuente, dirección y destino."""
+    """show monitor session (IOS, NX-OS, Dell, HiOS): sesión, fuente (una por puerto), dirección, destino, clase y filtro."""
     sessions = []
     cur = None
     key = None
+    kind = ''
     for ln, t in block.lines:
         s = t.strip()
         if not s or re.match(r'^-{3,}$', s):
             continue
         m = re.match(r'^[Ss]ession(?:\s+Number)?[\s.:]*(\d+)\s*$', s)
         if m:
-            cur = {'session': m.group(1), 'type': '', 'state': '', 'sources': [], 'dest': [], 'ref': block.ref(ln)}
+            cur = {'session': m.group(1), 'type': '', 'state': '', 'sources': [], 'dest': [], 'ref': block.ref(ln),
+                   'remote_vlan': False, 'filter': ''}
             sessions.append(cur)
             key = None
             continue
         md = re.match(r'^(\d+)\s+(\S+)\s+(\S+)\s+(rx|tx|both)\b.*?\b(true|false)\b', s, re.I)  # Dell OS10
         if md:
+            src, dst = md.group(2), md.group(3)
+            remote = dst.lower().startswith('vlan')
             sessions.append({'session': md.group(1), 'type': 'local', 'state': 'up' if md.group(5).lower() == 'true'
-                             else 'down', 'sources': [(md.group(2), md.group(4).lower())], 'dest': [md.group(3)],
-                             'ref': block.ref(ln)})
+                             else 'down', 'dest': [] if remote else [dst], 'ref': block.ref(ln), 'filter': '',
+                             'sources': _span_sources(src, md.group(4).lower(), 'vlan' if src.lower().startswith('vlan')
+                                                      else 'interface'),
+                             'remote_vlan': remote, 'erspan': dst.lower() == 'remote-ip'})
             continue
         if cur is None:
             continue
@@ -400,23 +471,28 @@ def parse_span(block, dev, ctx):
             cur['state'] = v
         elif k.startswith('source') or k.startswith('src'):
             key = 'src'
+            kind = _span_source_kind(k)
             dm = re.search(r'\b(rx|tx|both)\b', k)
-            if v:
-                for p in _ports_list(v.replace('Direction', ' ')):
-                    if p.lower() not in ('rx', 'tx', 'both', 'none'):
-                        cur['sources'].append((p, dm.group(1) if dm else 'both'))
+            cur['sources'] += _span_sources(v.replace('Direction', ' '), dm.group(1) if dm else 'both', kind)
+        elif k.startswith('filter'):
+            key = None   # 'Filter Addr Type' de IOS también trae RX Only y Both
+            if 'vlan' in k and re.match(r'^\d[\d,\s-]*$', v):
+                cur['filter'] = ';'.join(_ports_list(re.sub(r'\s+-\s+', '-', v)))
+        elif k.startswith('dest') and 'vlan' in k:
+            key = 'dst'   # la VLAN remota de RSPAN no es un puerto de destino
+            cur['remote_vlan'] = cur['remote_vlan'] or bool(re.search(r'\d', v))
         elif k.startswith('destination') or k.startswith('dest') or k.startswith('probe port'):
             key = 'dst'
             if v and v.lower() not in ('none', ''):
                 cur['dest'].extend(_ports_list(v))
         elif k in ('rx', 'tx', 'both') and key == 'src' and v:
-            for p in _ports_list(v):
-                cur['sources'].append((p, k))
+            cur['sources'] += _span_sources(v, k, kind)
     n = 0
     for c in sessions:
-        srcs = c['sources'] or [('', '')]
-        for src, direction in srcs:
+        span_kind = 'erspan' if c.get('erspan') else _span_kind(c['type'], c['remote_vlan'])
+        for src, direction, source_kind in c['sources'] or [('', '', '')]:
             dev.span.append({'session': c['session'], 'type': c['type'], 'state': c['state'], 'source': src,
-                             'direction': direction, 'destination': ';'.join(c['dest']), 'ref': c['ref']})
+                             'direction': direction, 'destination': ';'.join(c['dest']), 'ref': c['ref'],
+                             'span_kind': span_kind, 'source_kind': source_kind, 'vlan_filter': c['filter']})
             n += 1
     return n

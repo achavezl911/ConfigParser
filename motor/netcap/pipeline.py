@@ -25,7 +25,8 @@ from .politicas.acp import register_acp_policies
 from .consolidacion import finalize_device
 from .verificaciones.motor import evaluate_checks, flow_rows
 from .analisis import (annotate_lifecycle, build_segmentation, build_topology, clock_offsets, config_saves,
-                       diagram_ospf, diagram_ospf_areas, interface_vrfs, load_lifecycle, syslog_paths)
+                       diagram_ospf, diagram_ospf_areas, interface_rates, interface_vrfs, load_lifecycle,
+                       syslog_paths)
 from .comandos_faltantes import missing_commands_text
 from .perfil import profile_file
 from .comparacion import _read_previous_tables
@@ -135,6 +136,7 @@ def run_pipeline(opts):
     config_saves(run, devices)   # 1.8.0 (R-10)
     interface_vrfs(run, devices)   # 1.8.0 (R-06)
     syslog_paths(run, devices)   # 1.8.0 (R-09)
+    interface_rates(run, devices)   # 1.8.0 (R-11)
     annotate_lifecycle(run, devices)
     flows = flow_rows(run)
     findings, finding_items, coverage = evaluate_checks(run, devices, flows)

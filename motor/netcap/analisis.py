@@ -725,6 +725,30 @@ def syslog_paths(run, devices):
         dev.facts['syslog_paths'] = out
 
 
+# --- Tasas de una interfaz (1.8.0, R-11; varias capturas: P-1 y P-2) -----------------------
+
+def interface_rates(run, devices):
+    """interfaces.in_rate_bps, out_rate_bps y rate_interval: los de la captura más reciente que los trae y, en ella, los del
+    último comando. Si las horas no dicen cuál es y no coinciden, 'unknown'. rate_cmd: archivo y línea del comando del que
+    salen, para comparar solo tasas de una misma salida."""
+    for dev in devices:
+        shown = dev.cfg.get('rates_shown')
+        if not shown:
+            continue
+        captures = _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', False, True)
+        for e in sorted(shown, key=lambda x: (x['file'], x['start'], x['line'])):
+            _capture_at(captures, e['file'], e['start']).setdefault('rates', {})[e['iface']] = e
+        for key, rec in dev.ifaces.items():
+            have = [c for c in captures if key in c.get('rates', ())]
+            last = [c['rates'][key] for c in have if not any(_newer(o, c) for o in have if o is not c)]
+            said = set((e['in'], e['out'], e['interval']) for e in last)
+            if len(said) == 1:
+                rec['in_rate_bps'], rec['out_rate_bps'], rec['rate_interval'] = said.pop()
+                rec['rate_cmd'] = min((e['file'], e['start']) for e in last)
+            elif said:
+                rec['in_rate_bps'] = rec['out_rate_bps'] = rec['rate_interval'] = 'unknown'
+
+
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------
 
 def load_lifecycle(path):

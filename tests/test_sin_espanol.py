@@ -188,7 +188,7 @@ META_F3 = (_P(r'<REDACTED:tipo>'),)
 PALABRAS_APROBADAS = frozenset("""
     a abr acl acp action ad address addresses adjacent admin adv advertised after age alarms align alignment
     ambiguous app applied area areas arguments arp artifact as asbr associations attached auth b basis before
-    begin best bgp blocks border bridge by bytes c candidate capabilities captured carri category certificates
+    begin best bgp blocks border bps bridge by bytes c candidate capabilities captured carri category certificates
     change changes channel channels check checked checks classification clock code col command commands comment
     complete components condition confidence config configs configuration connections control corrupted cost
     counts coverage critical cross csv current data dbm dc decoded descr description destination detail device
@@ -196,7 +196,7 @@ PALABRAS_APROBADAS = frozenset("""
     endings engine entries err errno error errors established evaluated events evidence excess expected external
     externals failover fcs file files filter finding findings first flows fmc format forward from giants ha high
     hitcnt hits hop host hostname id if ignored image images in inactive include index informational initiator
-    input inputs interface interfaces inventory ip ips ipv4 ipv6 is item items key kind last late len level
+    input inputs interface interfaces interval inventory ip ips ipv4 ipv6 is item items key kind last late len level
     license lifecycle lina line lines link links local locprf log lookups low lsa lsdb ma mac management manager
     manuf mapped marker mask matches matrix max mb media medium members memory message method metric mgmt mode model
     most multi name nameif nat native nbr neighbor neighbors netcap network networks next note notification ntp

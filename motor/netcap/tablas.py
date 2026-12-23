@@ -98,7 +98,9 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
                 'port_status': rec.get('port_status', ''), 'duplex': rec.get('duplex', ''),
                 'speed': rec.get('speed', ''), 'media_type': rec.get('media_type', ''),
                 'ip_method': rec.get('ip_method', ''),
-                'source_ref': ';'.join(_unique([r for r in rec['refs'] if r])[:4])})
+                'source_ref': ';'.join(_unique([r for r in rec['refs'] if r])[:4]),
+                'in_rate_bps': rec.get('in_rate_bps', ''), 'out_rate_bps': rec.get('out_rate_bps', ''),
+                'rate_interval': rec.get('rate_interval', '')})
         for name in sorted(dev.vrfs):
             v = dev.vrfs[name]
             t['vrfs'].append({'device_id': did, 'vrf': name, 'rd': v['rd'], 'interfaces': v['interfaces'],
