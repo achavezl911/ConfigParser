@@ -189,7 +189,7 @@ def parse_running_configuration(block, dev, ctx):
             block.truncated = False  # estas plataformas no siempre imprimen 'end'
             dev.flags.add('config_complete')
             if dev.config_blocks:
-                dev.config_blocks[-1]['complete'] = True
+                dev.config_blocks[-1].update(complete=True, truncated=False)
     elif block.has_filter() and dev.config_blocks and dev.config_blocks[-1].get('exclude') is None and \
             nonblank and nonblank[-1].strip() not in ('end',) and \
             not [x for x in command_tokens('cisco', block.cmd)[2:] if x.lower() != 'all']:

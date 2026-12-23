@@ -10,6 +10,7 @@ import re
 from .constantes import INFERRED_SOURCE, UNKNOWN_DOMAIN, FatalError
 from .util import dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_no, to_int
 from .ipv4 import is_ipv4, make_net
+from .comandos import patron_exclusion
 from .modelo import expand_iface, iface_key
 from .parsers.comunes import TZ_OFFSETS
 from .parsers.cisco import config_iface_vrf
@@ -526,8 +527,8 @@ def config_saves(run, devices):
 # --- VRF y dominio de una interfaz con varias capturas (1.8.0, R-06; P-3) -----------------
 
 def _config_vrfs(cb):
-    """{interfaz: VRF} de un bloque de configuración. '' si la interfaz está y no dice VRF: solo en una completa; una
-    truncada, parcial o filtrada no la vio y no dice nada (P-3)."""
+    """{interfaz: (VRF, línea que la dice)} de un bloque de configuración. ('', '') si la interfaz está y no dice VRF: solo
+    en una completa o con un filtro de solo exclusión; una truncada o parcial no dice nada (P-3)."""
     out, cur = {}, None
     for _ln, t in cb['lines']:
         toks = t.split()
@@ -536,23 +537,31 @@ def _config_vrfs(cb):
         if not t[0].isspace():
             cur = iface_key(toks[1]) if toks[0] == 'interface' and len(toks) > 1 else None
             if cur is not None:
-                out.setdefault(cur, '')
+                out.setdefault(cur, ('', ''))
         elif cur is not None and config_iface_vrf(toks) is not None:
-            out[cur] = config_iface_vrf(toks)
-    whole = cb.get('complete') and not cb.get('truncated')
-    return dict((key, vrf) for key, vrf in out.items() if vrf or whole)
+            out[cur] = config_iface_vrf(toks), t
+    whole = (cb.get('complete') or cb.get('exclude') is not None) and not cb.get('truncated')
+    return dict((key, said) for key, said in out.items() if said[0] or whole)
 
 
 def _iface_vrfs(dev, startup=False):
     """{interfaz: VRF que cuentan} (P-3): las de las capturas que hablan de ella y no son anteriores a otra sin truncar.
     Más de una, si se contradicen. Una sección suelta o un comando show son de la captura que los precede en su archivo
-    o, si no, de la primera; en un archivo sin capturas, son una sin hora."""
+    o, si no, de la primera; en un archivo sin capturas, son una sin hora. Una filtrada no dice «sin VRF» si su filtro quita
+    la línea con que otra captura la nombra."""
     captures = [dict(c, vrfs={}) for c in _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', startup, True)]
-    said = [(cb['file'], cb['start'], key, vrf) for cb in dev.config_blocks + dev.superseded_config_blocks
-            if bool(cb.get('startup')) == startup for key, vrf in _config_vrfs(cb).items()]
+    said = [(cb['file'], cb['start'], key, vrf, line, cb.get('exclude') or [])
+            for cb in dev.config_blocks + dev.superseded_config_blocks if bool(cb.get('startup')) == startup
+            for key, (vrf, line) in _config_vrfs(cb).items()]
     if not startup:
-        said += [(r['file'], r['start'], r['iface'], r['vrf']) for r in dev.vrf_shown]
-    for name, start, key, vrf in said:
+        said += [(r['file'], r['start'], r['iface'], r['vrf'], ' vrf forwarding ' + r['vrf'], []) for r in dev.vrf_shown]
+    named = {}
+    for _name, _start, key, vrf, line, _exclude in said:
+        if vrf:
+            named.setdefault(key, set()).add(line)
+    for name, start, key, vrf, line, exclude in said:
+        if not line and any(patron_exclusion(p).search(x) for p in exclude for x in named.get(key, ())):
+            continue
         near = [c for c in captures if c['file'] == name]
         if not near:
             near = [{'file': name, 'start': start, 'blocks': [], 'vrfs': {}}]

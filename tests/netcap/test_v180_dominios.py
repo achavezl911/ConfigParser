@@ -407,6 +407,42 @@ class TestP3(_Mapas):
                                    g('ios', 'CORP' if g == self.cortada else vrf)}, self.ZONAS)
                 self.assertEqual(self.interfaces(run, 'lab-sw-80')['Vlan10'], self.DUDOSA)
 
+    def filtrada(self, plat, vrf='', dia=None, **kw):
+        """La captura completa con el filtro que pide el kit: solo quita líneas."""
+        cap = self.completa(plat, vrf, dia, **kw)
+        cap[0] = cap[0].replace('show running-config', N.RUNNING_CONFIG_FILTER_NXOS if plat == 'nxos' else N.RUNNING_CONFIG_FILTER)
+        return cap[:1] + [x for x in cap[1:] if 'key' not in x]
+
+    def test_1_con_el_filtro_del_kit_es_una_completa(self):
+        c, f, x = self.completa, self.filtrada, self.cortada
+        self.casos([([(f, 'PLANT', 20), (f, '', 25)], self.SIN), ([(c, 'PLANT', 20), (f, '', 25)], self.SIN),
+                    ([(f, 'PLANT', 25), (f, '', 20)], self.PLANT), ([(f, 'PLANT', 20), (f, 'CORP', 25)], self.CORP),
+                    ([(f, 'PLANT', None), (f, '', None)], self.DUDOSA), ([(f, '', 25), (x, 'CORP', 20)], self.SIN),
+                    # el filtro quita ' vrf forwarding key_1': la filtrada no puede decir que no tiene VRF
+                    ([(c, 'key_1', 20), (f, 'key_1', 25)], ('key_1', 'UNKNOWN', '')),
+                    ([(c, 'key_1', None), (f, 'key_1', None)], ('key_1', 'UNKNOWN', '')),
+                    ([(c, 'key_1', 20), (f, 'PLANT', 25)], self.PLANT)], self.ZONAS)   # la que nombra otra sí cuenta
+
+    def test_1_dell_os10_sin_end(self):
+        """OS10 no imprime 'end': el motor no la marca truncated."""
+        def os10(vlan10, vlan20='', dia=None, cmd='show running-configuration'):
+            cap = ['lab-dl-1# ' + cmd, '! Version 10.5.2.0'] + (
+                ['! Last configuration change at 08:00:00 UTC %s Nov %d 2026' % ({20: 'Fri', 25: 'Wed'}[dia], dia)] if dia else [])
+            for nombre, vrf, ip in (('vlan10', vlan10, '10.80.1.1'), ('vlan20', vlan20, '10.80.1.2')):
+                cap += ['!', 'interface ' + nombre] + ([' ip vrf forwarding ' + vrf] if vrf else []) + [' ip address %s/24' % ip]
+            return cap + ['!', 'lab-dl-1# ']
+        for cmd in ('show running-configuration', 'show running-configuration | except password'):
+            for uno, otro, vrf, n, evaluada in (
+                    (os10('PLANT', '', 20, cmd), os10('', '', 25, cmd), '', 1, 'yes'),
+                    (os10('PLANT', 'PLANT', 20, cmd), os10('CORP', 'CORP', 25, cmd), 'CORP', 1, 'yes'),
+                    (os10('PLANT', cmd=cmd), os10('', cmd=cmd), 'unknown', 0, 'no')):
+                for x, y in ((uno, otro), (otro, uno)):
+                    with self.subTest(cmd=cmd, vrf=vrf):
+                        run = self.correr({'a.txt': x, 'b.txt': y})
+                        self.assertEqual([r['vrf'] for r in run.tables['interfaces'] if r['interface'].lower() == 'vlan10'], [vrf])
+                        self.assertEqual(len(self.hallazgos(run, 'lab-dl-1', 'RT-02')), n)
+                        self.assertEqual(self.cobertura(run, 'lab-dl-1', 'RT-02')[0], evaluada)
+
     def test_1_asa_con_la_hora_en_show_version(self):
         def con_version(cap, dia):
             return ['lab-fw-80# show version', '', 'Cisco Adaptive Security Appliance Software Version 9.16(4)', '',
@@ -456,11 +492,12 @@ class TestP3(_Mapas):
         def acl(nameif):
             return ['access-list A_IN extended permit tcp 10.83.0.0 255.255.255.0 host 10.82.0.15 eq 502 log',
                     'access-group A_IN in interface ' + nameif]
-        c, x = self.completa, self.cortada
+        c, x, fil = self.completa, self.cortada, self.filtrada
         zonas = ['*,OT_NET,OT', '*,vrf:VENDOR,THIRD-PARTY', '*,vrf:PLANT,OT']
         for nameif, uno, otro, mapa, dominio, n in (
                 ('PROV', (c, 'VENDOR', 25), (x, 'PLANT', 20), zonas, ('VENDOR', 'THIRD-PARTY', 'zones_map_vrf'), 1),
                 ('PROV', (c, 'VENDOR', 20), (x, 'PLANT', 25), zonas, self.DUDOSA, 0),   # no se afirma el tercero
+                ('INSIDE_IT', (fil, 'PLANT', 20), (fil, '', 25), zonas, ('', 'IT', 'INFERRED'), 1),
                 ('CELDA', (c, 'IT_1', 20), (x, '', 25), None, ('IT_1', 'IT', 'INFERRED'), 1),
                 ('INSIDE_IT', (c, 'VENDOR', 20), (x, 'PLANTA', 25), None, ('unknown', 'IT', 'INFERRED'), 1)):
             capturas = [f('asa', vrf, dia, nameif=nameif, extra=acl(nameif)) for f, vrf, dia in (uno, otro)]
@@ -469,13 +506,14 @@ class TestP3(_Mapas):
 
     def test_3_rt_02(self):
         """La otra interfaz no tiene VRF: se empalman solo si esta tampoco."""
-        c, x = self.completa, self.cortada
+        c, x, fil = self.completa, self.cortada, self.filtrada
         si, no = ('yes', 'evaluated'), TestRT02.DUDOSA
         for plat in self.EQUIPOS:
             for capturas, vrf, n, cobertura in (
                     ([(c, '', None), (c, 'CORP', None)], 'unknown', 0, no),          # depende de la VRF
                     ([(c, '', 20), (x, 'CORP', 25)], 'unknown', 0, no),
                     ([(c, 'PLANT', 20), (x, 'CORP', 25)], 'unknown', 0, si),         # dudosa, pero ninguna es la de la otra
+                    ([(fil, 'CORP', 20), (fil, '', 25)], '', 1, si),
                     ([(c, 'CORP', 20), (c, '', 25)], '', 1, si), ([(c, '', 25), (x, 'CORP', 20)], '', 1, si)):
                 with self.subTest(plat=plat, capturas=[(f == x, v, d) for f, v, d in capturas]):
                     salida = self.en_todos_los_ordenes(plat, [f(plat, v, d, ip='10.82.0.2') for f, v, d in capturas], check='RT-02')
