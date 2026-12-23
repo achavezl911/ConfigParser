@@ -400,7 +400,7 @@ class Block(object):
         self.validated = ''
         self.buffer = False
         self.truncated = False
-        self.paged = False   # 1.8.0 (R-09): la salida termina en la marca del paginador: se salió antes del final
+        self.paged = 0       # 1.8.0 (R-09): desde qué línea sigue la salida tras la última marca del paginador
         self.status = ''
         self.records = 0
         self.control = False
@@ -415,7 +415,6 @@ class Block(object):
         self.line_end = lineno
         self.last_text = text
         if text.strip():
-            self.paged = False
             self.nonblank += 1
             if len(self.head) < 6:
                 self.head.append(text)

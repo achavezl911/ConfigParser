@@ -556,9 +556,18 @@ def _parse_route_tail(tail):
     return ad, metric, nh, age, iface
 
 
+# Líneas que solo están en una tabla de ruteo de IOS o NX-OS (un encabezado de red va siempre seguido de una de estas)
+_ROUTE_LINE_RE = re.compile(
+    r'^(?:Routing Table: |IP Route Table for VRF |\s*\*?via \S+, |\s+\[\d+/\d+\] via |\s+is directly connected, |'
+    r'\s*(?:[A-Za-z*+%&][A-Za-z0-9*+%& ]{0,7}\s)?\s*\d+(?:\.\d+){3}(?:/\d+|\s+\d+(?:\.\d+){3})?(?:\s+\[\d+/\d+\] via |'
+    r' is (?:directly connected|a summary),))')
+
+
 def _is_whole_route_table(block):
-    """show ip route [vrf X|all|*], sin protocolo, prefijo ni filtro, y con la salida sin cortar."""
-    if block.truncated or block.paged:
+    """show ip route [vrf X|all|*], sin protocolo, prefijo ni filtro, y con la salida sin cortar: tras la última marca del
+    paginador sigue la tabla, no otro texto (cierre de la sesión, mensaje de consola)."""
+    if block.truncated or block.paged and not any(ln >= block.paged and _ROUTE_LINE_RE.match(t.expandtabs())
+                                                  for ln, t in block.lines):
         return False
     rest = resto_tras(command_tokens('cisco', block.cmd), 'show:2 ip:2 route:1')
     return rest is not None and not block.has_filter() and (not rest or len(rest) == 2 and casa_palabra(rest[0], 'vrf'))

@@ -528,9 +528,16 @@ PAGER_RE = re.compile(
 TIMESTAMP_PREFIX_RE = re.compile(r'^\[(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)\] ')
 
 
-def has_pager(line):
-    """True si la línea sin limpiar trae la marca de un paginador."""
-    return ('More' in line or 'Press any key' in line or 'to quit' in line) and bool(PAGER_RE.search(line))
+def pager_mark(line):
+    """Marca de un paginador en una línea sin limpiar: '' si no hay, 'same' si después de la marca sigue texto en la misma
+    línea, 'next' si no."""
+    if not ('More' in line or 'Press any key' in line or 'to quit' in line):
+        return ''
+    line = ANSI_OTHER_RE.sub('', ANSI_CSI_RE.sub('', line))
+    marks = list(PAGER_RE.finditer(line))
+    if not marks:
+        return ''
+    return 'same' if CONTROL_CHARS_RE.sub('', line[marks[-1].end():].replace('\x08', '')).strip() else 'next'
 
 
 def _apply_backspaces(line):

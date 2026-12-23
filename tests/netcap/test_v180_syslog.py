@@ -20,6 +20,10 @@ VIEJA, NUEVA = '10:00:00 UTC Mon Nov 23 2026', '10:00:00 UTC Wed Nov 25 2026'
 LEJOS = 'S        10.50.0.0/16 [1/0] via 10.97.0.254'
 CERCA = 'S        10.99.0.0/16 [1/0] via 10.97.0.254'
 DEFECTO = 'S*    0.0.0.0/0 [1/0] via 10.97.0.254'
+OTRO_TEXTO = ['Connection closed by foreign host.', 'client_loop: send disconnect: Broken pipe', 'q', '^C',
+              'Connection to 10.97.0.5 closed by remote host.',
+              '=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.11.25 10:00:00 =~=~=~=~=~=~=~=~=~=~=~=',
+              '*Nov 25 10:00:00.123: %LINK-3-UPDOWN: Interface GigabitEthernet0/2, changed state to down']
 L2 = ['Default gateway is 10.97.0.1', '', 'Host               Gateway           Last Use    Total Uses  Interface',
       'ICMP redirect cache is empty']
 
@@ -160,9 +164,26 @@ class TestTabla(_Syslog):
             self.no_evaluada(TABLA, c + tabla + corte)
             self.no_evaluada(TABLA, c, tabla + corte)
         self.no_evaluada(TABLA, c + rutas(LEJOS, cmd='show ip route vrf *') + [' --More-- '])
-        # si la salida sigue después de la marca, la tabla está entera
-        self.hay(c + tabla[:-1] + [' --More-- ', tabla[-1]])
-        self.hay(c + tabla[:-1] + [' --More-- ' + borra + tabla[-1]])
+        self.no_evaluada(TABLA, c + tabla + ['--\x1b[7mMore\x1b[27m--'])
+        for fin in (' --More-- ', ' --More-- ' + borra):   # la marca al final de la línea de una ruta
+            self.no_evaluada(TABLA, c + tabla[:-1] + [tabla[-1] + fin])
+        # lo que sigue a la marca no es de la tabla
+        for otro in OTRO_TEXTO:
+            self.no_evaluada(TABLA, c + tabla + [' --More-- ', otro])
+            self.no_evaluada(TABLA, c + tabla + [' --More-- ' + otro])
+        # si la tabla sigue después de la marca, está entera
+        for sigue in (['C     10.97.0.0/24 is directly connected, Vlan1'], ['S     10.51.0.0/16 [1/0] via 10.97.0.254'],
+                      ['O E2     10.51.0.0/16', '           [110/20] via 10.97.0.254, 5d02h, Vlan1'],
+                      ['               [1/0] via 10.97.0.253'],
+                      ['Routing Table: VACIA', 'Gateway of last resort is not set'],
+                      ['D     10.51.0.0/16 is a summary, 1w2d, Null0'],
+                      ['S     10.51.0.0 255.255.0.0 [1/0] via 10.97.0.254'],
+                      ['      10.0.0.0/24 is subnetted, 1 subnets',
+                       'O        10.51.0.0 [110/2] via 10.97.0.254, 5d02h, Vlan1']):
+            self.hay(c + tabla + [' --More-- '] + sigue)
+            self.hay(c + tabla + [' --More-- ' + borra + sigue[0]] + sigue[1:])
+            self.hay(c + tabla + [' --More-- '] + sigue + OTRO_TEXTO[-1:])
+            self.no_evaluada(TABLA, c + tabla + [' --More-- '] + sigue + [' --More-- '] + OTRO_TEXTO[:1])
         self.bien(c + rutas(CERCA) + [' --More-- '])
         # --More-- como final del archivo, sin prompt ni salto de línea
         for fin in ('', '\n'):
@@ -239,6 +260,12 @@ class TestNxos(_Syslog):
         self.assertEqual(self.crudo('\n'.join(c) + '\n', NX), SI)
         self.assertEqual(self.crudo('\n'.join(c + ['10.99.0.0/1']), NX), ('no', TABLA))   # a media línea
         self.no_evaluada(TABLA, c + ['--More--'], did=NX)
+        for otro in OTRO_TEXTO:
+            self.no_evaluada(TABLA, c + ['--More--', otro], did=NX)
+        self.hay(c[:-1] + ['--More--', c[-1]], did=NX)
+        self.hay(c + ['--More--', 'IP Route Table for VRF "VACIA"'], did=NX)
+        self.hay(c + ['--More--', '10.51.0.0/16, ubest/mbest: 1/0', '    *via 10.97.0.254, Vlan10, [1/0], 1w2d, static'],
+                 did=NX)
 
     def test_sin_use_vrf(self):
         c = nx('logging server 10.99.0.9')
@@ -267,6 +294,7 @@ class TestInterfaz(_Syslog):
         self.hay(self.C + brief('up', 'down'), did=FW)
         self.hay(self.C + detalle(nameif='MANAGEMENT'), did=FW)   # el ASA no distingue mayúsculas en el nameif
         self.hay(asa('logging host MANAGEMENT 10.8.0.9') + detalle(), did=FW)
+        self.hay(asa('logging host management 10.8.0.9', nameif='MANAGEMENT') + brief('down', 'down'), did=FW)
 
     def test_ftd(self):
         c = [x.replace('ASA Version 9.16(4)', 'NGFW Version 7.2.5') for x in self.C]
