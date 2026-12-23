@@ -5,9 +5,10 @@ import collections
 import re
 
 from ..util import MONTHS, si_no, to_int
-from ..ipv4 import is_ipv4, mask_to_len
+from ..ipv4 import is_ipv4, make_net, mask_to_len
 from ..comandos import casa_palabra, resto_tras
 from .registro import _p2, command_tokens
+from .comunes import route_table_shown
 from .enrutamiento import lsdb_header, lsdb_partes
 
 
@@ -141,6 +142,8 @@ def parse_route_lookup(block, dev, ctx):
                    'ad': '', 'metric': '', 'next_hop': '', 'interface': '', 'result': 'found',
                    'ref': block.ref(ln)}
             rows.append(cur)
+            if block.family == 'cisco':   # 1.8.0 (R-09): dice que la ruta está, nunca que falta
+                route_table_shown(dev, block, vrf or 'global', [make_net(m.group(1), int(m.group(2)))], False)
             if block.family == 'cisco':
                 dev.flags.add('ios_signature')
             continue

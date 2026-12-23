@@ -7,7 +7,7 @@ from ..ipv4 import IPV4_FULL_RE, mask_to_len
 from ..comandos import casa_palabra, resto_tras
 from ..modelo import ArpRec, MacRec
 from .registro import _p2
-from .comunes import _cmd_vrf
+from .comunes import _cmd_vrf, iface_shown
 
 
 # =============================================================================
@@ -167,6 +167,7 @@ def parse_interface_detail(block, dev, ctx):
                 cur['nameif'] = cur['nameif'] or m.group(2)
             cur['admin'] = 'down' if m.group(3).startswith('admin') else 'up'
             cur['oper'] = m.group(4)
+            iface_shown(dev, block, ln, m.group(1), m.group(2), m.group(3) if m.group(3) != 'up' else m.group(4))
             cur['refs'].append(block.ref(ln))
             n += 1
             continue

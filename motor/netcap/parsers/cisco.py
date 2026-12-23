@@ -8,11 +8,11 @@ import re
 from ..constantes import PORT_NAMES
 from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version_zeros
 from ..ipv4 import classful_len, is_contiguous_mask, is_ipv4, make_net, mask_to_len
-from ..comandos import casa_palabra, exclusiones, patron_exclusion
+from ..comandos import casa_palabra, exclusiones, patron_exclusion, resto_tras
 from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import command_tokens, register
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
-                      _new_neighbor, _rancid_vlan_line, expand_vlan_list)
+                      _new_neighbor, _rancid_vlan_line, expand_vlan_list, iface_shown, route_table_shown)
 
 
 # =============================================================================
@@ -372,6 +372,7 @@ def parse_asa_nameif(block, dev, ctx):
             rec = dev.iface(parts[0])
             rec['nameif'] = parts[1]
             rec['security_level'] = parts[-1]
+            iface_shown(dev, block, ln, parts[0], nameif=parts[1])
             rec['refs'].append(block.ref(ln))
             n += 1
     return n
@@ -404,6 +405,8 @@ def parse_ip_int_brief(block, dev, ctx):
             rec['admin'] = 'up'
             if rec['oper'] != 'err-disabled':
                 rec['oper'] = 'up' if m.group('proto').lower() == 'up' else 'down'
+        iface_shown(dev, block, ln, m.group('if'), state='administratively down' if st.startswith('admin') else
+                    m.group('proto').lower())
         rec['ip_method'] = m.group('method')
         rec['refs'].append(block.ref(ln))
         rec['status_ref'] = block.ref(ln)   # evidencia de ST-03: la línea del estado, no la configuración
@@ -553,6 +556,12 @@ def _parse_route_tail(tail):
     return ad, metric, nh, age, iface
 
 
+def _is_whole_route_cmd(block):
+    """show ip route [vrf X|all|*], sin protocolo, prefijo ni filtro."""
+    rest = resto_tras(command_tokens('cisco', block.cmd), 'show:2 ip:2 route:1')
+    return rest is not None and not block.has_filter() and (not rest or len(rest) == 2 and casa_palabra(rest[0], 'vrf'))
+
+
 @register(('cisco',), ['show:2 route:2', 'show:2 route:2 management-only:1', 'show:2 route:2 vrf <ARG>',
                        'show:2 ip:2 route:1', 'show:2 ip:2 route:1 vrf <ARG>',
                        'show:2 ip:2 route:1 static|connected|ospf|bgp|eigrp',
@@ -579,12 +588,16 @@ def parse_cisco_routes(block, dev, ctx):
     headers = []
     last = None
     pending = None
+    nets = collections.defaultdict(list)   # tabla -> redes, para MG-13
+    unread = False
     n = 0
     for ln, t in block.lines:
         tt = t.expandtabs().rstrip()
         if not tt.strip():
             continue
         s = tt.strip()
+        if re.match(r'^Gateway of last resort is \d', s):
+            nets[table].append(make_net('0.0.0.0/0'))   # con 'ip default-network' no hay ruta 0.0.0.0/0 en la tabla
         mt = re.match(r'^Routing Table:\s*(\S+)', s)
         if mt:
             if vrf_wild:
@@ -644,6 +657,7 @@ def parse_cisco_routes(block, dev, ctx):
             continue
         code = tt[:mip.start()].strip()
         if not code or not ROUTE_CODE_RE.match(code):
+            unread = True
             continue
         rest = tt[mip.start():]
         mp = re.match(r'^(\d+\.\d+\.\d+\.\d+)(?:/(\d+)|\s+(\d+\.\d+\.\d+\.\d+)(?=\s|$))?\s*(.*)$', rest)
@@ -659,9 +673,12 @@ def parse_cisco_routes(block, dev, ctx):
                     break
         if plen is None:
             plen = 32
+            unread = True   # la máscara es supuesta
         net = make_net(ip, int(plen))
         if net is None:
+            unread = True
             continue
+        nets[table].append(net)
         route = RouteRec(**{'table': table, 'code': code, 'protocol': route_protocol(code), 'prefix': str(net.network_address),
                  'prefix_len': net.prefixlen, 'next_hop': '', 'interface': '', 'ad': '', 'metric': '', 'age': '',
                  'selected': True, 'ecmp_index': 0, 'ref': block.ref(ln)})
@@ -685,6 +702,8 @@ def parse_cisco_routes(block, dev, ctx):
     for h in headers:
         if h['declared'] > len(h['seen']) and not filtered:
             block.truncated = True
+    for name in nets:
+        route_table_shown(dev, block, name, nets[name], _is_whole_route_cmd(block) and not (block.truncated or unread))
     return n
 
 
@@ -1405,6 +1424,26 @@ def config_iface_vrf(toks):
     return None
 
 
+def config_syslog_server(line, firewall):
+    """(servidor, nameif en ASA y FTD o VRF en IOS y NX-OS) de una línea 'logging host|server ...', o None. La VRF es ''
+    si la línea no la nombra."""
+    toks = line.split()
+    if line[:1].isspace() or toks[:1] != ['logging'] or len(toks) < 2:
+        return None
+    if firewall:
+        return (toks[3], toks[2]) if toks[1] == 'host' and len(toks) > 3 else None
+    rest = toks[2:] if toks[1] in ('host', 'server') else toks[1:] if is_ipv4(toks[1].split(':')[0]) else []
+    vrf = ''
+    for i, x in enumerate(rest[:-1]):
+        if x in ('vrf', 'use-vrf'):
+            vrf, rest = rest[i + 1], rest[:i] + rest[i + 2:]
+            break
+    rest = rest[1:] if rest[:1] == ['ipv6'] else rest
+    if not rest:
+        return None
+    return rest[0].split(':')[0] if is_ipv4(rest[0].split(':')[0]) else rest[0], vrf
+
+
 def _parse_ios_config(block, dev, ctx):
     n = 0
     ctxl = None
@@ -1805,6 +1844,7 @@ def parse_nxos_routes(block, dev, ctx):
     table = _cmd_vrf(block) or 'global'
     cur = None
     idx = 0
+    nets = collections.defaultdict(list)   # tabla -> redes, para MG-13
     n = 0
     for ln, t in block.lines:
         s = t.strip()
@@ -1815,6 +1855,8 @@ def parse_nxos_routes(block, dev, ctx):
         m = re.match(r'^(\d+\.\d+\.\d+\.\d+/\d+), ubest/mbest:', s)
         if m:
             cur = make_net(m.group(1))
+            if cur is not None:
+                nets[table].append(cur)
             idx = 0
             continue
         m = re.match(r'^\*?via\s+([^,]+),\s*(?:([A-Za-z][^,\[]*),\s*)?\[(\d+)/(\d+)\],\s*([^,]+),\s*([\w-]+)', s)
@@ -1830,6 +1872,8 @@ def parse_nxos_routes(block, dev, ctx):
                                           'selected': s.startswith('*'), 'ecmp_index': idx, 'ref': block.ref(ln)}))
             idx += 1
             n += 1
+    for name in nets:
+        route_table_shown(dev, block, name, nets[name], _is_whole_route_cmd(block) and not block.truncated)
     return n
 
 

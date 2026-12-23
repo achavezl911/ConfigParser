@@ -14,9 +14,9 @@ from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
-from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, MOTIVO_SIN_GUARDADO, NOTE_UNKNOWN_DOMAIN, _domain_note,
-                     _lower_severity, _pairs_cross, _unknown_involved, afirma_ausencia, excluida_por_filtro,
-                     is_external_iface)
+from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG, MOTIVOS_SYSLOG,
+                     NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity, _pairs_cross, _unknown_involved, afirma_ausencia,
+                     excluida_por_filtro, is_external_iface)
 from .motor_v12 import CheckEngineV12
 
 # Motivo de no evaluada de una verificación de ausencia con configuración parcial o filtrada
@@ -565,6 +565,34 @@ class CheckEngine(CheckEngineV12):
                      'reload would lose the difference. Entering configuration mode without changing anything also '
                      'updates the first time.' % (m['changed'], m['saved']), m['ref'], conf=CONF_OUTPUT)
 
+    def syslog_path(self, dev):
+        """MG-13 (1.8.0, R-09): un servidor de syslog configurado al que no se llega: su interfaz está caída (ASA y FTD) o
+        ninguna ruta lo contiene (IOS, IOS-XE y NX-OS). Lo decide analisis.syslog_paths."""
+        did = dev.device_id
+        servers = dev.facts.get('syslog_paths')
+        if servers is None:
+            self.cover(did, 'MG-13', False, 'only ASA, FTD, IOS, IOS-XE and NX-OS')
+            return
+        lost = [s for s in servers if s['path'] is False]
+        reached = sum(1 for s in servers if s['path'])
+        doubts = sorted(set(MOTIVOS_SYSLOG[s['why']] for s in servers if s['path'] is None))
+        self.cover(did, 'MG-13', bool(lost or servers and not doubts),
+                   'evaluated' if lost else '; '.join(doubts) or ('evaluated' if servers else MOTIVO_SIN_SYSLOG))
+        unknown = len(servers) - len(lost) - reached
+        tail = '%d of %d configured logging servers with a path%s.' % (
+            reached, len(servers), ', %d not evaluated' % unknown if unknown else '')
+        for s in lost:
+            if 'iface' in s:
+                obj = 'logging host %s %s' % (s['place'], s['server'])
+                desc = 'Remote logging server %s uses interface %s (%s), which is %s' % (
+                    s['server'], s['place'], s['iface'], s['state'])
+            else:
+                obj = 'logging host %s%s' % (s['server'], ' vrf ' + s['place'] if s['place'] else '')
+                desc = 'No route in the captured routing table%s contains the remote logging server %s' % (
+                    ' of VRF ' + s['place'] if s['place'] else '', s['server'])
+            self.add('MG-13', 'medium', did, obj, '%s; %s' % (desc, tail), '%s;%s' % (s['ref'], s['line_ref']),
+                     conf=CONF_OUTPUT)
+
     def _cfg_ref(self, dev):
         for cb in dev.config_blocks:
             if cb['complete']:
@@ -704,6 +732,7 @@ def evaluate_checks(run, devices, flows):
         eng.secrets(dev)
         eng.backups(dev)
         eng.unsaved(dev)
+        eng.syslog_path(dev)
         eng.clock(dev)
         eng.v12_checks(dev, devices_real)
     eng.cross_device(devices_real)

@@ -7,7 +7,7 @@ import re
 
 from ..util import MONTHS, _unique, to_int
 from ..ipv4 import is_ipv4, mask_to_len
-from ..modelo import RouteRec
+from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import register
 
 
@@ -86,6 +86,28 @@ def expand_vlan_list(text, cap=4094):
         elif part.isdigit():
             out.append(str(int(part)))
     return _unique(out)
+
+
+def iface_shown(dev, block, ln, name, nameif='', state=''):
+    """1.8.0 (R-09): el nameif y el estado ('up', 'down', 'administratively down') que un comando show da a una interfaz,
+    con su archivo, para MG-13. En dev.ifaces, al unir archivos, queda solo uno."""
+    dev.cfg['iface_shown'].append({'iface': iface_key(name), 'name': expand_iface(name), 'nameif': nameif, 'state': state,
+                                   'file': block.file, 'start': block.line_start, 'ref': block.ref(ln)})
+
+
+def route_table_shown(dev, block, table, nets, whole):
+    """1.8.0 (R-09): los rangos de direcciones que cubre una tabla de ruteo capturada, con su archivo, para MG-13. No sale
+    de dev.routes porque al unir archivos pierde las rutas repetidas. whole: la tabla está entera y se leyó completa;
+    si no, solo sirve para decir que una ruta está."""
+    covered = []
+    for a, b in sorted((int(n.network_address), int(n.broadcast_address)) for n in nets):
+        if covered and a <= covered[-1][1] + 1:
+            covered[-1] = (covered[-1][0], max(b, covered[-1][1]))
+        else:
+            covered.append((a, b))
+    if covered:   # sin rutas (switch de capa 2) no dice nada
+        dev.cfg['route_tables'].append({'table': table, 'covered': tuple(covered), 'whole': whole, 'file': block.file,
+                                        'start': block.line_start, 'ref': block.ref()})
 
 
 def _config_route(dev, ifname, net, mask, nh, ad, ref_, table):

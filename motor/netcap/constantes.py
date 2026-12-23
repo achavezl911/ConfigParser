@@ -161,6 +161,7 @@ CHECKS = collections.OrderedDict([
                'presence')),
     # --- 1.8.0 ---
     ('MG-12', ('Running configuration changed after it was last saved', 'save the running configuration', 'presence')),
+    ('MG-13', ('Remote logging server without a path', 'restore the path to the logging server', 'presence')),
 ])
 
 # Verificaciones del catálogo v1.0 (expected_results.json de samples/ se compara solo contra estas).

@@ -35,6 +35,15 @@ MOTIVO_NTP_DUDOSO = ('NTP output not conclusive: partial output, captures that d
 MOTIVO_VRF_DUDOSA = 'the captures of the device disagree on the VRF of an interface'
 # 1.8.0 (R-10): MG-12 sin las dos marcas comparables
 MOTIVO_SIN_GUARDADO = 'no saved-configuration time in the capture'
+# 1.8.0 (R-09): MG-13 sin servidor de syslog (lo dice MG-06), y por qué no se sabe si hay camino hacia uno
+MOTIVO_SIN_SYSLOG = 'no remote logging server in the captured running configuration'
+MOTIVOS_SYSLOG = {
+    'address': 'logging server configured by name, IPv6 or a special address',
+    'captures': 'the captures of the device disagree on the logging server or its path',
+    'interface': 'no interface output for the interface of the logging server',
+    'table': 'no complete routing table with routes for the VRF of the logging server',
+    'vrf': 'logging server without use-vrf: the complete routing tables of VRF default and management are needed and must '
+           'give the same result'}
 
 _EJ_TELNET = ('line vty 0 4', ' transport input telnet', ' transport input all',
               'telnet 192.0.2.0 255.255.255.0 inside', 'feature telnet')

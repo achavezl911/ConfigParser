@@ -4,6 +4,7 @@
 import collections
 import csv
 import datetime
+import ipaddress
 import os
 import re
 
@@ -13,7 +14,7 @@ from .ipv4 import is_ipv4, make_net
 from .comandos import patron_exclusion
 from .modelo import expand_iface, iface_key
 from .parsers.comunes import TZ_OFFSETS
-from .parsers.cisco import config_iface_vrf
+from .parsers.cisco import config_iface_vrf, config_syslog_server
 from .consolidacion import interface_management_ip
 
 
@@ -544,12 +545,22 @@ def _config_vrfs(cb):
     return dict((key, said) for key, said in out.items() if said[0] or whole)
 
 
+def _capture_at(captures, name, start):
+    """La captura a la que pertenece un comando: la que lo precede en su archivo o, si no, la primera. Un archivo sin
+    capturas es una sin hora, que se agrega."""
+    near = [c for c in captures if c['file'] == name]
+    if not near:
+        near = [{'file': name, 'start': start, 'blocks': []}]
+        captures += near
+    return ([c for c in near if c['start'] <= start] or near[:1])[-1]
+
+
 def _iface_vrfs(dev, startup=False):
     """{interfaz: VRF que cuentan} (P-3): las de las capturas que hablan de ella y no son anteriores a otra sin truncar.
     Más de una, si se contradicen. Una sección suelta o un comando show son de la captura que los precede en su archivo
     o, si no, de la primera; en un archivo sin capturas, son una sin hora. Una filtrada sin VRF dice las que otras
     capturas nombran en esa interfaz con una línea que su filtro quita (P-3.5)."""
-    captures = [dict(c, vrfs={}) for c in _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', startup, True)]
+    captures = _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', startup, True)
     said = [(cb['file'], cb['start'], key, vrf, line, cb.get('exclude') or [])
             for cb in dev.config_blocks + dev.superseded_config_blocks if bool(cb.get('startup')) == startup
             for key, (vrf, line) in _config_vrfs(cb).items()]
@@ -561,15 +572,10 @@ def _iface_vrfs(dev, startup=False):
             named.setdefault(key, set()).add((vrf, line))
     for name, start, key, vrf, line, exclude in said:
         hidden = set(v for v, x in named.get(key, ()) if not line and any(patron_exclusion(p).search(x) for p in exclude))
-        near = [c for c in captures if c['file'] == name]
-        if not near:
-            near = [{'file': name, 'start': start, 'blocks': [], 'vrfs': {}}]
-            captures += near
-        cap = ([c for c in near if c['start'] <= start] or near[:1])[-1]
-        cap['vrfs'].setdefault(key, set()).update(hidden or {vrf})
+        _capture_at(captures, name, start).setdefault('vrfs', {}).setdefault(key, set()).update(hidden or {vrf})
     out = {}
-    for key in set(k for c in captures for k in c['vrfs']):
-        have = [c for c in captures if key in c['vrfs']]
+    for key in set(k for c in captures for k in c.get('vrfs', ())):
+        have = [c for c in captures if key in c.get('vrfs', ())]
         whole = [c for c in have if not any(cb.get('truncated') for cb in c['blocks'])]
         out[key] = set()
         for c in have:
@@ -603,6 +609,120 @@ def interface_vrfs(run, devices):
     for want, name, _dom in run.resolver.vrfs:
         if not any(vrf == name.lower() and want in ('*', did) for did, vrf in seen):
             run.log('zones_map.csv: vrf:%s did not match any interface' % name)
+
+
+# --- Servidor de syslog sin camino (1.8.0, R-09; varias capturas: P-1 y P-2) ---------------
+
+SYSLOG_FIREWALLS = ('cisco_asa', 'cisco_ftd')
+SYSLOG_ROUTED = IOS_SAVE_PLATFORMS + ('cisco_nxos',)
+
+
+def _config_syslog(cb, firewall):
+    """De un bloque de configuración: {(servidor, nameif o VRF): (línea, referencia)} y el nameif de cada interfaz."""
+    servers, nameifs, cur = {}, [], None
+    for ln, t in cb['lines']:
+        toks = t.split()
+        if not toks:
+            continue
+        key = config_syslog_server(t, firewall)
+        if key:
+            servers.setdefault(key, (t, ref(cb['file'], ln)))
+        if not t[0].isspace():
+            cur = iface_key(toks[1]) if toks[0] == 'interface' and len(toks) > 1 else None
+        elif firewall and cur is not None and toks[0] == 'nameif' and len(toks) > 1:
+            nameifs.append({'iface': cur, 'nameif': toks[1], 'state': ''})
+    return servers, nameifs
+
+
+def _says_server(cap, key, lines):
+    """True si la captura trae ese servidor; False si su configuración está entera y no lo trae; None si no se sabe
+    (sin configuración, parcial, truncada o con un filtro que quita la línea con que otra lo nombra)."""
+    configs = cap.get('configs', ())
+    if any(key in servers for servers, _cb in configs):
+        return True
+    for _servers, cb in configs:
+        if (cb.get('complete') or cb.get('exclude') is not None) and not cb.get('truncated') and \
+                not any(patron_exclusion(p).search(x) for p in cb.get('exclude') or [] for x in lines):
+            return False
+    return None
+
+
+def _iface_path(ifaces, nameif):
+    """ASA y FTD: si la interfaz con ese nameif está arriba en la salida de interfaces. Si las capturas no dicen lo mismo
+    del nameif o del estado, no se sabe."""
+    nameif = nameif.lower()
+    mine = set(e['iface'] for e in ifaces if e['nameif'].lower() == nameif)
+    states = [e for e in ifaces if e['iface'] in mine and e['state']]
+    if not states:
+        return {'path': None, 'why': 'interface'}
+    renamed = any(e['iface'] in mine and e['nameif'].lower() not in ('', nameif) for e in ifaces)
+    if len(mine) > 1 or renamed or len(set(e['state'] == 'up' for e in states)) > 1:
+        return {'path': None, 'why': 'captures'}
+    e = min(states, key=lambda x: (x['state'], x['name'], x['ref']))
+    return {'path': e['state'] == 'up', 'iface': e['name'], 'state': e['state'], 'ref': e['ref']}
+
+
+def _route_path(tables, server, vrf, nxos):
+    """IOS, IOS-XE y NX-OS: si una ruta de la tabla de esa VRF contiene la IP. «No» solo con la tabla entera y con rutas.
+    NX-OS sin use-vrf: según la versión, la VRF es default o management; tienen que decir lo mismo las dos."""
+    ip = int(ipaddress.IPv4Address(server))
+    names = ['global', 'management'] if nxos and not vrf else ['global' if nxos and vrf == 'default' else vrf or 'global']
+    said, refs = [], []
+    for name in names:
+        rows = [(any(a <= ip <= b for a, b in e['covered']) or (False if e['whole'] else None), e['ref'])
+                for e in tables if e['table'] == name]
+        rows = [r for r in rows if r[0] is not None]
+        said.append(set(r[0] for r in rows))
+        refs += [min(r[1] for r in rows)] if rows else []
+    if all(s == said[0] and len(s) == 1 for s in said):
+        return {'path': said[0].pop(), 'ref': ';'.join(refs)}
+    return {'path': None, 'why': 'vrf' if len(names) > 1 else 'captures' if said[0] else 'table'}
+
+
+def syslog_paths(run, devices):
+    """MG-13: los servidores de syslog de la configuración en uso y si hay camino hacia cada uno (True, False o None con su
+    motivo). No depende del nombre ni del orden de los archivos: cuentan las capturas que no son anteriores a otra que
+    habla del servidor, también para la salida de interfaces y las tablas; si se contradicen, no se sabe."""
+    for dev in devices:
+        firewall = dev.platform in SYSLOG_FIREWALLS
+        if not firewall and dev.platform not in SYSLOG_ROUTED:
+            continue
+        captures = _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', False, True)
+        lines = {}   # servidor -> las líneas que lo nombran en todas las capturas
+        for cb in dev.config_blocks + dev.superseded_config_blocks:
+            if cb.get('startup'):
+                continue
+            servers, nameifs = _config_syslog(cb, firewall)
+            for key in servers:
+                lines.setdefault(key, set()).add(servers[key][0])
+            cap = _capture_at(captures, cb['file'], cb['start'])
+            cap.setdefault('configs', []).append((servers, cb))
+            cap.setdefault('ifaces', []).extend(nameifs)
+        for kind, rows in (('ifaces', 'iface_shown'), ('tables', 'route_tables')):
+            for e in dev.cfg.get(rows, []):
+                _capture_at(captures, e['file'], e['start']).setdefault(kind, []).append(e)
+        out = []
+        for key in sorted(lines):
+            server, place = key
+            says = [(c, _says_server(c, key, lines[key])) for c in captures]
+            speak = [c for c, yes in says if yes is not None]
+            current = [(c, yes) for c, yes in says if not any(_newer(o, c) for o in speak if o is not c)]
+            said = set(yes for _c, yes in current if yes is not None)
+            if said == {False}:
+                continue   # ya no está en la configuración en uso
+            ip = ipaddress.IPv4Address(server) if is_ipv4(server) else None
+            if len(said) != 1:
+                found = {'path': None, 'why': 'captures'}
+            elif ip is None or ip.is_multicast or ip.is_reserved or ip.is_loopback:
+                found = {'path': None, 'why': 'address'}
+            elif firewall:
+                found = _iface_path([e for c, _yes in current for e in c.get('ifaces', ())], place)
+            else:
+                found = _route_path([e for c, _yes in current for e in c.get('tables', ())], server, place,
+                                    dev.platform == 'cisco_nxos')
+            refs = [servers[key][1] for c, _yes in current for servers, _cb in c.get('configs', ()) if key in servers]
+            out.append(dict(found, server=server, place=place, line_ref=min(refs) if refs else ''))
+        dev.facts['syslog_paths'] = out
 
 
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------
