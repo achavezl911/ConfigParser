@@ -752,8 +752,7 @@ def interface_rates(run, devices):
 
 # --- Sesiones SPAN y el estado de sus puertos (1.8.0, R-11; varias capturas: P-1 y P-2) ------
 
-SPAN_OTHER_CONFIG = ('dell_os9', 'dell_os10', 'hios')   # su configuración nombra las sesiones de otra forma
-SPAN_PLATFORMS = IOS_SAVE_PLATFORMS + ('cisco_nxos',) + SPAN_OTHER_CONFIG
+SPAN_PLATFORMS = IOS_SAVE_PLATFORMS + ('cisco_nxos', 'dell_os9', 'dell_os10', 'hios')
 # Los puertos que show interfaces status siempre lista; de otro (Vlan1, sup-eth0, Gi0/0.10) no se dice que no existe
 _LISTED_PORT_RE = re.compile(r'^(?:[a-z]*ethernet|[a-z]*gige|port-channel)\d+(?:/\d+)*$')
 _SPEED_PORT_RE = re.compile(r'^((?!app)[a-z]*ethernet|[a-z]*gige)(\d+(?:/\d+)+)$')
@@ -791,6 +790,11 @@ def _ways(sources):
                for way in {'rx': ('in',), 'tx': ('out',)}.get(d, ('in', 'out')))
 
 
+def _dest_ports(dest):
+    """Los destinos que son puertos: ni una dirección de ERSPAN ('remote-ip' en Dell OS10) ni la VLAN remota de RSPAN."""
+    return set(iface_key(d) for d in dest if re.search(r'\d', d) and not is_ipv4(d) and not d.lower().startswith('vlan'))
+
+
 def _config_disagrees(cap, num, s):
     """True si la configuración de una captura sin la salida de la sesión no dice lo mismo que s, la salida de otra captura
     (P-2). A una configuración que no está entera le pueden faltar líneas, no sobrar."""
@@ -799,7 +803,7 @@ def _config_disagrees(cap, num, s):
         if c is None:
             continue
         pairs = [(_ways(c['sources']), _ways(s['sources'])),
-                 (set(iface_key(d) for d in c['dest']), set(iface_key(d) for d in s['dest'] if re.search(r'/\d|^[A-Za-z]', d))),
+                 (_dest_ports(c['dest']), _dest_ports(s['dest'])),
                  (set(expand_vlan_list(c['filter'])), set(expand_vlan_list(s['filter'].replace(';', ',')))),
                  (set('v' if c['vlan'] else ''), set('v' if any(k == 'vlan' for _p, _d, k in s['sources']) else ''))]
         if any(a - b or whole and a != b for a, b in pairs):
@@ -878,10 +882,9 @@ def mirror_sessions(run, devices):
         if dev.platform not in SPAN_PLATFORMS and not dev.cfg.get('span_shown'):
             continue
         captures = _captures(dev, _zone_configs(dev), dev.platform == 'cisco_asa', False, True)
-        if dev.platform not in SPAN_OTHER_CONFIG:
-            for cb in dev.config_blocks + dev.superseded_config_blocks:
-                if not cb.get('startup'):
-                    _capture_at(captures, cb['file'], cb['start']).setdefault('span_config', []).append(_config_sessions(cb))
+        for cb in dev.config_blocks + dev.superseded_config_blocks:
+            if not cb.get('startup'):
+                _capture_at(captures, cb['file'], cb['start']).setdefault('span_config', []).append(_config_sessions(cb))
         for e in sorted(dev.cfg.get('span_shown', []), key=_place):
             cap = _capture_at(captures, e['file'], e['start'])
             if e['whole']:

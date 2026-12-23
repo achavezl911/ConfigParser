@@ -430,6 +430,8 @@ def parse_ios_int_status(block, dev, ctx):
                 # Dell OS9/OS10 (validado=no): Port Description Status Speed Duplex [Mode] Vlan
                 header = {'name': tt.index('Description'), 'status': tt.index('Status'), 'vlan': tt.index('Vlan'),
                           'dell': True}
+            if header:   # los campos de una fila entera: hasta Vlan en Dell; en las demás, sin Type, que puede faltar
+                header['fields'] = len(tt[header['status']:header['vlan']].split()) + 1 if header.get('dell') else 4
             continue
         if not tt.strip() or re.match(r'^\s*-{5,}\s*$', tt):
             continue
@@ -454,7 +456,7 @@ def parse_ios_int_status(block, dev, ctx):
             status = {'up': 'connected', 'down': 'notconnect'}.get(status, status)
         if re.match(r'^[A-Za-z][A-Za-z-]*\d[\d/.:]*$', port):
             shown.append((ln, port, port_state(status)))
-            clean = clean and (len(rest) > 3 or bool(header.get('dell')))   # sin VLAN, dúplex o velocidad: una fila cortada
+            clean = clean and len(rest) >= header['fields']   # con menos, es una fila cortada
         elif not re.match(r'^Port\s+Name\s+Status\b', tt):   # el encabezado puede repetirse
             clean = False
         rec = dev.iface(port)

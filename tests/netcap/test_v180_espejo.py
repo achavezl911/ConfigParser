@@ -9,7 +9,7 @@ import unittest
 from tests.netcap.test_v150 import N, _Corrida
 from tests.netcap.test_v180_span import puertos, sesion
 
-SW, NX, FW = 'lab-sw-94', 'lab-nx-94', 'lab-fw-94'
+SW, NX, FW, DELL = 'lab-sw-94', 'lab-nx-94', 'lab-fw-94', 'lab-dell-94'
 SI = ('yes', 'evaluated')
 LUN, MIE = '10:00:00 UTC Mon Nov 23 2026', '10:00:00 UTC Wed Nov 25 2026'
 SIN_SPAN = 'no complete show monitor session output or running configuration in the capture'
@@ -259,7 +259,9 @@ class TestOrigen(_Espejo):
         e = estado(Gi1_0_1='notconnect', Gi1_0_2='connected')
         self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:5] + [' --More-- '])
         self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:5] + [' --More-- ', 'Connection closed by foreign host.'])
-        for otro in ('^C', '% Interrupted', 'Connection closed by foreign host.', 'client_loop: send disconnect: Broken pipe'):
+        for otro in ('^C', '% Interrupted', 'Connection closed by foreign host.', 'client_loop: send disconnect: Broken pipe',
+                     '*Nov 25 10:00:00.123: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/2, changed state to down',
+                     'Nov 25 10:00:00: %SYS-5-CONFIG_I: Configured from console by admin'):
             for hasta in (2, 4, 7, 8):   # tras el nombre, el rótulo del origen, los orígenes y el destino
                 self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:hasta] + [otro])
         for hasta in (7, 8):   # al final de la línea de los orígenes o del destino
@@ -298,6 +300,63 @@ class TestOrigen(_Espejo):
         raro[7] = '                    ***'
         self.no_evaluada(SESION, raro, did=NX)
         self.assertEqual(len(self.run_.tables['span_sessions']), 7)   # la tabla queda como en 180-G
+
+    def test_nxos_no_existe(self):
+        """show interface de NX-OS trae 'admin state is' sin sangría: la salida está entera."""
+        def nx(puerto):
+            return ['%s is up' % puerto, 'admin state is up, Dedicated Interface',
+                    '  Hardware: 1000/10000 Ethernet, address: 0011.2233.4455 (bia 0011.2233.4455)', '    0 input packets']
+        s = ['%s# show monitor session all' % NX, '   session 1', '---------------', 'type              : local',
+             'source intf       : ', '    both          : Eth1/1        Eth1/2', 'destination ports : Eth1/48', '']
+        self.hay('medium', 'Mirror session 1 has 2 source ports: 1 not in the interface output (Eth1/2).',
+                 s + ['%s# show interface' % NX] + nx('Ethernet1/1') + nx('Ethernet1/48'), did=NX)
+
+    # --- Dell OS10 ---
+    @staticmethod
+    def dell(*lineas):
+        return ['%s# show version' % DELL, 'Dell EMC Networking OS10 Enterprise', 'OS Version: 10.5.2.3', ''] + list(lineas)
+
+    @staticmethod
+    def dell_span(origen, destino='ethernet1/1/2'):
+        return ['%s# show monitor session all' % DELL,
+                'S.Id  Source  Destination  Dir  Mode  Source IP  Dest IP  DSCP  TTL  State  Reason'] + [
+                    '1  %s  %s  both  N/A  N/A  N/A  N/A  true  Is UP' % (o, destino) for o in origen.split(',')] + ['']
+
+    @staticmethod
+    def dell_estado(*filas):
+        return ['%s# show interface status' % DELL, '-' * 90,
+                'Port            Description     Status   Speed    Duplex   Mode Vlan Tagged-Vlans', '-' * 90] + [
+                    '%-31s %s' % f for f in filas]
+
+    @staticmethod
+    def dell_config(*lineas, sello='Nov 25 10:00:00 2026'):
+        return ['%s# show running-configuration' % DELL, '! Version 10.5.2.3', '! Last configuration change at ' + sello, '!',
+                'hostname %s' % DELL, '!', 'interface ethernet1/1/1', ' no shutdown', '!'] + list(lineas) + ['!']
+
+    def test_dell_configuracion_de_otra_captura(self):
+        a = self.dell(*self.dell_span('ethernet1/1/1') + self.dell_estado(('ethernet1/1/1', 'down     0        full     A    1')))
+        caida = 'Mirror session 1 has 1 source port: 1 down (ethernet1/1/1); none of its sources is up.'
+        misma = ('monitor session 1', ' destination interface ethernet1/1/2', ' source interface ethernet1/1/1 both', ' no shut')
+        otra = misma[:2] + (' source interface ethernet1/1/9 both',) + misma[3:]
+        self.hay('medium', caida, a, did=DELL)
+        self.hay('medium', caida, a, self.dell(*self.dell_config(*misma)), did=DELL)
+        for lineas in (otra, ()):
+            self.no_evaluada(CAPTURAS, a, self.dell(*self.dell_config(*lineas)), did=DELL)
+            self.no_evaluada(CAPTURAS, a + self.dell_config(*misma, sello='Nov 23 10:00:00 2026'),
+                             self.dell(*self.dell_config(*lineas)), did=DELL)
+        # el destino de ERSPAN y la VLAN remota de RSPAN no son puertos que comparar
+        for shown, dicho in (('remote-ip', ' destination remote-ip 192.0.2.9'), ('vlan100', ' destination interface vlan100')):
+            self.hay('medium', caida, self.dell(*self.dell_span('ethernet1/1/1', shown) + self.dell_estado(
+                ('ethernet1/1/1', 'down     0        full     A    1'))),
+                     self.dell(*self.dell_config(misma[0], dicho, misma[2])), did=DELL)
+
+    def test_dell_fila_cortada(self):
+        s = self.dell(*self.dell_span('ethernet1/1/1,ethernet1/1/3'))
+        uno = ('ethernet1/1/1', 'up       10G      full     A    1')
+        self.hay('medium', 'Mirror session 1 has 2 source ports: 1 not in the interface output (ethernet1/1/3).',
+                 s + self.dell_estado(uno, ('ethernet1/1/2', uno[1])), did=DELL)
+        for corte in ('up', 'up       10G', 'up       10G      full', 'up       10G      full     A'):
+            self.no_evaluada(PUERTO, s + self.dell_estado(uno, ('ethernet1/1/2', corte)), did=DELL)
 
     # --- varias capturas ---
     def test_un_archivo_por_comando(self):
@@ -353,12 +412,15 @@ class TestOrigen(_Espejo):
         lista = sesion(*(puertos('Gi1/0/1-3,Gi1/0/5', 'RX Only') + ['Filter VLANs           : 5,7-9']))
         self.hay('low', 'Mirror session 1 has 4 source ports: 1 down (Gi1/0/1).', span(lista) + estado(
             Gi1_0_1='notconnect', Gi1_0_2='connected', Gi1_0_3='connected', Gi1_0_5='connected'), config(
-                'monitor session 1 source interface Gi1/0/1 - 3 , Gi1/0/5 rx', 'monitor session 1 filter vlan 5 , 7 - 9',
+                'monitor session 1 source interface Gi1/0/1 - 3 , Gi1/0/5 rx', 'monitor session 1 filter vlan 5',
+                'monitor session 1 filter vlan 7 - 9',
                 'monitor session 1 destination interface Gi2/0/24'))
         self.hay('medium', caida, span(sesion('Source Ports           : ', '    Both               : Gi1/0/1',
                                               'Destination IP Address : 192.0.2.9', tipo='ERSPAN Source Session')) +
                  estado(Gi1_0_1='notconnect'), config('monitor session 1 type erspan-source', ' source interface Gi1/0/1',
                                                       ' destination', '  erspan-id 101', '  ip address 192.0.2.9'))
+        # lo que sigue a la sesión no es suyo
+        self.hay('medium', caida, a, config(*MON1 + ('ip flow-export profile x', ' source interface Gi1/0/9')))
 
     def test_en_una_captura_vale_el_ultimo_comando(self):
         s = span(una('Gi1/0/1'))
