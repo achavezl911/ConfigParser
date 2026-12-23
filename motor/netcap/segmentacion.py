@@ -736,6 +736,8 @@ class FileProcessor(object):
         if s.is_ftd:
             dev.platform_hits.add('cisco_ftd')
         self.info.devices.add(device_id)
+        if dev.facts.get('uptime'):   # 1.8.0 (R-09): el de cada archivo; al unir equipos queda solo uno
+            dev.cfg['uptimes'].append({'file': self.info.name, 'value': dev.facts['uptime']})
         self.run.registry_merge(device_id, dev, s.host_display)
 
 

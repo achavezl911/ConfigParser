@@ -12,8 +12,8 @@ from ..modelo import _ref_inside, iface_key
 from ..dominios import iface_domain
 from ..parsers.comunes import expand_vlan_list
 from ..consolidacion import route_is_artifact
-from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_SIN_REFERENCIA,
-                     MOTIVO_VRF_DUDOSA, P2P_IFACE_RE, SA_PARSERS,
+from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_NTP_DUDOSO,
+                     MOTIVO_SIN_REFERENCIA, MOTIVO_SOLO_NTP, MOTIVO_VRF_DUDOSA, P2P_IFACE_RE, SA_PARSERS,
                      _acl_names_and_refs, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt,
                      _parse_handshake,
                      _port_list, _role_key, afirma_ausencia, edgeos_model, excluida_por_filtro, is_public_ipv4,
@@ -26,48 +26,104 @@ CLOCK_REF_SOURCES = {'anotacion': 'the UTC time annotated by the capture tool af
                      'nombre': 'the timestamp in the file name'}
 
 
+# 1.8.0 (R-09): un equipo recién reiniciado tarda varios minutos en elegir servidor
+NTP_SETTLE_MINUTES = 30
+_UPTIME_UNITS = (('y', 525600), ('w', 10080), ('d', 1440), ('h', 60), ('m', 1), ('s', 1 / 60.0))
+
+
+def uptime_minutes(text):
+    """Minutos de un uptime como lo escribe cada equipo ('1 week, 2 days', '5 mins 30 secs', '0 day(s), 3 hour(s)',
+    '1w2d03:04:05', '3:45'), o None si no se entiende."""
+    text = (text or '').lower()
+    out = [int(n) * next((k for p, k in _UPTIME_UNITS if u.startswith(p)), 0)
+           for n, u in re.findall(r'(\d+)\s*([ywdhms][a-z]*)', text)]
+    m = re.search(r'(\d+):(\d\d)(?::(\d\d))?', text)
+    if m:
+        out.append(int(m.group(1)) * 60 + int(m.group(2)) + int(m.group(3) or 0) / 60.0)
+    return sum(out) if out else None
+
+
+def _ntp_sync(dev):
+    """Lo que dicen juntas todas las salidas de NTP del equipo: (estado, texto del hallazgo, evidencia). Estados:
+    'synced', 'unsynced', 'doubtful' (se contradicen, parcial o recién reiniciado: P-2) o '' (sin salida, o la hora
+    viene de FXOS). No depende del orden de los archivos."""
+    states = dev.cfg['ntp_state']
+    if not states or any(e['value'] == 'FXOS' for e in dev.cfg['time_sources']):
+        return '', '', ''
+
+    def restarted(e):
+        ups = [u for u in dev.cfg['uptimes'] if u['file'] == e['file']] or dev.cfg['uptimes']
+        return any(m is not None and m < NTP_SETTLE_MINUTES for m in (uptime_minutes(u['value']) for u in ups))
+    synced = any(e['synced'] for e in states)
+    unsynced = [e for e in states if e['synced'] is False]
+    if synced:
+        return 'doubtful' if unsynced else 'synced', '', ''
+    unsynced = [e for e in unsynced if not restarted(e)]
+    if not unsynced:
+        return 'doubtful', '', ''
+    # La salida con más servidores; entre iguales decide su contenido, no el archivo
+    e = min(unsynced, key=lambda x: (-len(x['servers']), x['servers'], x['text'], x['ref']))
+    if not e['servers']:
+        return 'unsynced', 'NTP is not synchronized: show ntp status reports %s.' % e['text'], e['ref']
+    rows = collections.OrderedDict()
+    for r in e['servers']:   # ISE nombra cada servidor dos veces: en su lista y en la tabla
+        if r[0] not in rows or r[1]:
+            rows[r[0]] = r
+    shown = ['%s stratum %s, reach %s' % r[:3] if r[1] else ('%s status %s' % (r[0], r[3]) if r[3] else r[0])
+             for r in list(rows.values())[:4]]
+    return 'unsynced', 'NTP is configured but not synchronized: %d server%s, none selected (%s%s).' % (
+        len(rows), '' if len(rows) == 1 else 's', '; '.join(shown), '; ...' if len(rows) > 4 else ''), e['ref']
+
+
 class CheckEngineV12(object):
     """Mezcla de métodos de verificación v1.2.0 (se agregan a CheckEngine)."""
 
     def clock(self, dev):
-        """MG-11: show clock con '*' o '.' (hora no autoritativa o sin sincronizar) y desfase contra la referencia de
-        hora de la captura. 1.5.0 (D27): nunca contra la hora de la corrida; sin referencia no se mide el desfase."""
+        """MG-11: show clock con '*' o '.' (hora no autoritativa o sin sincronizar), NTP que no sincroniza (1.8.0, R-09) y
+        desfase contra la referencia de hora de la captura. 1.5.0 (D27): nunca contra la hora de la corrida; sin
+        referencia no se mide el desfase."""
         did = dev.device_id
-        c = dev.facts.get('clock_info')
-        if not c:
-            self.cover(did, 'MG-11', False, 'no show clock / date')
-            return
+        c = dev.facts.get('clock_info') or {}
         cr = dev.facts.get('clock_ref')
         utc = dev.facts.get('clock_dt_utc')
-        if cr is None:
+        ntp, ntp_text, ntp_ref = _ntp_sync(dev)
+        # La marca de otra captura cuenta si la salida de NTP la confirma: así el orden de los archivos no decide
+        flags = dev.cfg['clock_flags'] if c.get('unsynced') or ntp == 'unsynced' else []
+        flag = min(flags, key=lambda e: (e['flag'], e['ref'] != c.get('ref'), e['ref'])) if flags else None
+        if not c:
+            ok, why = False, 'no show clock / date'
+        elif cr is None:
             # Sin referencia no se mide el desfase; la marca '*' o '.' sí se evalúa (hay hallazgo, como en MG-01)
-            if c.get('unsynced'):
-                self.cover(did, 'MG-11', True, MOTIVO_MARCA_SIN_REFERENCIA)
-            else:
-                self.cover(did, 'MG-11', False, MOTIVO_SIN_REFERENCIA)
-        elif not c.get('unsynced') and utc is None:
-            self.cover(did, 'MG-11', False, 'time zone %s not recognized: the clock offset is not calculated'
-                       % c.get('tz', ''))
-            return
+            ok, why = bool(flag), MOTIVO_MARCA_SIN_REFERENCIA if flag else MOTIVO_SIN_REFERENCIA
+        elif not flag and utc is None:
+            ok, why = False, 'time zone %s not recognized: the clock offset is not calculated' % c.get('tz', '')
         else:
-            self.cover(did, 'MG-11', True, 'evaluated')
+            ok, why = True, 'evaluated'
         ntp_ok = bool(dev.cfg['ntp_servers']) or any(a.get('synced') in (True, 'yes') for a in dev.ntp_assoc)
-        if c.get('unsynced'):
+        if flag:
             # No depende de la referencia de hora: lo dice la salida del equipo
             self.add('MG-11', 'medium', did, 'show clock', 'show clock flags the time as %s: the device is not '
-                     'synchronized via NTP.' % ('not authoritative (*)' if c.get('flag') == '*' else
-                                                'authoritative but not synchronized (.)'), c.get('ref', ''),
+                     'synchronized via NTP.' % ('not authoritative (*)' if flag['flag'] == '*' else
+                                                'authoritative but not synchronized (.)'), flag['ref'],
                      conf=CONF_OUTPUT)
+        elif ntp == 'unsynced':
+            self.add('MG-11', 'medium', did, 'ntp', ntp_text, ntp_ref, conf=CONF_OUTPUT)
         off = dev.facts.get('clock_offset_s')
         limit = _opt(self.run.opts, 'clock_skew', 300)
-        if cr is not None and off is not None and abs(off) > limit:
+        skewed = cr is not None and off is not None and abs(off) > limit
+        if skewed:
             # La referencia la declara el operador o su herramienta de captura: inferido
             fxos = (dev.facts.get('time_source') or {}).get('value', '').upper() == 'FXOS'
             tail = ('; the time comes from FXOS: check the chassis NTP' if fxos else
-                    ('' if ntp_ok else '; no NTP configured'))
+                    ('' if ntp_ok or dev.ntp_assoc else '; no NTP configured'))
             self.add('MG-11', 'low' if ntp_ok else 'medium', did, 'clock offset', 'Clock offset %+d s (%s) relative '
                      'to %s (threshold %d s)%s.' % (off, human_seconds(off), CLOCK_REF_SOURCES[cr['source']], limit, tail),
                      '%s;%s' % (c.get('ref', ''), cr['ref']), conf=CONF_INFERRED)
+        if ntp == 'doubtful' and not flag and not skewed:
+            ok, why = False, MOTIVO_NTP_DUDOSO
+        elif ntp in ('synced', 'unsynced') and not ok:
+            ok, why = True, MOTIVO_SOLO_NTP
+        self.cover(did, 'MG-11', ok, why)
 
     def v12_checks(self, dev, devices):
         did = dev.device_id

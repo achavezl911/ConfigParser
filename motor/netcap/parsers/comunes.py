@@ -37,6 +37,7 @@ def parse_show_clock(block, dev, ctx):
         mt = re.match(r'^\s*Time source is (\S+)', t)
         if mt:
             dev.facts['time_source'] = {'value': mt.group(1), 'ref': block.ref(ln)}
+            dev.cfg['time_sources'].append({'value': mt.group(1).upper(), 'ref': block.ref(ln)})   # de cada captura
     for ln, t in block.lines:
         s = t.strip().lstrip('*.')
         if not s:
@@ -51,6 +52,8 @@ def parse_show_clock(block, dev, ctx):
             if ci:
                 ci['ref'] = block.ref(ln)
                 dev.facts.setdefault('clock_info', ci)
+                if ci['unsynced']:   # 1.8.0 (R-09): las marcas de todas las capturas; clock_info es de una
+                    dev.cfg['clock_flags'].append({'flag': ci['flag'], 'ref': ci['ref']})
             return 1
         return 0
     return 0

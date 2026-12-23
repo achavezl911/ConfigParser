@@ -21,20 +21,59 @@ def _es_peer_status(block):
     return len(toks) > 2 and casa_palabra(toks[2], 'peer-status:5')
 
 
+# Un '*' delante de un servidor que la tabla no lee (IPv6, nombre sin punto); no la leyenda de las marcas ni un
+# mensaje de consola ('*Nov 25 17:42:42: %...')
+_NTP_SELECTED_RE = re.compile(r'^\s*\*~?\s*(?!sys\.peer|master\b|[-*\s]|[A-Z][a-z]{2}\s+\d)\S')
+_NTP_STATUS_RE = re.compile(r'^\s*Clock is (un)?synchroni[sz]ed(?:,\s*stratum (\d+))?', re.I)
+
+
+def _ntp_synced(status):
+    """True si el estado escrito dice que sincroniza ('synchronized', 'In Sync'); no con 'unsynchronized' ni 'Not Synched'."""
+    return bool(re.search(r'\b(?:synchroni[sz]ed|sync(?:h?ed)?)\b', status, re.I)) and \
+        not re.search(r'\bnot?\b|\bout of\b', status, re.I)
+
+
+def _ntp_state(dev, block, synced, rows=(), text=''):
+    """1.8.0 (R-09): lo que dice un comando de NTP, con su archivo, para MG-11. No sale de dev.ntp_assoc porque al unir
+    archivos pierde las filas repetidas. En una salida truncada o con filtro, sin servidor elegido, no se sabe (None)."""
+    partial = bool(rows) and (block.truncated or block.has_filter())
+    dev.cfg['ntp_state'].append({
+        'synced': None if partial and not synced else synced, 'text': text, 'file': block.file,
+        'servers': tuple((r['server'], r['stratum'], r['reach'], r['status']) for r in rows), 'ref': block.ref()})
+
+
+@_p2(('cisco',), ['show:2 ntp:2 status:1'])
+def parse_ntp_status(block, dev, ctx):
+    """show ntp status (IOS/ASA): si el reloj está sincronizado y su estrato."""
+    for ln, t in block.lines:
+        m = _NTP_STATUS_RE.match(t)
+        if m:
+            text = ['unsynchronized'] if m.group(1) else []
+            text += ['stratum %s' % m.group(2)] if m.group(2) else []
+            _ntp_state(dev, block, not m.group(1) and m.group(2) != '16', text=', '.join(text))
+            return 1
+    return 0
+
+
 @_p2(('cisco', 'edgeos'), ['show:2 ntp:2 associations:1 <REST>', 'show:2 ntp:2 peer-status:5', 'show:2 ntp:2',
                            'show:2 ntp:2 peers:1'])
 def parse_ntp(block, dev, ctx):
     """show ntp associations (IOS/ASA), show ntp peer-status (NX-OS), show ntp (EdgeOS ntpq -p; ISE)."""
     dev.flags.add('ntp_assoc')
     n = 0
+    first = len(dev.ntp_assoc)
+    selected = unsynced = False
     ise_sync = ''
     in_ise = False
     peer_status = _es_peer_status(block)
     for ln, t in block.lines:
         s = t.rstrip()
-        m = re.search(r'synchroni[sz]ed to (?:NTP server|local)\s*\(?(\d+\.\d+\.\d+\.\d+)?', s)
+        selected = selected or bool(_NTP_SELECTED_RE.match(s))
+        unsynced = unsynced or bool(re.match(r'\s*unsynchroni[sz]ed\b', s))   # ISE
+        m = re.search(r'\bsynchroni[sz]ed to (?:NTP server|local)\s*\(?(\d+\.\d+\.\d+\.\d+)?', s)
         if m:
             ise_sync = m.group(1) or ''
+            selected = True
             continue
         if s.strip().startswith('Configured NTP Servers'):
             in_ise = True
@@ -64,6 +103,10 @@ def parse_ntp(block, dev, ctx):
     for r in dev.ntp_assoc:
         if r['synced'] is None:
             r['synced'] = False
+    rows = dev.ntp_assoc[first:]
+    # La lista de servidores de ISE, sola, no dice si sincronizan
+    if selected or rows and (unsynced or any(r['stratum'] for r in rows)):
+        _ntp_state(dev, block, selected or any(r['synced'] for r in rows), rows)
     return n
 
 
@@ -80,7 +123,9 @@ def parse_ros_ntp(block, dev, ctx):
     enabled = d.get('enabled', ('yes', 0))[0]
     for srv, ln in servers:
         _ntp(dev, block, ln, srv.strip(), '', '', '', status or ('enabled' if enabled == 'yes' else 'disabled'),
-             'synchronized' in status)
+             _ntp_synced(status))
+    if servers and (status or enabled != 'yes'):   # RouterOS 6 no muestra el estado
+        _ntp_state(dev, block, _ntp_synced(status), dev.ntp_assoc[-len(servers):])
     for srv, ln in servers:
         if enabled == 'yes':
             dev.cfg['ntp_servers'].append({'value': 'ntp client %s' % srv.strip(), 'ref': block.ref(ln)})
@@ -96,8 +141,11 @@ def parse_aireos_time(block, dev, ctx):
         m = re.match(r'^\s*(\d+)\s+(\d+)\s+(\d+\.\d+\.\d+\.\d+|\S+\.\S+)\s+(.+?)\s{2,}', t)
         if m:
             st = m.group(4).strip()
-            _ntp(dev, block, ln, m.group(3), '', '', '', st, 'sync' in st.lower())
+            _ntp(dev, block, ln, m.group(3), '', '', '', st, _ntp_synced(st))
             n += 1
+    rows = dev.ntp_assoc[-n:] if n else []
+    if rows and not all(r['status'].upper().startswith('AUTH') for r in rows):   # tabla sin la columna Status
+        _ntp_state(dev, block, any(r['synced'] for r in rows), rows)
     return n
 
 
