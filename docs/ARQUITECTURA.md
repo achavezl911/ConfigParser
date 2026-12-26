@@ -1438,6 +1438,8 @@ varios, y no depende del orden ni del nombre de los archivos:
   si nadie más enseña una que empiece así. La marca de Ctrl-C no es parte de la línea, y corta aunque detrás haya un renglón
   en blanco.
 - **Una filtrada nunca está entera**, aunque lo parezca (`show access-control-config | include Rule` trae todos los títulos).
+  De una configuración filtrada que se sabe posterior a la entera se conserva lo que enseña de más, en parte y con aviso (`it is
+  kept`). Lo que no enseña no cuenta como quitado.
 - **Dos enteras que difieren avisan siempre**, también si a una le falta una lista completa o si no enseña su cierre.
 
 El bloque de una configuración que no vale sigue en `configs_sanitized/`, marcado, y sus secretos se siguen redactando y
@@ -1462,16 +1464,20 @@ un equipo en `Failed` gana a uno en `Standby Ready`. Luego, la de más registros
    enseñan líneas que las otras no traen, y las reglas de una lista repartida se ponen en su sitio (`copias._intercalar`). Una
    línea que quita un filtro solo falta si la quitan todos. Una sección suelta (`show running-config interface X`) no es una
    copia: se suma.
-2. **La guardada** (`show startup-config`, entera o por partes) cuenta si no hay una en uso, o por lo que una en uso **cortada**
-   no alcanza a mostrar: lo que va detrás de su última sección a la vista (`copias._resto`), con aviso. Los hallazgos que
-   salen de ella lo dicen, y también las verificaciones: `configuration taken from show startup-config`, o `what the cut
-   running configuration does not show is taken from show startup-config`. Si no, `run.log` dice que no se evaluó.
+2. **La guardada** (`show startup-config`, entera o por partes) cuenta si no hay una en uso, o por lo que una en uso **cortada** o
+   **con un filtro que excluye** no alcanza a mostrar: lo que va detrás de lo último que se ve, y lo que quita el filtro, debajo
+   de su sección (`copias._resto`), con aviso. Los hallazgos que salen de ella lo dicen, y también las verificaciones:
+   `configuration taken from show startup-config`, o `what the running configuration does not show is taken from show
+   startup-config`. Si no, `run.log` dice que no se evaluó. Una `line vty` vista en las dos es una (`copias._unir_lineas`).
 3. **Listas de acceso:** la copia se elige por nombre, entre `show access-list` y `show access-list NOMBRE`. De una captura
    cortada valen las listas que están enteras: traen los elementos que declaran, o tienen otra detrás, sin contar una última
    regla a la que no se le ve el contador.
 4. **La configuración suple** a una lista cortada, filtrada, vacía o con error y a un NAT cortado o filtrado: sus reglas, los
-   contadores que sí se vieron y, con aviso, las que la configuración no trae. Si está entera, cerrada y sin filtro y la lista
-   no enseña nada más, solo FW-02 queda en parte. Si la lista está entera, vale la lista.
+   contadores que sí se vieron y, con aviso, las que la configuración no trae. Se conserva también el desglose que enseñó la
+   lista, donde la configuración no resuelve el objeto o el grupo, o trae menos (`consolidacion.desglosar_listas`). Si está
+   entera, cerrada y sin filtro y de cada regla se sabe a qué tráfico toca (`vistas.sin_resolver`), solo FW-02 queda en parte;
+   si no, el motivo nombra las reglas: `1 rule with a condition or object that could not be resolved: …`. En FTD, a una regla
+   sin resolver se le suma lo que diga de ella `show access-control-config`. Si la lista está entera, vale la lista.
 5. **De una lista no se sabe si está aplicada** mientras ninguna configuración enseñe dónde estaría su `access-group`
    (`vistas._sin_aplicar`): cuenta, menos en FW-02 (que nada coincida no dice que la regla sobre), que da el motivo.
 6. **El corte siempre avisa.** Una copia que no vale y termina sin prompt, con otro contenido, da `Truncated block`, como

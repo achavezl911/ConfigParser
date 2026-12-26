@@ -16,7 +16,7 @@ FILTRADA = 'captured with a filter'
 PARTE = 'partly evaluated: '   # así empieza el motivo de una verificación evaluada en parte
 SIN_FINAL = 'the end of the configuration is not in the capture'
 DE_GUARDADA = '; configuration taken from show startup-config (the capture has no running configuration)'
-RESTO_GUARDADA = '; what the cut running configuration does not show is taken from show startup-config'
+RESTO_GUARDADA = '; what the running configuration does not show is taken from show startup-config'
 EN_GUARDADA = ' Seen in the saved configuration (show startup-config).'   # en el hallazgo
 
 # El equipo dice que no tiene eso: es una respuesta completa
@@ -457,6 +457,16 @@ def partes(dev, check, texto):
     if any(re.match(r'and \d+ more$', x) for x in todos):
         out |= set(motivos(incompletas(dev, check) + filtradas(dev, check) + aportan(dev, check)))
     return sorted(out) or [texto[len(PARTE):]]
+
+
+def reglas_sin_resolver(dev, malas):
+    """Con la lista incompleta manda la configuración: las reglas de las que no dice a qué tráfico tocan (copias), para la cobertura."""
+    reglas = dev.cfg.get('acl_sin_resolver') or ()
+    if not reglas or not any(c['parser'] in FAMILIAS['acl'] for c in malas):
+        return []
+    mas = len(reglas) - 8
+    return ['%d %s with a condition or object that could not be resolved: %s%s' % (
+        len(reglas), 'rule' if len(reglas) == 1 else 'rules', ', '.join('%s line %s' % x for x in reglas[:8]), ' and %d more' % mas if mas > 0 else '')]
 
 
 def motivo(cmds, otros=()):

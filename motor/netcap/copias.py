@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """Copias: qué captura vale cuando el mismo comando de un equipo aparece varias veces (docs/ARQUITECTURA.md §21.5)"""
 
+import collections
 import re
 
 from .util import MONTHS, ref
-from .comandos import exclusiones
+from .comandos import exclusiones, patron_exclusion
 from .fuentes import CONFIG, FAMILIAS, UNA_COPIA
 from .modelo import CONFIG_VOLATILE_RE, Block, DeviceData, _ref_inside
 from .piezas import contadores, contenido, de_mas, id_ace, limpio, piezas, sumar
@@ -324,29 +325,54 @@ def _seccion(lines, i):
     return j
 
 
-def _resto(guardada, cortadas):
-    """La copia con lo que las configuraciones en uso, cortadas, no alcanzan a mostrar de la guardada: lo que en ella va detrás de
-    la última sección que se ve. La última línea de una cortada no prueba nada."""
+def _alcance(c, lines, lugares):
+    """Hasta qué línea de la guardada llega a mostrar una configuración en uso: todas, si está entera; si no, hasta la última que se
+    ve de su última sección. La última línea de una cortada no prueba nada."""
+    if c.rango:
+        return len(lines)
+    suyas = [t for _ln, t in c.cb['lines'] if t.strip()][:-1]
+    n = next((n for n in range(len(suyas) - 1, -1, -1) if len(lugares.get(suyas[n].rstrip(), ())) == 1), None)
+    if n is None:
+        return 0
+    i = lugares[suyas[n].rstrip()][0]
+    fin = _seccion(lines, i)
+    if any(not t[0].isspace() for t in suyas[n + 1:]):
+        return fin
+    vistas = set(t.strip() for t in suyas[n + 1:])
+    return max([i] + [j for j in range(i, fin) if lines[j][1].strip() in vistas]) + 1
+
+
+def _resto(guardada, en_uso):
+    """La copia con lo que las configuraciones en uso, cortadas o con un filtro que excluye, no alcanzan a mostrar de la guardada:
+    lo que va detrás de lo último que se ve y lo que quita el filtro, debajo de su sección. Una regla de una lista va con la que la
+    precede, que dice su sitio."""
     lines = guardada.cb['lines']
     lugares = {}
     for i, (_ln, t) in enumerate(lines):
         if t.strip() and not t[0].isspace() and t[0] not in '!:':
             lugares.setdefault(t.strip(), []).append(i)
-    desde, quedan = 0, []
-    for c in cortadas:
-        suyas = [t for _ln, t in c.cb['lines'] if t.strip()][:-1]
-        n = next((n for n in range(len(suyas) - 1, -1, -1) if len(lugares.get(suyas[n].rstrip(), ())) == 1), None)
-        if n is None:
+    ven = [(_alcance(c, lines, lugares), [p for p in map(patron_exclusion, c.cb.get('exclude') or ()) if p]) for c in en_uso]
+    vistas = set(t.strip() for c in en_uso for _ln, t in c.cb['lines'])
+    faltan = [i for i, (_ln, t) in enumerate(lines) if t.strip() and all(i >= n or any(p.search(t) for p in pats) for n, pats in ven)]
+    ultima = max([i for i, (_ln, t) in enumerate(lines) if t.strip()] or [0])
+    van = set(faltan) | set([ultima])   # con su cierre: lo que tampoco está en la guardada, no está
+    for i in faltan:
+        t = lines[i][1]
+        sangria = len(t) - len(t.lstrip())
+        if t.strip() == '!':
             continue
-        i = lugares[suyas[n].rstrip()][0]
-        fin = _seccion(lines, i)
-        vistas = set(t.strip() for t in suyas[n + 1:])
-        # la sección en la que se cortó: de la guardada sale lo que sigue a su última línea vista
-        falta = [] if any(not t[0].isspace() for t in suyas[n + 1:]) else \
-            lines[max([i] + [j for j in range(i, fin) if lines[j][1].strip() in vistas]) + 1:fin]
-        if fin > desde:
-            desde, quedan = fin, [lines[i]] + falta if any(t.strip() not in ('', '!') for _ln, t in falta) else []
-    quedan = quedan + lines[desde:]
+        for j in range(i - 1, -1, -1):
+            otra = lines[j][1]
+            suya = len(otra) - len(otra.lstrip())
+            if otra.strip() and suya < sangria:
+                van.add(j)
+                sangria = suya
+            if not sangria:
+                break
+        if t.startswith('access-list '):
+            van.update([j for j in list(range(i - 1, -1, -1)) + list(range(i + 1, len(lines)))
+                        if lines[j][1].split()[:2] == t.split()[:2] and lines[j][1].strip() in vistas][:1])
+    quedan = [lines[i] for i in sorted(van)]
     g = guardada.block
     b = Block(g.family, g.cmd, quedan[0][0] if quedan else g.line_end, g.file)
     b.parser, b.parser_name, b.ident = g.parser, g.parser_name, g.ident
@@ -359,6 +385,26 @@ def _resto(guardada, cortadas):
     resto.secretos = tuple([x for x in xs if resto.dentro(x['ref'] if isinstance(x, dict) else x)] for xs in guardada.secretos)
     resto.ifaces = resto.leer(DeviceData()).ifaces
     return resto
+
+
+def _unir_lineas(dev, despues):
+    """Una 'line vty' vista en dos configuraciones es una: cada una enseña lo que a la otra le quitó el corte o el filtro. Si no dicen
+    lo mismo, quedan las dos, salvo que se sepa cuál es posterior (`despues`)."""
+    out = []
+    for rec in dev.cfg['lines']:
+        otra = next((x for x in out if x['name'] == rec['name']), None)
+        if otra is None:
+            out.append(rec)
+            continue
+        nueva = any(c.dentro(rec['ref']) for c in despues)
+        campos = [k for k in ('transport', 'access_class') if rec[k]]
+        if not nueva and any(otra[k] and otra[k] != rec[k] for k in campos):
+            out.append(rec)
+            continue
+        if 'transport' in campos and (nueva or not otra['transport']):
+            otra['ref'] = rec['ref']   # donde se ve lo que se señala
+        otra.update((k, rec[k]) for k in campos)
+    dev.cfg['lines'] = out
 
 
 def _elegir_config(run, dev, copias, hallazgos):
@@ -384,7 +430,7 @@ def _elegir_config(run, dev, copias, hallazgos):
                 if not otra_version and _lineas_de_mas(c, valen + [vale]):
                     valen.insert(0, c)
             enteras = [c for c in guardadas if c.toda and c.rango and not c.filtrada]
-            if enteras and not vale.rango and not vale.guardada:
+            if enteras and not vale.guardada:
                 suplente = _mejor_config(dev, enteras, hallazgos)[0]
         valen.append(vale)
     if suplente is not None:
@@ -392,12 +438,21 @@ def _elegir_config(run, dev, copias, hallazgos):
         dev.flags.add('config_saved_rest')
         for c in valen:
             c.cmd['aporta'] = True
-        run.warn('Device %s: the running configuration at %s is cut; what it does not show is taken from show startup-config at %s'
-                 % (dev.device_id, valen[-1].lugar(), suplente.lugar()))
-        dev.superseded_config_blocks.append(dict(suplente.cb, why='only what the cut running configuration does not show is used'))
+        run.warn('Device %s: the running configuration at %s is %s; what it does not show is taken from show startup-config at %s'
+                 % (dev.device_id, vale.lugar(), 'captured with a filter' if vale.rango else 'cut', suplente.lugar()))
+        dev.superseded_config_blocks.append(dict(suplente.cb, why='only what the running configuration does not show is used'))
+    despues = []
+    if candidatas and vale.rango and not vale.filtrada:   # lo que enseña una filtrada posterior a la entera es lo que hay ahora
+        for c in candidatas:
+            if c.filtrada and c.rango and _posterior(c, vale) and _lineas_de_mas(c, valen):
+                avisar_de_mas(run, dev, c.cmd, c.lugar(), vale.lugar(), 'it is kept')
+                despues.append(c)
+        valen += despues
     for c in valen:
         c.valer(dev)
-    vale = valen[-1] if candidatas else None
+    if len(valen) + (suplente is not None) > 1:
+        _unir_lineas(dev, despues)
+    vale = vale if candidatas else None
     for c in copias:
         if c is suplente or any(c is x for x in valen):
             continue
@@ -674,6 +729,25 @@ def _listas_en_config(dev, config, cortes):
     return listas, nuevas
 
 
+def _desgloses(filas, de_lista, en_linea, sangradas, copias):
+    """[(regla de la configuración, desglose que enseñó la lista, si se vio entero)], para consolidacion.desglosar_listas. Está entero
+    si se pidió sin filtro y se ve otra regla detrás."""
+    enteros = set()
+    for c in copias:
+        if c.block.parser_name in ACL and c.sin_filtro:
+            suyas = [c.block.ref(ln) for ln, t in c.block.lines if t.startswith('access-list ')]
+            enteros.update(suyas if c.entera else suyas[:-1])
+    ids = dict((id_ace(r), r) for r in reversed(filas) if r['parent'] is None)
+    hijas = collections.OrderedDict()
+    for x in de_lista:
+        madre = ids.get(id_ace(x['parent'])) if x['parent'] is not None else en_linea.get((x['line'], x['action'])) \
+            if x['ref'] in sangradas else None   # un filtro deja el desglose sin su regla: la dice el número de línea
+        if madre is not None and madre is not x['parent']:
+            hijas.setdefault(id(madre), (madre, []))[1].append(x)
+    return [(madre, suyas, any(x['parent'] is not None and x['parent']['ref'] in enteros for x in suyas))
+            for madre, suyas in hijas.values()]
+
+
 def _suplir_con_config(run, dev, config, copias, cortadas):
     """Una lista cortada, filtrada, vacía o con error, y un NAT cortado o filtrado, se completan con la configuración: sus reglas,
     los contadores que sí se vieron y las reglas que solo se vieron en la lista (las del NAT, en consolidacion.contadores_nat). Con
@@ -686,11 +760,13 @@ def _suplir_con_config(run, dev, config, copias, cortadas):
     sangradas = set(c.block.ref(ln) for c in copias if c.block.parser_name in ACL for ln, t in c.block.lines if t[:1].isspace())
     for nombre in sorted(cambian):
         suyas = en_config[nombre]
-        en_linea = set((r['line'], r['action']) for r in suyas)
+        en_linea = dict(((r['line'], r['action']), r) for r in reversed(suyas) if r['row_type'] != 'remark')
+        de_lista = [r for r in dev.acl_rows if r['acl'] == nombre and not (r['ref'] in cortes and _a_medias(cortes[r['ref']], r))]
         # la regla que el equipo desglosa debajo de una con grupos no está escrita así en la configuración
         en_config[nombre], extra = _intercalar(suyas, [r for r in dev.acl_rows if r['acl'] == nombre], lambda r: (
             r['ref'] in cortes and _a_medias(cortes[r['ref']], r)) or r['ref'] in sangradas and (r['line'], r['action']) in en_linea)
         nuevas += extra
+        dev.desgloses += _desgloses(en_config[nombre], de_lista, en_linea, sangradas, copias)
         for k in ('declared', 'effective'):
             dev.acl_meta.get(nombre, {}).pop(k, None)
     dev.acl_rows = [r for r in dev.acl_rows if r['acl'] not in cambian]

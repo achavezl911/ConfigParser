@@ -11,7 +11,7 @@ from .modelo import _ref_inside, determine_platform, iface_key
 from .copias import avisar_de_mas
 from .parsers.comunes import expand_vlan_list
 from .parsers.cisco import route_code_norm
-from .politicas.vistas import resolve_network_object
+from .politicas.vistas import NAce, ace_covers, expand_ace_row, resolve_network_object, sin_resolver
 from .politicas.acp import finalize_acp_device
 
 
@@ -296,6 +296,32 @@ def finalize_v12(run, dev):
     _drop_self_discovery(dev)
 
 
+def desglosar_listas(dev):
+    """1.8.0: de una lista incompleta mandan las reglas de la configuración (copias), con el desglose que enseñó la lista donde la
+    configuración no resuelve sus objetos o trae menos. La lista solo está completa si de cada regla se sabe a qué tráfico toca;
+    si no, 'acl_sin_resolver' las nombra (fuentes.reglas_sin_resolver)."""
+    a_medias = []
+    for madre, hijas, entero in dev.desgloses:
+        lugar = next((n for n, r in enumerate(dev.acl_rows) if r is madre), None)
+        if lugar is None:
+            continue
+        propias = [] if sin_resolver(dev, madre) else [dict(er, source='', hitcnt=None) for er in expand_ace_row(dev, madre)]
+        vistas = [NAce(dev, r, '', 0) for r in propias]
+        hijas = [r for r in hijas if not any(ace_covers(v, NAce(dev, r, '', 0)) for v in vistas)]
+        if not hijas:
+            continue
+        if not propias and not entero:
+            a_medias.append(madre)
+        for r in propias + hijas:
+            r.update(parent=madre, line=madre['line'], cfg_block=madre['cfg_block'], children=0)
+        madre['row_type'], madre['children'] = 'object_group_parent', len(propias) + len(hijas)
+        dev.acl_rows[lugar + 1:lugar + 1] = propias + hijas
+    dudosas = a_medias + [r for r in dev.acl_rows if r['row_type'] == 'ace' and not r['inactive'] and sin_resolver(dev, r)]
+    if dudosas:
+        dev.cfg['acl_sin_resolver'] = sorted(set((r['acl'], r['line']) for r in dudosas))
+        dev.flags.discard('acl_in_config')
+
+
 def merge_config_acls(dev):
     """Agrega las ACL de la configuración que no se capturaron con 'show access-list' (sin contadores).
 
@@ -373,6 +399,7 @@ def finalize_device(run, dev):
             u['model'] = model
     dev.serials = [u['serial'] for u in dev.units if u.get('serial')]
     merge_config_acls(dev)
+    desglosar_listas(dev)
     # Interfaces: IPs de standby desde show failover si la configuración no las trae
     fo = f.get('failover')
     if fo and fo.get('state') == 'On':

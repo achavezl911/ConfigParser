@@ -86,7 +86,7 @@ class CheckEngine(CheckEngineV12):
                 continue
             malas = fuentes.impiden(dev, c['check'], si)
             otros = ['%s: %s' % (cb['cmd'].split('|')[0].strip(), m) for cb, m in
-                     fuentes.sin_final_edgeos(dev, c['check'], fuentes.PARTE_EDGEOS)]
+                     fuentes.sin_final_edgeos(dev, c['check'], fuentes.PARTE_EDGEOS)] + fuentes.reglas_sin_resolver(dev, malas)
             if malas or otros:
                 resto = c['reason'][len('evaluated'):] if c['reason'].startswith('evaluated') else '; ' + c['reason']
                 c['evaluated'], c['reason'] = 'no', fuentes.PARTE + fuentes.motivo(malas, otros) + resto

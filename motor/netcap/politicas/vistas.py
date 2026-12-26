@@ -248,6 +248,19 @@ def _finish_view_domains(run, dev, v, applied_if=None):
     v['services'] = sorted(set(v['services']))
 
 
+def _aces_acc(dev, v, ar):
+    """Las ACE de una regla de show access-control-config. 1.8.0: de una de la que solo se ve el título no se sabe a qué tráfico toca."""
+    out = []
+    for sn in (_acc_networks(_acc_field(ar, 'source networks')) or ['any']) if v['action'] else ():
+        for dn in _acc_networks(_acc_field(ar, 'destination networks')) or ['any']:
+            for svc in _acc_services(_acc_field(ar, 'destination ports')) or [(None, 0, 65535)]:
+                row = {'protocol': svc[0] or 'ip', 'src': sn, 'dst': dn, 'action': 'permit' if
+                       v['action'].lower() in ('allow', 'trust') else 'deny',
+                       'dst_port': '' if svc[0] is None else '%d-%d' % (svc[1], svc[2])}
+                out.append(NAce(dev, row, v['object'], 10 ** 6 + v['order']))
+    return out
+
+
 def build_ftd_views(run, dev):
     """Une la ACL CSM_FW_ACL_ (rule-id) con show access-control-config (por nombre de regla)."""
     acl_name = None
@@ -279,7 +292,8 @@ def build_ftd_views(run, dev):
             v['_ref_ace'] = True
         if r['row_type'] == 'ace':
             if not r.get('inactive'):
-                v['aces'].append(NAce(dev, r, rid, idx))
+                v['aces'] += [NAce(dev, er, rid, idx) for er in expand_ace_row(dev, r)]
+                v['_sin_resolver'] = v.get('_sin_resolver') or sin_resolver(dev, r)
             v['acl_rows'].append(r)
         elif r['row_type'] == 'object_group_parent':
             v['parents'].append(r)
@@ -304,6 +318,8 @@ def build_ftd_views(run, dev):
         elif ar is not None:
             matched.add(v['name'])
             _apply_acc_rule(v, ar)
+            if v.get('_sin_resolver'):   # 1.8.0: lo que la configuración no resuelve lo puede decir la política
+                v['aces'] += _aces_acc(dev, v, ar)
         else:
             v['action'] = v['acl_action']
     for name, ar in acc_by_name.items():
@@ -312,14 +328,7 @@ def build_ftd_views(run, dev):
         v = _new_view(dev, name, name, 'user', '', ar['ref'])
         v['order'] = len(views) + 1
         _apply_acc_rule(v, ar)
-        # 1.8.0: de una regla de la que solo se ve el título no se sabe a qué tráfico toca
-        for sn in (_acc_networks(_acc_field(ar, 'source networks')) or ['any']) if v['action'] else ():
-            for dn in _acc_networks(_acc_field(ar, 'destination networks')) or ['any']:
-                for svc in _acc_services(_acc_field(ar, 'destination ports')) or [(None, 0, 65535)]:
-                    row = {'protocol': svc[0] or 'ip', 'src': sn, 'dst': dn, 'action': 'permit' if
-                           v['action'].lower() in ('allow', 'trust') else 'deny',
-                           'dst_port': '' if svc[0] is None else '%d-%d' % (svc[1], svc[2])}
-                    v['aces'].append(NAce(dev, row, name, 10 ** 6 + v['order']))
+        v['aces'] += _aces_acc(dev, v, ar)
         views['acc:' + name] = v
     for v in views.values():
         v['policy'] = v['policy'] or acc.get('policy', '')
@@ -477,7 +486,7 @@ def expand_ace_row(dev, row, cap=ACE_EXPANSION_CAP):
             return [row]
         protos = [(p, port or row.get('dst_port', '')) for p, port in svc]
     dport = row.get('dst_port', '')
-    if dport.startswith('object-group '):
+    if dport.startswith(('object-group ', 'object ')):
         ports = resolve_service_object(dev, dport.split(None, 1)[1])
         if ports is None:
             return [row]
@@ -502,6 +511,19 @@ def expand_ace_row(dev, row, cap=ACE_EXPANSION_CAP):
                 new.update({'protocol': p, 'dst_port': port, 'src': s, 'dst': d})
                 out.append(new)
     return out
+
+
+def sin_resolver(dev, row):
+    """1.8.0: True si la configuración no dice a qué tráfico toca la regla: un objeto o grupo que no se resuelve, o demasiadas
+    combinaciones. show access-list sí lo diría, en su desglose."""
+    if row.get('source') != 'config':
+        return False
+    for er in expand_ace_row(dev, row):
+        if any(str(er.get(k) or '').startswith(('object-group ', 'object '))
+               for k in ('protocol', 'src', 'src_port', 'dst', 'dst_port')) or \
+                'unknown' in (norm_addr(dev, er.get('src')), norm_addr(dev, er.get('dst'))):
+            return True
+    return False
 
 
 def _sin_aplicar(dev, acl):

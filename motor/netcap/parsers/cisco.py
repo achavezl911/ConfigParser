@@ -998,8 +998,8 @@ def parse_ace_body(body, net_group=None):
     ace['dst'], i = _take_addr(core, i)
     if i < len(core) and core[i] in PORT_OPS:
         ace['dst_port'], i = _take_port(core, i)
-    elif i + 1 < len(core) and core[i] == 'object-group':
-        ace['dst_port'] = 'object-group ' + core[i + 1]
+    elif i + 1 < len(core) and core[i] in ('object-group', 'object'):   # 1.8.0: también 'object SERVICIO'
+        ace['dst_port'] = '%s %s' % (core[i], core[i + 1])
         i += 2
     elif i < len(core) and ace['protocol'] in ('icmp', 'icmp6', '1', '58'):
         ace['dst_port'] = core[i]  # tipo ICMP (echo, unreachable, número...)

@@ -772,6 +772,46 @@ class TestSuma(_Copias):
             self.assertEqual(self.cobertura(run)['FW-04'][0], 'no', como)
             self.assertEqual(len(self.avisos(run, 'it is kept')), 1, como)
 
+    def test_el_desglose_que_solo_ensena_la_lista(self):
+        """La regla es la de la configuración; a qué tráfico toca lo dice ella o, si no resuelve su objeto, lo que se vio de la lista."""
+        servicios = (('object-group TNT', ('object-group service TNT tcp', ' port-object eq telnet')),
+                     ('object SRV', ('object service SRV', ' service tcp destination eq telnet')))
+        for equipo, lista, tipo, regla in ((TestListas.equipo, 'OUT_in', 'extended', ''), (ftd, 'CSM_FW_ACL_', 'advanced', ' rule-id 268435457')):
+            for (cond, define), resuelve in itertools.product(servicios, (True, False)):
+                ace, hija = [tipo + ' permit tcp any host 10.94.1.9 ' + x + regla for x in (cond, 'eq telnet')]
+                conf = ('show running-config', config_asa(*(define if resuelve else ()) + (
+                    'access-list %s %s' % (lista, ace), 'access-list %s %s deny ip any any' % (lista, tipo))).replace('OUT_in in', lista + ' in'))
+                lineas = ['access-list %s; 2 elements; name hash: 0x1a2b3c4d' % lista, 'access-list %s line 1 %s (hitcnt=4) 0x1' % (lista, ace),
+                          '  access-list %s line 1 %s (hitcnt=4) 0x2' % (lista, hija), 'access-list %s line 2 %s deny ip any any (hitcnt=1) 0x3' % (lista, tipo),
+                          'access-list %s line 3 %s deny ip any any (hitcnt=1) 0x4' % (lista, tipo)]
+                esperado = self.salen(self.corre(equipo(conf, ('show access-list', '\n'.join(lineas[:4])))), 'FW-04')
+                self.assertEqual(len(esperado), 1, (lista, cond))
+                corte = '\n<--- More --->'
+                for cmd, texto, sale, entera in (
+                        ('show access-list', '\n'.join(lineas[:4]) + corte, True, True), ('show access-list', '\n'.join(lineas[:3]) + corte, True, False),
+                        ('show access-list | include line 1', '\n'.join(lineas[1:3]), True, False),
+                        ('show access-list | include eq telnet', lineas[2], True, False),
+                        ('show access-list', '\n'.join(lineas[:2]) + corte, False, False), ('show access-list', lineas[0] + corte, False, False),
+                        ('show access-list', '', False, False)):
+                    for como, run in self.en_cada_orden(equipo, conf, (cmd, texto)):
+                        que = (lista, cond, resuelve, cmd, texto[-60:], como)
+                        self.assertEqual(self.salen(run, 'FW-04'), esperado if sale or resuelve else [], que)
+                        cubre = self.cobertura(run)['FW-04']
+                        self.assertEqual(cubre[0], 'yes' if entera or resuelve else 'no', que + cubre)
+                        if cubre[0] == 'no':
+                            self.assertTrue(cubre[1].startswith(F.PARTE + 'show access-list: '), que + cubre)
+                            self.assertIn('1 rule with a condition or object that could not be resolved: %s line 1' % lista, cubre[1])
+
+    def test_el_desglose_que_trae_mas_que_la_configuracion(self):
+        """La configuración resuelve el grupo, y la lista enseñó un miembro que no está en él: cuentan los dos."""
+        conf = ('show running-config', config_asa('object-group service TNT tcp', ' port-object eq telnet',
+                                                  'access-list OUT_in extended permit tcp any host 10.94.1.9 object-group TNT'))
+        regla = 'access-list OUT_in line 1 extended permit tcp any host 10.94.1.9 '
+        lista = ('show access-list | include line 1', regla + 'object-group TNT (hitcnt=4) 0x1\n  ' + regla + 'eq ftp (hitcnt=4) 0x2')
+        for como, run in self.en_cada_orden(TestListas.equipo, conf, lista):
+            dice = ' '.join(f['description'] for f in run.tables['findings'] if f['check'] == 'FW-04').lower()
+            self.assertEqual(('telnet' in dice, 'ftp' in dice), (True, True), (como, dice))
+
     def test_una_filtrada_no_reemplaza_a_la_entera(self):
         """Ni aunque parezca completa: 'show access-control-config | include Rule' trae el título de todas las reglas."""
         for nombre in F.UNA_COPIA:
@@ -934,8 +974,52 @@ class TestElegirConfiguracion(_Copias):
                 aviso, = self.avisos(run, 'is taken from show startup-config')
                 self.assertEqual((aviso.count('.txt'), self.codigo(run)), (2, 2), como)
 
+    def test_la_guardada_por_lo_que_quita_el_filtro(self):
+        """En uso con un filtro que excluye y guardada entera: de la guardada sale solo lo que el filtro pudo quitar."""
+        cola = ('interface Vlan20', ' ip address 10.94.2.1 255.255.255.0', 'line vty 0 4', ' transport input %s')
+        fin = ('logging host 192.0.2.2', 'end')
+        saved = ('show startup-config', 'Using 900 out of 65536 bytes\n' + config_ios('ip http server', *cola, fin=fin) % 'telnet')
+        for filtro in ('transport|ntp', 'line|transport|ntp'):
+            quita = re.compile(filtro)
+            visto = '\n'.join(x for x in (config_ios(*cola, fin=fin) % 'telnet').split('\n') if not quita.search(x))
+            for como, run in self.en_cada_orden(self.equipo, (self.CMD + ' | exclude ' + filtro, visto), saved):
+                hallazgo, = [f for f in run.tables['findings'] if f['check'] == 'MG-01']
+                self.assertIn(F.EN_GUARDADA.strip(), hallazgo['description'], como)
+                self.assertNotIn('occurrences', hallazgo['description'], como)   # la misma línea, vista en las dos
+                self.assertTrue(self.salen(run, 'MG-05'), como)       # no hay ntp en ninguna de las dos
+                self.assertEqual(self.salen(run, 'MG-03'), [], como)   # el filtro lo habría enseñado: ya no está
+                self.assertEqual([r['ipv4'] for r in run.tables['interfaces']], ['10.94.2.1'], como)
+                for check in ('MG-01', 'MG-05'):
+                    self.parcial(run, check, self.CMD + ': ' + F.FILTRADA + F.RESTO_GUARDADA)
+                aviso, = self.avisos(run, 'is captured with a filter; what it does not show is taken from show startup-config')
+                self.assertEqual((aviso.count('.txt'), self.codigo(run)), (2, 2), como)
+
+    def test_una_line_vty_vista_en_dos_configuraciones(self):
+        """Lo que el filtro le quitó a una lo enseña la otra; y si no dicen lo mismo, vale la posterior."""
+        def vty(modo, **kw):
+            return config_ios('line vty 0 4', ' access-class 9 in', ' transport input ' + modo, **kw)
+        for modo, sale in (('ssh', 0), ('telnet', 1)):
+            visto = '\n'.join(x for x in vty(modo).split('\n') if 'transport' not in x)
+            for como, run in self.en_cada_orden(self.equipo, (self.CMD + ' | exclude transport', visto),
+                                                ('show startup-config', 'Using 900 out of 65536 bytes\n' + vty(modo))):
+                self.assertEqual((len(self.salen(run, 'MG-01')), self.salen(run, 'MG-02')), (sale, []), (modo, como))
+        for antes, luego, sale in (('telnet', 'ssh', 0), ('ssh', 'telnet', 1)):
+            for como, run in self.en_cada_orden(self.equipo, (self.CMD, vty(antes, hora='09:00:00')),
+                                                (self.CMD + ' | exclude snmp', vty(luego, hora='11:00:00'))):
+                self.assertEqual(len(self.salen(run, 'MG-01')), sale, (antes, luego, como))
+
+    def test_la_regla_que_quita_el_filtro_vuelve_a_su_sitio(self):
+        reglas = ['access-list OUT_in extended ' + x for x in (WEB, TELNET, TODO)]
+        entera = config_asa(*reglas)
+        sola = [(r['acl'], r['line'], r['dst_port']) for r in self.corre(TestListas.equipo((self.CMD, entera))).devices[0].acl_rows]
+        self.assertEqual(len(sola), 3)
+        for quita in ('https', 'telnet', 'any4 any4'):
+            visto = '\n'.join(x for x in entera.split('\n') if quita not in x)
+            for como, run in self.en_cada_orden(TestListas.equipo, (self.CMD + ' | exclude ' + quita, visto), ('show startup-config', entera)):
+                self.assertEqual([(r['acl'], r['line'], r['dst_port']) for r in run.devices[0].acl_rows], sola, (como, quita))
+
     def test_la_filtrada_no_reemplaza_a_la_entera(self):
-        """Tampoco si es posterior: lo que enseña de más se avisa con las dos."""
+        """Tampoco si es posterior: lo que enseña de más se conserva, y se avisa con las dos."""
         entera = config_ios('snmp-server community public RO', hora='09:00:00')
         filtrada = config_ios('ip http server', hora='11:00:00')
         for como, run in self.en_cada_orden(self.equipo, (self.CMD, entera), (self.CMD + ' | exclude snmp', filtrada)):
@@ -943,7 +1027,7 @@ class TestElegirConfiguracion(_Copias):
             aviso, = self.avisos(run)
             self.assertIn('shows something that the complete one', aviso)
             self.assertEqual(aviso.count('.txt'), 2)
-            self.assertEqual(self.cobertura(run)['MG-03'][0], 'no', como)
+            self.assertEqual((len(self.salen(run, 'MG-03')), self.cobertura(run)['MG-03'][0]), (1, 'no'), como)
 
     ASA = config_asa('access-list OUT_in extended ' + WEB, 'access-list OUT_in extended ' + TODO, 'access-list IN_in extended ' + TODO,
                      'route OUTSIDE 0.0.0.0 0.0.0.0 198.51.100.2 1').replace(
@@ -1044,7 +1128,7 @@ class TestOrdenConocido(_Copias):
                  ('MG-01', 'show running-config', '', ' | exclude snmp', ''))
         for check, cmd, entera, filtro, visto in casos:
             for hora, queda, cuenta in (('08:00:00', 'the complete one, which is newer, is used', True),
-                                        ('12:00:00', 'the complete one is used', False), (None, 'the complete one is used', False)):
+                                        ('12:00:00', 'the complete one is used' if entera else 'it is kept', False), (None, 'the complete one is used', False)):
                 if entera:
                     def captura(h, *salida):
                         return self.m.equipo(*([self.reloj(h)] if h else []) + [salida])
