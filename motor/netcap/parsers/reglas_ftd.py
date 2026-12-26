@@ -287,7 +287,7 @@ def leer_acc(block, dev, ctx):
     lector.close()
     if cut:
         acc['cut_rule'] = acc['rules'].pop()
-    if not titled and block.has_filter():   # un trozo pedido con un filtro no está cortado
+    if block.has_filter():   # lo que falta en un trozo pedido con un filtro lo quitó el filtro: no está cortado
         block.truncated = truncated
     if titled and (acc['rules'] or acc['default_action'] or cut):
         dev.acc = acc

@@ -618,6 +618,7 @@ def _elegir_acl(run, dev, copias, hallazgos):
         parte = DeviceData()
         parte.objects = list(dev.objects)   # los nombres de object-group se distinguen con los objetos del equipo
         c.leer(parte)
+        dev.flags |= parte.flags   # 'asa_signature': la sintaxis de la lista dice la plataforma, valga o no esta copia
         por_nombre = {}
         for r in parte.acl_rows:
             por_nombre.setdefault(r['acl'], []).append(r)

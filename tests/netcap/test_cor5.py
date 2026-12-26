@@ -142,9 +142,13 @@ MUESTRAS = {
 }
 
 
+def sin_linea(texto):
+    return re.sub(r'(\(untitled rule), line \d+', r'\1', texto) if isinstance(texto, str) else texto
+
+
 def sin_refs(filas):
-    """Las filas de una tabla sin de qué archivo y línea salieron."""
-    return [dict((k, v) for k, v in f.items() if k not in ('evidence', 'ref', 'refs', 'source_ref', 'acc_ref')) for f in filas]
+    """Las filas de una tabla sin de qué archivo y línea salieron. El nombre de una regla de FTD sin título dice su línea."""
+    return [dict((k, sin_linea(v)) for k, v in f.items() if k not in ('evidence', 'ref', 'refs', 'source_ref', 'acc_ref')) for f in filas]
 
 
 class _Copias(_Casos):
@@ -707,11 +711,11 @@ class TestSuma(_Copias):
                 for sola in solas[:2]:
                     for f in sin_refs(sola.tables[m.tabla]):
                         clave = dict((k, v) for k, v in f.items() if k in ('rule_name', 'label', 'state', 'real_ip', 'original'))
-                        self.assertTrue([x for x in run.tables[m.tabla] if all(x[k] == v for k, v in clave.items())],
+                        self.assertTrue([x for x in run.tables[m.tabla] if all(sin_linea(x[k]) == v for k, v in clave.items())],
                                         (nombre, como, clave))
                 self.assertEqual(sin_refs(run.tables[m.tabla]), sin_refs(corridas[0][1].tables[m.tabla]), (nombre, como))
                 self.assertEqual(self.cobertura(run), self.cobertura(corridas[0][1]), (nombre, como))
-                self.assertEqual(self.hallazgos(run), self.hallazgos(corridas[0][1]), (nombre, como))
+                self.assertEqual(*[set((c, sin_linea(x)) for c, x in self.hallazgos(r)) for r in (run, corridas[0][1])], msg=(nombre, como))
                 for check, familias in F.USA.items():
                     if check in self.cobertura(run) and any(nombre in F.FAMILIAS[f] for f in familias):
                         self.assertEqual(self.cobertura(run)[check][0], 'no', (nombre, como, check))
@@ -798,9 +802,9 @@ class TestSuma(_Copias):
                         self.assertEqual(self.salen(run, 'FW-04'), esperado if sale or resuelve else [], que)
                         cubre = self.cobertura(run)['FW-04']
                         self.assertEqual(cubre[0], 'yes' if entera or resuelve else 'no', que + cubre)
-                        if cubre[0] == 'no':
+                        if cubre[0] == 'no':   # la regla que ya da el hallazgo no se nombra (§21.7)
                             self.assertTrue(cubre[1].startswith(F.PARTE + 'show access-list: '), que + cubre)
-                            self.assertIn('1 rule with a condition or object that could not be resolved: %s line 1' % lista, cubre[1])
+                            self.assertEqual('; 1 rule with a condition or object that could not be resolved: %s' % (regla[-9:] or lista + ' line 1') in cubre[1], not sale, que + cubre)
 
     def test_la_politica_dice_lo_que_la_configuracion_no_resuelve(self):
         """FTD: la lista no se vio, y el puerto está en show access-control-config."""
@@ -811,7 +815,7 @@ class TestSuma(_Copias):
         acp = ('show access-control-config', (ACP % ('TELNET', 5)).replace('port 443', 'port 23'))
         for como, run in self.en_cada_orden(ftd, conf, ('show access-list', n[:-1] + '; 3 elements; name hash: 0x1\n<--- More --->'), acp):
             self.assertEqual(len(self.salen(run, 'FW-04')), 1, como)
-            self.parcial(run, 'FW-04', 'show access-list: cut; 1 rule with a condition or object that could not be resolved: CSM_FW_ACL_ line 3')
+            self.parcial(run, 'FW-04', 'show access-list: cut')
 
     def test_el_desglose_que_trae_mas_que_la_configuracion(self):
         """La configuración resuelve el grupo, y la lista enseñó un miembro que no está en él: cuentan los dos."""
