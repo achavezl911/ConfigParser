@@ -144,7 +144,8 @@ class TestMapa(_Mapas):
         sw = ios('lab-sw-80', [('Vlan10', 'vrf forwarding PLANT', '10.80.1.1')])
         self.correr({'a.txt': sw}, ['*,vrf:plant,OT', '*,vrf:Vendor,THIRD-PARTY', 'lab-sw-99,vrf:PLANT,IT', '*,Vlan99,IT'])
         self.assertEqual(self.bitacora, ['zones_map.csv: vrf:Vendor did not match any interface',
-                                         'zones_map.csv: vrf:PLANT did not match any interface'])
+                                         'zones_map.csv: vrf:PLANT did not match any interface',
+                                         'zones_map.csv: *,vlan99 did not match any interface or zone'])
         self.correr({'a.txt': sw}, ['*,vrf:PLANT,OT', 'lab-sw-80,vrf:PLANT,IT', '*,Vlan10,IT'])
         self.assertEqual(self.bitacora, [])
 

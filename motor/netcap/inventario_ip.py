@@ -9,6 +9,7 @@ from .constantes import UNKNOWN_DOMAIN
 from .esquema import TABLE_COLUMNS
 from .util import _cell, _unique, ref, to_int
 from .fabricantes import fill_vendors
+from .dominios import ZONE_SOURCES, map_notices
 from .ipv4 import ip_to_int, is_contiguous_mask, is_contiguous_wildcard, is_ipv4, mask_to_len
 from .politicas.acp import ACP_PLATFORM
 
@@ -109,6 +110,69 @@ def _inv_keep(kind, v, plen):
     return not ipaddress.IPv4Network((v, plen), strict=False).subnet_of(_INV_LOOPBACK)
 
 
+def _inv_connected(r):
+    """Redes conectadas (menos de /32) de una fila de interfaces: la de la dirección principal y las secundarias con prefijo."""
+    cidrs = ['%s/%s' % (_cell(r.get('ipv4', '')), _cell(r.get('prefix_len', '')))]
+    cidrs += [x.strip() for x in _cell(r.get('secondary_ips', '')).split(';')]
+    found = [_INV_CIDR_RE.match(c) for c in cidrs]
+    return [ipaddress.IPv4Network(m.group(0), strict=False) for m in found
+            if m and is_ipv4(m.group(1)) and int(m.group(2)) < 32]
+
+
+class _InvDomains(object):
+    """1.8.0 (C-15): dominio de una dirección o red del inventario. Gana la red más específica entre las filas de networks_map
+    y las redes conectadas de las interfaces con dominio de zones_map (nombre o vrf:); con el mismo largo, la interfaz.
+    Cada equipo se mira primero a sí mismo: la interfaz de la fila, luego su VRF, luego las demás. Solo si ninguna red suya
+    contiene la dirección valen las interfaces de otros equipos. Una interfaz sin fila en zones_map no tapa a la que la tiene,
+    aunque su red sea más chica. Si a ese largo hay dos dominios distintos (celdas con las
+    mismas direcciones), las interfaces no deciden."""
+
+    def __init__(self, resolver, interfaces):
+        self.resolver = resolver
+        self.own = {}      # device_id -> {(red, prefijo): [(dominio, viene de zones_map, interfaz, vrf)]}
+        self.shared = {}   # (red, prefijo) -> [(dominio, True, device_id)]: solo las de zones_map
+        self.vrfs = set()  # (device_id, vrf) con alguna interfaz
+        for r in interfaces:
+            did, ifname, vrf, dom = [_cell(r.get(k, '')) for k in ('device_id', 'interface', 'vrf', 'domain')]
+            named = _cell(r.get('domain_source', '')) in ZONE_SOURCES   # con UNKNOWN, su fila no se pudo aplicar
+            nets = [(int(n.network_address), n.prefixlen) for n in _inv_connected(r)]
+            for col in ('ipv4', 'secondary_ips', 'standby_ip', 'vip'):   # sus direcciones son suyas, aunque no haya prefijo
+                nets += [(v, 32) for kind, v, _plen in inv_addresses(_cell(r.get(col, ''))) if kind == 'host']
+            if vrf:
+                self.vrfs.add((did, vrf))
+            for key in _unique(nets):
+                self.own.setdefault(did, {}).setdefault(key, []).append((dom, named, ifname, vrf))
+                if named and dom != UNKNOWN_DOMAIN:
+                    self.shared.setdefault(key, []).append((dom, True, did))
+
+    @staticmethod
+    def _closest(index, net, accept):
+        """(prefijo, dominio o '', viene de zones_map) de la red más específica que contiene net; None si no hay."""
+        v = int(net.network_address)
+        for plen in range(net.prefixlen, -1, -1):
+            found = [e for e in index.get((v >> (32 - plen) << (32 - plen), plen), ()) if accept(e)]
+            if found:
+                same = len(set(e[0] for e in found)) == 1 and (found[0][1] or found[0][0] != UNKNOWN_DOMAIN)
+                return plen, found[0][0] if same else '', any(e[1] for e in found)
+        return None
+
+    def _interface(self, did, net, interfaz, vrf):
+        mine = self.own.get(did, {})
+        hit = self._closest(mine, net, lambda e: e[2] == interfaz) if interfaz else None
+        if hit is None:
+            known = (did, vrf) in self.vrfs   # el nombre de la tabla de rutas puede no ser el de una VRF
+            hit = self._closest(mine, net, lambda e: e[1] and (not known or e[3] == vrf)) or \
+                self._closest(mine, net, lambda e: not known or e[3] == vrf)
+        return hit or self._closest(self.shared, net, lambda e: e[2] != did) or (-1, '', False)
+
+    def of(self, did, net, interfaz, vrf):
+        """El dominio, o '' si ni los mapas ni las interfaces lo dicen."""
+        row, mapped = (self.resolver.map_row(net) if self.resolver is not None else None) or (None, '')
+        longest = row.prefixlen if row else -1
+        plen, dom, named = self._interface(did, net, interfaz, vrf)
+        return dom if dom and named and plen >= longest else mapped or dom
+
+
 def _inv_refs(*values):
     refs = []
     for v in values:
@@ -121,7 +185,7 @@ def inventario_ip_rows(run, tables):
     def g(r, k):
         return _cell(r.get(k, ''))
 
-    resolver = getattr(run, 'resolver', None)
+    domains = _InvDomains(getattr(run, 'resolver', None), tables['interfaces'])
     platform = dict((g(r, 'device_id'), g(r, 'platform')) for r in tables['devices'])
     connected = {}     # device_id -> [(red, vrf, interfaz)]
     if_domain = {}     # (device_id, interfaz) -> dominio
@@ -129,12 +193,8 @@ def inventario_ip_rows(run, tables):
         did, ifname = g(r, 'device_id'), g(r, 'interface')
         if g(r, 'domain') and g(r, 'domain') != UNKNOWN_DOMAIN:
             if_domain[(did, ifname)] = g(r, 'domain')
-        cidrs = ['%s/%s' % (g(r, 'ipv4'), g(r, 'prefix_len'))] if g(r, 'prefix_len').isdigit() else []
-        cidrs += [x.strip() for x in g(r, 'secondary_ips').split(';') if '/' in x]
-        for c in cidrs:
-            m = _INV_CIDR_RE.match(c)
-            if m and is_ipv4(m.group(1)) and int(m.group(2)) < 32:
-                connected.setdefault(did, []).append((ipaddress.IPv4Network(c, strict=False), g(r, 'vrf'), ifname))
+        for net in _inv_connected(r):
+            connected.setdefault(did, []).append((net, g(r, 'vrf'), ifname))
     rows = {}
 
     def add(did, kind, v, plen, rol, tabla, ref, interfaz='', vrf='', mac='', detalle='', domain=None):
@@ -147,8 +207,7 @@ def inventario_ip_rows(run, tables):
             cands.sort(key=lambda c: (-c[0].prefixlen, c[1] != vrf, c[2]))
             red = str(cands[0][0]) if cands else ''
         if not domain:
-            domain = (resolver.by_ip(net) if resolver is not None else None) or \
-                if_domain.get((did, interfaz)) or UNKNOWN_DOMAIN
+            domain = domains.of(did, net, interfaz, vrf) or if_domain.get((did, interfaz)) or UNKNOWN_DOMAIN
         row = {'ip': str(ipaddress.IPv4Address(v)), 'prefix_len': str(plen), 'type': kind, 'role': rol,
                'device_id': did, 'interface': interfaz, 'vrf': vrf, 'mac': mac, 'network': red, 'domain': domain,
                'detail': detalle, 'source_table': tabla}
@@ -165,16 +224,11 @@ def inventario_ip_rows(run, tables):
         did, ifname, ref = g(r, 'device_id'), g(r, 'interface'), g(r, 'source_ref')
         kw = {'interfaz': ifname, 'vrf': g(r, 'vrf'), 'domain': g(r, 'domain') or UNKNOWN_DOMAIN}
         add_text(did, g(r, 'ipv4'), 'interface', 'interfaces', ref, **kw)
-        cidrs = ['%s/%s' % (g(r, 'ipv4'), g(r, 'prefix_len'))] if g(r, 'prefix_len').isdigit() else []
         for sec in [x.strip() for x in g(r, 'secondary_ips').split(';') if x.strip()]:
             add_text(did, sec, 'secondary', 'interfaces', ref, **kw)
-            cidrs.append(sec)
-        for c in cidrs:   # red conectada: la de la dirección principal y la de cada secundaria con prefijo
-            m = _INV_CIDR_RE.match(c)
-            if m and is_ipv4(m.group(1)) and int(m.group(2)) < 32:
-                n = ipaddress.IPv4Network(c, strict=False)
-                if _inv_keep('network', int(n.network_address), n.prefixlen):
-                    add(did, 'network', int(n.network_address), n.prefixlen, 'connected_network', 'interfaces', ref, **kw)
+        for n in _inv_connected(r):
+            if _inv_keep('network', int(n.network_address), n.prefixlen):
+                add(did, 'network', int(n.network_address), n.prefixlen, 'connected_network', 'interfaces', ref, **kw)
         add_text(did, g(r, 'standby_ip'), 'standby', 'interfaces', ref, **kw)
         for vip in [x for x in g(r, 'vip').split(';') if x]:
             add_text(did, vip, 'vip', 'interfaces', ref, **kw)
@@ -243,6 +297,8 @@ def inventario_ip_rows(run, tables):
                             r['device_id'], r['role'], r['interface'], r['detail'], r['vrf'], r['mac'], r['network'],
                             r['domain'], r['source_table'], r['source_ref']))
     fill_vendors(getattr(run, 'vendors', None), out)   # 1.8.0 (R-12)
+    if getattr(run, 'resolver', None) is not None:   # es la última tabla que mira los mapas
+        map_notices(run, dict(tables, ip_inventory=out))
     return out
 
 
