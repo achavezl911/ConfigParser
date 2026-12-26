@@ -508,7 +508,8 @@ class TestTrafico(_Espejo):
         s = interfaces(**{G1: (ARRIBA, 9000000, 0), G24: (ARRIBA, 0, 0)}) + span(
             sesion(*(puertos('Gi1/0/1', destino='Gi1/0/24') + ['Filter VLANs           : 5'])))
         self.assertEqual(self.crudo('\n'.join(s[:-1])), ('no', SESION))   # la línea a medias es la del filtro
-        self.assertEqual(self.crudo('\n'.join(s)), ('no', ALCANCE))
+        self.assertEqual(self.crudo('\n'.join(s)), ('no', SESION))   # el archivo acaba sin prompt (COR-4)
+        self.assertEqual(self.crudo('\n'.join(s + [SW + '#'])), ('no', ALCANCE))
         self.assertEqual(self.crudo('\n'.join(s[:-2] + [SW + '#'])), SI)
 
     def test_varias_capturas(self):

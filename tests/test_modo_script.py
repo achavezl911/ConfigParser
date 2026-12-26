@@ -252,13 +252,17 @@ class TestCorrida(unittest.TestCase):
         cmds = dict((c['command'], c) for c in self.corrida.tables['commands'] if c['device_id'] == 'lab-nx-11')
         self.assertEqual(sorted(cmds), ['show interface status', 'show running-config', 'show version',
                                         'show vlan brief'])
+        ultimo = max(cmds, key=lambda x: cmds[x]['line_start'])
         for cmd, c in cmds.items():   # cada comando abre en su línea real y lo anterior al primero no existe
             self.assertEqual(lineas[c['line_start'] - 1], cmd)
-            self.assertEqual(c['status'], 'parsed', cmd)
+            # 1.8.0: detrás del último no hay nada que diga que está entero
+            self.assertEqual(c['status'], 'no_end' if cmd == ultimo else 'parsed', cmd)
         faltan = [r['command'] for r in missing_command_rows(self.corrida, self.corrida.devices, self.corrida.tables)
                   if r['device_id'] == 'lab-nx-11']
         self.assertTrue(faltan)
         self.assertFalse(set(faltan) & set(cmds))
+        # 1.8.0: y se pide otra vez, con el filtro de secretos
+        self.assertEqual([c.split(' | ')[0] for c in faltan if c.startswith('show running-config')], [ultimo])
 
     def test_nombre_desde_el_archivo(self):
         dev = self.corrida.registry['lab-ftd-07']

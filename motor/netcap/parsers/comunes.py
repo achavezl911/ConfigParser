@@ -121,7 +121,7 @@ def ports_shown(dev, block, rows, spec, clean, last):
     entendieron todas las líneas (clean) y no se cortó, tampoco en el paginador (last: la última línea entendida)."""
     if not rows:
         return
-    whole = clean and not block.truncated and not interrupted(block) and last >= block.paged and exclusiones(block.cmd) in (None, []) and \
+    whole = clean and not block.sin_final() and not interrupted(block) and last >= block.paged and exclusiones(block.cmd) in (None, []) and \
         resto_tras(block.base_cmd().split(), spec) == []
     dev.cfg['ports_shown'].append({'ports': dict((iface_key(name), (name, state, block.ref(ln))) for ln, name, state in rows),
                                    'whole': whole, 'file': block.file, 'start': block.line_start, 'ref': block.ref()})

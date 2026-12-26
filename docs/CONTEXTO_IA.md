@@ -312,7 +312,10 @@ lee en modo guion (cada comando conocido abre un comando; el nombre del equipo s
   (`set_hostname_if_unknown`), de la configuración o del prompt final. Diseño: `ARQUITECTURA.md` §15.
 - **Estados de `commands.csv`.** `parsed`, `empty`, `truncated`, `unparsed` (sin parser: advertencia, código 2),
   `control` (control de sesión, contenedor de show tech), `tech_section` (sección de show tech sin parser, no es
-  advertencia), `source_error`, `parser_error`, `expected_empty`.
+  advertencia), `source_error`, `parser_error`, `expected_empty`. Desde la 1.8.0, también `no_end` (el archivo acaba
+  sin prompt detrás) y `no_records` (su parser no reconoce el formato): ninguno es advertencia; los dos dejan parcial
+  la verificación que los usa, igual que una salida de operación pedida con filtro. Un comando que el equipo no admite
+  (`% Invalid input`) es `source_error`, pero no deja nada parcial (`ARQUITECTURA.md` §21.4 y §21.6).
 - **Parsers.** Funciones registradas con un decorador `@register((familias), 'firma del comando')`, por ejemplo
   `@register(('clish',), 'show:2 access-control-config:2')`. Las familias son `cisco`, `clish` (FTD), `edgeos`,
   `routeros`, `pfsense` y `hios`; hay 46 parsers. Cada parser declara si está validado con salida real
@@ -454,6 +457,9 @@ El inventario de IP solo lee valores ya redactados: una IPv4 que formaba parte d
 | Enrutamiento | RT-01 a RT-03 | next-hop sin ARP, prefijos traslapados, prefijo enrutado a dominios distintos |
 | Capa 2 | L2-01 | VLAN referenciada inexistente |
 
+Una fila de `checks_coverage` con `partly evaluated: …` conserva los hallazgos encontrados y dice qué fuente faltó.
+**No es un “no hay problema”.**
+
 ### 6.11 Tablas
 
 Son 48 tablas desde la 1.2.0 (las 47 de la 1.1.0 más `ip_inventory`; la 1.3.0, la 1.4.0 y la 1.5.0 no agregan
@@ -535,6 +541,8 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
   explícitos, `from .util import fs_path`) solo módulos anteriores. Ese orden es también el orden en que se
   registran los parsers (`find_parser` toma el primero que coincide): **no se reordena**. El registro solo está
   completo después de cargar la fachada.
+- **Fuentes y dependencias.** `fuentes.py` declara qué lee cada parser y qué mira cada verificación. Un parser o una
+  verificación sin declarar hace fallar `test_fuentes.py` (`ARQUITECTURA.md` §16.6 y §21.6).
 - **Fachada.** Dos ramas (`if __package__:` con `from .netcap… import … as _m_…`, `else:` sin el punto) con los
   mismos módulos, en el mismo orden y con el alias `_m_` + módulo con `.` → `_` (`_m_parsers_cisco`), y una sola
   llamada `_reexportar(...)` con esos alias. Importaciones estáticas: nada de `importlib` (§7).
@@ -593,13 +601,15 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPAIR`). Nunca
     escribe en `output/` ni en `input/` ni en la configuración del cliente. Deja el estado previo para revertir.
     Ningún estado intermedio ejecuta código mezclado ni muestra el mensaje de copia dañada.
+13. Una ausencia, o un «evaluated», solo se afirma con la fuente completa y legible. Lo que no se pudo evaluar se
+    cuenta y se nombra en la cobertura («partly evaluated: …»); los hallazgos encontrados se conservan.
 
 La lista es la misma que la de `docs/ARQUITECTURA.md` §3, con la misma numeración (una prueba compara las dos). La
 1.6.0 no la cambió: agregó que la salida puede salir cifrada (D45) y que lo que puede fallar se comprueba antes de
 procesar (D44); una falla de escritura nunca deja nada sin verificar (D40). La 1.6.1 agrega la 12 y precisa la 1
 (`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnose.py`). La 3 habla de la
-corrida: el aplicador de parches escribe en la carpeta del kit (el programa e `patch_history/`) y se rige por la
-12.
+corrida: el aplicador de parches escribe en la carpeta del kit (el programa e `patch_history/`) y se rige
+por la 12. La 1.8.0 agrega la 13.
 
 ---
 
@@ -627,7 +637,7 @@ bajan. Conviene preparar los mapas con el cliente.
 | Código | Significado |
 |---|---|
 | 0 | Todo procesado |
-| 2 | Advertencias: archivos omitidos, comandos sin parser, ACP con validación ERROR, etc. (las secciones `tech_section` de un show tech no cuentan) |
+| 2 | Advertencias: archivos omitidos, comandos sin parser, comandos cortados, ACP con validación ERROR, etc. (las secciones `tech_section` de un show tech no cuentan) |
 | 1 | Error: Python antiguo, `input/` vacía, configuración inválida, verificación previa fallida (copia dañada, sin escritura, sin espacio, destinatarios), falla de escritura común o disco lleno, error interno o Ctrl+C |
 | 3 | El autochequeo encontró un secreto: no hay paquete; desde la 1.6.0 la consola lista los archivos de entrada implicados y qué hacer (D46) |
 | 4 | 1.6.0 (D45): con `config/age_recipients.txt`, no se pudo cifrar o verificar `export.zip.age`; `export.zip` queda en claro, sin `.age` |

@@ -7,17 +7,18 @@ import re
 
 from ..constantes import CONF_CONFIG, CONF_INFERRED, CONF_NOT_CONCLUSIVE, CONF_OUTPUT, UNKNOWN_DOMAIN
 from ..util import _unique, human_seconds, ref
+from .. import fuentes
 from ..ipv4 import iface_net, is_ipv4, make_net
 from ..modelo import _ref_inside, iface_key
 from ..dominios import iface_domain
 from ..parsers.comunes import expand_vlan_list
 from ..consolidacion import route_is_artifact
-from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_FILTRO, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_NTP_DUDOSO,
+from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_NTP_DUDOSO,
                      MOTIVO_SIN_REFERENCIA, MOTIVO_SIN_SPAN, MOTIVO_SOLO_NTP, MOTIVO_VRF_DUDOSA, MOTIVOS_SPAN, P2P_IFACE_RE,
                      SA_PARSERS,
                      _acl_names_and_refs, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt,
                      _parse_handshake,
-                     _port_list, _role_key, afirma_ausencia, edgeos_model, excluida_por_filtro, is_public_ipv4,
+                     _port_list, _role_key, afirma_ausencia, edgeos_model, is_public_ipv4, motivo_sin_afirmar,
                      rancid_without_snmp_community)
 
 # 1.5.0 (D27): de dónde salió la referencia de hora del desfase (MG-11), en el texto del hallazgo
@@ -27,6 +28,7 @@ CLOCK_REF_SOURCES = {'anotacion': 'the UTC time annotated by the capture tool af
                      'nombre': 'the timestamp in the file name'}
 
 
+EDGE_PARCIAL = 'partial or filtered configuration (show configuration commands | ...)'
 # 1.8.0 (R-09): un equipo recién reiniciado tarda varios minutos en elegir servidor
 NTP_SETTLE_MINUTES = 30
 # 1.8.0 (R-11): con menos tráfico en los orígenes, L2-03 no compara
@@ -119,7 +121,7 @@ class CheckEngineV12(object):
             # La referencia la declara el operador o su herramienta de captura: inferido
             fxos = (dev.facts.get('time_source') or {}).get('value', '').upper() == 'FXOS'
             tail = ('; the time comes from FXOS: check the chassis NTP' if fxos else
-                    ('' if ntp_ok or dev.ntp_assoc else '; no NTP configured'))
+                    ('' if ntp_ok or dev.ntp_assoc else '; no NTP in the capture'))
             self.add('MG-11', 'low' if ntp_ok else 'medium', did, 'clock offset', 'Clock offset %+d s (%s) relative '
                      'to %s (threshold %d s)%s.' % (off, human_seconds(off), CLOCK_REF_SOURCES[cr['source']], limit, tail),
                      '%s;%s' % (c.get('ref', ''), cr['ref']), conf=CONF_INFERRED)
@@ -149,9 +151,9 @@ class CheckEngineV12(object):
         did = dev.device_id
         plat = dev.platform
         if plat == 'edgeos' and any(cb.get('family') == 'edgeos' for cb in dev.config_blocks) and \
-                'config_complete' not in dev.flags:
-            self.cover(did, 'MG-08', False, 'partial or filtered configuration (show configuration commands | ...)')
-            self.cover(did, 'MG-09', False, 'partial or filtered configuration (show configuration commands | ...)')
+                not afirma_ausencia(dev, 'MG-08'):
+            for c in ('MG-08', 'MG-09'):
+                self.cover(did, c, False, motivo_sin_afirmar(dev, c, EDGE_PARCIAL))
         elif plat == 'edgeos' and any(cb.get('family') == 'edgeos' for cb in dev.config_blocks):
             m = edgeos_model(dev)
             dev.cfg['_edge_model'] = m
@@ -167,13 +169,16 @@ class CheckEngineV12(object):
                 if fw not in used and fw not in m['refs']:
                     self.add('MG-08', 'medium', did, 'firewall name %s' % fw, 'Firewall "%s" defined but unused '
                              '(no interface or zone references it).' % fw, d['ref'], conf=CONF_CONFIG)
-            # MG-09: reglas del firewall local de interfaces WAN
+            # MG-09: reglas del firewall local de interfaces WAN, con los puertos de 'service'
             self.cover(did, 'MG-09', True, 'evaluated')
             admin = {m['ssh_port']: 'SSH'}
             for p in m['gui_ports']:
                 admin[p] = 'GUI'
             if m['snmp']:
                 admin[ADMIN_SNMP_PORT] = 'SNMP'
+            # 1.8.0: un puerto de fábrica solo vale si se ve que la configuración no lo cambia; si no, settle la deja en parte
+            conocidos = set(p for p, s in admin.items() if p in m['puertos_leidos'] or s == 'SNMP' or
+                            fuentes.visto_tras(dev, 'service ssh' if s == 'SSH' else 'service gui'))
             wan_by_fw = collections.OrderedDict()
             for name, e in m['ifaces'].items():
                 if not _edge_is_wan(name, e, dev):
@@ -214,13 +219,13 @@ class CheckEngineV12(object):
                     ports = _port_list(rule['dport'])
                     for g in rule['dport_groups']:
                         ports |= _port_list(','.join(m['groups']['port-group'].get(g, [])))
-                    hit = sorted(set(admin[p] for p in ports if p in admin)) if ports else \
+                    hit = sorted(set(admin[p] for p in ports if p in conocidos)) if ports else \
                         (sorted(set(admin.values())) if rule['proto'] in ('', 'all', 'tcp', 'udp') else [])
                     if hit:
                         self.add('MG-09', 'high', did, '%s rule %s' % (fwname, rid), 'Local firewall "%s" (WAN: %s), '
                                  'rule %s: accepts %s (ports %s) from %s.'
                                  % (fwname, ', '.join(ifnames), rid, '/'.join(hit),
-                                    ', '.join(str(p) for p in sorted(p for p in ports if p in admin)) or 'all',
+                                    ', '.join(str(p) for p in sorted(p for p in ports if p in conocidos)) or 'all',
                                     '; '.join(src_desc) or 'any source'), rule['ref'], conf=CONF_CONFIG)
         elif plat == 'pfsense' and dev.pf_rules:
             self.cover(did, 'MG-08', False, 'only EdgeOS/VyOS')
@@ -277,8 +282,8 @@ class CheckEngineV12(object):
         did = dev.device_id
         if dev.platform in ('cisco_asa', 'cisco_ftd', 'cisco_ios', 'cisco_iosxe') and dev.config_blocks and \
                 not afirma_ausencia(dev, 'FW-11'):
-            self.cover(did, 'FW-11', False, MOTIVO_FILTRO if excluida_por_filtro(dev, 'FW-11') else
-                       'partial or filtered configuration: an ACL cannot be asserted to have no references')
+            self.cover(did, 'FW-11', False, motivo_sin_afirmar(
+                dev, 'FW-11', 'partial or filtered configuration: an ACL cannot be asserted to have no references'))
         elif dev.platform in ('cisco_asa', 'cisco_ftd', 'cisco_ios', 'cisco_iosxe') and dev.config_blocks:
             self.cover(did, 'FW-11', True, 'evaluated')
             defined, refs = _acl_names_and_refs(dev)
@@ -307,8 +312,8 @@ class CheckEngineV12(object):
             self.cover(did, 'FW-11', False, 'no ASA/FTD/IOS configuration')
         if dev.platform == 'cisco_asa' and any(cb.get('family') in ('cisco', None) for cb in dev.config_blocks) and \
                 not afirma_ausencia(dev, 'FW-12'):
-            self.cover(did, 'FW-12', False, MOTIVO_FILTRO if excluida_por_filtro(dev, 'FW-12') else
-                       'partial configuration: a missing inbound ACL cannot be asserted')
+            self.cover(did, 'FW-12', False, motivo_sin_afirmar(
+                dev, 'FW-12', 'partial configuration: a missing inbound ACL cannot be asserted'))
         elif dev.platform == 'cisco_asa' and any(cb.get('family') in ('cisco', None) for cb in dev.config_blocks):
             self.cover(did, 'FW-12', True, 'evaluated')
             applied_in = set()
@@ -372,7 +377,7 @@ class CheckEngineV12(object):
     # --- ST-06 ---
     def _st06(self, dev):
         did = dev.device_id
-        sa_captured = any(c.get('parser') in SA_PARSERS for c in dev.commands)
+        sa_captured = any(c.get('parser') in SA_PARSERS and not c.get('rejected') for c in dev.commands)
         configured = collections.OrderedDict()
         tunnel_groups = collections.OrderedDict()
         for e in dev.cfg.get('vpn_peers', []):
@@ -441,19 +446,24 @@ class CheckEngineV12(object):
                      '(set interfaces vti %s disable): not evaluated as "no SA".' % (p, vti, vti), r,
                      conf=CONF_CONFIG)
         up_any = set()
+        caidos = set()
         for v in dev.vpn:
             st = v['state'] or ''
             if st != 'configured' and (ESTABLISHED_SA.match(st.split()[0] if st else '') or
                                         re.search(r'\b(?:up|established|conectado|instalada|ready|qm_idle|mm_active|'
                                                   r'connected|installed)\b', st, re.I)):
                 up_any.add((v['peer'] or '').split(':')[0])
+            elif st and st != 'configured' and v['peer']:
+                caidos.add(v['peer'].split(':')[0])   # una salida lo muestra, sin SA establecida
+        # 1.8.0 (M3): un par que no se ve en una salida de SA cortada, filtrada o ilegible puede estar en lo que falta
+        sin_sa = fuentes.sin_prueba(dev, 'sa')
         if dev.platform in ('cisco_asa', 'cisco_ftd') and (crypto_peers or tunnel_groups):
             self.cover(did, 'ST-08', True, 'evaluated')
             for tg, r in self._orphans:
                 if tg in up_any:
                     continue  # tiene SA activa (mapa dinámico): no es huérfano
                 self.add('ST-08', 'low', did, tg, 'tunnel-group %s (ipsec-l2l) with no crypto map using it%s.'
-                         % (tg, '' if sa_captured else '; no SA output to confirm whether it is in use'), r,
+                         % (tg, '' if sa_captured and not sin_sa else '; no SA output to confirm whether it is in use'), r,
                          conf=CONF_CONFIG)
         else:
             self.cover(did, 'ST-08', False, 'only ASA/FTD with an L2L tunnel-group')
@@ -462,7 +472,7 @@ class CheckEngineV12(object):
                        'no SA output (show vpn-sessiondb l2l, show crypto ikev2 sa, show vpn ipsec sa, '
                        'swanctl --list-sas)')
             return
-        self.cover(did, 'ST-06', True, 'evaluated')
+        self.cover(did, 'ST-06', not sin_sa, sin_sa or 'evaluated')
         up = set()
         for v in dev.vpn:
             st = v['state'] or ''
@@ -476,6 +486,8 @@ class CheckEngineV12(object):
                 continue
             if any(peer in g and any(x in up for x in g) for g in peer_groups.values()):
                 continue   # par de respaldo de una entrada cuyo par primario tiene SA
+            if sin_sa and peer not in caidos:
+                continue
             self.add('ST-06', 'medium', did, peer, 'IPsec peer %s configured with no established SA in the captured output.'
                      % peer, r)
 
@@ -546,7 +558,7 @@ class CheckEngineV12(object):
             all_master = all(c['state'].upper() == 'MASTER' for c in carp)
             down = sync is not None and sync['oper'] == 'down'
             nopeer = bool(pf) and not pf.get('syncpeer')
-            if all_master and (down or nopeer):
+            if all_master and (down or nopeer) and not fuentes.impiden(dev, 'HA-02'):   # 'on all VIPs'
                 why = 'pfsync interface %s without carrier' % pf['syncdev'] if down else 'pfsync without a peer'
                 self.add('HA-02', 'medium', did, pf.get('syncdev') or 'pfsync', 'CARP in MASTER on all VIPs '
                          '(%d) with %s: degraded high availability.' % (len(carp), why), pf.get('ref') or
@@ -563,7 +575,10 @@ class CheckEngineV12(object):
         if not base_sources or not dev.config_blocks:
             self.cover(did, 'L2-01', False, 'no VLAN database (RANCID !VLAN:, vlan N or show vlan) and configuration')
             return
-        self.cover(did, 'L2-01', True, 'evaluated')
+        why = '' if dev.cfg.get('vlans_rancid') or dev.cfg.get('vlans_cfg') else fuentes.sin_prueba(dev, 'vlans')
+        self.cover(did, 'L2-01', not why, why or 'evaluated')
+        if why:
+            return   # la VLAN que no se ve puede estar en lo que falta
         base = set(str(v['vlan']) for v in dev.vlans) | {'1', '1002', '1003', '1004', '1005'}
         for rec in dev.ifaces.values():
             mode = rec.get('switchport_mode')
@@ -654,12 +669,21 @@ class CheckEngineV12(object):
         if not dev.arp:
             self.cover(did, 'RT-01', False, 'no ARP table captured')
             return
-        statics = [r for r in dev.routes if r['protocol'] == 'static' and r['data_source'] != 'config'] or \
-            [r for r in dev.routes if r['data_source'] == 'config']
+        def tabla(r):
+            t = (r['table'] or '').lower()
+            return '' if t in ('global', 'default', 'main', 'static_config') else t
+        # 1.8.0: las estáticas de la configuración solo valen en la VRF de la que no se ve ninguna en uso ni su tabla entera:
+        # las demás son de respaldo o de una interfaz apagada
+        statics = [r for r in dev.routes if r['protocol'] == 'static' and r['data_source'] != 'config']
+        vistas = set(tabla(r) for r in statics) | set(tabla(x) for x in dev.cfg['route_tables'] if x['whole'])
+        statics += [r for r in dev.routes if r['data_source'] == 'config' and tabla(r) not in vistas]
         if not statics:
             self.cover(did, 'RT-01', False, 'no static routes')
             return
-        self.cover(did, 'RT-01', True, 'evaluated')
+        why = fuentes.sin_prueba(dev, 'arp')
+        self.cover(did, 'RT-01', not why, why or 'evaluated')
+        if why:
+            return
         arp_by_vrf = collections.defaultdict(set)
         for a in dev.arp:
             v = (a['vrf'] or '').lower()
@@ -667,9 +691,10 @@ class CheckEngineV12(object):
             arp_by_vrf[v]   # la VRF se capturó aunque solo tenga entradas incompletas
             if a['mac'] != '(incomplete)':
                 arp_by_vrf[v].add(a['ip'])   # una entrada Incomplete no es ARP resuelto
-        nets = [n for n in (iface_net(rec) for rec in dev.ifaces.values()) if n is not None and n.prefixlen < 32]
+        encendidas = [rec for rec in dev.ifaces.values() if rec['admin'] != 'down' and not rec.get('cfg_shutdown')]
+        nets = [n for n in (iface_net(rec) for rec in encendidas) if n is not None and n.prefixlen < 32]
         seen = set()
-        nets_if = [(iface_net(rec), rec) for rec in dev.ifaces.values()]
+        nets_if = [(iface_net(rec), rec) for rec in encendidas]
         nets_if = [(n, rec) for n, rec in nets_if if n is not None and n.prefixlen < 32]
         for r in statics:
             nh = r['next_hop']
@@ -681,8 +706,7 @@ class CheckEngineV12(object):
             via = r['interface'] or next((rec['interface'] for n, rec in nets_if if addr in n), '')
             if P2P_IFACE_RE.match(via or ''):
                 continue  # C-07: VTI, túnel, WireGuard o PPP no tienen ARP por diseño
-            rv = (r['table'] or '').lower()
-            rv = '' if rv in ('global', 'default', 'main', 'static_config') else rv
+            rv = tabla(r)
             if rv not in arp_by_vrf:
                 continue  # no se capturó el ARP de esa VRF: no se puede afirmar que falta
             seen.add(nh)

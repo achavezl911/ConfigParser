@@ -199,7 +199,7 @@ PALABRAS_APROBADAS = frozenset("""
     input inputs interface interfaces interval inventory ip ips ipv4 ipv6 is item items key kind last late len level
     license lifecycle lina line lines link links local locprf log lookups low lsa lsdb ma mac management manager
     manuf mapped marker mask matches matrix max mb media medium members memory message method metric mgmt mode model
-    most multi name nameif nat native nbr neighbor neighbors netcap network networks next note notification ntp
+    most multi name nameif nat native nbr neighbor neighbors netcap network networks next no note notification ntp
     object objects occurrences offset omitted only oper or order origin original ospf out outputs outside
     overflow overhead overwrite parsed parser passive path patterns peer peers pf pid plane platform policy port
     ports prefix prefixes prio priority process product profile protected protocol pseudo pseudonymize query

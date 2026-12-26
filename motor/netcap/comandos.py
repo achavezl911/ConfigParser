@@ -95,7 +95,7 @@ EXPORT_ONLY_PLATFORMS = ('edgeos', 'pfsense', 'routeros')
 
 # '_' de la sintaxis de IOS: inicio, fin, espacio, coma, llave o paréntesis
 _IOS_DELIMITER = r'(?:^|$|[ ,{}()])'
-_NEUTRAL_STAGES = ('no-more', 'nomore')
+_NEUTRAL_STAGES = ('no-more', 'nomore', 'cat', 'more', 'less')   # no quitan ninguna línea
 _STAGE_SPLIT_RE = re.compile(r'\s+\|\s+')
 _PATTERN_CACHE = {}
 

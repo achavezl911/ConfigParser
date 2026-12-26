@@ -422,7 +422,8 @@ class TestParsersCisco(unittest.TestCase):
             '    translate_hits = 0, untranslate_hits = 0',
             '    Source - Origin: 10.20.30.15/32, Translated: 203.0.113.5/32', '',
             'Auto NAT Policies (Section 2)', '1 (OT_DMZ) to (OUTSIDE) source static OBJ_JUMP_HOST 203.0.113.6',
-            '    translate_hits = 22, untranslate_hits = 488']))
+            '    translate_hits = 22, untranslate_hits = 488',
+            '    Source - Origin: 10.20.40.15/32, Translated: 203.0.113.6/32']))
         self.assertEqual([(x['section'], x['line'], x['type'], x['translate_hits']) for x in dev.nat],
                          [('manual', 2, 'static', 0), ('auto', 1, 'static', 22)])
 
@@ -987,14 +988,16 @@ class TestBackupsAndPromptless(unittest.TestCase):
 
     def test_edgeos_backup_without_final_newline(self):
         self._write('r1.txt', '# r1:~$ show configuration commands | no-more\n'
-                              'set system host-name edge-r1\nset service ssh port 22\n'
-                              'set system ntp server 10.50.1.123\nset system syslog host 10.1.1.1 facility all level err')
+                              'set service ssh port 22\nset system host-name edge-r1\n'
+                              'set system ntp server 10.50.1.123\nset system syslog host 10.1.1.1 facility all level err\n'
+                              'set system time-zone UTC')   # 1.8.0: un nodo posterior a todo lo que se busca la cierra
         t = self._run().tables
         self.assertEqual(t['commands'][0]['status'], 'parsed')
         self.assertEqual(t['devices'][0]['config_complete'], 'yes')
         with open(os.path.join(self.work, 'out', 'export', 'configs_sanitized', 'edge-r1.txt'), encoding='utf-8') as fh:
             cfg = fh.read()
         self.assertIn('set system syslog host 10.1.1.1 facility all level err', cfg)
+        self.assertIn('set system time-zone UTC', cfg)
 
     def test_pfsense_bare_commands(self):
         self._write('Section E pf-test-01.txt', '\n'.join([
@@ -1010,7 +1013,7 @@ class TestBackupsAndPromptless(unittest.TestCase):
                          ('pf-test-01', 'pf-test-01', 'pfsense', '2.4.5-RELEASE'))  # v1.2.0 §2.6: etiqueta
         self.assertEqual([(c['command'], c['status']) for c in t['commands']],
                          [('Date', 'parsed'), ('cat /etc/version', 'parsed'), ('ifconfig -a', 'parsed'),
-                          ('pfctl -s rules', 'parsed')])
+                          ('pfctl -s rules', 'no_end')])   # 1.8.0: nada detrás de la última dice que esté entera
         self.assertEqual(len(t['policy_rules']), 2)
 
     def test_routerdb_and_banner(self):

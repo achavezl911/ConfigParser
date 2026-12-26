@@ -182,14 +182,14 @@ def parse_ros_bgp_peers(block, dev, ctx):
 @_p2(('cisco',), ['show:2 running-configuration:15 <REST>'])
 def parse_running_configuration(block, dev, ctx):
     """show running-configuration (Dell OS10, ISE): sintaxis tipo IOS sin terminador 'end' obligatorio."""
+    visto = block.truncated   # 1.8.0: el corte que ya se vio no lo borra nadie; la falta de 'end', sí
     n = parse_cisco_running_config(block, dev, ctx)
     nonblank = [t for _, t in block.lines if t.strip()]
     if block.truncated and not block.has_filter():
-        if nonblank and nonblank[-1].strip() not in ('end',):
-            block.truncated = False  # estas plataformas no siempre imprimen 'end'
-            dev.flags.add('config_complete')
+        if not visto and nonblank and nonblank[-1].strip() not in ('end',):
+            block.truncated = False  # estas plataformas no siempre imprimen 'end': entera, pero sin cierre a la vista
             if dev.config_blocks:
-                dev.config_blocks[-1].update(complete=True, truncated=False)
+                dev.config_blocks[-1].update(complete=not block.no_end, truncated=False)
     elif block.has_filter() and dev.config_blocks and dev.config_blocks[-1].get('exclude') is None and \
             nonblank and nonblank[-1].strip() not in ('end',) and \
             not [x for x in command_tokens('cisco', block.cmd)[2:] if x.lower() != 'all']:

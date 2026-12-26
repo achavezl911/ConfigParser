@@ -244,9 +244,10 @@ class TestNxos(_Syslog):
         self.no_evaluada(TABLA, c + rutas_nx('show ip route | include 10', default='10.50.0.0/16'), did=NX)
 
     def test_configuracion_truncada(self):
-        # NX-OS no imprime 'end': cortada a media línea, no dice que falte el servidor
+        # NX-OS no imprime 'end': cortada a media línea, o tras una línea entera si el archivo acaba ahí sin prompt (COR-4), no
+        # dice que falte el servidor. Con el prompt detrás está entera hasta donde se ve, y contradice a la otra
         con = nx('logging server 10.99.0.9 5 use-vrf default') + rutas_nx('show ip route', default='10.50.0.0/16')
-        for i, (fin, esperado) in enumerate((('', SI), ('\n', ('no', CAPTURAS)))):
+        for i, (fin, esperado) in enumerate((('', SI), ('\n', SI), ('\n%s# \n' % NX, ('no', CAPTURAS)))):
             d = os.path.join(self.work, 'corte%d' % i)
             os.makedirs(d)
             for name, texto in (('a.txt', '\n'.join(con + ['%s# ' % NX]) + '\n'), ('b.txt', '\n'.join(nx('logg')) + fin)):
@@ -257,7 +258,8 @@ class TestNxos(_Syslog):
 
     def test_tabla_cortada(self):
         c = nx('logging server 10.99.0.9 5 use-vrf default') + rutas_nx('show ip route', default='10.50.0.0/16')
-        self.assertEqual(self.crudo('\n'.join(c) + '\n', NX), SI)
+        self.assertEqual(self.crudo('\n'.join(c + ['%s#' % NX]) + '\n', NX), SI)
+        self.assertEqual(self.crudo('\n'.join(c) + '\n', NX), ('no', TABLA))   # el archivo acaba sin prompt (COR-4)
         self.assertEqual(self.crudo('\n'.join(c + ['10.99.0.0/1']), NX), ('no', TABLA))   # a media línea
         self.no_evaluada(TABLA, c + ['--More--'], did=NX)
         for otro in OTRO_TEXTO:

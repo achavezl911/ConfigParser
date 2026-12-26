@@ -87,6 +87,7 @@ CIERRE_EQUIPOS = 'Devices processed: %d'
 CIERRE_FALTAN = 'Missing read-only commands: %d on %d %s (export/missing_commands.txt)'
 CIERRE_NO_FALTAN = 'Missing read-only commands: 0'
 CIERRE_NO_EVALUADAS = 'Checks not evaluated: %d of %d'
+CIERRE_EN_PARTE = 'Partly evaluated: %d (see reports/coverage.md)'
 CIERRE_OMITIDOS = 'Files skipped or with errors: %d'
 CIERRE_SIN_CAPTURA = 'Expected devices without a capture (%d): %s'
 CIERRE_NO_ESPERADOS = 'Captured devices that were not on the list (%d): %s'
@@ -343,6 +344,9 @@ def _cierre(run, esperados):
         print(CIERRE_NO_FALTAN)
     cobertura = t['checks_coverage']
     print(CIERRE_NO_EVALUADAS % (sum(1 for c in cobertura if c['evaluated'] == 'no'), len(cobertura)))
+    en_parte = sum(1 for c in cobertura if c['reason'].startswith(netcap.PARTE))
+    if en_parte:
+        print(CIERRE_EN_PARTE % en_parte)
     omitidos = [f.name for f in run.files if f.status != 'parsed']
     print(CIERRE_OMITIDOS % len(omitidos))
     for linea in _acotar(['  - %s' % n for n in omitidos], '  '):

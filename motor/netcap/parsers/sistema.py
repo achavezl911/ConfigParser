@@ -36,7 +36,7 @@ def _ntp_synced(status):
 def _ntp_state(dev, block, synced, rows=(), text=''):
     """1.8.0 (R-09): lo que dice un comando de NTP, con su archivo, para MG-11. No sale de dev.ntp_assoc porque al unir
     archivos pierde las filas repetidas. En una salida truncada o con filtro, sin servidor elegido, no se sabe (None)."""
-    partial = bool(rows) and (block.truncated or block.has_filter())
+    partial = bool(rows) and (block.sin_final() or block.has_filter())
     dev.cfg['ntp_state'].append({
         'synced': None if partial and not synced else synced, 'text': text, 'file': block.file,
         'servers': tuple((r['server'], r['stratum'], r['reach'], r['status']) for r in rows), 'ref': block.ref()})

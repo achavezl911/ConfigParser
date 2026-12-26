@@ -96,6 +96,20 @@ carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …
   "WARNING: …" lines). There is a package and it is encrypted. What to do: read the reason for each file; capture
   again; run again.
 
+- **"Partly evaluated" is not "no problem".** The line "Partly evaluated: N (see reports/coverage.md)" can appear with
+  code 0 or 2. `reports\coverage.md` lists it first for each device, with the reason and the checks it affects. If the
+  reason is a command that was cut, empty or answered with an error, or "the file ends without a prompt after it",
+  capture that command again, copy up to and including the next prompt, and run again:
+  `missing_commands.txt` already asks for it. If the reason is "captured with a filter", capture it without the
+  `| include …` part.
+  On NX-OS and Dell OS10 (and on ISE, if the capture does not reach its last line, `icmp echo`) the configuration has no
+  end mark, so ConfigParser never says that a line is missing: check NTP and syslog with their own commands.
+
+- **Do not leave a listing with `q`.** If you quit the pager and copy the text from the screen, the listing looks
+  complete and ConfigParser cannot tell that lines are missing. Turn paging off first (`terminal length 0`; on ASA,
+  `terminal pager 0`), or save the session log of your terminal instead of copying the screen: the log normally keeps
+  the pager mark and ConfigParser reports the cut.
+
 - **Code 1: it did not process** (damaged copy, no write permission, no space, invalid configuration, empty
   `input\`, another run in progress, a half-applied patch or an interruption). There is an "ERROR [PRE-…]: …" or
   "ERROR [CFG-…]: …" line, or "Internal ERROR: … [ref …]", or one that starts with "Interrupted", and it does not end
