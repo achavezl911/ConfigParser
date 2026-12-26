@@ -5,7 +5,7 @@ import re
 
 from ..comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .candidatos import vistos
-from .contexto import apariciones, depurable, en_zona, recortar, valores, zonas_de_texto
+from .contexto import apariciones, campos, depurable, en_zona, minusculas, recortar, valores, zonas_de_texto
 
 
 SAFE_COMMAND_RE = re.compile(r'^(?:show |sh |cat /etc/version$|ifconfig|netstat |pfctl -s|pfctl -t \S+ -T show$|'
@@ -79,8 +79,8 @@ def tramos(text, visto=None):
     """[(inicio, fin, tipo)] de lo que ven los dos reconocedores en una línea que no es configuración, sin traslapes: lo que
     uno olvide lo tapa el otro. 'visto' es ver(text), si ya se tiene."""
     uno, otro = visto or ver(text)
-    low, out = text.lower(), list(uno)
-    es = RAW_EXTRA_ES_RE.finditer(text) if 'clave' in low or 'contrase' in low else ()
+    low, out = minusculas(text), list(uno)
+    es = [m for a, b in campos(text) for m in RAW_EXTRA_ES_RE.finditer(text, a, b)] if 'clave' in low or 'contrase' in low else ()
     if not (uno or otro or es):
         return []
     # el mismo valor, repetido en la línea, se tapa todas las veces

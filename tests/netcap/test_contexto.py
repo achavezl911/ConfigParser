@@ -328,6 +328,69 @@ class TestFormas(unittest.TestCase):
         self.assertEqual(malas, [])
         self.assertNotIn(')', conf(N, ' password Zx7kQm41pT)'))   # nadie lo abrió: es de la contraseña
 
+    # Formatos de campos: (familia, comando, principio de la línea, separador, campo del texto, los demás campos)
+    CAMPOS = {
+        'terse': ('routeros', '/interface print terse', ' 0  R ', ' ', 'comment=%s',
+                  ('name=ether5', 'default-name=ether5', 'type=ether', 'mtu=1500', 'mac-address=00:11:22:33:44:55')),
+        'nombre': ('routeros', '/interface print terse', ' 0  R ', ' ', 'name=%s', ('default-name=ether5', 'type=ether', 'mtu=1500')),
+        'detail': ('routeros', '/interface print detail', ' 0  R ', ' ', 'comment=%s',
+                   ('name="ether5"', 'default-name="ether5"', 'type="ether"', 'mtu=1500')),
+        'export': ('routeros', '/export', 'add ', ' ', 'comment=%s', ('address=10.1.1.1/24', 'interface=ether5', 'network=10.1.1.0')),
+        'fortigate': ('cisco', 'show logging', 'date=2026-12-07 time=10:00:03 ', ' ', 'msg=%s',
+                      ('devname="lab-fg"', 'srcip=10.1.1.1', 'dstport=502', 'action="accept"')),
+        'ftd': ('cisco', 'show logging', '%FTD-6-430003: ', ', ', 'Message: %s',
+                ('SrcIP: 10.1.1.1', 'DstPort: 502', 'ACPolicy: Acceso', 'Protocol: tcp')),
+    }
+
+    def test_lo_tapado_termina_donde_empieza_el_campo_siguiente(self):
+        """En cada formato, con el texto en el primer campo, en medio y al final, con y sin comillas."""
+        malas = []
+        textos = ['llave del rack', 'clave wifi X', 'clave wifi Planta', 'Contraseña en sobre', 'CLAVE NORTE', 'la llave', 'password',
+                  'password vault', 'key del rack', 'PSK Planta norte', 'user / Finanzas', 'Token: SRV-WEB', 'clave de wifi ' + FUERTE]
+        for formato, (familia, cmd, antes, sep, campo, otros) in self.CAMPOS.items():
+            for i in (0, 2, len(otros)):
+                for texto in textos:
+                    for cita in ('', '"'):
+                        if formato == 'export' and not cita and ' ' in texto:
+                            continue   # /export siempre cita lo que lleva espacios
+                        x = antes + sep.join(otros[:i] + (campo % (cita + texto + cita),) + otros[i:])
+                        ini, fin = x.index(texto), x.index(texto) + len(texto)
+                        r = N.Redactor()
+                        r.start_block(familia, cmd)
+                        y = r.process(x, 1)
+                        tabla = y
+                        for a, b, _t in C.valores(y, False, libre='table'):
+                            tabla = tabla[:a] + '*' * (b - a) + tabla[b:]
+                        for modo, z in (('leida', y), ('tabla', tabla), ('con lector', K.tapar_con_lector(y)[0]),
+                                        ('cruda', N.raw_candidate_redact(_Cuenta(), y))):
+                            if not (z.startswith(x[:ini]) and z.endswith(x[fin:])) or FUERTE in z and modo != 'leida':
+                                malas.append((formato, modo, x, z))
+        self.assertEqual(malas[:12], [], len(malas))
+        # cada campo se mira aparte: la clave de uno posterior también se tapa
+        x = ' 0  comment=llave del rack name=ether5 note=clave de ' + FUERTE
+        self.assertNotIn(FUERTE, cruda(N, x))
+        self.assertIn(' name=ether5 ', cruda(N, x))
+        # y un '=' dentro de la clave no es otro campo
+        for texto, v in (('clave de wifi Zx7=kQm41', 'kQm41'), ('clave wifi=Norte9', 'Norte9')):
+            y = cruda(N, ' 0  comment=%s name=ether5 type=ether' % texto)
+            self.assertNotIn(v, y)
+            self.assertTrue(y.endswith(' name=ether5 type=ether'), y)
+
+    def test_clave_de_hsrp_tecleada_en_nxos(self):
+        """'authentication V' es una clave solo dentro del grupo HSRP: en (config-if-hsrp), o con su sangría."""
+        def en(modo, x):
+            r = N.Redactor()
+            r.start_block('cisco', '')
+            return r.redact_command(x, 1, modo)
+
+        for v in VALORES.values():
+            if ' ' not in v:
+                self.assertEqual(en('(config-if-hsrp)', 'authentication ' + v), 'authentication <REDACTED:password>')
+        for x in ('authentication md5', 'authentication text', 'authentication open'):
+            self.assertEqual(en('(config-if-hsrp)', x), x)
+        self.assertEqual(en('(config-if)', 'authentication periodic'), 'authentication periodic')
+        self.assertEqual(en('(config-if)', 'authentication Norte'), 'authentication Norte')
+
     def test_lo_tecleado_se_mira_como_se_escribio(self):
         """Al completar las abreviaturas puede aparecer una palabra clave que nadie escribió."""
         for x in ('logging message 106023 level 4', 'logging message Planta2026 x'):
@@ -729,6 +792,32 @@ set name=lab-ros9
                 self.assertEqual(len([f for f in run.tables['findings'] if f['check'] == 'ST-03']), 1, (forma, nombre))
                 self.assertEqual([r['interface'] for r in run.tables['interfaces'] if 'type=' in r['interface']], [])
 
+    def test_un_comentario_no_borra_los_campos_que_siguen(self):
+        """RouterOS 'print terse' y 'detail': con cualquier comentario o nombre salen la misma interfaz, la misma IP y ST-03."""
+        P = '[admin@lab-ros-9] > '
+
+        def tablas(texto, nombre, forma):
+            uno = {'terse': ' 0    comment=%s name=%s default-name=ether5 type=ether mtu=1500' % (texto, nombre),
+                   'detail': ' 0     ;;; %s\n       name="%s" default-name="ether5" type="ether" mtu=1500' % (texto, nombre)}[forma]
+            run, salidas = self.correr({'a.txt': '\n'.join([
+                P + '/system identity print', '  name: lab-ros-9', P + '/interface print ' + forma, uno,
+                ' 1  R comment=enlace WAN name=ether2 default-name=ether2 type=ether mtu=1500', P + '/ip address print terse',
+                ' 0   comment=%s address=10.54.0.1/24 network=10.54.0.0 interface=%s' % (texto, nombre),
+                ' 1   address=10.54.1.1/24 network=10.54.1.0 interface=ether2', P]) + '\n'})
+            self.assertIn(run.exit_code, (0, 2))
+            return ([(r['interface'].split()[0], r['ipv4'], r['oper_status']) for r in run.tables['interfaces']],
+                    [f['check'] for f in run.tables['findings']]), '\n'.join(salidas.values())
+
+        for forma in ('terse', 'detail'):
+            bien, _todo = tablas('enlace del rack', 'ether5', forma)
+            self.assertIn('ST-03', bien[1])
+            for texto in ('llave del rack', 'clave wifi X', 'clave de wifi ' + FUERTE, 'password'):
+                hay, todo = tablas(texto, 'ether5', forma)
+                self.assertEqual(hay, bien, (forma, texto))
+                self.assertNotIn(FUERTE, todo)
+            self.assertEqual(tablas('enlace', 'CLAVE NORTE', forma)[0], (
+                [('CLAVE',) + x[1:] if x[0] == 'ether5' else x for x in bien[0]], bien[1]), forma)
+
     def test_un_comentario_no_borra_el_nombre_de_una_lista(self):
         """Tampoco si el nombre tiene la forma de una clave."""
         for v in ('SRV-WEB', 'CORP_LAN', 'Planta2026', FUERTE):
@@ -752,6 +841,31 @@ set name=lab-ros9
                 self.assertIn(run.exit_code, (0, 2), x)
                 self.assertEqual([a for a, s in salidas.items() if v in s], [], x)
                 self.assertEqual([f for f in run.tables['findings'] if f['check'] == 'SEC-01'], [], x)
+
+    def test_una_palabra_con_cifras_se_busca_en_todo_el_paquete_salvo_que_sea_un_nombre(self):
+        """'Colmena2031' anunciada como clave y repetida sin anuncio, y la misma palabra cuando nombra algo del equipo."""
+        repite = 'interface Vlan9\n description enlace {v} respaldo\nip access-list extended ACL9\n remark paso {v}\n permit ip any any\n'
+        nombra = ('ip access-list extended {v}\n permit ip any any\n', 'vlan 7\n name {v}\n', 'username {v} privilege 15\n',
+                  'route-map {v} permit 10\n')
+        for v in ('Colmena2031', 'bombeo99', 'PLANTANORTE12'):
+            for anuncio in ('interface Vlan8\n description clave {v}\n', 'interface Vlan8\n foo x-psk {v}\n',
+                            'banner motd ^C\nPassword: {v}\n^C\n'):
+                orden = 'banner' in anuncio   # 'Password: X' en un banner es una regla con nombre, como en la 1.6.0
+                for nombre in ('',) if orden else ('',) + nombra:
+                    t = 'lab-sw-7#show running-config\nBuilding configuration...\n\nversion 15.2\nhostname lab-sw-7\n' \
+                        '%s%s%send\n\nlab-sw-7#\n' % (anuncio, repite, nombre)
+                    run, salidas = self.correr({'a.txt': t.replace('{v}', v)})
+                    self.assertIn(run.exit_code, (0, 2), (anuncio, nombre))
+                    if not orden:
+                        self.assertEqual([f for f in run.tables['findings'] if f['check'] == 'SEC-01'], [])
+                    hay = [a for a, s in salidas.items() if v in s]
+                    if nombre:   # sigue en su sitio
+                        limpia = [s for a, s in salidas.items() if 'configs_sanitized' in a and a.endswith('.txt')]
+                        self.assertIn(nombre.replace('{v}', v).split('\n')[0 if 'vlan' not in nombre else 1], limpia[0])
+                    else:
+                        self.assertEqual(hay, [], anuncio)
+        for v in ('Vlan2026', 'Gi1/0/12', 'ab12', 'SRV01', 'switch1', 'abcdefgh', '12345678'):
+            self.assertFalse(C.depurable(v), v)
 
     def test_sin_configuracion_un_candidato_no_prueba_que_se_reviso(self):
         run, salidas = self.correr({'a.txt': EQUIPOS['ios'][2] + 'lab-ios#show interfaces description\n'

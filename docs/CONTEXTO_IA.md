@@ -749,7 +749,7 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   `tests/test_nombres_ingles.py` (nombres del kit, del parche, del historial y del diagnóstico)
   y `tests/test_documentos_161.py` (los textos citados en `README.txt` y la guía existen en el código; §7 igual a
   `ARQUITECTURA.md` §3).
-- **Suite actual:** 1016 pruebas (1.6.1; en Linux se omiten 12) y selftest 608/608:
+- **Suite actual:** 1020 pruebas (1.6.1; en Linux se omiten 12) y selftest 608/608:
   `python3 -m unittest discover -s tests -t .`. CI: la matriz Linux y Windows con Python 3.8 y 3.x corre
   `tools/ci_local.py`; el trabajo `kit` arma el kit en Windows y corre `check.cmd` y `process.cmd` con cifrado
   con `python\` y `python38\`, buscando «Encryption: export.zip.age».

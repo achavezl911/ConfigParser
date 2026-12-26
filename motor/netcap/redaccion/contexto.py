@@ -175,9 +175,13 @@ def nombre_no(v):
 HEX_RE = re.compile(r'^(?=.*\d)(?=.*[a-f])[0-9a-f]{32,}$|^(?=.*\d)(?=.*[A-F])[0-9A-F]{32,}$')
 
 
+CON_ANIO_RE = re.compile(r'^(?=.{8})[^\W\d_]{4,}\d{2,}$')
+
+
 def depurable(v):
-    """True si un valor reconocido solo por parecido se busca también en el resto del paquete: no puede ser un nombre."""
-    return nombre_no(v) or bool(HEX_RE.match(v))
+    """True si un valor reconocido solo por parecido se busca también en el resto del paquete: no puede ser un nombre, o es una
+    palabra con cifras al final ('Colmena2031'). Si la fuente lo usa de nombre, SecretValueCheck.nombres lo protege."""
+    return nombre_no(v) or bool(HEX_RE.match(v)) or bool(CON_ANIO_RE.match(v)) and not INTERFAZ_RE.match(v)
 
 
 def partes_depurables(v):
@@ -291,12 +295,62 @@ TEXTO_LIBRE_RE = re.compile(
     r'\s(?:%s)\s|\s(?:label|alias|name|msg|puts)\s+(?=["\'])|;;;|/\*|'
     r'\b[a-z]+_rule:|\bapgroup\s+description\s+\S+\s' % (_TEXTO, _TEXTO))
 TEXTO_CITADO_RE = re.compile(
-    r'(?<![\w-])(?:%s|log-prefix)=(?:"(?P<t>(?:[^"\\]|\\.)*)|(?P<u>[^\s"]+))|'
+    r'(?<![\w-])(?:%s|log-prefix)=(?:"(?P<t>(?:[^"\\]|\\.)*)|(?P<u>[^\s"]+(?:\s+(?![\w.-]+=)[^\s"]+)*))|'
     r'<(?:%s|detail|label|text|message)>(?:<!\[CDATA\[)?(?P<x>[^<\]]+)'.replace('CDATA', 'cdata') % (_TEXTO, _TEXTO))
 
 
+# Dónde empieza un campo en 'campo=valor campo=valor' (RouterOS, FortiGate) y en 'Campo: valor, Campo: valor' (FTD); lo que
+# está entre comillas se salta
+CAMPO_RE = re.compile(r'"(?:[^"\\]|\\.)*"|(?<==)\'[^\']*\'|(?:^|(?<=[\s,;]))(?P<c>[A-Za-z_.][\w.-]*)=(?=[^\s=])|'
+                      r'(?:^|(?<=, )|(?<=\d: ))(?P<d>[A-Z][\w-]*): ')
 PISTAS_TEXTO = ('descr', 'name', 'remark', 'comment', 'note', 'alias', 'label', 'title', 'motd', 'banner', 'location', 'contact',
                 'message', ' msg ', ' puts ', 'ssid', 'log-prefix', 'detail', '<text', '_rule:', ';;;', '/*')
+
+
+DE_LA_CLAVE_RE = re.compile(r'(?i)(?:wifi|wlan|ssid|vpn)$')
+
+
+def _es_campo(line, m, nombre):
+    """False en 'clave de wifi Zx7=kQm41' (parte de una contraseña) y en 'clave wifi=Norte9'."""
+    if re.search(r'\d', nombre) and nombre != nombre.lower():
+        return False
+    if DE_LA_CLAVE_RE.match(nombre):
+        antes = line[max(0, m.start() - 40):m.start()].split()
+        return not (antes and es_clave(antes[-1].rpartition('=')[2]))
+    return True
+
+
+@recordar(16)
+def campos(line):
+    """[(inicio, fin)] de los campos de una línea con al menos dos: un texto termina donde empieza el campo siguiente, y ahí se
+    vuelve a mirar. Toda la línea si no tiene ese formato."""
+    cortes = []
+    if '=' in line or ': ' in line:
+        for grupo in 'cd':
+            suyos = [m.start(grupo) for m in CAMPO_RE.finditer(line) if m.group(grupo) and _es_campo(line, m, m.group(grupo))]
+            if len(suyos) > 1:
+                cortes += suyos
+    cortes = sorted({0, *cortes})
+    return list(zip(cortes, cortes[1:] + [len(line)]))
+
+
+def campo_de(line, a):
+    """El número del campo donde cae la columna 'a' (búsqueda binaria: una línea puede traer miles)."""
+    suyos = campos(line)
+    lo, hi = 0, len(suyos)
+    while hi - lo > 1:
+        medio = (lo + hi) // 2
+        if suyos[medio][0] <= a:
+            lo = medio
+        else:
+            hi = medio
+    return lo
+
+
+def otro_campo(line, a, b):
+    """True si lo que empieza en 'b' ya no es del campo de la clave que empieza en 'a'."""
+    suyos = campos(line)
+    return len(suyos) > 1 and campo_de(line, a) != campo_de(line, b)
 
 
 @recordar(16)
@@ -479,7 +533,7 @@ def _celda(line, a, b):
 # =============================================================================
 
 # NX-OS, dentro de 'hsrp N' (dos niveles bajo la interfaz): 'authentication X'. IOS escribe ahí 'authentication open'
-HSRP_RE = re.compile(r'^\s+authentication\s+(?!(?:text|md5|open|periodic|key-chain|pre-share|rsa-\S+)\s*$)(?P<v>[^\s<]\S*)\s*$')
+HSRP_RE = re.compile(r'^\s*authentication\s+(?!(?:text|md5|open|periodic|key-chain|pre-share|rsa-\S+)\s*$)(?P<v>[^\s<]\S*)\s*$')
 ALGORITMO_RE = re.compile(r'^(?:hmac-)?(?:md5|sha)(?:-?\d+)?(?:-\d+)*$|^hmac\S*$', re.I)
 CLAVES = RAICES | frozenset('key-string pre-shared-key pre-shared-secret shared-secret plain'.split())
 # Lo que va entre la clave y su valor
@@ -645,8 +699,9 @@ def _parametro(line, tok):
 def _en_texto(line, completa, desde, tabla):
     """Valores dentro de un texto libre. Lo que podría ser un nombre es un candidato: se tapa solo en su línea."""
     out, regla = [], REGLA_RE.search(line)
+    partes = [(max(a, desde), b) for a, b in campos(line) if b > desde]
     for rx in TABLA_RES if tabla else TEXTO_RES + (TEXTO_PAR_RE,):
-        for m in rx.finditer(completa if rx is TEXTO_PAR_RE else line, desde):
+        for m in (m for a, b in partes for m in rx.finditer(completa if rx is TEXTO_PAR_RE else line, a, b)):
             v = m.group('v').rstrip(').,;')
             if len(v) < 4 or v.lower() in SINTAXIS or rx is TEXTO_PAR_RE and v.lower() in RAICES or \
                     not v.isdigit() and DATO_RE.match(v):   # la dirección que sigue al nombre en una tabla
@@ -698,7 +753,10 @@ ABRE = {b: a for a, b in CIERRA.items()}
 
 def recortar(line, a, b, config=False):
     """(inicio, fin) de un valor sin los delimitadores que no son suyos: la comilla o el paréntesis que se abrió antes, y la
-    coma o el ';' que lo separa de lo que sigue. Sin ellos un lector tomaría otro campo ('name="KEY NORTE" type="ether"')."""
+    coma o el ';' que lo separa de lo que sigue. Sin ellos un lector tomaría otro campo ('name="KEY NORTE" type="ether"').
+    En una salida tampoco se lleva el campo siguiente."""
+    if not config and ' ' in line[a:b]:
+        b = a + len(line[a:min(b, campos(line)[campo_de(line, a)][1])].rstrip())
     while b - a > 1:
         x, abre = line[b - 1], CIERRA.get(line[b - 1])
         if abre is None:
@@ -717,7 +775,7 @@ def recortar(line, a, b, config=False):
 
 def olvidar():
     """Vacía lo recordado de las últimas líneas: solo hace falta si una prueba cambia una lista."""
-    for f in (minusculas, es_clave, es_candidata, es_sintaxis, excepcion, sin_nombres, _valores):
+    for f in (minusculas, es_clave, es_candidata, es_sintaxis, campos, excepcion, sin_nombres, _valores):
         f.cache_clear()
 
 
@@ -747,7 +805,7 @@ def _valores(line, config, top, tecleado, libre):
         if m and not re.match(r'\d\s+<REDACTED', completa[m.start('v'):m.start('v') + 20]):   # la cifra del cifrado
             out.append((m.start('v'), m.end('v'), 'secret'))
     if top == 'hsrp' or line[:4].isspace() and top.startswith('interface'):
-        m = HSRP_RE.match(line)
+        m = HSRP_RE.match(completa)
         if m:
             out.append((m.start('v'), m.end('v'), 'password'))
     if 'auth ' in low or 'priv ' in low:
@@ -832,6 +890,8 @@ def _valores(line, config, top, tecleado, libre):
         if k == j:
             continue
         a, b = toks[j][0], toks[k - 1][1]
+        if not config and otro_campo(line, toks[i - 1][0], a):
+            continue   # 'Message: la llave, SrcIP: 10.1.1.1'
         otra = toks[k][2].strip('"\'(),;') if k < n and not config and t in FUERTES else ''
         if otra and (i == 1 and n == j + 2 and _limpio(otra) not in SINTAXIS or parece_clave(otra) or nombre_no(otra)):
             b = toks[k][1]   # nota pegada: 'Password juan X'; o 'users password juan Xx7...'

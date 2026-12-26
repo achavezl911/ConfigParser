@@ -150,8 +150,9 @@ notes are only checked next to a word such as password or key: a password writte
 command, is not recognized. Neither are other words for a password (`access: X`, `phrase: X`), nor a plain word, or a
 word with a year, after a name such as `WIFI_KEY` (`WIFI_KEY Beehive2031`) or typed after a filter
 (`show running-config | include orangeriver`): search for the user name, never for the password.
-A password that could also be a name (`Beehive2031`) is hidden where it is announced; if a description or a note repeats
-it without that word, it stays there.
+A plain word used as a password (`beehive`, `Plant4`) is hidden where it is announced; if a description or a note repeats
+it without that word, it stays there. With two or more digits at the end (`Beehive2031`) it is hidden everywhere, unless a
+list, an interface, a device or a user has that name.
 The opposite also happens: in a description, a comment or the output of a command, the word after a keyword or after
 `user /` may appear as `<REDACTED:candidate>` although it is not a password (`Admin / Finance`, `Token SRV-WEB`). Rules
 and objects are not affected, unless the object is called exactly `secret` or `pre-shared-key`. If the run ends with

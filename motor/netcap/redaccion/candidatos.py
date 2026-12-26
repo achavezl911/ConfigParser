@@ -4,7 +4,7 @@
 import re
 
 from .contexto import (_CAND_KEYWORDS, _CAND_SUFFIXES, FILTRO_RE, SOBRE, es_candidata, es_clave, es_sintaxis,
-                       excepcion, inicio_texto, minusculas, recordar, sin_nombres, textos_citados,
+                       excepcion, inicio_texto, minusculas, otro_campo, recordar, sin_nombres, textos_citados,
                        tramos_con)
 
 
@@ -154,7 +154,7 @@ def secret_candidates(line, config=False, tecleado=False):
         j = i + 1
         while j < n and line[toks[j][0]:toks[j][1]].strip('"\'').lower() in _CAND_SKIP_TOKENS:
             j += 1
-        if j >= n or toks[j][2]:
+        if j >= n or toks[j][2] or not config and otro_campo(line, a, toks[j][0]):
             continue
         v = line[toks[j][0]:toks[j][1]].strip('"\'')
         if _candidate_shape(v) and v.lower() not in _CAND_KEYWORDS and not (v == v.lower() and v.endswith(_CAND_SUFFIXES)):
@@ -209,7 +209,7 @@ def separados(line, config=False, tecleado=False):
             continue   # 'show run | exclude password|ntp': son las palabras que se buscan
         q = (m.group('q') or '').lower()
         de_la_llave = q in SOBRE or q in _CAND_STOP   # 'Key Size: 2048'; en 'Community Name: X', X es la comunidad
-        if NO_SEPARADO_RE.search(m.group('k')) or _es_nombre(visto, m) or \
+        if NO_SEPARADO_RE.search(m.group('k')) or _es_nombre(visto, m) or otro_campo(line, m.start('k'), m.start('v')) or \
                 de_la_llave and not (q == 'name' and 'community' in m.group('k').lower()):
             continue
         v = line[m.start('v'):m.end('v')].strip('"\'').rstrip(')],;|')
