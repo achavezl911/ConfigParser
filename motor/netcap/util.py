@@ -121,6 +121,15 @@ DOMAIN_SUFFIXES = ('local', 'lan', 'com', 'net', 'org', 'corp', 'int', 'internal
                    'gov', 'gob', 'io', 'co', 'us', 'es', 'ar', 'cl', 'br', 'pe', 'example', 'test', 'localdomain')
 
 
+MAC_NAME_RE = re.compile(r'^(?:[0-9a-f]{4}([.-])[0-9a-f]{4}\1[0-9a-f]{4}|[0-9a-f]{2}([:-])(?:[0-9a-f]{2}\2){4}[0-9a-f]{2}|'
+                         r'[0-9a-f]{12})$', re.I)
+
+
+def is_mac_name(name):
+    """True si lo que un vecino da por nombre es una MAC, con puntos, guiones, dos puntos o sin separar."""
+    return bool(MAC_NAME_RE.match((name or '').strip()))
+
+
 def host_key(name):
     """device_id: hostname en minúsculas, sin dominio ni sufijo de failover. El contexto de un ASA multicontexto
     ('fw/CLIENTE-A') es parte del equipo: cada contexto es un firewall distinto ('fw_cliente-a')."""
@@ -130,6 +139,8 @@ def host_key(name):
     parts = n.split('/')
     n = parts[0]
     ctx = [p for p in parts[1:] if p and p.lower() not in FAILOVER_PROMPT_SEGMENTS]
+    if is_mac_name(n):   # 1.8.0 (D-145): 0011.aabb.cc01 no es un nombre con dominio
+        return n.lower()
     if not re.match(r'^\d+\.\d+\.\d+\.\d+$', n) and '.' in n:
         head, _, dom = n.partition('.')
         # Se quita el dominio solo si lo que sigue tiene forma de dominio ('sw1.lab.example', 'sw1.local')

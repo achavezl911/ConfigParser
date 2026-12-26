@@ -9,7 +9,7 @@ import os
 import re
 
 from .constantes import INFERRED_SOURCE, UNKNOWN_DOMAIN, FatalError
-from .util import dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_no, to_int
+from .util import dot_id, fs_path, host_key, is_mac_name, norm_space, normalize_cisco_timestamp, ref, si_no, to_int
 from .ipv4 import is_ipv4, make_net
 from .comandos import patron_exclusion
 from .modelo import expand_iface, iface_key
@@ -41,8 +41,209 @@ def _topo_ifname(dev, name):
     return name
 
 
+# Protocolos en los que el vecino dice su nombre
+NAMED_NEIGHBORS = ('cdp', 'lldp', 'ubnt', 'mndp')
+# 1.8.0 (D-145): lo que se escribe cuando el vecino no dio nombre, y los nombres con los que sale de fábrica. Ninguno
+# identifica a un equipo: dos vecinos que lo comparten no son el mismo
+NO_NAME = frozenset(('', '-', '--', 'not advertised', 'unknown', 'none', 'null', 'n/a', 'unspecified', 'not available'))
+FACTORY_NAMES = frozenset(('switch', 'router', 'firewall', 'ciscoasa', 'asa', 'firepower', 'nexus', 'cisco', 'dell', 'dellemc',
+                           'force10', 'ftos', 'os10', 'mikrotik', 'routeros', 'ubnt', 'ubiquiti', 'edgerouter', 'edgeswitch',
+                           'edgeos', 'unifi', 'pfsense', 'opnsense', 'vyos', 'hirschmann', 'localhost', 'default'))
+LLDP_BRIEF_NAME = 20   # letras del nombre que caben en la tabla de 'show lldp neighbors' de IOS
+
+
+def _said_name(nb):
+    """El nombre que dijo un vecino CDP, LLDP, MNDP o de Ubiquiti, sin el número de serie de NX-OS; '' si no dijo ninguno
+    (una MAC o 'not advertised' no lo son)."""
+    raw = re.sub(r'\([^()]*\)$', '', norm_space(nb['remote_name'] or nb['neighbor_id'] or '')).strip()
+    return '' if is_mac_name(raw) or raw.lstrip('- ').lower() in NO_NAME else raw
+
+
+def _device_names(dev):
+    """Los nombres de un equipo capturado, como llaves; de un contexto de ASA, también el del equipo."""
+    out = set()
+    for _src, name in dev.hostnames:
+        out.update((host_key(name), host_key(name.split('/')[0])))
+    return out - {''}
+
+
+def _may_be(said, names):
+    """True si el nombre que dijo el vecino puede ser de un equipo con esos nombres: igual, con un dominio de más o de menos,
+    o solo su primera palabra (la tabla de RouterOS). Un equipo sin nombre conocido no lo contradice."""
+    return not names or any(n == said or said.startswith(n + '.') or n.startswith((said + '.', said + ' '))
+                            for n in names)
+
+
+class _Neighbors(object):
+    """Decide a qué equipo capturado corresponde un vecino que dice su nombre (1.8.0, D-145). La IP sola no basta: en dos
+    celdas iguales la misma IP es de dos equipos."""
+
+    def __init__(self, devices, index):
+        self.index = index
+        self.names = dict((d.device_id, _device_names(d)) for d in devices)
+        self.by_name = collections.defaultdict(set)
+        for did, names in self.names.items():
+            for n in names | {did}:
+                self.by_name[n].add(did)
+        self.said = dict((d.device_id, [nb for nb in d.neighbors if nb['protocol'] in NAMED_NEIGHBORS]) for d in devices)
+        self.heard = set()                               # nombres enteros que dijo algún vecino
+        self.heard_at = collections.defaultdict(set)     # los mismos, por equipo y puerto que los oyó
+        for d in devices:
+            for nb in d.neighbors:
+                said = _said_name(nb) if nb['protocol'] in NAMED_NEIGHBORS else ''
+                if said and not self.is_cut(nb, said) and host_key(said) not in FACTORY_NAMES:
+                    self.heard.add(host_key(said))
+                    self.heard_at[d.device_id, iface_key(nb['local_interface'] or '')].add(host_key(said))
+
+    @staticmethod
+    def is_cut(nb, said):
+        """True si el nombre llena la columna de la tabla breve de LLDP de IOS: puede estar cortado. Solo el lector de esa
+        tabla da capacidades sin la versión; los de HiOS, EdgeOS y Dell no dan capacidades, y el detallado da la versión."""
+        return nb['protocol'] == 'lldp' and 'capabilities' in nb and 'remote_version' not in nb and \
+            len(said) == LLDP_BRIEF_NAME
+
+    @staticmethod
+    def fits(said, names):
+        """Los nombres que pueden ser el entero de uno cortado, también si se cortó dentro del dominio; uno que solo agrega
+        el dominio a otro no es otro candidato."""
+        cut = said.lower()
+        head = cut.partition('.')[0] if '.' in cut else cut
+        out = set(n for n in names if n.startswith(cut) or n == head)
+        return set(n for n in out if not any(n.startswith(m + '.') for m in out))
+
+    def sees(self, other, did):
+        """True si algún vecino LLDP de other puede ser did, con el nombre entero o cortado."""
+        own = self.names[did] | {did}
+        return any(self.fits(said, own) if self.is_cut(x, said) else said and _may_be(host_key(said), own)
+                   for x, said in ((x, _said_name(x)) for x in self.said[other] if x['protocol'] == 'lldp'))
+
+    def names_whole(self, other, did, nb):
+        """True si other vio a did con su nombre entero, por los mismos dos puertos por los que did vio a nb."""
+        return any(said and not self.is_cut(x, said) and _may_be(host_key(said), self.names[did] | {did}) and
+                   all(nb[p] and iface_key(nb[p]) == iface_key(x[q] or '') for p, q in (
+                       ('local_interface', 'remote_interface'), ('remote_interface', 'local_interface')))
+                   for x, said in ((x, _said_name(x)) for x in self.said[other]))
+
+    def whole(self, did, nb, said):
+        """El nombre entero de uno cortado, o None si no es seguro: el que se oyó en ese mismo puerto o, si no, el único que
+        empieza así entre los equipos capturados y los demás vecinos. Nunca el del equipo que mira. Si el suyo también
+        empieza así, puede haber más hermanos sin capturar y los puertos se repiten en un anillo: solo vale el que lo vio a
+        él con su nombre entero. Un candidato con su LLDP capturado que no lo vio tampoco es, salvo que se llame así."""
+        own = self.names[did] | {did}
+        here = self.fits(said, self.heard_at[did, iface_key(nb['local_interface'] or '')]) - own
+        if here:
+            return here.pop() if len(here) == 1 else None
+        found = self.fits(said, set(self.by_name) | self.heard) - own
+        if self.fits(said, own):
+            found = set(n for n in found if any(self.names_whole(d, did, nb) for d in self.by_name.get(n, ())))
+        if len(found) != 1:
+            return None
+        name = found.pop()
+        unseen = any(any(x['protocol'] == 'lldp' for x in self.said[d]) and not self.sees(d, did)
+                     for d in self.by_name.get(name, ()))
+        return name if name == said.lower() or not unseen else None
+
+    def resolve(self, did, nb):
+        """(device_id o None, nombre que lo identifica o '' si no tiene uno propio)."""
+        said = _said_name(nb)
+        by_ip = self.index.get(nb['neighbor_ip'] or '', set()) - {did}
+        if len(self.index.get(nb['neighbor_ip'] or '', ())) != 1:
+            by_ip = set()
+        if not said:
+            raw = (nb['remote_name'] or nb['neighbor_id'] or '').strip()
+            ident = raw.lower() if is_mac_name(raw) else '' if raw else nb['neighbor_ip']
+            return next(iter(by_ip), None), ident
+        if is_ipv4(said):
+            found = self.index.get(said, set())
+            return next(iter(found)) if len(found) == 1 and did not in found else next(iter(by_ip), None), said
+        key = host_key(said)
+        same = set(d for d in by_ip if _may_be(key, self.names[d]))
+        if key in FACTORY_NAMES:
+            return next(iter(same), None), ''
+        if self.is_cut(nb, said):
+            key = self.whole(did, nb, said)
+            if key is None:
+                return None, ''   # puede ser de varios: no identifica
+        found = self.by_name.get(key, set()) - {did}
+        if len(found) == 1 and len(self.by_name[key]) == 1:
+            return next(iter(found)), key
+        return next(iter(same), None), key
+
+
+def _join_ports(a, b):
+    """Une dos juegos de puertos {(lado, llave): nombre}; de un puerto escrito de dos maneras queda siempre la misma."""
+    out = dict(a)
+    for k, name in b.items():
+        out[k] = max(out.get(k, name), name, key=lambda x: (len(x), x))
+    return out
+
+
+def _port_key(name):
+    """Llave de un puerto para emparejarlo. RouterOS puede dar 'ether1,bridge1': vale el puerto, no el bridge, que es de
+    varios enlaces."""
+    parts = name.split(',')
+    return iface_key(next((x for x in parts if not x.lower().startswith('bridge')), parts[0]))
+
+
+def _known_ports(dev):
+    """Llaves de los puertos que se conocen de un equipo: sus interfaces y aquellos por los que vio un vecino."""
+    return set(dev.ifaces) | set(_port_key(nb['local_interface']) for nb in dev.neighbors if nb['local_interface'])
+
+
+def _said_port(dev, name, known):
+    """El puerto que anunció un vecino capturado, con el nombre que le da él: RouterOS anuncia 'bridge1/ether5' por ether5."""
+    tail = (name or '').partition('/')[2]
+    if tail[:1].isalpha() and iface_key(name) not in known and iface_key(tail) in known:
+        name = tail
+    return _topo_ifname(dev, name)
+
+
+def _pair_links(seen, known):
+    """Los enlaces entre dos equipos, de lo que vio cada vecino: [(puertos de a, puertos de b, protocolos, referencias)].
+    seen: (lado que lo vio, sus puertos, protocolo, referencia); known: los puertos conocidos de cada lado. Dos
+    observaciones con un puerto en común son del mismo enlace. Si el puerto anunciado no es uno conocido del otro equipo (la
+    MAC del puerto, un número) no se sabe con cuál va: lo que quedó así de los dos lados se junta en una fila, para no
+    contar un enlace dos veces. Lo que no dice puerto remoto (OSPF, BGP) se suma al enlace si hay uno solo; si hay varios,
+    queda en su propia fila."""
+    links = []    # [puertos {(lado, llave): nombre}, protocolos, referencias, lados que lo vieron]
+    for who, ports, proto, where in seen:
+        new = [dict(((side, _port_key(name)), name) for side, name in ports if name), {proto}, [where], {who}]
+        rest = []
+        for x in links:
+            if set(x[0]) & set(new[0]):
+                new = [_join_ports(x[0], new[0]), x[1] | new[1], x[2] + new[2], x[3] | new[3]]
+            else:
+                rest.append(x)
+        links = rest + [new]
+    alone, groups, unpaired = [], [], ([], [])
+    for x in links:
+        if len(set(side for side, _k in x[0])) < 2 and not (x[0] and x[1] & {'cdp', 'lldp'}):
+            alone.append(x)
+        elif len(x[3]) == 1 and not any(side not in x[3] and k in known[side] for side, k in x[0]):
+            unpaired[min(x[3])].append(x)
+        else:
+            groups.append([x])
+    if unpaired[0] and unpaired[1]:
+        groups.append(unpaired[0] + unpaired[1])
+    else:
+        groups.extend([x] for x in unpaired[0] + unpaired[1])
+    if len(groups) <= 1:
+        groups = [links]
+    elif alone:
+        groups.append(alone)
+    out = []
+    for g in groups:
+        ports = [set(), set()]
+        for x in g:
+            for (side, _k), name in x[0].items():
+                ports[side].add(name)
+        out.append((ports[0], ports[1], set().union(*(x[1] for x in g)), [r for x in g for r in x[2]]))
+    return out
+
+
 def build_topology(run, devices):
-    """Resuelve vecinos contra equipos capturados (hostname, router-id, IP de interfaz o de gestión)."""
+    """Resuelve vecinos contra equipos capturados (hostname, router-id, IP de interfaz o de gestión). 1.8.0 (D-145): una
+    fila por enlace entre dos equipos capturados, y un vecino con nombre no se resuelve solo por su IP (_Neighbors)."""
     index = collections.defaultdict(set)
     by_id = dict((d.device_id, d) for d in devices)
     for dev in devices:
@@ -71,7 +272,9 @@ def build_topology(run, devices):
             return next(iter(s))
         return None
 
-    edges = collections.OrderedDict()
+    named = _Neighbors(devices, index)
+    known = dict((d.device_id, _known_ports(d)) for d in devices)
+    pairs = collections.OrderedDict()
     unresolved = collections.OrderedDict()
     for dev in devices:
         did = dev.device_id
@@ -79,52 +282,50 @@ def build_topology(run, devices):
             proto = nb['protocol']
             if proto in ('hsrp', 'vrrp', 'vpc', 'vlt'):
                 continue  # grupos de redundancia y pares de chasis: no son adyacencias resolubles por nombre/IP
-            if proto in ('cdp', 'lldp', 'ubnt', 'mndp'):
-                cands = [host_key(nb['remote_name'] or nb['neighbor_id']), nb['neighbor_ip']]
-                ident = host_key(nb['remote_name'] or nb['neighbor_id']) or nb['neighbor_ip']
-            elif proto == 'bgp':
-                cands = [nb['neighbor_ip'], nb['neighbor_id']]
-                ident = nb['neighbor_ip'] or nb['neighbor_id']
+            # nombre completo de la interfaz local (Gi1/0/46 -> GigabitEthernet1/0/46)
+            local = _topo_ifname(dev, nb['local_interface'])
+            if proto in NAMED_NEIGHBORS:
+                target, ident = named.resolve(did, nb)
             else:
-                cands = [nb['neighbor_id'], nb['neighbor_ip']]
-                ident = nb['neighbor_id'] or nb['neighbor_ip']
-            target = None
-            for c in cands:
-                if c:
-                    t = lookup(c)
-                    if t and t != did:
-                        target = t
-                        break
+                cands = [nb['neighbor_ip'], nb['neighbor_id']] if proto == 'bgp' else [nb['neighbor_id'], nb['neighbor_ip']]
+                ident = cands[0] or cands[1]
+                target = next((t for t in (lookup(c) for c in cands if c) if t and t != did), None)
             if target:
                 pair = tuple(sorted((did, target)))
-                e = edges.setdefault(pair, {'via': set(), 'ifaces': collections.defaultdict(set), 'refs': []})
-                e['via'].add(proto)
-                if nb['local_interface']:
-                    # nombre completo de la interfaz local (Gi1/0/46 -> GigabitEthernet1/0/46)
-                    e['ifaces'][did].add(_topo_ifname(dev, nb['local_interface']))
-                if nb['remote_interface']:
-                    e['ifaces'][target].add(_topo_ifname(by_id.get(target), nb['remote_interface']))
-                e['refs'].append(nb['ref'])
-            else:
-                key = 'UNRESOLVED:%s:%s' % (proto, ident)
-                u = unresolved.setdefault(key, {'seen_by': set(), 'ifaces': set(), 'remote': set(), 'proto': proto,
-                                                'refs': []})
-                u['seen_by'].add(did)
-                u['refs'].append(nb['ref'])
-                if nb['local_interface']:
-                    u['ifaces'].add('%s:%s' % (did, _topo_ifname(dev, nb['local_interface'])))
-                if nb['remote_interface']:
-                    u['remote'].add(_topo_ifname(None, nb['remote_interface']))
+                side = pair.index(did)
+                remote = _said_port(by_id[target], nb['remote_interface'], known[target])
+                pairs.setdefault(pair, []).append((side, ((side, local), (1 - side, remote)), proto, nb['ref']))
+                continue
+            remote = _topo_ifname(None, nb['remote_interface'])
+            key = (proto, ident)
+            if not ident and proto in NAMED_NEIGHBORS:
+                # Sin nombre propio: un nodo por vecino y puerto
+                said = norm_space(nb['remote_name'] or nb['neighbor_id'] or '').lstrip('- ') or 'no name'
+                key = (proto, said, did, local or nb['ref'], iface_key(remote or ''))
+            u = unresolved.setdefault(key, {'seen_by': set(), 'ifaces': set(), 'remote': set(), 'refs': []})
+            u['seen_by'].add(did)
+            u['refs'].append(nb['ref'])
+            if local:
+                u['ifaces'].add('%s:%s' % (did, local))
+            if remote:
+                u['remote'].add(remote)
     rows = []
-    for (a, b), e in edges.items():
-        rows.append({'a_device': a, 'a_interface': ';'.join(sorted(e['ifaces'][a])), 'b_device': b,
-                     'b_interface': ';'.join(sorted(e['ifaces'][b])), 'via': ';'.join(sorted(e['via'])),
-                     'resolved': 'yes', 'source_ref': ';'.join(sorted(set(e['refs']))[:6])})
+    for (a, b), seen in pairs.items():
+        for ports_a, ports_b, via, refs in _pair_links(seen, (known[a], known[b])):
+            rows.append({'a_device': a, 'a_interface': ';'.join(sorted(ports_a)), 'b_device': b,
+                         'b_interface': ';'.join(sorted(ports_b)), 'via': ';'.join(sorted(via)),
+                         'resolved': 'yes', 'source_ref': ';'.join(sorted(set(refs))[:6])})
+    on_port = collections.Counter(key[:4] for key in unresolved)
     for key, u in unresolved.items():
+        node = 'UNRESOLVED:%s:%s' % key[:2]
+        if len(key) > 2:
+            node += ' (%s:%s%s)' % (key[2], key[3], ' to %s' % (min(u['remote']) if u['remote'] else 'unknown port')
+                                    if on_port[key[:4]] > 1 else '')
         rows.append({'a_device': ';'.join(sorted(u['seen_by'])), 'a_interface': ';'.join(sorted(u['ifaces'])),
-                     'b_device': key, 'b_interface': ';'.join(sorted(u['remote'])), 'via': u['proto'],
+                     'b_device': node, 'b_interface': ';'.join(sorted(u['remote'])), 'via': key[0],
                      'resolved': 'no', 'source_ref': ';'.join(sorted(set(u['refs']))[:6])})
-    rows.sort(key=lambda r: (r['resolved'] != 'yes', r['a_device'], r['b_device']))
+    rows.sort(key=lambda r: (r['resolved'] != 'yes', r['a_device'], r['b_device'], r['a_interface'], r['b_interface'],
+                             r['via']))
     # 1.5.0 (D29): aristas de la LSDB al final; además del índice, el RID del encabezado de la LSDB de cada equipo
     rids = collections.defaultdict(set)
     for dev in devices:
@@ -932,30 +1133,126 @@ def mirror_sessions(run, devices):
 
 # --- Ciclo de vida provisto por el usuario -----------------------------------------------
 
+# Encabezado de lifecycle.csv (también los de la 1.6.0) -> columna
+LIFECYCLE_COLUMNS = {'type': 'type', 'tipo': 'type', 'value': 'value', 'valor': 'value', 'match': 'value',
+                     'end_of_sale': 'end_of_sale', 'fin_venta': 'end_of_sale', 'end_of_support': 'end_of_support',
+                     'fin_soporte': 'end_of_support', 'note': 'note', 'nota': 'note'}
+LIFECYCLE_CELL = 32767   # letras que caben en una celda de Excel
+DATE_YMD_RE = re.compile(r'^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$')
+DATE_XXY_RE = re.compile(r'^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})$')
+
+
+class Lifecycle(list):
+    """Las filas de lifecycle.csv; en notes, lo que no se pudo usar, con su línea (annotate_lifecycle lo avisa)."""
+
+    def __init__(self):
+        super(Lifecycle, self).__init__()
+        self.notes = []
+
+
+def _lifecycle_date(text):
+    """(AAAA-MM-DD, '') o ('', por qué no se usa). Excel escribe la fecha como la región de Windows: 31/01/2031 solo puede
+    ser enero, pero 01/02/2031 es febrero en México y enero en Estados Unidos."""
+    m = DATE_YMD_RE.match(text)
+    if m:
+        ways = [(m.group(1), m.group(3), m.group(4))]
+    else:
+        m = DATE_XXY_RE.match(text)
+        ways = [(m.group(4), m.group(3), m.group(1)), (m.group(4), m.group(1), m.group(3))] if m else []
+    dates = set()
+    for y, mo, d in ways:
+        try:
+            dates.add(datetime.date(int(y), int(mo), int(d)).isoformat())
+        except ValueError:
+            pass
+    if len(dates) == 1:
+        return dates.pop(), ''
+    return '', 'can be day/month or month/day' if dates else 'is not a date'
+
+
+def _lifecycle_header(line):
+    """(separador, {columna: posición}) del encabezado: coma o punto y coma, el que dé más columnas conocidas."""
+    best = (',', {})
+    for sep in (',', ';'):
+        names = [c.strip().lower() for c in next(csv.reader([line], delimiter=sep), [])]
+        cols = {}
+        for i, name in enumerate(names):
+            if name in LIFECYCLE_COLUMNS:
+                cols.setdefault(LIFECYCLE_COLUMNS[name], i)
+        if len(cols) > len(best[1]):
+            best = (sep, cols)
+    return best
+
+
 def load_lifecycle(path):
     """CSV del usuario: type (model|version), value, end_of_sale, end_of_support[, note] (EN-G; también los encabezados
-    y valores de la 1.6.0: tipo, modelo, valor, fin_venta, fin_soporte, nota). Sin fechas en el código."""
+    y valores de la 1.6.0: tipo, modelo, valor, fin_venta, fin_soporte, nota). Sin fechas en el código. 1.8.0 (D-154):
+    con comas o punto y coma (Excel en español); sin sus columnas, FatalError; una fila o una fecha que no se entiende no
+    se usa y queda en notes con su línea."""
     if not path:
         return []
     if not os.path.isfile(fs_path(path)):
         raise FatalError('--lifecycle does not exist.')
-    rows = []
+    rows = Lifecycle()
     with open(fs_path(path), 'r', encoding='utf-8-sig', newline='') as fh:
-        for r in csv.DictReader(fh):
-            r = dict((k.strip().lower(), (v or '').strip()) for k, v in r.items() if k)
-            tipo = r.get('tipo') or r.get('type') or ''
-            valor = r.get('valor') or r.get('value') or r.get('match') or ''
-            if not valor:
+        lines = list(fh)
+    first = next((i for i, t in enumerate(lines) if t.strip(' \t\r\n,;')), 0)
+    line = first + 1
+    try:
+        sep, cols = _lifecycle_header(lines[first] if lines else '')
+        missing = [c for c in ('type', 'value', 'end_of_sale', 'end_of_support') if c not in cols]
+        if missing:
+            raise FatalError('--lifecycle must have the columns type,value,end_of_sale,end_of_support,note, separated by '
+                             'commas or semicolons (line %d; missing: %s).' % (line, ', '.join(missing)))
+        end = line
+        rd = csv.reader(lines[first + 1:], delimiter=sep, strict=True)   # strict: una comilla sin cerrar es un error
+        while True:
+            line = end + 1   # donde empieza la fila, aunque una comilla abierta la alargue
+            rec = next(rd, None)
+            if rec is None:
+                break
+            end = first + 1 + rd.line_num
+            # csv.field_size_limit no sirve: es de todo el proceso y otro módulo lo sube
+            if any(len(c) > LIFECYCLE_CELL for c in rec) or \
+                    any('\n' in rec[i] or '\r' in rec[i] for c, i in cols.items() if c != 'note' and i < len(rec)):
+                raise csv.Error
+            if not any(c.strip() for c in rec):
                 continue
-            rows.append({'tipo': 'version' if tipo.lower().startswith('ver') else 'model', 'valor': valor,
-                         'fin_venta': r.get('fin_venta') or r.get('end_of_sale') or '',
-                         'fin_soporte': r.get('fin_soporte') or r.get('end_of_support') or '',
-                         'nota': r.get('nota') or r.get('note') or ''})
+            r = dict((c, norm_space(rec[i]) if i < len(rec) else '') for c, i in cols.items())
+            kind = 'version' if r['type'].lower().startswith('ver') else 'model' if r['type'].lower().startswith('mod') else ''
+            if not kind or not r['value']:
+                rows.notes.append('line %d is not used: %s' % (
+                    line, 'the value is empty' if kind else 'the type must be model or version'))
+                continue
+            for c in ('end_of_sale', 'end_of_support'):
+                if r[c]:
+                    text = r[c]
+                    r[c], why = _lifecycle_date(text)
+                    if why:
+                        rows.notes.append('line %d: %s "%s" is not used, it %s; write it as YYYY-MM-DD' % (
+                            line, c, text[:20], why))
+            rows.append({'tipo': kind, 'valor': r['value'], 'fin_venta': r['end_of_sale'],
+                         'fin_soporte': r['end_of_support'], 'nota': r.get('note', '')})
+    except csv.Error:
+        raise FatalError('--lifecycle is not a valid CSV file (line %d: a quote is misplaced or not closed, or a cell is '
+                         'too long).' % line)
+    if not rows and not rows.notes:
+        rows.notes.append('line %d: there are no rows below the header, no date is checked' % (first + 1))
     return rows
+
+
+def _lifecycle_applies(r, target):
+    """True si la fila es de ese modelo o versión, entera o por su principio. En una versión el corte no puede partir un
+    número: 9.14 es de 9.14(3)18 y 15.2(7)E de 15.2(7)E3, pero 9.1 no es de 9.14."""
+    target, value = target.lower(), r['valor'].lower()
+    return target.startswith(value) and not (
+        r['tipo'] == 'version' and value[-1:].isdigit() and target[len(value):][:1].isdigit())
 
 
 def annotate_lifecycle(run, devices):
     rows = run.lifecycle
+    for note in getattr(rows, 'notes', ()):
+        run.warn('lifecycle.csv, ' + note)
     if not rows:
         return
     today = run.started.date().isoformat()
@@ -963,7 +1260,7 @@ def annotate_lifecycle(run, devices):
         notes = []
         for r in rows:
             target = dev.model if r['tipo'] == 'model' else dev.sw_version
-            if target and (target.lower() == r['valor'].lower() or target.lower().startswith(r['valor'].lower())):
+            if target and _lifecycle_applies(r, target):
                 txt = '%s %s: end of sale %s, end of support %s' % (r['tipo'], r['valor'], r['fin_venta'] or '?',
                                                                    r['fin_soporte'] or '?')
                 if r['fin_soporte'] and r['fin_soporte'] < today:
