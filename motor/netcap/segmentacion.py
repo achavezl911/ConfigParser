@@ -8,8 +8,9 @@ import re
 from .constantes import (CAPTURE_ANNOTATION_RE, CAPTURE_ANNOTATION_UTC_RE, COMMAND_ERROR_RE, CONTROL_COMMAND_RE,
                          ECHO_LOSS_PREFIXES, KNOWN_COMMAND_RE, MODIFYING_COMMAND_RE, SESSION_END_RE, SESSION_HOP_RE,
                          TECH_NO_PARSER_RE, TECH_PRELUDE_RE, TECH_SECTION_RE, is_show_tech)
+from .comandos import command_matches
 from .util import FAILOVER_PROMPT_SEGMENTS, filename_utc, host_key, iso_utc, observe, ref
-from .entradas import clean_line, iter_file_lines, pager_mark
+from .entradas import PAGER_QUIT_RE, SYSLOG_LINE_RE, ancho_paginador, clean_line, iter_file_lines, pager_mark
 from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADER_RE
 from .redaccion.redactor import Redactor
 from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
@@ -37,6 +38,19 @@ CONFIG_SNIFF_RE = re.compile(r'^(?:: Saved|ASA Version|NGFW Version|Building con
                              r'hostname\s+\S+|version\s+\d+\.\d+)')
 
 GENERIC_PROMPT_HOSTS = ('cisco controller',)
+# 1.8.0: comandos que solo existen, o con los que se empieza, en el CLISH del FTD. Su prompt ('>') no trae nombre: con uno de
+# estos abre sesión nueva aunque haya otro equipo abierto (docs/netcap/SUPUESTOS.md, «CLISH de FTD»)
+CLISH_START = ('show:2 version:2', 'show:2 network:2', 'show:2 managers:3', 'show:2 access-control-config:2')
+# Desde el CLISH se pasa a otro prompt del mismo equipo, que sí trae nombre: el de lina o el del shell
+CLISH_HOP_RE = re.compile(r'^(?:system\s+support\s+diagnostic-cli|expert)\b', re.I)
+# Dónde dice su nombre un equipo cuyo prompt no lo trae: (familia, comando, línea, fuente)
+NAME_LINES = (('clish', 'show:2 version:2', re.compile(r'^-+\[\s*(\S+)\s*\]-+\s*$'), 'show version'),
+              ('clish', 'show:2 network:2', re.compile(r'^Hostname\s*:\s*(\S+)\s*$'), 'show network'),
+              ('clish', 'show:2 running-config:3', re.compile(r'^hostname\s+(?!firepower\s*$)(\S+)\s*$'), 'config'),
+              ('hios', 'show:2 sysinfo:4', re.compile(r'^System Name\.+\s*(\S+)\s*$'), 'show sysinfo'))
+# Inicio de sesión entre dos comandos: lo que sigue puede ser de otro equipo
+LOGIN_RE = re.compile(r"^(?:login as:|\S+@\S+'s password:|Last login:|Copyright \d{4}-\d{4}, Cisco and/or its affiliates)")
+FTD_DEFAULT_HOST = 'firepower'   # nombre de fábrica de lina: no contradice al que da el CLISH
 RANCID_FAMILIES = {
     'cisco': ('cisco', 'show running-config'), 'cisco-nx': ('cisco', 'show running-config'),
     'cisco-xr': ('cisco', 'show running-config'), 'ios': ('cisco', 'show running-config'),
@@ -51,8 +65,19 @@ BARE_COMMAND_RE = re.compile(
     r'arp -an|sockstat(?: -[0-9a-z]+)*|pfctl -s ?[A-Za-z]+(?: -v+)?|pfctl -t \S+ -T show|'
     r'swanctl --list-(?:sas|conns)|(?:cat|grep .*) \S*config\.xml)\s*$', re.I)
 
+# 1.8.0: marca de less, el paginador de EdgeOS y VyOS. Ninguna salida suya empieza con ':'; '::' es una dirección IPv6
+LESS_RE = re.compile(r'^:(?!:) ?')
+# Línea de su configuración en un archivo sin prompt. En RouterOS ':set' es un comando, y ninguno de estos sigue a 'set'
+EDGE_SET_RE = re.compile(r'^set (?:firewall|interfaces|load-balance|nat|policy|port-forward|protocols|qos|service|system|'
+                         r'traffic-control|traffic-policy|vpn|zone-policy) [a-z]')
+
 # router.db de RANCID: "equipo;tipo;estado"
 ROUTER_DB_RE = re.compile(r'^(?:[\w.:-]+;[\w-]+;[A-Za-z][\w-]*\s*(?:;|$)|[\w.-]+:[\w-]+:[A-Za-z][\w-]*\s*(?::|$))')
+
+
+def _first_label(hk):
+    """'ftd-a' y 'ftd-a.lab.example' son el mismo equipo; de una dirección IP cuenta entera."""
+    return hk if re.match(r'^\d+\.\d+\.\d+\.\d+$', hk) else hk.split('.')[0]
 
 
 def command_shape(kind, cmd):
@@ -77,6 +102,11 @@ def hostname_from_filename(name):
     return cands[-1].lower() if cands else None
 
 
+class _SinContar(object):
+    """Contadores de clean_line para mirar líneas más adelante sin contarlas dos veces."""
+    ansi_removed = pager_removed = timestamps_removed = 0
+
+
 class Session(object):
     """Una sesión de un equipo dentro de un archivo (prompts del mismo hostname)."""
 
@@ -86,6 +116,15 @@ class Session(object):
         self.host_display = ''
         self.dev = DeviceData()
         self.is_ftd = family == 'clish'
+        self.generic = False   # 1.8.0: su prompt es el de fábrica del AireOS, que no trae el nombre
+        self.told_name = None  # 1.8.0: el nombre que el equipo dio en una salida (NAME_LINES)
+        self.config_name = None   # 1.8.0: el 'hostname' de la configuración leída en el CLISH, que puede no ser el suyo
+        self.host_source = ''  # 1.8.0: de dónde salió host (la fuente de bind_host)
+        self.login = False     # 1.8.0: hubo un inicio de sesión desde el último nombre
+        self.told_at = 0       # 1.8.0: cuántos comandos llevaba al darlo
+        self.clish_seen = False   # 1.8.0: hubo un comando conocido en el prompt '>'
+        self.clish_hop = False    # 1.8.0: el último comando pasa a otro prompt del mismo FTD (CLISH_HOP_RE)
+        self.ftd_content = False  # 1.8.0: lo que respondió es de un FTD, aunque su prompt sea el de lina
 
 
 class ParseContext(object):
@@ -151,6 +190,12 @@ class FileProcessor(object):
         self.rancid = None          # tipo de contenido RANCID si el archivo es un respaldo
         self.bare_ok = True         # se aceptan comandos sin prompt mientras no aparezca un prompt real
         self.nonblank_lines = 0
+        self.name_re = None         # 1.8.0: línea que dirá el nombre del equipo en la salida abierta (NAME_LINES)
+        self.edge_sets = 0          # 1.8.0: líneas de configuración de EdgeOS en un archivo sin prompt
+        self.banner_end = (0, 0, False)   # 1.8.0: de qué línea a qué línea se buscó el cierre del banner, y si lo hay
+        self.name_notes = []        # 1.8.0: cambios de nombre sin 'exit', con comandos que pudieron ser del otro
+        self.banner_messages = set()   # 1.8.0: líneas de un banner con forma de mensaje de consola: son configuración
+        self.console_messages = 0   # 1.8.0: mensajes de consola intercalados (también suman en annotations_removed)
         self.routerdb_lines = 0
         self.preamble_dropped = 0
         self.last_prompt = None     # (familia, host) del último prompt aceptado
@@ -172,19 +217,36 @@ class FileProcessor(object):
     def process(self):
         info = self.info
         last_ended = True
+        info.pager_widths = ancho_paginador(iter_file_lines(info))
         for lineno, raw, ended in iter_file_lines(info):
             last_ended = ended
             text, ts = clean_line(raw, info)
             mark = pager_mark(raw) if self.block is not None else ''
+            if text.startswith(':') and self._less_mark(text):
+                text = LESS_RE.sub('', text)
+                if PAGER_QUIT_RE.match(text):
+                    text = ''
+                info.pager_removed += 1
+                mark = 'same' if text.strip() else 'next'
             if mark:
                 self.block.paged = lineno + (mark == 'next')
+                if mark == 'next' and not text.strip():
+                    continue   # la marca que se quedó sola en su línea no es una línea vacía del equipo
+            elif not text.strip():
+                self._not_output(lineno)
             ts_utc = iso_utc(ts) if ts else None
             if ts_utc is not None:
                 self.line_stamps[lineno] = ts_utc
             if text.lstrip().startswith('#') and CAPTURE_ANNOTATION_RE.match(text.lstrip()):
                 info.annotations_removed += 1   # basura de la herramienta de captura: no es salida del equipo
+                self._not_output(lineno)
                 self._header_stamp(text, ts_utc, lineno)
                 self._annotation_time(text, lineno)
+                continue
+            if self._console_message(text, lineno):
+                info.annotations_removed += 1
+                self.console_messages += 1
+                self._not_output(lineno)
                 continue
             if text.strip() and not text.lstrip().startswith('#'):
                 self.nonblank_lines += 1
@@ -219,13 +281,22 @@ class FileProcessor(object):
                         self._on_prompt(det[0], det[1], text.strip(), lineno)
                         continue
             self._header_stamp(text, ts_utc, lineno)
+            if self.session is not None and self.session.is_ftd and LOGIN_RE.match(text):
+                self.session.login = True
+            if self.name_re is not None:
+                self._told_name(text)
+            if self.bare_ok and EDGE_SET_RE.match(text):
+                self.edge_sets += 1
             self._on_output(text, lineno)
         self._close_block(at_eof=True, eof_ended=last_ended)
         self._close_session()
         notes = []
-        if info.annotations_removed or info.commands_rejoined:
+        annotations = info.annotations_removed - self.console_messages
+        if annotations or info.commands_rejoined:
             notes.append('%d capture tool annotation line(s) ignored; %d command(s) split from their prompt joined '
-                         'back to it' % (info.annotations_removed, info.commands_rejoined))
+                         'back to it' % (annotations, info.commands_rejoined))
+        if self.console_messages:
+            notes.append('%d console message line(s) inside a command output ignored' % self.console_messages)
         if info.commands_rebuilt:
             info.message_cites_input = True   # cita comandos de la captura: la consola no muestra este mensaje
             notes.append('%d command(s) with incomplete echo rebuilt (%s)' % (
@@ -234,6 +305,10 @@ class FileProcessor(object):
         for note in notes:
             info.message = (info.message + '; ' if info.message else '') + note
             self.run.log('File %s: %s' % (info.name, note))
+        for note in self.name_notes:
+            info.message_cites_input = True
+            info.message = (info.message + '; ' if info.message else '') + note
+            self.run.warn('File %s: %s' % (info.name, note))
         if info.modifying_commands:
             # Solo conteo y números de línea: el texto de un comando tecleado puede llevar un secreto (S-07)
             lines = [ln for _c, ln in info.modifying_commands]
@@ -242,6 +317,56 @@ class FileProcessor(object):
                               ' and others' if len(lines) > 10 else ''))
             info.message = (info.message + '; ' if info.message else '') + note
             self.run.warn('File %s: %s' % (info.name, note))
+
+    def _less_mark(self, text):
+        """1.8.0: True si el ':' del principio es la marca de less: en una salida de EdgeOS o VyOS, o en su configuración sin
+        prompt, entre otras líneas suyas. En RouterOS los comandos y los scripts empiezan con ':'."""
+        if self.block is None or not LESS_RE.match(text):
+            return False
+        return self.block.family == 'edgeos' or \
+            self.edge_sets > 0 and self.bare_ok and bool(EDGE_SET_RE.match(LESS_RE.sub('', text)))
+
+    def _not_output(self, lineno):
+        """1.8.0: una línea vacía, un mensaje de consola o una anotación tras la marca del paginador no prueban que la salida
+        siguió: block.paged pasa a la línea siguiente."""
+        if self.block is not None and self.block.paged == lineno:
+            self.block.paged = lineno + 1
+
+    def _console_message(self, text, lineno):
+        """1.8.0: True si la línea es un mensaje de consola en medio de una salida: no es de ella, y partiría la sección. En una
+        bitácora sí es la salida; en la de un comando sin parser no estorba, y se conserva en raw_sanitized/. El texto de un
+        banner es de la configuración, aunque cite un mensaje."""
+        b = self.block
+        if b is None or '%' not in text or not SYSLOG_LINE_RE.match(text):
+            return False
+        if self.banner_delim is not None and self._in_banner(lineno):
+            self.banner_messages.add(lineno)
+            return False
+        return b is self.bare_block or b.parser is not None and not re.match(r'\S+\s+\S*log', b.base_cmd(), re.I)
+
+    def _in_banner(self, lineno):
+        """1.8.0: True si la línea está dentro de un banner con delimitador que se cierra más abajo. En ASA y FTD no hay
+        delimitador (cada línea repite 'banner'), y uno que no se cierra antes del siguiente prompt no retiene mensajes."""
+        delim = self.banner_delim
+        if self.redactor.asa or delim.isalnum():
+            return False
+        first, last, closed = self.banner_end
+        if first <= lineno <= last:
+            return closed
+        last, closed, host = lineno, False, self.session.host
+        for n, raw, _ended in iter_file_lines(self.info):
+            if n <= lineno:
+                continue
+            last = n
+            text = clean_line(raw, _SinContar)[0].rstrip()
+            prompt = PROMPT_PATTERNS[-1][1].match(text)
+            if text.startswith('banner ') or prompt and host and host_key(prompt.group('host')) == host:
+                break
+            if text.lower().endswith(delim.lower()):
+                closed = True
+                break
+        self.banner_end = (lineno, last, closed)
+        return closed
 
     def _header_stamp(self, text, ts_utc, lineno):
         """1.5.0 (D27): el primer sello ISO 8601 con zona explícita antes del primer prompt (en el prefijo de la línea
@@ -311,7 +436,7 @@ class FileProcessor(object):
         Solo se reúne si el bloque abierto es el de un prompt sin comando y todavía no tiene salida, y si la línea
         tiene forma de comando (verbo conocido, comando de control o comando con parser)."""
         t = text.strip()
-        if not t:
+        if not t or t[0] == '>':   # 1.8.0: '> comando' es el prompt de un FTD, no un comando del equipo de arriba
             return None
         # Primer prompt de otro equipo (tras telnet/ssh) sin comando: solo se acepta si la siguiente línea con
         # contenido es un comando. Cualquier otra línea con contenido cierra esa posibilidad.
@@ -388,7 +513,7 @@ class FileProcessor(object):
         if kind == 'clish':
             if s is None or s.family is None or s.host is None:
                 return bool(cmd) or (s is not None and s.is_ftd)
-            return s.is_ftd
+            return s.is_ftd or self._shows_ftd() or self._opens_clish(cmd)
         if host and host.strip().lower() in GENERIC_PROMPT_HOSTS:
             return True
         hk = host_key(host)
@@ -400,19 +525,106 @@ class FileProcessor(object):
             return True
         return self.last_cmd_ended or bool(KNOWN_COMMAND_RE.match(cmd))
 
+    def _opens_clish(self, cmd):
+        """1.8.0: un '>' con otro equipo abierto es el prompt de un FTD si trae un comando de arranque del CLISH o cualquier
+        otro que se sepa leer de un FTD, o si la sesión anterior ya se cerró ('exit') y trae un comando conocido."""
+        tokens = cmd.split('|')[0].split()
+        ended = self.last_cmd_ended or self.block is not None and bool(SESSION_END_RE.match(self.block.cmd.strip()))
+        return any(command_matches(tokens, spec) for spec in CLISH_START) or find_parser('clish', cmd)[0] is not None or ended and bool(KNOWN_COMMAND_RE.match(cmd))
+
+    def _shows_ftd(self):
+        """1.8.0: True si el equipo abierto ya se mostró como FTD desde lina (en su configuración o en show version): el '>'
+        que sigue es suyo."""
+        s, b = self.session, self.block
+        if not s.ftd_content and b is not None and b.family == 'cisco' and b.parser is not None:
+            version = command_matches(b.base_cmd().split(), 'show:2 version:2')
+            s.ftd_content = any(t.startswith('NGFW Version') or version and 'Threat Defense' in t for _ln, t in b.lines[:15])
+        return s.ftd_content
+
+    def _other_device(self, s, kind, hk, generic):
+        """1.8.0: True si el prompt no es del equipo abierto, cuando uno de los dos no trae nombre. Un equipo sin nombre solo
+        toma el del prompt siguiente si se llegó a él desde el CLISH (CLISH_HOP_RE)."""
+        if kind == 'clish':
+            if not s.is_ftd:
+                return s.host is not None and not s.ftd_content
+            return self.last_cmd_ended and self.last_prompt is not None and self.last_prompt[0] == 'clish'
+        if generic:
+            return not s.generic and (s.host is not None or s.family not in (None, kind))
+        return bool(hk) and s.host is None and (s.generic or s.is_ftd and s.clish_seen and not s.clish_hop)
+
+    def _told_name(self, text):
+        """1.8.0: la salida dice el nombre del equipo y no es el que ya se conocía: es otro, pegado al anterior con el mismo
+        prompt sin nombre. Se separa aquí, antes de leer la línea; el comando abierto es del nuevo."""
+        m = self.name_re[0].match(text)
+        hk = host_key(m.group(1)) if m else ''
+        if not hk:
+            return
+        source, self.name_re = self.name_re[1], None
+        s = self.session
+        if self._same_ftd(s, hk, m.group(1), source):
+            return
+        known = s.told_name or s.config_name or (s.host if s.host != FTD_DEFAULT_HOST else None)
+        if known and _first_label(known) != _first_label(hk):
+            between = [c for c in s.dev.commands[s.told_at:] if c['family'] == self.block.family and c['status'] != 'control']
+            if between:
+                self.name_notes.append('device name changed from %s to %s without "exit"; %d command(s) before the new name '
+                                       'were assigned to %s' % (known, hk, len(between), s.host or known))
+            new = Session(s.family if s.generic else 'clish')
+            new.generic, new.clish_seen = s.generic, s.clish_seen
+            new.dev.prompt_families.add(new.family)
+            self._close_session()
+            s = self.session = new
+            self.session_redactor_dev = new.dev
+        if source == 'config':
+            s.config_name = hk
+        else:
+            s.told_name = hk
+        s.told_at, s.login = len(s.dev.commands) + 1, False   # el comando abierto todavía no está en la lista
+
+    def _same_ftd(self, s, hk, name, source):
+        """1.8.0: el 'hostname' de la configuración no es el nombre que da el CLISH, sin 'exit' ni inicio de sesión en medio:
+        no basta para decir que es otro equipo (en un par HA, el de reserva puede traer el del activo). Sigue siendo uno, con
+        el nombre del CLISH, y se avisa con los dos."""
+        if source == 'config':
+            config, told = hk, s.told_name
+        else:
+            config, told = s.config_name, s.told_name or hk
+            if s.told_name and _first_label(s.told_name) != _first_label(hk) or \
+                    s.host_source == 'prompt' and s.host != FTD_DEFAULT_HOST:
+                return False
+        if s.login or not config or not told or _first_label(config) == _first_label(told):
+            return False
+        if source != 'config' and not s.told_name:
+            if s.host_source != 'prompt':   # la configuración llegó antes: el nombre pasa a ser el del CLISH
+                s.host = None
+                self.bind_host(name, source)
+                s.dev.hostnames.insert(0, s.dev.hostnames.pop())
+            s.told_name, s.told_at = hk, len(s.dev.commands) + 1
+        note = 'the configuration has the hostname %s and the device calls itself %s: read as one device, %s' % (
+            config, told, s.host or told)
+        if note not in self.name_notes:
+            self.name_notes.append(note)
+        return True
+
     # --- eventos ---
     def _on_prompt(self, kind, host, cmd, lineno, tech_section=False):
         """Prompt con su comando: cierra el bloque anterior y abre uno nuevo. 1.6.0 (D22): una sección de un show
         tech-support entra por aquí con tech_section=True (mismo equipo, host=None) y el mismo flujo."""
+        if self.session is not None:
+            self._shows_ftd()
         self._close_block()
         self.pre_tech = False
         self.header_open = False
         if self.line_stamps:
             self.line_stamps = dict((k, v) for k, v in self.line_stamps.items() if k >= lineno)
-        if host and host.strip().lower() in GENERIC_PROMPT_HOSTS:
+        generic = bool(host) and host.strip().lower() in GENERIC_PROMPT_HOSTS
+        if generic:
             host = None  # prompt genérico (AireOS '(Cisco Controller) >'): el hostname sale de show sysinfo
         hk = host_key(host) if host else None
         s = self.session
+        if s is not None and self._other_device(s, kind, hk, generic):
+            self._close_session()
+            s = None
         if s is None:
             s = self.session = Session(kind)
         elif hk and s.host and hk != s.host:
@@ -423,6 +635,10 @@ class FileProcessor(object):
             s = self.session = Session(kind)
         if s.family is None:
             s.family = kind
+        s.generic = s.generic or generic
+        if kind == 'clish':
+            s.clish_seen = s.clish_seen or bool(KNOWN_COMMAND_RE.match(cmd))
+        s.clish_hop = bool(CLISH_HOP_RE.match(cmd))
         if kind == 'clish' or re.match(r'^system\s+support\s+diagnostic-cli', cmd, re.I):
             s.is_ftd = True
         s.dev.prompt_families.add(kind)
@@ -446,6 +662,9 @@ class FileProcessor(object):
         if tech_section:
             return
         self.last_prompt = (kind, host)
+        tokens = self.block.base_cmd().split()
+        self.name_re = next(((rx, source) for fam, spec, rx, source in NAME_LINES if fam == kind and (kind == 'clish' or s.generic) and
+                             command_matches(tokens, spec)), None)
         self.bare_block = self.block if not cmd else None
         if kind == 'cisco' and not self.config_mode and is_show_tech(cmd_red):
             # 1.6.0 (D22): el show tech-support es el contenedor (estado control); cada encabezado de sección de su
@@ -533,7 +752,7 @@ class FileProcessor(object):
             return
         s.dev.hostnames.append((source, name.strip()))
         if s.host is None:
-            s.host = hk
+            s.host, s.host_source = hk, source
             parts = name.strip().split('/')
             s.host_display = '/'.join([parts[0]] + [p for p in parts[1:] if p.lower() not in FAILOVER_PROMPT_SEGMENTS])
 
@@ -610,6 +829,11 @@ class FileProcessor(object):
         func, validated = find_parser(b.family, b.cmd)
         if func:
             b.parser, b.parser_name, b.validated = func, func.__name__, ('yes' if validated else 'no')
+        # hasta aquí no se sabía qué era: los mensajes de consola siguen dentro
+        lines = [(ln, t) for ln, t in b.lines if '%' not in t or ln in self.banner_messages or not SYSLOG_LINE_RE.match(t)]
+        self.console_messages += len(b.lines) - len(lines)
+        self.info.annotations_removed += len(b.lines) - len(lines)
+        b.lines = lines
 
     def _close_block(self, at_eof=False, eof_ended=True):
         b = self.block

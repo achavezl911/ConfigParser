@@ -759,7 +759,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `util` | Funciones de apoyo sin estado (rutas, hashes, huella del programa, texto, nombres seguros, celdas) |
 | `ipv4` | Direcciones, máscaras y redes IPv4 |
 | `comandos` | Comparación de comandos con abreviaturas y filtros de running-config |
-| `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf) |
+| `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf); quita la marca del paginador con los espacios que son suyos (`quita_paginador`, `ancho_paginador`) y el `q` o `^C` con que se sale de él, dice si la salida siguió después de la marca (`pager_mark`), y reconoce los mensajes de consola intercalados (`SYSLOG_LINE_RE`). El sello de hora de cada línea se quita antes de mirar la marca; ante la duda, los espacios son sangría |
 | `seudonimizacion` | `Pseudonymizer` (seudónimos deterministas, solo con `seudonimizar = si`) |
 | `redaccion.reglas` | Reglas de redacción de secretos y sus funciones de contexto y forma |
 | `redaccion.redactor` | Clase `Redactor`: aplica las reglas línea por línea |
@@ -785,7 +785,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS y RouterOS adicionales |
 | `parsers.complementarios` | Parsers añadidos en Netcap 1.2.0: failover, rutas, transceptores, errores, STP, OSPF y BGP ampliados, pf |
 | `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
-| `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support` |
+| `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support`; decide cuándo un prompt sin nombre (CLISH de FTD, AireOS) es de otro equipo (`_other_device`, `_told_name`) |
 | `corrida` | Clase `Run`: estado de una corrida completa |
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense) y cobertura de ACE |
 | `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones |

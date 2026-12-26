@@ -387,6 +387,14 @@ class ScriptProcessor(FileProcessor):
         self.script_commands += 1
         return self.script_family, None, found[1]
 
+    # 1.8.0: la captura es de un solo equipo, con el nombre ya fijado (el del archivo es inferido): ni otro nombre en una
+    # salida ni un 'exit' abren otro
+    def _other_device(self, *_a):
+        return False
+
+    def _told_name(self, text):
+        pass
+
     def _close_session(self):
         # EN-B3 (a): con el nombre del archivo, un documento con comandos sueltos no es un equipo
         s = self.session
