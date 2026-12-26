@@ -229,7 +229,7 @@ EDGE_IF_TYPES = ('ethernet', 'bonding', 'switch', 'wireguard', 'vti', 'openvpn',
 def edgeos_model(dev):
     """Interfaces (dirección y firewall in/out/local), firewalls con sus reglas y puertos de servicio."""
     m = {'ifaces': collections.OrderedDict(), 'firewalls': collections.OrderedDict(), 'ssh_port': 22,
-         'gui_ports': set([443]), 'snmp': False, 'refs': {},
+         'gui_ports': set([443]), 'snmp': False, 'puertos_leidos': set(), 'refs': {},
          'groups': {'address-group': collections.OrderedDict(), 'network-group': collections.OrderedDict(),
                     'port-group': collections.OrderedDict()}}
     for cb in dev.config_blocks:
@@ -289,9 +289,11 @@ def edgeos_model(dev):
             elif toks[1] == 'service' and len(toks) >= 4:
                 if toks[2] == 'ssh' and toks[3] == 'port' and len(toks) > 4 and toks[4].isdigit():
                     m['ssh_port'] = int(toks[4])
+                    m['puertos_leidos'].add(int(toks[4]))
                 elif toks[2] == 'gui' and toks[3] in ('https-port', 'http-port') and len(toks) > 4 and \
                         toks[4].isdigit():
                     m['gui_ports'].add(int(toks[4]))
+                    m['puertos_leidos'].add(int(toks[4]))
                 elif toks[2] == 'snmp':
                     m['snmp'] = True
             elif toks[1] == 'zone-policy':
