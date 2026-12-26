@@ -526,7 +526,10 @@ class TestIpRealesPorDefecto(Base):
         miembros = _miembros_zip(os.path.join(s, 'export.zip'))
         self.assertEqual(sorted(n for n, txt in miembros.items() if '10.20.30.40' in txt or 'K-' in txt), [])
         inv = self._inventario(s)
-        self.assertEqual(sorted(set(r['ip'] for r in inv)), ['10.90.10.0', '10.90.10.2'])
+        # las tres están a la vista en la captura; la virtual es la de 'standby 1 ip 10.90.10.1' (D-87)
+        self.assertEqual(sorted((r['ip'], r['role']) for r in inv),
+                         [('10.90.10.0', 'connected_network'), ('10.90.10.1', 'vip'), ('10.90.10.2', 'interface')])
+        self.assertFalse([r for r in inv if '10.20.30.40' in ' '.join(map(str, r.values()))])
 
     def test_seudonimizar_si_sin_ip_reales(self):
         self.poner(*LIMPIAS)
