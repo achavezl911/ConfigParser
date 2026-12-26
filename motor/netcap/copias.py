@@ -137,7 +137,7 @@ class Copia(object):
 
     @property
     def entera(self):
-        return self.cmd['status'] == 'parsed' and self.corte is None
+        return self.cmd['status'] == 'parsed'
 
     @property
     def sin_filtro(self):
@@ -677,7 +677,7 @@ def _listas_en_config(dev, config, cortes):
 def _suplir_con_config(run, dev, config, copias, cortadas):
     """Una lista cortada, filtrada, vacía o con error, y un NAT cortado o filtrado, se completan con la configuración: sus reglas,
     los contadores que sí se vieron y las reglas que solo se vieron en la lista (las del NAT, en consolidacion.contadores_nat). Con
-    la configuración entera y sin filtro, y si la lista no enseña nada más, no le falta nada."""
+    la configuración entera y sin filtro no le falta nada, salvo lo que se avisa."""
     cortes = dict((c.corte[0], c) for c in copias if c.corte)
     en_config, nuevas = _listas_en_config(dev, config, cortes)
     con_config = set(n for n, suyas in en_config.items() if any(r['row_type'] != 'remark' for r in suyas))
@@ -700,7 +700,7 @@ def _suplir_con_config(run, dev, config, copias, cortadas):
         if any(_ref_inside(r['ref'], c['file'], c['line_start'], c['line_end']) for r in nuevas):
             avisar_de_mas(run, dev, c, ref(c['file'], c['line_start']), config.lugar() if config else 'the configuration', 'it is kept')
     if config is not None and config.rango == 2 and not config.filtrada and not config.guardada and con_config and \
-            cortadas <= con_config and not nuevas:
+            cortadas <= con_config:
         dev.flags.add('acl_in_config')
     entero = any(c['parser'] == 'parse_asa_nat_detail' and c['status'] == 'parsed' and not c['ident'][2] for c in dev.commands)
     vistas = [n for n in dev.nat if n['section'] not in ('pf', 'edgeos')]
@@ -735,7 +735,7 @@ def elegir_copias(run, dev, hallazgos):
     las listas se leen con sus objetos."""
     copias, dev.copias = dev.copias, []
     for c in copias:
-        if c.corte and c.cmd['status'] == 'parsed':   # detenida con Ctrl-C, y detrás un renglón en blanco
+        if c.corte and c.cmd['status'] == 'parsed':   # pedida con un filtro que solo excluye, y detenida con Ctrl-C
             c.cmd['status'] = 'truncated'
             _avisar_corte(run, c)
     _poner_horas(dev, copias)

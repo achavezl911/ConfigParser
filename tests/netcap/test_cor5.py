@@ -725,6 +725,53 @@ class TestSuma(_Copias):
                 self.assertTrue(self.salen(run, 'ST-02'), (otra, como))
                 self.parcial(run, 'ST-02', 'show failover: ' + F.FILTRADA)
 
+    def test_dos_filtros_que_ensenan_partes_de_la_misma_regla(self):
+        """Se juntan sus campos; y si no dicen lo mismo de una regla, queda la que deja pasar, con aviso."""
+        cmd, politica = 'show access-control-config', ACP % ('HTTPS', 5)
+
+        def con(*palabras):
+            return '%s | include %s' % (cmd, '|'.join(palabras)), '\n'.join(x for x in politica.split('\n') if any(p in x for p in palabras))
+        for como, run in self.en_cada_orden(ftd, con('Rule:', 'Action  '), con('Rule:', 'Ports'), con('Rule:', 'Zones')):
+            uno, = [r for r in run.tables['policy_rules'] if r['rule_name'] == 'Uno']
+            self.assertEqual((uno['action'].lower(), 'HTTPS' in str(uno), 'OUT' in str(uno)), ('allow', True, True), (como, uno))
+            self.assertEqual(self.avisos(run, 'do not agree'), [], como)
+        abre = con('Rule:', 'Action  ')
+        cierra = (abre[0] + '|x', abre[1].replace('Allow', 'Block'))
+        for como, run in self.en_cada_orden(ftd, abre, cierra):
+            uno, = [r for r in run.tables['policy_rules'] if r['rule_name'] == 'Uno']
+            self.assertEqual((uno['action'].lower(), len(self.avisos(run, 'do not agree'))), ('allow', 1), como)
+
+    def test_un_dato_a_medias_no_contradice_al_entero(self):
+        cmd, politica = 'show access-control-config', ACP % ('HTTPS', 5)
+        sola = self.corre(ftd((cmd, politica)))
+        inicio, fin = politica.index('HTTPS'), politica.index('\n----------------[ Rule: Dos')
+        mas = (cmd, politica[:fin].rstrip() + '\n^C')
+        for corte in (inicio + 2, inicio + 5, politica.index('Allow') + 3):
+            for como, run in self.en_cada_orden(ftd, (cmd, politica), (cmd, politica[:corte] + '^C')):
+                self.assertEqual((self.cobertura(run), self.avisos(run, 'shows something')), (self.cobertura(sola), []), (como, corte))
+            for como, run in self.en_cada_orden(ftd, mas, (cmd, politica[:corte] + '^C')):
+                self.assertEqual(self.avisos(run, 'do not agree'), [], (como, corte))
+                uno, = [r for r in run.tables['policy_rules'] if r['rule_name'] == 'Uno']
+                self.assertEqual((uno['action'].lower(), 'HTTPS' in str(uno)), ('allow', True), (como, corte))
+
+        m = MUESTRAS['parse_asa_failover']
+        sola = self.corre(m.equipo((m.cmd, m.entera)))
+        for como, run in self.en_cada_orden(m.equipo, (m.cmd, m.entera), (m.cmd, m.entera[:m.entera.index('Failed') + 3] + '^C')):
+            self.assertEqual((self.cobertura(run), self.avisos(run, 'shows something')), (self.cobertura(sola), []), como)
+
+    def test_dos_failover_cortados_que_no_dicen_lo_mismo(self):
+        m = MUESTRAS['parse_asa_failover']
+        for como, run in self.en_cada_orden(m.equipo, *[(m.cmd, t.strip('\n') + '\n<--- More --->') for t in (m.entera, m.otra)]):
+            self.assertTrue(self.salen(run, 'ST-02'), como)
+            self.assertEqual((len(self.avisos(run, 'do not agree')), self.codigo(run)), (1, 2), como)
+
+    def test_la_lista_cortada_ensena_una_regla_que_la_configuracion_no_trae(self):
+        lista = ('show access-list', acl('OUT_in', (WEB, 5), (TODO, 9), ('permit tcp any4 host 10.94.1.7 eq telnet', 0), declara=9))
+        for como, run in self.en_cada_orden(TestListas.equipo, TestListas.RUN, lista):
+            self.assertIn('OUT_in line 3', self.salen(run, 'FW-04'), como)
+            self.assertEqual(self.cobertura(run)['FW-04'][0], 'no', como)
+            self.assertEqual(len(self.avisos(run, 'it is kept')), 1, como)
+
     def test_una_filtrada_no_reemplaza_a_la_entera(self):
         """Ni aunque parezca completa: 'show access-control-config | include Rule' trae el título de todas las reglas."""
         for nombre in F.UNA_COPIA:
@@ -770,6 +817,34 @@ class TestSuma(_Copias):
             aviso, = self.avisos(run)
             self.assertIn('2 complete captures of "show access-list" differ', aviso)
             self.assertEqual((self.codigo(run), self.salen(run, 'FW-01')), (2, ['OLD_in line 1']), como)
+
+    def test_la_marca_de_ctrl_c_no_es_parte_de_la_linea(self):
+        """Ni en una configuración ni en una salida; y corta aunque detrás haya un renglón en blanco."""
+        larga = config_ios('line vty 0 4', ' transport input telnet ssh', fin=())
+        corta = larga[:larga.index(' ssh')]
+        for resto, filtro in itertools.product(('^C', '^C\n'), ('', ' | exclude snmp')):
+            for como, run in self.en_cada_orden(TestConfiguraciones.equipo, ('show running-config' + filtro, corta + resto),
+                                                ('show running-config', larga + '\n --More-- ')):
+                hallazgo, = [f for f in run.tables['findings'] if f['check'] == 'MG-01']
+                self.assertNotIn('^C', str(hallazgo), como)
+                self.assertEqual([c['status'] for c in run.devices[0].commands if c['parser'] in F.CONFIG], ['truncated'] * 2, como)
+                self.assertEqual(self.codigo(run), 2)
+        lineas = (PF_RULES % 'https').strip('\n').split('\n')
+        for resto in ('^C', '^C\n'):
+            for como, run in self.en_cada_orden(pf, ('pfctl -s rules', '\n'.join(lineas[:2]) + '\n' + lineas[2][:44] + resto),
+                                                ('pfctl -s rules | grep pass', '\n'.join(lineas[1:]))):
+                self.assertEqual(len(run.tables['policy_rules']), len(lineas), (como, run.tables['policy_rules']))
+            sola = self.corre(pf(('pfctl -s rules', '\n'.join(lineas))))
+            for como, run in self.en_cada_orden(pf, ('pfctl -s rules', '\n'.join(lineas)), ('pfctl -s rules', '\n'.join(lineas[:2]) + '\n' + lineas[2][:44] + resto)):
+                self.assertEqual((self.cobertura(run), self.avisos(run, 'shows something')), (self.cobertura(sola), []), como)
+
+    def test_dos_versiones_de_la_configuracion_con_el_mismo_filtro(self):
+        """No se suman: la de antes no dice cómo está el equipo."""
+        cmd = 'show running-config | exclude snmp'
+        for hora, sale in (('09:00:00', False), ('12:00:00', True)):
+            for como, run in self.en_cada_orden(TestConfiguraciones.equipo, (cmd, config_ios('ip http server', hora=hora)), (cmd, config_ios('ip ssh version 2', hora='11:00:00'))):
+                self.assertEqual(bool(self.salen(run, 'MG-03')), sale, como)
+                self.assertEqual(len(self.avisos(run, 'replaced by')), 1, como)
 
     def test_la_ultima_linea_de_una_cortada_no_prueba_nada(self):
         """Con Ctrl-C en cualquier carácter de la última regla, también con un renglón en blanco detrás."""
