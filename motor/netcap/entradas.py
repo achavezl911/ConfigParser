@@ -50,6 +50,23 @@ class FileInfo(object):
         self.profile = ''          # 1.6.1 (161-H): veredicto del perfil de estructura (perfil.py) o ''
         self.profile_counts = ''   # 1.6.1 (161-H): sus conteos, 'clave=valor;…' (solo enteros y el rango de max_len)
         self.script_source = ''    # 1.6.1 (161-I): leído en modo script; clave de perfil.SCRIPT_SOURCES o ''
+        self.unread = []           # 1.8.0 (D-69): lo que un Word o RTF trae y no se leyó (textos fijos)
+        self.header_images = 0     # 1.8.0 (D-69): imágenes que solo usa el encabezado o pie: a run.log, sin aviso
+
+
+# 1.8.0 (D-70): por qué algo de la carpeta de entrada no se leyó. Una fila de files.csv por archivo o carpeta.
+HIDDEN_FILE_MESSAGE = ('Hidden file: not read. If it is a capture, remove its hidden attribute or the leading dot of '
+                       'its name and run again.')
+HIDDEN_FOLDER_MESSAGE = ('Hidden folder: the files inside were not read. If they are captures, copy them to a visible '
+                         'folder and run again.')
+LINKED_FOLDER_MESSAGE = ('Link to another folder: not followed, the files inside were not read. Copy the folder itself '
+                         'and run again.')
+CLOSED_FOLDER_MESSAGE = ('Folder that could not be opened: the files inside were not read. Check its permissions and '
+                         'run again.')
+# Archivos ocultos que crean el sistema, git u Office: no son capturas y no se listan
+SYSTEM_FILES = frozenset(('desktop.ini', 'thumbs.db', 'ehthumbs.db', '.ds_store', '.localized', '.directory',
+                          '.gitkeep', '.gitignore', '.gitattributes'))
+OFFICE_LOCK_MAX_BYTES = 1024   # '~$x.docx' solo guarda quién tiene abierto el documento (menos de 200 bytes)
 
 
 def _is_hidden(path, name):
@@ -75,9 +92,74 @@ def _is_within(path, parent):
     return p == q or p.startswith(q.rstrip('\\/') + os.sep)
 
 
-def discover_inputs(paths, output_dir):
-    """Recorre archivos y directorios (recursivo, sin ocultos). Devuelve [(nombre, ruta)] ordenado."""
+def _is_system_file(path, name):
+    """Un archivo oculto que no puede ser una captura: vacío, del sistema, de git o el candado de un Office abierto."""
+    low = name.lower()
+    try:
+        size = os.stat(fs_path(path)).st_size
+    except OSError:
+        size = None
+    return (size == 0 or low in SYSTEM_FILES or low.startswith('._') or
+            (low.startswith('~$') and size is not None and size <= OFFICE_LOCK_MAX_BYTES))
+
+
+def _holds_files(folder):
+    """True si bajo la carpeta hay algún archivo que pudiera ser una captura, o si no se puede saber."""
+    errors = []
+    for root, _dirs, files in os.walk(folder, onerror=errors.append):
+        if any(not _is_system_file(os.path.join(root, f), f) for f in files):
+            return True
+    return bool(errors)
+
+
+def _plain_path(path):
+    """Quita el prefijo de ruta larga de Windows que pone fs_path."""
+    if path.startswith('\\\\?\\UNC\\'):
+        return '\\\\' + path[8:]
+    return path[4:] if path.startswith('\\\\?\\') else path
+
+
+def _walk_folder(top, output_dir, found, omitted):
+    """Agrega a found (nombre, ruta) de cada archivo legible bajo top y a omitted (nombre, ruta, motivo) de lo demás."""
+    def name_of(plain):
+        rel = os.path.relpath(plain, top).replace(os.sep, '/')
+        return os.path.basename(top) if rel == '.' else rel
+
+    def closed(error):
+        plain = _plain_path(error.filename or top)
+        omitted.append((name_of(plain) + '/', plain, CLOSED_FOLDER_MESSAGE))
+
+    for root, dirs, files in os.walk(fs_path(top), onerror=closed):
+        kept = []
+        for d in sorted(dirs):
+            full = os.path.join(root, d)
+            plain = _plain_path(full)
+            if _is_within(plain, output_dir):
+                continue   # la salida del programa no es una entrada
+            if _is_hidden(full, d):
+                if _holds_files(full):
+                    omitted.append((name_of(plain) + '/', plain, HIDDEN_FOLDER_MESSAGE))
+            elif _is_link_or_junction(plain):   # no se siguen enlaces ni uniones (bucles, salidas a otras carpetas)
+                omitted.append((name_of(plain) + '/', plain, LINKED_FOLDER_MESSAGE))
+            else:
+                kept.append(d)
+        dirs[:] = kept
+        for f in sorted(files):
+            full = os.path.join(root, f)
+            plain = _plain_path(full)
+            if not _is_hidden(full, f):
+                found.append((name_of(plain), plain))
+            elif not _is_system_file(full, f):
+                omitted.append((name_of(plain), plain, HIDDEN_FILE_MESSAGE))
+
+
+def discover_inputs(paths, output_dir, omitted=None):
+    """Recorre archivos y directorios (recursivo). Devuelve [(nombre, ruta)] ordenado, sin lo que no se lee: archivos y
+    carpetas ocultos, enlaces a carpetas y carpetas que no se dejan abrir.
+
+    1.8.0 (D-70): si se pasa la lista omitted, le agrega un FileInfo por cada uno, con su estado y su motivo."""
     found = []
+    not_read = []
     for p in paths:
         ap = os.path.abspath(p)
         if os.path.isdir(fs_path(ap)):
@@ -85,42 +167,38 @@ def discover_inputs(paths, output_dir):
                 raise FatalError('The input folder cannot be the same as --output.')
             if _is_within(ap, output_dir) and os.path.normcase(ap) != os.path.normcase(os.path.abspath(output_dir)):
                 raise FatalError('An input folder is inside --output; use another output folder.')
-            for root, dirs, files in os.walk(fs_path(ap)):
-                kept = []
-                for d in sorted(dirs):
-                    full = os.path.join(root, d)
-                    if _is_hidden(full, d) or _is_within(full.replace('\\\\?\\', ''), output_dir):
-                        continue
-                    if _is_link_or_junction(full.replace('\\\\?\\', '')):
-                        continue   # no se siguen enlaces ni uniones (bucles, salidas a otras carpetas)
-                    kept.append(d)
-                dirs[:] = kept
-                for f in sorted(files):
-                    full = os.path.join(root, f)
-                    if _is_hidden(full, f):
-                        continue
-                    plain = full[4:] if full.startswith('\\\\?\\') else full
-                    rel = os.path.relpath(plain, ap).replace(os.sep, '/')
-                    found.append((rel, plain))
+            _walk_folder(ap, output_dir, found, not_read)
         elif os.path.isfile(fs_path(ap)):
             if _is_within(ap, output_dir):
                 raise FatalError('An input file is inside --output; use another output folder.')
             found.append((os.path.basename(ap), ap))
         else:
             raise FatalError('The given input does not exist (%s).' % os.path.basename(ap))
-    found.sort(key=lambda x: (x[0].lower(), x[0]))
     seen = {}
-    result = []
-    for name, path in found:
+
+    def unique_name(name):
         name = name.replace(';', '_')   # ';' separa referencias archivo:línea en las tablas
         key = name.lower()
-        if key in seen:
-            seen[key] += 1
-            base, ext = os.path.splitext(name)
-            name = '%s__%d%s' % (base, seen[key], ext)
-        else:
-            seen[key] = 1
-        result.append((name, path))
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] == 1:
+            return name
+        base, ext = os.path.splitext(name)
+        return '%s__%d%s' % (base, seen[key], ext)
+
+    def order(x):
+        return x[0].lower(), x[0]
+
+    result = [(unique_name(name), path) for name, path in sorted(found, key=order)]
+    if omitted is not None:   # después: el nombre de un archivo leído no depende de los que no se leyeron
+        for name, path, message in sorted(not_read, key=order):
+            info = FileInfo(unique_name(name), path)
+            info.status, info.message = 'skipped_unsupported', message
+            if message == HIDDEN_FILE_MESSAGE:   # las demás filas son carpetas: 0
+                try:
+                    info.size = os.stat(fs_path(path)).st_size
+                except OSError:
+                    pass
+            omitted.append(info)
     return result
 
 
@@ -161,7 +239,7 @@ def _decode_stats(path, codec, errors):
     UnicodeDecodeError si errors='strict' y el contenido no es válido.
     """
     dec = codecs.getincrementaldecoder(codec)(errors=errors)
-    total = bad = crlf = lf = cr = 0
+    total = bad = crlf = lf = cr = other = 0
     pending_cr = False
     last_char = ''
     with open(fs_path(path), 'rb') as fh:
@@ -182,13 +260,14 @@ def _decode_stats(path, codec, errors):
                 crlf += n_crlf
                 lf += text.count('\n') - n_crlf
                 cr += text.count('\r') - n_crlf
+                other += sum(text.count(c) for c in OTHER_BREAKS)
                 last_char = text[-1]
             if final:
                 break
     if pending_cr:
         cr += 1
         last_char = '\r'
-    return {'total': total, 'bad': bad, 'crlf': crlf, 'lf': lf, 'cr': cr,
+    return {'total': total, 'bad': bad, 'crlf': crlf, 'lf': lf, 'cr': cr, 'other': other,
             'ends_with_newline': last_char in ('\n', '\r') or total == 0}
 
 
@@ -224,47 +303,149 @@ def sniff_text_file(info):
         info.line_endings = 'CR'
     else:
         info.line_endings = 'none'
+    if info.line_endings != 'CR' and (stats['cr'] or stats['other']) and \
+            any(len(split_line(line)) > 1 for line, _ended in _physical_lines(info)):
+        info.line_endings = 'mixed'   # 1.8.0 (D-71)
     info.ends_with_newline = stats['ends_with_newline']
     if stats['total'] and stats['bad'] / float(stats['total']) > 0.01:
         return False
     return True
 
 
-def iter_file_lines(info):
-    """Itera (número_de_línea, texto, terminó_en_salto) en flujo, normalizando finales a \\n."""
-    if info.docx_lines is not None:
-        n = len(info.docx_lines)
-        for i, line in enumerate(info.docx_lines, 1):
-            yield i, line, i < n or True
-        return
+# 1.8.0 (D-71): lo que también termina una línea, además de '\n' y '\r\n': VT, FF, NEL y los separadores de Unicode.
+# Un CR suelto, solo si lo que sigue no sobrescribe la línea (split_line)
+OTHER_BREAKS = u'\x0b\x0c\x85\u2028\u2029'
+_BREAK_RE = re.compile(u'([\r\n%s])' % OTHER_BREAKS)
+_ERASE_FIRST_RE = re.compile(r'(?:\x1b\[[0-?]*[ -/]*[@-~])*?\x1b\[[0-2]?[KJ]')   # tras el CR, borra lo que había
+_ERASE_LAST_RE = re.compile(r'\x1b\[[12]K\s*$')   # antes del CR, borra la línea que acaba de escribir
+_PROMPT_START_RE = re.compile(r'[\w\[<(>]\S{0,80}? ?[#>$\]] ?')
+
+
+def _seen(text):
+    """Lo que se ve de un tramo: sin secuencias de la terminal, caracteres de control ni el sello de la herramienta."""
+    if '\x1b' in text:
+        text = ANSI_OTHER_RE.sub('', ANSI_CSI_RE.sub('', ANSI_OSC_RE.sub('', text)))
+    return _quita_sello(CONTROL_CHARS_RE.sub('', text.replace('\x08', '')))[1]
+
+
+def split_line(line):
+    """1.8.0 (D-71): las líneas que hay en una línea del archivo. Casi siempre es una.
+
+    Un CR suelto no la termina si lo que sigue se escribe encima: detrás de la marca de un paginador, si el equipo la
+    borró (con espacios o con una secuencia) o si vuelve a escribir el mismo prompt con su comando más completo. En la
+    duda la termina: sobra una línea, pero no se pierde ninguna. VT, FF y los demás bajan de línea: siempre
+    la terminan."""
+    if not _BREAK_RE.search(line):
+        return [line]
+    parts = _BREAK_RE.split(line)
+    out, now, erased = [], parts[:1], False   # now: los tramos de la línea en curso
+    before = _seen(parts[0]).strip()          # lo último que se ve en ella
+    for sep, text in zip(parts[1::2], parts[2::2]):
+        after = _seen(text)
+        if sep != '\r':
+            if after.strip():
+                if before:
+                    out.append(''.join(now))
+                now, before, erased = [text], after.strip(), False
+            continue
+        erased = erased or bool(_ERASE_FIRST_RE.match(text) or _ERASE_LAST_RE.search(now[-1])) or \
+            not after.strip() and len(after) >= len(before) > 0
+        if after.strip() and before and not erased and PAGER_RE.sub('', before).strip() and \
+                not (_PROMPT_START_RE.match(before) and after.startswith(before)):
+            out.append(''.join(now))
+            now = [text]
+        else:
+            now += [sep, text]
+        if after.strip():
+            before, erased = after.strip(), False
+    return out + [''.join(now)]
+
+
+def _physical_lines(info):
+    """(texto, terminó_en_salto) de cada línea del archivo, con el fin de línea que más usa."""
     newline = '\r' if info.line_endings == 'CR' else '\n'
     with open(fs_path(info.path), 'rb') as fb:
         tw = io.TextIOWrapper(fb, encoding=info.codec, errors='replace', newline=newline)
-        n = 0
         for line in tw:
-            n += 1
             ended = line.endswith(newline)
             if ended:
                 line = line[:-1]
             if newline == '\n' and line.endswith('\r'):
                 line = line[:-1]
-            yield n, line, ended
+            yield line, ended
+
+
+def iter_file_lines(info):
+    """Itera (número_de_línea, texto, terminó_en_salto) en flujo, normalizando finales a \\n.
+
+    1.8.0 (D-71): lo que separa un CR suelto, un VT o un FF son líneas, cada una con su número."""
+    lines = _physical_lines(info) if info.docx_lines is None else ((line, True) for line in info.docx_lines)
+    n = 0
+    for line, ended in lines:
+        parts = split_line(line)
+        for part in parts[:-1]:
+            n += 1
+            yield n, part, True
+        n += 1
+        yield n, parts[-1], ended
 
 
 W_NS = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+MC_ALTERNATE = '{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent'
+# Envolturas de un párrafo, una tabla, una fila o una celda: se lee lo de dentro como si no estuvieran
+DOCX_WRAPPERS = frozenset(W_NS + t for t in ('sdt', 'sdtContent', 'customXml', 'smartTag', 'ins', 'moveTo'))
+# Partes de un .docx con texto que no es el cuerpo del documento
+DOCX_SIDE_PART_RE = re.compile(r'^word/(?:header|footer|footnotes|endnotes|comments)\d*\.xml$')
+# 1.8.0 (D-69): lo que un Word o RTF trae y no se lee. El de las imágenes es el mismo texto que pone corrida.py.
+UNREAD_IMAGES = '%d image(s) ignored: a screenshot is not processed; ask for the output as text.'
+UNREAD_FILES = '%d embedded file(s) not read: open each one and save its content as text (.txt).'
+UNREAD_LINES = ('%d command(s) not read because they are in the same table row or line as other text: paste the output '
+                'as plain text, one line per paragraph.')
+DOCX_RELS_RE = re.compile(r'^word/_rels/(?:((?:header|footer)\d*)|.+)\.xml\.rels$')
+DOCX_MEDIA_RE = re.compile(r'Target="(?:/word/)?(media/[^"]+)"')
+UNREAD_SIDE_PARTS = ('%d command(s) in headers, footers, footnotes or comments not read: move the output to the body '
+                     'of the document.')
+# Un prompt con su comando, para saber qué quedó sin leer (quien reconoce los prompts es segmentacion.py)
+PROMPT_COMMAND = (r'(?:[!*]?[\w\[(][\w.@:~/()\[\]\-]*(?: \([\w.\-]+\))? ?[#>$]|>|\[[^\]\s]+\]\[[^\]\s]+\][^:\s]*:) ?'
+                  r'(?:do )?(?:sh(?:ow?)? +[a-z]|display +[a-z]|pfctl +-|ifconfig\b|netstat +-|/[a-z]+ [a-z])')
+PROMPT_LINE_RE = re.compile(r'^\s*' + PROMPT_COMMAND)
+PROMPT_AFTER_TAB_RE = re.compile(r'\t *' + PROMPT_COMMAND)
 
 
-def _docx_paragraph_text(p, skip_textboxes=False):
-    """Texto de un párrafo w:p: w:t, w:tab -> tabulador, w:br/w:cr -> salto de línea."""
+def _docx_alternative(element):
+    """Word guarda un cuadro de texto dos veces: el dibujo (mc:Choice) y su copia para versiones viejas (mc:Fallback).
+    Se lee una sola, la que trae más texto; si son iguales, la primera."""
+    return max(element, key=lambda b: sum(len(t.text or '') for t in b.iter(W_NS + 't')), default=())
+
+
+def _docx_children(element):
+    """Hijos de un elemento, en orden, sin las envolturas y con una sola de las alternativas de mc:AlternateContent."""
+    for child in element:
+        if child.tag in DOCX_WRAPPERS:
+            yield from _docx_children(child)
+        elif child.tag == MC_ALTERNATE:
+            yield from _docx_children(_docx_alternative(child))
+        else:
+            yield child
+
+
+def _docx_paragraph(p):
+    """(texto, cuadros de texto) de un párrafo w:p: w:t, w:tab -> tabulador, w:br/w:cr -> salto de línea. Los cuadros
+    (w:txbxContent) van aparte, en orden, para leerlos por párrafos."""
     parts = []
-    inner = set()
-    if skip_textboxes:
-        for tb in p.iter(W_NS + 'txbxContent'):
-            inner.update(id(x) for x in tb.iter())
-    for el in p.iter():
-        if id(el) in inner:
-            continue
+    boxes = []
+    pending = [p]
+    while pending:
+        el = pending.pop()
         tag = el.tag
+        if tag == W_NS + 'txbxContent':
+            boxes.append(el)
+            continue
+        if tag == W_NS + 'pPr':
+            continue   # formato: sus w:tab son topes de tabulación, no texto
+        if tag == MC_ALTERNATE:
+            pending.extend(reversed(list(_docx_alternative(el))))
+            continue
         if tag == W_NS + 't':
             parts.append(el.text or '')
         elif tag == W_NS + 'tab':
@@ -273,49 +454,135 @@ def _docx_paragraph_text(p, skip_textboxes=False):
             parts.append('\n')
         elif tag == W_NS + 'noBreakHyphen':
             parts.append('-')   # 1.2.5: guion no separable de Word ('C9200L-48P' no pierde el guion)
-    return ''.join(parts)
+        pending.extend(reversed(list(el)))
+    return ''.join(parts), boxes
 
 
 def _docx_body_lines(element, out, tables):
-    """Recorre el cuerpo en orden: párrafos y tablas (una línea por fila, celdas separadas por tabulador)."""
-    for child in list(element):
+    """Recorre el cuerpo, una celda o un cuadro de texto, en orden: una línea por párrafo; las tablas, aparte."""
+    for child in _docx_children(element):
         if child.tag == W_NS + 'p':
-            boxes = list(child.iter(W_NS + 'txbxContent'))
-            if boxes:
-                # Captura pegada en un cuadro de texto: una línea por párrafo del cuadro (no se colapsa)
-                own = _docx_paragraph_text(child, skip_textboxes=True)
-                if own.strip():
-                    out.extend(own.split('\n'))
-                for tb in boxes[:1]:
-                    _docx_body_lines(tb, out, tables)
-                continue
-            out.extend(_docx_paragraph_text(child).split('\n'))
+            text, boxes = _docx_paragraph(child)
+            if text.strip() or not boxes:
+                out.extend(text.split('\n'))
+            for box in boxes:   # captura pegada en un cuadro de texto: una línea por párrafo del cuadro
+                _docx_body_lines(box, out, tables)
         elif child.tag == W_NS + 'tbl':
-            start = len(out)
-            rows = []
-            for tr in child.iter(W_NS + 'tr'):
-                cells = []
-                tcs = tr.findall(W_NS + 'tc')
-                if len(tcs) == 1:
-                    # Captura pegada en una tabla de una columna: una línea por párrafo (no se colapsa)
-                    for p in tcs[0].findall(W_NS + 'p'):
-                        out.extend(_docx_paragraph_text(p).split('\n'))
-                    continue
-                for tc in tcs:
-                    texts = [_docx_paragraph_text(p) for p in tc.findall(W_NS + 'p')]
-                    cells.append(' '.join(t for t in texts if t).replace('\n', ' '))
-                out.append('\t'.join(cells))
-                rows.append(cells)
-            tables.append((start, rows))
-        elif child.tag in (W_NS + 'sdt', W_NS + 'sdtContent', W_NS + 'customXml', W_NS + 'smartTag'):
-            _docx_body_lines(child, out, tables)
+            _docx_table_lines(child, out, tables)
+
+
+def _filled(lines):
+    """Cuántas líneas tienen texto."""
+    return sum(1 for x in lines if x.strip())
+
+
+def _docx_rows(tbl):
+    """Filas de una tabla: en cada una, una pareja (líneas, tablas de dentro) por celda."""
+    rows = []
+    for tr in _docx_children(tbl):
+        if tr.tag != W_NS + 'tr':
+            continue
+        cells = []
+        for tc in _docx_children(tr):
+            if tc.tag == W_NS + 'tc':
+                lines, inner = [], []
+                _docx_body_lines(tc, lines, inner)
+                cells.append((lines, inner))
+        rows.append(cells)
+    return rows
+
+
+def _by_cell(rows, i):
+    """True si la fila i se lee celda por celda; False si es una fila de datos, que va en una sola línea.
+
+    Celda por celda: la fila que tiene una celda de dos líneas o más (una captura pegada) y la que tiene un comando con
+    su prompt. Esta última no, si la fila siguiente es de datos: entonces cada fila trae una línea de la captura (con su
+    número al lado) y no se sabe leer; _unread_notes la cuenta."""
+    def text(cells):
+        return any(_filled(lines) > 1 for lines, _inner in cells)
+
+    def command(cells):
+        return any(PROMPT_LINE_RE.match(x) for lines, _inner in cells for x in lines)
+
+    if text(rows[i]):
+        return True
+    if not command(rows[i]):
+        return False
+    after = rows[i + 1] if i + 1 < len(rows) else []
+    return text(after) or command(after) or sum(1 for lines, _inner in after if _filled(lines)) < 2
+
+
+def _docx_table_lines(tbl, out, tables):
+    """Una tabla (1.8.0, D-69): cada fila, celda por celda y por párrafos, o en una línea con tabuladores (_by_cell).
+
+    Agrega a tables (línea donde empieza, filas), con una fila por línea escrita: las celdas en la primera línea de
+    la fila y [] en las demás. Así corrida.process_docx_fmc_tables vacía justo las líneas de una tabla del FMC."""
+    start = len(out)
+    marks = []
+    rows = _docx_rows(tbl)
+    for i, cells in enumerate(rows):
+        texts = [' '.join(x for x in lines if x) for lines, _inner in cells]
+        if _by_cell(rows, i):
+            for lines, inner in cells:
+                tables.extend((len(out) + first, inner_rows) for first, inner_rows in inner)
+                out.extend(lines)
+        else:
+            out.append('\t'.join(texts))
+        written = len(out) - start - len(marks)
+        if written:
+            marks.append(texts)
+            marks.extend([] for _ in range(written - 1))
+    tables.append((start, marks))
+
+
+def _docx_side_commands(zf, names):
+    """Cuántos comandos con prompt hay en encabezados, pies, notas y comentarios, que no se leen. Una parte ilegible
+    cuenta como uno: no se sabe qué trae."""
+    n = 0
+    for name in names:
+        if not DOCX_SIDE_PART_RE.match(name):
+            continue
+        try:
+            if zf.getinfo(name).file_size > DOCX_MAX_MEMBER_BYTES:
+                raise ValueError('docx demasiado grande')
+            lines = []
+            for p in ET.fromstring(zf.read(name)).iter(W_NS + 'p'):
+                lines.extend(_docx_paragraph(p)[0].split('\n'))
+            n += sum(1 for x in lines if PROMPT_LINE_RE.match(x))
+        except (zipfile.BadZipFile, EOFError, ET.ParseError, zlib.error, NotImplementedError, RuntimeError, ValueError):
+            n += 1
+    return n
+
+
+def _docx_header_images(zf, names):
+    """Cuántas imágenes usan solo los encabezados y pies (un logotipo). Las demás, también las que nadie dice usar, son
+    del cuerpo."""
+    header, body = set(), set()
+    for name in names:
+        m = DOCX_RELS_RE.match(name)
+        if m and zf.getinfo(name).file_size <= DOCX_MAX_MEMBER_BYTES:
+            used = DOCX_MEDIA_RE.findall(zf.read(name).decode('utf-8', 'replace'))
+            (header if m.group(1) else body).update('word/' + x for x in used)
+    return len((header - body).intersection(names))
+
+
+def _unread_notes(images, files, lines, side=0):
+    """Textos de lo que un Word o RTF trae y no se leyó (FileInfo.unread)."""
+    apart = sum(1 for x in lines if PROMPT_AFTER_TAB_RE.search(x) or ('\t' in x.strip() and PROMPT_LINE_RE.match(x)))
+    return [text % n for text, n in ((UNREAD_IMAGES, images), (UNREAD_FILES, files), (UNREAD_LINES, apart),
+                                     (UNREAD_SIDE_PARTS, side)) if n]
 
 
 RTF_SKIP_DESTINATIONS = frozenset((
     'fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'header', 'footer', 'headerl', 'headerr', 'headerf',
     'footerl', 'footerr', 'footerf', 'listtable', 'listoverridetable', 'rsidtbl', 'generator', 'xmlnstbl',
     'themedata', 'colorschememapping', 'datastore', 'latentstyles', 'object', 'fldinst', 'filetbl', 'revtbl',
-    'operator', 'author', 'title', 'company', 'pgdsctbl', 'mmathPr'))
+    'operator', 'author', 'title', 'company', 'pgdsctbl', 'mmathPr', 'nonshppict', 'shprslt'))
+# 1.8.0 (D-69): destinos ignorables (\*) que sí se leen: la forma con su cuadro de texto y la imagen, que se cuenta.
+# 'nonshppict' y 'shprslt' son su copia para programas viejos.
+RTF_READ_DESTINATIONS = frozenset(('shpinst', 'shppict', 'do'))
+RTF_TEXT_BOXES = frozenset(('shptxt', 'dptxbxtext'))
+RTF_PROPERTY = 2   # dentro de una propiedad de la forma ({\sp …}): no se lee, pero su imagen se cuenta
 RTF_SPECIAL = {'bullet': '\u2022', 'emdash': '\u2014', 'endash': '\u2013', 'lquote': '\u2018', 'rquote': '\u2019',
                'ldblquote': '\u201c', 'rdblquote': '\u201d', 'emspace': ' ', 'enspace': ' ', 'qmspace': ' '}
 RTF_MAX_BYTES = 64 * 1024 * 1024
@@ -327,11 +594,13 @@ class DamagedDocument(Exception):
     sin cerrar o anidados de más). Sin texto: el motivo es fijo y no cita la entrada."""
 
 
-def rtf_to_lines(data):
+def rtf_to_lines(data, unread=None):
     """Texto plano de un RTF (Word, WordPad, MobaXterm, SecureCRT...), solo con la biblioteca estándar.
 
     Respeta \\par/\\line (salto de línea), \\tab, \\'hh (página de códigos del documento), \\uN con su
     carácter alternativo, y descarta tablas de fuentes y colores, imágenes y destinos ignorables (\\*).
+    1.8.0 (D-69): un cuadro de texto se lee en sus propias líneas; unread, si se pasa, cuenta las imágenes ('pict') y
+    los archivos incrustados ('object') que no se leen.
     Lanza DamagedDocument si los grupos pasan de RTF_MAX_DEPTH o quedan sin cerrar al final (RTF cortado)."""
     text = data.decode('latin-1')
     out = []
@@ -342,6 +611,9 @@ def rtf_to_lines(data):
     pending_skip = 0      # alternativos que faltan por saltar
     codec = 'cp1252'
     stack = []
+    boxes = []            # profundidad de los cuadros de texto abiertos
+    row = 0               # dónde empieza en out la fila de la tabla, y dónde termina cada celda
+    cells = []
     while i < n:
         ch = text[i]
         if ch == '{':
@@ -351,6 +623,9 @@ def rtf_to_lines(data):
             i += 1
             continue
         if ch == '}':
+            if boxes and boxes[-1] == len(stack):
+                boxes.pop()
+                out.append('\n')
             if stack:
                 skip, uc = stack.pop()
             pending_skip = 0
@@ -418,14 +693,38 @@ def rtf_to_lines(data):
                 except ValueError:
                     pass
                 continue
+            if word in RTF_READ_DESTINATIONS:
+                skip = stack[-1][0] if stack else False   # como el grupo que lo contiene, aunque lleve \*
+                continue
             if word in RTF_SKIP_DESTINATIONS:
+                if unread is not None and word in ('pict', 'object') and skip is not True:
+                    unread[word] = unread.get(word, 0) + 1
                 skip = True
                 continue
             if skip:
                 continue
-            if word in ('par', 'line', 'row', 'sect', 'page'):
+            if word == 'sp':
+                skip = RTF_PROPERTY
+                continue
+            if word in RTF_TEXT_BOXES:
+                boxes.append(len(stack))
+                if out and out[-1] != '\n':
+                    out.append('\n')
+                continue
+            if word == 'trowd' and not cells:
+                row = len(out)
+            elif word == 'row':
+                starts = [row] + [x + 1 for x in cells]
+                if any(_filled(''.join(out[a:b]).split('\n')) > 1 for a, b in zip(starts, cells)):
+                    for x in cells:   # 1.8.0 (D-69): una celda con una captura pegada: cada celda, en sus líneas
+                        out[x] = '\n'
+                out.append('\n')
+                row, cells = len(out), []
+            elif word in ('par', 'line', 'sect', 'page', 'nestcell'):
                 out.append('\n')
             elif word in ('tab', 'cell'):
+                if word == 'cell':
+                    cells.append(len(out))
                 out.append('\t')
             elif word == 'u' and param:
                 try:
@@ -476,7 +775,10 @@ def extract_rtf(info):
         data = fh.read(RTF_MAX_BYTES + 1)
     if len(data) > RTF_MAX_BYTES:
         raise ValueError('RTF demasiado grande')
-    info.docx_lines = rtf_to_lines(data)
+    unread = {}
+    info.docx_lines = rtf_to_lines(data, unread)
+    info.images_ignored = unread.get('pict', 0)
+    info.unread = _unread_notes(info.images_ignored, unread.get('object', 0), info.docx_lines)
     info.docx_tables = []
     info.encoding = 'rtf'
 
@@ -490,13 +792,16 @@ def extract_docx(info):
     try:
         with zipfile.ZipFile(fs_path(info.path)) as zf:
             names = zf.namelist()
-            info.images_ignored = sum(1 for n in names if n.startswith('word/media/') and not n.endswith('/'))
+            info.header_images = _docx_header_images(zf, names)
+            info.images_ignored = sum(1 for n in names if n.startswith('word/media/') and not n.endswith('/')) - \
+                info.header_images
             if 'word/document.xml' not in names:
                 raise DamagedDocument()
             zi = zf.getinfo('word/document.xml')
             if zi.file_size > DOCX_MAX_MEMBER_BYTES:
                 raise ValueError('docx demasiado grande')
             data = zf.read('word/document.xml')
+            side = _docx_side_commands(zf, names)
         root = ET.fromstring(data)
     except (zipfile.BadZipFile, EOFError, ET.ParseError, zlib.error, NotImplementedError, RuntimeError):
         raise DamagedDocument() from None
@@ -505,6 +810,9 @@ def extract_docx(info):
     tables = []
     if body is not None:
         _docx_body_lines(body, lines, tables)
+    files = sum(1 for n in names if n.startswith('word/embeddings/') and not n.endswith('/'))
+    files += sum(1 for tag in ('altChunk', 'subDoc') for _ in root.iter(W_NS + tag))
+    info.unread = _unread_notes(info.images_ignored, files, lines, side)
     info.docx_lines = lines
     info.docx_tables = tables
     info.encoding = 'utf-8 (docx)'
