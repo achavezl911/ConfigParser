@@ -15,7 +15,7 @@ from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATU
 from .util import fs_path, host_key, observe, ref, sha256_file, to_int
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
-from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, parse_fmc_port, parse_fmc_protocol
+from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, filas_csv, parse_fmc_port, parse_fmc_protocol
 from .segmentacion import FileProcessor
 
 
@@ -47,6 +47,7 @@ class Run(object):
         self.files = []
         self.flows = collections.OrderedDict()
         self.flow_rows_in = 0
+        self.fmc_lost_rows = 0   # filas de eventos que no se pudieron leer (todos los archivos)
         self.logs = []
         self.warnings = 0
         self.resolver = None
@@ -378,6 +379,7 @@ class Run(object):
                 acc['last_seen'] = ls
             if get('app'):
                 acc['apps'].add(get('app'))
+        self.fmc_lost_rows += self.fmc_bad_rows
         return colmap, first_cols, rows, devices
 
     def process_docx_fmc_tables(self, info):
@@ -436,9 +438,7 @@ class Run(object):
         csv.field_size_limit(min(sys.maxsize, 2 ** 31 - 1))   # una celda de más de 128 KB no detiene el archivo
         with open(fs_path(info.path), 'rb') as fb:
             tw = io.TextIOWrapper(fb, encoding=info.codec, errors='replace', newline='')
-            reader = csv.reader(tw, delimiter=delim)
-            colmap, _first_cols, rows, devices = self.aggregate_fmc_rows(
-                info, ((reader.line_num, row) for row in reader))
+            colmap, _first_cols, rows, devices = self.aggregate_fmc_rows(info, filas_csv(tw, delim))
         if colmap is None:
             return False
         info.status = 'parsed'

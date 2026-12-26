@@ -1,15 +1,14 @@
 # -*- coding: utf-8 -*-
-"""CheckEngine, flow_rows, evaluate_checks y group_findings"""
+"""CheckEngine, evaluate_checks y group_findings"""
 
 import collections
 import re
 
-from ..constantes import (CHECKS, CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, EXTERNAL_LIKE,
+from ..constantes import (CHECKS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, EXTERNAL_LIKE,
                           FIREWALL_PLATFORMS, INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS,
                           SEC01_EXCLUDED_TYPES, SEVERITIES, UNKNOWN_DOMAIN, WEAK_CREDENTIAL_STORAGE)
 from ..util import _unique, host_key, ref, si_no
 from .. import fuentes
-from ..ipv4 import is_ipv4
 from ..redaccion.reglas import CLASS_SECRET
 from ..modelo import iface_key
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
@@ -18,6 +17,7 @@ from ..politicas.vistas import ACE_EXPANSION_CAP
 from .ayudas import (INFERRED_NOTE_RE, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG, MOTIVOS_SYSLOG,
                      _domain_note, _lower_severity, _pairs_cross, afirma_ausencia,
                      is_external_iface, motivo_sin_afirmar, seccion_entera, sin_cierre)
+from .eventos import Eventos
 from .motor_v12 import CheckEngineV12
 from .nat import Nat
 
@@ -76,7 +76,7 @@ def _known_domains(v, check):
     return known if RULE_FIRES[check](known) else v
 
 
-class CheckEngine(Nat, CheckEngineV12):
+class CheckEngine(Nat, Eventos, CheckEngineV12):
     """Evalúa el catálogo de verificaciones y produce hallazgos y cobertura."""
 
     def __init__(self, run):
@@ -314,75 +314,6 @@ class CheckEngine(Nat, CheckEngineV12):
         if parts and base != 'evaluated':
             parts.append(base)
         self.cover(device_id, check, not parts, PARTLY + '; '.join(parts) if parts else base)
-
-    # --- flujos ---
-    def flows(self, did, rows, fw01_names, captured):
-        if not rows:
-            for c in ('FL-01', 'FL-02', 'FL-03', 'FL-04'):
-                if captured:
-                    self.cover(did, c, False, 'no FMC connection events for the device')
-            return
-        for c in ('FL-01', 'FL-02', 'FL-03', 'FL-04'):
-            self.cover(did, c, True, 'evaluated')
-        blocked_pairs = collections.OrderedDict()
-        for r in rows:
-            allowed = r['action'] and not re.search(r'block|deny|drop|reset|reject', r['action'], re.I)
-            obj = '%s -> %s/%s' % (r['src_ip'], r['dst_ip'], r['dst_port'])
-            svc = (r['protocol'], r['dst_port'])
-            if allowed:
-                if r['src_domain'] in ('IT',) + EXTERNAL_LIKE and r['dst_domain'] == 'OT':
-                    for p, port, name in INDUSTRIAL_PORTS:
-                        if svc == (p, port):
-                            self.add('FL-01', 'critical', did, obj, 'Permitted flow %s/%s (%s) from %s to OT: %s '
-                                     'connections (rule "%s").' % (p, port, name, r['src_domain'], r['connections'],
-                                                                   r['rule']),
-                                     r['ref'])
-                for p, port, name in CLEAR_ADMIN_PORTS:
-                    if svc == (p, port):
-                        self.add('FL-02', 'high', did, obj, 'Permitted cleartext management flow %s/%s (%s): %s '
-                                 'connections.' % (p, port, name, r['connections']), r['ref'])
-                if r['rule'] in fw01_names:
-                    self.add('FL-03', 'high', did, obj, 'Flow permitted by the any-any rule "%s" (FW-01): %s '
-                             'connections.' % (r['rule'], r['connections']), r['ref'])
-            else:
-                doms = (r['src_domain'], r['dst_domain'])
-                if r['src_domain'] != r['dst_domain'] and any(d in ('OT', 'OT-DMZ') for d in doms):
-                    k = (r['src_zone'], r['dst_zone'])
-                    bp = blocked_pairs.setdefault(k, {'connections': 0, 'ref': r['ref'], 'doms': doms})
-                    bp['connections'] += r['connections']
-        for (sz, dz), bp in blocked_pairs.items():
-            self.add('FL-04', 'informational', did, '%s -> %s' % (sz, dz), 'Blocked flows %s (%s) -> %s (%s): %s '
-                     'connections.' % (sz, bp['doms'][0], dz, bp['doms'][1], bp['connections']), bp['ref'])
-
-    def acp_unused(self, dev, views, flows):
-        """FL-05 (1.4.0, D17): regla de la política del PDF sin conexiones en los eventos exportados del FMC de sus
-        equipos destino. Solo reglas con registro activo (Beginning o End = Yes y Defense Center = Yes)."""
-        did = dev.device_id
-        dests = sorted(set(host_key(d) for d in dev.acp['destinos'] if d))
-        rows = [r for r in flows if r['device_id'] in dests]
-        if not rows:
-            self.cover(did, 'FL-05', False, 'no FMC connection events from the target devices (%s)'
-                       % (', '.join(dests) or 'the PDF has no target devices'))
-            return
-        total = sum(r['connections'] or 0 for r in rows)
-        first = min([r['first_seen'] for r in rows if r['first_seen']] or [''])
-        last = max([r['last_seen'] for r in rows if r['last_seen']] or [''])
-        seen = set(r['device_id'] for r in rows)
-        by_rule = collections.Counter()
-        for r in rows:
-            by_rule[r['rule']] += r['connections'] or 0
-        user = [v for v in views if v['category'] == 'user']
-        logged = [v for v in user if (v['logging'] or {}).get('dc') == 'Yes' and
-                  'Yes' in ((v['logging'] or {}).get('begin'), (v['logging'] or {}).get('end'))]
-        self.cover(did, 'FL-05', True, 'evaluated (%d %s with logging enabled; %d without logging enabled cannot '
-                   'be evaluated; events from %s)' % (len(logged), 'rule' if len(logged) == 1 else 'rules',
-                                                     len(user) - len(logged), ', '.join(sorted(seen))))
-        period = '%s – %s' % (first or '?', last or '?')
-        for v in logged:
-            if by_rule.get(v['name'], 0) == 0:
-                self.add('FL-05', 'low', did, v['object'],
-                         'Rule "%s" with no connections in the exported FMC events (%d events from %s; period %s).'
-                         % (v['name'] or v['object'], total, ', '.join(sorted(seen)), period), v['ref'])
 
     # --- plano de gestión ---
     def mgmt(self, dev):
@@ -721,29 +652,10 @@ def pfsync_degraded_iface(dev):
     return pf['syncdev'] if rec is not None and rec['oper'] == 'down' else ''
 
 
-def flow_rows(run):
-    """Filas de flows.csv con dominios resueltos por zona (o por IP)."""
-    out = []
-    for key, acc in run.flows.items():
-        device, sz, dz, sip, dip, proto, port, action, rule = key
-        did = host_key(device)
-
-        def dom(zone, ip):
-            if zone:
-                d, _s = run.resolver.resolve_zone(did, zone)
-                if d != UNKNOWN_DOMAIN:
-                    return d
-            return run.resolver.by_ip(ip) if is_ipv4(ip) else UNKNOWN_DOMAIN
-
-        out.append({'device': device, 'src_zone': sz, 'dst_zone': dz, 'src_domain': dom(sz, sip) or UNKNOWN_DOMAIN,
-                    'dst_domain': dom(dz, dip) or UNKNOWN_DOMAIN, 'src_ip': sip, 'dst_ip': dip, 'protocol': proto,
-                    'dst_port': port, 'app': ';'.join(sorted(acc['apps'])), 'action': action, 'rule': rule,
-                    'connections': acc['connections'], 'initiator_bytes': acc['initiator_bytes'],
-                    'responder_bytes': acc['responder_bytes'], 'first_seen': acc['first_seen'] or '',
-                    'last_seen': acc['last_seen'] or '', 'ref': acc['ref'], 'device_id': did})
-    out.sort(key=lambda r: (r['device'], r['src_zone'], r['dst_zone'], r['src_ip'], r['dst_ip'], r['protocol'],
-                            str(r['dst_port']), r['action'], r['rule']))
-    return out
+def _any_any_dudosa(v):
+    """True si la regla solo es any-any en su lectura más amplia: algo de ella no se pudo leer."""
+    w = v.get('wide')
+    return bool(w) and v['category'] == 'user' and w['is_permit'] and w['any_any_ip'] and not v['any_any_ip']
 
 
 def evaluate_checks(run, devices, flows):
@@ -754,7 +666,8 @@ def evaluate_checks(run, devices, flows):
     devices_real = [d for d in devices if d.platform != ACP_PLATFORM]
     eng._acp = dict((d.device_id, {'disabled': set(str(r['numero']) if r['numero'] is not None else r['nombre']
                                                    for r in d.acp['reglas'] if r['disable'])}) for d in acp_devs)
-    fw01_by_dev = collections.defaultdict(set)
+    fw01_by_dev, dudosas, nombres = (collections.defaultdict(set) for _x in range(3))
+    with_policy = set()   # equipos con política capturada: la suya o la de un PDF que los nombra
     for dev in devices:
         views = build_rule_views(run, dev)
         run.rule_views[dev.device_id] = views
@@ -763,6 +676,11 @@ def evaluate_checks(run, devices, flows):
         # D18: las reglas FW-01 del PDF cuentan para FL-03 en cada equipo destino de la política
         targets = [dev.device_id] + ([host_key(d) for d in dev.acp['destinos'] if d]
                                      if dev.platform == ACP_PLATFORM else [])
+        if views:
+            with_policy.update(targets)
+        for t in targets:
+            nombres[t].update(v['name'] for v in views if v['name'] and v['action'])   # sin acción, la regla está cortada
+            dudosas[t].update(str(v['name'] or v['object']) for v in views if _any_any_dudosa(v))
         for f in eng.findings:
             if f['check'] == 'FW-01' and f['device_id'] == dev.device_id:
                 for v in views:
@@ -772,11 +690,10 @@ def evaluate_checks(run, devices, flows):
     flows_by_dev = collections.defaultdict(list)
     for r in flows:
         flows_by_dev[r['device_id']].append(r)
-    captured = set(d.device_id for d in devices)
-    for dev in devices_real:
-        eng.flows(dev.device_id, flows_by_dev.get(dev.device_id, []), fw01_by_dev[dev.device_id], True)
-    for did in sorted(set(flows_by_dev) - captured):
-        eng.flows(did, flows_by_dev[did], fw01_by_dev.get(did, set()), False)
+    captured = [d.device_id for d in devices_real]
+    for did in captured + sorted(set(flows_by_dev) - set(d.device_id for d in devices)):
+        eng.flows(did, flows_by_dev.get(did, []), fw01_by_dev[did] if did in with_policy else None, did in captured,
+                  dudosas[did], nombres[did])
     for dev in acp_devs:
         eng.acp_unused(dev, run.rule_views[dev.device_id], flows)
     for dev in devices_real:

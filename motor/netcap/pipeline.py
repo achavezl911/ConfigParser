@@ -23,7 +23,8 @@ from .fabricantes import load_manuf
 from .corrida import Run
 from .politicas.acp import register_acp_policies
 from .consolidacion import finalize_device
-from .verificaciones.motor import evaluate_checks, flow_rows
+from .verificaciones.eventos import flow_rows
+from .verificaciones.motor import evaluate_checks
 from .analisis import (annotate_lifecycle, build_segmentation, build_topology, clock_offsets, config_saves,
                        diagram_ospf, diagram_ospf_areas, interface_rates, interface_vrfs, load_lifecycle,
                        mirror_sessions, syslog_paths)

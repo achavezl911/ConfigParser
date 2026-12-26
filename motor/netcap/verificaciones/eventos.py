@@ -6,10 +6,10 @@ import re
 
 from ..constantes import CLEAR_ADMIN_PORTS, EXTERNAL_LIKE, INDUSTRIAL_PORTS, INFERRED_SOURCE, UNKNOWN_DOMAIN
 from ..util import host_key
+from ..fuentes import PARTE
 from ..ipv4 import is_ipv4
 from .ayudas import NOTE_INFERRED_DOMAIN
 
-PARTE = 'partly evaluated: '
 EVENT_CHECKS = ('FL-01', 'FL-02', 'FL-03', 'FL-04')
 EVENT_NAMES_CAP = 8   # nombres que caben en un motivo de cobertura
 
