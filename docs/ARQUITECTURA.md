@@ -1431,7 +1431,8 @@ varios, y no depende del orden ni del nombre de los archivos:
 
 - **Hay una entera:** manda ella, y de las demás no queda nada que evaluar: ni líneas, ni interfaces, ni secretos. Si una
   incompleta enseña algo que la entera no trae, aviso que nombra las dos, código 2 y verificación en parte (`aporta` en su
-  fila de `dev.commands`; `fuentes.aportan`).
+  fila de `dev.commands`; `fuentes.aportan`). Si se sabe que la entera es posterior (`_posterior`), es lo que el equipo tenía
+  antes: el aviso lo dice (`which is newer`) y la verificación no queda en parte.
 - **No hay ninguna entera:** se suma lo que enseña cada una (`piezas.sumar`), y la verificación queda en parte.
 - **Una cortada no prueba nada con su última línea** (`Copia.corte`): puede ser el principio de otra. Cuenta como regla solo
   si nadie más enseña una que empiece así. La marca de Ctrl-C no es parte de la línea, y corta aunque detrás haya un renglón

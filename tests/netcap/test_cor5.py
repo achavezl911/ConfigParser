@@ -961,6 +961,31 @@ class TestOrdenConocido(_Copias):
                 self.assertEqual(len(self.salen(run, 'ST-02')), sale, (mala, sana))
                 self.assertEqual((len(self.avisos(run)), self.codigo(run)), (1, 2))
 
+    def test_una_incompleta_anterior_es_lo_que_habia(self):
+        """Lo que enseña de más se avisa siempre; la verificación solo queda en parte si no se sabe que la entera es posterior."""
+        casos = (('FW-01', 'show access-list', acl('OUT_in', (WEB, 5), (TODO, 9)), ' | include telnet',
+                  'access-list OUT_in line 2 extended %s (hitcnt=0) 0x00000002' % TELNET),
+                 ('ST-02', self.m.cmd, self.m.otra, ' | exclude Serial', re.sub('Serial.*\n', '', self.m.entera)),
+                 ('MG-01', 'show running-config', '', ' | exclude snmp', ''))
+        for check, cmd, entera, filtro, visto in casos:
+            for hora, queda, cuenta in (('08:00:00', 'the complete one, which is newer, is used', True),
+                                        ('12:00:00', 'the complete one is used', False), (None, 'the complete one is used', False)):
+                if entera:
+                    def captura(h, *salida):
+                        return self.m.equipo(*([self.reloj(h)] if h else []) + [salida])
+                    a, b = captura('10:00:00', cmd, entera), captura(hora, cmd + filtro, visto)
+                else:
+                    kw = {'hora': hora} if hora else {}
+                    a = TestConfiguraciones.equipo((cmd, config_ios(hora='10:00:00')))
+                    b = TestConfiguraciones.equipo((cmd + filtro, config_ios('ip http server', **kw)))
+                sola = self.cobertura(self.corre(a))[check]
+                self.assertEqual(sola[0], 'yes', check)
+                for orden in ((a, b), (b, a)):
+                    run = self.corre(*orden)
+                    aviso, = self.avisos(run, 'shows something that the complete one')
+                    self.assertTrue(aviso.endswith('does not have; ' + queda), (check, hora, aviso))
+                    self.assertEqual((self.cobertura(run)[check] == sola, self.codigo(run)), (cuenta, 2), (check, hora))
+
     def test_la_hora_no_sale_de_la_guardada(self):
         def con(cmd, hora):
             return cmd, config_asa(escrita=': Written by ops at %s.000 UTC Mon Jan 5 2026' % hora)

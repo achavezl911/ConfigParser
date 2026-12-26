@@ -252,6 +252,7 @@ def _posterior(a, b):
 SIN_HORA = 'no comparable time: the one with more findings is used'
 SIN_FILTRO = 'the full unfiltered one wins over the filtered one'
 _CAMBIO = 'Last configuration change'
+SE_USA, MAS_NUEVA = 'the complete one is used', 'the complete one, which is newer, is used'
 
 
 def _mejor_config(dev, copias, hallazgos):
@@ -306,9 +307,11 @@ def _lineas_de_mas(c, otras):
     return [t for t in (c.cuerpo[:-1] if c.corte else c.cuerpo) if t not in vistas]
 
 
-def avisar_de_mas(run, dev, cmd, donde, alla, queda='the complete one is used'):
-    """Una captura incompleta enseña algo que la entera no trae: se dice, y deja su verificación evaluada en parte."""
-    cmd['superseded'], cmd['aporta'] = False, True
+def avisar_de_mas(run, dev, cmd, donde, alla, queda=SE_USA):
+    """Una captura incompleta enseña algo que la entera no trae: se dice, y deja su verificación evaluada en parte, salvo que
+    se sepa que la entera es posterior (MAS_NUEVA): es lo que el equipo tenía antes."""
+    if queda != MAS_NUEVA:
+        cmd['superseded'], cmd['aporta'] = False, True
     run.avisar_copias('Device %s: the incomplete capture of "%s" at %s shows something that the complete one at %s does not have; %s'
                       % (dev.device_id, cmd['command'][:60], donde, alla, queda))
 
@@ -416,7 +419,7 @@ def _elegir_config(run, dev, copias, hallazgos):
                 'used': aqui if aqui != alla else vale.lugar(), 'superseded': alla, 'basis': porque[id(c)],
                 'kind': 'filtrada' if c.filtrada else 'completa'})
         elif vale is not None and vale.rango and (c.filtrada or not c.rango) and _lineas_de_mas(c, [vale]):
-            avisar_de_mas(run, dev, c.cmd, c.lugar(), vale.lugar())
+            avisar_de_mas(run, dev, c.cmd, c.lugar(), vale.lugar(), MAS_NUEVA if _posterior(vale, c) else SE_USA)
         if c.cmd['status'] == 'no_end' and not igual:
             _avisar_corte(run, c)
     return vale
@@ -479,10 +482,9 @@ def _elegir_salida(run, dev, copias, hallazgos):
             for c, suya in partes:
                 if c is vale:
                     continue
+                c.cmd['superseded'] = True
                 if not (c.entera and c.sin_filtro) and de_mas(c, piezas(suya), vale, piezas(parte)):
-                    avisar_de_mas(run, dev, c.cmd, c.lugar(), vale.lugar())
-                else:
-                    c.cmd['superseded'] = True
+                    avisar_de_mas(run, dev, c.cmd, c.lugar(), vale.lugar(), MAS_NUEVA if _posterior(vale, c) else SE_USA)
                 if c.cmd['status'] == 'no_end' and limpio(contenido(suya)) != limpio(contenido(parte)):
                     _avisar_corte(run, c)
             continue
@@ -586,8 +588,9 @@ def _elegir_acl(run, dev, copias, hallazgos):
             tiene = set(id_ace(r) for r in filas)
             for c, _p, suyas in tienen:
                 if not any(c is x[0] for x in enteras) and any(id_ace(r) not in tiene and not _a_medias(c, r) for r in suyas):
-                    avisar_de_mas(run, dev, c.cmd, c.lugar(), vale.lugar())
-                    usadas.append(c)
+                    vieja = _posterior(vale, c)
+                    avisar_de_mas(run, dev, c.cmd, c.lugar(), vale.lugar(), MAS_NUEVA if vieja else SE_USA)
+                    usadas += [] if vieja else [c]
             tienen = [(vale, parte, filas)]
         else:
             cortadas.add(nombre)
