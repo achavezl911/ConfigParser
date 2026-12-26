@@ -6,7 +6,7 @@ import re
 
 from .constantes import __version__
 from .ipv4 import mask_to_len
-from .fuentes import INCOMPLETAS, PARTE, por_repetir
+from .fuentes import FILTRADA, PARTE, por_que, por_repetir, rechazado, sin_filtro
 from .comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .redaccion.crudo import command_blocked
 from .parsers.registro import find_parser
@@ -259,15 +259,18 @@ def missing_command_rows(run, devices, tables):
         # 1.8.0 (M3): lo que quedó incompleto se pide otra vez; si su comando muestra secretos, la forma del catálogo
         for c in por_repetir(dev, [x['check'] for x in (tables or {}).get('checks_coverage', ())
                                    if x['device_id'] == dev.device_id and x['reason'].startswith(PARTE)]):
-            cmd = c['command']
+            cmd = sin_filtro(c) if por_que(c) == FILTRADA else c['command']
             if command_blocked(plat, cmd):
                 cmd = next((x for x, _w, _r in catalog or () if getattr(find_parser(fam, x)[0], '__name__', '') == c['parser']), '')
             if cmd and not any(r['device_id'] == dev.device_id and r['command'] == cmd for r in rows):
                 rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'condition': '',
                              'reason': '%s: capture it again' % ('the capture is cut' if c['status'] == 'truncated' else
-                                                                  INCOMPLETAS[c['status']])})
+                                                                  por_que(c))})
     out = []
+    por_id = dict((dev.device_id, dev) for dev in devices)
     for r in rows:
+        if rechazado(por_id[r['device_id']], r['command']):
+            continue   # 1.8.0: el equipo ya dijo que no lo tiene
         why = command_blocked(r['platform'], r['command'])
         if why:
             run.log('missing_commands: command blocked (%s) for %s: %s' % (why, r['device_id'], r['command']))

@@ -1389,6 +1389,14 @@ salida: se dicen en la cobertura. Una respuesta con encabezado o totales en cero
 registros. `OTRA_COSA_RE` es la lista cerrada de formas que un parser acepta por su principio y traen otra cosa (`show
 interfaces history`).
 
+**Un comando que el equipo no admite no es una lectura fallida.** Con `% Invalid input` y equivalentes (`no_admitido`) el
+estado sigue siendo `source_error`, pero la fila lleva `rejected`: para las verificaciones es como no haberlo pedido, y
+`missing_commands` no pide lo que el equipo ya dijo que no tiene (`rechazado`). La excepción es el modo usuario (`equipo>`),
+que rechaza también lo que sí tiene. Un error de permisos o de conexión sí es una lectura fallida.
+
+**Ctrl-C en el prompt no corta nada:** la salida anterior ya había terminado, y un comando que acaba en `^C` no llegó a
+ejecutarse (`control`). Dentro de una salida sí la corta.
+
 **Una pausa del paginador después de la última línea no corta nada.** Primero se mira el cierre: una configuración que
 trae el suyo está entera aunque detrás haya una marca (`trae_cierre`). Sin cierre, decide lo que siguió
 (`entradas.pager_mark`).
@@ -1404,17 +1412,27 @@ suele ir al final no sirve, y **el prompt tampoco**: también sale tras un corte
 | Equipo | Cierre |
 |---|---|
 | IOS; ASA y FTD; pfSense | `end`; `: end`; `</pfsense>` |
-| EdgeOS, VyOS | nodos en orden alfabético: algo no está si ya se ve un nodo posterior. `TRAS_EDGEOS` dice, por verificación, cuál es el que se busca (`interfaces`, `system ntp`, `system syslog`…). Las de NAT, tras `service nat`; si no, `the end of the configuration is not in the capture` |
+| EdgeOS, VyOS | nodos en orden alfabético: algo no está si ya se ve un nodo posterior. `TRAS_EDGEOS` dice, por verificación, cuál es el que se busca (`interfaces`, también para MG-09; `system ntp`, `system syslog`…). Las de NAT, tras `service nat`; si no, `the end of the configuration is not in the capture` |
 | ISE | su última línea, `icmp echo …`; sin ella, como NX-OS **[sin muestra real]** |
 | NX-OS, Dell OS10 | ninguno: nunca prueba una ausencia (`the configuration has no end mark on this platform: …`). Lo que está a la vista se evalúa igual |
 
 ### 21.6. Dependencias declaradas
 
-`FAMILIAS` (familia → parsers) y `USA` (verificación → familias), en `fuentes`. Al final de `evaluate_checks`, `settle`
-pasa a `no` toda fila `yes` que use una fuente incompleta sin copia entera, con `partly evaluated: <comando>: <estado>`.
-`evaluated` solo vale `yes` o `no`: lo leen `--diff`, el HTML, la consola y las herramientas de la oficina. Los hallazgos
+`FAMILIAS` (familia → parsers) y `USA` (verificación → familias), en `fuentes`. `SOLO_EN` dice las familias que una
+verificación solo mira en unas plataformas (MG-02, las rutas en ASA y FTD; MG-09, las reglas de pf en pfSense). Al final
+de `evaluate_checks`, `settle` pasa a `no` toda fila `yes` que use una fuente incompleta sin copia entera, con
+`partly evaluated: <comando>: <estado>`. `evaluated` solo vale `yes` o `no`: lo leen `--diff`, el HTML, la consola y las herramientas de la oficina. Los hallazgos
 se conservan. `tests/netcap/test_fuentes.py` falla si un parser o una verificación no se declara, y daña cada salida de
 las muestras para comprobar que lo que se pierde se avisa y que el daño no **crea** un hallazgo.
+
+**Una salida de operación pedida con filtro** (`| include`, `| exclude`, `| match`; en RouterOS, `print where`) tampoco permite
+decir `evaluated`: `partly evaluated: <comando>: captured with a filter` (`filtradas`), y `missing_commands` la pide sin él.
+No cuenta si hay otra entera del mismo comando, sin filtro o sin su argumento, ni si no trajo nada y la familia tiene otra
+salida entera. Una configuración filtrada sigue la regla de §17.4; en EdgeOS, también FW-07 y FW-08.
+
+**Una fila que ya decía «no …»** solo nombra la salida a la que le falta una parte (`impiden`): una vacía o con error no
+cambia ese motivo. MG-05 y L2-01, si la configuración entera ya respondió, no dependen de su comando (`CONFIG_RESPONDE`).
+RT-03 queda en parte solo en el equipo cuya tabla está cortada, no en los que se comparan con él.
 
 **Las que afirman que algo no está** (`AFIRMAN`, en la prueba): con la configuración cerrada (`afirma_ausencia`), MG-01 a
 MG-06, MG-08 a MG-10, FW-11 y FW-12; con un comando operativo (`prueba_ausencia`), MG-05, ST-06, RT-01, L2-01 y FW-09.

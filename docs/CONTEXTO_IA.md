@@ -314,7 +314,8 @@ lee en modo guion (cada comando conocido abre un comando; el nombre del equipo s
   `control` (control de sesión, contenedor de show tech), `tech_section` (sección de show tech sin parser, no es
   advertencia), `source_error`, `parser_error`, `expected_empty`. Desde la 1.8.0, también `no_end` (el archivo acaba
   sin prompt detrás) y `no_records` (su parser no reconoce el formato): ninguno es advertencia; los dos dejan parcial
-  la verificación que los usa (`ARQUITECTURA.md` §21.4).
+  la verificación que los usa, igual que una salida de operación pedida con filtro. Un comando que el equipo no admite
+  (`% Invalid input`) es `source_error`, pero no deja nada parcial (`ARQUITECTURA.md` §21.4 y §21.6).
 - **Parsers.** Funciones registradas con un decorador `@register((familias), 'firma del comando')`, por ejemplo
   `@register(('clish',), 'show:2 access-control-config:2')`. Las familias son `cisco`, `clish` (FTD), `edgeos`,
   `routeros`, `pfsense` y `hios`; hay 46 parsers. Cada parser declara si está validado con salida real

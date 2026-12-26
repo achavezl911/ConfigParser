@@ -179,7 +179,8 @@ def parse_edgeos_config(block, dev, ctx):
         dev.flags.add('config_complete')
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
                               'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(block.lines),
-                              'complete': complete, 'closed': closed, 'visto': visto_edgeos(lines) if complete else ''})
+                              'complete': complete, 'closed': closed, 'filtered': block.has_filter(),
+                              'visto': visto_edgeos(lines) if complete else ''})
     ctx.platform('edgeos')
     n = 0
     edge_nat = collections.OrderedDict()

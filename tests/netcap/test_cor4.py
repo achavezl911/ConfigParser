@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 from motor import orquestador
-from tests.netcap.test_fuentes import F, HERE, IOS, N, _Corridas
+from tests.netcap.test_fuentes import F, HERE, IOS, N, RECHAZOS, _Corridas
 from netcap.salidas import html as salida_html, reportes  # noqa: E402
 
 VERSION = {
@@ -126,6 +126,21 @@ class TestCierre(_Casos):
                 if visto <= nodo:
                     self.parcial(run, check, F.SIN_FINAL)
 
+    def test_mg09_mira_las_interfaces(self):
+        """Con las interfaces a la vista sale lo que expone la WAN, aunque la captura acabe antes de 'service ssh'."""
+        nodos = ['set firewall name WAN_LOCAL default-action accept', 'set interfaces ethernet eth0 address 198.51.100.4/29',
+                 'set interfaces ethernet eth0 firewall local name WAN_LOCAL', 'set service gui https-port 443', 'set service ssh port 22',
+                 'set system time-zone UTC']
+        for n in range(2, len(nodos) + 1):
+            run = self.corre('admin@lab-er-86:~$ show configuration commands\n%s\nadmin@lab-er-86:~$ exit\n' % '\n'.join(nodos[:n]))
+            for check in ('MG-08', 'MG-09'):
+                self.assertEqual(self.cobertura(run)[check], ('yes', 'evaluated') if n > 3 else ('no', F.SIN_FINAL), (check, n))
+            self.assertEqual(self.salen(run, 'MG-09'), ['WAN_LOCAL default-action'] if n > 3 else [], n)
+        # en EdgeOS no mira la tabla de rutas: que esté cortada no la deja en parte
+        run = self.corre('admin@lab-er-86:~$ show configuration commands\n%s\nadmin@lab-er-86:~$ show ip route\nCodes: K - kernel route\n'
+                         'C    *> 10.94.1.0/24 is directly connected, eth1\n--More--\nadmin@lab-er-86:~$ exit\n' % '\n'.join(nodos))
+        self.assertEqual((self.estado(run, 'show ip route'), self.cobertura(run)['MG-09'][0]), (['truncated'], 'yes'))
+
     def test_sin_prompt_detras_no_esta_entera(self):
         """Las que no escriben un cierre: si el archivo acaba ahí, no sirven ni para comparar capturas."""
         for antes, cmd, cuerpo in (
@@ -208,7 +223,13 @@ class TestAusencia(_Casos):
         'parse_asa_access_list': ('asa', 'show access-list', 'access-list cached ACL log flows: total 0, denied 0 (deny-flow-max 4096)\n'
                                                              '            alert-interval 300'),
         'parse_asa_nat_detail': ('asa', 'show nat detail', 'Manual NAT Policies (Section 1)\nAuto NAT Policies (Section 2)'),
+        'parse_cisco_routes': ('ios', 'show ip route', 'Default gateway is 10.94.1.254\n\nHost               Gateway           Last Use    '
+                                                       'Total Uses  Interface\nICMP redirect cache is empty'),
     }
+    # Otras formas del mismo lector
+    MAS_VACIAS = [('parse_crypto_session', ('ios', 'show crypto session brief', (
+        'Status: A- Active, U - Up, D - Down, I - Idle, S - Standby, N - Negotiating\n        K - No IKE\nivrf = (none)\n'
+        '           Peer      I/F          Username            Group/Phase1_id      Uptime    Status')))]
 
     def corre_vacia(self, so, cmd, texto):
         prompt = {'edgeos': 'admin@lab-er-88:~$ ', 'routeros': '[admin@lab-mt-88] > ', 'aireos': '(Cisco Controller) >'}.get(so, 'lab-sw-88# ')
@@ -218,27 +239,189 @@ class TestAusencia(_Casos):
 
     def test_cada_vacio_declarado(self):
         self.assertEqual(set(self.VACIAS), set(F.VACIO))
-        for lector, (so, cmd, texto) in sorted(self.VACIAS.items()):
+        for lector, (so, cmd, texto) in sorted(self.VACIAS.items()) + self.MAS_VACIAS:
             self.assertEqual(self.corre_vacia(so, cmd, texto), (['parsed'], [lector]))
 
     def test_sin_su_declaracion_no_se_reconoceria(self):
         """Que las muestras de arriba dependan de la regla: sin ella, las que traen cifras quedan 'no_records'."""
         with mock.patch.object(F, '_VACIO_RE', {}):
-            for lector, (so, cmd, texto) in sorted(self.VACIAS.items()):
+            for lector, (so, cmd, texto) in sorted(self.VACIAS.items()) + self.MAS_VACIAS:
                 if any(F.trae_datos('', t) for t in texto.split('\n')):
                     self.assertTrue(F.no_reconocida(lector, cmd, list(enumerate(texto.split('\n')))), lector)
 
     def test_el_hallazgo_sale(self):
         cripto = config_ios('crypto map CM 10 ipsec-isakmp', ' set peer 198.51.100.10')
-        for lector in ('parse_crypto_isakmp_sa', 'parse_crypto_ikev2_sa', 'parse_crypto_session', 'parse_crypto_ipsec_sa'):
-            _so, cmd, texto = self.VACIAS[lector]
-            run = self.corre(cap('lab-sw-84', ('show running-config', cripto), (cmd, texto)))
-            self.assertEqual(self.salen(run, 'ST-06'), ['198.51.100.10'], lector)
+        isakmp = self.VACIAS['parse_crypto_isakmp_sa'][1:]
+        for lector, (_so, cmd, texto) in sorted(self.VACIAS.items()) + self.MAS_VACIAS:
+            if lector in F.FAMILIAS['sa'] and _so == 'ios':
+                for otras in ([], [isakmp]):
+                    run = self.corre(cap('lab-sw-84', ('show running-config', cripto), (cmd, texto), *otras))
+                    self.assertEqual((self.salen(run, 'ST-06'), self.cobertura(run)['ST-06'][0]), (['198.51.100.10'], 'yes'), cmd)
         ruta = config_ios('interface Vlan10', ' ip address 10.94.1.1 255.255.255.0', 'ip route 10.95.0.0 255.255.0.0 10.94.1.77')
         run = self.corre(cap('lab-sw-84', ('show running-config', ruta), ('show ip arp', TestEstados.ARP)))
         self.assertEqual(len(self.salen(run, 'RT-01')), 1)
         run = self.corre(cap('lab-sw-84', ('show ntp associations', '%NTP is not enabled.')))
         self.assertEqual(len(self.salen(run, 'MG-05')), 1)
+
+
+    def test_la_tabla_de_un_switch_sin_enrutamiento(self):
+        conf = ('show running-config', config_ios('interface Vlan10', ' ip address 10.94.1.1 255.255.255.0', 'ip default-gateway 10.94.1.254'))
+        con = self.corre(cap('lab-sw-84', conf, self.VACIAS['parse_cisco_routes'][1:]))
+        self.assertEqual(self.cobertura(con), self.cobertura(self.corre(cap('lab-sw-84', conf))))
+
+
+class TestNoAdmitido(_Casos):
+    """Un comando que el equipo no tiene no es una lectura que falló: la cobertura queda como si no se hubiera pedido."""
+    BRIEF = ('Interface              IP-Address      OK? Method Status                Protocol\n'
+             'Vlan10                 10.94.1.1       YES NVRAM  up                    up')
+    CONF = ('show running-config', config_ios('interface Vlan10', ' ip address 10.94.1.1 255.255.255.0'))
+
+    def pide(self, run):
+        return [r['command'] for r in N.missing_command_rows(run, run.devices, run.tables)]
+
+    def test_no_cambia_la_cobertura_ni_se_pide_otra_vez(self):
+        base = self.corre(cap('lab-sw-84', self.CONF, ('show ip interface brief', self.BRIEF)))
+        familias = set(p for v in F.FAMILIAS.values() for p in v) - set(F.CONFIG + ('parse_ip_int_brief',))
+        cmds = [c for c, _w, _r in N.COMMAND_CATALOG['cisco_ios'] if N.find_parser('cisco', c)[0].__name__ in familias]
+        cmds += ['show crypto ikev2 sa', 'show crypto isakmp sa', 'show ip bgp neighbors']
+        self.assertGreater(len(cmds), 9)
+        for i, rechazo in enumerate(RECHAZOS):
+            uno = [cmds[i % len(cmds)]] if i else cmds   # el primero, con todos a la vez
+            run = self.corre(cap('lab-sw-84', self.CONF, ('show ip interface brief', self.BRIEF), *[(c, rechazo) for c in uno]))
+            self.assertEqual([self.estado(run, c) for c in uno], [['source_error']] * len(uno), rechazo)
+            self.assertEqual(self.cobertura(run), self.cobertura(base), rechazo)
+            self.assertEqual(self.pide(run), [c for c in self.pide(base) if c not in uno], rechazo)
+
+    def test_en_modo_usuario_se_sigue_pidiendo(self):
+        """'equipo>' rechaza así también los comandos que sí tiene."""
+        texto = cap('lab-sw-84', ('show version', VERSION['ios']), ('show ip arp', RECHAZOS[0]))
+        pide = self.pide(self.corre(texto))
+        self.assertEqual(sorted(set(self.pide(self.corre(texto.replace('#', '>')))) - set(pide)), ['show ip arp'])
+        self.assertIn('show ip route', pide)
+
+    def test_st03(self):
+        brief, estado = ('show ip interface brief', self.BRIEF), 'show interfaces status'
+        no_hay = self.cobertura(self.corre(cap('lab-sw-84', self.CONF)))['ST-03']
+        self.assertEqual(no_hay, ('no', 'no interface status'))
+        for salidas, sale in (((brief, (estado, RECHAZOS[0])), ('yes', 'evaluated')), (((estado, RECHAZOS[0]),), no_hay),
+                              ((brief, (estado, '% Authorization failed.')), ('no', F.PARTE + estado + ': answered with an error')),
+                              (((estado, '% Authorization failed.'),), no_hay), (((estado, ''),), no_hay)):
+            self.assertEqual(self.cobertura(self.corre(cap('lab-sw-84', self.CONF, *salidas)))['ST-03'], sale, salidas)
+
+    def test_solo_una_salida_de_sa_rechazada(self):
+        """Sin ninguna otra salida de SA no se sabe nada del par: ni hallazgo ni evaluada."""
+        run = self.corre(cap('lab-sw-84', ('show running-config', config_ios('crypto map CM 10 ipsec-isakmp', ' set peer 198.51.100.10')),
+                             ('show crypto ikev2 sa', RECHAZOS[0])))
+        self.assertEqual(self.salen(run, 'ST-06'), [])
+        self.parcial(run, 'ST-06', 'no SA output')
+
+
+class TestCtrlC(_Casos):
+    """Ctrl-C detiene lo que se está escribiendo: en una salida la corta; en el prompt, la anterior ya había terminado."""
+    ARP = TestEstados.ARP
+    PROMPTS = (('lab-sw-84#', 'show ip arp', ARP), ('lab-sw-84>', 'show ip arp', ARP), ('lab-fw-89/act# ', 'show arp',
+                '\tinside 10.94.1.5 0011.2233.4455 12'),
+               ('admin@lab-er-86:~$ ', 'show arp', 'Address                  HWtype  HWaddress           Flags Mask            Iface\n'
+                                                   '10.94.1.9                ether   00:11:22:33:44:55   C                     eth1'),
+               ('[admin@lab-mt-88] > ', '/ip arp print',
+                ' #   ADDRESS         MAC-ADDRESS       INTERFACE\n 0 D 10.94.1.9       00:11:22:33:44:55 ether1'),
+               ('[2.7.2-RELEASE][admin@lab-pf-82.lab.example]/root: ', 'arp -an',
+                '? (10.94.1.9) at 00:11:22:33:44:55 on igb1 expires in 1 seconds [ethernet]'))
+
+    def test_en_el_prompt(self):
+        for prompt, cmd, salida in self.PROMPTS:
+            antes = '%s%s\n%s\n' % (prompt, cmd, salida)
+            base = self.corre(antes + prompt + 'exit\n')
+            self.assertEqual(self.estado(base, cmd), ['parsed'], cmd)
+            for tecleado in ('^C', '^C^C', '^Z', cmd + '^C', cmd[:-2] + '^C'):
+                run = self.corre('%s%s%s\n%sexit\n' % (antes, prompt, tecleado, prompt))
+                self.assertEqual((self.estado(run, cmd), run.exit_code), (['parsed'], base.exit_code), (prompt, tecleado))
+                self.assertEqual((self.hallazgos(run), self.cobertura(run)), (self.hallazgos(base), self.cobertura(base)), (prompt, tecleado))
+                self.assertEqual(self.estado(run, tecleado), ['control'] if tecleado[0] != '^' else [], (prompt, tecleado))
+            for corte in ('^C\n', '\n^C\n'):
+                run = self.corre('%s%s%sexit\n' % (antes[:-1], corte, prompt))
+                self.assertEqual(self.estado(run, cmd), ['truncated'], (prompt, corte))
+
+    def test_al_salir_del_modo_configuracion(self):
+        texto = 'lab-sw-84#show ip arp\n%s\n%slab-sw-84#exit\n'
+        base = self.corre(texto % (self.ARP, ''))
+        run = self.corre(texto % (self.ARP, 'lab-sw-84#conf t\nlab-sw-84(config)#^Z\n'))
+        self.assertEqual((self.estado(run, 'show ip arp'), run.exit_code), (['parsed'], base.exit_code))
+        # lo que se teclea en ese modo no cambia: el delimitador de un banner no es un Ctrl-C
+        run = self.corre(texto % (self.ARP, 'lab-sw-84(config)#banner motd ^C\nsolo personal autorizado\n^C\n'))
+        self.assertEqual([c['status'] for d in run.devices for c in d.commands], ['parsed', 'control', 'control'])
+
+
+class TestFiltro(_Casos):
+    """Una salida de operación pedida con filtro no dice lo que quitó: la verificación queda en parte y lo que se ve, se queda."""
+    ESTADO = ('Port      Name               Status       Vlan       Duplex  Speed Type\n'
+              'Gi0/1     UP                 connected    10         a-full  a-1000 10/100/1000BaseTX\n'
+              'Gi0/2     CAM                err-disabled 10           auto   auto 10/100/1000BaseTX')
+    OSPF = ('Neighbor ID     Pri   State           Dead Time   Address         Interface\n'
+            '10.94.2.9         1   FULL/DR         00:00:35    10.94.2.9       GigabitEthernet0/0\n'
+            '10.94.2.8         1   EXSTART/DR      00:00:35    10.94.2.8       GigabitEthernet0/0')
+    ACL = ('access-list IN; 2 elements; name hash: 0x1\n'
+           'access-list IN line 1 extended permit tcp any host 10.94.1.5 eq https (hitcnt=5) 0x2\n'
+           'access-list IN line 2 extended permit ip any any (hitcnt=5) 0x3')
+
+    def test_no_queda_evaluada(self):
+        casos = (('ios', 'show interfaces status', self.ESTADO, 'connected', 'err-disabled', ('ST-03',)),
+                 ('ios', 'show ip ospf neighbor', self.OSPF, 'FULL', 'EXSTART', ('ST-01',)),
+                 ('asa', 'show access-list', self.ACL, 'https', '0x3', ('FW-01', 'FW-02', 'FW-04', 'FW-10')))
+        for so, cmd, texto, bueno, malo, checks in casos:
+            entera = (cmd, texto)
+            base = self.corre(cap('lab-sw-84', ('show version', VERSION[so]), entera))
+            esperados = dict((c, self.salen(base, c)) for c in checks)
+            self.assertTrue(any(esperados.values()), cmd)
+
+            def con(filtro, *mas):
+                lineas = [t for t in texto.split('\n') if (filtro.split()[1] in t) == (filtro[0] == 'i')]
+                return self.corre(cap('lab-sw-84', ('show version', VERSION[so]), ('%s | %s' % (cmd, filtro), '\n'.join(lineas)), *mas))
+            for filtro, ve in (('include ' + bueno, bueno), ('exclude ' + malo, bueno), ('include ' + malo, malo)):
+                run = con(filtro)
+                if not run.devices[0].commands[1]['records']:   # sin su encabezado la tabla no se lee: es como no tenerla
+                    self.assertEqual([self.cobertura(run)[c][0] for c in checks], ['no'] * len(checks), filtro)
+                    continue
+                for check in checks:
+                    self.assertEqual(self.cobertura(run)[check], ('no', F.PARTE + cmd + ': ' + F.FILTRADA), (check, filtro))
+                    if ve == malo:
+                        self.assertEqual(self.salen(run, check), esperados[check], (check, filtro))
+                self.assertIn('%s: capture it again\n%s\n' % (F.FILTRADA, cmd), N.missing_commands_text(run, run.devices, run.tables))
+                completo = con(filtro, entera)
+                for check in checks:
+                    self.assertEqual((self.cobertura(completo)[check], self.salen(completo, check)),
+                                     (self.cobertura(base)[check], esperados[check]), (check, filtro))
+            for etapa in N._NEUTRAL_STAGES:   # las que solo evitan el paginador no quitan nada
+                run = self.corre(cap('lab-sw-84', ('show version', VERSION[so]), ('%s | %s' % (cmd, etapa), texto)))
+                self.assertEqual([self.cobertura(run)[c] for c in checks], [self.cobertura(base)[c] for c in checks], etapa)
+
+    def test_un_filtro_no_dice_que_el_formato_es_otro(self):
+        """De unas líneas sueltas no sale ningún registro; con otra salida entera es como no haberlas pedido."""
+        errores = ('show interfaces | include errors', '     3 input errors, 2 CRC, 0 frame, 0 overrun, 0 ignored')
+        run = self.corre(cap('lab-sw-84', ('show ip interface brief', TestNoAdmitido.BRIEF), errores))
+        self.assertEqual((self.estado(run, errores[0]), self.cobertura(run)['ST-03'][0]), (['parsed'], 'yes'))
+        self.assertEqual(self.estado(self.corre(cap('lab-sw-84', (errores[0].split(' |')[0], errores[1]))), 'show interfaces'), ['no_records'])
+
+    def test_en_routeros_se_filtra_con_where(self):
+        _p, cmd, tabla = [x for x in TestCtrlC.PROMPTS if x[0].startswith('[admin@lab-mt')][0]
+        for mas, motivo in (('', ''), (' detail', ''), (' where interface=ether1', F.PARTE + cmd + ': ' + F.FILTRADA)):
+            run = self.corre('[admin@lab-mt-88] > %s%s\n%s\n[admin@lab-mt-88] > /quit\n' % (cmd, mas, tabla))
+            self.assertEqual((self.estado(run, cmd + mas), F.sin_prueba(run.devices[0], 'arp')), (['parsed'], motivo), mas)
+
+    def test_edgeos_con_la_configuracion_filtrada(self):
+        """FW-07 y FW-08 leen el NAT de la configuración: la parte que pasó el filtro no dice lo que hay en la otra."""
+        nodos = ['set interfaces ethernet eth0 address 198.51.100.4/29', 'set service nat rule 10 destination port 8080',
+                 'set service nat rule 10 type destination', 'set service nat rule 5010 outbound-interface eth0',
+                 'set service nat rule 5010 type masquerade', 'set service ssh port 22', 'set system time-zone UTC']
+        cmd = 'show configuration commands'
+
+        def con(filtro, ve):
+            return self.corre('admin@lab-er-86:~$ %s%s\n%s\nadmin@lab-er-86:~$ exit\n' % (cmd, filtro, '\n'.join(n for n in nodos if ve in n)))
+        self.assertEqual(self.cobertura(con('', ''))['FW-07'], ('yes', 'evaluated'))
+        for filtro in ('5010', 'service'):
+            run = con(' | match ' + filtro, filtro)
+            for check in ('FW-07', 'FW-08'):
+                self.parcial(run, check, F.PARTE + cmd + ': ' + F.FILTRADA)
 
 
 class TestRegresiones(_Casos):
@@ -377,6 +560,72 @@ class TestSalidasIncompletas(_Casos):
         for texto, estado, n in ((entera + origen % (2, 2), 'parsed', 2), (entera, 'truncated', 1)):
             run = self.corre(cap('lab-fw-89', ('show version', VERSION['asa']), ('show nat detail', texto)))
             self.assertEqual((self.estado(run, 'show nat detail'), len(run.devices[0].nat)), ([estado], n))
+        # con muchas redes el origen ocupa varias líneas: no es un corte mientras se vea su traducción
+        redes = '\n    Source - Origin: 10.94.0.0/16, 10.93.0.0/16, 10.92.0.0/16\n                     10.91.0.0/16, 10.90.0.0/16'
+        fin = ', Translated: 10.94.0.0/16\n                     10.93.0.0/16'
+        for texto, estado, n in ((entera + redes + fin, 'parsed', 2), (entera + redes.replace('10.91', '10.89\n     10.91') + fin, 'parsed', 2),
+                                 (entera + redes, 'truncated', 1), (entera + redes.split('\n   ')[0], 'truncated', 1)):
+            run = self.corre(cap('lab-fw-89', ('show version', VERSION['asa']), ('show nat detail', texto)))
+            self.assertEqual((self.estado(run, 'show nat detail'), len(run.devices[0].nat)), ([estado], n), texto[-60:])
+        aviso = '\n%ASA-6-302013: Built inbound TCP connection 4242 for outside:10.94.7.7/443'
+        for texto in (entera + redes + fin, entera + redes + fin + '\n    Destination - Origin: 10.95.0.0/16, Translated: 10.95.0.0/16',
+                      entera + (redes + fin).replace('\n', aviso + '\n') + aviso):
+            regla2 = self.corre(cap('lab-fw-89', ('show version', VERSION['asa']), ('show nat detail', texto))).devices[0].nat[1]
+            self.assertEqual((regla2['original'], regla2['translated']),
+                             ('10.94.0.0/16, 10.93.0.0/16, 10.92.0.0/16, 10.91.0.0/16, 10.90.0.0/16', '10.94.0.0/16, 10.93.0.0/16'))
+        self.assertEqual(self.salen(self.corre(cap('lab-fw-89', ('show version', VERSION['asa']), ('show nat detail', entera + redes + fin))),
+                                    'FW-08'), ['manual 1', 'manual 2'])
+
+    def test_un_puerto_caido_con_la_configuracion_cortada(self):
+        """ST-03: su 'shutdown' puede estar en lo que falta; el de la sección que se ve entera sí sale."""
+        conf = '!Command: show running-config\nversion 9.3(8)\nhostname lab-sw-85\n' + '\n'.join(
+            'interface port-channel%d\n  no switchport\n  ip address 10.94.%d.1/24' % (n, n) for n in (1, 2))
+        puertos = ('show interface status', '-' * 80 + '\nPort          Name               Status    Vlan      Duplex  Speed   Type\n' + '-' * 80 +
+                   '\nPo1           --                 down      routed    auto    auto    --'
+                   '\nPo2           --                 down      routed    auto    auto    --')
+        for cola, salen, sale in (('\nline vty', ['port-channel1', 'port-channel2'], ('yes', 'evaluated')),
+                                  ('\n --More-- ', ['port-channel1'], ('no', F.PARTE + 'show running-config: cut')),
+                                  ('\n  shutdown\nline vty', ['port-channel1'], ('yes', 'evaluated'))):
+            run = self.corre(cap('lab-sw-85', ('show version', VERSION['nxos']), ('show running-config', conf + cola), puertos))
+            self.assertEqual((self.salen(run, 'ST-03'), self.cobertura(run)['ST-03']), (salen, sale), cola)
+
+    def test_mg02_solo_mira_las_rutas_en_asa(self):
+        """En IOS solo lee las vty; en ASA, la interfaz externa puede salir de la ruta por defecto."""
+        asa = ': Saved\nASA Version 9.12(4)\nhostname lab-fw-89\ninterface GigabitEthernet1/1\n nameif wan\n ip address 10.94.9.1 255.255.255.0\n' \
+              'http server enable\nhttp 10.94.0.0 255.255.0.0 wan\n: end'
+        ruta = 'O*E2     0.0.0.0 0.0.0.0 [110/1] via 10.94.9.2, 1w0d, wan\n'
+        for so, cmd, conf in (('ios', 'show ip route', config_ios('line vty 0 4', ' transport input ssh')), ('asa', 'show route', asa)):
+            for tabla in ('% Authorization failed.', 'S        10.95.0.0 255.255.0.0 [1/0] via 10.94.9.7, wan\n<--- More --->'):
+                run = self.corre(cap('lab-fw-89', ('show running-config', conf), (cmd, tabla)))
+                self.assertEqual(self.cobertura(run)['MG-02'][0], 'yes' if so == 'ios' else 'no', (so, tabla))
+        # si la ruta por defecto ya se vio, lo que falte de la tabla no cambia nada
+        run = self.corre(cap('lab-fw-89', ('show running-config', asa), ('show route', ruta + '<--- More --->')))
+        self.assertEqual((self.cobertura(run)['MG-02'], len(self.salen(run, 'MG-02'))), (('yes', 'evaluated'), 1))
+
+    def test_mg05_con_la_configuracion_entera(self):
+        """La configuración ya dice si hay NTP: lo que falte de su salida no deja la verificación en parte."""
+        ntp = 'show ntp associations'
+        for lineas, hay in ((('ntp server 192.0.2.1',), 0), ((), 1)):
+            for salida in ('', '% Authorization failed.',
+                           '  address         ref clock       st   when   poll reach  delay  offset   disp\n --More-- '):
+                run = self.corre(cap('lab-sw-84', ('show running-config', config_ios(*lineas)), (ntp, salida)))
+                self.assertEqual((self.cobertura(run)['MG-05'], len(self.salen(run, 'MG-05'))), (('yes', 'evaluated'), hay), (lineas, salida))
+                self.parcial(self.corre(cap('lab-sw-84', (ntp, salida))), 'MG-05', F.PARTE + ntp)
+
+    def test_repositorio_de_ise(self):
+        conf = 'Generating configuration...\nhostname lab-ise-01\nservice sshd enable\nrepository LAB\n  url %s://192.0.2.9/cfg\nicmp echo on'
+        for esquema, salen in (('ftp', ['repository ftp']), ('sftp', [])):
+            run = self.corre(cap('lab-ise-01/admin', ('show running-config', conf % esquema)))
+            self.assertEqual((self.salen(run, 'MG-10'), self.cobertura(run)['MG-10'][0]), (salen, 'yes'), esquema)
+
+    def test_donde_no_hace_falta_un_prompt_detras(self):
+        """Una configuración pedida con filtro nunca prueba que algo falte, y un respaldo es el archivo entero."""
+        nxos = '!Command: show running-config\nversion 9.3(8)\nhostname lab-sw-85\ninterface Vlan10\n  no shutdown\n'
+        for texto, estado in (('lab-sw-84#show running-config | include ntp\nntp server 192.0.2.1\n', 'parsed'),
+                              ('lab-sw-85#show running-config | exclude password\n' + nxos, 'parsed'),
+                              ('lab-sw-85#show running-config\n' + nxos, 'no_end'), (nxos, 'parsed')):
+            run = self.corre(texto)
+            self.assertEqual([c['status'] for d in run.devices for c in d.commands], [estado], texto[:60])
 
 
 class TestReglaPropia(_Casos):

@@ -122,7 +122,7 @@ def motivo_sin_afirmar(dev, clave, otro):
     """Por qué no se puede afirmar que faltan las líneas de `clave`; si no es por el filtro ni por el cierre, `otro`."""
     if excluida_por_filtro(dev, clave):
         return MOTIVO_FILTRO
-    return SIN_FINAL if sin_final_edgeos(dev, clave) else MOTIVO_SIN_CIERRE if sin_cierre(dev) else otro
+    return SIN_FINAL if any(m == SIN_FINAL for _cb, m in sin_final_edgeos(dev, clave)) else MOTIVO_SIN_CIERRE if sin_cierre(dev) else otro
 
 
 def seccion_entera(dev, ref_):

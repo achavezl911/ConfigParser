@@ -811,11 +811,18 @@ def parse_asa_nat_detail(block, dev, ctx):
     """show nat detail: sección manual/auto, línea, tipo, interfaces, original/traducido, contadores."""
     section = ''
     cur = None
+    origen = ''   # 1.8.0: la línea 'Source - Origin' abierta; con muchas redes ocupa varias
     n = 0
     for ln, t in block.lines:
         s = t.strip()
         if not s:
             continue
+        if s.startswith('Source - '):
+            origen = s
+        elif re.match(r'\w+ - |\d+\s+\(|\w+ NAT Policies', s):
+            origen = ''
+        elif origen and '%' not in s:   # un mensaje de consola en medio no es parte del origen
+            s = origen = origen + (', ' if origen[-1].isalnum() and s[0].isdigit() else ' ') + s
         m = re.match(r'^(Manual|Auto) NAT Policies \(Section (\d+)\)', s)
         if m:
             if m.group(1) == 'Auto':
