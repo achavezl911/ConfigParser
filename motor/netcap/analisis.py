@@ -13,7 +13,7 @@ from .util import dot_id, fs_path, host_key, normalize_cisco_timestamp, ref, si_
 from .ipv4 import is_ipv4, make_net
 from .comandos import patron_exclusion
 from .modelo import expand_iface, iface_key
-from .parsers.comunes import TZ_OFFSETS, expand_vlan_list
+from .parsers.comunes import TZ_OFFSETS, expand_vlan_list, nombre_iface
 from .parsers.cisco import config_iface_vrf, config_syslog_server
 from .parsers.conmutacion import config_span
 from .politicas.vistas import entry_ifs
@@ -539,7 +539,7 @@ def _config_vrfs(cb):
         if not toks:
             continue
         if not t[0].isspace():
-            cur = iface_key(toks[1]) if toks[0] == 'interface' and len(toks) > 1 else None
+            cur = iface_key(nombre_iface(toks)) or None if toks[0] == 'interface' else None
             if cur is not None:
                 out.setdefault(cur, ('', ''))
         elif cur is not None and config_iface_vrf(toks) is not None:
@@ -631,7 +631,7 @@ def _config_syslog(cb, firewall):
         if key:
             servers.setdefault(key, (t, ref(cb['file'], ln)))
         if not t[0].isspace():
-            cur = iface_key(toks[1]) if toks[0] == 'interface' and len(toks) > 1 else None
+            cur = iface_key(nombre_iface(toks)) or None if toks[0] == 'interface' else None
         elif firewall and cur is not None and toks[0] == 'nameif' and len(toks) > 1:
             nameifs.append({'iface': cur, 'nameif': toks[1], 'state': ''})
     return servers, nameifs

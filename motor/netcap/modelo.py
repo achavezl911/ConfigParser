@@ -2,6 +2,7 @@
 """Estructuras por equipo: DeviceData, Record, Block y auxiliares"""
 
 import collections
+import datetime
 import hashlib
 import re
 import sys
@@ -25,8 +26,13 @@ def _build_abbrev_map():
 IFACE_ABBREV_MAP = _build_abbrev_map()
 
 
+_SPACED_IFACE_RE = re.compile(r'^([A-Za-z][A-Za-z-]*) (\d[\d/.:]*)$')
+
+
 def expand_iface(name):
-    """Expande abreviaturas Cisco: Gi1/0/1 -> GigabitEthernet1/0/1, Vl30 -> Vlan30."""
+    """Expande abreviaturas Cisco: Gi1/0/1 -> GigabitEthernet1/0/1, Vl30 -> Vlan30. El espacio de Dell y Cisco ISE no
+    cuenta, tampoco con un nombre que no se abrevia: Te 1/5 -> TenGigabitEthernet1/5, fortyGigE 1/49 -> fortyGigE1/49."""
+    name = name and _SPACED_IFACE_RE.sub(r'\1\2', name)
     m = re.match(r'^([A-Za-z][A-Za-z-]*?)(\d.*)$', name or '')
     if not m:
         return name
@@ -41,8 +47,91 @@ def expand_iface(name):
 
 
 def iface_key(name):
-    """Llave de interfaz para unir fuentes con abreviaturas distintas."""
-    return expand_iface(name).lower()
+    """Llave de interfaz para unir fuentes con abreviaturas distintas. El puerto de gestión tiene dos nombres en Dell OS10:
+    mgmt1/1/1 en la configuración y Management 1/1/1 en 'show interface'."""
+    return re.sub(r'^management(?=\d)', 'mgmt', expand_iface(name).lower())
+
+
+# En estas plataformas el nombre de una interfaz es libre: 'vlan 10' y 'vlan10' pueden ser dos (RouterOS)
+FREE_NAMES = frozenset(('routeros', 'edgeos', 'pfsense', 'hios'))
+_ADMIN_DOWN = 'administratively down'
+_REF_LINE_RE = re.compile(r'^(.+):(\d+)(?:-\d+)?$')
+
+
+# La hora a la que NX-OS escribió la configuración: '!Time: Tue Jun  2 10:00:00 2026'
+_NXOS_TIME_RE = re.compile(r'^!Time:\s*\w{3}\s+(\w{3})\s+(\d{1,2})\s+(\d{1,2}):(\d\d):(\d\d)\s+(\d{4})')
+
+
+def _config_time(cb):
+    """(hora, zona) de una configuración: 'Last configuration change' o, en NX-OS, '!Time:'. None si no se lee o si es de un
+    reloj sin poner, que arranca en 1993 o en 2002."""
+    for t in (t.strip() for _ln, t in cb['lines']):
+        m, nx = LAST_CONFIG_CHANGE_RE.match(t), _NXOS_TIME_RE.match(t)
+        if m:
+            year, mon, rest, zone = m.group(6), m.group(4), m.group(5, 1, 2, 3), m.group(0).split()[-5].upper()
+        elif nx:
+            year, mon, rest, zone = nx.group(6), nx.group(1), nx.group(2, 3, 4, 5), ''
+        else:
+            continue
+        try:
+            when = datetime.datetime(int(year), MONTHS.get(mon.lower(), 0), *[int(x) for x in rest])
+        except ValueError:
+            return None
+        return (when, zone) if when.year >= 2010 else None
+    return None
+
+
+def _capture_times(dev):
+    """Las horas de las configuraciones en uso de una sesión, para saber si es posterior a otra. Vacío si no se sabe: sin una
+    completa o si alguna completa no dice la suya. show startup-config no cuenta: su hora es la de un cambio viejo."""
+    running = [cb for cb in dev.config_blocks if not cb.get('startup')]
+    full = [cb for cb in running if cb.get('complete') or cb.get('exclude') is not None]
+    if not full or None in [_config_time(cb) for cb in full]:
+        return ()
+    return tuple(sorted(set(x for x in map(_config_time, running) if x)))
+
+
+def _oper_seen(rec, times):
+    """Cómo vio una sesión la interfaz: [(horas de su configuración, estado, línea, oper, admin)], para compararla con otras."""
+    off = rec['admin'] == 'down' and rec['oper'] not in ('err-disabled', 'up', 'connected')
+    if not rec['oper'] and not off:
+        return []
+    return [(times, _ADMIN_DOWN if off else rec['oper'], rec.get('status_ref') or (rec['refs'] or [''])[-1],
+             rec['oper'] or 'down', rec['admin'])]
+
+
+def _newest(x):
+    """Para elegir siempre la misma fila de oper_seen entre varias, sin importar en qué orden se leyeron."""
+    return x[0][-1:], x[1], x[3], x[4], x[2]
+
+
+def _is_later(a, b):
+    """True si se sabe que la fila a de oper_seen es posterior a la b: por las horas de su configuración (todas; con zonas
+    distintas, por más de 26 h) o por ir después en el mismo archivo. Si las dos cosas se contradicen, no se sabe."""
+    def after(xs, ys):
+        return bool(xs and ys) and all(x[0] - y[0] > datetime.timedelta(hours=0 if x[1] == y[1] else 26)
+                                       for x in xs for y in ys)
+    ra, rb = _REF_LINE_RE.match(a[2]), _REF_LINE_RE.match(b[2])
+    lines = int(ra.group(2)) - int(rb.group(2)) if ra and rb and ra.group(1) == rb.group(1) else 0
+    return (after(a[0], b[0]) or lines > 0) and not (after(b[0], a[0]) or lines < 0)
+
+
+def _choose_oper(rec, seen):
+    """El estado que vale si alguna captura vio la interfaz err-disabled; admin y oper, los de la misma captura. Solo lo
+    contradice un puerto arriba o apagado: 'down' y 'notconnect' lo cuentan con menos detalle. Vale el más reciente; si no se
+    sabe cuál es, err-disabled, y oper_conflict lleva los dos para avisar. No depende del orden de los archivos."""
+    rec['oper_conflict'] = ()
+    err = [x for x in seen if x[1] == 'err-disabled']
+    if not err:
+        return
+    clear = [x for x in seen if x[1] in ('up', 'connected', _ADMIN_DOWN)]
+    live = [x for x in err if not any(_is_later(o, x) for o in clear)]
+    against = [x for x in clear if not any(_is_later(o, x) for o in err)]
+    last = [x for x in seen if x not in err and not any(_is_later(o, x) for o in seen)]
+    best = max(live or last or against or err, key=_newest)
+    rec['status_ref'], rec['oper'], rec['admin'] = best[2:]
+    if live and against:
+        rec['oper_conflict'] = (max(live, key=_newest), max(against, key=_newest))
 
 
 class DeviceData(object):
@@ -77,6 +166,7 @@ class DeviceData(object):
             setattr(self, a, [])
         self.superseded_config_blocks = []   # configuraciones completas reemplazadas por una más reciente
         self.config_conflicts = []           # [{usada, reemplazada, criterio}]
+        self.oper_seen = None                # al unir: {interfaz: cómo la vio cada sesión} (_oper_seen)
 
     # --- hechos simples ---
     def set_fact(self, key, value, override=False):
@@ -87,26 +177,32 @@ class DeviceData(object):
             self.facts[key] = value
 
     # --- interfaces ---
+    def iface_id(self, name):
+        """La llave de una interfaz en este equipo: iface_key o, donde el nombre es libre, el nombre como está escrito."""
+        if FREE_NAMES & (self.platform_hits | self.prompt_families) and _SPACED_IFACE_RE.match(name or ''):
+            return name.lower()
+        return iface_key(name)
+
     def iface(self, name):
         """Devuelve (creando si hace falta) la interfaz con ese nombre."""
-        k = iface_key(name)
+        k = self.iface_id(name)
         rec = self.ifaces.get(k)
         if rec is None:
             rec = {'interface': name, 'nameif': '', 'vrf': '', 'ipv4': '', 'prefix_len': '', 'standby_ip': '',
                    'secondary': [], 'vip': [], 'admin': '', 'oper': '', 'vlan': '', 'security_level': '',
                    'management_only': None, 'description': '', 'refs': []}
             self.ifaces[k] = rec
-        elif len(expand_iface(name)) > len(rec['interface']) and expand_iface(name) == name:
+        elif len(name) > len(rec['interface']) and expand_iface(name) == name.replace(' ', ''):
             rec['interface'] = name
         return rec
 
     def iface_by_nameif(self, nameif):
-        """Busca una interfaz por su nameif/zona (sin distinguir mayúsculas)."""
+        """Busca una interfaz por su nameif/zona (sin distinguir mayúsculas) o, donde el nombre es libre, por su nombre."""
         n = (nameif or '').lower()
         for rec in self.ifaces.values():
             if rec['nameif'] and rec['nameif'].lower() == n:
                 return rec
-        return None
+        return self.ifaces.get(n) if n and self.iface_id(n) != iface_key(n) else None
 
     # --- alcance de la configuración (D26) ---
     def config_scope(self):
@@ -193,6 +289,10 @@ class DeviceData(object):
         filtrada; sin esa marca, la del archivo procesado después) y la otra queda solo en configs_sanitized,
         marcada como reemplazada."""
         mine, theirs = self.latest_full_config(), other.latest_full_config()
+        for dev in (self, other):   # antes de quitar la configuración reemplazada
+            if dev.oper_seen is None:
+                times = _capture_times(dev)
+                dev.oper_seen = dict((k, _oper_seen(rec, times)) for k, rec in dev.ifaces.items())
         other_newer = False
         if mine and theirs and mine['sig'] != theirs['sig']:
             short, long_ = sorted((mine['body'], theirs['body']), key=len)
@@ -239,6 +339,11 @@ class DeviceData(object):
                         mine[field] = val
                 elif val and (other_newer or not mine.get(field)):
                     mine[field] = val
+        for k, seen in other.oper_seen.items():
+            mine = self.oper_seen.setdefault(k, [])
+            mine.extend(x for x in seen if x not in mine)
+            if k in self.ifaces:
+                _choose_oper(self.ifaces[k], mine)
         for k, v in other.vrfs.items():
             self.vrfs.setdefault(k, v)
         for k, v in other.acl_meta.items():

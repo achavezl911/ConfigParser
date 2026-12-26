@@ -15,9 +15,9 @@ from .registro import command_tokens, register
 from .acl_cisco import clase_acl, leer_ace, sin_alias, tabla_names
 from .acl_cisco import PORT_OPS, _take_port, port_number  # noqa: F401 (los importan vistas y ayudas)
 from .asa_estado import leer_failover
-from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
-                      _new_neighbor, _rancid_vlan_line, expand_vlan_list, iface_shown, port_state, ports_shown,
-                      route_table_shown)
+from .comunes import (IFACE_NAME_RE, RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
+                      _new_neighbor, _rancid_vlan_line, anotar_oper, expand_vlan_list, iface_shown, nombre_iface,
+                      norm_oper, port_state, ports_shown, route_table_shown)
 
 
 # =============================================================================
@@ -354,16 +354,14 @@ def parse_ip_int_brief(block, dev, ctx):
         st = m.group('status').lower()
         if st.startswith('admin'):
             rec['admin'] = 'down'
-            rec['oper'] = 'down'
+            anotar_oper(rec, 'down', block.ref(ln), apagado=True, cita=True)
         else:
             rec['admin'] = 'up'
-            if rec['oper'] != 'err-disabled':
-                rec['oper'] = 'up' if m.group('proto').lower() == 'up' else 'down'
+            anotar_oper(rec, 'up' if m.group('proto').lower() == 'up' else 'down', block.ref(ln), cita=True)
         iface_shown(dev, block, ln, m.group('if'), state='administratively down' if st.startswith('admin') else
                     m.group('proto').lower())
         rec['ip_method'] = m.group('method')
         rec['refs'].append(block.ref(ln))
-        rec['status_ref'] = block.ref(ln)   # evidencia de ST-03: la línea del estado, no la configuración
         n += 1
     return n
 
@@ -388,7 +386,8 @@ def parse_ios_int_status(block, dev, ctx):
             continue
         if not tt.strip() or re.match(r'^\s*-{5,}\s*$', tt):
             continue
-        port = tt.split()[0]
+        m = IFACE_NAME_RE.match(tt.strip())   # puede quedar un espacio delante, del paginador
+        port = m.group(0) if m else tt.split()[0]
         name_start = max(header['name'], len(port) + 1)
         name = tt[name_start:header['status']].strip() if len(tt) > name_start else ''
         if name == '--':
@@ -397,7 +396,9 @@ def parse_ios_int_status(block, dev, ctx):
         if not rest:
             clean = False   # una fila cortada
             continue
-        status = rest[0].lower()
+        if norm_oper(rest[0]) != 'err-disabled' and norm_oper(' '.join(rest[:2])) == 'err-disabled':
+            rest[:2] = [' '.join(rest[:2])]   # 'Error disabled'
+        status = norm_oper(rest[0])
         vlan = rest[1] if len(rest) > 1 else ''
         if header.get('dell'):
             extra = {'port_status': rest[0]}
@@ -407,7 +408,7 @@ def parse_ios_int_status(block, dev, ctx):
         if header.get('dell'):
             vlan = tt[header['vlan']:].split()[0] if len(tt) > header['vlan'] and tt[header['vlan']:].split() else ''
             status = {'up': 'connected', 'down': 'notconnect'}.get(status, status)
-        if re.match(r'^[A-Za-z][A-Za-z-]*\d[\d/.:]*$', port):
+        if m:
             shown.append((ln, port, port_state(status)))
             clean = clean and len(rest) >= header['fields']   # con menos, es una fila cortada
         elif not re.match(r'^Port\s+Name\s+Status\b', tt):   # el encabezado puede repetirse
@@ -417,19 +418,18 @@ def parse_ios_int_status(block, dev, ctx):
         if name and not rec['description']:
             rec['description_short'] = name
         if status == 'connected':
-            rec['oper'] = 'up'
+            anotar_oper(rec, 'up', block.ref(ln), cita=True)
             rec['admin'] = rec['admin'] or 'up'
         elif status == 'disabled':
             rec['admin'] = 'down'
-            rec['oper'] = 'down'
+            anotar_oper(rec, 'down', block.ref(ln), apagado=True, cita=True)
         else:
-            rec['oper'] = status
+            anotar_oper(rec, status, block.ref(ln), cita=True)
             if status in ('notconnect', 'err-disabled'):
                 rec['admin'] = rec['admin'] or 'up'
         if vlan:
             rec['vlan'] = vlan
         rec['refs'].append(block.ref(ln))
-        rec['status_ref'] = block.ref(ln)
         n += 1
     ports_shown(dev, block, shown, 'show:2 interfaces:3 status:2', clean, shown[-1][0] if shown else 0)
     return n
@@ -1134,9 +1134,9 @@ def _parse_asa_config(block, dev, ctx):
             elif k == 'hostname' and len(toks) > 1:
                 dev.set_fact('config_hostname', toks[1])
                 ctx.set_hostname(toks[1], 'config')
-            elif k == 'interface' and len(toks) > 1:
+            elif k == 'interface' and nombre_iface(toks):
                 ctxl = 'interface'
-                cur_if = dev.iface(toks[1])
+                cur_if = dev.iface(nombre_iface(toks))
                 if cur_if['management_only'] is None:
                     cur_if['management_only'] = False
                 cur_if['refs'].append(r)
@@ -1302,6 +1302,8 @@ def _parse_ios_config(block, dev, ctx):
     cur_if = None
     cur_line = None
     cur_vrf = None
+    cur_ospf = ''
+    passive = []
     cur_vlans = []
     for ln, t in block.lines:
         s = t.strip()
@@ -1333,9 +1335,9 @@ def _parse_ios_config(block, dev, ctx):
                 ctx.set_hostname(toks[1], 'config')
             elif k == 'version' and len(toks) > 1:
                 dev.set_fact('config_version', toks[1])
-            elif k == 'interface' and len(toks) > 1:
+            elif k == 'interface' and nombre_iface(toks):
                 ctxl = 'interface'
-                cur_if = dev.iface(toks[1])
+                cur_if = dev.iface(nombre_iface(toks))
                 cur_if['refs'].append(r)
                 cur_if['in_config'] = True
                 n += 1
@@ -1344,6 +1346,7 @@ def _parse_ios_config(block, dev, ctx):
                 cur_vrf = dev.vrfs.setdefault(toks[2], {'rd': '', 'interfaces': [], 'ref': r})
             elif k == 'router' and len(toks) >= 3 and toks[1] == 'ospf':
                 ctxl = 'ospf'
+                cur_ospf = toks[2]
             elif k == 'router' and len(toks) >= 3 and toks[1] == 'bgp':
                 ctxl = 'bgp'
                 dev.set_fact('bgp_local_as_cfg', toks[2])
@@ -1445,6 +1448,10 @@ def _parse_ios_config(block, dev, ctx):
                                                   'ref': r})
         elif ctxl == 'vrf' and cur_vrf is not None and toks[0] == 'rd' and len(toks) > 1:
             cur_vrf['rd'] = toks[1]
+        elif ctxl == 'ospf' and 'passive-interface' in toks[:2] and toks[-1] != 'passive-interface':
+            name = nombre_iface(toks[toks.index('passive-interface'):])
+            passive.append({'iface': '*' if name == 'default' else iface_key(name), 'on': toks[0] != 'no',
+                            'process': cur_ospf, 'ref': r})
         elif ctxl == 'ospf' and toks[0] == 'router-id' and len(toks) > 1:
             dev.cfg['ospf_router_id'].append({'value': toks[1], 'ref': r})
         elif ctxl == 'bgp' and toks[:2] == ['bgp', 'router-id'] and len(toks) > 2:
@@ -1454,6 +1461,9 @@ def _parse_ios_config(block, dev, ctx):
                 cur_line['access_class'] = toks[1]
             elif toks[:2] == ['transport', 'input']:
                 cur_line['transport'] = [x.lower() for x in toks[2:]]
+    # Cortada dentro de 'router ospf', un 'no passive-interface' pudo quedar fuera: 'default' no prueba nada
+    cut = cur_ospf if ctxl == 'ospf' and block.sin_final() else None
+    dev.cfg['ospf_passive'].extend(x for x in passive if x['iface'] != '*' or x['process'] != cut)
     return n
 
 
@@ -1679,7 +1689,7 @@ def parse_nxos_ip_brief(block, dev, ctx):
             continue
         rec = dev.iface(m.group(1))
         rec['ipv4'] = rec['ipv4'] or m.group(2)
-        rec['oper'] = m.group(3)
+        anotar_oper(rec, m.group(3), block.ref(ln), apagado=m.group(5) == 'down')
         rec['admin'] = m.group(5)
         if vrf and vrf != 'default':
             rec['vrf'] = rec['vrf'] or vrf

@@ -11,7 +11,7 @@ from .. import fuentes
 from ..ipv4 import iface_net, is_ipv4, make_net
 from ..modelo import _ref_inside, iface_key
 from ..dominios import iface_domain
-from ..parsers.comunes import expand_vlan_list
+from ..parsers.comunes import expand_vlan_list, nombre_iface
 from ..consolidacion import route_is_artifact
 from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_NTP_DUDOSO,
                      MOTIVO_SIN_REFERENCIA, MOTIVO_SIN_SPAN, MOTIVO_SOLO_NTP, MOTIVO_VRF_DUDOSA, MOTIVOS_SPAN, P2P_IFACE_RE,
@@ -81,6 +81,14 @@ def _ntp_sync(dev):
         len(rows), '' if len(rows) == 1 else 's', '; '.join(shown), '; ...' if len(rows) > 4 else ''), e['ref']
 
 
+def _ospf_passive_cfg(dev, oi):
+    """True si la configuración declara pasiva esa interfaz en su proceso; lo que dice de ella gana a 'default'."""
+    rows = [x for x in dev.cfg['ospf_passive'] if x['process'] == oi.get('process')]
+    said = set(x['on'] for x in rows if x['iface'] == iface_key(oi['interface'])) or \
+        set(x['on'] for x in rows if x['iface'] == '*')
+    return said == {True}
+
+
 class CheckEngineV12(object):
     """Mezcla de métodos de verificación v1.2.0 (se agregan a CheckEngine)."""
 
@@ -134,6 +142,7 @@ class CheckEngineV12(object):
 
     def v12_checks(self, dev, devices):
         did = dev.device_id
+        self._oper_conflicts(dev)
         self._mg08_mg09(dev)
         self._fw11_fw12(dev)
         self._st04(dev)
@@ -146,6 +155,15 @@ class CheckEngineV12(object):
         self._l201(dev)
         self._l202_l203(dev)
         return did
+
+    def _oper_conflicts(self, dev):
+        """Aviso (código 2) de las interfaces que una captura da por err-disabled y otra no, sin saber cuál es posterior."""
+        rows = sorted('%s (%s)' % (rec['interface'], ', '.join('%s %s' % (x[2], x[1]) for x in rec['oper_conflict']))
+                      for rec in dev.ifaces.values() if rec.get('oper_conflict'))
+        if rows:
+            self.run.warn('Device %s: the captures disagree on the status of %s%s, and which one is newer is not known: '
+                          'err-disabled is used' % (dev.device_id, '; '.join(rows[:8]),
+                                                    ' and %d more' % (len(rows) - 8) if len(rows) > 8 else ''))
 
     # --- MG-08 / MG-09 ---
     def _mg08_mg09(self, dev):
@@ -334,13 +352,22 @@ class CheckEngineV12(object):
         self.cover(did, 'ST-04', True, 'evaluated')
         with_nbr = set(iface_key(n['local_interface']) for n in dev.neighbors
                        if n['protocol'] == 'ospf' and n.get('local_interface'))
+        known = set(iface_key(oi['interface']) for oi in dev.ospf_interfaces if oi['passive'])
         for oi in dev.ospf_interfaces:
             if oi['enabled'] != 'yes' or oi['passive'] == 'yes' or oi['network_type'].upper() == 'LOOPBACK' or \
-                    not oi['status'].startswith('up') or oi['interface'].lower().startswith('lo'):
+                    not oi['status'].startswith('up') or oi['interface'].lower().startswith('lo') or \
+                    oi['ospf_state'].upper() == 'LOOP':
                 continue
-            if oi['neighbors'] == 0 and iface_key(oi['interface']) not in with_nbr:
+            if oi['neighbors'] != 0 or iface_key(oi['interface']) in with_nbr:
+                continue
+            if oi['passive']:
                 self.add('ST-04', 'medium', did, oi['interface'], 'Interface %s with OSPF (area %s, not passive) with no '
                          'neighbors.' % (oi['interface'], oi['area']), oi['ref'])
+            elif iface_key(oi['interface']) not in known and not _ospf_passive_cfg(dev, oi):
+                # La forma breve no lo dice, ni la forma larga (known) ni la configuración
+                self.add('ST-04', 'medium', did, oi['interface'], 'Interface %s with OSPF (area %s; the brief output does '
+                         'not say whether it is passive) with no neighbors.' % (oi['interface'], oi['area']), oi['ref'],
+                         conf=CONF_INFERRED)
 
     # --- ST-05 ---
     def _st05(self, dev):
@@ -379,8 +406,7 @@ class CheckEngineV12(object):
             vti = {}
             for ln, text in cb['lines']:
                 if text and not text[0].isspace():
-                    mi = re.match(r'^interface (\S+)', text)
-                    cur_if = mi.group(1) if mi else None
+                    cur_if = nombre_iface(text.split()) if text.startswith('interface ') else None
                 elif cur_if:
                     md = re.match(r'^\s+tunnel destination (\d+\.\d+\.\d+\.\d+)', text)
                     if md:
