@@ -798,6 +798,9 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.reglas_ftd` | Lector de `show access-control-config` (FTD) |
 | `parsers.pf_lectura` | pfSense: formas de `pfctl`, contadores, tablas y modelo del `config.xml` |
 | `parsers.nat_edgeos` | NAT de EdgeOS y VyOS: `port-forward`, `nat static` y reglas apagadas |
+| `parsers.config_cisco` | Configuración de Cisco: lo que comparten ASA e IOS (filas de ACL y comentarios) |
+| `parsers.config_asa` | Configuración de ASA y FTD |
+| `parsers.config_ios` | Configuración de IOS, IOS-XE, NX-OS y Dell, y encabezado de RANCID |
 | `parsers.clish` | FTD en CLISH |
 | `parsers.cisco` | Cisco IOS / IOS-XE / ASA / FTD diagnostic CLI y variantes NX-OS y Dell |
 | `parsers.edgeos` | Ubiquiti EdgeOS / VyOS. Guarda el último nodo a la vista (`visto`), del que depende qué ausencias se pueden afirmar (§21.4) |
@@ -819,12 +822,20 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense), objetos, dominios de cada regla y cobertura de ACE. Lo que no se resuelve queda `unknown`; `widest` da la lectura máxima (§21.7) |
 | `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones. Cada miembro que no se resuelve queda `unknown` y los demás cuentan (§21.7) |
 | `consolidacion` | Integridad y consolidación por equipo (`finalize_device`) |
+| `verificaciones.edgeos_modelo` | EdgeOS: qué interfaz es WAN, qué puertos abre una regla y si su origen es público |
 | `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL, modelo EdgeOS) |
 | `verificaciones.usos_acl` | Dónde se usa una ACL y qué interfaz externa no tiene ninguna (FW-11 y FW-12) |
 | `verificaciones.nat` | Publicaciones y NAT sin uso (FW-07 y FW-08) |
 | `verificaciones.eventos` | Eventos de conexión del FMC (FL-01 a FL-05) |
 | `verificaciones.acceso_ot` | Acceso remoto a OT y salida desde OT (FW-13, FW-14, FL-06 y FL-07) |
 | `verificaciones.tuneles` | Tabla de túneles y túneles sin cifrar (RT-04) |
+| `verificaciones.administracion` | Plano de administración: MG-01 a MG-07, MG-10, MG-12 y MG-13 |
+| `verificaciones.cortafuegos` | Reglas del cortafuegos: FW-01 a FW-06, FW-09 y FW-10 |
+| `verificaciones.estado` | Estado operativo: ST-01 a ST-04 y HA |
+| `verificaciones.borde` | Firewall local y administración expuesta: MG-08 y MG-09 |
+| `verificaciones.vpn` | Túneles y vecinos caídos: ST-05, ST-06 y ST-07 |
+| `verificaciones.capa2` | VLAN y puertos espejo: L2-01, L2-02 y L2-03 |
+| `verificaciones.rutas` | Rutas: RT-01, RT-02 y RT-03 |
 | `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0. Las que afirman que algo no está piden una fuente entera (§21.6) |
 | `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings`; `cover_rules` cuenta y nombra las reglas no evaluadas (§21.7), y `settle` aplica las dependencias declaradas (§21.6) |
 | `analisis` | Topología, matriz de segmentación, desfase de reloj, ciclo de vida y grafo OSPF |

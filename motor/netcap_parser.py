@@ -101,6 +101,9 @@ if __package__:
     from .netcap.parsers import reglas_ftd as _m_parsers_reglas_ftd
     from .netcap.parsers import pf_lectura as _m_parsers_pf_lectura
     from .netcap.parsers import nat_edgeos as _m_parsers_nat_edgeos
+    from .netcap.parsers import config_cisco as _m_parsers_config_cisco
+    from .netcap.parsers import config_asa as _m_parsers_config_asa
+    from .netcap.parsers import config_ios as _m_parsers_config_ios
     from .netcap.parsers import clish as _m_parsers_clish
     from .netcap.parsers import cisco as _m_parsers_cisco
     from .netcap.parsers import edgeos as _m_parsers_edgeos
@@ -122,12 +125,20 @@ if __package__:
     from .netcap.politicas import vistas as _m_politicas_vistas
     from .netcap.politicas import acp as _m_politicas_acp
     from .netcap import consolidacion as _m_consolidacion
+    from .netcap.verificaciones import edgeos_modelo as _m_verificaciones_edgeos_modelo
     from .netcap.verificaciones import ayudas as _m_verificaciones_ayudas
     from .netcap.verificaciones import usos_acl as _m_verificaciones_usos_acl
     from .netcap.verificaciones import nat as _m_verificaciones_nat
     from .netcap.verificaciones import eventos as _m_verificaciones_eventos
     from .netcap.verificaciones import acceso_ot as _m_verificaciones_acceso_ot
     from .netcap.verificaciones import tuneles as _m_verificaciones_tuneles
+    from .netcap.verificaciones import administracion as _m_verificaciones_administracion
+    from .netcap.verificaciones import cortafuegos as _m_verificaciones_cortafuegos
+    from .netcap.verificaciones import estado as _m_verificaciones_estado
+    from .netcap.verificaciones import borde as _m_verificaciones_borde
+    from .netcap.verificaciones import vpn as _m_verificaciones_vpn
+    from .netcap.verificaciones import capa2 as _m_verificaciones_capa2
+    from .netcap.verificaciones import rutas as _m_verificaciones_rutas
     from .netcap.verificaciones import motor_v12 as _m_verificaciones_motor_v12
     from .netcap.verificaciones import motor as _m_verificaciones_motor
     from .netcap import analisis as _m_analisis
@@ -171,6 +182,9 @@ else:
     from netcap.parsers import reglas_ftd as _m_parsers_reglas_ftd
     from netcap.parsers import pf_lectura as _m_parsers_pf_lectura
     from netcap.parsers import nat_edgeos as _m_parsers_nat_edgeos
+    from netcap.parsers import config_cisco as _m_parsers_config_cisco
+    from netcap.parsers import config_asa as _m_parsers_config_asa
+    from netcap.parsers import config_ios as _m_parsers_config_ios
     from netcap.parsers import clish as _m_parsers_clish
     from netcap.parsers import cisco as _m_parsers_cisco
     from netcap.parsers import edgeos as _m_parsers_edgeos
@@ -192,12 +206,20 @@ else:
     from netcap.politicas import vistas as _m_politicas_vistas
     from netcap.politicas import acp as _m_politicas_acp
     from netcap import consolidacion as _m_consolidacion
+    from netcap.verificaciones import edgeos_modelo as _m_verificaciones_edgeos_modelo
     from netcap.verificaciones import ayudas as _m_verificaciones_ayudas
     from netcap.verificaciones import usos_acl as _m_verificaciones_usos_acl
     from netcap.verificaciones import nat as _m_verificaciones_nat
     from netcap.verificaciones import eventos as _m_verificaciones_eventos
     from netcap.verificaciones import acceso_ot as _m_verificaciones_acceso_ot
     from netcap.verificaciones import tuneles as _m_verificaciones_tuneles
+    from netcap.verificaciones import administracion as _m_verificaciones_administracion
+    from netcap.verificaciones import cortafuegos as _m_verificaciones_cortafuegos
+    from netcap.verificaciones import estado as _m_verificaciones_estado
+    from netcap.verificaciones import borde as _m_verificaciones_borde
+    from netcap.verificaciones import vpn as _m_verificaciones_vpn
+    from netcap.verificaciones import capa2 as _m_verificaciones_capa2
+    from netcap.verificaciones import rutas as _m_verificaciones_rutas
     from netcap.verificaciones import motor_v12 as _m_verificaciones_motor_v12
     from netcap.verificaciones import motor as _m_verificaciones_motor
     from netcap import analisis as _m_analisis
@@ -218,13 +240,24 @@ _reexportar(_m_constantes, _m_esquema, _m_util, _m_ipv4, _m_fabricantes, _m_coma
             _m_redaccion_redactor, _m_redaccion_crudo, _m_redaccion_depuracion, _m_redaccion_autochequeo, _m_fuentes,
             _m_modelo, _m_dominios, _m_parsers_registro, _m_parsers_comunes, _m_parsers_acl_cisco,
             _m_parsers_nat_cisco, _m_parsers_asa_estado, _m_parsers_reglas_ftd, _m_parsers_pf_lectura,
-            _m_parsers_nat_edgeos, _m_parsers_clish, _m_parsers_cisco, _m_parsers_edgeos, _m_parsers_routeros,
+            _m_parsers_nat_edgeos,
+            _m_parsers_config_cisco,
+            _m_parsers_config_asa,
+            _m_parsers_config_ios, _m_parsers_clish, _m_parsers_cisco, _m_parsers_edgeos, _m_parsers_routeros,
             _m_parsers_pfsense, _m_parsers_hios, _m_parsers_conmutacion, _m_parsers_redundancia_vecinos,
             _m_parsers_enrutamiento, _m_parsers_vpn, _m_parsers_sistema, _m_parsers_variantes,
             _m_parsers_complementarios, _m_parsers_fmc_csv, _m_segmentacion, _m_corrida, _m_politicas_pf_redes,
-            _m_politicas_acc, _m_politicas_vistas, _m_politicas_acp, _m_consolidacion, _m_verificaciones_ayudas,
+            _m_politicas_acc, _m_politicas_vistas, _m_politicas_acp, _m_consolidacion,
+            _m_verificaciones_edgeos_modelo, _m_verificaciones_ayudas,
             _m_verificaciones_usos_acl, _m_verificaciones_nat, _m_verificaciones_eventos, _m_verificaciones_acceso_ot,
-            _m_verificaciones_tuneles, _m_verificaciones_motor_v12, _m_verificaciones_motor, _m_analisis,
+            _m_verificaciones_tuneles,
+            _m_verificaciones_administracion,
+            _m_verificaciones_cortafuegos,
+            _m_verificaciones_estado,
+            _m_verificaciones_borde,
+            _m_verificaciones_vpn,
+            _m_verificaciones_capa2,
+            _m_verificaciones_rutas, _m_verificaciones_motor_v12, _m_verificaciones_motor, _m_analisis,
             _m_comandos_faltantes, _m_perfil, _m_comparacion, _m_inventario_ip, _m_tablas, _m_salidas_exportador,
             _m_salidas_reportes, _m_salidas_xlsx, _m_salidas_html, _m_pipeline, _m_selftest, _m_cli)
 # --- fachada: fin ---
