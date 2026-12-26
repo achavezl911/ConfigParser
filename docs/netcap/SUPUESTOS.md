@@ -331,6 +331,12 @@ En `neighbors.csv` se agregan los protocolos `eigrp`, `hsrp`, `vrrp`, `vpc`, `vl
 - **Y-08. Nombres de interfaz.** `neighbors.csv` conserva el texto de la captura (`Ten1/1/1`, `Twe 1/0/6`); la topología los normaliza para unir la tabla breve con el detalle.
 - **Y-09. Columnas nuevas.** `port_status` es el texto de `show interfaces status` tal cual; `oper_status` sigue normalizado (`up`/`down`/`err-disabled`). `license` junta las filas de la tabla de licencias y el estado de Smart Licensing con `; `.
 
+## Formatos sin muestra real (1.8.0)
+
+- **P09-1. `show failover` dentro de un contexto.** Se espera `This context: Active` y `Peer context: Standby Ready`, cada una con sus interfaces, según la documentación del fabricante. No hay muestra real: por eso ST-02 sale ahí con severidad `medium`, no `high`.
+- **P09-2. `No Link (Not-Monitored)` en `show failover`.** Una interfaz sin vigilar no se reporta como caída (ST-02), sea cual sea su estado. No hay muestra real con `(Not-Monitored)` y `No Link` o `Failed` juntos.
+- **P09-3. Avisos de IOS (FW-11).** Se supone que `^C` abre y cierra el texto. Si el cierre no aparece, o el delimitador es otro, no se sabe dónde termina: el texto se lee como configuración, y la cobertura de FW-11 lo dice.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.
