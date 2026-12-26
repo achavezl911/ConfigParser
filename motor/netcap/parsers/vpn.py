@@ -57,7 +57,7 @@ def parse_crypto_ikev2_sa(block, dev, ctx):
 
 @_p2(('cisco',), ['show:2 crypto:2 isakmp:2 sa:1 <REST>', 'show:2 crypto:2 ikev1 sa <REST>'])
 def parse_crypto_isakmp_sa(block, dev, ctx):
-    """show crypto isakmp sa (IOS tabla; ASA 'IKE Peer:')."""
+    """show crypto isakmp sa (IOS tabla; ASA 'IKE Peer:', o la tabla de 'show crypto ikev1 sa detail')."""
     n = 0
     asa = None
     for ln, t in block.lines:
@@ -66,6 +66,12 @@ def parse_crypto_isakmp_sa(block, dev, ctx):
         if m:
             _vpn(dev, block, ln, m.group(1), 'ikev1', '')
             asa = dev.vpn[-1]
+            n += 1
+            continue
+        m = re.match(r'^\d+\s+(\d+\.\d+\.\d+\.\d+)\s+(?:L2L|User)\s+\S+\s+\S+\s+(\S+)', s)
+        if m:   # N, par, tipo, sentido, rekey y estado
+            _vpn(dev, block, ln, m.group(1), 'ikev1', m.group(2))
+            asa = None
             n += 1
             continue
         m = re.search(r'State\s*:\s*(\S+)', s)
