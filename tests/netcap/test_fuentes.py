@@ -19,6 +19,16 @@ import netcap_parser as N  # noqa: E402
 from netcap import fuentes as F  # noqa: E402
 
 
+ROUTEROS = '''[admin@lab-mt-94] > /system resource print
+  version: 7.11.2 (stable)
+  board-name: RB5009
+[admin@lab-mt-94] > /snmp print
+  enabled: yes
+  contact:
+[admin@lab-mt-94] > /snmp community print detail
+ 0 * name="publica" addresses=::/0 security=none read-access=yes
+[admin@lab-mt-94] > /quit
+'''
 MUESTRAS = ('samples/inputs/01_ftd_lab-ftd-01.txt', 'samples/inputs/02_asa_lab-asa-01.txt',
             'samples/inputs/03_iosxe_lab-core-01.txt', 'samples/inputs/04_edgeos_lab-wan-r1.txt',
             'samples/inputs/05_routeros_lab-hub-01.txt', 'samples/inputs/07_pfsense_lab-pf-01.txt',
@@ -483,7 +493,7 @@ class TestDanos(_Corridas):
 
     def test_cada_salida_con_cada_dano(self):
         vistos, fallas = set(), []
-        muestras = [('IOS', IOS), ('PFSENSE', PFSENSE), ('ASA', ASA)]
+        muestras = [('IOS', IOS), ('PFSENSE', PFSENSE), ('ASA', ASA), ('ROUTEROS', ROUTEROS)]
         for nombre in MUESTRAS:
             with open(os.path.join(HERE, nombre), encoding='utf-8') as fh:
                 muestras.append((nombre, fh.read()))
@@ -503,7 +513,9 @@ class TestDanos(_Corridas):
                     quien = '%s, %s, %s' % (os.path.basename(nombre), cmd, estado)
                     quedo = [x['status'] for d in run.devices for x in d.commands if x['command'] == cmd]
                     # si su lector sabe que le falta algo (el cierre de una configuración), 'truncated', que dice más
-                    if estado not in quedo and not (estado in ('no_end', 'empty') and 'truncated' in quedo):
+                    # (también P-08, si el filtro deja títulos y la última regla a medias)
+                    if estado not in quedo and not ('truncated' in quedo and (
+                            estado in ('no_end', 'empty') or estado == 'parsed' and c['parser'] == 'parse_ftd_acc')):
                         fallas.append('%s: quedó %s' % (quien, quedo))
                         continue
                     ahora, salen = self.cobertura(run), self.hallazgos(run)
