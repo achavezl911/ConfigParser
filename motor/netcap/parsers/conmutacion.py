@@ -7,7 +7,7 @@ from ..ipv4 import IPV4_FULL_RE, mask_to_len
 from ..comandos import casa_palabra, exclusiones, resto_tras
 from ..modelo import ArpRec, MacRec, iface_key
 from .registro import _p2
-from .comunes import _cmd_vrf, iface_shown, interrupted, port_state, ports_shown
+from .comunes import _cmd_vrf, anotar_oper, iface_shown, interrupted, norm_oper, port_state, ports_shown
 
 
 # =============================================================================
@@ -118,8 +118,7 @@ def parse_interfaces_description(block, dev, ctx):
             if m.group(4).strip() and not rec['description']:
                 rec['description'] = m.group(4).strip()
             rec['admin'] = 'down' if m.group(2).startswith('admin') else (rec['admin'] or 'up')
-            if rec['oper'] not in ('err-disabled',):
-                rec['oper'] = m.group(3)
+            anotar_oper(rec, m.group(3), block.ref(ln), apagado=m.group(2).startswith('admin'))
             rec['refs'].append(block.ref(ln))
             n += 1
             continue
@@ -226,25 +225,28 @@ def parse_interface_detail(block, dev, ctx):
         if not s:
             continue
         top = not t[:1].isspace()
-        m = re.match(r'^Interface (\S+) "([^"]*)", is (administratively down|up|down)\s*,?\s*line protocol is (up|down)',
-                     s)
+        m = re.match(r'^Interface (\S+) "([^"]*)", is (admin(?:istratively)? down|up|down)\s*,?\s*'
+                     r'line protocol is (up|down)', s)
         if m and top:
             cur = dev.iface(m.group(1))
             if m.group(2):
                 cur['nameif'] = cur['nameif'] or m.group(2)
             cur['admin'] = 'down' if m.group(3).startswith('admin') else 'up'
             cur['oper'] = m.group(4)
-            iface_shown(dev, block, ln, m.group(1), m.group(2), m.group(3) if m.group(3) != 'up' else m.group(4))
+            iface_shown(dev, block, ln, m.group(1), m.group(2), 'administratively down' if cur['admin'] == 'down' else
+                        m.group(3) if m.group(3) != 'up' else m.group(4))
             cur['refs'].append(block.ref(ln))
             n += 1
             continue
-        m = re.match(r'^(\S+) is (administratively down|up|down|deleted)\b(?:[^,]*)(?:,\s*line protocol is (up|down))?', s)
+        m = re.match(r'^([A-Za-z][A-Za-z-]* \d[\d/.:]*|\S+) is (admin(?:istratively)? down|up|down|deleted)\b(?:[^,]*)'
+                     r'(?:,\s*line protocol is (up|down))?', s)
         if m and top and m.group(1) not in ('Hardware', 'Encapsulation', 'Description', 'Internet'):
             cur = dev.iface(m.group(1))
-            cur['admin'] = 'down' if m.group(2).startswith('admin') else 'up'
+            # NX-OS: 'Ethernet1/7 is down (Administratively down)'
+            cur['admin'] = 'down' if re.search(r' is (?:down \()?admin', m.group(0), re.I) else 'up'
             proto = m.group(3) or ('up' if m.group(2) == 'up' else 'down')
-            if cur['oper'] != 'err-disabled':
-                cur['oper'] = 'err-disabled' if 'err-disabled' in s else proto
+            anotar_oper(cur, 'err-disabled' if norm_oper(s) == 'err-disabled' else proto, block.ref(ln),
+                        apagado=cur['admin'] == 'down')
             cur['refs'].append(block.ref(ln))
             n += 1
             continue
@@ -254,6 +256,14 @@ def parse_interface_detail(block, dev, ctx):
             n += 1
             continue
         if cur is None:
+            continue
+        m = re.match(r'^VLAN identifier (\d+)', s)   # subinterfaz del ASA
+        if m:
+            cur['vlan'] = cur['vlan'] or m.group(1)
+            continue
+        m = re.match(r'^(?:Auto-Duplex\()?(Full|Half)[- ]duplex\b', s, re.I)
+        if m:
+            cur['duplex'] = cur.get('duplex') or m.group(1).lower()
             continue
         m = re.match(r'^Description:\s*(.*)$', s)
         if m:

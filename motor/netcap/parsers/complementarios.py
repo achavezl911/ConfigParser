@@ -335,9 +335,11 @@ def parse_ospf_interfaces(block, dev, ctx):
             m = re.match(r'^\s*(\S+)\s+(\d+)\s+(\S+)\s+(\d+\.\d+\.\d+\.\d+/\d+)\s+(\d+)\s+(\S+)\s+(\d+)/(\d+)', t)
             if not m:
                 continue
-            dev.ospf_interfaces.append({'interface': m.group(1), 'status': '', 'address': m.group(4),
+            # La forma breve no dice si es pasiva: vacío. DOWN es una interfaz caída, no una sin vecinos
+            dev.ospf_interfaces.append({'interface': m.group(1), 'process': m.group(2), 'address': m.group(4),
+                                        'status': 'down' if m.group(6).upper() == 'DOWN' else 'up',
                                         'area': m.group(3), 'area_type': '', 'network_type': '',
-                                        'cost': int(m.group(5)), 'ospf_state': m.group(6), 'passive': 'no',
+                                        'cost': int(m.group(5)), 'ospf_state': m.group(6), 'passive': '',
                                         'neighbors': int(m.group(8)), 'adjacent': int(m.group(7)), 'router_id': '',
                                         'auth': '', 'enabled': 'yes', 'ref': block.ref(ln)})
             n += 1

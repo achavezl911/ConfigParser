@@ -74,6 +74,30 @@ def _kv_dict(block, sep=r'\s*:\s*'):
     return d
 
 
+# Un nombre de interfaz al principio de un texto. Dell y Cisco ISE lo escriben con espacio: 'TenGigabitEthernet 1/5'.
+IFACE_NAME_RE = re.compile(r'^[A-Za-z][A-Za-z-]* ?\d[\d/.:]*(?=[\s,]|$)')
+
+
+def nombre_iface(toks):
+    """El nombre que sigue a la primera palabra de una línea ya partida ('interface', 'passive-interface'). Letras, espacio
+    y número son un solo nombre; en 'Gi0/0.5 point-to-point' o 'Tunnel7 mode ...', lo demás no es parte de él. Vacío si no
+    hay nombre: 'interface breakout 1/1/25 map ...' (Dell OS10) es una orden que divide un puerto."""
+    if len(toks) < 2 or toks[1].lower() == 'breakout':
+        return ''
+    junto = ' '.join(toks[1:3])
+    m = IFACE_NAME_RE.match(junto)
+    return junto if m and m.end() == len(junto) else toks[1]
+
+
+_ERR_DISABLED_RE = re.compile(r'\berr(?:or)?[-\s]?disab', re.I)
+
+
+def norm_oper(texto):
+    """Un estado en minúsculas; 'err-disabled' en cualquiera de sus formas (errDisabl, errDisable, errDisabled, Error
+    disabled, err-disabled), solo o dentro de la línea de estado de 'show interface'."""
+    return 'err-disabled' if _ERR_DISABLED_RE.search(texto or '') else (texto or '').strip().lower()
+
+
 def expand_vlan_list(text, cap=4094):
     """'1-3,5' -> ['1', '2', '3', '5'] (como texto, sin repetir)."""
     out = []
@@ -105,6 +129,17 @@ def port_state(word):
     if word.lower() in ('up', 'connected'):
         return 'up'
     return 'down' if _PORT_DOWN_RE.match(word) else ''
+
+
+def anotar_oper(rec, oper, ref_, apagado=False, cita=False):
+    """Anota el estado que da otra salida de la misma sesión. Vale el último, pero 'down' y 'notconnect' no contradicen un
+    err-disabled: lo cuentan con menos detalle (Dell solo escribe 'Down'). Sí lo contradicen un puerto arriba y uno
+    apagado. status_ref, la evidencia de ST-03, es la línea del estado si el lector la cita o si cuenta un err-disabled."""
+    if rec['oper'] == 'err-disabled' and oper != 'err-disabled' and not apagado and port_state(oper) != 'up':
+        return
+    if cita or 'err-disabled' in (rec['oper'], oper):
+        rec['status_ref'] = ref_
+    rec['oper'] = oper
 
 
 _INTERRUPTED_RE = re.compile(r'\^[CZ]|%\s*Interrupted', re.I)
