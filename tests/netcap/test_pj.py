@@ -362,10 +362,28 @@ MENSAJES = ('*Nov 26 08:00:01.123: %SYS-5-CONFIG_I: Configured from console by n
 
 
 class TestInterrumpida(_Tuneles):
-    """Un texto ajeno en medio de una interfaz: lo que falte detrás nunca se afirma."""
+    """Un texto ajeno en medio de una interfaz: lo que falte detrás nunca se afirma. Un mensaje de consola no estorba: el
+    programa lo quita antes (COR-3) y todo sale como si no estuviera."""
+
+    def igual_que_sin_el(self, con, sin):
+        vistos = []
+        for lineas in (con, sin):
+            filas = self.evaluar(lineas)
+            vistos.append(([dict(f, source_ref='') for f in filas.values()], self.hallazgos_, self.cob))
+        self.assertEqual(*vistos)
+
+    def test_mensaje_de_consola(self):
+        self.assertEqual([bool(N.SYSLOG_LINE_RE.match(m)) for m in MENSAJES], [True] * 3 + [False] * 3)
+        for m in MENSAJES[:3]:
+            for detras in (PROT, ' shutdown', ' tunnel key 7'):
+                with self.subTest(mensaje=m, detras=detras):
+                    self.igual_que_sin_el(ios(*tunel(m, detras)), ios(*tunel(detras)))
+            for detras in ([], [' crypto map CMAP']):
+                with self.subTest(mensaje=m, wan=detras):
+                    self.igual_que_sin_el(ios(*tunel(), wan=[m] + detras), ios(*tunel(), wan=detras))
 
     def test_en_el_tunel(self):
-        for m in MENSAJES:
+        for m in MENSAJES[3:]:
             for detras, espera in ((PROT, ('yes', 'unknown')), (' shutdown', ('unknown',)), (' tunnel key 7', ('unknown',))):
                 with self.subTest(mensaje=m, detras=detras):
                     self.assertIn(self.protegido(ios(*tunel(m, detras)))[0], espera)
@@ -374,10 +392,10 @@ class TestInterrumpida(_Tuneles):
         for i in range(1, 5):   # en cualquier renglón del túnel
             lineas = tunel()
             with self.subTest(renglon=i):
-                self.no_se_sabe(ios(*lineas[:i] + [MENSAJES[0]] + lineas[i:]), T.AJENA % 'Tunnel0')
+                self.no_se_sabe(ios(*lineas[:i] + [MENSAJES[3]] + lineas[i:]), T.AJENA % 'Tunnel0')
 
     def test_en_la_fisica(self):
-        for m in MENSAJES:
+        for m in MENSAJES[3:]:
             for detras in ([], [' crypto map CMAP']):
                 with self.subTest(mensaje=m, detras=detras):
                     self.no_se_sabe(ios(*tunel(), wan=[m] + detras))
@@ -802,9 +820,8 @@ class TestLlaves(_Tuneles):
                 self.assertNotIn('Zx7', repr((self.filas, self.detalle, self.cob)))
 
     def test_redactado(self):
-        """Con la redacción de hoy, un secreto tapado sigue contando como protección. En el último caso, la redacción deja las
-        comillas del comentario sin cerrar: no se sabe."""
-        espera = ['no', 'yes', 'yes', 'yes', 'yes', 'unknown']
+        """Un secreto tapado sigue contando como protección."""
+        espera = ['no', 'yes', 'yes', 'yes', 'yes', 'yes']
         for i, lineas in enumerate(self.casos()):
             with self.subTest(caso=i):
                 self.evaluar(lineas)
