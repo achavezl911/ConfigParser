@@ -2304,7 +2304,7 @@
       {
         "device": "lab-sw-50",
         "source_file": "26_v124_ios_lab-sw-50.txt",
-        "contains": "description enlace con clave <REDACTED:candidate>"
+        "contains": "description enlace con clave <REDACTED:candidate"
       }
     ]
   },

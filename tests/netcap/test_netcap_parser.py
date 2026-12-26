@@ -2681,7 +2681,7 @@ class TestV125(unittest.TestCase):
         self.assertIn('Gi1/0/1      key *********      connected    10', st)
         self.assertIn('key *********', [r['description'] for r in run.tables['interfaces']])
         users = [v for k, v in raw.items() if 'show users' in v.split('\n')[0]][0]
-        self.assertIn('key <REDACTED:candidate>', users)
+        self.assertIn('key <REDACTED:candidate1>', users)
         self.assertNotIn('Server02x', '\n'.join(raw.values()))
         self.assertEqual(run.raw_candidates_redacted, 1)
 

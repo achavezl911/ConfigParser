@@ -253,6 +253,8 @@ def build_html_report(run, tables, devices, leeme):
     body.append(sec('summary', 'Executive summary', kpis + '<h3>Findings by severity</h3>' + chart_sev +
                     '<h3>Findings by device</h3>' + chart_dev))
     # Hallazgos en tarjetas
+    def anchor(did):   # 1.8.0 (D-151): el nombre único del equipo; uno que no se capturó no tiene
+        return _h(getattr(run, 'file_names', {}).get(did) or safe_name(did))
     cards = []
     for s in SEVERITIES:
         rows = [f for f in tables['findings'] if f['severity'] == s]
@@ -266,7 +268,7 @@ def build_html_report(run, tables, devices, leeme):
                          '</span> %s · %s</h4><p class="meta">Device <a href="#dev-%s">%s</a> · occurrences: %s · '
                          'confidence: %s · recommendation: %s</p><p>%s</p><p class="ev mono">Evidence: %s</p></div>'
                          % (s, _h(f['finding_id']), s, SEVERITY_LABEL[s], _h(f['finding_id']), _h(f['check']),
-                            _h(CHECKS[f['check']][0]), _h(safe_name(f['device_id'])), _h(f['device_id']),
+                            _h(CHECKS[f['check']][0]), anchor(f['device_id']), _h(f['device_id']),
                             _h(f['occurrences']), _h(f['confidence']), _h(f['recommendation_category']),
                             _h(f['description']), _h(ev)))
     body.append(sec('findings', 'Findings', ''.join(cards) or '<p>No findings.</p>'))
@@ -287,7 +289,7 @@ def build_html_report(run, tables, devices, leeme):
         fnd = [f for f in tables['findings'] if f['device_id'] == did]
         cmd = collections.Counter(c['status'] for c in tables['commands'] if c['device_id'] == did)
         dev_html.append('<section class="device" id="dev-%s"><h3>%s</h3>%s<h4>Findings (%d)</h4>%s<p class="muted">'
-                        'Commands: %s</p></section>' % (_h(safe_name(did)), _h(did), info, len(fnd),
+                        'Commands: %s</p></section>' % (anchor(did), _h(did), info, len(fnd),
                                                         _html_table(['finding_id', 'check', 'severity', 'description'],
                                                                     fnd, ['ID', 'Check', 'Severity',
                                                                           'Description'], cls='findings')

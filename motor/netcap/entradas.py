@@ -75,8 +75,9 @@ def _is_within(path, parent):
     return p == q or p.startswith(q.rstrip('\\/') + os.sep)
 
 
-def discover_inputs(paths, output_dir):
-    """Recorre archivos y directorios (recursivo, sin ocultos). Devuelve [(nombre, ruta)] ordenado."""
+def discover_inputs(paths, output_dir, tapar=str):
+    """Recorre archivos y directorios (recursivo, sin ocultos). Devuelve [(nombre, ruta)] ordenado. tapar: quita del nombre la
+    clave que lleve (1.8.0, C-05); de aquí sale el único nombre que se escribe."""
     found = []
     for p in paths:
         ap = os.path.abspath(p)
@@ -107,12 +108,12 @@ def discover_inputs(paths, output_dir):
                 raise FatalError('An input file is inside --output; use another output folder.')
             found.append((os.path.basename(ap), ap))
         else:
-            raise FatalError('The given input does not exist (%s).' % os.path.basename(ap))
+            raise FatalError('The given input does not exist (%s).' % tapar(os.path.basename(ap)))
     found.sort(key=lambda x: (x[0].lower(), x[0]))
     seen = {}
     result = []
     for name, path in found:
-        name = name.replace(';', '_')   # ';' separa referencias archivo:línea en las tablas
+        name = tapar(name).replace(';', '_')   # ';' separa referencias archivo:línea en las tablas
         key = name.lower()
         if key in seen:
             seen[key] += 1

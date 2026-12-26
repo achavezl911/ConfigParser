@@ -45,6 +45,7 @@ from . import ubicacion
 from .consola import CONSOLA, Consola   # 161-C: D47 sale a consola.py sin cambios
 from .manejador_acp import ManejadorACP
 from .previa import ErrorConfig   # D44: definida en previa.py para que previa no importe este módulo
+from .traza import ARCHIVO as TRAZA
 from .traza import Traza
 
 # config/<archivo> -> bandera de Netcap
@@ -76,6 +77,13 @@ CORTADA = ('Warning [PRE-12]: The previous run did not finish (window closed or 
            'export folder was deleted: %s.')
 CORTADA_QUEDA = ('Warning [PRE-12]: The previous run did not finish (window closed or computer turned off); its '
                  'unverified export folder could not be deleted: %s. Do not take anything from that folder.')
+# 1.8.0 (D-153): de una corrida cortada tampoco queda el paquete: puede estar a medias o, si faltaba cifrarlo, en claro
+PAQUETE = ('export.zip', 'export.zip.sha256', 'export.zip.tmp', 'export.zip.age', 'export.zip.age.sha256',
+           'export.zip.age.tmp')
+SIN_PAQUETE = ('Warning [PRE-12]: The previous run did not finish (window closed or computer turned off); its package, '
+               'which may be incomplete or not encrypted, was deleted: %s.')
+SIN_PAQUETE_QUEDA = ('Warning [PRE-12]: The previous run did not finish (window closed or computer turned off); its '
+                     'package, which may be incomplete or not encrypted, could not be deleted: %s. Do not take it.')
 CORRIDA = re.compile(r'[0-9]{8}_[0-9]{6}(?:_[0-9]+)?\Z')   # nombres de carpeta_salida(base) sin prefijo
 
 # D47: cierre de sitio
@@ -295,9 +303,12 @@ def _ejecutar(opts, base, seudo, llave_previa, traza, persistir_llave=True, dest
 
 def corrida_cortada(base):
     """W-06: con una marca huérfana, la corrida que se cortó es la más reciente de output/ (nombre de carpeta_salida;
-    la limpieza corre antes de crear la carpeta nueva). Si tiene export/ y no export.zip, se borra solo su export/.
-    Devuelve las líneas PRE-12 (ruta relativa al kit). EN-M: las anteriores no se tocan aunque no tengan export.zip
-    (p. ej. el cliente lo borró), ni una corrida que terminó (código 0, 2 o 4: export.zip; 1 o 3: sin export/)."""
+    la limpieza corre antes de crear la carpeta nueva). Si no terminó, se borran su export/ y todo archivo de su
+    paquete; local_only/ queda. Devuelve las líneas PRE-12 (ruta relativa al kit). EN-M: las anteriores no se tocan
+    aunque no tengan export.zip (p. ej. el cliente lo borró), ni una corrida que terminó.
+
+    1.8.0 (D-153): no terminó si le falta local_only/console.txt, que se escribe al final, y hay algo que lo pruebe:
+    local_only/trace.txt (se escribe desde el principio), un paquete temporal, o export/ sin export.zip."""
     try:
         nombres = [n for n in os.listdir(netcap.fs_path(base)) if CORRIDA.match(n)]
     except OSError:
@@ -307,12 +318,38 @@ def corrida_cortada(base):
     nombre = max(nombres, key=lambda n: (n[:15], int(n[16:] or 1)))   # _10 va después de _2
     carpeta = os.path.join(base, nombre)
     export = netcap.fs_path(os.path.join(carpeta, 'export'))
-    if (os.path.islink(export) or not os.path.isdir(export)
-            or os.path.lexists(netcap.fs_path(os.path.join(carpeta, 'export.zip')))):
+    con_export = os.path.isdir(export) and not os.path.islink(export)
+
+    def hay(*partes):
+        return os.path.lexists(netcap.fs_path(os.path.join(carpeta, *partes)))
+    if hay('local_only', CONSOLA) or not (hay('local_only', TRAZA) or hay('export.zip.tmp') or hay('export.zip.age.tmp')
+                                          or (con_export and not hay('export.zip'))):
         return []
-    shutil.rmtree(export, ignore_errors=True)
-    rel = os.path.join('output', nombre, 'export')
-    return [(CORTADA_QUEDA if os.path.lexists(export) else CORTADA) % rel]
+    paquete, quedan = _quitar_paquete(carpeta)
+    rel = os.path.join('output', nombre)
+    lineas = []
+    if con_export:
+        lineas.append((CORTADA_QUEDA if 'export' in quedan else CORTADA) % os.path.join(rel, 'export'))
+    for texto, nombres in ((SIN_PAQUETE, [n for n in paquete if n not in quedan]),
+                           (SIN_PAQUETE_QUEDA, [n for n in paquete if n in quedan])):
+        if nombres:
+            lineas.append(texto % ', '.join(os.path.join(rel, n) for n in nombres))
+    return lineas
+
+
+def _quitar_paquete(carpeta):
+    """1.8.0 (D-153): borra export/ y los archivos de PAQUETE de la carpeta de una corrida que no terminó. Primero el
+    paquete: si esto también se corta, export/ sin paquete sigue diciendo que no terminó. Un enlace en lugar de export/
+    no se sigue. Devuelve (los archivos del paquete que había, lo que no se pudo borrar)."""
+    def queda(nombre):
+        return os.path.lexists(netcap.fs_path(os.path.join(carpeta, nombre)))
+    paquete = [n for n in PAQUETE if queda(n)]
+    _borrar(os.path.join(carpeta, n) for n in paquete)
+    export = netcap.fs_path(os.path.join(carpeta, 'export'))
+    con_export = os.path.isdir(export) and not os.path.islink(export)
+    if con_export:
+        shutil.rmtree(export, ignore_errors=True)
+    return paquete, [n for n in paquete + ['export'] * con_export if queda(n)]
 
 
 def _agregar_log(carpeta, lineas):
@@ -384,8 +421,9 @@ def _cifrar(run, destinatarios, codigo, traza):
     """D45: export.zip -> export.zip.age.tmp, verificación de ida y vuelta, os.replace a export.zip.age y su .sha256.
 
     La llave de archivo pasa de cifrar_archivo a verificar_archivo sin guardarse en ningún nombre. Si algo falla se
-    borran el .tmp, el .age y su .sha256, export.zip queda en claro y el código es 4; una interrupción borra lo
-    mismo y sigue su curso (código 1). local_only/ y la llave de seudónimos no se tocan. 161-C: COR-01."""
+    borran el .tmp, el .age y su .sha256, export.zip queda en claro y el código es 4. local_only/ y la llave de
+    seudónimos no se tocan. 161-C: COR-01. 1.8.0 (D-153): una interrupción borra todo el paquete, también el que está
+    en claro, y export/, como en cualquier otro momento de la corrida, y sigue su curso (código 1)."""
     if destinatarios is None:
         print(CIFRADO_NO)
         return codigo
@@ -413,7 +451,9 @@ def _cifrar(run, destinatarios, codigo, traza):
         print('ERROR [COR-01]: ' + NO_CIFRADO % (type(exc).__name__, os.path.dirname(zip_)), file=sys.stderr)
         return CODIGO_CIFRADO
     except BaseException:
-        _borrar((tmp, age, age + '.sha256'))
+        carpeta = os.path.dirname(zip_)
+        for nombre in _quitar_paquete(carpeta)[1]:
+            print(netcap.NOT_DELETED % os.path.join(carpeta, nombre), file=sys.stderr)
         raise
     print(CIFRADO_SI % (len(llaves), 'recipient' if len(llaves) == 1 else 'recipients'))
     print(CIFRADO_SHA % sha)

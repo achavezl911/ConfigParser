@@ -5,7 +5,7 @@ import re
 
 from ..comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .candidatos import vistos
-from .contexto import (SUELTA_RE, aparte, apariciones, campos, depurable, en_zona, marca, minusculas, recortar,
+from .contexto import (SUELTA_RE, aparte, apariciones, campos, depurable, en_zona, marca, minusculas, partes_de_clave, recortar,
                        tiene_raiz, valores, zonas_de_texto)
 
 
@@ -116,11 +116,15 @@ def cubrir(text, tapados):
 
 def tapar_con_lector(text, visto=None):
     """(línea, veces) de la salida de un comando que sí alimenta tablas y verificaciones: solo se tapa lo que está en un texto
-    libre (el comentario de una regla) o no puede ser un nombre; del resto decide pipeline.hide_candidates."""
+    libre (el comentario de una regla), es parte de una contraseña ('clave bomba=V') o no puede ser un nombre;
+    del resto decide pipeline.hide_candidates."""
     suyos = tramos(text, visto)
-    zonas = list(zonas_de_texto(text)) + [x[:2] for x in aparte(text)[1]] if suyos else ()   # y lo tapado en un nombre
+    fuera, nombres = aparte(text) if suyos else ('', ())
+    zonas = list(zonas_de_texto(text)) + [x[:2] for x in nombres] if suyos else ()   # y lo tapado en un nombre
+    partes = partes_de_clave(fuera)
     suyos = [y for a, b, t in suyos for y in (
-        [(a, b, t)] if en_zona(zonas, a) or text[a - 1:a] in ('"', "'") and depurable(text[a:b]) else
+        [(a, b, t)] if en_zona(zonas, a) or text[a - 1:a] in ('"', "'") and depurable(text[a:b]) or
+        any(a <= x < b for x, _y in partes) else
         # fuera de un texto y sin comillas, palabra por palabra: lo demás son campos del lector
         [(a + m.start(), a + m.end(), t) for m in SUELTA_RE.finditer(text[a:b]) if depurable(m.group(0))])]
     return cubrir(text, suyos), len(suyos)
