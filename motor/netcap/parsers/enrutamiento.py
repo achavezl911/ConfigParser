@@ -240,7 +240,7 @@ def parse_bgp_neighbors_detail(block, dev, ctx):
     n = 0
     for ln, t in block.lines:
         s = t.strip()
-        m = re.match(r'^BGP neighbor is (\S+?),(?:.*?)\s+remote AS (\d+)(?:,\s*local AS (\d+))?', s)
+        m = re.match(r'^BGP neighbor is (\S+?),(?:.*?)\s+remote AS (\d+(?:\.\d+)?)', s)
         if m and not t[:1].isspace():
             cur = _new_neighbor('bgp', block, ln, neighbor_ip=m.group(1), remote_as=m.group(2), established=False)
             dev.neighbors.append(cur)
@@ -258,7 +258,7 @@ def parse_bgp_neighbors_detail(block, dev, ctx):
             cur['uptime'] = m.group(2) or ''
             cur['established'] = m.group(1).lower() == 'established'
             continue
-        m = re.match(r'^Connections established (\d+); dropped (\d+)', s)
+        m = re.match(r'^Connections established (\d+)[;,] dropped (\d+)', s)   # NX-OS lo separa con coma
         if m:
             cur['drops'] = int(m.group(2))
             cur['connections'] = int(m.group(1))
