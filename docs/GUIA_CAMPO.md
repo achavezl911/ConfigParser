@@ -105,7 +105,8 @@ carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …
   that is not synced (§3, step 1). If it says "Internal ERROR": write down the reference `[ref …]`, set aside the last
   file added and run again; if it happens again, §9.
 
-- **Code 3: it found a secret in the output; there is no package.** The console says "Secret check: FAILED; export/
+- **Code 3: a secret value that had already been hidden showed up again in the output; there is no package.** A
+  doubtful value no longer stops the run: it is replaced by `<REDACTED:candidate>`. The console says "Secret check: FAILED; export/
   was deleted and there is no package (code 3).". What to do: follow the console's "What to do": move **all** the
   files it lists out of `input\`; run again; capture those commands again with the secret filter and run once more.
   If it says "Do not deliver anything. Tell the project team; they will ask you to read out the lines of
@@ -129,6 +130,19 @@ from a console; if the computer's protection blocks `python.exe`, ask the client
 - **Stays on the client's computer:** `export\` and `export.zip` (unencrypted, for their review), `local_only\`,
   `output\pseudonym_key.txt`, `input\`. The client decides what to do with them.
 - Never take captures, `local_only\` or an unencrypted `export.zip`.
+
+**Read `configs_sanitized\` and `raw_sanitized\` before handing over the package.** Descriptions, banners and pasted
+notes are only checked next to a word such as password or key: a password written on its own, or typed by mistake as a
+command, is not recognized. Neither are other words for a password (`access: X`, `phrase: X`), nor a plain word, or a
+word with a year, after a name such as `WIFI_KEY` (`WIFI_KEY Beehive2031`) or typed after a filter
+(`show running-config | include orangeriver`): search for the user name, never for the password.
+A password that could also be a name (`Beehive2031`) is hidden where it is announced; if a description or a note repeats
+it without that word, it stays there.
+The opposite also happens: in a description, a comment or the output of a command, the word after a keyword or after
+`user /` may appear as `<REDACTED:candidate>` although it is not a password (`Admin / Finance`, `Token SRV-WEB`). Rules
+and objects are not affected, unless the object is called exactly `secret` or `pre-shared-key`. If the run ends with
+code 2 and a warning about words that look like a password, those words were hidden in the whole package: check the lines
+that the warning lists in the original capture.
 
 ## 6. Back at the office
 

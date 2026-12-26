@@ -18,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MOTOR = os.path.join(os.path.dirname(os.path.dirname(HERE)), 'motor')
@@ -33,6 +34,15 @@ SCRIPT = os.path.join(MOTOR, 'netcap_parser.py')
 # -----------------------------------------------------------------------------
 # Utilidades de prueba
 # -----------------------------------------------------------------------------
+
+@contextlib.contextmanager
+def sin_reconocedores():
+    """1.6.1: apaga los dos reconocedores que tapan por contexto; queda la comprobación final, que es lo que se prueba."""
+    def igual(_self, line, *_a, **_k):
+        return line
+    with mock.patch.object(N.Redactor, '_contexto', igual), mock.patch.object(N.Redactor, '_segundo', igual):
+        yield
+
 
 class FakeCtx(object):
     """Contexto mínimo para llamar a un parser de forma aislada."""
@@ -1546,16 +1556,19 @@ class TestV12SecretSelfCheck(unittest.TestCase):
             self.assertNotIn('Zq7', fh.read())
 
     def test_missing_rule_is_caught_by_value_check(self):
-        """Si falta una regla de redacción, el candidato amplio de la fuente detiene el paquete."""
+        """1.6.1: si falta una regla, el contexto tapa el valor; si tampoco actúa, el candidato detiene el paquete."""
         inp = self._inputs(['sec_asa_fw1.txt'])
         saved = list(N.REDACTION_RULES)
         try:
             N.REDACTION_RULES[:] = [r for r in saved if r.rtype != 'radius_key']
-            run = N.run_pipeline(N.Options([inp], os.path.join(self.work, 'out'), quiet=True))
+            run = N.run_pipeline(N.Options([inp], os.path.join(self.work, 'con'), quiet=True))
+            self.assertNotEqual(run.exit_code, 3)
+            with sin_reconocedores():
+                run = N.run_pipeline(N.Options([inp], os.path.join(self.work, 'out'), quiet=True))
         finally:
             N.REDACTION_RULES[:] = saved
         self.assertEqual(run.exit_code, 3)
-        self.assertTrue(any('radius-common-pw' in h for h in run.secret_scan['hits']), run.secret_scan['hits'])
+        self.assertTrue(any('fw1.txt:23 (type password, ' in h for h in run.secret_scan['hits']), run.secret_scan['hits'])
 
     def test_manifest_secret_scan_fields(self):
         import json
@@ -1958,7 +1971,7 @@ class TestV121(unittest.TestCase):
         buf = io.StringIO()
         try:
             N.REDACTION_RULES[:] = [r for r in saved if r.rtype != 'url_password']
-            with contextlib.redirect_stdout(buf):
+            with contextlib.redirect_stdout(buf), sin_reconocedores():
                 run = N.run_pipeline(N.Options([inp], out, quiet=True))
                 N.print_console_summary(run)
         finally:
@@ -2412,13 +2425,18 @@ class TestV124(unittest.TestCase):
     def test_secret_at_its_position_blocks_even_if_repeated_elsewhere(self):
         d = self._write('lab-l3.txt', self._ios('lab-l3', 'lab-vendor-secret Valor1xQ9\ninterface Vlan10\n '
                                                           'description enlace Valor1xQ9 respaldo'))
-        run = self._run(d)
+        run = self._run(d)   # 1.6.1: sin una regla con nombre, el contexto lo tapa y no queda en la descripción
+        self.assertEqual((run.exit_code == 3, run.secret_scan['result']), (False, 'ok'))
+        self.assertNotIn('Valor1xQ9', self._outputs_text('out'))
+        shutil.rmtree(N.fs_path(os.path.join(self.work, 'out')))
+        with sin_reconocedores():
+            run = self._run(d)
         self.assertEqual(run.exit_code, 3)
         self.assertFalse(os.path.exists(os.path.join(self.work, 'out', 'export.zip')))
 
     def test_known_secret_reused_elsewhere_is_scrubbed(self):
         d = self._write('lab-l4.txt', self._ios('lab-l4', 'enable secret 0 Valor1xQ9\ninterface Vlan10\n '
-                                                          'description clave Valor1xQ9 reusada'))
+                                                          'description enlace Valor1xQ9 reusada'))
         run = self._run(d)
         self.assertEqual(run.secret_scan['result'], 'ok')
         self.assertNotIn('Valor1xQ9', self._outputs_text('out'))
@@ -2429,7 +2447,8 @@ class TestV124(unittest.TestCase):
             'lab-b6#show clock', '10:00:00.000 UTC Wed Dec 2 2026', 'lab-b6#configure terminal',
             'lab-b6(config)#lab-vendor-secret Valor1xQ9', 'lab-b6(config)#end', 'lab-b6#show running-config',
             'hostname lab-b6', 'lab-vendor-secret Valor1xQ9', 'end', 'lab-b6#']) + '\n')
-        run = self._run(d)
+        with sin_reconocedores():
+            run = self._run(d)
         self.assertEqual(run.exit_code, 3)
         with open(os.path.join(self.work, 'out', 'local_only', 'run.log'), encoding='utf-8') as fh:
             self.assertNotIn('Valor1xQ9', fh.read())
@@ -2646,9 +2665,9 @@ class TestV125(unittest.TestCase):
 
     def test_free_text_status_and_raw_candidate(self):
         # 'key Server01x' en la columna Name de show interfaces status es una descripción (texto libre, como
-        # 'description' en la configuración): se conserva en tablas y salida cruda y la corrida genera el paquete
-        # (en la 1.2.4 terminaba con código 3, sin paquete). 'key Server02x' en un comando sin parser sí es candidato:
-        # se redacta en la salida cruda.
+        # 'description' en la configuración). Desde la 1.6.1 el valor que sigue a una clave escrita como sintaxis se
+        # cambia por asteriscos del mismo largo, también en las tablas (§20.10), y la corrida genera el paquete (en la
+        # 1.2.4 terminaba con código 3). 'key Server02x' en un comando sin parser se redacta en la salida cruda.
         d = self._write('sw.txt', self.CAP)
         run = N.run_pipeline(N.Options([d], os.path.join(self.work, 'o'), include_raw=True, quiet=True,
                                        run_time=N.SELFTEST_RUN_TIME))
@@ -2656,8 +2675,8 @@ class TestV125(unittest.TestCase):
         self.assertEqual(run.secret_scan.get('result'), 'ok')
         raw = self._raw('o')
         st = [v for k, v in raw.items() if 'show interfaces status' in v.split('\n')[0]][0]
-        self.assertIn('key Server01x', st)
-        self.assertIn('key Server01x', [r['description'] for r in run.tables['interfaces']])
+        self.assertIn('Gi1/0/1      key *********      connected    10', st)
+        self.assertIn('key *********', [r['description'] for r in run.tables['interfaces']])
         users = [v for k, v in raw.items() if 'show users' in v.split('\n')[0]][0]
         self.assertIn('key <REDACTED:candidate>', users)
         self.assertNotIn('Server02x', '\n'.join(raw.values()))

@@ -293,10 +293,34 @@ def merge_config_acls(dev):
     dev.cfg['acl_config_rows'] = []
 
 
+def _quitar_ip_imposibles(run, dev):
+    """1.6.1: una dirección que no puede existir ('372.17.60.3': la captura llegó dañada) no detiene la corrida: el campo
+    queda vacío, con una nota y un aviso que dicen dónde está."""
+    def mala(ip):
+        return bool(re.match(r'^\d+\.\d+\.\d+\.\d+(?:/|$)', ip or '')) and not is_ipv4(ip.split('/')[0])
+    for rec in dev.ifaces.values():
+        malas = 0
+        if mala(rec['ipv4']):
+            rec['ipv4'] = rec['prefix_len'] = ''
+            malas += 1
+        if mala(rec['standby_ip']):
+            rec['standby_ip'] = ''
+            malas += 1
+        buenas = [x for x in rec['secondary'] if not mala(x)]
+        malas += len(rec['secondary']) - len(buenas)
+        rec['secondary'] = buenas
+        if malas:
+            ref = rec['refs'][0] if rec['refs'] else dev.device_id
+            dev.notes.append(('bad_ip', ref, rec['interface'], malas))
+            run.warn('Device %s, interface %s: %d IP address(es) that cannot exist were left empty (%s)'
+                     % (dev.device_id, rec['interface'], malas, ref))
+
+
 def finalize_device(run, dev):
     """Calcula los campos de devices.csv/units.csv y completa interfaces."""
     if getattr(dev, 'acp', None) is not None:
         return finalize_acp_device(run, dev)
+    _quitar_ip_imposibles(run, dev)
     f = dev.facts
     dev.platform = determine_platform(dev)
     plat = dev.platform
@@ -350,7 +374,7 @@ def finalize_device(run, dev):
             if h and h['state'].lower().startswith('standby'):
                 for nameif, ip in h['ifaces'].items():
                     rec = dev.iface_by_nameif(nameif)
-                    if rec is not None and not rec['standby_ip']:
+                    if rec is not None and not rec['standby_ip'] and is_ipv4(ip):
                         rec['standby_ip'] = ip
     # Prefijo desde rutas conectadas si falta
     for rec in dev.ifaces.values():

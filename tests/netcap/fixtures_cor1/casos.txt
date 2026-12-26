@@ -1,0 +1,342 @@
+# Casos del dictamen de secretos (1.6.1), una red inventada. {v}: un valor secreto, distinto en cada lugar. Una línea que
+# empieza con '= ' no trae secreto y debe salir igual. Cada sección: ## equipo | comando; 'config' es la configuración y
+# 'tecleado' o 'tecleado (config)' son comandos escritos en el prompt. '!C' al final: con una palabra común o con forma de interfaz no
+# se cubre.
+## ios | config
+enable password level 7 {v}
+username RTR2 password {v}
+username user1 privilege 15 secret {v}
+license smart trust idtoken {v} all
+aaa server radius dynamic-author
+ client 172.17.1.80 server-key {v}
+crypto isakmp client configuration group VENDOR
+ key {v}
+ pool VPN
+crypto isakmp key {v} address 198.51.100.9
+crypto ikev2 keyring KR
+ peer ANY
+  address 0.0.0.0
+  pre-shared-key local {v}
+crypto pki trustpoint TP
+ password 0 {v}
+ rsakeypair TP
+router isis
+ area-password {v}
+router eigrp LAB
+ address-family ipv4 unicast autonomous-system 100
+  authentication mode hmac-sha-256 {v}
+router lisp
+ ipv4 etr map-server 172.17.1.3 key {v}
+router bgp 65010
+ neighbor 172.17.20.99 password {v}
+mpls ldp password option 1 for 10 {v}
+ip msdp password peer 172.17.1.9 {v}
+event manager environment _acceso {v}
+snmp mib community-map {v} engineid 8000000903
+snmp-server community {v} RO
+snmp-server host 172.17.1.200 informs version 2c {v}
+snmp-server host 172.17.1.200 vrf Mgmt {v}
+snmp-server user lector GRUPO v3 auth sha {v} priv aes 128 {v}
+event manager applet RESP
+ action 1.0 cli command "enable"
+ action 1.1 cli command "{v}" pattern "#"
+ action 1.2 cli command "copy run ftp://user2:{v}@172.17.1.95/x"
+ action 1.3 mail server "user1:{v}@172.17.1.9" to "a@example.com" from "b@example.com" subject "x"
+archive
+ path scp://user2:{v}@172.17.1.95/$h
+ip http client password {v}
+ip domain name http://usr:{v}@172.17.1.95/
+l2tp-class L2
+ authentication
+ password {v}
+key chain MKA macsec
+ key 01
+  key-string {v}
+  key-octet-string 7 {v} cryptographic-algorithm AES_128_CMAC
+cts sxp default password {v}
+vtp password {v}
+macro name M
+ snmp-server community {v} RO
+@
+alias exec radio test aaa group radius user1 {v} new-code
+tacacs-server host 172.17.1.80 key {v}
+radius server R1
+ address ipv4 172.17.1.80 auth-port 1812 acct-port 1813
+ automate-tester username probe
+ key1 {v}
+radius-server host 172.17.1.80 test username probe idle-time 5 key {v}
+wlan LAB 1 LAB
+ security wpa akm psk set-key ascii 0 {v}
+ security psk {v}
+dot11 ssid LAB
+ wpa-psk ascii 0 {v}
+interface Dot11Radio0
+ encryption key 1 size 128bit 0 {v} transmit-key
+ encryption mode wep mandatory
+interface Dialer1
+ ppp chap password 0 {v}
+ ppp pap sent-username usr password 0 {v}
+interface Tunnel0
+ ip nhrp authentication {v}
+interface Vlan50
+ ip ospf authentication-key {v}
+ ip ospf message-digest-key 1 md5 7 {v}
+ standby 1 authentication {v}
+ vrrp 1 authentication text {v}
+interface GigabitEthernet1/0/8
+ cts manual
+  sap pmk {v} mode-list gcm-encrypt
+interface GigabitEthernet1/0/9
+ description Enlace WAN1 PSK {v}
+interface GigabitEthernet1/0/10
+ description tunel key {v}
+interface GigabitEthernet1/0/11
+ description radius secret {v}
+interface GigabitEthernet1/0/12
+ description community {v}
+interface GigabitEthernet1/0/13
+ description admin pw {v}
+interface GigabitEthernet1/0/14
+ description contrasena {v}
+interface GigabitEthernet1/0/15
+ description wifi passphrase {v}
+interface GigabitEthernet1/0/16
+ description Camara (admin / {v})
+interface GigabitEthernet1/0/17
+ description AP sitio1 user/pass admin/{v}
+policy-map type inspect PM-IN-OUT
+ class type inspect CM-WEB
+= inspect
+ class class-default
+=  pass log
+interface GigabitEthernet1/0/18
+= description Script de respaldo
+ntp server 10.1.1.1 key {v}
+= ntp trusted-key 1
+route-map RM permit 10
+= match community LISTA1
+router bgp 65011
+=  neighbor 172.17.20.98 send-community both
+= snmp-server group G v3 auth context vlan- match prefix
+= snmp-server group G v3 priv notify V1
+= ipv6 route SRV-KEY ::/0 2001:db8::1
+line vty 5
+ password 0 {v}
+= autocommand telnet 172.17.1.4
+banner login ^
+Soporte: usuario tecnico / {v}
+clave de acceso {v}
+^
+crypto ikev2 profile FLEX9
+ aaa authorization group psk list L9 password {v}
+ aaa authorization user eap list L9 name-mangler M9 password 0 {v}
+router ospfv3 9
+ area 0 encryption ipsec spi 502 esp null md5 {v}
+ area 0 authentication ipsec spi 503 sha1 0 {v}
+call-home
+ mail-server u9:{v}@172.17.1.9 priority 1
+wireless mobility group member
+= security passwords min-length 10
+= username u8 password 0 <none>
+= ipv6 route 2001:db8:9::/48 KEY 2001:db8::1
+## ios | show logging
+*Dec  7 10:00:00.000: %PARSER-5-CFGLOG_LOGGEDCMD: User:user1  logged command:username user2 secret {v}
+*Dec  7 10:00:01.000: %PARSER-5-CFGLOG_LOGGEDCMD: User:user1  logged command:password {v}
+*Dec  7 10:00:02.000: %PARSER-5-CFGLOG_LOGGEDCMD: User:user1  logged command:key {v}
+000123: *Dec  7 10:00:00.000: %HA_EM-6-LOG: R: user1 executed 'snmp-server community {v} RO'
+= *Dec  7 10:00:03.000: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to down
+*Dec  7 10:00:03.000: %PARSER-5-CFGLOG_LOGGEDCMD: User:u1  logged command:ip msdp password peer 172.17.1.9 0 {v}
+## ios | show archive log config all
+ idx   sess           user@line      Logged command
+    1     1        user1@vty0     |  snmp-server community {v} RO
+    2     1        user1@vty0     |  enable secret {v}
+## ios | show history
+  snmp-server community {v} RO
+  username user2 password {v}
+## ios | show key chain
+Key-chain LAB1:
+    key 1 -- text "{v}"
+        accept lifetime (always valid) - (always valid) [valid now]
+## ios | show interfaces description
+Interface                      Status         Protocol Description
+Gi1/0/1                        up             up       key {v}
+Gi1/0/2                        up             up       = nada
+## ios | tecleado
+test aaa group radius user1 {v} new-code
+copy running-config ftp://user2:{v}@172.17.1.95/sw.cfg
+license smart register idtoken {v}
+crypto key export rsa CERT1 pem terminal 3des {v}
+crypto key encrypt rsa name CERT1 passphrase {v}
+show run | include {v} !C
+show run | egrep {v} !C
+= show run | exclude password|ntp
+## ios | tecleado (config)
+username user2 secret {v}
+snmp-server community {v} RO
+ntp server 10.1.1.1 key {v}
+## ios | show clock
+10:11:12.123 UTC Mon Dec 7 2026
+user/pass: user1/{v}
+Credencial: {v}
+Credenciales: user1 / {v}
+rootpw: {v}
+password1 {v}
+PIN {v}
+contraseñas {v}
+comunidad SNMP {v}
+Password user1 {v}
+Password (user1): {v}
+Llave VPN: {v}
+CLAVE_WIFI {v} !C
+wpa2psk {v}
+Community Name.... {v}
+Password: {v}
+Password {v}
+curl -H "Authorization: Bearer {v}" https://172.17.1.95/
+wss://relay.example.com/tunnel+{v}
+## nxos | config
+feature ospf
+= feature password encryption aes
+snmp-server user lector network-operator auth md5 {v} priv {v}
+snmp-server host 172.17.1.200 traps version 2c {v}
+radius-server host 172.17.1.80 key 0 "{v}" authentication accounting
+key chain K
+  key 1
+    key-string 0 {v}
+interface Vlan9
+  hsrp 9
+    authentication {v}
+    preempt
+= userpassphrase min-length 8 max-length 80
+= no password secure-mode
+## nxos | show accounting log
+Mon Dec  7 10:11:12 2026:type=update:id=172.17.1.9@pts/0:user=user1:cmd=configure terminal ; snmp-server community {v} group network-operator (SUCCESS)
+Mon Dec  7 10:11:13 2026:type=update:id=172.17.1.9@pts/0:user=user1:cmd=configure terminal ; username user2 password 0 {v} role network-admin (SUCCESS)
+## asa | config
+aaa-server L protocol ldap
+aaa-server L (LAN) host 172.17.1.80
+ ldap-login-password {v}
+aaa-server RAD (LAN) host 172.17.1.81 {v} timeout 10
+tunnel-group 198.51.100.9 type ipsec-l2l
+tunnel-group 198.51.100.9 ipsec-attributes
+ ikev1 pre-shared-key {v}
+ ikev2 remote-authentication pre-shared-key {v}
+snmp-server host LAN 172.17.1.200 community {v} version 2c
+failover key {v}
+username user1 password {v} privilege 15
+auto-update server https://asa:{v}@172.17.1.9/x
+vpdn username isp password {v}
+= access-list token_in extended permit tcp 172.17.1.0 255.255.255.0 host 192.168.50.17 eq 502
+= nat (AUTH,WAN) source dynamic any interface
+= nat (KEY,outside) source static PLANTA9 SRV9
+## asa | show logging
+Dec 07 2026 10:11:12: %ASA-5-111008: User 'user1' executed the 'snmp-server community {v}' command.
+Dec 07 2026 10:11:13: %ASA-5-111010: User 'user1', running 'CLI' from IP 172.17.1.9, executed 'username user2 password {v}'
+## asa | tecleado
+test aaa-server authentication RAD host 172.17.1.80 username user1 password {v}
+crypto ca export TP-WEB pkcs12 {v}
+## edgeos | config
+set interfaces ethernet eth0 pppoe 0 password {v}
+set service snmp community {v} authorization ro
+set vpn l2tp remote-access authentication local-users username user1 password {v}
+set vpn l2tp remote-access ipsec-settings authentication pre-shared-secret {v}
+set service dns dynamic interface eth0 service dyndns password {v}
+set interfaces ethernet eth1 ip ospf authentication md5 key-id 1 md5-key {v}
+set interfaces ethernet eth1 vrrp vrrp-group 1 authentication password {v}
+set system login user user1 authentication plaintext-password {v}
+set interfaces wireguard wg0 private-key {v}
+= set policy route-map RM rule 10 set community 65010:200
+## edgeos | tecleado
+snmpwalk -v2c -c {v} 172.17.1.4 system
+sshpass -p {v} ssh user1@172.17.1.4
+## routeros | config
+/interface wireless security-profiles
+add name=LAB wpa2-pre-shared-key={v}
+/ppp secret
+add name=user1 password={v}
+/snmp community
+= add addresses=::/0 authentication-protocol=MD5 encryption-protocol=DES
+/ip firewall filter
+= add action=accept chain=forward src-address-list=SRV_KEY disabled=no
+= add authentication-types=wpa2-psk eap-methods="" mode=dynamic-keys name=p1 supplicant-identity=lab
+= add name=jefe policy=local,telnet,ssh,read,write,password,web,sniff,sensitive,api
+## pfsense | config
+<snmpd><rocommunity>{v}</rocommunity><trapstring>{v}</trapstring></snmpd>
+<system><user><descr><![CDATA[PSK {v}]]></descr><ipsecpsk>{v}</ipsecpsk></user></system>
+<system><authserver><ldap_bindpw>{v}</ldap_bindpw><radius_secret>{v}</radius_secret></authserver></system>
+<interfaces><wan><pppoe_password><![CDATA[{v}]]></pppoe_password></wan></interfaces>
+<interfaces><opt5><wireless><wpa><passphrase>{v}</passphrase></wpa></wireless></opt5></interfaces>
+<openvpn><openvpn-client><custom_options>auth-user-pass; setenv PASS {v}</custom_options><auth_pass>{v}</auth_pass><tls>{v}</tls></openvpn-client></openvpn>
+<openvpn><openvpn-server><shared_key>{v}</shared_key></openvpn-server></openvpn>
+<ipsec><phase1><pre-shared-key>{v}</pre-shared-key></phase1><mobilekey><ident>j</ident><pre-shared-key>{v}</pre-shared-key></mobilekey></ipsec>
+<dhcpd><lan><ddnsdomainkeyname>k</ddnsdomainkeyname><ddnsdomainkey>{v}</ddnsdomainkey><omapi_key>{v}</omapi_key></lan></dhcpd>
+<virtualip><vip><mode>carp</mode><password>{v}</password></vip></virtualip>
+<unbound><custom_options>{v}</custom_options></unbound>
+<gateways><gateway_item><descr>clave {v}</descr></gateway_item></gateways>
+<cert><prv>{v}</prv></cert>
+<hasync><password>{v}</password><username>admin</username></hasync>
+<cron><item><command>curl -u user2:{v} https://172.17.1.95/</command></item></cron>
+<notifications><telegram><api>{v}</api></telegram><pushover><apikey>{v}</apikey></pushover><slack><api>{v}</api></slack></notifications>
+<dyndnses><dyndns><username>x</username><password>{v}</password><updateurl>https://x.example/?k={v}</updateurl></dyndns></dyndnses>
+<widgets><tok>{v}</tok></widgets>
+<voucher><z><magic>{v}</magic></z></voucher>
+<ppps><ppp><username>isp</username><password>{v}</password></ppp></ppps>
+<l2tp><secret>{v}</secret><radius><pin>{v}</pin></radius></l2tp>
+<installedpackages><snortglobal><oinkmastercode>{v}</oinkmastercode></snortglobal></installedpackages>
+<installedpackages><tailscale><config><preauthkey>{v}</preauthkey></config></tailscale></installedpackages>
+<installedpackages><freeradius><config><varusersmotppin>{v}</varusersmotppin><varusersmotpinitsecret>{v}</varusersmotpinitsecret><varclientsharedsecret>{v}</varclientsharedsecret></config></freeradius></installedpackages>
+<installedpackages><acme><item><dns_cfcf_token>{v}</dns_cfcf_token><keydata>{v}</keydata></item></acme></installedpackages>
+<installedpackages><otro><config>
+linea {v}
+</config></otro></installedpackages>
+## hios | config
+users password operador {v}
+users snmpv3 password operador {v}
+snmp community {v}
+snmp community ro {v}
+config encryption password {v}
+radius server auth modify 1 secret {v}
+vrrp add 9 1 auth-type simple-text auth-key {v}
+## aireos | config
+ mgmtuser add user1 {v} read-write
+ snmp community create {v}
+ snmp community accessmode rw {v}
+ radius auth add 1 172.17.1.80 1812 ascii {v}
+ radius acct add 1 172.17.1.80 1813 ascii {v}
+ tacacs auth add 1 172.17.1.81 49 ascii {v}
+ wlan security wpa akm psk set-key ascii {v} 3
+ wlan security static-wep-key encryption 3 104 ascii {v} 1
+ snmp v3user create lector ro hmacsha aescfb128 {v} {v}
+ mesh security psk provisioning key 1 {v}
+ ap mgmtuser add username user1 password {v} secret {v} all
+ ap dot1xuser add username ap password {v} all
+ transfer download password {v}
+ transfer upload password {v}
+ ldap simple-bind authenticated user1 {v}
+ netuser add visita {v} wlan 1 userType guest lifetime 0 description x
+ netuser guest-lan u9 {v}
+ mobility group member add 00:11:22:33:44:55 172.17.1.9 G9 encrypt {v}
+= switchconfig strong-pwd case-check enabled
+= switchconfig strong-pwd min-length mgmtuser 8
+## ise | config
+snmp-server community {v} ro
+snmp-server host 172.17.1.200 version 2c {v}
+snmp-server user lector v3 plain {v} {v}
+snmp-server host 172.17.1.200 version 3 lector 0x80000009 plain {v} {v}
+repository RESP
+  user user2 password plain {v}
+snmp-server user u9 v3 hash {v} {v}
+## ftd | tecleado
+configure manager add 172.17.1.10 {v}
+## ftd | configure network http-proxy
+Enter HTTP Proxy address: 172.17.1.8
+Enter Proxy password: {v}
+## ftd | configure user add user1 config
+Enter new password for user user1: {v}
+Confirm new password for user user1: {v}
+## os10 | config
+interface vlan9
+ vrrp-group 9
+  authentication-type simple-text {v}
+= password-attributes min-length 9
+= password-attributes max-retry 3 lockout-period 5

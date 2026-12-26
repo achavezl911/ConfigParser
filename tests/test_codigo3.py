@@ -4,8 +4,8 @@
 Fuga atribuible sin debilitar el producto: la prueba parchea raw_candidate_redact en el módulo que la usa
 (motor.netcap.segmentacion, que redacta la salida cruda) para que deje pasar las líneas con VALOR, VALOR_B o
 VALOR_C, candidatos a secreto ('key <valor>' en show users) que solo traen los archivos elegidos. El valor sigue
-registrado como candidato en su línea de la fuente, así que el autochequeo lo halla en raw_sanitized/ en esa misma
-línea (fuga) y line_maps lo atribuye a su archivo. Las demás líneas pasan por la redacción original.
+registrado como candidato en su línea de la fuente (y no entre los que se depuran), así que el autochequeo lo halla en
+raw_sanitized/ en esa misma línea (fuga) y line_maps lo atribuye a su archivo. Las demás líneas pasan por la redacción original.
 """
 
 import contextlib
@@ -33,7 +33,10 @@ _redactar = segmentacion.raw_candidate_redact
 
 
 def deja_pasar(run, text):
-    return text if any(v in text for v in (VALOR, VALOR_B, VALOR_C)) else _redactar(run, text)
+    hay = [v for v in (VALOR, VALOR_B, VALOR_C) if v in text]
+    for v in hay:   # tampoco lo depura el resto del paquete: queda solo como candidato
+        run.secret_candidates[v] = run.secret_values.pop(v, None) or run.secret_candidates[v]
+    return text if hay else _redactar(run, text)
 
 
 def captura(host, valor, n=1):

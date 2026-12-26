@@ -13,6 +13,7 @@ import xml.parsers.expat
 
 from ..constantes import SECRET_SCAN_PATTERNS
 from ..util import fs_path
+from .contexto import palabra_comun as _weak_secret_shape   # no se depura en las salidas; fuera de su posición se informa
 
 
 def scan_secrets(paths_root):
@@ -127,12 +128,6 @@ def _iter_output_chunks(root):
 
 
 _TOKEN_RE = re.compile(r'[A-Za-z0-9_.\-]+')
-
-
-def _weak_secret_shape(v):
-    """Valor con forma de palabra común, número o dirección: puede aparecer en las salidas sin ser el secreto
-    ('public', 'cisco', '1234'). No se depura en las salidas; si aparece fuera de su posición se informa."""
-    return len(v) <= 20 and bool(re.match(r'^(?:[a-z]+(?:-[a-z]+)*|\d+|[\d.:/]+)$', v))
 
 
 _ALNUM_RE = re.compile(r'[A-Za-z0-9]+')
@@ -275,10 +270,13 @@ class SecretMatcher(object):
 
 def build_scrubber(run):
     """Valores redactados con forma de secreto: si aparecen en otra parte de una salida (reúso en una forma que
-    ninguna regla cubre, filtro '| include <valor>', descripción) también se redactan ahí."""
+    ninguna regla cubre, filtro '| include <valor>', descripción) también se redactan ahí. También los candidatos de
+    run.candidates_hidden."""
     vals = [v for v in run.secret_values if len(v) >= SECRET_MIN_LEN and not _weak_secret_shape(v)]
+    vals += [v for v in run.candidates_hidden if v not in run.secret_values]
     run.scrubber = SecretMatcher(vals) if vals else None
     run.scrubbed = 0
+    run.candidates_used = set()
 
 
 def scrub_text(run, text, xml=False):
@@ -288,7 +286,9 @@ def scrub_text(run, text, xml=False):
     sv = run.secret_values
 
     def marker(v):
-        t = '<REDACTED:%s>' % sv[v]['type']
+        if v not in sv:
+            run.candidates_used.add(v)
+        t = '<REDACTED:%s>' % (sv[v]['type'] if v in sv else 'candidate')
         return t.replace('<', '&lt;').replace('>', '&gt;') if xml else t
     out, n = m.replace(text, marker)
     run.scrubbed += n

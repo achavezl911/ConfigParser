@@ -5,8 +5,24 @@ import html
 import html.parser
 import re
 
-from .reglas import (CLASS_SECRET, PEM_PUBLIC_KINDS, REDACTION_RULES, _CERT_HEX_RE, _PEM_BODY_RE, _ROS_SCRIPT_RE,
-                     _ctx_routeros_snmp, _ros_quote_end, _shape_fixed, expand_typed_keywords, storage_type)
+from . import contexto
+from .candidatos import _candidate_shape, vistos
+from .reglas import (CLASS_CANDIDATE, CLASS_SECRET, CLASS_UNLISTED, PEM_PUBLIC_KINDS, REDACTION_RULES, _CERT_HEX_RE,
+                     _PEM_BODY_RE, _ROS_SCRIPT_RE, _ctx_routeros_snmp, _ros_quote_end, _shape_fixed,
+                     expand_typed_keywords, storage_type)
+
+BANNER_START_RE = re.compile(r'^\s*banner\s+(?:motd|login|exec|incoming|prompt-timeout|slip-ppp|config-save)\s+'
+                             r'(\^C|\^c|\S)')
+CONFIG_CMD_RE = re.compile(r'running-config|startup-config|running-configuration|show\s+conf|configuration\s+commands|'
+                           r'/export|config\.xml|show\s+run|more\s+system:running')
+# Formas abreviadas de los comandos que muestran la configuración: 'sh ru', 'do sho run', 'sh star', 'wr t'
+CONFIG_ABREVIADA_RE = re.compile(r'^\s*(?:do\s+)?(?:sh(?:ow?)?\s+(?:ru|star?t?\b|startup)|wr(?:i(?:te?)?)?\s+t(?:e|\b))')
+
+
+def es_config(cmd):
+    """True si el comando, completo o abreviado, muestra una configuración: su salida se lee con ese contexto."""
+    base = (cmd or '').lower().split('|')[0]
+    return bool(CONFIG_CMD_RE.search(base) or CONFIG_ABREVIADA_RE.match(base))
 
 
 class Redactor(object):
@@ -24,12 +40,16 @@ class Redactor(object):
         self.in_pem = False
         self.asa = False         # la sesión es de un ASA (': Saved', 'ASA Version', 'nameif')
         self.xml_open = None     # etiqueta XML secreta abierta cuyo valor sigue en las líneas siguientes
+        self.xml_ruta = []       # etiquetas abiertas de config.xml, desde <pfsense>
+        self.xml_avisadas = set()   # secciones no publicadas que ya dejaron su evento
         self.cont_secret = False  # RouterOS: el valor secreto continúa en la línea siguiente ('\' al final)
         self.hash_line = None    # línea donde terminó un hash redactado (puede continuar en la siguiente)
         self.events = []      # (line, type, storage, cred_kind, label, clasificacion)
         self.cert_events = []  # line
         self.values = []      # (valor, tipo, línea): solo en memoria, para el autochequeo por valor
         self.ros_script = False  # RouterOS: el cuerpo de un script entre comillas sigue en la línea siguiente
+        self.espera = False      # la línea anterior terminó en la palabra que pide un valor
+        self.banner = None       # delimitador del banner abierto: todo es texto libre hasta que vuelva a salir
 
     def _ros_script(self, line, lineno):
         """RouterOS (1.2.5): el cuerpo de un script (source=, on-event=, up-script=...) se redacta entero, también
@@ -80,17 +100,18 @@ class Redactor(object):
         """Reinicia el contexto al comenzar un bloque de comando."""
         self.family = family
         self.cmd_lower = (cmd or '').lower()
-        base = self.cmd_lower.split('|')[0]
-        self.in_config = bool(re.search(r'running-config|startup-config|running-configuration|show\s+conf|'
-                                        r'configuration\s+commands|/export|config\.xml|show\s+run|more\s+system:running',
-                                        base))
+        self.in_config = es_config(cmd)
         self.top_line = ''
         self.ros_section = ''
         self.ros_script = False
         self.in_chain = self.in_cert = self.in_pem = False
         self.xml_open = None
+        self.xml_ruta = []
+        self.xml_avisadas = set()
         self.cont_secret = False
         self.hash_line = None
+        self.espera = False
+        self.banner = None
 
     def redact_command(self, cmd, lineno, mode=None):
         """Redacta el texto de un comando (línea de prompt). mode es el modo del prompt ('(config-line)'):
@@ -101,6 +122,8 @@ class Redactor(object):
         self.in_config = bool(m_mode)
         if m_mode.startswith('config-line'):
             self.top_line = 'line vty 0 4'
+        elif m_mode.startswith('config-if-hsrp'):
+            self.top_line = 'hsrp'
         elif re.match(r'config-aaa-server-host', m_mode):
             self.top_line = 'aaa-server x host y'
         elif re.match(r'config-(?:radius|tacacs)-server|config-server-(?:radius|tacacs)|config-sg-', m_mode):
@@ -109,17 +132,24 @@ class Redactor(object):
             self.top_line = ''
         # 'no snmp-server host ... <comunidad>' tecleado en modo configuración: las reglas se aplican a lo que sigue
         m = re.match(r'^(\s*no\s+)(\S.*)$', cmd, re.I)
-        head, body = (m.group(1), m.group(2)) if m else ('', cmd)
-        if m_mode:
-            body = expand_typed_keywords(body)   # IOS acepta abreviaturas al teclear ('snmp-s comm X RO')
+        head, escrito = (m.group(1), m.group(2)) if m else ('', cmd)
+        body = expand_typed_keywords(escrito) if m_mode else escrito   # IOS acepta abreviaturas ('snmp-s comm X RO')
         if sub:
             self.current_line = ' ' + body
-            body = self._apply_rules(' ' + body, lineno)[1:]
+            red = self._apply_rules(' ' + body, lineno)[1:]
         else:
             self.current_line = body
-            body = self._apply_rules(body, lineno)
+            red = self._apply_rules(body, lineno)
+        if red == body:
+            # ninguna regla actuó: el contexto mira lo tecleado, porque la expansión puede inventar una palabra clave
+            # ('logging message' -> 'logging message-digest-key')
+            red = self._contexto(escrito, lineno, bool(m_mode), True)
+            red = body if red == escrito else red
+        else:
+            red = self._contexto(red, lineno, bool(m_mode), True)
+        red = self._segundo(red, escrito, lineno, bool(m_mode), True)
         self.in_config, self.top_line = saved
-        return head + body
+        return head + red
 
     def process(self, line, lineno):
         """Devuelve el texto redactado, o None si la línea forma parte de una llave privada PEM omitida."""
@@ -206,9 +236,89 @@ class Redactor(object):
                 return line[:len(line) - len(line.lstrip())] + '<REDACTED:%s>' % rt
         if not s:
             return line
-        if not _redact_trigger(line) and not (self.family == 'routeros' and _ctx_routeros_snmp(self)):
+        if self.espera:
+            line = self._valor_partido(line, lineno)
+        self.espera = self.in_config and bool(contexto.ESPERA_RE.match(line))
+        original = line
+        if _redact_trigger(line) or self.family == 'routeros' and _ctx_routeros_snmp(self):
+            line = self._apply_rules(line, lineno)
+        if self.xml_ruta or '<pfsense>' in line:
+            line = self._xml_secciones(line, lineno)
+        if self.in_config:
+            line = self._contexto(line, lineno, True)
+        if self.in_config or line != original:
+            line = self._segundo(line, original, lineno, self.in_config)
+        return line
+
+    def _valor_partido(self, line, lineno):
+        """El terminal pasó el valor a la línea siguiente a su palabra clave: la primera palabra es el valor, salvo que la
+        línea sea sintaxis conocida."""
+        m = re.match(r'^(\s*)(\S+)\s*(\S?)', line)
+        sola = not m.group(3) and m.group(2).lower() not in contexto.SINTAXIS and m.group(2) != '!'
+        if '<REDACTED' in line or not (sola or contexto.parece_clave(m.group(2))):
             return line
-        return self._apply_rules(line, lineno)
+        self._register(m.group(2), 'password', lineno, 'key', 'cleartext', 'password')
+        line = m.group(1) + '<REDACTED:password>' + line[m.end(2):]
+        self.current_line = line
+        return line
+
+    def _contexto(self, line, lineno, config, tecleado=False):
+        """Primer reconocedor: el valor es secreto por su lugar. Un 'candidate' no lo pide una orden conocida: se tapa ahí y
+        no cuenta en SEC-01."""
+        out, hallados = contexto.tapar(line, config, self.top_line, tecleado, self.banner is not None and not tecleado)
+        if self.banner is not None and not tecleado:
+            if self.banner in line:
+                self.banner = None
+        elif not tecleado:
+            m = BANNER_START_RE.match(line)
+            if m and m.group(1) not in line[m.end():]:
+                self.banner = m.group(1)
+        marcas = line if len(line) <= 4096 else ''   # 'encrypted' o 'pbkdf2' van junto al valor
+        for v, t, tipo in hallados:
+            if t == 'candidate':
+                self._dudoso(v, lineno)
+                continue
+            for x in ([y for y in re.split(r'[\s"\',;()]+', v) if contexto.nombre_no(y)] if ' ' in v else []) or [v]:
+                self.values.append((x, t, lineno))
+            cred = {'community': 'snmp', 'script': None}.get(t, 'key')
+            t = 'snmp_community' if t == 'community' else t
+            self.events.append((lineno, t, '' if t == 'script' else storage_type(tipo, v, marcas), cred, t,
+                                CLASS_SECRET))
+        return out
+
+    def _dudoso(self, v, lineno):
+        """Un valor reconocido por parecido. Lo que no puede ser un nombre también se busca en el resto del paquete, salvo
+        que la fuente lo use de nombre (pipeline.quitar_nombres)."""
+        self.events.append((lineno, 'candidate', '', None, '', CLASS_CANDIDATE))
+        self.values += [(x, 'candidate', lineno) for x in contexto.partes_depurables(v)]
+
+    def _segundo(self, line, original, lineno, config, tecleado=False):
+        """El segundo reconocedor, independiente del primero: lo que él ve en la línea original y sigue a la vista también
+        se tapa. Aquí no cuenta una palabra común ('priv context'): en la configuración es sintaxis."""
+        if self.banner is not None and not tecleado:
+            return line
+        nuevos = [('candidate', v) for _k, v in vistos(original, config, tecleado) if not contexto.palabra_comun(v)]
+        if line != original:   # lo que el contexto ve en la original y una regla con nombre le escondió al cambiarla
+            nuevos += [(t, original[a:b]) for a, b, t in contexto.valores(original, config, self.top_line, tecleado)
+                       if t != 'candidate']
+        tipos = {}
+        for t, v in nuevos:
+            v = v.strip('\'"')
+            if _candidate_shape(v) and tipos.get(v, 'candidate') == 'candidate':
+                tipos[v] = t
+        out, pos, hechos = [], 0, set()
+        for a, b, v in sorted(contexto.apariciones(line, tipos, True), key=lambda x: (x[0], -x[1])):
+            if a < pos:
+                continue
+            out.append(line[pos:a] + '<REDACTED:%s>' % tipos[v])
+            pos = b
+            if v not in hechos:
+                hechos.add(v)
+                if tipos[v] == 'candidate':
+                    self._dudoso(v, lineno)
+                else:
+                    self._register(v, tipos[v], lineno, 'key', 'cleartext', tipos[v])
+        return ''.join(out) + line[pos:]
 
     def _register(self, value, rtype, lineno, cred, storage, label):
         self.values.append((value, rtype, lineno))
@@ -236,6 +346,30 @@ class Redactor(object):
         indent = line[:len(line) - len(line.lstrip())]
         return indent + '<REDACTED:%s>' % rtype + (line[end:] if end >= 0 else '')
 
+    def _xml_secciones(self, line, lineno):
+        """Tapa los valores de las secciones de config.xml que no están en XML_PUBLICAS."""
+        ruta, tramos, pos = self.xml_ruta, [], 0
+        for m in list(XML_ETIQUETA_RE.finditer(line)) + [None]:
+            fin = m.start() if m else len(line)
+            v = line[pos:fin].strip()
+            ajena = len(ruta) > 1 and ruta[0] == 'pfsense' and ruta[1] not in XML_PUBLICAS
+            if v and ajena and '<REDACTED' not in v and not XML_INOCUO_RE.match(v):
+                tramos.append((line.index(v, pos), v, ruta[1]))
+            if m is None:
+                break
+            pos = m.end()
+            if m.group('fin'):
+                while m.group('tag') in ruta and ruta.pop() != m.group('tag'):
+                    pass
+            elif not m.group('sola'):
+                ruta.append(m.group('tag'))
+        for a, v, seccion in reversed(tramos):
+            line = line[:a] + '<REDACTED:unlisted>' + line[a + len(v):]
+            if seccion not in self.xml_avisadas:
+                self.xml_avisadas.add(seccion)
+                self.events.append((lineno, 'unlisted', '', None, '<%s>' % seccion, CLASS_UNLISTED))
+        return line
+
     def _xml_line(self, out, lineno):
         """Valores de etiquetas XML secretas: con atributos, en CDATA, truncados o que siguen en otra línea."""
         pos = 0
@@ -244,7 +378,8 @@ class Redactor(object):
             if not m:
                 return out
             tag = m.group('tag')
-            if tag.startswith('REDACTED') or not _xml_secret_tag(tag):
+            if tag.startswith('REDACTED') or not _xml_secret_tag(tag) or contexto.TABLA_PF_RE.search(
+                    out[max(0, m.start() - 40):m.start() + 1]):
                 pos = m.end()
                 continue
             vs = m.end()
@@ -275,7 +410,7 @@ class Redactor(object):
                 continue
             for v in set([value, html.unescape(value)]):
                 self.values.append((v, rtype, lineno))
-            storage = label or storage_type(None, value, out)
+            storage = label or storage_type(None, value, out if len(out) <= 4096 else '')
             marker = '<REDACTED:%s>' % rtype
             out = out[:vs2] + marker + out[ve2:]
             self.events.append((lineno, rtype, storage, cred, '<%s>' % tag, CLASS_SECRET))
@@ -286,7 +421,7 @@ class Redactor(object):
     def _apply_rules(self, line, lineno):
         """Aplica todas las reglas compatibles con la familia y el contexto."""
         out = line
-        line_ctx = None
+        line_ctx = zonas = None
         if '<' in out and '>' in out:
             out = self._xml_line(out, lineno)
         for rule in REDACTION_RULES:
@@ -307,10 +442,17 @@ class Redactor(object):
                 if not m:
                     break
                 value = m.group('v')
-                if not value or set(value.strip('\'"')) <= set('*') or value.strip('\'"') == '<removed>' or \
-                        '<REDACTED' in value:
+                if not value or set(value.strip('\'"')) <= set('*') or value in ('=', ':') or \
+                        contexto.es_marcador(out, m.start('v')) or '<REDACTED' in value:
                     pos = m.end()
                     continue
+                if rule.rtype != 'url_password':   # en un texto libre no hay órdenes: lo tapa el contexto
+                    if zonas is None:
+                        zonas = contexto.zonas_de_texto(out)
+                    if zonas and contexto.en_zona(zonas, m.start('v')) or \
+                            contexto.POLITICA_RE.match(out, m.start('v') - 1):
+                        pos = m.end()
+                        continue
                 t = m.groupdict().get('t')
                 rtype = rule.rtype
                 cred = rule.cred
@@ -337,6 +479,9 @@ class Redactor(object):
                 marker = '<REDACTED:%s>' % rtype
                 rest = out[inner_end:]
                 out = out[:inner_start] + marker + rest
+                if zonas:   # las que siguen se corren
+                    n = len(marker) - (inner_end - inner_start)
+                    zonas = [(a + n if a >= inner_end else a, b + n if b >= inner_end else b) for a, b in zonas]
                 cred_label = self._cred_label(rule, out)
                 self.events.append((lineno, rtype, storage, cred, cred_label, CLASS_SECRET))
                 pos = inner_start + len(marker)
@@ -370,7 +515,7 @@ class Redactor(object):
 _REDACT_TRIGGER_KEYS = ('password', 'secret', 'key', 'community', 'psk', 'pre-shared', 'private', 'passphrase',
                         '<prv>', 'wpa', 'bcrypt', 'md5-hash', 'sha512-hash', 'name=', 'snmp-server', 'common-pw',
                         '://', 'md5 digest', 'bindpw', '_pw>', 'pass>', 'security model', 'passwd', 'authentication',
-                        '<tls', 'test aaa', '_pass', 'radmac', 'snmp ')
+                        '<tls', 'test aaa', 'ipsec spi', '_pass', 'radmac', 'snmp ', 'string>', 'token>', 'data>', '_options>')
 
 
 def _redact_trigger(line):
@@ -393,11 +538,23 @@ _XML_TAG_EXACT = frozenset("""
 password passwd passwordenc bcrypt-hash md5-hash sha512-hash pre-shared-key presharedkey rocommunity rwcommunity
 community secret privatekey private_key prv ldap_bindpw bind_pw psk ipsecpsk authkey auth_pass shared_key static_key
 tls tlsauth encryption_password radius_secret radius_secret2 radiussecret radiuskey radiuskey2 radiuskey3 radiuskey4
-radmac_secret apikey api_key stats_password proxy_passwd proxypass
+radmac_secret apikey api_key custom_options stats_password proxy_passwd proxypass
 """.split())
-_XML_TAG_SUFFIX_RE = re.compile(r'(?:password|passwd|secret|bindpw|_pw|psk|privatekey|private_key|presharedkey|_pass)$',
-                                re.I)
-_XML_TAG_NOT_RE = re.compile(r'pub|authorized|keyid|keylen|keytype|_type$|algorithm|^type$|_enable$|expires', re.I)
+_XML_TAG_SUFFIX_RE = re.compile(r'(?:pass|passphrase|trapstring|trapcommunity|key|keydata|token|password|passwd|secret|'
+                                r'bindpw|_pw|psk|privatekey|private_key|presharedkey|_pass)$', re.I)
+_XML_TAG_NOT_RE = re.compile(r'pub|bypass|^key$|sshkey|hotkey|authorized|keyid|keylen|keytype|_type$|algorithm|^type$|'
+                             r'_enable$|expires', re.I)
+# Secciones de config.xml que se publican (el lector las usa o su vocabulario se conoce). En las demás (paquetes, avisos,
+# portal, vales...) los nombres los pone un tercero: se tapa todo valor que no sea un interruptor, un número corto o una
+# dirección.
+XML_PUBLICAS = frozenset("""
+version lastchange revision system interfaces filter nat aliases snmpd syslog ntpd openvpn ipsec virtualip gateways
+staticroutes vlans laggs gifs gres bridges qinqs dhcpd dhcpdv6 dnsmasq unbound theme sysctl diag rrd load_balancer shaper
+schedules ifgroups
+""".split())
+XML_INOCUO_RE = re.compile(r'^(?:on|off|yes|no|true|false|enabled?|disabled?|none|any|\d{1,3}|\d+\.\d+\.\d+\.\d+(?:/\d+)?)$',
+                           re.I)
+XML_ETIQUETA_RE = re.compile(r'<(?P<fin>/?)(?P<tag>(?!REDACTED)[A-Za-z][\w.:-]*)(?:\s[^<>]*?)?(?P<sola>/?)>')
 
 
 def _xml_secret_tag(tag):

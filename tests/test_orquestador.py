@@ -532,7 +532,7 @@ Building configuration...
 hostname lab-sw-90
 !
 interface Vlan10
- description enlace clave K-10.20.30.40-z reusada
+ description enlace K-10.20.30.40-z reusada
  ip address 10.90.10.2 255.255.255.0
  standby 1 ip 10.90.10.1
  standby 1 authentication K-10.20.30.40-z
@@ -632,7 +632,7 @@ username operador privilege 15 password 0 Zq9vLx7Kp3
 username lector privilege 1 password 0 Tz4q9
 !
 interface Vlan11
- description clave Zq9vLx7Kp3. reusada
+ description enlace Zq9vLx7Kp3. reusada
  ip address 10.91.11.2 255.255.255.0
 !
 interface Vlan12
@@ -689,7 +689,7 @@ class TestFronteraDeSecretos(Base):
                 with open(os.path.join(root, f), 'rb') as fh:
                     self.assertNotIn(SECRETO_LARGO.encode(), fh.read(), f)
         san = miembros['export/configs_sanitized/lab-sw-91.txt']
-        for forma in ('clave <REDACTED:user_password>. reusada', 'respaldo <REDACTED:user_password>, anterior',
+        for forma in ('enlace <REDACTED:user_password>. reusada', 'respaldo <REDACTED:user_password>, anterior',
                       '<REDACTED:user_password>-viejo', '<REDACTED:user_password>_bk', '(<REDACTED:user_password>)',
                       '"<REDACTED:user_password>"', 'description clave<REDACTED:user_password>'):
             self.assertIn(forma, san)

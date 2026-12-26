@@ -3,6 +3,8 @@
 
 import re
 
+from .contexto import excepcion
+
 
 # =============================================================================
 # REDACCIÓN DE SECRETOS (sección 6)
@@ -74,6 +76,8 @@ CLASS_SECRET = 'secret'
 CLASS_FILE_REF = 'file_reference'
 CLASS_FIXED = 'fixed_value'
 CLASS_PUBLIC_BLOCK = 'public_block'
+CLASS_CANDIDATE = 'candidate'           # 1.6.1: posible secreto, tapado solo en su línea; no cuenta en SEC-01
+CLASS_UNLISTED = 'unlisted_section'     # 1.6.1: sección de config.xml que el programa no lee
 
 WG_KEY_RE = re.compile(r'^[A-Za-z0-9+/]{43}=$')
 FIXED_SECRET_VALUES = ('none', 'disable', 'disabled', 'enable', 'enabled', 'default')
@@ -105,7 +109,7 @@ def _ctx_line(red):
 
 
 def _ctx_config_generic(red):
-    if not red.in_config:
+    if not red.in_config or excepcion(red.current_line):
         return False
     s = red.current_line.strip().lower()
     for prefix in ('description', 'remark', 'alias', 'banner', 'name ', 'names', 'object', 'network-object',
@@ -139,7 +143,7 @@ def _ctx_routeros_snmp(red):
 def _ctx_edgeos_config(red):
     line = red.current_line
     s = line.lstrip()
-    if ' description ' in s or s.startswith('description '):
+    if ' description ' in s or s.startswith('description ') or excepcion(line):
         return False
     if red.family == 'edgeos':
         return line.startswith('set ') or red.in_config

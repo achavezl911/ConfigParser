@@ -406,6 +406,7 @@ class Block(object):
         self.backup = False  # respaldo de configuración (RANCID o archivo sin prompt): no hay sesión interactiva
         self.omitted = []    # líneas omitidas (interior de certificados), para alinear configs_sanitized
         self.tech = False    # 1.6.0 (D22): sección de un show tech-support
+        self.visto = {}      # 1.6.1: línea de una salida -> lo que ven en ella los dos reconocedores, hasta que se cierra
         self.tech_raw_reason = ''   # 1.6.0 (D23): motivo por el que la sección no va a raw_sanitized/
 
     def add(self, lineno, text):

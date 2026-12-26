@@ -81,9 +81,10 @@ if __package__:
     from .netcap import comandos as _m_comandos
     from .netcap import entradas as _m_entradas
     from .netcap import seudonimizacion as _m_seudonimizacion
+    from .netcap.redaccion import contexto as _m_redaccion_contexto
     from .netcap.redaccion import reglas as _m_redaccion_reglas
-    from .netcap.redaccion import redactor as _m_redaccion_redactor
     from .netcap.redaccion import candidatos as _m_redaccion_candidatos
+    from .netcap.redaccion import redactor as _m_redaccion_redactor
     from .netcap.redaccion import crudo as _m_redaccion_crudo
     from .netcap.redaccion import depuracion as _m_redaccion_depuracion
     from .netcap.redaccion import autochequeo as _m_redaccion_autochequeo
@@ -134,9 +135,10 @@ else:
     from netcap import comandos as _m_comandos
     from netcap import entradas as _m_entradas
     from netcap import seudonimizacion as _m_seudonimizacion
+    from netcap.redaccion import contexto as _m_redaccion_contexto
     from netcap.redaccion import reglas as _m_redaccion_reglas
-    from netcap.redaccion import redactor as _m_redaccion_redactor
     from netcap.redaccion import candidatos as _m_redaccion_candidatos
+    from netcap.redaccion import redactor as _m_redaccion_redactor
     from netcap.redaccion import crudo as _m_redaccion_crudo
     from netcap.redaccion import depuracion as _m_redaccion_depuracion
     from netcap.redaccion import autochequeo as _m_redaccion_autochequeo
@@ -180,8 +182,9 @@ else:
     from netcap import selftest as _m_selftest
     from netcap import cli as _m_cli
 _reexportar(_m_constantes, _m_esquema, _m_util, _m_ipv4, _m_comandos, _m_entradas, _m_seudonimizacion,
-            _m_redaccion_reglas, _m_redaccion_redactor, _m_redaccion_candidatos, _m_redaccion_crudo,
-            _m_redaccion_depuracion, _m_redaccion_autochequeo, _m_modelo, _m_dominios, _m_parsers_registro,
+            _m_redaccion_contexto, _m_redaccion_reglas, _m_redaccion_candidatos, _m_redaccion_redactor,
+            _m_redaccion_crudo, _m_redaccion_depuracion, _m_redaccion_autochequeo, _m_modelo, _m_dominios,
+            _m_parsers_registro,
             _m_parsers_comunes, _m_parsers_clish, _m_parsers_cisco, _m_parsers_edgeos, _m_parsers_routeros,
             _m_parsers_pfsense, _m_parsers_hios, _m_parsers_conmutacion, _m_parsers_redundancia_vecinos,
             _m_parsers_enrutamiento, _m_parsers_vpn, _m_parsers_sistema, _m_parsers_variantes,

@@ -16,7 +16,7 @@ from .util import fs_path, observe, program_sha256, safe_name, sha256_file, with
 from .entradas import FileInfo, discover_inputs
 from .seudonimizacion import Pseudonymizer
 from .redaccion.crudo import raw_block_secret_reason
-from .redaccion.depuracion import build_scrubber, scrub_text
+from .redaccion.depuracion import SECRET_MIN_LEN, _weak_secret_shape, build_scrubber, scrub_text
 from .redaccion.autochequeo import SecretValueCheck
 from .dominios import DomainResolver
 from .corrida import Run
@@ -134,6 +134,7 @@ def run_pipeline(opts):
     run.finding_items = finding_items
     topology = build_topology(run, devices)
     seg = build_segmentation(run, devices, flows)
+    hide_candidates(run)
     tables = build_tables(run, devices, flows, findings, coverage, topology, seg)
     run.tables = tables
     run.findings = findings
@@ -237,6 +238,31 @@ def _secret_guidance(run, leaks, checker, overflow):
     return out
 
 
+def hide_candidates(run):
+    """1.6.1: qué se hace en el resto del paquete con lo que solo se parece a una clave. Lo que no puede ser un nombre se
+    depura en todas partes, salvo que la fuente lo use de nombre (de un objeto, una lista, una interfaz, un equipo o un
+    usuario). Lo que sí puede serlo ('KEY NORTE') y solo está junto a la palabra clave en la salida de un comando se tapa en
+    todas las salidas y, si estaba en alguna, se avisa (código 2, candidates_warning): el autochequeo lo tomaría por una
+    fuga y no habría paquete. Si también está en otra parte de la fuente, ya es un texto común."""
+    cands = [v for v in run.name_candidates if v in run.secret_candidates and v not in run.secret_values and
+             len(v) >= SECRET_MIN_LEN and not _weak_secret_shape(v)]
+    checker = SecretValueCheck(run)
+    for v in checker.nombres([v for v, e in run.secret_values.items() if e['type'] == 'candidate'], cands):
+        run.secret_values.pop(v)
+        run.secret_candidates.pop(v, None)
+    run.candidates_hidden = sorted(set(cands) - checker._found_elsewhere(cands))
+
+
+def candidates_warning(run):
+    """El aviso de los candidatos que hide_candidates tapó en alguna salida, con su lugar en la fuente; '' si no hubo."""
+    refs = sorted(set(x for v in run.candidates_used for x in run.name_candidates[v]))
+    if not refs:
+        return ''
+    return scrub_text(run, '%d word(s) next to a keyword (key, password, secret...) could be part of a name or a secret; '
+                      'replaced by <REDACTED:candidate> in the whole package: %s%s' % (
+                          len(run.candidates_used), ', '.join('%s:%d' % x for x in refs[:20]), '...' if refs[20:] else ''))
+
+
 def write_outputs(run, opts, key, devices, tables):
     pseudo = Pseudonymizer(key) if key is not None else None
     build_scrubber(run)
@@ -279,7 +305,9 @@ def write_outputs(run, opts, key, devices, tables):
         if opts.include_raw:
             for file_name, start, end, cmd, lines, tech_why in dev.raw_blocks:
                 body = ['# %s - %s, lines %s-%s - command: %s' % (dev.device_id, file_name, start, end, cmd)]
-                rel = 'raw_sanitized/%s/%s_%s.txt' % (safe_name(dev.device_id), safe_name(file_name), start)
+                # 1.6.1: el nombre del archivo de entrada puede traer una clave
+                rel = 'raw_sanitized/%s/%s_%s.txt' % (safe_name(dev.device_id), safe_name(scrub_text(run, file_name)),
+                                                      start)
                 why = tech_why or raw_block_secret_reason(cmd)   # 1.6.0 (D23): motivo fijo de la sección
                 if why:
                     # S-08: el comando muestra secretos en formas que ninguna regla reconoce de forma segura
@@ -323,7 +351,7 @@ def write_outputs(run, opts, key, devices, tables):
         with open(fs_path(os.path.join(ex.export_dir, 'reports', 'summary.md')), 'ab') as fh:
             fh.write(('\n' + v + '\n').encode('utf-8'))
     # Autochequeo por valor sobre todo lo escrito (export/ y local_only/)
-    checker = SecretValueCheck(run, pseudo)
+    checker = SecretValueCheck(run, pseudo, [d.device_id for d in devices])
     if run.secret_overflow:
         _secret_failure(run, ex, [], checker, overflow=True)
         return
@@ -338,6 +366,10 @@ def write_outputs(run, opts, key, devices, tables):
         where = ['%s:%d (type %s, length %d)' % (f, ln, t, n) for f, ln, t, n, _v in checker.weak_hits[:20]]
         msg = ('Secret check: %d value(s) shaped like a common word remained in a position where they could be a '
                'secret; review before sending: %s' % (len(checker.weak_hits), '; '.join(where)))
+        run.warn(msg)
+        ex.append_local('run.log', WARNING_PREFIX + msg + '\n')
+    msg = candidates_warning(run)
+    if msg:
         run.warn(msg)
         ex.append_local('run.log', WARNING_PREFIX + msg + '\n')
     run.secret_scan = {'result': 'ok'}
