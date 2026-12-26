@@ -208,7 +208,7 @@ def textos(carpeta):
 class TestFunciones(unittest.TestCase):
 
     def test_comandos_conocidos_del_catalogo(self):
-        self.assertEqual(len(perfil.KNOWN_COMMANDS), 74)
+        self.assertEqual(len(perfil.KNOWN_COMMANDS), 76)
         for cmd in ('show version', 'show running-config', 'show interfaces status', 'show ntp peer-status',
                     '/ip route print', 'pfctl -s rules -v'):
             self.assertIn(cmd, perfil.KNOWN_COMMANDS)
