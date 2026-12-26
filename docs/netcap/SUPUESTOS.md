@@ -351,6 +351,13 @@ De memoria, sin una captura real que lo confirme:
 - **PF-04. Salida con `-v`.** Las cuentas de `<PLC:3>`, `(igb1:network:1)` y `(self:*)` no son parte del nombre. En `pfctl -t X -T show -v`, `Cleared:` y `In/Block:` son contadores; cualquier otra línea que no sea una dirección deja la tabla incompleta.
 - **PF-05. Reglas flotantes.** Solo una regla con `<floating>yes` dice su sentido (`direction`) y si es `quick`. Una flotante de salida no cuenta como acceso al propio cortafuegos (MG-09); hasta la 1.6.1 se tomaba por una de entrada.
 
+## Estado de un puerto entre capturas (1.8.0)
+
+- **P13-1. `errDisabl` en NX-OS.** Se toma por `err-disabled`: `show interface status` recorta la columna. No hay muestra real.
+- **P13-2. Dos capturas que no coinciden.** `down` y `notconnect` no contradicen a `err-disabled`; un puerto arriba o apagado, sí. Entonces vale la captura más reciente, con su estado administrativo y operativo. Ante cualquier duda sobre cuál es, queda `err-disabled` y `run.log` lo avisa (código 2).
+- **P13-3. Qué fechas ordenan capturas.** `Last configuration change` y, en NX-OS, `!Time:`. La fecha de Dell OS9 y `NVRAM config last updated` no se usan: el puerto sale `err-disabled`, con aviso.
+- **P13-4. `notconnec` de NX-OS.** El equipo recorta así `notconnect`; un puerto con IP en ese estado no da ST-03 (igual que en la 1.6.1).
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.

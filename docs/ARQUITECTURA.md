@@ -776,8 +776,9 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `esquema` | `TABLE_COLUMNS`: columnas de cada tabla de salida |
 | `util` | Funciones de apoyo sin estado (rutas, hashes, huella del programa, texto, nombres seguros, celdas) |
 | `ipv4` | Direcciones, máscaras y redes IPv4 |
+| `fabricantes` | Fabricante de una MAC con la lista del usuario (R-12): formato `manuf` de Wireshark |
 | `comandos` | Comparación de comandos con abreviaturas y filtros de running-config |
-| `firmas` | Líneas que solo escribe un equipo: reconocer un ASA por su sintaxis, aunque falte el encabezado |
+| `firmas` | Líneas que solo escribe un equipo: `es_config_asa` reconoce un ASA o FTD por su sintaxis (`LINEAS_SOLO_ASA`), aunque falte el encabezado |
 | `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf); quita la marca del paginador con los espacios que son suyos (`quita_paginador`, `ancho_paginador`) y el `q` o `^C` con que se sale de él, dice si la salida siguió después de la marca (`pager_mark`), y reconoce los mensajes de consola intercalados (`SYSLOG_LINE_RE`). El sello de hora de cada línea se quita antes de mirar la marca; ante la duda, los espacios son sangría |
 | `seudonimizacion` | `Pseudonymizer` (seudónimos deterministas, solo con `seudonimizar = si`) |
 | `redaccion.contexto` | Qué es secreto por su lugar: palabras clave (también como parte de otra, `es_clave`), lugares donde esa palabra es un nombre propio (`sin_nombres`), calificadores, sintaxis que termina un valor, excepciones cerradas y formas sin palabra clave. Es el primer reconocedor (`valores`, `tapar`). No importa nada del paquete (§20.10) |
@@ -791,20 +792,20 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `modelo` | Estructuras por equipo: `DeviceData`, `Record`, `Block` y auxiliares |
 | `dominios` | Dominios de red: heurística, `DomainResolver`, dominios por interfaz y por VRF, y `domains_of`: todos los dominios que toca una red (§21.7) |
 | `parsers.registro` | `PARSER_REGISTRY`, `@register`, `_p2` y `find_parser` |
-| `parsers.comunes` | Auxiliares compartidos por varias familias (reloj, vecinos, líneas de configuración) |
-| `parsers.acl_cisco` | Lector de una ACE de ASA, FTD e IOS (direcciones, puertos, opciones) y alias de `names` |
-| `parsers.nat_cisco` | NAT del ASA: `show nat detail`, `nat` y `static` de la configuración |
-| `parsers.asa_estado` | Estado del ASA: failover por grupos y `show module` por columnas |
-| `parsers.reglas_ftd` | Lector de `show access-control-config` (FTD) |
-| `parsers.pf_lectura` | pfSense: formas de `pfctl`, contadores, tablas y modelo del `config.xml` |
-| `parsers.nat_edgeos` | NAT de EdgeOS y VyOS: `port-forward`, `nat static` y reglas apagadas |
+| `parsers.comunes` | Auxiliares compartidos por varias familias (reloj, vecinos, líneas de configuración). `IFACE_NAME_RE` y `nombre_iface`: un nombre de interfaz, con o sin espacio (`TenGigabitEthernet 1/5`). `norm_oper` reúne las formas de `err-disabled` y `anotar_oper` decide qué salida de la sesión lo cambia |
+| `parsers.acl_cisco` | Lector de una ACE de ASA, FTD e IOS: `leer_ace` (cualquier clase), `parse_ace_body`, `_take_addr`, `_take_port`, `port_number`, `clase_acl`; alias de `names`: `tabla_names` y `sin_alias`. El registro (`@register`) está en `parsers.cisco` |
+| `parsers.nat_cisco` | NAT del ASA: `leer_nat_detail` (`show nat detail`), `config_nat` y `config_static` (`nat` y `static` de la configuración), `marcas` (regla apagada o de un solo sentido) y `reunir_nat` (el NAT del show y el de la configuración). El registro (`@register`) está en `parsers.cisco` |
+| `parsers.asa_estado` | Estado del ASA: `leer_failover` (también por grupos) y `leer_modulos` (`show module` por columnas). El registro (`@register`, `_p2`) está en `parsers.cisco` y `parsers.sistema` |
+| `parsers.reglas_ftd` | Lector de `show access-control-config` (FTD): `leer_acc`. Título `[ Rule: … ]` con guiones opcionales, listas por columna, regla sin título y regla cortada (`acc['cut_rule']`). El registro (`@register`) está en `parsers.clish` |
+| `parsers.pf_lectura` | pfSense: formas de `pfctl` (`es_pfctl`, `es_tabla`, `reglas_enteras`), reglas, NAT, contadores y tablas (`leer_reglas`, `leer_nat`, `leer_tabla`) y `config.xml` (`modelo_xml`, `servicios_xml`). El registro (`@register`) está en `parsers.pfsense` |
+| `parsers.nat_edgeos` | NAT de EdgeOS y VyOS: `es_nat` y `reglas_nat` (`port-forward`, `service nat`, `nat source`, `nat destination`, `nat static` y reglas apagadas). Lo llama `parsers.edgeos` |
 | `parsers.config_cisco` | Configuración de Cisco: lo que comparten ASA e IOS (filas de ACL y comentarios) |
 | `parsers.config_asa` | Configuración de ASA y FTD |
 | `parsers.config_ios` | Configuración de IOS, IOS-XE, NX-OS y Dell, y encabezado de RANCID |
 | `parsers.clish` | FTD en CLISH |
-| `parsers.cisco` | Cisco IOS / IOS-XE / ASA / FTD diagnostic CLI y variantes NX-OS y Dell |
+| `parsers.cisco` | Cisco IOS / IOS-XE / ASA / FTD diagnostic CLI y variantes NX-OS y Dell. Las ACE se leen en `parsers.acl_cisco`; las configuraciones, en `parsers.config_asa` y `parsers.config_ios` |
 | `parsers.edgeos` | Ubiquiti EdgeOS / VyOS. Guarda el último nodo a la vista (`visto`), del que depende qué ausencias se pueden afirmar (§21.4) |
-| `parsers.routeros` | MikroTik RouterOS |
+| `parsers.routeros` | MikroTik RouterOS: todos sus `print` de identidad, interfaces, VLAN, direcciones, rutas, OSPF y SNMP, y `/export`. `cierra_ros` junta lo que dos comandos dicen de lo mismo |
 | `parsers.pfsense` | pfSense |
 | `parsers.hios` | Hirschmann HiOS (prioridad 1) |
 | `parsers.conmutacion` | Prioridad 2, capa 2: VLAN, troncales, interfaces, port-channel, MAC, ARP, SPAN |
@@ -812,21 +813,21 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.enrutamiento` | Prioridad 2: OSPF, protocolos IP y BGP |
 | `parsers.vpn` | Prioridad 2: VPN (crypto, swanctl, WireGuard, IPsec) |
 | `parsers.sistema` | Prioridad 2: NTP, hostname, módulos, pila, redundancia, AireOS, ISE, VRF; los dos registros diferidos (§16.5) |
-| `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS y RouterOS adicionales, y `show running-configuration` de Dell OS10 e ISE, que no escribe `end`: no por eso está cortada, pero un corte ya visto se conserva (§21.4) |
-| `parsers.complementarios` | Parsers añadidos en Netcap 1.2.0: failover, rutas, transceptores, errores, STP, OSPF y BGP ampliados, pf |
-| `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
+| `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS; vecinos y BGP de RouterOS. También `show running-configuration` de Dell OS10 e ISE, que no escribe `end`: no por eso está cortada, pero un corte ya visto se conserva (§21.4) |
+| `parsers.complementarios` | Parsers añadidos en Netcap 1.2.0: failover, rutas, transceptores, errores, STP, OSPF y BGP ampliados, pf. La forma breve de OSPF conserva el estado `DOWN` y deja `passive` vacío, porque no lo dice |
+| `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos, protocolos y `filas_csv`, que lee el CSV fila por fila |
 | `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support`; decide cuándo un prompt sin nombre (CLISH de FTD, AireOS) es de otro equipo (`_other_device`, `_told_name`). `_close_block` es el único lugar que asigna el estado de una salida (§21.4) |
-| `corrida` | Clase `Run`: estado de una corrida completa |
-| `politicas.pf_redes` | Extremos y puertos de una regla de pf: alias, tablas, interfaces, listas y negación |
-| `politicas.acc` | Campos de una regla de `show access-control-config`: redes, servicios y condiciones |
+| `corrida` | Clase `Run`: estado de una corrida completa. De un CSV con una comilla sin cerrar solo se pierde la fila mala, y se cuenta (`fmc_lost_rows`) |
+| `politicas.pf_redes` | Extremos y puertos de una regla de pf (`Extremos`, `redes`, `puertos`, `PF_SERVICES`), `combinaciones` con tope y `tablas_que_faltan` |
+| `politicas.acc` | Campos de una regla de `show access-control-config`: `redes`, `servicios`, `condicion` y `filas` (las filas de ACE de la regla). Funciones puras: no usa `NAce` ni el equipo |
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense), objetos, dominios de cada regla y cobertura de ACE. Lo que no se resuelve queda `unknown`; `widest` da la lectura máxima (§21.7) |
 | `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones. Cada miembro que no se resuelve queda `unknown` y los demás cuentan (§21.7) |
 | `consolidacion` | Integridad y consolidación por equipo (`finalize_device`) |
 | `verificaciones.edgeos_modelo` | EdgeOS: qué interfaz es WAN, qué puertos abre una regla y si su origen es público |
-| `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL, modelo EdgeOS) |
-| `verificaciones.usos_acl` | Dónde se usa una ACL y qué interfaz externa no tiene ninguna (FW-11 y FW-12) |
-| `verificaciones.nat` | Publicaciones y NAT sin uso (FW-07 y FW-08) |
-| `verificaciones.eventos` | Eventos de conexión del FMC (FL-01 a FL-05) |
+| `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL) |
+| `verificaciones.usos_acl` | `nombres_y_usos`: dónde se usa una ACL (FW-11); `sin_acl_de_entrada`: qué interfaz de datos del ASA no tiene ninguna (FW-12) |
+| `verificaciones.nat` | Clase `Nat`, base de `CheckEngine`: publicaciones y NAT sin uso (FW-07 y FW-08). `Lados`: direcciones y dominios de los lados de una regla. `lado_externo`: si un lado de la regla da a la red externa |
+| `verificaciones.eventos` | Eventos de conexión del FMC (FL-01 a FL-05): `flow_rows`, `flow_action`, `ReglasConocidas` y la clase `Eventos`, base de `CheckEngine` |
 | `verificaciones.acceso_ot` | Acceso remoto a OT y salida desde OT (FW-13, FW-14, FL-06 y FL-07) |
 | `verificaciones.tuneles` | Tabla de túneles y túneles sin cifrar (RT-04) |
 | `verificaciones.administracion` | Plano de administración: MG-01 a MG-07, MG-10, MG-12 y MG-13 |
@@ -837,7 +838,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `verificaciones.capa2` | VLAN y puertos espejo: L2-01, L2-02 y L2-03 |
 | `verificaciones.rutas` | Rutas: RT-01, RT-02 y RT-03 |
 | `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0. Las que afirman que algo no está piden una fuente entera (§21.6) |
-| `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings`; `cover_rules` cuenta y nombra las reglas no evaluadas (§21.7), y `settle` aplica las dependencias declaradas (§21.6) |
+| `verificaciones.motor` | `CheckEngine`, `evaluate_checks` y `group_findings`; `cover_rules` cuenta y nombra las reglas no evaluadas (§21.7), y `settle` aplica las dependencias declaradas (§21.6) |
 | `analisis` | Topología, matriz de segmentación, desfase de reloj, ciclo de vida y grafo OSPF |
 | `comandos_faltantes` | Catálogo de comandos y lista de comandos de solo lectura que faltan |
 | `perfil` | 161-H: perfil de estructura de un texto sin prompts (conteos y veredicto, nunca texto del archivo); lo aplica `pipeline`. 161-I: con el veredicto `script_without_prompts` y un nombre de equipo, relee el archivo en modo script (`ScriptProcessor`) |
@@ -893,7 +894,8 @@ El orden del bloque de fachada (rama `if __package__:`) **es** el orden de capas
 Con esta regla, cuando la fachada carga un módulo, todo lo que él importa ya está cargado: los módulos se ejecutan
 exactamente en el orden del bloque. Cada `@register` / `@_p2` agrega su parser a `PARSER_REGISTRY` cuando se ejecuta
 su módulo, y `find_parser` devuelve el primer parser que coincide con el comando. Por eso el orden del bloque es
-también el orden en que se registran los parsers (198 entradas, las mismas y en el mismo orden que en la 1.6.0) y
+también el orden en que se registran los parsers (199 entradas; respecto de la 1.6.1 entran `parse_ntp_status`, `parse_pf_table` y
+`parse_ros_snmp`, cada lector de `pfctl` tiene un solo patrón en vez de dos, y `parse_ros_interfaces` y `parse_ros_vlans` se registran antes) y
 **no se reordena**: mover un módulo puede cambiar qué parser procesa un comando.
 
 El registro solo está completo después de cargar la fachada: para usar Netcap se importa `netcap_parser` (o
@@ -1582,3 +1584,280 @@ otra captura entera. La consola y el HTML cuentan aparte lo parcial.
   defecto del mapa.
 - **Sin dominio.** Una regla que daría FW-04, FW-06 o FW-10 si su extremo `UNKNOWN` fuera de algún dominio se cuenta
   aparte (`without a domain`). La severidad baja y la nota de `UNKNOWN` salen solo si el hallazgo depende de ese extremo.
+
+#### Reglas de ASA, FTD e IOS
+
+`parse_ace_body` lee la regla de izquierda a derecha y sin buscar palabras sueltas: acción, protocolo, origen, puerto de
+origen, destino, puerto de destino o tipo ICMP con su código, y **al final** las opciones. Así, un objeto llamado
+`pcs-inactive` o una red `logistica` no son opciones.
+
+- **`unread`.** Si donde va un dato hay una palabra que no se reconoce, o falta, la fila lleva `unread = True` y
+  ninguna dirección ni puerto es seguro: origen, destino, puertos y las interfaces que trae la regla (`ifc`) quedan
+  `unknown`. Nunca queda un campo corrido ni un `any`. Se conservan la acción, el protocolo leído, `rule-id` y los
+  contadores, para que la regla se cuente y se nombre. Un `inactive` detrás de una palabra sin leer puede ser un
+  nombre: la regla no se da por apagada.
+- **Protocolo.** Son conocidos los de `PROTOCOL_NUMBERS`, los que escribe el equipo (`ACE_PROTOCOLS`), de 0 a 255, y
+  `object` u `object-group`. Otra palabra es `protocol = 'unknown'` y `unread`. Si el protocolo sí se leyó, se conserva.
+- **Opciones.** Una palabra desconocida detrás de una opción ya leída es parte de ella: no cambia direcciones ni
+  puertos y no marca la fila. Sí la marca si empieza un dato de la regla (`FIELD_WORDS`: `log eq 23` no es una regla
+  sin puerto) o si pone en duda otra opción: tras `rule-id`, `time-range` o `inactive`, o delante de
+  `inactive`, `(inactive)` o `rule-id`. Una opción o un `(…)` nunca se toma por el nombre que pedía la palabra
+  anterior: `log host (hitcnt=0)` queda `unread` y conserva su contador.
+- **`rule-id`.** El número de la regla es el que va pegado; otro que venga después de una palabra no lo cambia
+  (`rule-id 268440001 vlan 10`). Si falta, vale el primero antes de la opción siguiente, y de dos seguidos, el mayor:
+  sin número, la regla no se uniría a su política. En los tres casos la fila queda `unread`.
+- **Nombres.** Decide el lugar, no el parecido: tras `ifc` o `user` va un nombre aunque sea `host` o lo que sigue
+  también sirva de máscara (`ifc CORP 0.0.0.0 0.0.0.0`), y tras `range` van dos IP. Solo si la regla se lee entera sin
+  `ifc` o `user`, esa palabra es la que sobra, y la fila queda `unread` (`_takes_name`).
+- **`condition = 'user or security group'`.** La regla nombra un usuario o un grupo de seguridad. Impide FW-01 y la
+  sombra; FW-04 y FW-10 salen igual.
+- **`any6`** no es `any`. Un alias sin su línea `name` (`HORNOS 255.255.255.0`) se conserva como texto y no se resuelve.
+- **`(inactive)`** junto a `time-range` es fuera de horario: la regla cuenta y no tapa a otra. Sin horario, está
+  apagada. Si antes hay una palabra sin leer no se sabe cuál de las dos es: la fila queda `unread` y no apagada.
+- **Tipo ICMP** (`ace_covers`). Un tipo sin código cubre a su código (`unreachable` tapa a `unreachable 4`); un código
+  no cubre al tipo entero ni a otro código. Con duda (`doubt`), un tipo `unknown` en cualquiera de las dos reglas no
+  impide que una tape a la otra: FW-03 queda parcial.
+- **`acl_kind`** (`clase_acl`): `standard`, `ethertype` o `webtype`. Ninguna es una regla de la política.
+
+`tabla_names` guarda los `name IP ALIAS` del equipo y `sin_alias` cambia el alias por la IP **solo en los lugares donde
+el comando lleva una IP** (`ALIAS_POS`): una interfaz, un objeto, una ACL o un puerto con el mismo nombre no cambian,
+ni un `remark`.
+
+#### Reglas de FTD por consola
+
+`show access-control-config` se lee por columnas (`parsers.reglas_ftd`):
+
+- `[ Rule: … ]` es un título esté en la columna que esté, y los campos que toda regla trae una sola vez (`Action`,
+  `Source Networks`, `Rule Hits`…) son campos en cualquier columna, con espacio tras los `:` o sin él.
+- Lo demás que esté más a la derecha que los `:` de su campo sigue la lista, aunque traiga `:` (una IPv6). A la altura de
+  los campos y sin `:` es un encabezado (`Users`, `URLs`, `Applications`); lo que va debajo, con más sangría, es suyo.
+- La columna de los campos es la que más se repite en cada regla: una línea corrida o con basura delante no la cambia. Si
+  es la 0 (la salida se pegó sin la sangría), los miembros de una lista también están al margen: ahí solo son encabezados
+  `Users`, `URLs`, `Applications` y `Logging Configuration`. Un miembro con uno de esos nombres, o con `: ` en el suyo, no
+  se distingue ahí de un encabezado: si después llega un campo propio, o el encabezado se repite, el bloque queda `truncated`.
+- Un campo propio que se repite es de otra regla que perdió su título: sale aparte como `(untitled rule, line N)`, con
+  `untitled = True`, y el bloque queda `truncated`. Nunca se funde con la anterior. Un campo del cuerpo después de
+  `Rule Hits` también lo es, si más abajo se repite otro o si las demás reglas lo traen antes; si no, es el orden de esa
+  salida y sigue siendo de su regla.
+- Una regla sin `Action`, o sin `Rule Hits` ni `Variable Set`, perdió líneas aunque haya otro título detrás: lleva
+  `cut = True` y el bloque queda `truncated`.
+- En la salida entera siempre hay otro título después de la última regla. Si falta, el bloque queda `truncated`. Si además
+  la regla no llegó a `Rule Hits` ni a `Variable Set`, sale de `rules` y va a `acc['cut_rule']` con `cut = True`: sus campos
+  ausentes y el resto del último campo leído son `unknown`, no `any`.
+- A `dev.acc` solo llega una salida con algún título `[ … ]` y con reglas o acción por defecto. La vacía, la de error y el
+  trozo que deja `| include` ni reemplazan a la buena ni ocupan su lugar, en cualquier orden y en uno o en dos archivos.
+
+`politicas.acc` lee miembro por miembro: el que no se entiende queda `unknown` y los demás se conservan. Dentro de un
+miembro también: cada dirección se conserva y el texto que la acompaña da `unknown`, y un `(…)` cerrado al final está
+entero aunque el nombre traiga un paréntesis sin pareja. Si se sabe el protocolo y no el puerto, queda el protocolo con el
+puerto `unknown`. Los puertos valen por número o por nombre, y en ICMP van el tipo y el código. Una IPv6 se
+conserva como IPv6 (`any6` si es `::/0`). El encabezado de un grupo no es un miembro, salvo que no traiga ninguno debajo:
+entonces es `unknown`. Un puerto de origen sin puerto de destino da el protocolo de ese puerto, no `ip`. `condition` es
+`application or URL` (aplicación, URL, categoría o reputación) o `time range`. Con más de 512 combinaciones, `filas` da
+cada valor una vez, con los `any` primero, y marca las filas con `capped`: FW-03 no compara esa regla.
+
+#### Reconocer un ASA
+
+`es_config_asa` da True con **una** línea del encabezado (`ASA Version`, `: Saved`…) o de las que solo escribe un ASA:
+`nameif`, `security-level`, `access-list X extended|standard|advanced|ethertype|webtype permit|deny|trust`,
+`access-group X in|out interface Y` o `global`, `nat (a,b)`, `static (a,b)`, `global (a) N`, `ssh|telnet|http IP MÁSCARA IF`,
+`route IF RED MÁSCARA SALTO` y `object network|service`. Por eso una configuración pedida por secciones se lee como la
+completa. Como basta una línea, un patrón nuevo exige la forma entera del comando y que ningún otro equipo de la familia
+la escriba. `access-list N remark …` y `access-list N permit|deny …` son normales en IOS y no identifican a nadie: con
+ellas, un router con una nota en su ACL pasaría por ASA y perdería MG-01 y MG-03.
+
+Si la sintaxis es la única señal, la plataforma sale de `asa_signature` (`platform_source = signature`).
+
+#### `show failover`
+
+`dev.facts['failover']` trae por unidad (`this`, `other`), además de `role`, `state`, `model` e `ifaces`:
+
+- `groups`: `[(grupo, estado)]` en activo/activo; `state` es entonces `Group 1 Active; Group 2 Standby Ready`. ST-02 mira
+  cada grupo. Una unidad de activo/activo sin sus grupos (filtro o corte) no se guarda: su estado no se sabe.
+- `estados`: `{interfaz: texto del equipo}`, y `caidas`: las que dicen `Failed` o `No Link`. `Unknown`, `Testing`,
+  `Waiting` y `Link Down` (apagada a mano) no son caídas, ni ninguna `(Not-Monitored)`: el failover no la vigila.
+  En un equipo con contextos el nombre es `contexto/nameif`.
+- `model`: el de la ranura 0 o, si no la hay, el de la primera; las demás ranuras son módulos.
+
+`enlaces` es `[(cuál, nombre, estado)]` del enlace de failover (`failover`) y del de estado (`state`). Con `Failover On`
+el equipo escribe las dos unidades o, dentro de un contexto, `This context` y `Peer context`: si falta una y no hay filtro,
+el bloque está cortado. Un contexto no dice qué equipo es: `role` vale `This context` o `Peer context`, ST-02 lo mira con
+severidad `medium` (no hay muestra real) y no llena `units`, así que el rol para HA-01 sale del prompt o de la configuración.
+
+HA-01 en activo/activo: la secundaria está activa si tiene **todos** los grupos en `Active`; repartidos es lo normal.
+
+#### Usos de una ACL (FW-11 y FW-12)
+
+FW-11 pide retirar una ACL, así que ante una orden desconocida la da por usada: **toda mención del nombre como palabra
+suelta es un uso**, salvo tras una palabra que nombra otra cosa (`TRAS_OTRO`: `interface`, `object`, `vlan`, `username`,
+`class-map`…), en el par de `nat (X,Y)`, en texto libre (descripciones, notas, avisos) o en la definición de otra lista.
+Si el nombre es un número, o la configuración también lo da a otra cosa (una interfaz `CORP` y una ACL `CORP`), la mención
+suelta no dice nada: solo vale tras una palabra que remite a una ACL (`TRAS_ACL` o terminada en `-list`) o en las formas de
+`_es_uso`.
+
+En IOS el texto de un aviso (`banner motd ^C`, `menu X title ^C`…) se salta hasta que vuelve a salir `^C`. Si no vuelve, o
+antes se abre otro, no se sabe dónde termina: se salta solo la línea que lo abre, y FW-11 queda `partly evaluated`. En un ASA
+cada línea del aviso lleva su `banner motd` y `^C` no delimita nada.
+
+FW-12 cuenta toda interfaz de datos encendida con IPv4 fija o por `dhcp` o `pppoe` (`ip_dynamic`). No la protegen una ACL
+`ethertype` o `webtype` (`acl_kind`) ni una aplicación `control-plane` (`acl_meta[X]['cp_only']`).
+
+#### pfSense, EdgeOS y VyOS
+
+- **pf, lectura.** Un comando `pfctl` se reconoce por sus opciones, no por su texto: `-sr`, `-s rules`, `-vvsr` y `-sr -vv` son
+  el mismo. Con `-v`, cada regla lleva `hits`; sin él la clave no existe, que no es lo mismo que cero. `pf_rules_full` pide la
+  salida sin filtro y sin `-a ancla`. pf siempre escribe los dos extremos o `all`: el que falta es `?`.
+- **Un error no es una lista vacía.** `leer_reglas`, `leer_nat` y `leer_tabla` devuelven None si la salida tiene texto y nada
+  es de pf (`pfctl: /dev/pf: Permission denied`). Un lector que devuelve None deja el comando `no_records`, si no es un
+  error que §21.4 ya reconoce: no hay tabla, no se pone `pf_rules_full` y la tabla se vuelve a pedir. Una tabla con direcciones y alguna línea ajena
+  queda `partial`.
+- **`config.xml`.** Una regla se carga cuando llega su etiqueta de cierre: lo que un corte dejó a medias no entra. La regla con
+  `disabled` tampoco, y `line` cuenta su lugar. En NAT, `disabled`, `nordr` y `nobinat` dejan la fila con `disabled`. Un extremo
+  sin dato legible es `?`; `not` pone `!` delante, salvo en `any`, que sigue siendo `any`. Una regla flotante lleva su
+  `direction` y es `quick` solo si lo dice; las demás son de entrada y `quick`. `dev.facts['pf_ifaces']` guarda la interfaz
+  física de cada identificador (`opt1` → `igb2`), porque las reglas nombran el identificador.
+- **Servicios de `config.xml`.** `servicios_xml` distingue apagado, vacío y no capturado. SNMP y syslog cuentan solo con su
+  `enable`; el syslog, además, con un servidor en cualquiera de `remoteserver`, `remoteserver2` y `remoteserver3`. `visto` dice si
+  la sección está entera; con un `grep` no lo está, y la etiqueta suelta cuenta.
+- **pf, puertos.** `PF_SERVICES` son los nombres de FreeBSD y mandan sobre `PORT_NAMES`, que son los de Cisco.
+- **pf, extremos.** `Extremos` devuelve redes, `any`, `self` o `?texto`. Una tabla entera gana al alias del mismo nombre; de una
+  tabla filtrada o cortada vale lo que se ve, y se sabe que falta el resto. Dentro de una tabla, `!red` es una excepción a la
+  red que la contiene; en una regla, `!x` es todo menos `x`. Si algo de `x` no se sabe, lo que queda tampoco.
+- **`self` es el equipo, no la planta (D-94).** `(self)`, `(igb1)`, `lanip` y una dirección propia del cortafuegos son `self`:
+  dominio `UNKNOWN`, y ninguna red la cubre ni ella cubre a otra. `(igb1:network)` y `lan` sí son la red de la interfaz.
+- **Combinaciones.** Hasta 512 por regla, todas. Si no caben, cada origen y destino sale una vez, y cada puerto con cada
+  protocolo, con los `any` delante, y la vista queda con `capped`: basta para dominios y servicios, no para decir que otra
+  regla la tapa (FW-03, que hoy no se evalúa en pf). El producto completo nunca se arma.
+- **NAT de EdgeOS y VyOS.** El orden de las líneas de una regla no cambia el resultado. En `nat static`, `original` es el equipo
+  y `translated` la dirección pública, como en el 1:1 de pfSense. Una regla `exclude` no publica nada.
+
+#### NAT del ASA (FW-07 y FW-08)
+
+- **NAT, lectura.** Las palabras de una regla se reparten por su posición (dirección real, traducida, `destination`, `service`
+  y, al final, las opciones). Un objeto llamado `inactive`, o una descripción que lo diga, no apaga la regla. `dev.nat` lleva
+  `disabled` (`inactive`) y `one_way` (`unidirectional`). En `show nat detail`, una lista de direcciones sigue en los
+  renglones con sangría. Una línea `static` incompleta también entra en `nat_config`, con lo que falte vacío.
+- **NAT, lado externo.** `lado_externo` responde sí, no o no se sabe (`None`). Una interfaz es externa por su dominio
+  (EXTERNAL o THIRD-PARTY) o, si el mapa no dice otra cosa, por su IP pública o por la ruta por defecto. `any` son todas las
+  interfaces menos la del otro lado: basta una externa; si ninguna lo es y a alguna le falta dominio, no se sabe. Sin
+  interfaces capturadas, `any` son las que nombran las reglas y el mapa de zonas.
+- **NAT, lado real.** Puede traer varias redes (una lista, un rango, un grupo): cuenta el dominio de cada una y gana el más
+  sensible (OT, OT-DMZ, los demás internos). La interfaz decide si es externa (entre EXTERNAL y
+  THIRD-PARTY no se publica un equipo interno), si la red no tiene dominio, si la red también abarca el de la
+  interfaz o si el mapa solo la da por externa. Un nombre que no se resuelve conserva el dominio de su interfaz. Un objeto se
+  vuelve a resolver por su nombre, porque el texto de la tabla solo enseña sus primeras cuatro redes.
+- **NAT, qué no expone.** La identidad (con o sin `/32`, con o sin el nombre del objeto), la regla apagada y la
+  `unidirectional` escrita desde dentro. `destination static` desde la interfaz externa sí expone aunque sea
+  `unidirectional`: esa opción solo impide empezar la conexión desde el destino. FW-08 no cuenta ninguna apagada ni
+  `unidirectional`.
+- **NAT, lo que no se pudo leer.** Un lado sin ninguna dirección ni nombre, con una dirección ilegible o con una lista que no
+  cierra, o una interfaz de la que no se sabe si es externa, deja FW-07 en `partly evaluated: 1 NAT rule not evaluated:
+  address of manual 1` (o `no domain for …`), con hasta ocho motivos. Nunca detiene la corrida, y las direcciones legibles de
+  la misma regla dan su hallazgo. FW-08 nombra las reglas de `show nat detail` sin contadores.
+- **NAT, de dónde sale.** Manda un `show nat detail` entero. Si falta o no está entero (`nat_incompleto`: cortado, con filtro
+  o con una regla a medias), `reunir_nat` lo junta con la configuración. La regla que está en los dos conserva sus contadores
+  y toma de la configuración las direcciones que falten. Solo una configuración completa quita las reglas que ella no tiene; con
+  una parcial o filtrada valen las de las dos fuentes, y la que solo está en la configuración se llama `manual config 1`,
+  porque su número en el equipo no se sabe. FW-07 y FW-08 dicen `partly evaluated: show nat detail: cut` (o `filtered`).
+- **NAT, costo.** `Lados` guarda por equipo las direcciones de cada texto y el dominio de cada red e interfaz: un grupo se
+  resuelve una vez, no una por regla.
+
+#### Eventos de conexión del FMC
+
+- **Eventos.** Cada evento se lee dos veces, como una regla: lo que dice da el hallazgo; si lo que no dice (acción, puerto de
+  destino, dominio de un extremo, regla o política del equipo) podría darlo, se cuenta y la verificación queda
+  `partly evaluated: N flows not evaluated: …`. Lo que no podría dar un hallazgo no se cuenta: un evento sin puerto entre dos
+  redes de IT no toca a FL-01.
+  - Un evento sin acción, o con una que no se reconoce, no es permitido ni bloqueado (`flow_action`). Uno sin protocolo
+    vale por su puerto, y el hallazgo lo dice.
+  - Los nombres de regla se comparan sin distinguir mayúsculas ni espacios repetidos. El nombre entero gana; si no es una regla
+    de la política, se buscan reglas conocidas en la lista separada por comas (`Regla, Monitor`). El tiempo crece en
+    proporción al tamaño de la celda.
+  - «No es any-any» y «no sé qué regla es» son respuestas distintas. Un evento que nombra algo que no está entre las reglas
+    capturadas (política cortada o cambiada, ACL sin `remark`, nombre recortado) se cuenta en FL-03 y en FL-05:
+    `the rule name is not in the captured policy`. `Default Action` no es una regla y no se cuenta [supuesto].
+  - FL-03 recibe `None` si la política del equipo no se capturó: no es lo mismo que una política sin reglas any-any. Si una
+    regla que podría ser any-any no se pudo leer, FL-03 queda parcial y la nombra, como FW-01.
+  - FL-04 agrupa por zona y dominio; si falta la zona, por dominio.
+  - Dos filas de `flows.csv` nunca se funden en un hallazgo: si darían el mismo texto, se agrega lo que las distingue.
+  - FL-05 no afirma nada si de ningún evento se conoce la regla. Si falta en algunos, queda parcial y los hallazgos se
+    conservan.
+  - Una fila del CSV que no se pudo leer no dice de qué equipo era: deja parciales las FL de todos.
+- **Comilla suelta.** Junta en una sola fila las líneas que hay hasta la próxima comilla, y esa fila puede quedar bien escrita
+  y con las columnas correctas. `filas_csv` la distingue de una celda con saltos de línea en que las líneas de en medio, o la
+  primera y la última, parecen por sí solas filas. Entonces lee sola la primera línea, la cuenta como perdida y sigue en la
+  siguiente. **Lo que no ve:** una comilla abierta en el encabezado y otra que la cierra más abajo en la misma columna se llevan las
+  filas de en medio sin aviso (igual que en la 1.6.1).
+- **Límite.** Un CSV cortado dentro de la última celda, sin fin de línea, entra con el valor recortado y sin aviso: no se
+  distingue de un archivo que termina sin fin de línea. Si lo recortado es la regla, FL-03 y FL-05 lo cuentan.
+
+#### Conmutadores: puertos y OSPF
+
+- **Nombre de puerto.** Letras, espacio y número son un solo nombre (Dell OS9, Dell OS10, Cisco ISE). `nombre_iface` lo toma de
+  una línea ya partida e `IFACE_NAME_RE`, del principio de un texto; lo que sigue (`point-to-point`, `mode …`) no es
+  parte de él. `interface breakout 1/1/25 map …` (OS10) divide un puerto: no da nombre, y no crea interfaz. Todo lector de
+  `interface X N` usa `nombre_iface`: la configuración, las VRF y el syslog de cada captura (`analisis`) y los túneles de ST-06.
+- **Clave de una interfaz.** `expand_iface` e `iface_key` no distinguen el espacio, se abrevie o no el nombre: `Te 1/5`, `Te1/5` y
+  `TenGigabitEthernet 1/5` son la misma, igual que `fortyGigE 1/49` y `fortyGigE1/49`. `mgmt1/1/1` y `Management 1/1/1` (OS10)
+  tienen la misma clave. En la tabla queda el nombre largo como lo escribe el equipo. Donde el nombre es libre
+  (`FREE_NAMES`: RouterOS, EdgeOS, pfSense, HiOS), el espacio sí cuenta: `vlan 10` y `vlan10` son dos (`DeviceData.iface_id`).
+- **`err-disabled`.** Todo lector de estado pasa el texto por `norm_oper` (`errDisabl`, `errDisable`, `errDisabled`,
+  `Error disabled`, `error-disabled`). `down` y `notconnect` no lo contradicen: lo cuentan con menos detalle, y no lo cambian
+  ni en la misma sesión ni desde otra captura. Lo contradicen un puerto arriba y uno apagado:
+  - en una sesión, y entre dos sesiones del mismo archivo, vale lo último;
+  - entre archivos vale la captura más reciente, y `admin` y `oper` salen las dos de ella. Su hora es la de sus
+    configuraciones en uso: `Last configuration change` o, en NX-OS, `!Time:`. `show startup-config` no cuenta;
+  - ante cualquier duda (una captura sin configuración completa o con una sin hora, un reloj sin poner, zonas distintas a
+    menos de 26 h, horas que contradicen el orden dentro del archivo), queda `err-disabled` y `run.log` lleva un aviso
+    (código 2) con las dos líneas.
+
+  `merge` guarda cómo vio cada sesión el puerto en `oper_seen`, así que el orden de los archivos no cambia el resultado.
+  `port_status` conserva el texto del equipo.
+- **`admin down`** en `show interface` del ASA, y `is down (Administratively down)` en NX-OS, es un puerto apagado; en
+  `iface_shown` queda siempre `administratively down`.
+- **OSPF, forma breve.** `show ip ospf interface brief` no dice si una interfaz es pasiva: `passive` queda vacío, que quiere
+  decir «no se sabe», no `no`. ST-04 lo busca en la forma larga y en `dev.cfg['ospf_passive']`, los `passive-interface` de
+  `router ospf` (`iface` es la clave o `*` por `default`; `on`; `process`; `ref`). Lo que se dice de una interfaz gana a
+  `default`, y solo vale en su proceso. Un `default` en una sección cortada no prueba nada: el `no passive-interface` pudo
+  quedar fuera. Si no se sabe, el hallazgo sale `medium`, con confianza inferida, y su texto lo dice. `LOOP` y `DOWN` no
+  cuentan.
+
+#### RouterOS
+
+- **Un nombre es toda la columna (D-77).** Los nombres de interfaz llevan espacios: `ENLACE NORTE` y `ENLACE SUR` son dos. En
+  tabla vale la celda entera; en `clave=valor`, lo que va entre comillas o, en `terse`, hasta la clave siguiente. En GATEWAY,
+  los espacios separan siguientes saltos solo si cada trozo es una IP o `ip%interfaz`.
+- **La columna la dice el encabezado.** Cada valor cae sobre su título, alineado por la izquierda o por la derecha
+  (`_ros_celdas`): una cifra más ancha que su título (`12 234 567 890` bajo RX-BYTE) no es parte del nombre. Una fila corrida
+  vale si trae un valor por título. Si no se sabe de qué columna es algo, no se da a ninguna; la línea queda en
+  `block.ros_fuera` y el lector, ya guardado lo demás, termina en `ros_cuadra` con `RowOutsideColumns`: estado `parser_error`,
+  código 2 y las verificaciones que usan esa salida, evaluadas en parte. Todo lector que use `_ros_table` o `_ros_rows` llama a
+  `ros_cuadra` al final. También lo provocan dos interfaces cuyo nombre sale cortado o tapado igual.
+- **Escapes.** En un nombre, `_ros_valor` cambia `\_`, `\"`, `\\` y `\C3` por lo que representan; `/export` escribe `\_` donde
+  parte la línea en un espacio. En los comentarios solo `\_`: una clave repetida ahí tiene que seguir como se registró, para que la
+  depuración la tape.
+- **Lo apagado se cuenta y no se usa (D-80).** Una dirección con `X` o `disabled=yes` queda en `dev.cfg['ros_addresses']` y crea
+  la interfaz, sin IP ni estado. Una ruta apagada no entra en `dev.routes`; una inactiva sí, con `selected` falso. Las dos
+  cuentan en lo que devuelve el lector: si no, su salida parecería no reconocida.
+- **SNMP apagado (D-104).** El equipo sale de fábrica con la comunidad `public` y SNMP apagado. `cierra_snmp` decide con
+  `dev.cfg['ros_snmp']`: con `enabled: no`, MG-04 queda evaluada y sin hallazgo; sin `/snmp print`, o con un valor ilegible, el
+  hallazgo se queda, la tabla del plano de gestión pide ese comando y MG-04 dice `partly evaluated: capture /snmp print …`. Si dos capturas se contradicen, gana `yes`.
+- **Filas sin número (D-90).** RouterOS 7 no numera las filas dinámicas en `detail` ni `terse`: `_ros_records` las reconoce por
+  sus banderas a la izquierda de la columna de las claves. Lo que empieza más a la derecha continúa el registro.
+- **`cierra_ros`.** Cada lector guarda lo suyo en `dev.cfg` (`ros_states`, `ros_comments`, `ros_identity`, `ros_snmp`) y la
+  llama al terminar; `finalize_device` la repite, porque los comandos pueden venir en archivos distintos. Da lo mismo en
+  cualquier orden: el estado de `/interface print` gana a `/export` y a las direcciones; los `print` de `/system` ganan al
+  encabezado de `/export`; la misma VLAN en dos puertos es una fila con los dos nombres y los dos puertos.
+  La IP principal y las secundarias salen de `ros_addresses`: primero las de `/ip address print`, en su orden, y después las que
+  solo trae `/export`. Los nombres y puertos de una VLAN van ordenados por nombre.
+- **Nombres tapados.** La redacción deja `PW NORTE` entero en un comando, `PW *****` en otro y `PW <REDACTED:password>` en
+  `/export`. `_cierra_nombres` los une solo en la llamada final (`cierra_ros(dev, final=True)`, desde `finalize_device`), ya
+  vistos todos los comandos, y solo si no pueden ser dos: ninguna salida repite ese nombre tapado y, en la que trae todas las
+  interfaces (`/interface print` sin filtro o, si falta, `/export`), una sola casa (`_ros_unico`, con `dev.cfg['ros_nombres']`).
+  Si no, quedan aparte y `cierra_ros` devuelve el aviso, que la consolidación pasa a `run.warn` (código 2). Una interfaz activa no
+  hereda el `disabled` de otra: un nombre tapado que puede ser de varias solo sale apagado si lo están todas y ninguna
+  dirección encendida lo lleva. Una dirección igual, entera en `/ip address print` y tapada en `/export`, es del nombre entero.
+- **ARP y comunidades con `X`.** No resuelven ni responden: se cuentan como leídas y no se usan. En `/snmp community print detail`
+  y `terse` la redacción tapa las banderas con letra como si fueran la comunidad: esa marca antes de `name=` vale por la `X`.
+- **`/export`.** `terse` escribe la sección en cada línea; `_ros_seccion` la separa del verbo. Un `comment=` es la descripción de
+  una interfaz que ya se conoce por otra línea o comando; no crea la fila por sí solo.
