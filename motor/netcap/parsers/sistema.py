@@ -7,6 +7,7 @@ import re
 from ..comandos import casa_palabra
 from ..ipv4 import is_ipv4
 from .registro import _p2, command_tokens, register
+from .asa_estado import leer_modulos
 from .comunes import _kv_dict
 from .cisco import (parse_cdp_detail, parse_cisco_routes, parse_inventory, parse_nxos_ip_brief, parse_ospf_neighbors,
                     parse_vrf_other)
@@ -164,7 +165,12 @@ def parse_show_hostname(block, dev, ctx):
 
 @_p2(('cisco',), ['show:2 module:3'])
 def parse_show_module(block, dev, ctx):
-    """show module (NX-OS): módulos y series como componentes de inventario."""
+    """show module (NX-OS, ASA): módulos y series como componentes de inventario."""
+    asa = leer_modulos(block.lines)
+    if asa:
+        dev.inventory.extend({'name': 'module %s' % x['mod'], 'descr': x['descr'], 'pid': x['pid'], 'vid': '',
+                              'sn': x['sn'], 'ref': block.ref(x['linea'])} for x in asa)
+        return len(asa)
     mods = collections.OrderedDict()
     for ln, t in block.lines:
         m = re.match(r'^\s*(\d+)\s+(\d+)\s+(.+?)\s{2,}(\S+)\s+(active|ok|standby|ha-standby|powered-dn|testing|'

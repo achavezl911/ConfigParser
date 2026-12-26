@@ -8,11 +8,13 @@ import re
 from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version_zeros
 from ..ipv4 import classful_len, is_contiguous_mask, is_ipv4, make_net, mask_to_len
 from ..comandos import casa_palabra, exclusiones, patron_exclusion, resto_tras
+from ..firmas import es_config_asa
 from ..fuentes import FINALES, ISE_RE, config_cerrada
 from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import command_tokens, register
 from .acl_cisco import clase_acl, leer_ace, sin_alias, tabla_names
 from .acl_cisco import PORT_OPS, _take_port, port_number  # noqa: F401 (los importan vistas y ayudas)
+from .asa_estado import leer_failover
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
                       _new_neighbor, _rancid_vlan_line, expand_vlan_list, iface_shown, port_state, ports_shown,
                       route_table_shown)
@@ -309,60 +311,7 @@ def parse_inventory(block, dev, ctx):
 @register(('cisco',), 'show:2 failover:1')
 def parse_asa_failover(block, dev, ctx):
     """show failover: estado, rol y estado de cada unidad, series Ours/Mate, IPs por unidad."""
-    fo = {'state': '', 'unit': '', 'this': None, 'other': None, 'serial_ours': '', 'serial_mate': '',
-          'ref': block.ref()}
-    host = None
-    n = 0
-    for ln, t in block.lines:
-        s = t.strip()
-        if not s:
-            continue
-        m = re.match(r'^Failover (On|Off)\b', s)
-        if m:
-            fo['state'] = m.group(1)
-            n += 1
-            continue
-        m = re.match(r'^Failover unit (\S+)', s)
-        if m:
-            fo['unit'] = m.group(1)
-            continue
-        m = re.match(r'^Serial Number:\s*Ours\s+(\S+?),\s*Mate\s+(\S+)', s)
-        if m:
-            fo['serial_ours'], fo['serial_mate'] = m.group(1), m.group(2)
-            continue
-        m = re.match(r'^(This|Other) host:\s*(\S+)\s*-\s*(.+?)\s*$', s)
-        if m:
-            host = 'this' if m.group(1) == 'This' else 'other'
-            fo[host] = {'role': m.group(2), 'state': m.group(3), 'model': '', 'ifaces': collections.OrderedDict(),
-                        'ref': block.ref(ln)}
-            n += 1
-            continue
-        if s.startswith('Stateful Failover'):
-            host = None
-            continue
-        if host:
-            m = re.match(r'^slot 0:\s*(\S+)\s+hw/sw', s)
-            if m:
-                fo[host]['model'] = m.group(1)
-                continue
-            m = re.match(r'^Interface (\S+) \((\d+\.\d+\.\d+\.\d+)\)', s)
-            if m:
-                fo[host]['ifaces'][m.group(1)] = m.group(2)
-    if fo['state'] == 'On' and not block.has_filter() and not any(t.strip().startswith('Other host:') for _, t in block.lines):
-        block.truncated = True   # 1.8.0: siempre muestra las dos unidades, también en activo/activo
-    dev.facts['failover'] = fo
-    if n:
-        dev.flags.add('asa_signature')  # 'show failover' solo existe en ASA/FTD (también con '| include')
-    if fo['state']:
-        dev.set_fact('ha_mode', 'failover %s' % fo['state'], override=True)
-    # Con filtro ('show failover | include This host|Other host') no sale 'Failover On', pero las dos unidades sí
-    if fo['state'] == 'On' or (not fo['state'] and fo['this'] and fo['other']):
-        for which, serial, unit in (('this', fo['serial_ours'], 'this_host'), ('other', fo['serial_mate'], 'other_host')):
-            h = fo[which]
-            if h:
-                dev.units.append({'unit': unit, 'model': h['model'], 'serial': serial, 'ha_role': h['role'],
-                                  'ha_state': h['state'], 'source': 'show failover', 'ref': h['ref']})
-    return n
+    return leer_failover(block, dev, ctx)
 
 
 @register(('cisco',), 'show:2 nameif:3')
@@ -942,6 +891,8 @@ def parse_asa_access_list(block, dev, ctx):
         meta.setdefault('rule_names', {}).update(names)
         meta['ref'] = block.ref()
     dev.acl_rows.extend(rows)
+    if es_config_asa(block.lines):
+        dev.flags.add('asa_signature')   # 'access-list X line N extended' solo lo escribe un ASA o FTD
     return n
 
 
@@ -961,8 +912,7 @@ def parse_conn_count(block, dev, ctx):
 def parse_cisco_running_config(block, dev, ctx):
     """show running-config (ASA/FTD o IOS/IOS-XE, se distingue por el contenido)."""
     lines = block.lines
-    is_asa = any(t.startswith(('ASA Version', 'NGFW Version', ': Saved', ': Written by', ': Serial Number',
-                               ': Hardware:', ' nameif ')) for _, t in lines)
+    is_asa = es_config_asa(lines)
     if lines and RANCID_HEADER_RE.match(lines[0][1]):
         _parse_rancid_cisco_header(block, dev, ctx, is_asa)
     tokens = command_tokens('cisco', block.cmd)
@@ -997,6 +947,7 @@ def parse_cisco_running_config(block, dev, ctx):
                               'startup': len(tokens) > 1 and tokens[1].lower().startswith('st') or
                               any(re.match(r'^Using \d+ out of \d+ bytes', t) for t in nonblank[:3])})
     if is_asa:
+        dev.flags.add('asa_signature')   # sin show version, la sintaxis dice la plataforma
         return _parse_asa_config(block, dev, ctx)
     for _ln, t in lines[:40]:
         mv = re.match(r'^version (\d+)\.(\d+)\s*$', t)
@@ -1293,6 +1244,8 @@ def _parse_asa_config(block, dev, ctx):
                     i = toks.index('standby')
                     if i + 1 < len(toks):
                         cur_if['standby_ip'] = toks[i + 1]
+            elif toks[:2] == ['ip', 'address'] and len(toks) > 2 and toks[2] in ('dhcp', 'pppoe'):
+                cur_if['ip_dynamic'] = toks[2]
             elif toks[0] == 'description':
                 cur_if['description'] = s[len('description'):].strip()
             elif toks[0] == 'shutdown':

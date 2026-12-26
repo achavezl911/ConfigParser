@@ -389,59 +389,6 @@ def _parse_handshake(state):
         return None
 
 
-ACL_REF_KEYWORDS = frozenset(['access-group', 'access-class', 'address', 'list', 'access-list', 'value', 'filter',
-                              'distribute-list', 'traffic-filter', 'boundary', 'access', 'ro', 'rw', 'acl',
-                              'vpn-filter', 'source-list', 'permit-list', 'deny-list', 'rx'])
-_ACL_REF_FREE_RE = re.compile(r'^(?:description|remark|name|names|banner|alias|nameif|hostname|interface)\b', re.I)
-
-
-def _acl_names_and_refs(dev):
-    """Nombres de ACL definidos y líneas de la configuración que los referencian (fuera de su definición)."""
-    defined = collections.OrderedDict()
-    refs = collections.defaultdict(list)
-    kinds = {}
-    lines = []
-    for cb in dev.config_blocks:
-        if cb.get('family') not in ('cisco', None):
-            continue
-        for ln, text in cb['lines']:
-            s = text.strip()
-            toks = s.split()
-            if len(toks) >= 2 and toks[0] == 'access-list' and toks[1] not in ('alert-interval', 'deny-flow-max'):
-                defined.setdefault(toks[1], ref(cb['file'], ln))
-                if toks[1].isdigit() and (1 <= int(toks[1]) <= 99 or 1300 <= int(toks[1]) <= 1999):
-                    kinds[toks[1]] = 'standard'
-                elif len(toks) > 2 and toks[2] == 'standard':
-                    kinds[toks[1]] = 'standard'
-            elif toks[:2] == ['ip', 'access-list'] and len(toks) >= 4:
-                defined.setdefault(toks[3], ref(cb['file'], ln))
-                kinds[toks[3]] = toks[2]
-            else:
-                lines.append((s, ref(cb['file'], ln)))
-    names = set(defined)
-    for s, r in lines:
-        if not s or s.startswith('!') or _ACL_REF_FREE_RE.match(s):
-            continue
-        toks = re.split(r'[\s,]+', s)
-        low = [x.lower() for x in toks]
-        for i, tok in enumerate(toks):
-            # Una referencia es el nombre justo después de una palabra que remite a una ACL (access-group,
-            # access-class, match address, snmp-server community ... RO <acl>, split-tunnel ... value <acl>), o después
-            # de otra ACL de la misma lista ('match ip address 101 102'): no un nameif, una descripción ni el número
-            # de una VLAN con el mismo texto.
-            if tok not in names or i == 0:
-                continue
-            j = i - 1
-            while j > 0 and toks[j] in names:
-                j -= 1
-            prev = low[j]
-            if prev in ACL_REF_KEYWORDS or (prev in ('name', 'peer', 'serve', 'serve-only', 'query-only') and
-                                            'access-group' in low[:j]):
-                refs[tok].append(r)
-    dev.cfg['_acl_kinds'] = kinds
-    return defined, refs
-
-
 def rancid_without_snmp_community(dev):
     """Export RANCID sin líneas snmp-server community (RANCID las quita): referencias SNMP no verificables (C-06)."""
     rancid = False

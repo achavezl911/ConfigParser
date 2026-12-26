@@ -725,11 +725,18 @@ class CheckEngine(CheckEngineV12):
                 hosts = [h for h in (fo.get('this'), fo.get('other')) if h]
                 bad = [h for h in hosts if re.search(r'Failed|Cold Standby|Disabled', h['state'], re.I)]
                 other = fo.get('other')
-                if other and other['state'] not in ('Standby Ready', 'Active') and other not in bad:
+                estados = [g[1] for g in other['groups']] or [other['state']] if other else []
+                if any(x not in ('Standby Ready', 'Active') for x in estados) and other not in bad:
                     bad.append(other)
+                # Dentro de un contexto el texto no tiene muestra real (SUPUESTOS, P09-1): no llega a 'high'
+                sev = 'medium' if any(h['role'].endswith(' context') for h in hosts) else 'high'
                 if bad:
-                    self.add('ST-02', 'high', did, 'failover', 'Degraded failover: %s.'
+                    self.add('ST-02', sev, did, 'failover', 'Degraded failover: %s.'
                              % ', '.join('%s %s' % (h['role'], h['state']) for h in bad), fo['ref'])
+                caidas = ['%s interface %s failed' % (h['role'], x) for h in hosts for x in h['caidas']]
+                if caidas and not bad:
+                    self.add('ST-02', sev, did, 'failover', 'Degraded failover: %s.' % ', '.join(caidas),
+                             fo['ref'])
         else:
             self.cover(did, 'ST-02', False, 'no show failover')
         with_state = [r for r in dev.ifaces.values() if r['oper']]

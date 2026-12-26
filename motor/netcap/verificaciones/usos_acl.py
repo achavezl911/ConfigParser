@@ -5,6 +5,7 @@ import collections
 import re
 
 from ..util import ref
+from ..fuentes import PARTE
 
 # Palabras tras las que el nombre siguiente es de una ACL. Bastan para un nombre dudoso: un número, o un nombre que la
 # configuración también da a otra cosa (interfaz, objeto, política…).
@@ -37,7 +38,6 @@ _ABRE_TEXTO_RE = re.compile(r'^(banner\s+\S+|menu\s+\S+\s+title|aaa authenticati
                             r'(?:vacant|refuse)-message)\s+(\^C|\x03)(.*)$', re.I)
 # Aviso cuyo delimitador se perdió al limpiar los caracteres de control, o es otro ('#', que también puede ser texto)
 _SIN_DELIMITADOR_RE = re.compile(r'^(banner\s+\S+)(?:\s+[^\w\s])?$', re.I)
-PARTE = 'partly evaluated: '
 # 'access-list X' y 'ip access-list X' que no definen una lista
 _NO_ES_LISTA = frozenset(['alert-interval', 'deny-flow-max', 'compiled', 'dynamic-extended', 'hardware', 'rate-limit'])
 _NO_ES_LISTA_IP = frozenset(['logging', 'log-update', 'helper', 'persistent', 'match-local-traffic', 'resequence'])

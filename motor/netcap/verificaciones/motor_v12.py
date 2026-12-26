@@ -16,10 +16,11 @@ from ..consolidacion import route_is_artifact
 from .ayudas import (ADMIN_SNMP_PORT, ESTABLISHED_SA, MOTIVO_MARCA_SIN_REFERENCIA, MOTIVO_NTP_DUDOSO,
                      MOTIVO_SIN_REFERENCIA, MOTIVO_SIN_SPAN, MOTIVO_SOLO_NTP, MOTIVO_VRF_DUDOSA, MOTIVOS_SPAN, P2P_IFACE_RE,
                      SA_PARSERS,
-                     _acl_names_and_refs, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt,
+                     _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _first_ref, _opt,
                      _parse_handshake,
                      _port_list, _role_key, afirma_ausencia, edgeos_model, is_public_ipv4, motivo_sin_afirmar,
                      rancid_without_snmp_community)
+from .usos_acl import nombres_y_usos, sin_acl_de_entrada
 
 # 1.5.0 (D27): de dónde salió la referencia de hora del desfase (MG-11), en el texto del hallazgo
 CLOCK_REF_SOURCES = {'anotacion': 'the UTC time annotated by the capture tool after show clock',
@@ -285,8 +286,8 @@ class CheckEngineV12(object):
             self.cover(did, 'FW-11', False, motivo_sin_afirmar(
                 dev, 'FW-11', 'partial or filtered configuration: an ACL cannot be asserted to have no references'))
         elif dev.platform in ('cisco_asa', 'cisco_ftd', 'cisco_ios', 'cisco_iosxe') and dev.config_blocks:
-            self.cover(did, 'FW-11', True, 'evaluated')
-            defined, refs = _acl_names_and_refs(dev)
+            defined, refs = nombres_y_usos(dev)
+            self.cover(did, 'FW-11', not dev.cfg.get('_fw11_parte'), dev.cfg.get('_fw11_parte') or 'evaluated')
             anyany = set()
             for r in dev.acl_rows:
                 if r.get('row_type') == 'ace' and r.get('action') == 'permit' and \
@@ -316,25 +317,11 @@ class CheckEngineV12(object):
                 dev, 'FW-12', 'partial configuration: a missing inbound ACL cannot be asserted'))
         elif dev.platform == 'cisco_asa' and any(cb.get('family') in ('cisco', None) for cb in dev.config_blocks):
             self.cover(did, 'FW-12', True, 'evaluated')
-            applied_in = set()
-            has_global = False
-            for name, meta in dev.acl_meta.items():
-                if meta.get('control_plane'):
-                    continue
-                for a in meta.get('applied', []):
-                    if a == 'global':
-                        has_global = True
-                    elif a.startswith('in:'):
-                        applied_in.add(a[3:].lower())
-            if not has_global:
-                for rec in dev.ifaces.values():
-                    if not rec['nameif'] or rec['management_only'] or rec.get('cfg_shutdown') or not rec['ipv4']:
-                        continue
-                    if rec['nameif'].lower() not in applied_in:
-                        self.add('FW-12', 'medium', did, rec['nameif'], 'Interface %s (%s, security-level %s) without '
-                                 'an inbound ACL: filtering relies on the security levels.'
-                                 % (rec['nameif'], rec['interface'], rec['security_level'] or '?'),
-                                 rec['refs'][0] if rec['refs'] else '', conf=CONF_CONFIG)
+            for rec in sin_acl_de_entrada(self.run, dev):
+                self.add('FW-12', 'medium', did, rec['nameif'], 'Interface %s (%s, security-level %s) without '
+                         'an inbound ACL: filtering relies on the security levels.'
+                         % (rec['nameif'], rec['interface'], rec['security_level'] or '?'),
+                         rec['refs'][0] if rec['refs'] else '', conf=CONF_CONFIG)
         else:
             self.cover(did, 'FW-12', False, 'only ASA with configuration')
 
@@ -531,8 +518,9 @@ class CheckEngineV12(object):
             if units or dev.failover_events:
                 self.cover(did, 'HA-01', True, 'evaluated')
                 for u in units:
-                    if (u.get('ha_role') or '').lower().startswith('secondary') and \
-                            (u.get('ha_state') or '').lower() == 'active':
+                    # En activo/activo ('Group 1 Active; Group 2 Active') cuenta si tiene todos los grupos
+                    estados = re.sub(r'group [0-9]+ ', '', (u.get('ha_state') or '').lower()).split('; ')
+                    if (u.get('ha_role') or '').lower().startswith('secondary') and set(estados) == {'active'}:
                         ev = _first_ref(u.get('ref', '')) or dev.facts.get('ha_prompt_ref', '')
                         if 'prompt' in (u.get('ha_source') or '') and dev.facts.get('ha_prompt_ref'):
                             ev = dev.facts['ha_prompt_ref']
