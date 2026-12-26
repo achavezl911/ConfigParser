@@ -329,7 +329,7 @@ class TestParsersFTD(unittest.TestCase):
         self.assertEqual(r['section'], 'Mandatory')
         self.assertEqual(r['fields']['source networks'], ['NG_IT_USERS (group)', '10.10.10.0/24', '10.10.11.0/24'])
         self.assertEqual(r['logging'], {'dc': 'Enabled', 'end': 'Enabled'})
-        self.assertEqual(N._acc_services(r['fields']['destination ports']), [('tcp', 443, 443)])
+        self.assertEqual(N._acc_services(r, 'destination ports'), [('tcp', (443, 443))])
 
 
 class TestParsersCisco(unittest.TestCase):

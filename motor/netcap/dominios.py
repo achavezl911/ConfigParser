@@ -8,7 +8,7 @@ import re
 
 from .constantes import DOMAINS, INFERRED_SOURCE, VRF_SOURCE, FatalError, UNKNOWN_DOMAIN
 from .util import fs_path
-from .ipv4 import make_net
+from .ipv4 import iface_net, is_private, make_net
 from .modelo import iface_key
 
 
@@ -125,9 +125,38 @@ class DomainResolver(object):
         if net.subnet_of(LOOPBACK_NET):
             return None  # el loopback es interno al equipo: no se clasifica por --networks
         for n, dom in self.nets:
-            if net.subnet_of(n):
-                return dom
+            if net.subnet_of(n) and (n.prefixlen or not is_private(net)):
+                return dom   # 1.8.0: una dirección privada nunca cae en la fila 0.0.0.0/0
         return None
+
+    def domains_of(self, net, ifaces=()):
+        """1.8.0: todos los dominios que toca una red, {dominio: fuente}: el de la fila de --networks que la contiene (o el de
+        su interfaz conectada) y los de las filas e interfaces que contiene ella. Si nada la contiene, el resto de la red es
+        UNKNOWN: lo que contiene no dice de quién es lo demás."""
+        dom = self.by_ip(net)
+        out = {dom: 'networks_map'} if dom else {}
+        for n, d in self.nets:
+            if n != net and n.subnet_of(net):
+                out[d] = 'networks_map'
+        near, whole = {}, bool(dom)
+        for rec in ifaces:
+            n = iface_net(rec)
+            if n is None or n.prefixlen >= 32 or rec['domain'] in (UNKNOWN_DOMAIN, '', None):
+                continue
+            inside = not dom and net.subnet_of(n)
+            whole = whole or inside
+            if inside or (n != net and n.subnet_of(net) and not rec['management_only']):
+                near.setdefault(rec['domain'], set()).add(rec['domain_source'] or 'connected network')
+        for d, srcs in near.items():   # el nombre (INFERIDO) solo si nada más lo dice, en cualquier orden
+            out.setdefault(d, sorted(srcs, key=lambda x: (x == INFERRED_SOURCE, x))[0])
+        if not whole:
+            out[UNKNOWN_DOMAIN] = ''
+        return out
+
+    def named_domains(self):
+        """1.8.0: los dominios que nombran los mapas y EXTERNAL; vacío sin mapas."""
+        doms = set(d for _n, d in self.nets) | set(r[2] for r in self.zones) | set(r[2] for r in self.vrfs)
+        return doms | {'EXTERNAL'} if doms else doms
 
     def resolve_iface(self, device, rec):
         """Dominio de una interfaz: (dominio, fuente)."""
@@ -175,7 +204,8 @@ def iface_domain(run, dev, name):
 
 
 def all_domains(run, dev):
-    """Dominios de todas las interfaces con nameif (no management-only) o, si no hay, con IP no loopback."""
+    """Dominios de todas las interfaces con nameif (no management-only) o, si no hay, con IP no loopback. Sin interfaces a
+    la vista (FTD por consola), los de los mapas y EXTERNAL (1.8.0)."""
     doms = set()
     srcs = set()
     named = [r for r in dev.ifaces.values() if r['nameif'] and not r['management_only'] and
@@ -192,5 +222,6 @@ def all_domains(run, dev):
                 doms.add(r['domain'])
                 srcs.add(r['domain_source'])
     if not doms:
-        doms.add(UNKNOWN_DOMAIN)
-    return doms, srcs
+        doms = run.resolver.named_domains()
+        srcs = {'networks_map' if run.resolver.nets else 'zones_map'} if doms else set()
+    return doms or {UNKNOWN_DOMAIN}, srcs

@@ -12,6 +12,9 @@ import re
 IPV4_RE = re.compile(
     r'(?<![\d.])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?!\d|\.\d)')
 IPV4_FULL_RE = re.compile(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$')
+RANGE_RE = re.compile(r'^(\d+(?:\.\d+){3})\s*-\s*(\d+(?:\.\d+){3})$')
+# Direcciones que no salen a internet (is_private de Python incluye además las redes de documentación)
+PRIVATE_NETS = [ipaddress.IPv4Network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10')]
 
 
 def find_ipv4(text):
@@ -97,6 +100,27 @@ def make_net(addr, mask_or_len=None):
                 return None
         return ipaddress.IPv4Network('%s/%s' % (addr, plen), strict=False)
     except (ValueError, ipaddress.AddressValueError, ipaddress.NetmaskValueError):
+        return None
+
+
+def is_private(net):
+    """True si toda la red es privada (RFC 1918) o compartida (RFC 6598)."""
+    return any(net.subnet_of(p) for p in PRIVATE_NETS)
+
+
+def range_nets(first, last):
+    """Redes que cubren un rango de direcciones, incluidos sus extremos (None si no es un rango)."""
+    try:
+        return list(ipaddress.summarize_address_range(ipaddress.IPv4Address(first), ipaddress.IPv4Address(last)))
+    except ValueError:
+        return None
+
+
+def make_net6(text):
+    """IPv6Network de una dirección o red IPv6 (None si no lo es)."""
+    try:
+        return ipaddress.IPv6Network(text, strict=False)
+    except ValueError:
         return None
 
 

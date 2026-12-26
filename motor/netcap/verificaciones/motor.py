@@ -4,7 +4,7 @@
 import collections
 import re
 
-from ..constantes import (CHECKS, CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, EXTERNAL_LIKE,
+from ..constantes import (CHECKS, CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, EXTERNAL_LIKE,
                           FIREWALL_PLATFORMS, INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS,
                           SEC01_EXCLUDED_TYPES, SEVERITIES, UNKNOWN_DOMAIN, WEAK_CREDENTIAL_STORAGE)
 from ..util import _unique, host_key, ref, si_no
@@ -15,13 +15,65 @@ from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
+from ..politicas.vistas import ACE_EXPANSION_CAP
 from .ayudas import (INFERRED_NOTE_RE, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG, MOTIVOS_SYSLOG,
-                     NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity, _pairs_cross, _unknown_involved, afirma_ausencia,
+                     NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity, _pairs_cross, afirma_ausencia,
                      is_external_iface, motivo_sin_afirmar, seccion_entera, sin_cierre)
 from .motor_v12 import CheckEngineV12
 
 # Motivo de no evaluada de una verificación de ausencia con configuración parcial o filtrada
 PARTIAL_NO_EVIDENCE = 'partial or filtered configuration: no evidence in the capture (absence is not asserted)'
+
+# 1.8.0 (docs/ARQUITECTURA.md §21.7): una regla que solo da el hallazgo con lo desconocido como cualquier cosa no se evaluó
+PARTLY = 'partly evaluated: '   # así empieza el motivo de una verificación evaluada en parte
+UNRESOLVED = 'with a condition or object that could not be resolved'
+TOO_MANY = 'with more than %d combinations' % ACE_EXPANSION_CAP
+NO_DOMAIN = 'without a domain'
+NAMED_RULES = 8
+
+
+def insecure_services(v):
+    """Servicios inseguros (FW-04) que permite una vista."""
+    ports = INSECURE_PORTS + ([INSECURE_HTTP] if v['dst_domains'] & set(INSECURE_HTTP_TARGET_DOMAINS) else [])
+    return _named_ports(v, ports)
+
+
+def _named_ports(v, ports):
+    return sorted(set('%s/%d (%s)' % (p, port, name) for proto, lo, hi in v['services'] for p, port, name in ports
+                      if p == proto and lo <= port <= hi))
+
+
+def _fires_fw04(v):
+    unknown_pair = (v['src_domains'] == {UNKNOWN_DOMAIN} and v['dst_domains'] == {UNKNOWN_DOMAIN} and
+                    v['src_zones'] and v['dst_zones'] and set(v['src_zones']) != set(v['dst_zones']))
+    return bool(v['is_permit'] and (_pairs_cross(v['src_domains'], v['dst_domains']) or unknown_pair) and
+                insecure_services(v))
+
+
+def _fires_fw06(v):
+    return bool(v['is_permit'] and _pairs_cross(v['src_domains'], v['dst_domains']) and not v['ips_policy'] and
+                not v['ips_unread'])
+
+
+def _fires_fw10(v):
+    return bool(v['is_permit'] and v['src_domains'] & {'IT', *EXTERNAL_LIKE} and 'OT' in v['dst_domains'] and
+                _named_ports(v, INDUSTRIAL_PORTS))
+
+
+# Cuándo da su hallazgo una regla; cover_rules hace la misma pregunta a la lectura máxima
+RULE_FIRES = {'FW-01': lambda v: v['is_permit'] and v['any_any_ip'], 'FW-04': _fires_fw04, 'FW-06': _fires_fw06,
+              'FW-10': _fires_fw10}
+
+
+def _with_domains(v, change):
+    return dict(v, src_domains=change(v['src_domains']), dst_domains=change(v['dst_domains']))
+
+
+def _known_domains(v, check):
+    """La vista sin los extremos UNKNOWN, si la regla da el hallazgo sin ellos: entonces no bajan la severidad ni la
+    confianza."""
+    known = _with_domains(v, lambda doms: doms - {UNKNOWN_DOMAIN})
+    return known if RULE_FIRES[check](known) else v
 
 
 class CheckEngine(CheckEngineV12):
@@ -93,7 +145,7 @@ class CheckEngine(CheckEngineV12):
         # FW-01
         acp = dev.platform == ACP_PLATFORM
         if is_fw and has_policy:
-            self.cover(did, 'FW-01', True, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluated')
+            self.cover_rules(did, 'FW-01', views, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluated')
             for v in user_views:
                 if v['is_permit'] and v['any_any_ip']:
                     crit = (v['src_domains'] & {'IT', *EXTERNAL_LIKE}) and ('OT' in v['dst_domains'])
@@ -132,10 +184,13 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'FW-02', False, noapl if not is_fw else ('no hit counters' if has_policy
                                                                       else nopol))
         # FW-03
+        def cover_shadowing(base='evaluated'):
+            self.cover_partly(did, 'FW-03', base, ([v for v in user_views if v['shadow_doubt'] and not v['capped']], UNRESOLVED),
+                              ([v for v in user_views if v['capped'] and (acp or v['acl_rows'])], TOO_MANY))
         if acp and has_policy:
-            # 1.4.0: ACE del PDF (las reglas "(disable)" y las que superan el tope no tienen ACE)
-            self.cover(did, 'FW-03', True, acp_check_reason(dev, views, 'FW-03'))
+            # 1.4.0: ACE del PDF (las reglas "(disable)" no tienen ACE)
             compute_shadowing([v for v in views if v['aces']])
+            cover_shadowing(acp_check_reason(dev, views, 'FW-03'))
             names = dict((v['object'], v['name']) for v in views)
             for v in user_views:
                 if v['shadowed_by']:
@@ -144,8 +199,8 @@ class CheckEngine(CheckEngineV12):
                                                                 ', '.join('%s "%s"' % (o, names.get(o, ''))
                                                                              for o in v['shadowed_by'])), v['ref'])
         elif dev.platform in ('cisco_asa', 'cisco_ftd') and has_policy and any(v['acl_rows'] for v in views):
-            self.cover(did, 'FW-03', True, 'evaluated')
             compute_shadowing([v for v in views if v['acl_rows']])
+            cover_shadowing()
             for v in user_views:
                 if v['shadowed_by']:
                     self.add('FW-03', 'medium', did, v['object'],
@@ -155,40 +210,20 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'FW-03', False, 'only evaluated on ASA/FTD ACLs' if is_fw or not has_policy else noapl)
         # FW-04 y FW-10
         if is_fw and has_policy:
-            self.cover(did, 'FW-04', True, acp_check_reason(dev, views, 'FW-04') if acp else 'evaluated')
-            self.cover(did, 'FW-10', True, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluated')
+            self.cover_rules(did, 'FW-04', views, acp_check_reason(dev, views, 'FW-04') if acp else 'evaluated')
+            self.cover_rules(did, 'FW-10', views, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluated')
             for v in user_views:
-                unknown_pair = (v['src_domains'] == {UNKNOWN_DOMAIN} and v['dst_domains'] == {UNKNOWN_DOMAIN} and
-                                v.get('src_zones') and v.get('dst_zones') and
-                                set(v['src_zones']) != set(v['dst_zones']))
-                if not v['is_permit'] or not (_pairs_cross(v['src_domains'], v['dst_domains']) or unknown_pair):
-                    continue
-                bad = []
-                for proto, lo, hi in v['services']:
-                    for p, port, name in INSECURE_PORTS:
-                        if p == proto and lo <= port <= hi:
-                            bad.append('%s/%d (%s)' % (p, port, name))
-                    p, port, name = INSECURE_HTTP
-                    if p == proto and lo <= port <= hi and (v['dst_domains'] & set(INSECURE_HTTP_TARGET_DOMAINS)):
-                        bad.append('%s/%d (%s)' % (p, port, name))
-                if bad:
-                    sev = 'high'
-                    note = _domain_note(v)
-                    if _unknown_involved(v['src_domains'], v['dst_domains']):
-                        sev = _lower_severity(sev)
-                    self.add('FW-04', sev, did, v['object'], 'Rule "%s" permits %s between %s and %s.'
-                             % (v['name'] or v['object'], ', '.join(sorted(set(bad))),
+                if _fires_fw04(v):
+                    known = _known_domains(v, 'FW-04')
+                    self.add('FW-04', _lower_severity('high') if known is v and UNKNOWN_DOMAIN in v['src_domains'] | v['dst_domains']
+                             else 'high', did, v['object'], 'Rule "%s" permits %s between %s and %s.'
+                             % (v['name'] or v['object'], ', '.join(insecure_services(v)),
                                 '/'.join(sorted(v['src_domains'])), '/'.join(sorted(v['dst_domains']))),
-                             v['ref'], note)
-                if (v['src_domains'] & {'IT', *EXTERNAL_LIKE}) and 'OT' in v['dst_domains']:
-                    ind = []
-                    for proto, lo, hi in v['services']:
-                        for p, port, name in INDUSTRIAL_PORTS:
-                            if p == proto and lo <= port <= hi:
-                                ind.append('%s/%d (%s)' % (p, port, name))
-                    if ind:
-                        self.add('FW-10', 'high', did, v['object'], 'Rule "%s" permits industrial port %s to OT.'
-                                 % (v['name'] or v['object'], ', '.join(sorted(set(ind)))), v['ref'], _domain_note(v))
+                             v['ref'], _domain_note(known))
+                if _fires_fw10(v):
+                    self.add('FW-10', 'high', did, v['object'], 'Rule "%s" permits industrial port %s to OT.'
+                             % (v['name'] or v['object'], ', '.join(_named_ports(v, INDUSTRIAL_PORTS))), v['ref'],
+                             _domain_note(_known_domains(v, 'FW-10')))
         else:
             self.cover(did, 'FW-04', False, noapl if not is_fw else nopol)
             self.cover(did, 'FW-10', False, noapl if not is_fw else nopol)
@@ -205,14 +240,14 @@ class CheckEngine(CheckEngineV12):
         else:
             self.cover(did, 'FW-05', False, 'only FTD with show access-control-config' if is_fw else noapl)
         if (dev.platform == 'cisco_ftd' and dev.acc) or (acp and has_policy):
-            self.cover(did, 'FW-06', True, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated')
+            self.cover_rules(did, 'FW-06', views, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated')
             for v in user_views:
-                if v['is_permit'] and _pairs_cross(v['src_domains'], v['dst_domains']) and not v['ips_policy']:
+                if _fires_fw06(v):
                     self.add('FW-06', 'medium', did, v['object'], 'Rule "%s" permits traffic between domains (%s -> %s) '
                              'without an intrusion policy.' % (v['name'] or v['object'],
                                                              '/'.join(sorted(v['src_domains'])),
                                                              '/'.join(sorted(v['dst_domains']))),
-                             v.get('acc_ref', v['ref']), _domain_note(v))
+                             v.get('acc_ref', v['ref']), _domain_note(_known_domains(v, 'FW-06')))
         else:
             self.cover(did, 'FW-06', False, 'only FTD with show access-control-config' if is_fw else noapl)
         # FW-09
@@ -241,6 +276,33 @@ class CheckEngine(CheckEngineV12):
         else:
             self.cover(did, 'FW-09', False, noapl if not is_fw else 'no default action captured')
 
+    def cover_rules(self, device_id, check, views, base='evaluated'):
+        """Cobertura de una verificación que mira regla por regla: cuenta y nombra las que no se pudieron evaluar."""
+        fires = RULE_FIRES[check]
+        unresolved, no_domain = [], []
+        for v in views:
+            if v['category'] != 'user' or fires(v):
+                continue
+            wide = v['wide'] or v
+            if fires(wide):
+                unresolved.append(v)
+            elif fires(_with_domains(wide, lambda doms: set(DOMAINS) if UNKNOWN_DOMAIN in doms else doms)):
+                no_domain.append(v)
+        self.cover_partly(device_id, check, base, (unresolved, UNRESOLVED), (no_domain, NO_DOMAIN))
+
+    def cover_partly(self, device_id, check, base, *groups):
+        """Evaluada, o evaluada en parte si algún grupo (reglas, por qué) no está vacío."""
+        parts = []
+        for rules, why in groups:
+            names = [str(v['name'] or v['object']) for v in rules]
+            more = len(names) - NAMED_RULES
+            if names:
+                parts.append('%d %s %s: %s%s' % (len(names), 'rule' if len(names) == 1 else 'rules', why,
+                                                 ', '.join(names[:NAMED_RULES]), ' and %d more' % more if more > 0 else ''))
+        if parts and base != 'evaluated':
+            parts.append(base)
+        self.cover(device_id, check, not parts, PARTLY + '; '.join(parts) if parts else base)
+
     def nat(self, dev):
         did = dev.device_id
         run = self.run
@@ -253,7 +315,7 @@ class CheckEngine(CheckEngineV12):
             for n in dev.nat:
                 static = n['type'] in ('static', 'rdr')
                 mapped_dom = iface_domain(run, dev, n['mapped_if'])[0] if n['mapped_if'] else UNKNOWN_DOMAIN
-                if n.get('section') == 'pf':
+                if n.get('section') == 'pf' or n['type'] == 'rdr':   # en un rdr, 'original' es la dirección publicada
                     host = n.get('internal_host', '').split(':')[0]
                     real_dom = run.resolver.by_ip(host) if is_ipv4(host.split('/')[0]) else None
                     real_dom = real_dom or UNKNOWN_DOMAIN
