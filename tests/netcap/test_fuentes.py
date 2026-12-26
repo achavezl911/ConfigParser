@@ -3,6 +3,7 @@
 salida es un error, trae datos o cierra una configuración. Solo muestras sintéticas."""
 
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -121,6 +122,12 @@ lab-fw-83# show crypto ikev2 sa
 There are no IKEv2 SAs
 lab-fw-83# exit
 '''
+# Lo que responde un equipo a un comando que no tiene o que se tecleó mal
+RECHAZOS = ("% Invalid input detected at '^' marker.", "ERROR: % Invalid input detected at '^' marker.", '% Incomplete command.',
+            "% Invalid command at '^' marker.", '% Ambiguous command:  "sh i"', '% Unrecognized command', 'Error: Unknown command',
+            '% Error: Unrecognized command.', 'Invalid command: [show foo]', 'Syntax error: Illegal parameter', '-sh: foo: command not found',
+            'bad command name foo (line 1 column 2)', 'expected end of command (line 1 column 9)', '% Type "show ?" for a list of subcommands',
+            '% This command is not supported on this platform')
 # Pares que ninguna muestra puede dar: en pfSense solo se evalúan FW-01, FW-04, FW-07 a FW-10
 SIN_PAR = [(c, 'pf') for c in ('FW-02', 'FW-03', 'FW-05', 'FW-06')]
 # Verificaciones cuyo hallazgo dice que algo NO está: con una salida a medias no pueden salir de nuevas
@@ -135,7 +142,8 @@ def numeradas(*textos):
 class _Equipo(object):
     """Lo que las reglas de fuentes miran de un equipo."""
 
-    def __init__(self, comandos=(), alcance='', rutas=(), flags=(), bloques=()):
+    def __init__(self, comandos=(), alcance='', rutas=(), flags=(), bloques=(), plataforma='cisco_ios'):
+        self.platform = plataforma
         self.commands = [dict({'parser': p, 'command': c, 'status': e}, **(x[0] if x else {})) for p, c, e, *x in comandos]
         self.routes, self.flags, self.config_blocks, self._alcance = list(rutas), set(flags), list(bloques), alcance
 
@@ -166,6 +174,13 @@ class TestDeclaraciones(unittest.TestCase):
             self.assertIn(c, F.USA)
         for c in F.TRAS_EDGEOS:
             self.assertIn('config', F.USA[c])
+        self.assertEqual(F.TRAS_EDGEOS['MG-09'], F.TRAS_EDGEOS['MG-08'])   # se deciden juntas (_mg08_mg09)
+        for c, (familias, plataformas) in F.SOLO_EN.items():
+            self.assertLessEqual(set(familias), set(F.USA[c]))
+            self.assertLessEqual(set(plataformas), set(N.COMMAND_CATALOG))
+        for c, familia in F.CONFIG_RESPONDE.items():
+            self.assertIn(familia, F.USA[c])
+        self.assertLessEqual(set(F.PRUEBAN), set(F.FAMILIAS))
 
 
 class TestSalidas(unittest.TestCase):
@@ -178,6 +193,14 @@ class TestSalidas(unittest.TestCase):
         for t in ('%NTP is not enabled.', '% BGP not active', '% No such process', '%LINK-3-UPDOWN: Interface Gi1/0/1, down',
                   '%SYS-5-CONFIG_I: Configured from console', 'Errors: 0', 'There are no IKEv1 SAs', ''):
             self.assertFalse(F.estado_de_error([t], 1), t)
+
+    def test_no_admitido(self):
+        """El equipo no tiene el comando o no se tecleó bien, frente a una lectura que falló."""
+        for t in RECHAZOS:
+            self.assertTrue(F.no_admitido(['   ^', t]), t)
+        for t in ('% Authorization failed.', 'Command authorization failed', 'Permission denied', 'ERROR: % Invalid Hostname',
+                  'ssh: connect to host: Connection timed out', 'ERROR: Unable to read', '% No such neighbor', ''):
+            self.assertFalse(F.no_admitido([t]), t)
 
     def test_trae_datos(self):
         for t in ('10.94.0.1  5  0011.2233.4455', 'Peer 10.94.0.1 is up', 'Vlan10 active 0 1'):
@@ -289,15 +312,83 @@ class TestDependencias(unittest.TestCase):
 
     def test_ruta_por_defecto_a_la_vista(self):
         cmds = [('parse_cisco_routes', 'show ip route', 'truncated')]
-        for check in F.SOLO_SALIDA:
-            self.assertEqual(len(F.incompletas(_Equipo(cmds), check)), 1)
-            self.assertEqual(F.incompletas(_Equipo(cmds, rutas=[{'prefix': '0.0.0.0', 'prefix_len': 0}]), check), [])
+        for check, so in (('MG-02', 'cisco_asa'), ('MG-09', 'pfsense')):
+            self.assertEqual(len(F.incompletas(_Equipo(cmds, plataforma=so), check)), 1)
+            self.assertEqual(F.incompletas(_Equipo(cmds, plataforma=so, rutas=[{'prefix': '0.0.0.0', 'prefix_len': 0}]), check), [])
+        self.assertEqual(len(F.incompletas(_Equipo(cmds, rutas=[{'prefix': '0.0.0.0', 'prefix_len': 0}]), 'RT-03')), 1)
+
+    def test_solo_en_su_plataforma(self):
+        """Una familia que la verificación solo mira en unas plataformas no la deja en parte en las demás."""
+        for check, (familias, plataformas) in F.SOLO_EN.items():
+            for familia in F.USA[check]:
+                cmds = [(F.FAMILIAS[familia][0], 'show x', 'truncated')]
+                for so in N.COMMAND_CATALOG:
+                    self.assertEqual(len(F.incompletas(_Equipo(cmds, plataforma=so), check)),
+                                     int(so in plataformas or familia not in familias), (check, familia, so))
+
+    def test_un_comando_que_el_equipo_no_admite_no_cuenta(self):
+        no = self.ARP + ('source_error', {'rejected': True})
+        for dev in (_Equipo([no]), _Equipo([no, ('parse_arp', 'show ip arp vrf A', 'parsed')])):
+            self.assertEqual((F.incompletas(dev, 'RT-01'), F.impiden(dev, 'RT-01'), F.por_repetir(dev, ['RT-01'])), ([], [], []))
+            self.assertEqual(F.sin_prueba(dev, 'arp'), '')
+        self.assertFalse(F.prueba_ausencia(_Equipo([no]), 'arp'))
+
+    def test_rechazado(self):
+        def dev(cmd, **mas):
+            return _Equipo([('parse_arp', cmd, 'source_error', dict({'rejected': True}, **mas))])
+        for cmd in ('show ip arp', 'sh ip arp', 'SHOW IP ARP'):
+            self.assertTrue(F.rechazado(dev(cmd), 'show ip arp'), cmd)
+        for cmd in ('show arp', 'show ip arp vrf A', 'show ip route'):
+            self.assertFalse(F.rechazado(dev(cmd), 'show ip arp'), cmd)
+        self.assertFalse(F.rechazado(dev('show ip arp', user_mode=True), 'show ip arp'))
+        self.assertFalse(F.rechazado(dev('show ip arp', rejected=False), 'show ip arp'))
+
+    def test_impiden(self):
+        """Una fila «no hay …» solo nombra la salida a la que le falta una parte; una evaluada, también la vacía y la que falló."""
+        for estado in F.INCOMPLETAS:
+            dev = _Equipo([self.ARP + (estado,)])
+            self.assertEqual(len(F.impiden(dev, 'RT-01')), 1, estado)
+            self.assertEqual(len(F.impiden(dev, 'RT-01', False)), int(estado not in F.SIN_CONTENIDO), estado)
+        for check, familia in (('MG-05', 'ntp'), ('L2-01', 'vlans')):   # evaluada: la configuración ya respondió
+            dev = _Equipo([(F.FAMILIAS[familia][0], 'show x', 'truncated')])
+            self.assertEqual((F.impiden(dev, check), len(F.impiden(dev, check, False))), ([], 1), check)
+
+    def test_filtradas(self):
+        def cmd(texto, registros=1, estado='parsed', lector='parse_ip_int_brief'):
+            return (lector, texto, estado, {'filtered': '|' in texto or ' where ' in texto, 'records': registros})
+        brief, status = 'show ip interface brief', 'show interfaces status | include connected'
+        for otras, n in (((), 1), ((cmd('show ip interface brief'),), 0), ((cmd('show ip interface brief', estado='truncated'),), 1),
+                         ((cmd('show ip interface'),), 0), ((cmd('show ip interface brief vrf A'),), 1), ((cmd('show interfaces'),), 1),
+                         ((cmd('show ip interface brief | exclude down'),), 2)):
+            dev = _Equipo((cmd(brief + ' | include up'),) + tuple(otras))
+            self.assertEqual(len(F.filtradas(dev, 'ST-03')), n, otras)
+            self.assertEqual(len(F.impiden(dev, 'ST-03')), n + sum(1 for o in otras if o[2] == 'truncated'), otras)
+        dev = _Equipo([cmd(brief + ' vrf A | include up'), cmd(brief)])   # la tabla global no trae la de una VRF
+        self.assertEqual(F.motivo(F.filtradas(dev, 'ST-03')), brief + ' vrf A: ' + F.FILTRADA)
+        # sin ningún registro, si otra salida entera responde es como no haberla pedido; si no, no se sabe
+        for estado in ('parsed', 'empty'):
+            nada = cmd(status, 0, estado, 'parse_ios_int_status')
+            self.assertEqual(F.impiden(_Equipo([nada, cmd(brief)]), 'ST-03'), [], estado)
+            self.assertEqual(F.motivo(F.impiden(_Equipo([nada]), 'ST-03')), 'show interfaces status: ' + F.FILTRADA, estado)
+        # la configuración filtrada tiene su propia regla; de las familias que prueban una ausencia, basta una entera
+        self.assertEqual(F.filtradas(_Equipo([cmd('show running-config | include x', lector=F.CONFIG[0])]), 'MG-05'), [])
+        self.assertEqual(F.filtradas(_Equipo([cmd('show arp | include x', lector='parse_arp'),
+                                              cmd('show ip arp', lector='parse_arp')]), 'RT-01'), [])
+        dev = _Equipo([cmd('/ip arp print where interface=ether1', lector='parse_arp')])
+        self.assertEqual(F.motivo(F.filtradas(dev, 'RT-01')), '/ip arp print: ' + F.FILTRADA)
+
+    def test_una_filtrada_se_pide_entera(self):
+        dev = _Equipo([('parse_arp', 'show ip arp | include %s' % x, 'parsed', {'filtered': True, 'records': 1}) for x in 'aab'])
+        self.assertEqual([F.sin_filtro(c) for c in F.por_repetir(dev, ['RT-01'])], ['show ip arp'] * 2)
+        self.assertEqual(F.por_repetir(dev), [])
 
     def test_sin_final_edgeos(self):
-        bloque = {'family': 'edgeos', 'complete': True, 'visto': 'service zz'}
-        self.assertEqual(F.sin_final_edgeos(_Equipo(bloques=[bloque]), 'FW-07'), [])
-        self.assertEqual(F.sin_final_edgeos(_Equipo(bloques=[bloque]), 'MG-05'), [bloque])
-        self.assertEqual(F.sin_final_edgeos(_Equipo(bloques=[bloque]), 'ST-01'), [])
+        entera = {'family': 'edgeos', 'complete': True, 'visto': 'service zz'}
+        filtro, cortada = {'family': 'edgeos', 'filtered': True}, {'family': 'edgeos', 'complete': False, 'visto': ''}
+        for bloques, check, motivos in (([entera], 'FW-07', []), ([entera], 'MG-05', [F.SIN_FINAL]), ([entera], 'ST-01', []),
+                                        ([filtro], 'FW-07', [F.FILTRADA]), ([filtro, entera], 'FW-07', []), ([cortada], 'FW-07', []),
+                                        ([dict(filtro, family='cisco')], 'FW-07', [])):
+            self.assertEqual([m for _cb, m in F.sin_final_edgeos(_Equipo(bloques=bloques), check)], motivos, (bloques, check))
 
     def test_motivo(self):
         cmds = [{'command': 'show %s | include x' % c, 'status': 'truncated'} for c in 'edcba'] * 2
@@ -334,8 +425,8 @@ class _Corridas(unittest.TestCase):
 
 
 class TestDanos(_Corridas):
-    maxDiff = None
     """A cada salida de cada muestra se le hace cada daño: lo que deja de salir se avisa en la cobertura, y nada sale de más."""
+    maxDiff = None
 
     def danos(self, lineas, ini, fin, config):
         """[(estado que debe quedar, texto de la captura)] de la salida que va de la línea ini+1 a la fin."""
@@ -350,6 +441,12 @@ class TestDanos(_Corridas):
         yield 'no_end', '\n'.join(antes + despues + [cmd] + mitad) + '\n'
         if not config:
             yield 'no_records', con(['zz=7 qqq=10.94.0.1'] * 3)
+            cmd += self.filtro(cmd)
+            yield 'parsed', con(mitad)
+
+    @staticmethod
+    def filtro(cmd):
+        return ' where x' if re.search(r'\bprint\b', cmd) else ' | include x'
 
     def test_cada_salida_con_cada_dano(self):
         vistos, fallas = set(), []
@@ -369,8 +466,9 @@ class TestDanos(_Corridas):
                 fin = cmds[i + 1]['line_start'] - 1 if i + 1 < len(cmds) else len(lineas)
                 for estado, texto in self.danos(lineas, c['line_start'] - 1, fin, c['parser'] in F.CONFIG):
                     run = self.corre(texto)
-                    quien = '%s, %s, %s' % (os.path.basename(nombre), c['command'], estado)
-                    quedo = [x['status'] for d in run.devices for x in d.commands if x['command'] == c['command']]
+                    cmd = c['command'] + (self.filtro(c['command']) if estado == 'parsed' else '')   # entera, pero con filtro
+                    quien = '%s, %s, %s' % (os.path.basename(nombre), cmd, estado)
+                    quedo = [x['status'] for d in run.devices for x in d.commands if x['command'] == cmd]
                     # si su lector sabe que le falta algo (el cierre de una configuración), 'truncated', que dice más
                     if estado not in quedo and not (estado in ('no_end', 'empty') and 'truncated' in quedo):
                         fallas.append('%s: quedó %s' % (quien, quedo))

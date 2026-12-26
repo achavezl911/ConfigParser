@@ -100,7 +100,8 @@ carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …
   code 0 or 2. `reports\coverage.md` lists it first for each device, with the reason and the checks it affects. If the
   reason is a command that was cut, empty or answered with an error, or "the file ends without a prompt after it",
   capture that command again, copy up to and including the next prompt, and run again:
-  `missing_commands.txt` already asks for it.
+  `missing_commands.txt` already asks for it. If the reason is "captured with a filter", capture it without the
+  `| include …` part.
   On NX-OS and Dell OS10 (and on ISE, if the capture does not reach its last line, `icmp echo`) the configuration has no
   end mark, so ConfigParser never says that a line is missing: check NTP and syslog with their own commands.
 

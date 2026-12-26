@@ -170,9 +170,6 @@ class CheckEngineV12(object):
                     self.add('MG-08', 'medium', did, 'firewall name %s' % fw, 'Firewall "%s" defined but unused '
                              '(no interface or zone references it).' % fw, d['ref'], conf=CONF_CONFIG)
             # MG-09: reglas del firewall local de interfaces WAN, con los puertos de 'service'
-            if not afirma_ausencia(dev, 'MG-09'):
-                self.cover(did, 'MG-09', False, motivo_sin_afirmar(dev, 'MG-09', EDGE_PARCIAL))
-                return
             self.cover(did, 'MG-09', True, 'evaluated')
             admin = {m['ssh_port']: 'SSH'}
             for p in m['gui_ports']:
@@ -377,7 +374,7 @@ class CheckEngineV12(object):
     # --- ST-06 ---
     def _st06(self, dev):
         did = dev.device_id
-        sa_captured = any(c.get('parser') in SA_PARSERS for c in dev.commands)
+        sa_captured = any(c.get('parser') in SA_PARSERS and not c.get('rejected') for c in dev.commands)
         configured = collections.OrderedDict()
         tunnel_groups = collections.OrderedDict()
         for e in dev.cfg.get('vpn_peers', []):
@@ -558,7 +555,7 @@ class CheckEngineV12(object):
             all_master = all(c['state'].upper() == 'MASTER' for c in carp)
             down = sync is not None and sync['oper'] == 'down'
             nopeer = bool(pf) and not pf.get('syncpeer')
-            if all_master and (down or nopeer) and not fuentes.incompletas(dev, 'HA-02'):   # 'on all VIPs'
+            if all_master and (down or nopeer) and not fuentes.impiden(dev, 'HA-02'):   # 'on all VIPs'
                 why = 'pfsync interface %s without carrier' % pf['syncdev'] if down else 'pfsync without a peer'
                 self.add('HA-02', 'medium', did, pf.get('syncdev') or 'pfsync', 'CARP in MASTER on all VIPs '
                          '(%d) with %s: degraded high availability.' % (len(carp), why), pf.get('ref') or

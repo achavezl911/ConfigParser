@@ -427,6 +427,7 @@ class Block(object):
         self.backup = False  # respaldo de configuración (RANCID o archivo sin prompt): no hay sesión interactiva
         self.omitted = []    # líneas omitidas (interior de certificados), para alinear configs_sanitized
         self.tech = False    # 1.6.0 (D22): sección de un show tech-support
+        self.user_mode = False      # 1.8.0: se tecleó en modo usuario ('equipo>'), que rechaza comandos que el equipo sí tiene
         self.tech_raw_reason = ''   # 1.6.0 (D23): motivo por el que la sección no va a raw_sanitized/
 
     def add(self, lineno, text):
@@ -456,8 +457,9 @@ class Block(object):
         return self.cmd.split('|')[0].strip()
 
     def has_filter(self):
-        """True si el comando pide solo una parte; '| no-more' y '| cat' no quitan nada."""
-        return exclusiones(self.cmd) not in (None, [])
+        """True si el comando pide solo una parte; '| no-more' y '| cat' no quitan nada. En RouterOS se filtra con 'print where'."""
+        return exclusiones(self.cmd) not in (None, []) or \
+            self.family == 'routeros' and re.search(r'\bprint\b.*\swhere\s', self.cmd) is not None
 
     def sin_final(self):
         """1.8.0: True si le puede faltar una parte: se cortó, o el archivo acaba sin prompt detrás. Lo que no se ve en ella no

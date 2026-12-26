@@ -14,7 +14,7 @@ from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADE
 from .redaccion.redactor import Redactor
 from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
 from .redaccion.crudo import TECH_RAW_REASON, raw_block_secret_reason, raw_candidate_redact, tech_raw_safe
-from .fuentes import CONFIG, FINALES, estado_de_error, no_reconocida, trae_cierre
+from .fuentes import CONFIG, FINALES, estado_de_error, no_admitido, no_reconocida, trae_cierre
 from .modelo import Block, DeviceData
 from .parsers.registro import find_parser, identidad
 from .parsers.comunes import RANCID_HEADER_RE
@@ -32,7 +32,7 @@ PROMPT_PATTERNS = [
     ('hios', re.compile(r'^[!*]?\((?P<host>[A-Za-z0-9][\w .\-]*?)\) ?(?:\([^)]*\))? ?[#>] ?(?P<cmd>.*)$')),
     ('edgeos', re.compile(r'^(?P<user>[\w.\-]+)@(?P<host>[A-Za-z0-9][\w.\-]*):(?P<path>[^\s$#]*)[$#] ?(?P<cmd>.*)$')),
     ('clish', re.compile(r'^>(?: ?(?P<cmd>[a-z].*))?\s*$')),
-    ('cisco', re.compile(r'^(?P<host>[A-Za-z0-9][\w.\-]*(?:/[\w.\-]+)*)(?P<mode>\((?:config|cfg)[^)]*\))?[#>] ?(?P<cmd>.*)$')),
+    ('cisco', re.compile(r'^(?P<host>[A-Za-z0-9][\w.\-]*(?:/[\w.\-]+)*)(?P<mode>\((?:config|cfg)[^)]*\))?(?P<mark>[#>]) ?(?P<cmd>.*)$')),
 ]
 
 CONFIG_SNIFF_RE = re.compile(r'^(?:: Saved|ASA Version|NGFW Version|Building configuration|Current configuration|'
@@ -163,6 +163,7 @@ class FileProcessor(object):
         self.config_mode = False      # el último prompt estaba en modo configuración ('equipo(config)#')
         self.session_redactor_dev = None
         self.prompt_mode = None       # texto del modo del último prompt ('(config-line)')
+        self.user_mode = False        # 1.8.0: el último prompt estaba en modo usuario ('equipo>')
         self.banner_delim = None      # delimitador de un banner multilínea abierto (texto libre)
         self.tech = None              # 1.6.0 (D22): familia del show tech-support abierto (sus secciones son bloques)
         self.pre_tech = True          # 1.6.0 (D24): aún se acepta un 'show tech' sin prompt al inicio del archivo
@@ -358,6 +359,8 @@ class FileProcessor(object):
             gd = m.groupdict()
             host = gd.get('host')
             cmd = (gd.get('cmd') or '').strip()
+            if SOLO_CONTROL_RE.match(cmd):
+                cmd = ''   # 1.8.0: Ctrl-C en el prompt: la salida anterior ya había terminado
             if kind == 'routeros' and gd.get('path') and cmd and not cmd.startswith(('/', ':')):
                 cmd = gd['path'].strip() + ' ' + cmd   # prompt dentro de un menú: '/ip address> print'
             if self._accept(kind, host, cmd):
@@ -365,6 +368,7 @@ class FileProcessor(object):
                 self.rejected_bare = None
                 self.config_mode = bool(gd.get('mode'))
                 self.prompt_mode = gd.get('mode')
+                self.user_mode = gd.get('mark') == '>'
                 return kind, host, cmd
             if not cmd and host:
                 self.rejected_bare = (kind, host)   # se decide con la siguiente línea (ver _detached_command)
@@ -543,6 +547,7 @@ class FileProcessor(object):
     def _start_block(self, family, cmd, lineno, preamble=False, tech=False):
         b = Block(family, cmd, lineno, self.info.name)
         b.tech = tech
+        b.user_mode = self.user_mode
         if preamble:
             b.cmd = ''
             b.buffer = True
@@ -554,7 +559,8 @@ class FileProcessor(object):
             if self.config_mode and re.match(r'^do\s', c, re.I):
                 cmd = c[3:].strip()
                 c = cmd
-            if in_cfg or MODIFYING_COMMAND_RE.match(c) or CONTROL_COMMAND_RE.match(c) or SESSION_HOP_RE.match(c):
+            if in_cfg or MODIFYING_COMMAND_RE.match(c) or CONTROL_COMMAND_RE.match(c) or SESSION_HOP_RE.match(c) or \
+                    c.endswith('^C'):   # 1.8.0: se detuvo antes de Enter; no llegó a ejecutarse
                 b.control = True
             else:
                 # 1.6.0 (D22): algunas secciones de show tech-support nunca usan parser (TECH_NO_PARSER_RE)
@@ -678,7 +684,7 @@ class FileProcessor(object):
                     status = 'empty'
                 elif b.no_end:
                     status = 'no_end'
-                elif not records and no_reconocida(b.parser_name, b.cmd, b.lines):
+                elif not records and not b.has_filter() and no_reconocida(b.parser_name, b.cmd, b.lines):
                     status = 'no_records'
                 else:
                     status = 'parsed'
@@ -731,7 +737,9 @@ class FileProcessor(object):
                              'command': b.cmd, 'status': status, 'parser': b.parser_name if status != 'control' else '',
                              'records': records if (b.parser is not None and status != 'error') else '',
                              'validated': b.validated if b.parser is not None else '',
-                             'family': b.family, 'filtered': b.has_filter(), 'ident': b.ident})
+                             'family': b.family, 'filtered': b.has_filter(),
+                             'rejected': status == 'source_error' and no_admitido(b.head), 'user_mode': b.user_mode,
+                             'ident': b.ident})   # 1.8.0 (M2)
         if copia:
             dev.copias.append(copia.cerrar(dev.commands[-1], dev))
         if SESSION_END_RE.match(b.cmd.strip()):
@@ -773,4 +781,5 @@ class FileProcessor(object):
 # =============================================================================
 
 CTRL_C_RE = re.compile(r'\^[CZ]\s*$|^\s*%\s*Interrupted')   # quien capturaba detuvo la salida
+SOLO_CONTROL_RE = re.compile(r'^(?:\^[CZ]\s*)+$')
 EXPECTED_EMPTY_RE = re.compile(r'\breceived-routes\b', re.I)

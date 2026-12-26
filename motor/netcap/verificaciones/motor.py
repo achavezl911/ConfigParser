@@ -69,15 +69,15 @@ class CheckEngine(CheckEngineV12):
 
     def settle(self, devices):
         """1.8.0 (M3): una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
-        que no se evaluó porque «no hay» algo nombra también la salida a la que le falta una parte."""
+        que no se evaluó porque «no hay» algo nombra también la salida a la que le falta una parte (fuentes.impiden)."""
         by = dict((d.device_id, d) for d in devices)
         for c in self.coverage:
             dev = by.get(c['device_id'])
             si = c['evaluated'] == 'yes'
             if dev is None or not si and not c['reason'].startswith('no '):
                 continue
-            malas = [x for x in fuentes.incompletas(dev, c['check']) if si or x['status'] != 'empty']
-            otros = ['%s: %s' % (cb['cmd'], fuentes.SIN_FINAL) for cb in fuentes.sin_final_edgeos(dev, c['check'])] \
+            malas = fuentes.impiden(dev, c['check'], si)
+            otros = ['%s: %s' % (cb['cmd'].split('|')[0].strip(), m) for cb, m in fuentes.sin_final_edgeos(dev, c['check'])] \
                 if c['check'] in ('FW-07', 'FW-08') else []   # las demás ya lo deciden con afirma_ausencia
             if malas or otros:
                 resto = c['reason'][len('evaluated'):] if c['reason'].startswith('evaluated') else '; ' + c['reason']
