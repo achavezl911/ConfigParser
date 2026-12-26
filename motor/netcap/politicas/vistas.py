@@ -9,6 +9,7 @@ from ..util import to_int
 from ..ipv4 import RANGE_RE, make_net, make_net6, range_nets
 from ..dominios import all_domains, iface_domain
 from ..parsers.cisco import PORT_OPS, _take_port, port_number
+from .acc import condicion, filas
 
 
 # =============================================================================
@@ -245,51 +246,6 @@ def _split_zone_list(values):
     return out
 
 
-ACC_HEADER_RE = re.compile(r'\((?:group|host|network|range|object|fqdn)\)$', re.I)   # sus valores van en las líneas siguientes
-
-
-def _acc_members(ar, name, read):
-    """Miembros de un campo de show access-control-config, cada uno por separado: el que no se entiende queda 'unknown'.
-    None si el campo es any o falta; en una regla cortada a la mitad (ar['cut']), lo que falta no se sabe."""
-    values = [v.strip() for v in _acc_field(ar, name) if v.strip()]
-    if 'any' in [v.lower() for v in values]:
-        return None
-    unread = bool(ar.get('cut')) and (not values or name == list(ar['fields'])[-1])
-    if not values and not unread:
-        return None
-    out = []
-    for i, v in enumerate(values):
-        if ACC_HEADER_RE.search(v):
-            unread = unread or i == len(values) - 1
-        else:
-            m = re.search(r'\(([^()]*)\)$', v)
-            out += read(m.group(1) if m else v)
-    return list(dict.fromkeys(out + ([UNREAD] if unread else [])))
-
-
-def _acc_networks(ar, name):
-    """Redes de un campo: 'SRV (172.31.9.4)', '10.0.0.1-10.0.0.9'…"""
-    def read(text):
-        out = []
-        for part in re.split(r'\s*[,;]\s*', re.sub(r'\s*-\s*(?=\d+\.)', '-', text)):
-            whole = read_literal(part)
-            nets = [n for word in part.split() for n in read_literal(word) if n != UNREAD]
-            out += nets if whole == [UNREAD] and nets else whole
-        return out
-    return _acc_members(ar, name, read) or [ANY]
-
-
-def _acc_services(ar, name):
-    """Servicios [(protocolo, rango)] de un campo ('HTTPS (protocol 6, port 443)', 'tcp/443'…); None si es any."""
-    def read(text):
-        m = re.match(r'^(?:protocol\s+(\w+)|(tcp|udp))(?:\s*(?:,\s*(?:port|type)\s|/)\s*(.+))?$', text.strip(), re.I)
-        if not m:
-            return [UNREAD]
-        proto = norm_proto(m.group(1) or m.group(2))
-        return [(proto, x) for x in port_ranges(m.group(3))]
-    return _acc_members(ar, name, read)
-
-
 def join_services(dports, sports):
     """1.8.0: servicios (como ANY_SERVICE) de una regla del FMC a partir de sus puertos de destino y de origen,
     [(protocolo, rango)]; None es cualquiera, y 'unknown', lo que no se resolvió."""
@@ -468,6 +424,9 @@ def build_ftd_views(run, dev):
         elif ar is not None:
             matched.add(v['name'])
             _apply_acc_rule(v, ar)
+            for a in v['aces']:   # la ACL puede no decir que depende de una aplicación o una URL; su horario se conserva
+                a.condition = condicion(ar) or a.condition
+                a.conditional = bool(a.condition)
             if not v['acl_rows'] and not v['parents']:
                 _add_acc_aces(dev, v, ar)   # de la ACL solo se capturó el remark de la regla
         else:
@@ -480,6 +439,13 @@ def build_ftd_views(run, dev):
         _apply_acc_rule(v, ar)
         _add_acc_aces(dev, v, ar)
         views['acc:' + name] = v
+    ar = acc.get('cut_rule')
+    if ar and ar['name'] not in [v['name'] for v in views.values()]:   # a medias: lo que no trae queda 'unknown'
+        v = _new_view(dev, ar['name'], ar['name'], 'user', '', ar['ref'])
+        v['order'] = len(views) + 1
+        _apply_acc_rule(v, ar)
+        _add_acc_aces(dev, v, ar)
+        views['acc:cut:' + ar['name']] = v
     for v in views.values():
         v['policy'] = v['policy'] or acc.get('policy', '')
         v['is_permit'] = v['action'].lower() in ('allow', 'trust', 'permit', 'fastpath')
@@ -497,10 +463,9 @@ def build_ftd_views(run, dev):
 
 def _add_acc_aces(dev, v, ar):
     """ACE de una regla de show access-control-config; lo que no se pudo leer nunca es any."""
-    row = {'action': 'permit' if v['action'].lower() in ('allow', 'trust') else 'deny'}
-    _add_aces(v, NAce(dev, row, v['object'], 10 ** 6 + v['order']),
-              join_services(_acc_services(ar, 'destination ports'), _acc_services(ar, 'source ports')),
-              _acc_networks(ar, 'source networks'), _acc_networks(ar, 'destination networks'))
+    for row in filas(ar, 'permit' if v['action'].lower() in ('allow', 'trust') else 'deny'):
+        add_row(dev, v, row, 10 ** 6 + v['order'])
+        v['capped'] = v['capped'] or row.get('capped', False)
 
 
 def _apply_acc_rule(v, ar):

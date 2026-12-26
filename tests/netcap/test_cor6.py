@@ -339,11 +339,10 @@ class TestIlegibles(_Reglas):
         """COR-8 marca la regla cortada (ar['cut']): ni lo que falta ni el último campo son any."""
         campos = {'action': ['Allow'], 'source networks': ['N (%s)' % IT], 'destination networks': ['N (%s)' % OT]}
         for cortada in (False, True):
-            ar = {'fields': campos, 'cut': cortada}
-            falta = [V.UNREAD] if cortada else None
-            self.assertEqual(V._acc_services(ar, 'destination ports'), falta)
-            self.assertEqual(V._acc_networks(ar, 'source networks'), [ipaddress.ip_network(IT)])
-            self.assertEqual(V._acc_networks(ar, 'destination networks'), [ipaddress.ip_network(OT)] + (falta or []))
+            filas = V.filas({'fields': campos, 'cut': cortada}, 'permit')
+            self.assertEqual(set(f['protocol'] for f in filas), {'object ?' if cortada else 'ip'})
+            self.assertEqual(set(f['src'] for f in filas), {IT})
+            self.assertEqual(set(f['dst'] for f in filas), {OT, V.UNREAD} if cortada else {OT})
 
     def test_regla_cortada_sin_su_politica_de_intrusion(self):
         """FW-06: si la regla se cortó, que no aparezca su política de intrusión no dice que no la tenga."""

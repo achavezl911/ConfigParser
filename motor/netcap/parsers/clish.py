@@ -4,10 +4,10 @@
 import collections
 import re
 
-from ..util import to_int
 from ..ipv4 import is_ipv4, mask_to_len
 from .registro import register
 from .comunes import KV_COLON_RE
+from .reglas_ftd import leer_acc
 
 
 # =============================================================================
@@ -159,91 +159,7 @@ def parse_ftd_network(block, dev, ctx):
     return n
 
 
-def _acc_log_key(k):
-    k = k.lower()
-    if k in ('dc', 'log to fmc', 'fmc'):
-        return 'dc'
-    if 'begin' in k:
-        return 'begin'
-    if k.endswith('end') or k == 'end':
-        return 'end'
-    return k
-
-
 @register(('clish',), 'show:2 access-control-config:2')
 def parse_ftd_acc(block, dev, ctx):
-    """show access-control-config: política, acción por defecto y reglas (tolerante a variantes)."""
-    acc = {'policy': '', 'default_action': '', 'default_ips': '', 'default_logging': {}, 'default_hits': None,
-           'rules': [], 'ref': block.ref()}
-    cur = None
-    section = ''
-    last_key = None
-    in_logging = False
-    logging_indent = 0
-    skip = False
-    for ln, t in block.lines:
-        if not t.strip():
-            continue
-        tt = t.expandtabs()
-        s = tt.strip()
-        m = re.match(r'^=+\[\s*(.+?)\s*\]=+$', s)
-        if m:
-            title = m.group(1)
-            in_logging = False
-            last_key = None
-            mr = re.match(r'^Rule Set:\s*(.+?)(?:\s*\((.*?)\))?$', title, re.I)
-            if mr:
-                section = mr.group(1).strip()
-                cur = None
-                skip = False
-            elif not acc['policy'] and not title.lower().startswith(('security intelligence', 'advanced')):
-                acc['policy'] = title
-                cur = 'policy'
-                skip = False
-            else:
-                cur = None
-                skip = True
-            continue
-        m = re.match(r'^-+\[\s*Rule:\s*(.+?)\s*\]-+$', s, re.I)
-        if m:
-            cur = {'name': m.group(1), 'section': section, 'order': len(acc['rules']) + 1,
-                   'ref': block.ref(ln), 'fields': collections.OrderedDict(), 'logging': {}}
-            acc['rules'].append(cur)
-            in_logging = False
-            last_key = None
-            skip = False
-            continue
-        if skip or cur is None:
-            continue
-        indent = len(tt) - len(tt.lstrip())
-        if s.lower().startswith('logging configuration') and ':' not in s:
-            in_logging = True
-            logging_indent = indent
-            last_key = None
-            continue
-        m = KV_COLON_RE.match(tt)
-        if m:
-            k, v = m.group(1).strip().lower(), m.group(2).strip()
-            if in_logging and indent > logging_indent:
-                target = acc['default_logging'] if cur == 'policy' else cur['logging']
-                target[_acc_log_key(k)] = v
-                continue
-            in_logging = False
-            if cur == 'policy':
-                if k == 'default action':
-                    acc['default_action'] = v
-                    acc['default_action_ref'] = block.ref(ln)
-                elif k in ('default policy', 'intrusion policy'):
-                    acc['default_ips'] = v
-                elif k == 'rule hits':
-                    acc['default_hits'] = to_int(v)
-                last_key = None
-            else:
-                cur['fields'][k] = [v] if v else []
-                last_key = k
-            continue
-        if cur != 'policy' and last_key is not None and not in_logging:
-            cur['fields'][last_key].append(s)
-    dev.acc = acc
-    ctx.platform('cisco_ftd')
-    return len(acc['rules']) + (1 if acc['default_action'] else 0)
+    """show access-control-config: política, acción por defecto y reglas."""
+    return leer_acc(block, dev, ctx)
