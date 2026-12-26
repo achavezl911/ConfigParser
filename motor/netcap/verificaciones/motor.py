@@ -12,14 +12,14 @@ from .. import fuentes
 from ..ipv4 import is_ipv4
 from ..redaccion.reglas import CLASS_SECRET
 from ..modelo import iface_key
-from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
 from ..politicas.vistas import ACE_EXPANSION_CAP
 from .ayudas import (INFERRED_NOTE_RE, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG, MOTIVOS_SYSLOG,
-                     NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity, _pairs_cross, afirma_ausencia,
+                     _domain_note, _lower_severity, _pairs_cross, afirma_ausencia,
                      is_external_iface, motivo_sin_afirmar, seccion_entera, sin_cierre)
 from .motor_v12 import CheckEngineV12
+from .nat import Nat
 
 # Motivo de no evaluada de una verificación de ausencia con configuración parcial o filtrada
 PARTIAL_NO_EVIDENCE = 'partial or filtered configuration: no evidence in the capture (absence is not asserted)'
@@ -76,7 +76,7 @@ def _known_domains(v, check):
     return known if RULE_FIRES[check](known) else v
 
 
-class CheckEngine(CheckEngineV12):
+class CheckEngine(Nat, CheckEngineV12):
     """Evalúa el catálogo de verificaciones y produce hallazgos y cobertura."""
 
     def __init__(self, run):
@@ -314,61 +314,6 @@ class CheckEngine(CheckEngineV12):
         if parts and base != 'evaluated':
             parts.append(base)
         self.cover(device_id, check, not parts, PARTLY + '; '.join(parts) if parts else base)
-
-    def nat(self, dev):
-        did = dev.device_id
-        run = self.run
-        if dev.platform == ACP_PLATFORM:
-            for c in ('FW-07', 'FW-08'):
-                self.cover(did, c, False, 'not applicable: the Access Control Policy PDF has no NAT rules')
-            return
-        if dev.nat:
-            self.cover(did, 'FW-07', True, 'evaluated')
-            for n in dev.nat:
-                static = n['type'] in ('static', 'rdr')
-                mapped_dom = iface_domain(run, dev, n['mapped_if'])[0] if n['mapped_if'] else UNKNOWN_DOMAIN
-                if n.get('section') == 'pf' or n['type'] == 'rdr':   # en un rdr, 'original' es la dirección publicada
-                    host = n.get('internal_host', '').split(':')[0]
-                    real_dom = run.resolver.by_ip(host) if is_ipv4(host.split('/')[0]) else None
-                    real_dom = real_dom or UNKNOWN_DOMAIN
-                else:
-                    real_dom = iface_domain(run, dev, n['real_if'])[0] if n['real_if'] else UNKNOWN_DOMAIN
-                    if real_dom == UNKNOWN_DOMAIN and n.get('original'):
-                        real_dom = run.resolver.by_ip(n['original'].split()[0]) or UNKNOWN_DOMAIN
-                n['real_domain'] = real_dom
-                identity = n.get('original') and n.get('original') == n.get('translated')
-                dt = (n.get('dst_translated') or '').strip()
-                if dt and dt != (n.get('dst_original') or '').strip() and real_dom in EXTERNAL_LIKE and \
-                        mapped_dom not in EXTERNAL_LIKE:
-                    # 'destination static' escrito desde la interfaz externa: el destino traducido queda expuesto
-                    host_dom = run.resolver.by_ip(dt.split('/')[0]) if is_ipv4(dt.split('/')[0]) else None
-                    host_dom = host_dom or mapped_dom
-                    sev = 'critical' if host_dom == 'OT' else 'high'
-                    note = NOTE_UNKNOWN_DOMAIN if host_dom == UNKNOWN_DOMAIN else ''
-                    self.add('FW-07', sev, did, '%s %s' % (n['section'], n['line']),
-                             'Destination NAT exposes %s (%s) to %s as %s.'
-                             % (dt, host_dom, real_dom, n.get('dst_original') or ''), n['ref'], note)
-                    continue
-                if static and not identity and mapped_dom in EXTERNAL_LIKE and real_dom not in EXTERNAL_LIKE:
-                    sev = 'critical' if real_dom == 'OT' else 'high'
-                    note = NOTE_UNKNOWN_DOMAIN if real_dom == UNKNOWN_DOMAIN else ''
-                    self.add('FW-07', sev, did, '%s %s' % (n['section'], n['line']),
-                             'NAT %s exposes %s (%s) to %s as %s.'
-                             % (n['type'], n.get('internal_host') or n['original'], real_dom, mapped_dom,
-                                n['translated'] if n.get('section') != 'pf' else n['original']),
-                             n['ref'], note)
-        else:
-            self.cover(did, 'FW-07', False, 'no NAT rules captured (show nat detail / pfctl -s nat)')
-        counted = [n for n in dev.nat if n.get('translate_hits') != '' and n.get('untranslate_hits') != '']
-        if counted:
-            self.cover(did, 'FW-08', True, 'evaluated')
-            for n in counted:
-                if n['translate_hits'] == 0 and n['untranslate_hits'] == 0:
-                    self.add('FW-08', 'low', did, '%s %s' % (n['section'], n['line']),
-                             'NAT rule %s %s with no translations in either direction.' % (n['section'], n['line']),
-                             n['ref'])
-        else:
-            self.cover(did, 'FW-08', False, 'no NAT counters' if dev.nat else 'no NAT rules captured')
 
     # --- flujos ---
     def flows(self, did, rows, fw01_names, captured):

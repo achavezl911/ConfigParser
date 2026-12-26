@@ -472,6 +472,7 @@ class TestFiltro(_Casos):
     def test_edgeos_con_la_configuracion_filtrada(self):
         """FW-07 y FW-08 leen el NAT de la configuración: la parte que pasó el filtro no dice lo que hay en la otra."""
         nodos = ['set interfaces ethernet eth0 address 198.51.100.4/29', 'set service nat rule 10 destination port 8080',
+                 'set service nat rule 10 inbound-interface eth0', 'set service nat rule 10 inside-address address 10.94.0.9',
                  'set service nat rule 10 type destination', 'set service nat rule 5010 outbound-interface eth0',
                  'set service nat rule 5010 type masquerade', 'set service ssh port 22', 'set system time-zone UTC']
         cmd = 'show configuration commands'
@@ -610,7 +611,7 @@ class TestSalidasIncompletas(_Casos):
         otra = '\tOther host: Secondary - Failed'
         for texto, estado in (('Failover On\n' + una + '\n' + otra, 'parsed'), ('Failover On\n' + una, 'truncated'),
                               ('Failover Off', 'parsed'),
-                              ('Failover On\n\tThis host:    Primary\n\tGroup 1       State: Active\n\tOther host:   Secondary', 'parsed')):
+                              ('Failover On\n\tThis host:    Primary\n\tGroup 1       State: Active\n\tOther host:   Secondary\n\tGroup 1       State: Standby Ready', 'parsed')):
             run = self.corre(cap('lab-fw-89', ('show version', VERSION['asa']), ('show failover', texto)))
             self.assertEqual(self.estado(run, 'show failover'), [estado], texto)
 
@@ -618,14 +619,14 @@ class TestSalidasIncompletas(_Casos):
         regla = ('%d (inside) to (outside) source static SRV%d PUB%d\n    translate_hits = 0, untranslate_hits = 0')
         origen = '\n    Source - Origin: 10.94.0.%d/32, Translated: 198.51.100.%d/32'
         entera = 'Manual NAT Policies (Section 1)\n' + regla % (1, 1, 1) + origen % (1, 1) + '\n' + regla % (2, 2, 2)
-        for texto, estado, n in ((entera + origen % (2, 2), 'parsed', 2), (entera, 'truncated', 1)):
+        for texto, estado, n in ((entera + origen % (2, 2), 'parsed', 2), (entera, 'truncated', 2)):
             run = self.corre(cap('lab-fw-89', ('show version', VERSION['asa']), ('show nat detail', texto)))
             self.assertEqual((self.estado(run, 'show nat detail'), len(run.devices[0].nat)), ([estado], n))
         # con muchas redes el origen ocupa varias líneas: no es un corte mientras se vea su traducción
         redes = '\n    Source - Origin: 10.94.0.0/16, 10.93.0.0/16, 10.92.0.0/16\n                     10.91.0.0/16, 10.90.0.0/16'
         fin = ', Translated: 10.94.0.0/16\n                     10.93.0.0/16'
         for texto, estado, n in ((entera + redes + fin, 'parsed', 2), (entera + redes.replace('10.91', '10.89\n     10.91') + fin, 'parsed', 2),
-                                 (entera + redes, 'truncated', 1), (entera + redes.split('\n   ')[0], 'truncated', 1)):
+                                 (entera + redes, 'truncated', 2), (entera + redes.split('\n   ')[0], 'truncated', 2)):
             run = self.corre(cap('lab-fw-89', ('show version', VERSION['asa']), ('show nat detail', texto)))
             self.assertEqual((self.estado(run, 'show nat detail'), len(run.devices[0].nat)), ([estado], n), texto[-60:])
         aviso = '\n%ASA-6-302013: Built inbound TCP connection 4242 for outside:10.94.7.7/443'

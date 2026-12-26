@@ -3,6 +3,7 @@
 
 import re
 
+from ..fuentes import prueba_ausencia
 from ..ipv4 import mask_to_len
 
 SECCION_RE = re.compile(r'^(Manual|Auto) NAT Policies \(Section (\d+)\)')
@@ -123,6 +124,8 @@ def leer_nat_detail(block, dev, ctx):
         m = SERVICIO_RE.match(s)
         if m:
             cur['service'] = m.group(1).strip()
+    if cur is not None and not cur['original'] and not block.has_filter() and 'detail' in block.cmd.lower():
+        block.truncated = True   # 'detail' escribe el origen de cada regla; a la última se le cortó
     return n
 
 
@@ -202,9 +205,9 @@ def nat_incompleto(dev):
         return 'cut'   # a una regla le faltan renglones
     cmds = [c for c in dev.commands if c.get('parser') == 'parse_asa_nat_detail' and not c.get('superseded') and
             c['status'] not in ('source_error', 'empty')]
-    if not cmds or any(c['status'] == 'parsed' and '|' not in c['command'] for c in cmds):
+    if not cmds or prueba_ausencia(dev, 'nat'):
         return ''
-    return 'filtered' if all('|' in c['command'] for c in cmds) else 'cut'
+    return 'filtered' if all(c.get('filtered', '|' in c['command']) for c in cmds) else 'cut'
 
 
 def usar_config(dev):

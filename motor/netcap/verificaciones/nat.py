@@ -6,13 +6,13 @@ import ipaddress
 import re
 
 from ..constantes import EXTERNAL_LIKE, UNKNOWN_DOMAIN
+from ..fuentes import PARTE
 from ..ipv4 import iface_net, make_net
 from ..dominios import iface_domain
 from ..politicas.vistas import resolve_network_object
 from ..politicas.acp import ACP_PLATFORM
 from .ayudas import NOTE_UNKNOWN_DOMAIN, is_external_iface
 
-PARTE = 'partly evaluated: '
 TOPE = 8   # cuántas direcciones, reglas o motivos se nombran
 PF = ('pf', 'edgeos')   # NAT escrito desde la interfaz pública: sin interfaz real
 CUALQUIERA = ('any', 'any4')

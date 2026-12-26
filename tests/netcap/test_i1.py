@@ -44,6 +44,9 @@ class TestSettle(_Casos):
         dev, eng = cortada.devices[0], N.CheckEngine(cortada)
         for antes, despues in (('show access-list: cut', 'show access-list: cut'),
                                ('2 rules x: A, B', 'show access-list: cut; 2 rules x: A, B'),
+                               # la misma salida con otras palabras se dice una vez, con el motivo de fuentes
+                               ('show access-list: filtered', 'show access-list: cut'),
+                               ('show access-list: filtered; 1 rule y: C', 'show access-list: cut; 1 rule y: C'),
                                ('a: cut; b: cut; c: cut; and 2 more', 'a: cut; b: cut; c: cut; and 2 more')):
             eng.coverage = [{'device_id': dev.device_id, 'check': 'FW-01', 'evaluated': 'no', 'reason': F.PARTE + antes}]
             eng.settle([dev])

@@ -9,6 +9,7 @@ from .util import _unique, host_key, si_no
 from .ipv4 import is_ipv4, make_net
 from .modelo import determine_platform, iface_key
 from .parsers.comunes import expand_vlan_list
+from .parsers.nat_cisco import reunir_nat, usar_config
 from .parsers.cisco import route_code_norm
 from .politicas.vistas import resolve_network_object
 from .politicas.acp import finalize_acp_device
@@ -106,21 +107,28 @@ def _resolve_nat_text(dev, name):
 
 
 def _config_nat_rules(dev):
-    """NAT de la configuración del ASA cuando no se capturó show nat detail (sin contadores)."""
+    """NAT de la configuración del ASA cuando no hay un show nat detail entero (sin contadores)."""
     for n in dev.nat:
         n.setdefault('data_source', 'runtime')
-    if dev.nat or not dev.cfg.get('nat_config'):
+    if not usar_config(dev):
         return
+    textos = {}   # muchas reglas nombran el mismo grupo
+
+    def texto(nombre):
+        if nombre not in textos:
+            textos[nombre] = _resolve_nat_text(dev, nombre)
+        return textos[nombre]
     order = collections.Counter()
+    reglas = []
     for e in dev.cfg['nat_config']:
         order[e['section']] += 1
-        dev.nat.append({'section': e['section'], 'line': order[e['section']], 'type': e['type'],
-                        'real_if': e['real_if'], 'mapped_if': e['mapped_if'],
-                        'original': _resolve_nat_text(dev, e['original']),
-                        'translated': _resolve_nat_text(dev, e['translated']), 'translate_hits': '',
-                        'untranslate_hits': '', 'spec': e['value'], 'ref': e['ref'],
-                        'dst_original': e['dst_original'], 'dst_translated': e['dst_translated'],
-                        'service': e['service'], 'data_source': 'config'})
+        reglas.append({'section': e['section'], 'line': order[e['section']], 'type': e['type'],
+                       'real_if': e['real_if'], 'mapped_if': e['mapped_if'], 'original': texto(e['original']),
+                       'translated': texto(e['translated']), 'translate_hits': '', 'untranslate_hits': '',
+                       'spec': e['value'], 'ref': e['ref'], 'dst_original': texto(e['dst_original']),
+                       'dst_translated': texto(e['dst_translated']), 'service': e['service'],
+                       'data_source': 'config', 'disabled': e['disabled'], 'one_way': e['one_way']})
+    reunir_nat(dev, reglas)
 
 
 HA_SUFFIX_ROLE = {'pri': 'Primary', 'sec': 'Secondary'}

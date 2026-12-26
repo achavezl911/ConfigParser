@@ -208,38 +208,6 @@ def _ios_config_route(dev, toks, ref_):
     _config_route(dev, iface, net, mask, nh, ad or '1', ref_, table)
 
 
-def _config_nat(dev, s, toks, ref_, objname):
-    """NAT del ASA en la configuración: manual (antes/después de la automática) o de objeto."""
-    pair = toks[1].strip('()').split(',')
-    real_if, mapped_if = (pair + ['', ''])[:2]
-    e = {'real_if': real_if, 'mapped_if': mapped_if, 'value': s, 'ref': ref_, 'type': '', 'original': '',
-         'translated': '', 'dst_original': '', 'dst_translated': '', 'service': ''}
-    if objname is not None:
-        e['section'] = 'auto'
-        if len(toks) > 2:
-            e['type'] = toks[2]
-        e['original'] = objname
-        if len(toks) > 3:
-            e['translated'] = toks[3]
-        if 'service' in toks:
-            e['service'] = ' '.join(toks[toks.index('service') + 1:])
-    else:
-        e['section'] = 'manual-after-auto' if 'after-auto' in toks else 'manual'
-        if 'source' in toks:
-            j = toks.index('source')
-            e['type'] = toks[j + 1] if len(toks) > j + 1 else ''
-            e['original'] = toks[j + 2] if len(toks) > j + 2 else ''
-            e['translated'] = toks[j + 3] if len(toks) > j + 3 and toks[j + 3] not in ('destination', 'service') \
-                else ''
-        if 'destination' in toks:
-            j = toks.index('destination')
-            e['dst_original'] = toks[j + 2] if len(toks) > j + 2 else ''
-            e['dst_translated'] = toks[j + 3] if len(toks) > j + 3 else ''
-        if 'service' in toks:
-            e['service'] = ' '.join(toks[toks.index('service') + 1:])
-    dev.cfg['nat_config'].append(e)
-
-
 def _rancid_vlan_line(dev, s, ref_):
     """Encabezado '!VLAN:' de RANCID (salida de show vlan): VLAN, nombre, estado y puertos."""
     body = s[len('!VLAN:'):]

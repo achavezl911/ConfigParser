@@ -15,7 +15,8 @@ from .registro import command_tokens, register
 from .acl_cisco import clase_acl, leer_ace, sin_alias, tabla_names
 from .acl_cisco import PORT_OPS, _take_port, port_number  # noqa: F401 (los importan vistas y ayudas)
 from .asa_estado import leer_failover
-from .comunes import (IFACE_NAME_RE, RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
+from .nat_cisco import config_nat, config_static, leer_nat_detail
+from .comunes import (IFACE_NAME_RE, RANCID_HEADER_RE, _cmd_vrf, _config_route, _ios_config_route, _kv_dict,
                       _new_neighbor, _rancid_vlan_line, anotar_oper, expand_vlan_list, iface_shown, nombre_iface,
                       norm_oper, port_state, ports_shown, route_table_shown)
 
@@ -759,60 +760,7 @@ def parse_bgp_summary(block, dev, ctx):
 @register(('cisco',), 'show:2 nat:3 detail:1')
 def parse_asa_nat_detail(block, dev, ctx):
     """show nat detail: sección manual/auto, línea, tipo, interfaces, original/traducido, contadores."""
-    section = ''
-    cur = None
-    origen = ''   # 1.8.0: la línea 'Source - Origin' abierta; con muchas redes ocupa varias
-    n = 0
-    for ln, t in block.lines:
-        s = t.strip()
-        if not s:
-            continue
-        if s.startswith('Source - '):
-            origen = s
-        elif re.match(r'\w+ - |\d+\s+\(|\w+ NAT Policies', s):
-            origen = ''
-        elif origen and '%' not in s:   # un mensaje de consola en medio no es parte del origen
-            s = origen = origen + (', ' if origen[-1].isalnum() and s[0].isdigit() else ' ') + s
-        m = re.match(r'^(Manual|Auto) NAT Policies \(Section (\d+)\)', s)
-        if m:
-            if m.group(1) == 'Auto':
-                section = 'auto'
-            else:
-                section = 'manual' if m.group(2) == '1' else 'manual-after-auto'
-            cur = None
-            continue
-        m = re.match(r'^(\d+)\s+\((\S+?)\)\s+to\s+\((\S+?)\)\s+(?:after-auto\s+)?(source|destination)\s+(static|dynamic)\b(.*)$',
-                     s)
-        if m and not t[:1].isspace():
-            cur = {'section': section, 'line': int(m.group(1)), 'type': m.group(5), 'real_if': m.group(2),
-                   'mapped_if': m.group(3), 'original': '', 'translated': '', 'translate_hits': '',
-                   'untranslate_hits': '', 'spec': m.group(6).strip(), 'ref': block.ref(ln), 'dst_original': '',
-                   'dst_translated': '', 'service': ''}
-            dev.nat.append(cur)
-            n += 1
-            continue
-        if cur is None:
-            continue
-        m = re.search(r'translate_hits\s*=\s*(\d+),\s*untranslate_hits\s*=\s*(\d+)', s)
-        if m:
-            cur['translate_hits'], cur['untranslate_hits'] = int(m.group(1)), int(m.group(2))
-            continue
-        m = re.match(r'^Source - Origin:\s*(.+?),\s*Translated(?: \(PAT\))?:\s*(.+?)\s*$', s)
-        if m:
-            cur['original'], cur['translated'] = m.group(1).strip(), m.group(2).strip()
-            continue
-        m = re.match(r'^Destination - Origin:\s*(.+?),\s*Translated(?: \(PAT\))?:\s*(.+?)\s*$', s)
-        if m:
-            cur['dst_original'], cur['dst_translated'] = m.group(1).strip(), m.group(2).strip()
-            continue
-        m = re.match(r'^Service - (.+)$', s)
-        if m:
-            cur['service'] = m.group(1).strip()
-    if cur is not None and not cur['original'] and not block.has_filter() and 'detail' in block.cmd.lower():
-        dev.nat.pop()   # 1.8.0: 'detail' escribe el origen de cada regla; a la última se le cortó
-        block.truncated = True
-        n -= 1
-    return n
+    return leer_nat_detail(block, dev, ctx)
 
 
 @register(('cisco',), ['show:2 access-list:2', 'show:2 access-list:2 <ARG>'])
@@ -1219,7 +1167,9 @@ def _parse_asa_config(block, dev, ctx):
                 _config_route(dev, toks[1], toks[2], toks[3], toks[4], toks[5] if len(toks) > 5 and
                               toks[5].isdigit() else '1', r, 'static_config')
             elif k == 'nat' and len(toks) >= 4 and toks[1].startswith('('):
-                _config_nat(dev, s, toks, r, None)
+                config_nat(dev, s, toks, r, None)
+            elif k == 'static' and len(toks) >= 2 and toks[1].startswith('('):
+                config_static(dev, s, toks, r)
             elif toks[:3] == ['failover', 'lan', 'unit'] and len(toks) > 3:
                 dev.set_fact('failover_lan_unit', toks[3].capitalize())
                 dev.set_fact('failover_lan_unit_ref', r)
@@ -1230,7 +1180,7 @@ def _parse_asa_config(block, dev, ctx):
         toks = s.split()
         if ctxl == 'object' and obj is not None and toks[0] == 'nat' and len(toks) >= 3 and \
                 toks[1].startswith('(') and obj['kind'] == 'object network':
-            _config_nat(dev, s, toks, r, obj['name'])
+            config_nat(dev, s, toks, r, obj['name'])
         if ctxl == 'interface' and cur_if is not None:
             if toks[0] == 'nameif' and len(toks) > 1:
                 cur_if['nameif'] = toks[1]

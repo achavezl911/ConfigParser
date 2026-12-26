@@ -109,6 +109,11 @@ con1: IKEv2, no reauthentication, rekeying every 28800s
 con2: #7, ESTABLISHED, IKEv2, 0123456789abcdef_i* fedcba9876543210_r
   local  '198.51.100.1' @ 198.51.100.1[500]
   remote '198.51.100.41' @ 198.51.100.41[500]
+[2.7.2-RELEASE][admin@lab-pf-82.lab.example]/root: pfctl -sr
+block drop in log inet all label "Default deny rule IPv4"
+pass in quick on igb1 inet proto tcp from any to <WEB> port = https flags S/SA keep state label "USER_RULE: Web"
+[2.7.2-RELEASE][admin@lab-pf-82.lab.example]/root: pfctl -t WEB -T show
+   10.94.0.10
 [2.7.2-RELEASE][admin@lab-pf-82.lab.example]/root: exit
 '''
 ASA = '''lab-fw-83# show running-config
@@ -129,7 +134,7 @@ RECHAZOS = ("% Invalid input detected at '^' marker.", "ERROR: % Invalid input d
             'bad command name foo (line 1 column 2)', 'expected end of command (line 1 column 9)', '% Type "show ?" for a list of subcommands',
             '% This command is not supported on this platform')
 # Pares que ninguna muestra puede dar: en pfSense solo se evalúan FW-01, FW-04, FW-07 a FW-10
-SIN_PAR = [(c, 'pf') for c in ('FW-02', 'FW-03', 'FW-05', 'FW-06')]
+SIN_PAR = [(c, 'pf') for c in ('FW-02', 'FW-03', 'FW-05', 'FW-06')] + [('FW-06', 'pf_tables')]
 # Verificaciones cuyo hallazgo dice que algo NO está: con una salida a medias no pueden salir de nuevas
 AFIRMAN = ('MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-08', 'MG-09', 'MG-10', 'FW-09', 'FW-11', 'FW-12', 'ST-06',
            'HA-02', 'RT-01', 'L2-01')
