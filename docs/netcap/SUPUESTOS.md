@@ -331,6 +331,16 @@ En `neighbors.csv` se agregan los protocolos `eigrp`, `hsrp`, `vrrp`, `vpc`, `vl
 - **Y-08. Nombres de interfaz.** `neighbors.csv` conserva el texto de la captura (`Ten1/1/1`, `Twe 1/0/6`); la topología los normaliza para unir la tabla breve con el detalle.
 - **Y-09. Columnas nuevas.** `port_status` es el texto de `show interfaces status` tal cual; `oper_status` sigue normalizado (`up`/`down`/`err-disabled`). `license` junta las filas de la tabla de licencias y el estado de Smart Licensing con `; `.
 
+## pfSense, EdgeOS y VyOS (ConfigParser 1.8.0)
+
+De memoria, sin una captura real que lo confirme:
+
+- **PF-01. `any` con `not`.** En `config.xml`, un extremo con `<any>` y `<not>` se lee como any: pfSense ignora `not` cuando no hay una red que negar. Si no fuera así, la regla no casaría con nada y sobraría un FW-01.
+- **PF-02. Nombres de puerto.** `pfctl` escribe los puertos con los nombres de `/etc/services` de FreeBSD (`PF_SERVICES`). `radius` y `radius-acct` son 1812 y 1813, no los 1645 y 1646 de Cisco. `http-alt` se toma por 8080, aunque el mismo nombre puede valer para 591 y 8008. Un nombre que no está en la lista deja la regla sin resolver, y se dice.
+- **PF-03. Reloj apagado.** pfSense escribe `<ntpd><enable>disabled</enable>` solo cuando el servicio de hora se apaga; sin esa marca, está encendido.
+- **PF-04. Salida con `-v`.** Las cuentas de `<PLC:3>`, `(igb1:network:1)` y `(self:*)` no son parte del nombre. En `pfctl -t X -T show -v`, `Cleared:` y `In/Block:` son contadores; cualquier otra línea que no sea una dirección deja la tabla incompleta.
+- **PF-05. Reglas flotantes.** Solo una regla con `<floating>yes` dice su sentido (`direction`) y si es `quick`. Una flotante de salida no cuenta como acceso al propio cortafuegos (MG-09); hasta la 1.6.1 se tomaba por una de entrada.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.
