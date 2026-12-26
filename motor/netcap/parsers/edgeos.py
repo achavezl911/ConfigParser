@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 """Ubiquiti EdgeOS / VyOS"""
 
-import collections
 import re
 
-from ..util import norm_space, to_int
+from ..util import norm_space
 from ..ipv4 import is_ipv4, make_net
 from ..fuentes import config_cerrada, visto_edgeos
 from ..modelo import RouteRec
 from .registro import command_tokens, register
 from .comunes import KV_COLON_RE
 from .cisco import _parse_route_tail, route_protocol
+from .nat_edgeos import es_nat, reglas_nat
 
 
 # =============================================================================
@@ -183,7 +183,7 @@ def parse_edgeos_config(block, dev, ctx):
                               'visto': visto_edgeos(lines) if complete else ''})
     ctx.platform('edgeos')
     n = 0
-    edge_nat = collections.OrderedDict()
+    lineas_nat = []
     for ln, t in lines:
         s = t.strip()
         if not s.startswith('set '):
@@ -216,11 +216,8 @@ def parse_edgeos_config(block, dev, ctx):
                                            prefix=str(net.network_address), prefix_len=net.prefixlen, next_hop='',
                                            interface=p[5], ad='1', metric='', age='', selected='', ecmp_index='',
                                            ref=r, data_source='config', artifact=''))
-        elif p[:3] in (['service', 'nat', 'rule'], ['nat', 'source', 'rule'], ['nat', 'destination', 'rule']) and \
-                len(p) > 4:
-            key = (p[1] if p[0] == 'nat' else '', p[3])
-            nr = edge_nat.setdefault(key, {'ref': r, 'kind': p[1] if p[0] == 'nat' else ''})
-            nr[' '.join(p[4:-1]) if len(p) > 5 else p[4]] = p[-1]
+        elif es_nat(p):
+            lineas_nat.append((p, r))
         elif p[:3] == ['system', 'ntp', 'server'] and len(p) > 3:
             dev.cfg['ntp_servers'].append({'value': s, 'ref': r})
         elif p[:3] == ['system', 'syslog', 'host'] and len(p) > 3:
@@ -258,18 +255,5 @@ def parse_edgeos_config(block, dev, ctx):
                 dev.cfg['vpn_peers'].append({'value': p[4], 'type': 'ipsec', 'ref': r})
         elif p[:3] == ['protocols', 'static', 'route']:
             dev.cfg['static_routes'].append({'value': s, 'ref': r})
-    for (kind, num), nr in edge_nat.items():
-        # NAT de EdgeOS ('service nat rule N ...') o VyOS ('nat source|destination rule N ...')
-        typ = nr.get('type') or ('masquerade' if nr.get('translation address') == 'masquerade' else kind or '')
-        dest = typ == 'destination' or kind == 'destination'
-        dev.nat.append({'section': 'edgeos', 'line': to_int(num, num), 'type': 'rdr' if dest else
-                        ('dynamic' if typ in ('masquerade', 'source') else typ), 'real_if': '',
-                        'mapped_if': nr.get('inbound-interface') or nr.get('outbound-interface') or
-                        nr.get('outbound-interface name') or nr.get('inbound-interface name') or '',
-                        'original': nr.get('destination address') if dest else (nr.get('source address') or 'any'),
-                        'translated': nr.get('inside-address address') if dest else
-                        (nr.get('outside-address address') or nr.get('translation address') or
-                         ('interface' if typ == 'masquerade' else '')),
-                        'translate_hits': '', 'untranslate_hits': '', 'internal_host': nr.get('inside-address address', ''),
-                        'ref': nr['ref'], 'data_source': 'config'})
+    dev.nat.extend(reglas_nat(lineas_nat))
     return n

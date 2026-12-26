@@ -46,7 +46,7 @@ PF_SERVICES = {
     'rpcbind': 111, 'auth': 113, 'smux': 199, 'svrloc': 427, 'router': 520, 'ripng': 521, 'ldp': 646, 'openvpn': 1194,
     'l2f': 1701, 'l2tp': 1701, 'h323gatestat': 1719, 'h323hostcall': 1720, 'ssdp': 1900, 'hsrp': 1985, 'cisco-sccp': 2000,
     'stun': 3478, 'ipsec-nat-t': 4500, 'ipsec-msft': 4500, 'sae-urn': 4500, 'mdns': 5353, 'syslog-tls': 6514,
-    'zabbix-agent': 10050, 'zabbix-trapper': 10051,
+    'zabbix-agent': 10050, 'zabbix-trapper': 10051, 'nicname': 43,
 }
 
 IF_PROPIA_RE = re.compile(r'^(wan|lan|opt\d+)ip$')   # config.xml: wanip es la dirección de la interfaz wan

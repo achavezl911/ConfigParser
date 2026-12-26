@@ -297,7 +297,8 @@ class CheckEngine(CheckEngineV12):
             wide = v['wide'] or v
             if fires(wide):
                 unresolved.append(v)
-            elif fires(_with_domains(wide, lambda doms: set(DOMAINS) if UNKNOWN_DOMAIN in doms else doms)):
+            elif fires(dict(wide, **dict((k, set(DOMAINS)) for k in ('src_domains', 'dst_domains')
+                                         if UNKNOWN_DOMAIN in wide[k] and k not in wide['own']))):
                 no_domain.append(v)
         self.cover_partly(device_id, check, base, (unresolved, UNRESOLVED), (no_domain, NO_DOMAIN))
 

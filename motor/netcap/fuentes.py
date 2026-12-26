@@ -149,6 +149,7 @@ FAMILIAS = {
     'acl': ('parse_asa_access_list',),
     'acp': ('parse_ftd_acc',),
     'pf': ('parse_pf_rules',),
+    'pf_tables': ('parse_pf_table',),   # las direcciones de un alias; no dicen nada de la regla por defecto (FW-09)
     'nat': ('parse_asa_nat_detail', 'parse_pf_nat'),
     # estado del enlace
     'interfaces': ('parse_ip_int_brief', 'parse_ios_int_status', 'parse_interface_detail', 'parse_nxos_ip_brief',
@@ -179,9 +180,9 @@ FAMILIAS = {
 
 # Verificación -> familias que mira. Una salida incompleta de cualquiera la deja evaluada en parte.
 _FW = ('acl', 'acp', 'pf', 'config')
-_FW_DOM = _FW + ('addresses',)   # comparan dominios, y un dominio sale de las direcciones de las interfaces
+_FW_DOM = _FW + ('addresses', 'pf_tables')   # comparan dominios, y un dominio sale de las direcciones de las interfaces
 USA = {
-    'FW-01': _FW, 'FW-02': _FW, 'FW-03': _FW, 'FW-05': _FW, 'FW-09': _FW, 'FW-04': _FW_DOM, 'FW-06': _FW_DOM, 'FW-10': _FW_DOM,
+    'FW-01': _FW + ('pf_tables',), 'FW-02': _FW, 'FW-03': _FW, 'FW-05': _FW, 'FW-09': _FW, 'FW-04': _FW_DOM, 'FW-06': _FW_DOM, 'FW-10': _FW_DOM,
     'FW-07': ('nat', 'config', 'addresses'), 'FW-08': ('nat', 'config'), 'FW-11': ('config',), 'FW-12': ('config',),
     'MG-01': ('config',), 'MG-02': ('config', 'addresses', 'routes'), 'MG-03': ('config',), 'MG-04': ('config', 'snmp'),
     'MG-05': ('config', 'ntp'), 'MG-06': ('config',), 'MG-07': ('config',), 'MG-08': ('config',),

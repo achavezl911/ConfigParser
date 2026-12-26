@@ -3,6 +3,7 @@
 
 import unittest
 
+from tests.netcap import test_cor6
 from tests.netcap.test_cor4 import _Casos
 from tests.netcap.test_fuentes import F, N
 
@@ -52,6 +53,21 @@ class TestSettle(_Casos):
     def test_ausencia_no_se_lista_aparte(self):
         self.assertEqual(F.partes(self.corrida(LISTA).devices[0], 'FW-07', F.PARTE + 'show nat detail: cut; no nat rules captured'),
                          ['show nat detail: cut'])
+
+
+class TestPropioCortafuegos(test_cor6._Reglas):
+    """P-10 con COR-6: el propio cortafuegos no tiene dominio porque no es de ninguna red, no porque falte en los mapas."""
+
+    def test_no_cuenta_como_regla_sin_dominio(self):
+        pf, modbus = test_cor6.PLATAFORMAS[2], [test_cor6.MODBUS]
+        crudo = test_cor6.Crudo
+        self.evaluar(pf, [test_cor6.Regla(dst=[crudo(x)], srv=modbus) for x in ('(self)', '10.80.2.1', '(igb2)')])
+        self.assertEqual(self.cobertura(self.run_, pf.did, 'FW-10'), ('yes', 'evaluated'))
+        self.assertEqual(self.dan('FW-10'), set())
+        # una red que no está en los mapas sí se dice
+        self.evaluar(pf, [test_cor6.Regla(dst=[crudo(x)], srv=modbus) for x in ('(self)', '10.99.9.0/24')])
+        self.assertEqual(self.cobertura(self.run_, pf.did, 'FW-10'),
+                         ('no', F.PARTE + '1 rule without a domain: USER_RULE: r1'))
 
 
 if __name__ == '__main__':

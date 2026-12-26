@@ -728,7 +728,7 @@ class TestDePuntaAPunta(unittest.TestCase):
         run = self.pfctl(*(lineas + [self.PS + 'pfctl -vvsn', TestFormas.ERRORES[1]]))
         estados = dict((c['command'], c['status']) for c in run.tables['commands'])
         self.assertEqual(estados['pfctl -sr'], 'parsed')
-        self.assertEqual(set(estados[c] for c in pedir + ['pfctl -vvsn']), {'unparsed'})
+        self.assertEqual(set(estados[c] for c in pedir + ['pfctl -vvsn']), {'no_records'})
         dev = run.registry['pf-lab']
         self.assertEqual([o for o in dev.objects if o['kind'] == 'pf table'], [])
         self.assertEqual([c for c, _p in comandos_faltantes._missing_object_commands(dev)], pedir)

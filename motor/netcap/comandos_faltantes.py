@@ -10,6 +10,8 @@ from .fuentes import FILTRADA, PARTE, funciones, por_que, por_repetir, rechazado
 from .comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .redaccion.crudo import command_blocked
 from .parsers.registro import find_parser
+from .parsers.pf_lectura import opciones_pfctl
+from .politicas.pf_redes import tablas_que_faltan
 from .verificaciones.ayudas import MOTIVO_FILTRO
 
 
@@ -146,18 +148,10 @@ def _missing_object_commands(dev):
     """Objetos referenciados en reglas sin miembros en la fuente (C-04): [(comando, motivo)]."""
     out = []
     if dev.platform == 'pfsense':
-        shown = set(c['command'].split()[2] for c in dev.commands
-                    if re.match(r'^pfctl -t \S+ -T show$', c['command']))
-        tables = []
-        for r in dev.pf_rules:
-            if 'USER_RULE' not in (r.get('label') or ''):
-                continue  # solo reglas del usuario; las tablas internas de pfSense no se piden
-            for f in (r.get('src') or '', r.get('dst') or ''):
-                for name in re.findall(r'<([^<>\s]+)>', f):
-                    if name not in tables and name.lower() not in PF_SYSTEM_TABLES:
-                        tables.append(name)
-        for name in tables:
-            if name not in shown:
+        fallidas = set(v for c in dev.commands if c['status'] == 'source_error'
+                       for k, v in opciones_pfctl(c['command']) or () if k == 't')
+        for name in tablas_que_faltan(dev):
+            if name.lower() not in PF_SYSTEM_TABLES and name not in fallidas:
                 out.append(('pfctl -t %s -T show' % name, 'members of table <%s> used by the rules' % name))
     elif dev.platform in ('cisco_asa', 'cisco_ftd'):
         defined = set(o['name'] for o in dev.objects)

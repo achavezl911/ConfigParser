@@ -4,12 +4,13 @@
 import collections
 import re
 
-from ..constantes import PF_SERVICES, PROTOCOL_NUMBERS, UNKNOWN_DOMAIN
+from ..constantes import PROTOCOL_NUMBERS, UNKNOWN_DOMAIN
 from ..util import to_int
 from ..ipv4 import RANGE_RE, make_net, make_net6, range_nets
 from ..dominios import all_domains, iface_domain
 from ..parsers.cisco import PORT_OPS, _take_port, port_number
 from .acc import condicion, filas
+from .pf_redes import PROPIO, TOPE_COMBINACIONES, Extremos, combinaciones, protocolos
 
 
 # =============================================================================
@@ -72,7 +73,11 @@ def _only(values):
 
 
 def norm_addr(dev, a):
-    """Dirección normalizada: ANY, una red o 'unknown' (también si son varias)."""
+    """Dirección normalizada: ANY, una red, PROPIO (el propio cortafuegos) o 'unknown' (también si son varias)."""
+    if a == PROPIO:
+        return PROPIO
+    if (a or '').startswith('?') and make_net6(a[1:]) is not None:
+        a = a[1:]   # de pf, una IPv6 llega marcada: se sabe cuál es, y no es any ni una red sin leer
     return _only(read_addr(dev, a))
 
 
@@ -165,6 +170,8 @@ def _addr_covers(b, a, doubt=False):
             return a != ANY6
         if UNREAD in (a, b):
             return doubt
+        if PROPIO in (a, b):
+            return a == b
         return b == ANY6 and (a == ANY6 or _is_net6(a))
     return a.version == b.version and a.prefixlen >= b.prefixlen and a.subnet_of(b)
 
@@ -206,6 +213,8 @@ def addr_domains(run, dev, addr, ifname, applied=()):
     """Dominios de una dirección de regla. Devuelve (dominios, fuentes). any, y lo que los mapas no dicen de una red, valen
     por la interfaz de la regla o por las de entrada de su ACL (applied); sin ellas, o si la ACL también es global o de
     salida, any vale por las de todo el equipo."""
+    if addr == PROPIO:
+        return {UNKNOWN_DOMAIN}, {''}   # el equipo no es ninguna de las redes que protege, tampoco la de su interfaz
     whole, found = addr in (ANY, ANY6, SOMEWHERE), {}
     if getattr(addr, 'version', None) == 4:
         found = run.resolver.domains_of(addr, dev.ifaces.values())
@@ -302,7 +311,8 @@ def _new_view(dev, obj, name, category, action, ref_):
             'shadow_kind': '', 'any_any_ip': False, 'acl_action': '',
             # 1.8.0: la misma vista con la lectura máxima (None si se leyó todo); pasó de ACE_EXPANSION_CAP; no se sabe si otra
             # regla la tapa o si tapa a otra; no se vio su política de intrusión
-            'wide': None, 'capped': False, 'shadow_doubt': False, 'ips_unread': False}
+            'wide': None, 'capped': False, 'shadow_doubt': False, 'ips_unread': False,
+            'own': ()}   # lados que son el propio cortafuegos
 
 
 def _add_aces(v, base, services, srcs, dsts):
@@ -341,11 +351,23 @@ def _side_domains(run, dev, zones, addrs, applied=()):
     return doms, srcs
 
 
+def _own_sides(run, dev, v):
+    """Lados sin dominio solo porque son el propio cortafuegos: no es un dominio que falte en los mapas."""
+    out = set()
+    for side, zones, addrs in (('src_domains', v['src_zones'], [(a.src, a.src_if) for a in v['aces']]),
+                               ('dst_domains', v['dst_zones'], [(a.dst, a.dst_if) for a in v['aces']])):
+        rest = [x for x in addrs if x[0] != PROPIO]
+        if len(rest) < len(addrs) and UNKNOWN_DOMAIN not in _side_domains(run, dev, zones, rest)[0]:
+            out.add(side)
+    return out
+
+
 def _read_view(run, dev, v):
     """Dominios y servicios de una vista a partir de sus zonas y sus ACE."""
     aces = v['aces']
     v['src_domains'], ss = _side_domains(run, dev, v['src_zones'], [(a.src, a.src_if) for a in aces], v['applied'])
     v['dst_domains'], ds = _side_domains(run, dev, v['dst_zones'], [(a.dst, a.dst_if) for a in aces])
+    v['own'] = _own_sides(run, dev, v)
     for side in ('src_domains', 'dst_domains'):
         if not aces and not v[side]:
             v[side] = all_domains(run, dev)[0]
@@ -633,26 +655,26 @@ def build_asa_views(run, dev):
     return views
 
 
-def _pf_port(text):
-    """Puerto de pf con los nombres de FreeBSD en número."""
-    return re.sub(r'[A-Za-z][\w./-]*', lambda m: str(PF_SERVICES.get(m.group(0).lower(), m.group(0))), text or '')
-
-
 def build_pf_views(run, dev):
-    """Una vista por regla de filtrado de pfctl -s rules."""
+    """Una vista por regla de filtrado de pfctl -s rules o de config.xml."""
     views = []
+    ext = Extremos(dev)
     for r in dev.pf_rules:
         obj = r['label'] or 'pf rule %d' % r['line']
         v = _new_view(dev, obj, r['label'], r['category'], r['action'], r['ref'])
         v['order'] = r['line']
         v['is_permit'] = r['action'] == 'pass'
-        row = {'protocol': r['protocol'], 'src': r['src'], 'dst': r['dst'], 'src_port': _pf_port(r['src_port']),
-               'dst_port': _pf_port(r['dst_port']), 'action': r['action'],
-               'src_if': r['interface'] if r['direction'] in ('in', '') else '',
-               'dst_if': r['interface'] if r['direction'] == 'out' else ''}
-        add_row(dev, v, row, r['line'])
-        from_any = all(a.src == ANY for a in v['aces'])
-        v['src_zones'] = [r['interface']] if r['interface'] and r['direction'] in ('in', '') and from_any else []
+        zonas = [z for z in re.split(r'[\s,]+', r['interface']) if z]   # una regla flotante puede traer varias
+        filas_pf, v['capped'] = combinaciones(protocolos(r['protocol']), ext.redes(r['src']), ext.redes(r['dst']),
+                                              ext.puertos(r['src_port']), ext.puertos(r['dst_port']),
+                                              TOPE_COMBINACIONES // max(1, len(zonas)))
+        for z in zonas or ['']:
+            for proto, src, dst, sport, dport in filas_pf:
+                row = {'protocol': proto, 'src': src, 'dst': dst, 'src_port': sport, 'dst_port': dport,
+                       'action': r['action'], 'src_if': z if r['direction'] in ('in', '') else '',
+                       'dst_if': z if r['direction'] == 'out' else ''}
+                v['aces'].append(NAce(dev, row, obj, r['line']))
+        v['src_zones'] = zonas if r['direction'] in ('in', '') and all(a.src == ANY for a in v['aces']) else []
         v['pf'] = r
         _finish_view_domains(run, dev, v)
         views.append(v)

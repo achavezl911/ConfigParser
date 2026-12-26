@@ -15,7 +15,8 @@ from motor.manejador_acp import ManejadorACP
 from tests.netcap import test_v180_dominios as D
 
 N = D.N
-K, V, M = [sys.modules[x.__module__] for x in (N.FatalError, N.NAce, N.CheckEngine)]   # los del mismo paquete que la fachada
+# los del mismo paquete que la fachada
+K, V, M, P = [sys.modules[x.__module__] for x in (N.FatalError, N.NAce, N.CheckEngine, N.Extremos)]
 IT, OT, DMZ = '10.80.1.0/24', '10.80.2.0/24', '10.80.3.0/24'
 REDES = [IT + ',IT', OT + ',OT', DMZ + ',OT-DMZ']
 ZONAS = ['*,A_NET,IT', '*,B_NET,OT', '*,C_NET,EXTERNAL', '*,igb1,IT', '*,igb2,OT', '*,igb0,EXTERNAL', '*,Z-A,IT', '*,Z-B,OT']
@@ -120,7 +121,7 @@ class Ftd(object):
 
 class Pf(object):
     did, varios, interfaz = 'lab-pf-6', False, True
-    ilegibles = {'src': ['<TABLA>', '! ' + DMZ, '2001:db8:6::/48', 'palabra'], 'srv': ['port = palabra', 'port 20:palabra']}
+    ilegibles = {'src': ['<TABLA>', '! <TABLA>', '2001:db8:6::/48', 'palabra'], 'srv': ['port = palabra', 'port 20:palabra']}
 
     @staticmethod
     def nombre(i):
@@ -364,7 +365,7 @@ class TestNombresDePf(_Reglas):
     def test_cada_nombre_de_freebsd(self):
         """pf escribe el nombre del puerto: vale lo mismo que su número."""
         for check, lista in (('FW-04', K.INSECURE_PORTS), ('FW-10', K.INDUSTRIAL_PORTS)):
-            casos = [((proto, nombre), 'da') for nombre, n in K.PF_SERVICES.items() for proto, puerto, _t in lista if puerto == n]
+            casos = [((proto, nombre), 'da') for nombre, n in P.PF_SERVICES.items() for proto, puerto, _t in lista if puerto == n]
             casos += [((proto, puerto), 'da') for proto, puerto, _t in lista]
             self.assertTrue(casos)
             self.evaluar(PLATAFORMAS[2], [Regla(srv=[x]) for x, _e in casos])
@@ -372,10 +373,11 @@ class TestNombresDePf(_Reglas):
 
     def test_los_nombres_son_puertos(self):
         conocidos = {'iso-tsap': 102, 'asa-appl-proto': 502, 'opcua-tcp': 4840, 'bacnet': 47808, 'shell': 514, 'rfb': 5900}
-        self.assertEqual(dict((x, K.PF_SERVICES[x]) for x in conocidos), conocidos)
-        for nombre, n in K.PF_SERVICES.items():
-            self.assertEqual(V._pf_port(nombre), str(n))
-            self.assertEqual(V.port_ranges(V._pf_port('!= ' + nombre)), [(0, n - 1), (n + 1, 65535)])
+        self.assertEqual(dict((x, P.PF_SERVICES[x]) for x in conocidos), conocidos)
+        dev = N.DeviceData()
+        for nombre, n in P.PF_SERVICES.items():
+            self.assertEqual(P.puertos(dev, nombre), [str(n)])
+            self.assertEqual(P.puertos(dev, '!= ' + nombre), ['0-%d' % (n - 1), '%d-65535' % (n + 1)])
 
 
 class TestPuertos(_Reglas):

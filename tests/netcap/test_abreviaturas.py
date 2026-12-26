@@ -132,6 +132,9 @@ FUNCIONES = [
     (('cisco', 'edgeos'), ['sh ip r 192.0.2.1', 'sh ip r vrf OT_A 192.0.2.0/24'], 'parse_route_lookup'),
     (('cisco', 'edgeos'), ['sh ip b', 'sh ip b 192.0.2.0/24'], 'parse_bgp_rib'),
     (('cisco',), ['sh int', 'sh int ' + ARG, 'sh int det'], 'parse_interface_detail'),
+    (('pfsense',), ['pfctl -s r', 'pfctl -sr', 'pfctl -vvsr', 'pfctl -sr -vv', 'pfctl -vvs rules'], 'parse_pf_rules'),
+    (('pfsense',), ['pfctl -s n', 'pfctl -sn', 'pfctl -vvsn', 'pfctl -sn -vv', 'pfctl -vvs nat'], 'parse_pf_nat'),
+    (('pfsense',), ['pfctl -t X -T s', 'pfctl -T show -t X', 'pfctl -vt X -T show'], 'parse_pf_table'),
 ]
 
 # Excepciones que ya existían: (familia, parser que resuelve, otro parser que también casa) -> motivo

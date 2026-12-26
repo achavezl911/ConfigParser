@@ -678,7 +678,7 @@ class FileProcessor(object):
                     status = 'empty'
                 elif b.no_end:
                     status = 'no_end'
-                elif not records and not b.has_filter() and no_reconocida(b.parser_name, b.cmd, b.lines):
+                elif not b.has_filter() and (res is None or not records and no_reconocida(b.parser_name, b.cmd, b.lines)):
                     status = 'no_records'
                 else:
                     status = 'parsed'

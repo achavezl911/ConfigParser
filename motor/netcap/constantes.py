@@ -338,16 +338,6 @@ PORT_NAMES = {
     'ms-wbt-server': 3389, 'rdp': 3389, 'modbus': 502, 'dnp': 20000, 'dnp3': 20000, 'bootps': 67,
     'bootpc': 68, 'domain-s': 853, 'lpr': 515,
 }
-# 1.8.0: pf escribe el puerto con el nombre de /etc/services de FreeBSD. Solo los que no están en PORT_NAMES o ahí valen otra
-# cosa; un nombre que no está en ninguna de las dos queda sin resolver.
-PF_SERVICES = {
-    'iso-tsap': 102, 'asa-appl-proto': 502, 'mbap': 502, 'ethernet-ip-1': 2222, 'ethernet/ip-1': 2222, 'ethernet-ip-2': 44818,
-    'ethernet/ip-2': 44818, 'opcua-tcp': 4840, 'iec-104': 2404, 'bacnet': 47808, 'shell': 514, 'rfb': 5900,
-    'vnc-server': 5900, 'epmap': 135, 'loc-srv': 135, 'wsman': 5985, 'wsmans': 5986, 'auth': 113, 'kerberos-sec': 88,
-    'imap': 143, 'imaps': 993, 'pop3s': 995, 'smtps': 465, 'submission': 587, 'router': 520, 'printer': 515, 'svrloc': 427,
-    'l2f': 1701, 'radius': 1812, 'radius-acct': 1813, 'nfsd': 2049, 'ms-sql-s': 1433, 'ms-sql-m': 1434, 'mysql': 3306,
-    'postgresql': 5432, 'openvpn': 1194, 'ipsec-nat-t': 4500, 'sae-urn': 4500, 'mdns': 5353, 'x11': 6000, 'sip-tls': 5061,
-    'http-alt': 8080, 'https-alt': 8443, 'pcsync-https': 8443, 'squid': 3128, 'nicname': 43}
 PROTOCOL_NUMBERS = {'1': 'icmp', '6': 'tcp', '17': 'udp', '47': 'gre', '50': 'esp', '51': 'ah', '89': 'ospf',
                     '4': 'ipinip', '41': 'ipv6', '58': 'icmp6', '88': 'eigrp', '103': 'pim', '112': 'vrrp',
                     '132': 'sctp'}
