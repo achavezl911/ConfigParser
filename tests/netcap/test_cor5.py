@@ -802,6 +802,17 @@ class TestSuma(_Copias):
                             self.assertTrue(cubre[1].startswith(F.PARTE + 'show access-list: '), que + cubre)
                             self.assertIn('1 rule with a condition or object that could not be resolved: %s line 1' % lista, cubre[1])
 
+    def test_la_politica_dice_lo_que_la_configuracion_no_resuelve(self):
+        """FTD: la lista no se vio, y el puerto está en show access-control-config."""
+        n = 'access-list CSM_FW_ACL_ '
+        conf = ('show running-config', config_asa(
+            n + 'remark rule-id 268435457: ACCESS POLICY: Lab-Policy - Mandatory', n + 'remark rule-id 268435457: L7 RULE: Uno',
+            n + 'advanced permit tcp any host 10.94.1.9 object-group TNT rule-id 268435457').replace('OUT_in in', 'CSM_FW_ACL_ in'))
+        acp = ('show access-control-config', (ACP % ('TELNET', 5)).replace('port 443', 'port 23'))
+        for como, run in self.en_cada_orden(ftd, conf, ('show access-list', n[:-1] + '; 3 elements; name hash: 0x1\n<--- More --->'), acp):
+            self.assertEqual(len(self.salen(run, 'FW-04')), 1, como)
+            self.parcial(run, 'FW-04', 'show access-list: cut; 1 rule with a condition or object that could not be resolved: CSM_FW_ACL_ line 3')
+
     def test_el_desglose_que_trae_mas_que_la_configuracion(self):
         """La configuración resuelve el grupo, y la lista enseñó un miembro que no está en él: cuentan los dos."""
         conf = ('show running-config', config_asa('object-group service TNT tcp', ' port-object eq telnet',
