@@ -388,7 +388,7 @@ class TestListas(_Copias):
                                                                      (None, 'config')], (estado, como))
                 self.assertEqual(self.salen(run, 'FW-01'), ['OUT_in line 2'], (estado, como))
                 self.assertEqual(self.cobertura(run)['FW-01'], ('yes', 'evaluated'), (estado, como))
-                if estado == 'empty':   # nadie tiene los contadores, y ya se dice así
+                if estado != 'truncated':   # nadie tiene los contadores, y ya se dice así
                     self.assertEqual(self.cobertura(run)['FW-02'], ('no', 'no hit counters'))
                 else:
                     self.parcial(run, 'FW-02', 'show access-list: ' + F.INCOMPLETAS[estado])
@@ -420,11 +420,12 @@ class TestListas(_Copias):
         for _como, run in self.en_cada_orden(self.equipo, self.RUN, ('show access-list', acl('OUT_in', (WEB, 5)))):
             self.assertEqual([x[3:] for x in self.reglas(run)], [(5, 'show')])
 
-    def test_una_configuracion_cortada_no_suple(self):
+    def test_una_configuracion_cortada_suma_y_queda_parcial(self):
         cortada = (self.RUN[0], self.RUN[1].split('access-group')[0].rstrip() + '\n<--- More --->')
         for como, run in self.en_cada_orden(self.equipo, cortada, ('show access-list', acl('OUT_in', (WEB, 5), declara=2))):
-            self.assertEqual([x[3:] for x in self.reglas(run)], [(5, 'show')], como)
-            self.parcial(run, 'FW-01', 'show access-list: cut')
+            self.assertEqual([x[3:] for x in self.reglas(run)], [(5, 'config'), (None, 'config')], como)
+            self.assertEqual(self.salen(run, 'FW-01'), ['OUT_in line 2'], como)
+            self.parcial(run, 'FW-01', 'show running-config: cut')
 
     def test_una_lista_de_la_que_solo_se_ven_los_comentarios(self):
         for _como, run in self.en_cada_orden(self.equipo, self.RUN, ('show access-list OUT_in | include remark',
@@ -548,14 +549,18 @@ class TestConfiguraciones(_Copias):
             self.assertEqual(run.devices[0].config_scope(), 'completa')
             self.assertEqual([r['description'] for r in run.tables['interfaces']], ['a'])
 
-    def test_sin_hora_la_que_se_leyo_despues_y_se_dice(self):
-        a, b = config_ios('interface Vlan10'), config_ios('interface Vlan20')
-        for x, y, queda in ((a, b, 'Vlan20'), (b, a, 'Vlan10')):
-            for run, donde in ((self.corre(self.equipo((self.CMD, x), (self.CMD, y))), r'a\.txt:\d+'),
-                               (self.corre(self.equipo((self.CMD, x)), self.equipo((self.CMD, y))), r'b\.txt')):
-                self.assertEqual([r['interface'] for r in run.tables['interfaces']], [queda])
+    def test_sin_hora_la_que_da_mas_hallazgos_y_se_dice(self):
+        """El orden de los archivos no decide: ni el de lectura ni el de sus nombres."""
+        for check, lineas in self.MALAS:
+            sana, mala = config_ios('interface Vlan10', ' description a', ' shutdown'), config_ios('interface Vlan20', *lineas)
+            for como, run in self.en_cada_orden(self.equipo, (self.CMD, sana), (self.CMD, mala)):
+                self.assertTrue(self.salen(run, check), (check, como))
+                self.assertEqual([r['interface'] for r in run.tables['interfaces']], ['Vlan20'], (check, como))
                 aviso, = self.avisos(run)
-                self.assertRegex(aviso, r'replaced by the one in %s \(newer according to file order' % donde)
+                self.assertIn('(%s): not evaluated' % copias.SIN_HORA, aviso)
+                self.assertNotIn('newer', aviso)
+        iguales = [(self.CMD, config_ios('interface Vlan%d' % n)) for n in (10, 20, 30)]   # dan lo mismo: siempre la misma
+        self.assertEqual(len(set(run.tables['interfaces'][0]['interface'] for _c, run in self.en_cada_orden(self.equipo, *iguales))), 1)
 
     def test_la_misma_configuracion_no_se_contradice(self):
         """Ni con otra marca de hora, ni con lo que escribe la terminal, ni con el secreto tapado de otra forma, ni con 'all'."""
@@ -615,6 +620,290 @@ class TestConfiguraciones(_Copias):
                                                                '        server 192.0.2.1 {', '        }', '    }', '}']))}
         lineas = {'family': 'edgeos', 'lines': list(enumerate(["set system host-name 'lab-er-85'", 'set system ntp server 192.0.2.1']))}
         self.assertEqual(copias._cuerpo(llaves), copias._cuerpo(lineas))
+
+
+class TestSuma(_Copias):
+    """Elegir una captura nunca tira lo que solo enseña otra."""
+
+    @staticmethod
+    def partes(m):
+        """Tres capturas incompletas de la muestra: su principio, su final y otra más corta que la primera."""
+        lineas = m.entera.strip('\n').split('\n')
+        medio, filtro = max(2, len(lineas) // 2), 'grep' if m.equipo is pf else 'begin'
+        return ((m.cmd, '\n'.join(lineas[:medio] + ['<--- More --->'])), ('%s | %s x' % (m.cmd, filtro), '\n'.join(lineas[medio:])),
+                (m.cmd, '\n'.join(lineas[:medio - 1]) + ' \n^C\n'))
+
+    def test_ninguna_entera_se_suman_en_cualquier_orden(self):
+        for nombre in F.UNA_COPIA:
+            m = MUESTRAS[nombre]
+            partes = self.partes(m)
+            solas = [self.corre(m.equipo(p)) for p in partes]
+            corridas = list(self.en_cada_orden(m.equipo, *partes))
+            for como, run in corridas:
+                for sola in solas[:2]:
+                    for f in sin_refs(sola.tables[m.tabla]):
+                        clave = dict((k, v) for k, v in f.items() if k in ('rule_name', 'label', 'state', 'real_ip', 'original'))
+                        self.assertTrue([x for x in run.tables[m.tabla] if all(x[k] == v for k, v in clave.items())],
+                                        (nombre, como, clave))
+                self.assertEqual(sin_refs(run.tables[m.tabla]), sin_refs(corridas[0][1].tables[m.tabla]), (nombre, como))
+                self.assertEqual(self.cobertura(run), self.cobertura(corridas[0][1]), (nombre, como))
+                self.assertEqual(self.hallazgos(run), self.hallazgos(corridas[0][1]), (nombre, como))
+                for check, familias in F.USA.items():
+                    if check in self.cobertura(run) and any(nombre in F.FAMILIAS[f] for f in familias):
+                        self.assertEqual(self.cobertura(run)[check][0], 'no', (nombre, como, check))
+
+    def test_failover_con_dos_filtros(self):
+        host = ('show failover | include host', '\tThis host: Primary - Active\n\tOther host: Secondary - Failed')
+        m = MUESTRAS['parse_asa_failover']
+        for otra in (('show failover | include Last', 'Last Failover at: 10:00:01 UTC Jan 5 2026'), ('show failover', ''),
+                     (m.cmd, 'Failover On\nFailover unit Primary\n<--- More --->')):
+            for como, run in self.en_cada_orden(m.equipo, host, otra):
+                self.assertTrue(self.salen(run, 'ST-02'), (otra, como))
+                self.parcial(run, 'ST-02', 'show failover: ' + F.FILTRADA)
+
+    def test_una_filtrada_no_reemplaza_a_la_entera(self):
+        """Ni aunque parezca completa: 'show access-control-config | include Rule' trae el título de todas las reglas."""
+        for nombre in F.UNA_COPIA:
+            m = MUESTRAS[nombre]
+            sola = self.corre(m.equipo((m.cmd, m.entera)))
+            lineas = m.entera.strip('\n').split('\n')
+            palabra = 'Rule' if nombre == 'parse_ftd_acc' else lineas[-1].split()[0]
+            filtros = ('grep', 'grep -v') if m.equipo is pf else ('include', 'exclude', 'begin', 'section')
+            for filtro in filtros:
+                quedan = [x for x in lineas if (palabra in x) != (filtro in ('exclude', 'grep -v'))]
+                quedan = lineas[lineas.index(quedan[0]):] if filtro == 'begin' else quedan
+                filtrada = ('%s | %s %s' % (m.cmd, filtro, palabra), '\n'.join(quedan))
+                for como, run in self.en_cada_orden(m.equipo, (m.cmd, m.entera), filtrada):
+                    self.assertEqual(sin_refs(run.tables[m.tabla]), sin_refs(sola.tables[m.tabla]), (filtrada[0], como))
+                    self.assertEqual(self.hallazgos(run), self.hallazgos(sola), (filtrada[0], como))
+                    self.assertEqual(self.cobertura(run), self.cobertura(sola), (filtrada[0], como))
+
+    def test_include_rule_del_ftd(self):
+        politica = ACP.replace('    Source Zones      : IN\n    Destination Zones : OUT\n    Destination Ports : %s (protocol 6, port 443)\n', '') % 5
+        titulos = ('show access-control-config | include Rule', '\n'.join(x for x in politica.split('\n') if 'Rule' in x))
+        for como, run in self.en_cada_orden(ftd, ('show access-control-config', politica), titulos):
+            self.assertEqual(self.salen(run, 'FW-01'), ['Uno'], como)
+            self.assertEqual(self.cobertura(run)['FW-01'], ('yes', 'evaluated'), como)
+        sola = self.corre(ftd(titulos))
+        self.assertEqual([x for x in self.hallazgos(sola) if x[0].startswith('FW-')], [])   # de un título no se sabe qué deja pasar
+        self.parcial(sola, 'FW-01', 'show access-control-config: ' + F.FILTRADA)
+
+    def test_el_motivo_no_depende_del_orden(self):
+        """De lo que no añade nada no se habla, y siempre se habla de lo mismo."""
+        for nombre in F.UNA_COPIA:
+            m = MUESTRAS[nombre]
+            lineas = m.entera.strip('\n').split('\n')
+            corta = (m.cmd, '\n'.join(lineas[:-m.renglones]))
+            motivos = set()
+            for orden in itertools.permutations((m.equipo((m.cmd, m.cortada())), m.equipo((m.cmd, '')),
+                                                 m.equipo(corta).rpartition(corta[1][-20:])[0] + corta[1][-20:] + '\n')):
+                motivos.add(tuple(sorted(self.cobertura(self.corre(*orden)).items())))
+            self.assertEqual(len(motivos), 1, nombre)
+
+    def test_entre_dos_enteras_falta_una_lista(self):
+        una, dos = acl('OUT_in', (WEB, 5)), acl('OLD_in', (TODO, 3))
+        for como, run in self.en_cada_orden(TestListas.equipo, ('show access-list', CACHE + una), ('show access-list', CACHE + una + '\n' + dos)):
+            aviso, = self.avisos(run)
+            self.assertIn('2 complete captures of "show access-list" differ', aviso)
+            self.assertEqual((self.codigo(run), self.salen(run, 'FW-01')), (2, ['OLD_in line 1']), como)
+
+    def test_la_ultima_linea_de_una_cortada_no_prueba_nada(self):
+        """Con Ctrl-C en cualquier carácter de la última regla, también con un renglón en blanco detrás."""
+        lista = CACHE + acl('OUT_in', (WEB, 5), (TODO, 7))
+        inicio = lista.rindex('access-list OUT_in line 2')
+        sola = self.corre(TestListas.equipo(TestListas.RUN))
+        for corte in range(inicio, len(lista) + 1, 4):
+            for resto in ('^C', '^C\n'):
+                run = self.corre(TestListas.equipo(TestListas.RUN, ('show access-list', lista[:corte] + resto + '\n')))
+                self.assertEqual(self.salen(run, 'FW-01'), ['OUT_in line 2'], lista[inicio:corte])
+                self.assertEqual(self.cobertura(run)['FW-01'], self.cobertura(sola)['FW-01'], lista[inicio:corte])
+                self.assertTrue(self.avisos(run, 'Truncated block'), lista[inicio:corte])
+
+    def test_la_regla_que_la_configuracion_no_trae(self):
+        """Se conserva, se avisa con las dos capturas y la verificación queda en parte."""
+        conf = (TestListas.RUN[0], TestListas.RUN[1].replace(TODO, 'deny ip any4 any4'))
+        ver = 'access-list OUT_in line 2 extended %s (hitcnt=9) 0x00000002 ' % TODO
+        for salida in (('show access-list | include permit ip', ver), ('show access-list', acl('OUT_in', (WEB, 5), declara=3) + '\n' + ver +
+                                                                 '\n<--- More --->')):
+            for como, run in self.en_cada_orden(TestListas.equipo, conf, salida):
+                self.assertEqual([(x[1], x[4]) for x in TestListas.reglas(self, run)],
+                                 [(1, 'config'), (2, 'show'), (3, 'config')], (salida[0], como))
+                self.assertEqual(self.salen(run, 'FW-01'), ['OUT_in line 2'], (salida[0], como))
+                aviso, = self.avisos(run, 'shows something')
+                self.assertEqual(aviso.count('.txt'), 2, aviso)
+                self.parcial(run, 'FW-01', 'show access-list: ')
+                self.assertEqual(self.codigo(run), 2)
+
+    def test_el_nat_que_la_configuracion_no_trae(self):
+        vieja = '3 (OLD) to (OUTSIDE) source static OLD OLD-PUB'
+        for como, run in self.en_cada_orden(TestNat.equipo, TestNat.RUN, ('show nat detail | include static', vieja)):
+            self.assertEqual([(n['real_if'], n['data_source']) for n in run.devices[0].nat],
+                             [('INSIDE', 'config')] * 2 + [('OLD', 'runtime')], como)
+            aviso, = self.avisos(run, 'shows something')
+            self.assertEqual(aviso.count('.txt'), 2, aviso)
+            self.parcial(run, 'FW-07', 'show nat detail: ' + F.FILTRADA)
+
+
+class TestElegirConfiguracion(_Copias):
+    """La cortada, la filtrada, la que no enseña su cierre y la guardada."""
+    CMD = 'show running-config'
+    equipo = staticmethod(TestConfiguraciones.equipo)
+    EDGE = ("set interfaces ethernet eth0 address 10.94.1.1/24", "set service ssh port 22", "%sset system host-name lab-er-85",
+            "set system ntp server 192.0.2.1", "set system syslog host 192.0.2.2 facility all level notice")
+
+    def test_la_que_no_ensena_su_cierre_avisa(self):
+        """Está entera hasta donde se ve: que la otra enseñe su cierre no basta para callarla."""
+        def edge(telnet, fin):
+            return 'ops@lab-er-85:~$ show configuration commands\n%s\n%sops@lab-er-85:~$ exit\n' % ('\n'.join(self.EDGE) % telnet, fin)
+        cerrada, otra = edge('', 'set system time-zone UTC\n'), edge('set service telnet port 23\n', '')
+        for orden in ((cerrada, otra), (otra, cerrada)):
+            run = self.corre(*orden)
+            aviso, = self.avisos(run, 'replaced by the one in')
+            self.assertEqual(aviso.count('.txt'), 1)
+            self.assertEqual((self.codigo(run), len(self.salen(run, 'MG-01'))), (2, 1))
+
+    def test_dos_cortadas_se_suman(self):
+        """Lo que solo enseña la corta no se tira, y lo que enseñan las dos no sale dos veces."""
+        comun = ('ip route 10.94.9.0 255.255.255.0 10.94.1.2', 'username ops password 0 Synthetic-1', 'vlan 10', ' name PLC')
+        larga = config_ios('interface Vlan10', ' ip address 10.94.1.1 255.255.255.0', *comun, fin=('interface Vlan20',) * 3) + '\n --More-- '
+        corta = config_ios('ip http server', *comun, fin=()) + '\n --More-- '
+        sola = self.corre(self.equipo((self.CMD, larga)))
+        for como, run in self.en_cada_orden(self.equipo, (self.CMD, larga), (self.CMD, corta)):
+            self.assertTrue(self.salen(run, 'MG-03'), como)
+            self.assertEqual([r['interface'] for r in run.tables['interfaces']], ['Vlan10', 'Vlan20'], como)
+            for tabla in ('routes', 'vlans'):
+                self.assertEqual(len(run.tables[tabla]), len(sola.tables[tabla]), (tabla, como))
+            self.assertEqual(self.salen(run, 'MG-07'), self.salen(sola, 'MG-07'), como)
+            self.parcial(run, 'MG-03', 'show running-config: cut')
+
+    def test_la_guardada_por_lo_que_la_cortada_no_alcanza(self):
+        """D1: lo que se ve en la cortada manda; lo demás sale de la guardada, y se dice de dónde."""
+        cola = ('line vty 0 4', ' transport input telnet')
+        cortada = config_ios('interface Vlan10', ' ip address 10.94.1.1 255.255.255.0', fin=()) + '\n --More-- '
+        for guardar in ('show startup-config', 'more nvram:startup-config'):
+            saved = (guardar, 'Using 900 out of 65536 bytes\n' + config_ios(
+                'ip http server', 'interface Vlan10', ' ip address 10.94.7.7 255.255.255.0', *cola))
+            if not self.salen(self.corre(self.equipo(saved)), 'MG-01'):
+                continue   # una forma que no se reconoce
+            for como, run in self.en_cada_orden(self.equipo, (self.CMD, cortada), saved):
+                hallazgo, = [f for f in run.tables['findings'] if f['check'] == 'MG-01']
+                self.assertIn(F.EN_GUARDADA.strip(), hallazgo['description'], como)
+                self.assertEqual(self.salen(run, 'MG-03'), [], como)   # lo que va antes del corte ya no está
+                self.assertEqual([r['ipv4'] for r in run.tables['interfaces']], ['10.94.1.1'], como)
+                motivo = self.cobertura(run)['MG-01']
+                self.assertEqual((motivo[0], motivo[1].endswith(F.RESTO_GUARDADA)), ('no', True), (como, motivo))
+                aviso, = self.avisos(run, 'is taken from show startup-config')
+                self.assertEqual((aviso.count('.txt'), self.codigo(run)), (2, 2), como)
+
+    def test_la_filtrada_no_reemplaza_a_la_entera(self):
+        """Tampoco si es posterior: lo que enseña de más se avisa con las dos."""
+        entera = config_ios('snmp-server community public RO', hora='09:00:00')
+        filtrada = config_ios('ip http server', hora='11:00:00')
+        for como, run in self.en_cada_orden(self.equipo, (self.CMD, entera), (self.CMD + ' | exclude snmp', filtrada)):
+            self.assertTrue(self.salen(run, 'MG-04'), como)
+            aviso, = self.avisos(run)
+            self.assertIn('shows something that the complete one', aviso)
+            self.assertEqual(aviso.count('.txt'), 2)
+            self.assertEqual(self.cobertura(run)['MG-03'][0], 'no', como)
+
+    ASA = config_asa('access-list OUT_in extended ' + WEB, 'access-list OUT_in extended ' + TODO, 'access-list IN_in extended ' + TODO,
+                     'route OUTSIDE 0.0.0.0 0.0.0.0 198.51.100.2 1').replace(
+                         'interface OUTSIDE\n', 'interface OUTSIDE\naccess-group IN_in in interface INSIDE\n')
+
+    def filtro(self, verbo, palabra):
+        return '%s | %s %s' % (self.CMD, verbo, palabra), '\n'.join(
+            x for x in self.ASA.split('\n') if (palabra in x) != (verbo == 'exclude'))
+
+    def test_dos_filtradas_se_suman(self):
+        """Lo que quita un filtro lo enseña la otra: solo no se sabe de lo que quitan las dos."""
+        una, otra = self.filtro('exclude', 'route'), self.filtro('exclude', 'any4 any4')
+        for como, run in self.en_cada_orden(TestListas.equipo, una, otra):
+            self.assertEqual(self.salen(run, 'FW-01'), ['IN_in line 1', 'OUT_in line 2'], como)
+            self.assertEqual(self.avisos(run), [], como)
+        sin_puertas = self.ASA.replace('access-group IN_in in interface INSIDE\n', '')
+        una, otra = [('%s | exclude %s' % (self.CMD, w), '\n'.join(x for x in sin_puertas.split('\n') if w not in x))
+                     for w in ('route', 'interface')]
+        for como, run in self.en_cada_orden(TestListas.equipo, una, otra):
+            self.assertEqual((self.salen(run, 'FW-11'), self.salen(run, 'FW-12')), (['IN_in'], ['INSIDE']), como)
+
+    def test_de_una_lista_no_se_sabe_si_esta_aplicada(self):
+        """Mientras ninguna captura enseñe dónde estaría su access-group, cuenta."""
+        cortada = self.CMD, self.ASA.split('access-group')[0] + '<--- More --->'
+        entre = self.CMD, self.ASA.split('access-group IN_in')[0] + 'access-group IN\n<--- More --->'
+        for otras, falta in (((cortada, self.filtro('include', 'OUTSIDE')), ()), ((cortada, self.filtro('exclude', 'INSIDE')), ()),
+                             ((entre,), ()), ((cortada, self.filtro('include', 'access-group')), ()),
+                             ((cortada, (self.CMD + ' | include access-group', 'access-group OUT_in in interface OUTSIDE')), ('IN_in line 1',))):
+            for como, run in self.en_cada_orden(TestListas.equipo, *otras):
+                self.assertEqual(self.salen(run, 'FW-01'), [x for x in ('IN_in line 1', 'OUT_in line 2') if x not in falta],
+                                 (como, [c for c, _t in otras]))
+                self.assertEqual((self.salen(run, 'FW-11'), self.salen(run, 'FW-12')), ([], []), como)
+
+    def test_las_reglas_de_varios_trozos_se_ponen_en_su_sitio(self):
+        cortada = self.CMD, self.ASA.split('access-list IN_in')[0] + '<--- More --->'
+        for como, run in self.en_cada_orden(TestListas.equipo, cortada, self.filtro('exclude', '10.94.1.8')):
+            self.assertEqual([x[:3] for x in TestListas.reglas(self, run)],
+                             [('OUT_in', 1, '10.94.1.8/32'), ('OUT_in', 2, 'any'), ('IN_in', 1, 'any')], como)
+
+    def test_el_nombre_de_zona_de_la_configuracion(self):
+        """pfSense: la descripción de ifconfig no pisa el nombre que da config.xml, se lea lo que se lea antes."""
+        xml = """<?xml version="1.0"?>
+<pfsense>
+\t<version>22.9</version>
+\t<system>
+\t\t<hostname>lab-pf-85</hostname>
+\t\t<domain>lab.example</domain>
+\t</system>
+\t<interfaces>
+\t\t<lan>
+\t\t\t<enable></enable>
+\t\t\t<if>igb1</if>
+\t\t\t<descr><![CDATA[PLANTA]]></descr>
+\t\t\t<ipaddr>10.94.1.1</ipaddr>
+\t\t\t<subnet>24</subnet>
+\t\t</lan>
+\t</interfaces>
+</pfsense>
+"""
+        ifc = pf(('ifconfig -a', 'igb1: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> metric 0 mtu 1500\n\tdescription: PLANTA\n'
+                  '\tinet 10.94.1.1 netmask 0xffffff00 broadcast 10.94.1.255\n\tstatus: active'))
+        for orden in ((xml,), (xml, ifc), (ifc, xml)):
+            rec, = self.corre(*orden).devices[0].ifaces.values()
+            self.assertEqual((rec['nameif'], rec['interface']), ('lan', 'igb1'))
+
+
+class TestOrdenConocido(_Copias):
+    """D2: entre dos enteras que se contradicen gana la que se sabe posterior; si no se sabe, la degradada. Nunca el nombre."""
+    m = MUESTRAS['parse_asa_failover']
+
+    @staticmethod
+    def reloj(hora):
+        return 'show clock', '%s.123 UTC Mon Jan 5 2026' % hora
+
+    def corridas(self, hora_mala, hora_sana, entre=()):
+        mala, sana = [self.m.equipo(*(([self.reloj(h)] if h else []) + list(entre) + [(self.m.cmd, t)]))
+                      for h, t in ((hora_mala, self.m.entera), (hora_sana, self.m.otra))]
+        return [self.corre(mala, sana), self.corre(sana, mala)]
+
+    def test_sin_orden_conocido_gana_el_estado_degradado(self):
+        for horas in ((None, None), ('10:00:00', None), ('10:00:00', '10:00:00')):
+            for run in self.corridas(*horas):
+                self.assertTrue(self.salen(run, 'ST-02'), horas)
+                self.assertEqual(self.avisos(run)[0].count('.txt'), 3)
+                self.assertEqual(self.codigo(run), 2)
+
+    def test_con_la_hora_de_la_captura_gana_la_posterior(self):
+        for mala, sana, sale in (('10:00:00', '12:00:00', 0), ('12:00:00', '10:00:00', 1)):
+            for run in self.corridas(mala, sana):
+                self.assertEqual(len(self.salen(run, 'ST-02')), sale, (mala, sana))
+                self.assertEqual((len(self.avisos(run)), self.codigo(run)), (1, 2))
+
+    def test_la_hora_no_sale_de_la_guardada(self):
+        def con(cmd, hora):
+            return cmd, config_asa(escrita=': Written by ops at %s.000 UTC Mon Jan 5 2026' % hora)
+        for cmd, sale in (('show startup-config', 1), ('show running-config', 0)):
+            orden = [self.m.equipo(con(cmd, '09:00:00'), (self.m.cmd, self.m.entera)), self.m.equipo(con(cmd, '11:00:00'), (self.m.cmd, self.m.otra))]
+            for run in (self.corre(*orden), self.corre(*orden[::-1])):
+                self.assertEqual(len(self.salen(run, 'ST-02')), sale, cmd)
 
 
 class TestSueltos(_Copias):

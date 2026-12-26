@@ -392,11 +392,14 @@ column is the description of each code in the program.
 ## Limits
 
 - Two captures of the same device that contradict each other: ConfigParser uses one of them and prints a WARNING that
-  names both. The complete one always wins. Between two complete **configurations**, the most recent one is used (by the
-  change time they show; without it, the last one read). Between two complete **rule lists** (or NAT and failover
-  outputs) the time is not compared: the one with more records is used, **even if it is the older one**: a rule that was
-  already removed can still be reported. Remove the old capture from `input\` and run again.
-- `show startup-config` is evaluated only when the capture has no `show running-config`.
+  names both. The complete one always wins. Between two complete ones, the most recent is used, by the change time of the
+  configuration or by a `show clock` in the same file. Without a time, the one with **more findings** is used, **even if it
+  is the older one**: a problem that was already solved can still be reported. Include `show clock` in every capture, or
+  remove the old one from `input\` and run again.
+- Incomplete captures of the same command (cut, or with a filter) are added together, and their checks say
+  `partly evaluated`.
+- `show startup-config` is evaluated only when the capture has no `show running-config`, or for what a cut
+  `show running-config` does not show. The findings say so.
 - `show access-list` and the configuration of the same ASA should be captured together: if they differ, the list is used.
 - 46 capture files: 26 to 47 s depending on the Python version (measured on 2026-12-05 and 2026-12-06). Encryption:
   about 18 MB per second.

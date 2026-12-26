@@ -294,7 +294,7 @@ class CheckEngineV12(object):
                 rancid_without_snmp_community(dev) or dev.config_hides('snmp-server community x RO 10'))
             kinds = dev.cfg.get('_acl_kinds') or {}
             for name, r in defined.items():
-                if refs.get(name):
+                if refs.get(name) or dev.config_hides(*dev.puertas(name)):   # 1.8.0: o el filtro la quitó
                     continue
                 if rancid_nosnmp and kinds.get(name) == 'standard':
                     # C-06: RANCID quita 'snmp-server community'; la referencia pudo estar en una línea eliminada
@@ -327,7 +327,7 @@ class CheckEngineV12(object):
                 for rec in dev.ifaces.values():
                     if not rec['nameif'] or rec['management_only'] or rec.get('cfg_shutdown') or not rec['ipv4']:
                         continue
-                    if rec['nameif'].lower() not in applied_in:
+                    if rec['nameif'].lower() not in applied_in and not dev.config_hides('access-group x in interface ' + rec['nameif']):
                         self.add('FW-12', 'medium', did, rec['nameif'], 'Interface %s (%s, security-level %s) without '
                                  'an inbound ACL: filtering relies on the security levels.'
                                  % (rec['nameif'], rec['interface'], rec['security_level'] or '?'),

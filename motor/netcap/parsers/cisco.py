@@ -305,6 +305,29 @@ def parse_inventory(block, dev, ctx):
     return n
 
 
+def anotar_failover(dev, fo):
+    """Lo que se sabe del failover pasa al equipo: modo, rol, estado y serie de cada unidad."""
+    dev.facts['failover'] = fo
+    if fo['state']:
+        dev.set_fact('ha_mode', 'failover %s' % fo['state'], override=True)
+    # Con filtro ('show failover | include This host|Other host') no sale 'Failover On', pero las dos unidades sí
+    if fo['state'] == 'On' or (not fo['state'] and fo['this'] and fo['other']):
+        for which, serial, unit in (('this', fo['serial_ours'], 'this_host'), ('other', fo['serial_mate'], 'other_host')):
+            h = fo[which]
+            if h:
+                dev.units.append({'unit': unit, 'model': h['model'], 'serial': serial, 'ha_role': h['role'],
+                                  'ha_state': h['state'], 'source': 'show failover', 'ref': h['ref']})
+
+
+def unidades_degradadas(fo):
+    """Las unidades del failover que no están como deben: la otra solo está bien en espera o activa."""
+    bad = [h for h in (fo.get('this'), fo.get('other')) if h and re.search(r'Failed|Cold Standby|Disabled', h['state'], re.I)]
+    other = fo.get('other')
+    if other and other['state'] not in ('Standby Ready', 'Active') and other not in bad:
+        bad.append(other)
+    return bad
+
+
 @register(('cisco',), 'show:2 failover:1')
 def parse_asa_failover(block, dev, ctx):
     """show failover: estado, rol y estado de cada unidad, series Ours/Mate, IPs por unidad."""
@@ -349,18 +372,9 @@ def parse_asa_failover(block, dev, ctx):
                 fo[host]['ifaces'][m.group(1)] = m.group(2)
     if fo['state'] == 'On' and not block.has_filter() and not any(t.strip().startswith('Other host:') for _, t in block.lines):
         block.truncated = True   # 1.8.0: siempre muestra las dos unidades, también en activo/activo
-    dev.facts['failover'] = fo
     if n:
         dev.flags.add('asa_signature')  # 'show failover' solo existe en ASA/FTD (también con '| include')
-    if fo['state']:
-        dev.set_fact('ha_mode', 'failover %s' % fo['state'], override=True)
-    # Con filtro ('show failover | include This host|Other host') no sale 'Failover On', pero las dos unidades sí
-    if fo['state'] == 'On' or (not fo['state'] and fo['this'] and fo['other']):
-        for which, serial, unit in (('this', fo['serial_ours'], 'this_host'), ('other', fo['serial_mate'], 'other_host')):
-            h = fo[which]
-            if h:
-                dev.units.append({'unit': unit, 'model': h['model'], 'serial': serial, 'ha_role': h['role'],
-                                  'ha_state': h['state'], 'source': 'show failover', 'ref': h['ref']})
+    anotar_failover(dev, fo)
     return n
 
 

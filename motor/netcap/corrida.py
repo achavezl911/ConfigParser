@@ -23,6 +23,8 @@ from .segmentacion import FileProcessor
 # 1.6.0 (D47): avance en consola mientras se leen las entradas
 PROGRESS_SECONDS = 5
 PROGRESS_LINE = 'Processing file %d of %d'
+# De qué hora salió que una configuración es más nueva; los demás motivos no son una hora
+RELOJES = ('Last configuration change', 'show clock', 'file order (no comparable Last configuration change)')
 CONFIG_KIND_TEXT = {'completa': 'full', 'filtrada': 'filtered'}   # tipo de la configuración reemplazada (texto)
 
 
@@ -128,9 +130,10 @@ class Run(object):
     # --- copias (1.8.0, M2) ---
     def avisar_reemplazo(self, device_id, c):
         """Dos configuraciones que se contradicen: cuál se evalúa y por qué. En run.log y en la fila del archivo."""
-        msg = ('%s configuration of %s replaced by the one in %s (newer according to %s): not evaluated; '
+        msg = ('%s configuration of %s replaced by the one in %s (%s): not evaluated; '
                'kept in configs_sanitized' % (CONFIG_KIND_TEXT.get(c.get('kind', 'completa'), c.get('kind')),
-                                              device_id, c['used'], c['basis']))
+                                              device_id, c['used'], (
+                                                  'newer according to ' if c['basis'] in RELOJES else '') + c['basis']))
         for info in self.files:
             if info.name == c['superseded']:
                 info.message = (info.message + '; ' if info.message else '') + msg
@@ -141,10 +144,10 @@ class Run(object):
         if WARNING_PREFIX + msg not in self.logs:
             self.warn(msg)
 
-    def elegir_copias(self):
+    def elegir_copias(self, hallazgos):
         """Con todos los archivos leídos y antes de evaluar: qué captura vale de cada comando (copias.elegir_copias)."""
         for device_id in sorted(self.registry):
-            elegir_copias(self, self.registry[device_id])
+            elegir_copias(self, self.registry[device_id], lambda dev, parte: hallazgos(self, dev, parte))
 
     # --- archivos ---
     def progress(self, i, n):

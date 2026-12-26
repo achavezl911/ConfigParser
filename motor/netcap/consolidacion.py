@@ -5,9 +5,10 @@ import collections
 import ipaddress
 import re
 
-from .util import _unique, host_key, si_no
+from .util import _unique, host_key, ref, si_no
 from .ipv4 import is_ipv4, make_net
-from .modelo import determine_platform, iface_key
+from .modelo import _ref_inside, determine_platform, iface_key
+from .copias import avisar_de_mas
 from .parsers.comunes import expand_vlan_list
 from .parsers.cisco import route_code_norm
 from .politicas.vistas import resolve_network_object
@@ -233,14 +234,33 @@ def _route_summary_check(dev):
         rec['matches'] = si_no(expected == n) if expected is not None else ''
 
 
-def contadores_nat(dev):
+def _nombres_nat(toks):
+    """Los nombres de una regla de NAT como los escribe el equipo: origen, traducido y, si los hay, los del destino."""
+    j = toks.index('destination') if 'destination' in toks else len(toks)
+    return tuple(toks[:min(2, j)] + toks[j + 2:j + 4])
+
+
+def contadores_nat(run, dev):
     """1.8.0: las reglas salieron de la configuración porque show nat detail está cortado o filtrado (copias): las que sí se
-    vieron ahí conservan sus contadores."""
-    vistas = dict(((n['section'], n['line'], n['type'], n['real_if'], n['mapped_if']), n) for n in dev.nat_vistas)
-    for n in dev.nat:
-        v = vistas.get((n['section'], n['line'], n['type'], n['real_if'], n['mapped_if']))
-        if v is not None:
+    vieron ahí conservan sus contadores, y las que la configuración no trae se conservan enteras y se avisa."""
+    escritas = {}
+    for e in dev.cfg.get('nat_config', ()) if dev.nat_vistas else ():
+        escritas[e['ref']] = tuple(x for x in (e['original'], e['translated'], e['dst_original'], e['dst_translated']) if x)
+    nuevas = []
+    for v in dev.nat_vistas:
+        suyas = [n for n in dev.nat if (n['type'], n['real_if'], n['mapped_if']) == (v['type'], v['real_if'], v['mapped_if']) and
+                 escritas.get(n['ref']) == _nombres_nat(v['spec'].split())]
+        if suyas:
+            n = next((n for n in suyas if (n['section'], n['line']) == (v['section'], v['line'])), suyas[0])
             n['translate_hits'], n['untranslate_hits'] = v['translate_hits'], v['untranslate_hits']
+        else:
+            v.setdefault('data_source', 'runtime')
+            nuevas.append(v)
+    dev.nat += nuevas
+    for c in dev.commands:
+        if c['parser'] == 'parse_asa_nat_detail' and any(_ref_inside(v['ref'], c['file'], c['line_start'], c['line_end']) for v in nuevas):
+            avisar_de_mas(run, dev, c, ref(c['file'], c['line_start']), ref(dev.config_blocks[-1]['file'], dev.config_blocks[-1]['start']),
+                          'it is kept')
 
 
 def finalize_v12(run, dev):
@@ -272,7 +292,7 @@ def finalize_v12(run, dev):
     _merge_vlans(dev)
     _config_port_channels(dev)
     _config_nat_rules(dev)
-    contadores_nat(dev)
+    contadores_nat(run, dev)
     _drop_self_discovery(dev)
 
 

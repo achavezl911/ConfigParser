@@ -134,9 +134,19 @@ class DeviceData(object):
         return out
 
     def config_hides(self, *lineas):
-        """True si el alcance es 'filtrada' y algún patrón de exclusión casa con alguna de las líneas de ejemplo."""
-        pats = [patron_exclusion(p) for p in self.config_exclusions()]
-        return any(p is not None and p.search(ln) for p in pats for ln in lineas)
+        """True si el alcance es 'filtrada' y algún patrón de exclusión casa con alguna de las líneas de ejemplo. 1.8.0: si se suman
+        dos filtradas (copias), una línea solo falta si la quitan las dos; la que no enseña su final no prueba que se vería."""
+        if self.config_scope() != 'filtrada':
+            return False
+        filtradas = [cb for cb in self.config_blocks if cb.get('exclude') is not None]
+        pats = [[patron_exclusion(p) for p in cb['exclude']] for cb in filtradas if cb.get('closed')] or \
+            [[patron_exclusion(p) for cb in filtradas for p in cb['exclude']]]
+        return any(all(any(p is not None and p.search(ln) for p in suyos) for suyos in pats) for ln in lineas)
+
+    def puertas(self, acl):
+        """Las líneas que aplicarían esa lista en cada interfaz con nombre."""
+        nombres = sorted(set(r['nameif'] for r in self.ifaces.values() if r['nameif'])) or ['x']
+        return ['access-group %s in interface %s' % (acl, n) for n in nombres]
 
     def latest_full_config(self):
         """Última configuración completa o filtrada del equipo: bloque, marca 'Last configuration change', huella

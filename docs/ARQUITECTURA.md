@@ -107,7 +107,7 @@ ConfigParser/
 │   ├── manejador_acp.py        # adaptador entre Netcap y el motor ACP (§7, §13)
 │   ├── acp_politica.py         # 1.1.0: reporte ACP -> política normalizada para las verificaciones (§13)
 │   ├── netcap_parser.py        # Netcap: fachada que carga y reexporta el paquete netcap/ (§16)
-│   ├── netcap/                 # paquete de Netcap (1.9.1): 55 módulos ordenados por capas (§16)
+│   ├── netcap/                 # paquete de Netcap (1.9.1): 56 módulos ordenados por capas (§16)
 │   │   ├── __init__.py         # solo docstring (igual en cada subpaquete)
 │   │   ├── constantes.py, esquema.py, util.py, …, pipeline.py, selftest.py, cli.py
 │   │   ├── redaccion/          # reglas, redactor y autochequeo de secretos
@@ -742,7 +742,7 @@ que los parsers existentes bastan: faltaba reconocer el contenedor.
 
 ### 16.1. Objetivo
 
-Desde Netcap 1.7.0 el código de Netcap vive en el paquete `motor/netcap/`, en 55 módulos ordenados por capas, y
+Desde Netcap 1.7.0 el código de Netcap vive en el paquete `motor/netcap/`, en 56 módulos ordenados por capas, y
 `motor/netcap_parser.py` es la fachada que los carga y reexporta. El comportamiento no cambia: con las mismas
 entradas, las tablas, los reportes, los hallazgos y el código de salida son los de la 1.3.0. Quien usa Netcap
 (orquestador, manejador ACP, pruebas, línea de comandos) no cambia: `netcap_parser.<nombre>` sigue existiendo para
@@ -788,7 +788,8 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS y RouterOS adicionales, y `show running-configuration` de Dell OS10 e ISE, que no escribe `end`: no por eso está cortada, pero un corte ya visto se conserva (§21.4) |
 | `parsers.complementarios` | Parsers añadidos en Netcap 1.2.0: failover, rutas, transceptores, errores, STP, OSPF y BGP ampliados, pf |
 | `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
-| `copias` | 1.8.0: qué captura vale cuando el mismo comando de un equipo aparece varias veces. `abrir_copia` la lee aparte y `elegir_copias` pasa al equipo la que vale (§21.5) |
+| `piezas` | 1.8.0: qué enseña cada salida de `UNA_COPIA`, qué enseña de más que otra (`de_mas`) y cómo se suman las incompletas (`sumar`, §21.5) |
+| `copias` | 1.8.0: qué captura vale cuando el mismo comando de un equipo aparece varias veces. `abrir_copia` la lee aparte y `elegir_copias` pasa al equipo la que vale o la suma de las incompletas (§21.5) |
 | `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support`. `_close_block` es el único lugar que asigna el estado de una salida (§21.4) |
 | `corrida` | Clase `Run`: estado de una corrida completa. `elegir_copias` se llama con todos los archivos leídos y antes de evaluar; `avisar_reemplazo` y `avisar_copias` nombran las capturas que se contradicen (§21.5) |
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense) y cobertura de ACE |
@@ -1419,39 +1420,57 @@ suele ir al final no sirve, y **el prompt tampoco**: también sale tras un corte
 
 ### 21.5. Qué copia vale
 
-De una configuración y de cada salida de `fuentes.UNA_COPIA` (listas de reglas, NAT detallado, failover) vale **una** captura:
-sumar dos, o quedarse con la primera, tapa lo que falta e inventa lo que ya no está. El segmentador las lee aparte
-(`copias.abrir_copia`) y el equipo no recibe nada de ellas. Con todos los archivos leídos, `copias.elegir_copias` escoge y
-vuelve a leer la que vale sobre el equipo. Así la regla es la misma en un archivo que en varios, y **de una copia que no
-vale no queda nada que evaluar**: ni líneas, ni interfaces, ni listas aplicadas, ni secretos. Su bloque sigue en
-`configs_sanitized/`, marcado, y sus secretos se siguen redactando y contando (SEC-01).
+De una configuración y de cada salida de `fuentes.UNA_COPIA` (listas de reglas, NAT detallado, failover) vale **una**
+captura, si está entera: sumar otra tapa lo que falta e inventa lo que ya no está. Pero **elegir una copia nunca tira lo que
+solo enseña otra**. El segmentador las lee aparte (`copias.abrir_copia`) y el equipo no recibe nada de ellas. Con todos los
+archivos leídos, `copias.elegir_copias` escoge y vuelve a leer sobre el equipo. Así la regla es la misma en un archivo que en
+varios, y no depende del orden ni del nombre de los archivos:
+
+- **Hay una entera:** manda ella, y de las demás no queda nada que evaluar: ni líneas, ni interfaces, ni secretos. Si una
+  incompleta enseña algo que la entera no trae, aviso que nombra las dos, código 2 y verificación en parte (`aporta` en su
+  fila de `dev.commands`; `fuentes.aportan`).
+- **No hay ninguna entera:** se suma lo que enseña cada una (`piezas.sumar`), y la verificación queda en parte.
+- **Una cortada no prueba nada con su última línea** (`Copia.corte`): puede ser el principio de otra. Cuenta como regla solo
+  si nadie más enseña una que empiece así. La marca de Ctrl-C no es parte de la línea, y corta aunque detrás haya un renglón
+  en blanco.
+- **Una filtrada nunca está entera**, aunque lo parezca (`show access-control-config | include Rule` trae todos los títulos).
+- **Dos enteras que difieren avisan siempre**, también si a una le falta una lista completa o si no enseña su cierre.
+
+El bloque de una configuración que no vale sigue en `configs_sanitized/`, marcado, y sus secretos se siguen redactando y
+contando (SEC-01).
 
 **El mismo comando** es el mismo parser con las mismas palabras ya desabreviadas, los mismos argumentos y el mismo filtro
 (`registro.identidad`, en `ident` de cada fila de `dev.commands`): `sh access-l` y `show access-list` son uno; `sh run`, `show
 running-config` y `write terminal`, también. Un argumento o un filtro lo hacen otro. Un comando con una palabra tapada solo
 es igual a sí mismo.
 
-1. **Configuraciones** (pedidas enteras, o con un filtro que solo excluye). Gana la cerrada; luego, la entera hasta donde se
-   ve; de dos en las que una son las primeras líneas de la otra, la larga; la del último cambio más reciente (`Last
-   configuration change`, `: Written by`, `Running configuration last done at`, `<revision>`); la que no tiene filtro; la que
-   se leyó después. Entre dos cortadas, la más larga. Si las dos están enteras y difieren, aviso y código 2. No difieren por
-   una marca de hora, por cómo se tapó un secreto, por los valores que agrega `all` ni, en EdgeOS, por el formato.
-   Una sección suelta (`show running-config interface X`) no es una copia: se suma.
-2. **La guardada** (`show startup-config`, entera o por partes) cuenta solo si no hay una en uso. Si la hay, `run.log` dice que
-   no se evaluó. Si no la hay, las verificaciones que miran la configuración lo dicen: `configuration taken from show
-   startup-config`.
-3. **`UNA_COPIA`.** Gana la entera; la de más registros; la de más líneas; la de contadores mayores (solo suben); y el
-   contenido. El orden de lectura no cuenta. Una filtrada cede ante la entera. Si dos enteras difieren sin contar contadores,
-   aviso y código 2.
-4. **Listas de acceso:** la copia se elige por nombre, entre `show access-list` y `show access-list NOMBRE`. De una captura
-   cortada valen las listas que están enteras (traen los elementos que declaran, o tienen otra detrás). Si de una no hay
-   ninguna entera, se suma lo que solo enseña un filtro.
-5. **La configuración en uso, cerrada y sin filtro, suple** a una lista cortada, filtrada, vacía o con error y a un NAT
-   cortado o filtrado. Se conservan los contadores que sí se vieron, y FW-02 queda parcial. Si la lista está entera, vale
-   la lista. Si de la configuración falta una parte y no se ve ningún `access-group`, no se sabe qué listas están aplicadas:
-   se evalúan todas, menos en FW-02 (que nada coincida no dice que la regla sobre), que da el motivo.
+**Entre dos enteras** gana la posterior, si se sabe cuál es: por el último cambio de la configuración en uso o por el `show
+clock` de su archivo (`copias._posterior`). La hora de una configuración guardada no dice cuándo se capturó, y dos horas que
+se contradicen no dicen nada. Si no se sabe, gana la que da más hallazgos, por gravedad (`verificaciones.motor.hallazgos_de`):
+un equipo en `Failed` gana a uno en `Standby Ready`. Luego, la de más registros, la de más líneas, la de contadores mayores
+(solo suben) y el contenido.
+
+1. **Configuraciones** (pedidas enteras, o con un filtro que solo excluye). Gana la entera sin filtro; de dos en las que una
+   son las primeras líneas de la otra, la larga; y entre las demás, la regla de arriba (`Last configuration change`, `:
+   Written by`, `Running configuration last done at`, `<revision>`). No difieren por una marca de hora, por cómo se tapó un
+   secreto, por los valores que agrega `all` ni, en EdgeOS, por el formato. De las cortadas y las filtradas se suman las que
+   enseñan líneas que las otras no traen, y las reglas de una lista repartida se ponen en su sitio (`copias._intercalar`). Una
+   línea que quita un filtro solo falta si la quitan todos. Una sección suelta (`show running-config interface X`) no es una
+   copia: se suma.
+2. **La guardada** (`show startup-config`, entera o por partes) cuenta si no hay una en uso, o por lo que una en uso **cortada**
+   no alcanza a mostrar: lo que va detrás de su última sección a la vista (`copias._resto`), con aviso. Los hallazgos que
+   salen de ella lo dicen, y también las verificaciones: `configuration taken from show startup-config`, o `what the cut
+   running configuration does not show is taken from show startup-config`. Si no, `run.log` dice que no se evaluó.
+3. **Listas de acceso:** la copia se elige por nombre, entre `show access-list` y `show access-list NOMBRE`. De una captura
+   cortada valen las listas que están enteras: traen los elementos que declaran, o tienen otra detrás, sin contar una última
+   regla a la que no se le ve el contador.
+4. **La configuración suple** a una lista cortada, filtrada, vacía o con error y a un NAT cortado o filtrado: sus reglas, los
+   contadores que sí se vieron y, con aviso, las que la configuración no trae. Si está entera, cerrada y sin filtro y la lista
+   no enseña nada más, solo FW-02 queda en parte. Si la lista está entera, vale la lista.
+5. **De una lista no se sabe si está aplicada** mientras ninguna configuración enseñe dónde estaría su `access-group`
+   (`vistas._sin_aplicar`): cuenta, menos en FW-02 (que nada coincida no dice que la regla sobre), que da el motivo.
 6. **El corte siempre avisa.** Una copia que no vale y termina sin prompt, con otro contenido, da `Truncated block`, como
-   cualquier corte. Una copia entera del mismo comando tapa a la incompleta en la cobertura (`superseded` en su fila).
+   cualquier corte. Una copia que no enseña nada que no traiga la que vale no cuenta en la cobertura (`superseded` en su fila).
 7. **Lo demás se une** (interfaces, rutas, vecinos). El nombre largo de una interfaz gana al corto, y una dirección repetida
    no es secundaria.
 

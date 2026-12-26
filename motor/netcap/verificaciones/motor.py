@@ -11,8 +11,9 @@ from ..util import _unique, host_key, ref, si_no
 from .. import fuentes
 from ..ipv4 import is_ipv4
 from ..redaccion.reglas import CLASS_SECRET
-from ..modelo import iface_key
+from ..modelo import _ref_inside, determine_platform, iface_key
 from ..dominios import iface_domain
+from ..parsers.cisco import unidades_degradadas
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
 from .ayudas import (INFERRED_NOTE_RE, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG, MOTIVOS_SYSLOG,
@@ -61,11 +62,18 @@ class CheckEngine(CheckEngineV12):
                               'reason': reason})
 
     def say_saved(self, devices):
-        """1.8.0 (M2): sin una configuración en uso se evalúa la guardada, y las verificaciones que la miran lo dicen."""
-        saved = set(d.device_id for d in devices if 'config_saved' in d.flags)
-        for c in self.coverage:
-            if c['device_id'] in saved and c['evaluated'] == 'yes' and 'config' in fuentes.USA.get(c['check'], ()):
-                c['reason'] += fuentes.DE_GUARDADA
+        """1.8.0 (M2): sin una configuración en uso se evalúa la guardada; si está cortada, por lo que no alcanza a mostrar. Lo dicen
+        las verificaciones que la miran y los hallazgos que salen de ella."""
+        for dev in devices:
+            dice = [t for k, t in (('config_saved', fuentes.DE_GUARDADA), ('config_saved_rest', fuentes.RESTO_GUARDADA)) if k in dev.flags]
+            for c in self.coverage if dice else ():
+                if c['device_id'] == dev.device_id and 'config' in fuentes.USA.get(c['check'], ()) and (
+                        c['evaluated'] == 'yes' or dice == [fuentes.RESTO_GUARDADA] and c['reason'].startswith(fuentes.PARTE)):
+                    c['reason'] += dice[0]
+            guardadas = [(cb['file'], cb['start'], cb['end']) for cb in dev.config_blocks if cb.get('startup')]
+            for f in self.findings if dice else ():
+                if f['device_id'] == dev.device_id and any(_ref_inside(f['evidence_ref'], *donde) for donde in guardadas):
+                    f['description'] += fuentes.EN_GUARDADA
 
     def settle(self, devices):
         """1.8.0 (M3): una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
@@ -659,11 +667,7 @@ class CheckEngine(CheckEngineV12):
         if fo and (fo.get('state') or fo.get('this') or fo.get('other')):
             self.cover(did, 'ST-02', True, 'evaluated')
             if fo['state'] in ('On', ''):
-                hosts = [h for h in (fo.get('this'), fo.get('other')) if h]
-                bad = [h for h in hosts if re.search(r'Failed|Cold Standby|Disabled', h['state'], re.I)]
-                other = fo.get('other')
-                if other and other['state'] not in ('Standby Ready', 'Active') and other not in bad:
-                    bad.append(other)
+                bad = unidades_degradadas(fo)
                 if bad:
                     self.add('ST-02', 'high', did, 'failover', 'Degraded failover: %s.'
                              % ', '.join('%s %s' % (h['role'], h['state']) for h in bad), fo['ref'])
@@ -728,6 +732,31 @@ def flow_rows(run):
     out.sort(key=lambda r: (r['device'], r['src_zone'], r['dst_zone'], r['src_ip'], r['dst_ip'], r['protocol'],
                             str(r['dst_port']), r['action'], r['rule']))
     return out
+
+
+def hallazgos_de(run, dev, parte):
+    """1.8.0 (M2): cuántos hallazgos da por sí sola una captura, por gravedad, para elegir entre dos que se contradicen cuando no se
+    sabe cuál es posterior. `parte` es un equipo que solo la leyó a ella; lo demás sale del equipo."""
+    parte.device_id = dev.device_id
+    if parte.config_blocks:
+        parte.acl_rows = parte.cfg.get('acl_config_rows', [])
+    else:
+        parte.ifaces = dict((k, dict(rec)) for k, rec in dev.ifaces.items())
+        parte.flags = parte.flags | dev.flags
+        parte.config_blocks, parte.objects = dev.config_blocks, dev.objects
+    parte.prompt_families, parte.platform_hits = dev.prompt_families, dev.platform_hits | parte.platform_hits
+    parte.platform = determine_platform(parte)
+    for rec in parte.ifaces.values():
+        rec['domain'], rec['domain_source'] = run.resolver.resolve_iface(dev.device_id, rec)
+    eng, notas = CheckEngine(run), list(run.counter_notes)
+    eng.firewall(parte, build_rule_views(run, parte))
+    eng.nat(parte)
+    eng.state(parte)
+    if parte.config_blocks is not dev.config_blocks:
+        eng.mgmt(parte)
+        eng._fw11_fw12(parte)
+    run.counter_notes[:] = notas
+    return tuple(sum(f['severity'] == s for f in eng.findings) for s in SEVERITIES)
 
 
 def evaluate_checks(run, devices, flows):

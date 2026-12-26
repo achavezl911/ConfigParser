@@ -8,6 +8,7 @@ import re
 from ..constantes import PROTOCOL_NUMBERS, UNKNOWN_DOMAIN
 from ..util import to_int
 from ..ipv4 import iface_net, is_ipv4, make_net
+from ..comandos import filtro_normal, patron_exclusion
 from ..dominios import all_domains, iface_domain
 from ..parsers.cisco import PORT_OPS, _take_port, port_number
 
@@ -311,7 +312,8 @@ def build_ftd_views(run, dev):
         v = _new_view(dev, name, name, 'user', '', ar['ref'])
         v['order'] = len(views) + 1
         _apply_acc_rule(v, ar)
-        for sn in _acc_networks(_acc_field(ar, 'source networks')) or ['any']:
+        # 1.8.0: de una regla de la que solo se ve el título no se sabe a qué tráfico toca
+        for sn in (_acc_networks(_acc_field(ar, 'source networks')) or ['any']) if v['action'] else ():
             for dn in _acc_networks(_acc_field(ar, 'destination networks')) or ['any']:
                 for svc in _acc_services(_acc_field(ar, 'destination ports')) or [(None, 0, 65535)]:
                     row = {'protocol': svc[0] or 'ip', 'src': sn, 'dst': dn, 'action': 'permit' if
@@ -502,6 +504,30 @@ def expand_ace_row(dev, row, cap=ACE_EXPANSION_CAP):
     return out
 
 
+def _sin_aplicar(dev, acl):
+    """1.8.0: True si alguna configuración enseñaría el access-group de la lista y no está. No lo dice una sin ninguno a la vista, ni
+    una con un filtro que lo quita, ni una cortada entre los access-group."""
+    lineas = dev.puertas(acl)
+    if any(t.startswith('access-group %s ' % acl) for cb in dev.config_blocks for _ln, t in cb['lines']):
+        return False   # en un fragmento del que no se supo que es de un ASA
+    for cb in dev.config_blocks:
+        if cb.get('complete') and cb.get('closed'):
+            return True
+        filtro = filtro_normal(cb['cmd'])
+        verbo, _sep, pat = filtro.partition(' ')
+        if cb.get('exclude') is not None:
+            if not any(p.search(x) for p in map(patron_exclusion, cb['exclude']) for x in lineas):
+                return True
+            continue
+        escritas = [t for _ln, t in cb['lines'] if t.strip()]
+        vistos = [i for i, t in enumerate(escritas) if t.startswith('access-group ')]
+        p = patron_exclusion(pat) if verbo in ('include', 'grep', 'egrep') and ' | ' not in filtro else None
+        if vistos and (all(p.search(x) for x in lineas) if p is not None else filtro or
+                       any(not t[0].isspace() for t in escritas[vistos[-1] + 1:-1])):
+            return True
+    return False
+
+
 def build_asa_views(run, dev):
     """Una vista por línea de ACL aplicada (access-group) en ASA."""
     views = []
@@ -509,9 +535,8 @@ def build_asa_views(run, dev):
         if acl.startswith('CSM_FW_ACL_'):
             continue
         applied = meta.get('applied', [])
-        if not applied and 'config' in dev.flags and (dev.config_scope() != 'parcial' or
-                                                      any(m.get('applied') for m in dev.acl_meta.values())):
-            continue   # 1.8.0: una configuración sin ningún access-group a la vista no dice cuáles están aplicadas
+        if not applied and 'config' in dev.flags and _sin_aplicar(dev, acl):
+            continue
         if meta.get('control_plane'):
             continue  # ACL de control-plane: filtra tráfico hacia el equipo, no tráfico de tránsito
         rows = [r for r in dev.acl_rows if r['acl'] == acl]
@@ -521,9 +546,9 @@ def build_asa_views(run, dev):
         for idx, r in enumerate(rows):
             if r['row_type'] == 'remark':
                 continue
-            by_line.setdefault(r['line'], []).append((idx, r))
+            by_line.setdefault((r['line'], r['action']), []).append((idx, r))   # 1.8.0: de dos capturas, dos reglas en una línea
         applied_ifs = [a.split(':', 1)[1] for a in applied if a.startswith('in:')]
-        for line, items in by_line.items():
+        for (line, _accion), items in by_line.items():
             first = items[0][1]
             v = _new_view(dev, '%s line %s' % (acl, line), '%s line %s' % (acl, line), 'user', first['action'],
                           first['ref'])
