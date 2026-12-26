@@ -181,7 +181,8 @@ def ace_covers(b, a, doubt=False):
         return False
     if b.proto is not None and b.proto != a.proto and not (doubt and UNREAD in (a.proto, b.proto)):
         return False
-    if b.icmp_type and b.icmp_type != a.icmp_type:
+    if b.icmp_type and b.icmp_type not in (a.icmp_type, a.icmp_type.split(' ')[0]) and not (
+            doubt and UNREAD in (a.proto, a.icmp_type, b.icmp_type)):
         return False  # ICMP de otro tipo (echo no cubre unreachable)
     if b.src_if and b.src_if != a.src_if and not (doubt and UNREAD in (a.src_if, b.src_if)):
         return False
@@ -635,8 +636,8 @@ def build_asa_views(run, dev):
         if meta.get('control_plane'):
             continue  # ACL de control-plane: filtra tráfico hacia el equipo, no tráfico de tránsito
         rows = [r for r in dev.acl_rows if r['acl'] == acl]
-        if any(r.get('acl_kind') == 'standard' for r in rows):
-            continue   # ACL estándar (split tunnel, route-map): no filtra tráfico de tránsito
+        if any(r.get('acl_kind') for r in rows):
+            continue   # estándar (split tunnel, route-map), ethertype o webtype: no filtran el tráfico IP de tránsito
         by_line = collections.OrderedDict()
         for idx, r in enumerate(rows):
             if r['row_type'] == 'remark':

@@ -5,13 +5,14 @@ import collections
 import ipaddress
 import re
 
-from ..constantes import PORT_NAMES
 from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version_zeros
 from ..ipv4 import classful_len, is_contiguous_mask, is_ipv4, make_net, mask_to_len
 from ..comandos import casa_palabra, exclusiones, patron_exclusion, resto_tras
 from ..fuentes import FINALES, ISE_RE, config_cerrada
 from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import command_tokens, register
+from .acl_cisco import clase_acl, leer_ace, sin_alias, tabla_names
+from .acl_cisco import PORT_OPS, _take_port, port_number  # noqa: F401 (los importan vistas y ayudas)
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
                       _new_neighbor, _rancid_vlan_line, expand_vlan_list, iface_shown, port_state, ports_shown,
                       route_table_shown)
@@ -865,134 +866,6 @@ def parse_asa_nat_detail(block, dev, ctx):
     return n
 
 
-ADDR_START = ('any', 'any4', 'any6', 'host', 'object', 'object-group', 'interface', 'ifc')
-PORT_OPS = ('eq', 'neq', 'lt', 'gt', 'range')
-
-
-def port_number(tok):
-    """Nombre o número de puerto -> número (None si desconocido)."""
-    if tok is None:
-        return None
-    t = tok.lower()
-    if t.isdigit():
-        return int(t)
-    return PORT_NAMES.get(t)
-
-
-def _take_addr(toks, i):
-    """Lee una dirección de una ACE ASA desde toks[i]. Devuelve (texto, i_nuevo)."""
-    if i >= len(toks):
-        return '', i
-    t = toks[i]
-    if t in ('any', 'any4', 'any6'):
-        return 'any', i + 1
-    if t == 'host' and i + 1 < len(toks):
-        return toks[i + 1] + '/32' if is_ipv4(toks[i + 1]) else toks[i + 1], i + 2
-    if t in ('object', 'object-group', 'interface', 'object-group-network-service', 'fqdn') and i + 1 < len(toks):
-        return '%s %s' % (t, toks[i + 1]), i + 2
-    if t in ('user', 'user-group', 'object-group-user', 'security-group', 'object-group-security') and i + 1 < len(toks):
-        return _take_addr(toks, i + 2)
-    if is_ipv4(t) and i + 1 < len(toks) and is_ipv4(toks[i + 1]):
-        net = make_net(t, toks[i + 1])
-        return (str(net) if net is not None else '%s %s' % (t, toks[i + 1])), i + 2
-    if '/' in t or ':' in t:
-        return t, i + 1
-    return t, i + 1
-
-
-def _take_port(toks, i):
-    """Lee un operador de puerto (eq/range/lt/gt/neq). Devuelve (texto, i_nuevo)."""
-    if i >= len(toks):
-        return '', i
-    op = toks[i]
-    if op == 'eq' and i + 1 < len(toks):
-        p = port_number(toks[i + 1])
-        return (str(p) if p is not None else toks[i + 1]), i + 2
-    if op == 'range' and i + 2 < len(toks):
-        a, b = port_number(toks[i + 1]), port_number(toks[i + 2])
-        return '%s-%s' % (a if a is not None else toks[i + 1], b if b is not None else toks[i + 2]), i + 3
-    if op == 'lt' and i + 1 < len(toks):
-        p = port_number(toks[i + 1])
-        return ('0-%d' % (p - 1) if p else 'lt ' + toks[i + 1]), i + 2
-    if op == 'gt' and i + 1 < len(toks):
-        p = port_number(toks[i + 1])
-        return ('%d-65535' % (p + 1) if p is not None else 'gt ' + toks[i + 1]), i + 2
-    if op == 'neq' and i + 1 < len(toks):
-        return 'neq ' + toks[i + 1], i + 2
-    return '', i
-
-
-def parse_ace_body(body, net_group=None):
-    """Interpreta el cuerpo de una ACE de ASA/FTD (desde la acción).
-
-    net_group(nombre) -> True si el object-group es de red (se conoce en la configuración); resuelve la
-    ambigüedad 'object-group A object-group B' (A puede ser grupo de puertos de origen o red destino).
-    """
-    ace = {'action': '', 'protocol': '', 'src_if': '', 'src': '', 'src_port': '', 'dst_if': '', 'dst': '',
-           'dst_port': '', 'rule_id': '', 'hitcnt': None, 'inactive': False, 'log': False}
-    m = re.search(r'\(hitcnt=(\d+)\)', body)
-    if m:
-        ace['hitcnt'] = int(m.group(1))
-    if re.search(r'\binactive\b', body):
-        ace['inactive'] = True
-    m = re.search(r'\brule-id (\d+)', body)
-    if m:
-        ace['rule_id'] = m.group(1)
-    m = re.search(r'\btime-range (\S+)', body)
-    if m:
-        ace['time_range'] = m.group(1)   # ACE condicionada: no cubre siempre a las siguientes
-    if re.search(r'\b(?:log|event-log)\b', body):
-        ace['log'] = True
-    core = re.split(r'\s(?:rule-id|log|event-log|time-range|inactive|\(hitcnt=)', ' ' + body, maxsplit=1)[0].split()
-    if not core:
-        return ace
-    i = 0
-    ace['action'] = core[i].lower()
-    i += 1
-    if i < len(core):
-        if core[i] in ('object-group', 'object') and i + 1 < len(core):
-            ace['protocol'] = '%s %s' % (core[i], core[i + 1])
-            i += 2
-        else:
-            ace['protocol'] = core[i].lower()
-            i += 1
-    if i + 1 < len(core) and core[i] == 'ifc':
-        ace['src_if'] = core[i + 1]
-        i += 2
-    ace['src'], i = _take_addr(core, i)
-    if i < len(core) and core[i] in PORT_OPS:
-        ace['src_port'], i = _take_port(core, i)
-    elif (i + 2 < len(core) and core[i] == 'object-group' and
-          not (net_group is not None and net_group(core[i + 1]))):
-        nxt = core[i + 2]
-        src_port = False
-        if nxt != 'object-group' and (nxt in ADDR_START or is_ipv4(nxt)):
-            src_port = True   # 'object-group A host X': A solo puede ser de puertos de origen
-        elif nxt == 'object-group' and i + 3 < len(core):
-            # 'object-group A object-group B': lo habitual es destino A + puertos destino B; A es de puertos de origen
-            # solo si después de B sigue la especificación de puertos destino, o si B es un grupo de red conocido.
-            after = core[i + 4:]
-            if (after and (after[0] in PORT_OPS or after[0] == 'object-group')) or \
-                    (net_group is not None and net_group(core[i + 3])):
-                src_port = True
-        if src_port:
-            ace['src_port'] = 'object-group ' + core[i + 1]
-            i += 2
-    if i + 1 < len(core) and core[i] == 'ifc':
-        ace['dst_if'] = core[i + 1]
-        i += 2
-    ace['dst'], i = _take_addr(core, i)
-    if i < len(core) and core[i] in PORT_OPS:
-        ace['dst_port'], i = _take_port(core, i)
-    elif i + 1 < len(core) and core[i] == 'object-group':
-        ace['dst_port'] = 'object-group ' + core[i + 1]
-        i += 2
-    elif i < len(core) and ace['protocol'] in ('icmp', 'icmp6', '1', '58'):
-        ace['dst_port'] = core[i]  # tipo ICMP (echo, unreachable, número...)
-        i += 1
-    return ace
-
-
 @register(('cisco',), ['show:2 access-list:2', 'show:2 access-list:2 <ARG>'])
 def parse_asa_access_list(block, dev, ctx):
     """show access-list (ASA/FTD): ACE efectivas, padres de object-group, rule-id, hitcnt, remarks."""
@@ -1003,8 +876,9 @@ def parse_asa_access_list(block, dev, ctx):
     sections = {}
     declared = {}
     n = 0
+    tabla = tabla_names(dev, ())   # con 'names', el equipo también escribe aquí los alias
     for ln, t in block.lines:
-        s = t.strip()
+        s = sin_alias(tabla, t.strip())
         m = re.match(r'^access-list (\S+); (\d+) elements', s)
         if m:
             declared[m.group(1)] = int(m.group(2))
@@ -1036,20 +910,9 @@ def parse_asa_access_list(block, dev, ctx):
             rows.append(base)
             n += 1
             continue
-        if kind == 'standard':
-            # ACL estándar (split tunnel, route-map): la dirección es el destino
-            base['acl_kind'] = 'standard'
-            parts = re.split(r'\s(?:\(hitcnt=|0x[0-9a-f]+\b)', ' ' + body, maxsplit=1)[0].split()
-            ace = parse_ace_body(body)
-            ace['action'] = parts[0].lower() if parts else ''
-            ace['protocol'] = 'ip'
-            ace['src'] = 'any'
-            ace['src_port'] = ace['dst_port'] = ''
-            ace['dst'] = _take_addr(parts, 1)[0] if len(parts) > 1 else 'any'
-        else:
-            if net_groups is None:
-                net_groups = set(o['name'] for o in dev.objects if o['kind'] == 'object-group network')
-            ace = parse_ace_body(body, net_group=net_groups.__contains__ if net_groups else None)
+        if net_groups is None:
+            net_groups = set(o['name'] for o in dev.objects if o['kind'] == 'object-group network')
+        ace = leer_ace(kind, body, net_group=net_groups.__contains__ if net_groups else None)
         base.update(ace)
         if indented and last_top is not None and last_top['line'] == line_no and last_top['acl'] == acl:
             base['parent'] = last_top
@@ -1287,21 +1150,17 @@ def _config_acl_row(dev, toks, line, ref_, block_id):
             if section:
                 meta.setdefault('cfg_rule_sections', {})[rid] = section
         return row
-    if kind == 'standard':
-        parts = body.split()
-        row['acl_kind'] = 'standard'
-        row['action'] = parts[0].lower() if parts else ''
-        row['protocol'] = 'ip'
-        row['src'] = 'any'
-        row['dst'], _i = _take_addr(parts, 1) if len(parts) > 1 else ('any', 0)
+    if clase_acl(kind):
+        row.update(leer_ace(kind, body))
         return row
     net_groups = set(o['name'] for o in dev.objects if o['kind'] == 'object-group network')
-    row.update(parse_ace_body(body, net_group=net_groups.__contains__))
+    row.update(leer_ace(kind, body, net_group=net_groups.__contains__))
     return row
 
 
 def _parse_asa_config(block, dev, ctx):
     n = 0
+    tabla = tabla_names(dev, block.lines)
     ctxl = None
     cur_if = None
     obj = None
@@ -1312,6 +1171,7 @@ def _parse_asa_config(block, dev, ctx):
         if t.startswith('!'):
             ctxl = None
             continue
+        t = sin_alias(tabla, t)
         if not t[0].isspace():
             s = t.strip()
             toks = s.split()
