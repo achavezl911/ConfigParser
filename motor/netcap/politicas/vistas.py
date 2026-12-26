@@ -509,8 +509,9 @@ def build_asa_views(run, dev):
         if acl.startswith('CSM_FW_ACL_'):
             continue
         applied = meta.get('applied', [])
-        if not applied and 'config' in dev.flags:
-            continue
+        if not applied and 'config' in dev.flags and (dev.config_scope() != 'parcial' or
+                                                      any(m.get('applied') for m in dev.acl_meta.values())):
+            continue   # 1.8.0: una configuración sin ningún access-group a la vista no dice cuáles están aplicadas
         if meta.get('control_plane'):
             continue  # ACL de control-plane: filtra tráfico hacia el equipo, no tráfico de tránsito
         rows = [r for r in dev.acl_rows if r['acl'] == acl]

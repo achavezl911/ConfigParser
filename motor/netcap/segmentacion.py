@@ -16,8 +16,9 @@ from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
 from .redaccion.crudo import TECH_RAW_REASON, raw_block_secret_reason, raw_candidate_redact, tech_raw_safe
 from .fuentes import CONFIG, FINALES, estado_de_error, no_reconocida, trae_cierre
 from .modelo import Block, DeviceData
-from .parsers.registro import find_parser
+from .parsers.registro import find_parser, identidad
 from .parsers.comunes import RANCID_HEADER_RE
+from .copias import abrir_copia
 
 
 # =============================================================================
@@ -651,6 +652,9 @@ class FileProcessor(object):
                 b.truncated = True
             else:   # un respaldo es el archivo entero; una configuración pedida con filtro no prueba que algo falte
                 b.no_end = at_eof and not b.backup and not parte
+        # 1.8.0 (M2): qué comando es; con una palabra tapada solo es igual a sí mismo
+        b.ident = identidad(b.family, b.cmd_entero()) if '<REDACTED' not in b.cmd else ((b.cmd,), (b.ref(),), '')
+        copia = None
         status = ''
         records = 0
         if b.control:
@@ -661,10 +665,12 @@ class FileProcessor(object):
             status = 'source_error'  # el equipo respondió con error (comando mal escrito o no soportado)
         elif b.parser is not None:
             ctx = ParseContext(self, b)
-            ncfg = len(dev.config_blocks) + len(dev.export_config_blocks)
+            copia = abrir_copia(b)   # de este comando vale una sola captura: se lee aparte y se elige al final
+            donde = copia.dev if copia else dev
+            ncfg = len(donde.config_blocks) + len(donde.export_config_blocks)
             try:
-                res = b.parser(b, dev, ctx)
-                b.is_config = len(dev.config_blocks) + len(dev.export_config_blocks) > ncfg
+                res = b.parser(b, donde, ctx)
+                b.is_config = len(donde.config_blocks) + len(donde.export_config_blocks) > ncfg
                 records = int(res or 0)
                 if b.truncated:
                     status = 'truncated'
@@ -725,7 +731,9 @@ class FileProcessor(object):
                              'command': b.cmd, 'status': status, 'parser': b.parser_name if status != 'control' else '',
                              'records': records if (b.parser is not None and status != 'error') else '',
                              'validated': b.validated if b.parser is not None else '',
-                             'family': b.family, 'filtered': b.has_filter()})
+                             'family': b.family, 'filtered': b.has_filter(), 'ident': b.ident})
+        if copia:
+            dev.copias.append(copia.cerrar(dev.commands[-1], dev))
         if SESSION_END_RE.match(b.cmd.strip()):
             self.last_cmd_ended = True
 

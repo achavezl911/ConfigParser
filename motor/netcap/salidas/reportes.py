@@ -389,7 +389,7 @@ def config_sanitized_files(dev):
                                  'complete': bool(cb['complete'])},
                                 **({'evaluated': 'no (identical to another capture of the same device)'}
                                    if cb.get('duplicate') else
-                                   ({'evaluated': 'no (replaced by a newer configuration)'}
+                                   ({'evaluated': 'no (%s)' % cb.get('why', 'replaced by a newer configuration')}
                                     if cb.get('superseded') else {})))
                            for cb in blocks],
                 'omitted_lines_certificates': _ranges(omitted),

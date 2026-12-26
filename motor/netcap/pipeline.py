@@ -128,6 +128,7 @@ def run_pipeline(opts):
         profile_file(run, info, i)   # 1.6.1 (161-H): perfil de un texto sin prompts
         # EN-B3: después del perfil, con el estado final (el modo script puede dejarlo parsed)
         run.log('File %s: %s, %d device(s)' % (info.name, info.status, len(info.devices)))
+    run.elegir_copias()   # 1.8.0 (M2)
     register_acp_policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
     devices = [run.registry[k] for k in sorted(run.registry)]
     for dev in devices:

@@ -60,6 +60,13 @@ class CheckEngine(CheckEngineV12):
         self.coverage.append({'device_id': device_id, 'check': check, 'evaluated': si_no(evaluated),
                               'reason': reason})
 
+    def say_saved(self, devices):
+        """1.8.0 (M2): sin una configuración en uso se evalúa la guardada, y las verificaciones que la miran lo dicen."""
+        saved = set(d.device_id for d in devices if 'config_saved' in d.flags)
+        for c in self.coverage:
+            if c['device_id'] in saved and c['evaluated'] == 'yes' and 'config' in fuentes.USA.get(c['check'], ()):
+                c['reason'] += fuentes.DE_GUARDADA
+
     def settle(self, devices):
         """1.8.0 (M3): una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
         que no se evaluó porque «no hay» algo nombra también la salida a la que le falta una parte."""
@@ -123,8 +130,11 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'FW-02', False, 'cannot be evaluated from the ACP PDF (it has no hit counters); '
                        'see FL-05')
         elif is_fw and counters:
-            self.cover(did, 'FW-02', True, 'evaluated')
-            for v in counters:
+            # 1.8.0: sin saber si la lista está aplicada (vistas.build_asa_views), que nada coincida no dice que la regla sobre
+            known = [v for v in counters if not v.get('acl') or v['applied'] or 'config' not in dev.flags]
+            self.cover(did, 'FW-02', len(known) == len(counters), 'evaluated' if len(known) == len(counters) else
+                       'no access-group in the captured configuration')
+            for v in known:
                 if v['hits_acl'] == 0 and (v['hits_policy'] in (None, 0)):
                     self.add('FW-02', 'low', did, v['object'], 'User rule "%s" with zero hits.'
                              % (v['name'] or v['object']), v['ref'])
@@ -764,6 +774,7 @@ def evaluate_checks(run, devices, flows):
         eng.clock(dev)
         eng.v12_checks(dev, devices_real)
     eng.cross_device(devices_real)
+    eng.say_saved(devices_real)
     eng.settle(devices_real)
     for dev in acp_devs:
         done = set(c['check'] for c in eng.coverage if c['device_id'] == dev.device_id)

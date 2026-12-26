@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""PARSER_REGISTRY, @register, _p2 y find_parser"""
+"""PARSER_REGISTRY, @register, _p2, find_parser e identidad"""
 
-from ..comandos import command_matches
+import re
+
+from ..comandos import command_matches, desabreviar, filtro_normal
 
 
 # =============================================================================
@@ -52,6 +54,31 @@ def find_parser(family, cmd):
     if family == 'clish':
         return find_parser('cisco', cmd)   # el FTD acepta en CLISH comandos de lina (show route, show failover...)
     return None, None
+
+
+# Otras formas de pedir la misma salida
+MISMO_COMANDO = {('write', 'terminal'): ('show', 'running-config'), ('more', 'system:running-config'): ('show', 'running-config'),
+                 ('show', 'running-configuration'): ('show', 'running-config')}
+_PF_DETALLE_RE = re.compile(r'^-v+$')   # 'pfctl -sr -vv': la misma lista, con sus contadores
+
+
+def identidad(family, cmd):
+    """1.8.0: qué comando es, sin importar cómo se tecleó: (palabras completas, argumentos, filtro). Dos capturas con la
+    misma identidad son copias de la misma salida. Con una palabra tapada no se sabe cuál es (lo decide quien llama)."""
+    tokens, filtro = command_tokens(family, cmd), filtro_normal(cmd)
+    if family == 'pfsense':
+        tokens = [t for t in tokens if not _PF_DETALLE_RE.match(t)]
+        if tokens[:2] in (['pfctl', '-s'], ['pfctl', '-sr'], ['pfctl', '-sn']):   # '-s rules' es '-sr'
+            corto = tokens[1] == '-s'
+            que = tokens[2][:1] if corto and len(tokens) > 2 else tokens[1][2:]
+            return ('pfctl', que), tuple(tokens[3 if corto else 2:]), filtro
+    for fams, spec, _func, _validated in PARSER_REGISTRY:
+        found = desabreviar(tokens, spec) if family in fams and not callable(spec) else None
+        if found is not None:
+            return MISMO_COMANDO.get(found[0], found[0]), tuple(a for a in found[1] if a != 'without-paging'), filtro
+    if family == 'clish':
+        return identidad('cisco', cmd)   # como find_parser
+    return tuple(t.lower() for t in tokens), (), filtro
 
 
 def _p2(families, spec):

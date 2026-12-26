@@ -107,7 +107,7 @@ ConfigParser/
 │   ├── manejador_acp.py        # adaptador entre Netcap y el motor ACP (§7, §13)
 │   ├── acp_politica.py         # 1.1.0: reporte ACP -> política normalizada para las verificaciones (§13)
 │   ├── netcap_parser.py        # Netcap: fachada que carga y reexporta el paquete netcap/ (§16)
-│   ├── netcap/                 # paquete de Netcap (1.9.1): 52 módulos ordenados por capas (§16)
+│   ├── netcap/                 # paquete de Netcap (1.9.1): 55 módulos ordenados por capas (§16)
 │   │   ├── __init__.py         # solo docstring (igual en cada subpaquete)
 │   │   ├── constantes.py, esquema.py, util.py, …, pipeline.py, selftest.py, cli.py
 │   │   ├── redaccion/          # reglas, redactor y autochequeo de secretos
@@ -742,7 +742,7 @@ que los parsers existentes bastan: faltaba reconocer el contenedor.
 
 ### 16.1. Objetivo
 
-Desde Netcap 1.7.0 el código de Netcap vive en el paquete `motor/netcap/`, en 52 módulos ordenados por capas, y
+Desde Netcap 1.7.0 el código de Netcap vive en el paquete `motor/netcap/`, en 55 módulos ordenados por capas, y
 `motor/netcap_parser.py` es la fachada que los carga y reexporta. El comportamiento no cambia: con las mismas
 entradas, las tablas, los reportes, los hallazgos y el código de salida son los de la 1.3.0. Quien usa Netcap
 (orquestador, manejador ACP, pruebas, línea de comandos) no cambia: `netcap_parser.<nombre>` sigue existiendo para
@@ -760,7 +760,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `esquema` | `TABLE_COLUMNS`: columnas de cada tabla de salida |
 | `util` | Funciones de apoyo sin estado (rutas, hashes, huella del programa, texto, nombres seguros, celdas) |
 | `ipv4` | Direcciones, máscaras y redes IPv4 |
-| `comandos` | Comparación de comandos con abreviaturas y filtros de running-config |
+| `comandos` | Comparación de comandos con abreviaturas (`desabreviar`: palabras completas y argumentos) y filtros (`exclusiones`, `filtro_normal`) |
 | `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf) |
 | `seudonimizacion` | `Pseudonymizer` (seudónimos deterministas, solo con `seudonimizar = si`) |
 | `redaccion.reglas` | Reglas de redacción de secretos y sus funciones de contexto y forma |
@@ -770,9 +770,9 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `redaccion.depuracion` | Búsqueda de secretos en las salidas y depuración de textos (scrubber) |
 | `redaccion.autochequeo` | `SecretValueCheck`: comprobación final de que ningún secreto sale |
 | `fuentes` | 1.8.0: qué estados son incompletos y su texto, cuándo una configuración está cerrada, qué escribe cada equipo cuando no hay registros (`VACIO`), familias de parsers y de qué familias depende cada verificación. No importa nada del paquete (§21.4 y §21.6) |
-| `modelo` | Estructuras por equipo: `DeviceData`, `Record`, `Block` y auxiliares |
+| `modelo` | Estructuras por equipo: `DeviceData`, `Record`, `Block` y auxiliares. `unir_iface`: lo que no depende de qué archivo se leyó antes al unir una interfaz |
 | `dominios` | Dominios de red: heurística, `DomainResolver`, dominios por interfaz |
-| `parsers.registro` | `PARSER_REGISTRY`, `@register`, `_p2` y `find_parser` |
+| `parsers.registro` | `PARSER_REGISTRY`, `@register`, `_p2`, `find_parser` e `identidad`: qué comando es, sin importar cómo se tecleó (§21.5) |
 | `parsers.comunes` | Auxiliares compartidos por varias familias (reloj, vecinos, líneas de configuración) |
 | `parsers.clish` | FTD en CLISH |
 | `parsers.cisco` | Cisco IOS / IOS-XE / ASA / FTD diagnostic CLI y variantes NX-OS y Dell |
@@ -788,11 +788,12 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS y RouterOS adicionales, y `show running-configuration` de Dell OS10 e ISE, que no escribe `end`: no por eso está cortada, pero un corte ya visto se conserva (§21.4) |
 | `parsers.complementarios` | Parsers añadidos en Netcap 1.2.0: failover, rutas, transceptores, errores, STP, OSPF y BGP ampliados, pf |
 | `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
+| `copias` | 1.8.0: qué captura vale cuando el mismo comando de un equipo aparece varias veces. `abrir_copia` la lee aparte y `elegir_copias` pasa al equipo la que vale (§21.5) |
 | `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support`. `_close_block` es el único lugar que asigna el estado de una salida (§21.4) |
-| `corrida` | Clase `Run`: estado de una corrida completa |
+| `corrida` | Clase `Run`: estado de una corrida completa. `elegir_copias` se llama con todos los archivos leídos y antes de evaluar; `avisar_reemplazo` y `avisar_copias` nombran las capturas que se contradicen (§21.5) |
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense) y cobertura de ACE |
 | `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones |
-| `consolidacion` | Integridad y consolidación por equipo (`finalize_device`) |
+| `consolidacion` | Integridad y consolidación por equipo (`finalize_device`). `contadores_nat`: los que se vieron en un NAT incompleto (§21.5) |
 | `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL, modelo EdgeOS) |
 | `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0. Las que afirman que algo no está piden una fuente entera (§21.6) |
 | `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings`; `settle` aplica las dependencias declaradas (§21.6) |
@@ -987,7 +988,7 @@ nuevas van al final de su tabla; con una entrada que no ejercita un cambio, las 
 |---|---|---|
 | D26 | `comandos` | `exclusiones(cmd)`: lee el filtro del eco del comando. Devuelve `None` (sin filtro), la lista de patrones (todas las etapas son `exclude`, `except`, `grep -v` o `egrep -v`; `no-more`, `nomore`, `cat`, `more` y `less` son neutras: solo evitan el paginador) o `False` (otra etapa, o un patrón que no compila). Las etapas se separan por `|` con espacios; el `|` pegado es alternancia del patrón. `patron_exclusion(p)` lo compila (`_` de IOS = delimitador) |
 | D26 | `parsers.cisco`, `parsers.variantes` | `config_exclusions(block, terminador)`: con terminador y sin argumentos extra, guarda los patrones en `config_blocks[i]['exclude']`, salvo que alguno quite el propio terminador (entonces parcial). El bloque sigue sin ser `complete` |
-| D26 | `modelo` | `Device.config_scope()` (`completa`, `filtrada`, `parcial` o vacío, calculado de `config_blocks`), `config_exclusions()` y `config_hides(*líneas)`. Desde la 1.8.0, un bloque puede ser `complete` (entero hasta donde se ve: sirve para comparar capturas) y además `closed` (se ve algo que su equipo escribe después de todo lo que se busca por ausencia, `fuentes.config_cerrada`, §21.4); **solo una `closed` da alcance `completa`**. NX-OS y Dell OS10 nunca lo son; ISE, solo si se ve su última línea. Un bloque que no declara `closed` cuenta como abierto. `latest_full_config` trata igual una completa y una filtrada; a igual «Last configuration change», gana la completa; si una son las primeras líneas de la otra, la larga |
+| D26 | `modelo` | `Device.config_scope()` (`completa`, `filtrada`, `parcial` o vacío, calculado de `config_blocks`), `config_exclusions()` y `config_hides(*líneas)`. Desde la 1.8.0, un bloque puede ser `complete` (entero hasta donde se ve: sirve para comparar capturas) y además `closed` (se ve algo que su equipo escribe después de todo lo que se busca por ausencia, `fuentes.config_cerrada`, §21.4); **solo una `closed` da alcance `completa`**. NX-OS y Dell OS10 nunca lo son; ISE, solo si se ve su última línea. Un bloque que no declara `closed` cuenta como abierto. De varias configuraciones enteras o filtradas del mismo equipo, en `config_blocks` queda solo la que vale por la regla única de §21.5; las demás, en `superseded_config_blocks` |
 | D26 | `verificaciones.ayudas` | `LINEAS_EJEMPLO`, `afirma_ausencia(dev, clave)`, `excluida_por_filtro(dev, clave)` y los motivos fijos (`MOTIVO_FILTRO`) |
 | D26 | `comandos_faltantes` | `FILTER_RESOLVERS`: comando operativo que resuelve una verificación no evaluada por el filtro (MG-05 → `show ntp associations`; NX-OS `show ntp peer-status`) |
 | D26 | `verificaciones.motor`, `verificaciones.motor_v12` | MG-01 a MG-07, MG-10, FW-11 y FW-12 usan las dos ayudas de §17.4 |
@@ -1144,7 +1145,7 @@ Windows de 32 bits. Procedimientos: `docs/GUIA_CAMPO.md` (sitio) y `docs/CIFRADO
 | Código | Cuándo | Paquete | Cifrado | Cierre de sitio |
 |---|---|---|---|---|
 | 0 | Todo procesado | sí | sí, si hay destinatarios | sí |
-| 2 | Advertencias: archivos omitidos, comandos sin parser o cortados, ACP con validación ERROR, salidas derivadas no escritas | sí | sí, si hay destinatarios | sí |
+| 2 | Advertencias: archivos omitidos, comandos sin parser o cortados, ACP con validación ERROR, dos copias del mismo comando que se contradicen, salidas derivadas no escritas | sí | sí, si hay destinatarios | sí |
 | 1 | Python viejo, `entrada/` vacía, `config/` inválida, verificación previa fallida, escritura fatal, error interno o interrupción | no (una interrupción durante el cifrado deja `export.zip` en claro, sin `.age`) | no | no |
 | 3 | El autochequeo encontró un secreto | no (`export/` se borra) | no | no: archivos implicados y qué hacer |
 | 4 | No se pudo cifrar o verificar `export.zip.age` | sí, en claro, sin `.age` | falló | sí |
@@ -1407,6 +1408,44 @@ suele ir al final no sirve, y **el prompt tampoco**: también sale tras un corte
 | EdgeOS, VyOS | nodos en orden alfabético: algo no está si ya se ve un nodo posterior. `TRAS_EDGEOS` dice, por verificación, cuál es el que se busca (`interfaces`, `system ntp`, `system syslog`…). Las de NAT, tras `service nat`; si no, `the end of the configuration is not in the capture` |
 | ISE | su última línea, `icmp echo …`; sin ella, como NX-OS **[sin muestra real]** |
 | NX-OS, Dell OS10 | ninguno: nunca prueba una ausencia (`the configuration has no end mark on this platform: …`). Lo que está a la vista se evalúa igual |
+
+### 21.5. Qué copia vale
+
+De una configuración y de cada salida de `fuentes.UNA_COPIA` (listas de reglas, NAT detallado, failover) vale **una** captura:
+sumar dos, o quedarse con la primera, tapa lo que falta e inventa lo que ya no está. El segmentador las lee aparte
+(`copias.abrir_copia`) y el equipo no recibe nada de ellas. Con todos los archivos leídos, `copias.elegir_copias` escoge y
+vuelve a leer la que vale sobre el equipo. Así la regla es la misma en un archivo que en varios, y **de una copia que no
+vale no queda nada que evaluar**: ni líneas, ni interfaces, ni listas aplicadas, ni secretos. Su bloque sigue en
+`configs_sanitized/`, marcado, y sus secretos se siguen redactando y contando (SEC-01).
+
+**El mismo comando** es el mismo parser con las mismas palabras ya desabreviadas, los mismos argumentos y el mismo filtro
+(`registro.identidad`, en `ident` de cada fila de `dev.commands`): `sh access-l` y `show access-list` son uno; `sh run`, `show
+running-config` y `write terminal`, también. Un argumento o un filtro lo hacen otro. Un comando con una palabra tapada solo
+es igual a sí mismo.
+
+1. **Configuraciones** (pedidas enteras, o con un filtro que solo excluye). Gana la cerrada; luego, la entera hasta donde se
+   ve; de dos en las que una son las primeras líneas de la otra, la larga; la del último cambio más reciente (`Last
+   configuration change`, `: Written by`, `Running configuration last done at`, `<revision>`); la que no tiene filtro; la que
+   se leyó después. Entre dos cortadas, la más larga. Si las dos están enteras y difieren, aviso y código 2. No difieren por
+   una marca de hora, por cómo se tapó un secreto, por los valores que agrega `all` ni, en EdgeOS, por el formato.
+   Una sección suelta (`show running-config interface X`) no es una copia: se suma.
+2. **La guardada** (`show startup-config`, entera o por partes) cuenta solo si no hay una en uso. Si la hay, `run.log` dice que
+   no se evaluó. Si no la hay, las verificaciones que miran la configuración lo dicen: `configuration taken from show
+   startup-config`.
+3. **`UNA_COPIA`.** Gana la entera; la de más registros; la de más líneas; la de contadores mayores (solo suben); y el
+   contenido. El orden de lectura no cuenta. Una filtrada cede ante la entera. Si dos enteras difieren sin contar contadores,
+   aviso y código 2.
+4. **Listas de acceso:** la copia se elige por nombre, entre `show access-list` y `show access-list NOMBRE`. De una captura
+   cortada valen las listas que están enteras (traen los elementos que declaran, o tienen otra detrás). Si de una no hay
+   ninguna entera, se suma lo que solo enseña un filtro.
+5. **La configuración en uso, cerrada y sin filtro, suple** a una lista cortada, filtrada, vacía o con error y a un NAT
+   cortado o filtrado. Se conservan los contadores que sí se vieron, y FW-02 queda parcial. Si la lista está entera, vale
+   la lista. Si de la configuración falta una parte y no se ve ningún `access-group`, no se sabe qué listas están aplicadas:
+   se evalúan todas, menos en FW-02 (que nada coincida no dice que la regla sobre), que da el motivo.
+6. **El corte siempre avisa.** Una copia que no vale y termina sin prompt, con otro contenido, da `Truncated block`, como
+   cualquier corte. Una copia entera del mismo comando tapa a la incompleta en la cobertura (`superseded` en su fila).
+7. **Lo demás se une** (interfaces, rutas, vecinos). El nombre largo de una interfaz gana al corto, y una dirección repetida
+   no es secundaria.
 
 ### 21.6. Dependencias declaradas
 

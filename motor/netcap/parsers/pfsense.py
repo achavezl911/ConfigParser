@@ -108,7 +108,7 @@ def parse_pf_ifconfig(block, dev, ctx):
         if st:
             rec['oper'] = 'up' if st == 'active' else 'down'
             rec['oper_detail'] = st
-        else:
+        elif not rec.get('oper_detail'):   # 1.8.0: una copia cortada antes de 'status:' no cambia lo que dijo la entera
             rec['oper'] = 'up' if running else 'down'
     ctx.platform('pfsense')
     return n

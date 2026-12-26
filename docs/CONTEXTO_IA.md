@@ -531,10 +531,10 @@ seudonimizadas.
 
 ### 6.13 Paquete `motor/netcap/` (Netcap 1.7.0): convenciones y dónde buscar
 
-Netcap vive en el paquete `motor/netcap/` (52 módulos) y `motor/netcap_parser.py` es la **fachada**: carga cada
+Netcap vive en el paquete `motor/netcap/` (55 módulos) y `motor/netcap_parser.py` es la **fachada**: carga cada
 módulo y reexporta todos sus nombres (también los privados), así que `netcap_parser.<nombre>` sigue existiendo para
 el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la misma. Diseño completo y tabla de los
-52 módulos: `ARQUITECTURA.md` §16.
+55 módulos: `ARQUITECTURA.md` §16.
 
 - **Capas.** El orden del bloque de fachada es el orden de capas: un módulo importa (de forma relativa y con nombres
   explícitos, `from .util import fs_path`) solo módulos anteriores. Ese orden es también el orden en que se
@@ -542,6 +542,8 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
   completo después de cargar la fachada.
 - **Fuentes y dependencias.** `fuentes.py` declara qué lee cada parser y qué mira cada verificación. Un parser o una
   verificación sin declarar hace fallar `test_fuentes.py` (`ARQUITECTURA.md` §16.6 y §21.6).
+- **Copias.** De una configuración, y de cada salida de `fuentes.UNA_COPIA`, vale una sola captura por equipo. La elige
+  `copias.py` con todos los archivos leídos; hasta entonces, sus datos no están en el equipo (`ARQUITECTURA.md` §21.5).
 - **Fachada.** Dos ramas (`if __package__:` con `from .netcap… import … as _m_…`, `else:` sin el punto) con los
   mismos módulos, en el mismo orden y con el alias `_m_` + módulo con `.` → `_` (`_m_parsers_cisco`), y una sola
   llamada `_reexportar(...)` con esos alias. Importaciones estáticas: nada de `importlib` (§7).

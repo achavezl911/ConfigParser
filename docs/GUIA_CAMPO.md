@@ -388,9 +388,17 @@ column is the description of each code in the program.
 | PAR-23 | Patch: the kit folder is on a network path; nothing changed. | Move the whole folder (cut and paste) to a local disk and apply there (§7) |
 | PAR-24 | Patch (warning): a repaired copy was reverted: it is back as it was before the patch, including the files that were different before the repair. | Nothing: this is expected. To repair again, apply the patch and type `REPAIR` |
 
-## Limits (measured on 2026-12-05 and 2026-12-06)
+## Limits
 
-- 46 capture files: 26 to 47 s depending on the Python version. Encryption: about 18 MB per second.
-- Memory: with those 46 files (31 MB), the peak was 157 MB with `python\` and 173 MB with `python38\`; count on
-  200 MB free.
+- Two captures of the same device that contradict each other: ConfigParser uses one of them and prints a WARNING that
+  names both. The complete one always wins. Between two complete **configurations**, the most recent one is used (by the
+  change time they show; without it, the last one read). Between two complete **rule lists** (or NAT and failover
+  outputs) the time is not compared: the one with more records is used, **even if it is the older one**: a rule that was
+  already removed can still be reported. Remove the old capture from `input\` and run again.
+- `show startup-config` is evaluated only when the capture has no `show running-config`.
+- `show access-list` and the configuration of the same ASA should be captured together: if they differ, the list is used.
+- 46 capture files: 26 to 47 s depending on the Python version (measured on 2026-12-05 and 2026-12-06). Encryption:
+  about 18 MB per second.
+- Memory: with those 46 files (31 MB), the peak was 157 MB with `python\` and 173 MB with `python38\` (measured on the
+  same days); count on 200 MB free.
 - Very deep input paths and long names: supported.

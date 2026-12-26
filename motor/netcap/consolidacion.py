@@ -233,6 +233,16 @@ def _route_summary_check(dev):
         rec['matches'] = si_no(expected == n) if expected is not None else ''
 
 
+def contadores_nat(dev):
+    """1.8.0: las reglas salieron de la configuración porque show nat detail está cortado o filtrado (copias): las que sí se
+    vieron ahí conservan sus contadores."""
+    vistas = dict(((n['section'], n['line'], n['type'], n['real_if'], n['mapped_if']), n) for n in dev.nat_vistas)
+    for n in dev.nat:
+        v = vistas.get((n['section'], n['line'], n['type'], n['real_if'], n['mapped_if']))
+        if v is not None:
+            n['translate_hits'], n['untranslate_hits'] = v['translate_hits'], v['untranslate_hits']
+
+
 def finalize_v12(run, dev):
     """Completa los datos de la v1.2.0: plataforma y hostname con su fuente, HA, VLAN, port-channels, NAT."""
     f = dev.facts
@@ -262,6 +272,7 @@ def finalize_v12(run, dev):
     _merge_vlans(dev)
     _config_port_channels(dev)
     _config_nat_rules(dev)
+    contadores_nat(dev)
     _drop_self_discovery(dev)
 
 

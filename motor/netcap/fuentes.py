@@ -15,6 +15,7 @@ SIN_CONTENIDO = ('source_error', 'empty')   # no traen nada que contradiga a otr
 FILTRADA = 'captured with a filter'
 PARTE = 'partly evaluated: '   # así empieza el motivo de una verificación evaluada en parte
 SIN_FINAL = 'the end of the configuration is not in the capture'
+DE_GUARDADA = '; configuration taken from show startup-config (the capture has no running configuration)'
 
 # El equipo dice que no tiene eso: es una respuesta completa
 SIN_DATOS_RE = re.compile(r'(?<!command )\bnot (?:active|running|enabled|configured|found|present|in table)\b|\bno (?:entries|sessions?|active|such '
@@ -208,6 +209,10 @@ SIN_VERIFICACION = (
     # hora y puertos espejo: los miran MG-11, L2-02 y L2-03
     'parse_show_clock', 'parse_ros_clock', 'parse_span',
 )
+
+# Salidas cuyo total importa (listas de reglas, NAT detallado, failover): de varias copias vale una, no la suma (copias.py)
+UNA_COPIA = ('parse_asa_access_list', 'parse_ftd_acc', 'parse_pf_rules', 'parse_asa_nat_detail', 'parse_pf_nat',
+             'parse_asa_failover')
 
 SIN_SUPLENTE = ('FW-02',)            # la configuración trae las mismas reglas que la lista, pero no sus contadores
 SOLO_SALIDA = ('MG-02', 'MG-09')     # de las rutas solo miran la ruta por defecto
