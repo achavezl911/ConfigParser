@@ -5,9 +5,9 @@ import re
 
 from ..ipv4 import IPV4_FULL_RE, mask_to_len
 from ..comandos import casa_palabra, exclusiones, resto_tras
-from ..modelo import ArpRec, MacRec, iface_key
+from ..modelo import ArpRec, MacRec, iface_key, oper_class
 from .registro import _p2
-from .comunes import _cmd_vrf, anotar_oper, iface_shown, interrupted, norm_oper, port_state, ports_shown
+from .comunes import _cmd_vrf, anotar_oper, iface_shown, interrupted, nombre_iface, norm_oper, port_state, ports_shown
 from .routeros import filas_arp, ros_cuadra
 
 
@@ -31,7 +31,20 @@ def _ports_list(text):
 
 # --- VLAN, troncales, descripciones e interfaces -----------------------------
 
-_VLAN_STATUS = r'(?:active|act/lshut|act/unsup|act/ishut|suspended|sus/lshut|inactive)'
+_VLAN_STATUS = r'(?:active|suspended|inactive|(?:act|sus)/\w+)'
+# El nombre puede llevar espacios y hasta la palabra 'active': el estado es el último de la línea, detrás solo hay puertos
+_VLAN_ROW_RE = re.compile(r'^\s*\*?\s*(\d{1,4})\s+(\S(?:.*\S)?)\s+(' + _VLAN_STATUS + r')(?:\s+(.*))?$', re.I)
+_VLAN_HIOS_RE = re.compile(r'^\s*(\d{1,4})\s+(\S(?:.*\S)?)\s+(default|static|dynamic)(?:\s.*)?$')
+# Dell: el estado va antes de la descripción, y delante del número van las marcas de su leyenda [supuesto: solo vi '*']
+_VLAN_DELL_RE = re.compile(r'^\s*(?:(?:[*@MRPCIGO]|Vx)\s*){0,3}(\d{1,4})\s+(Active|Inactive)\b\s*(.*)$')
+_CONSOLE_RE = re.compile(r'%[A-Z][\w-]*-[0-7]-\w+:')   # un mensaje de la consola en medio de la salida
+_VLAN_HEADS = (('ios', re.compile(r'^\s*VLAN\s+Name\s+Status\b', re.I)), ('hios', re.compile(r'^\s*VLAN ID\s+VLAN Name\b', re.I)),
+               ('dell', re.compile(r'^\s*NUM\s+Status\s+Description\s+(?=Q\s+Ports\b)', re.I)))
+
+
+def _dell_vlan_ports(rest):
+    """Los puertos de una línea de Dell, con su espacio: 'T Te 1/2,Po 10' -> ['Te 1/2', 'Po 10']."""
+    return re.findall(r'(?:[A-Za-z][A-Za-z-]+ )?[^\s,]*\d[^\s,]*', rest)
 
 
 @_p2(('cisco', 'hios'), ['show:2 vlan:2 brief:1', 'show:2 vlan:2', 'show:2 vlan:2 id <ARG>'])
@@ -39,36 +52,54 @@ def parse_vlan_brief(block, dev, ctx):
     """show vlan [brief] (IOS, NX-OS, Dell OS9/OS10, HiOS): VLAN, nombre, estado y puertos."""
     n = 0
     last = None
+    kind, col = '', 0   # el formato, según el encabezado, y la columna Q de Dell
+    asked = (resto_tras(block.base_cmd().split(), 'show:2 vlan:2') or [''])[0].lower() == 'id'
+    if asked:
+        dev.flags.add('vlans_pedidas')   # 1.8.0 (D-130): no es la lista completa; 'vlans_parcial' es de la de RANCID
     for ln, t in block.lines:
         tt = t.expandtabs().rstrip()
         if re.match(r'^\s*(?:VLAN\s+Type|Remote SPAN|Primary\s+Secondary)\b', tt):
             break  # secciones posteriores de 'show vlan' (IOS)
-        m = re.match(r'^\s*\*?\s*(\d{1,4})\s+(\S+)\s+(' + _VLAN_STATUS + r')\b\s*(.*)$', tt, re.I)
-        if not m:
-            m2 = re.match(r'^\s*\*?\s*(\d{1,4})\s+(Active|Inactive)\b\s*(.*)$', tt)  # Dell OS10
-            m3 = re.match(r'^\s*(\d{1,4})\s+(\S+)\s+(default|static|dynamic)\b', tt)  # HiOS
-            if m2:
-                rest = m2.group(3).split()
-                ports = [x for x in rest if re.search(r'\d', x) and x not in ('A', 'T')]
-                rec = {'vlan': m2.group(1), 'name': '', 'status': m2.group(2).lower(), 'ports': ports,
-                       'ref': block.ref(ln)}
-            elif m3:
-                rec = {'vlan': m3.group(1), 'name': m3.group(2), 'status': m3.group(3), 'ports': [],
-                       'ref': block.ref(ln)}
-            elif last is not None and re.match(r'^\s{20,}\S', tt):
-                last['ports'].extend(_ports_list(tt))
-                continue
-            else:
-                continue
-        else:
+        if _CONSOLE_RE.search(tt):
+            continue   # '2026 Dec 14 10:11:12 sw %VLAN-5-...: ... suspended' no es la VLAN 2026
+        head = next(((k, h.match(tt)) for k, h in _VLAN_HEADS if h.match(tt)), None)
+        if head:
+            kind, col, last = head[0], head[1].end(), None
+            continue
+        m = _VLAN_ROW_RE.match(tt) if kind in ('', 'ios') else None
+        m2 = _VLAN_DELL_RE.match(tt) if kind in ('', 'dell') else None
+        m3 = _VLAN_HIOS_RE.match(tt) if kind in ('', 'hios') else None
+        if m and m2 and m.group(3) != m.group(3).lower():
+            m = None   # sin encabezado: IOS y NX-OS escriben el estado en minúsculas
+        if m:
             rec = {'vlan': m.group(1), 'name': m.group(2), 'status': m.group(3).lower(),
                    'ports': _ports_list(m.group(4)), 'ref': block.ref(ln)}
+        elif m2:
+            # Desde la columna Q del encabezado, para no tomar 'SALA 2' de la descripción como un puerto
+            cut = col if col and not tt[col - 1:col].strip() else m2.start(3)
+            rec = {'vlan': m2.group(1), 'name': '', 'status': m2.group(2).lower(), 'ports': _dell_vlan_ports(tt[cut:]),
+                   'description': tt[m2.start(3):cut].strip(), 'ref': block.ref(ln)}
+        elif m3:
+            rec = {'vlan': m3.group(1), 'name': m3.group(2), 'status': m3.group(3), 'ports': [], 'ref': block.ref(ln)}
+        elif re.match(r'^\s{20,}\S', tt):
+            if last is not None:
+                last['ports'].extend(_dell_vlan_ports(tt) if kind == 'dell' else _ports_list(tt))
+            continue
+        else:
+            if kind and re.match(r'^\s*(?:\W\s*|[A-Z]\w?\s+){0,3}\d{1,4}\s+\S', tt):
+                block.truncated, last = True, None   # una VLAN que no se entendió: la lista no está completa
+            continue
         if not 1 <= int(rec['vlan']) <= 4094:
             continue
         dev.vlans.append(rec)
         last = rec
         n += 1
+    if kind and not n and not asked and not block.has_filter():
+        block.truncated = True   # solo el encabezado: un equipo siempre lista al menos la VLAN 1
     return n
+
+
+_PORT_NAME_RE = re.compile(r'^[A-Za-z][A-Za-z-]*\d[\w/.:-]*$')
 
 
 @_p2(('cisco',), ['show:2 interfaces:3 trunk:1 <REST>'])
@@ -91,8 +122,8 @@ def parse_interfaces_trunk(block, dev, ctx):
                 section = 'status'
             continue
         parts = tt.split()
-        if len(parts) < 2 or section is None or section == 'other':
-            continue
+        if len(parts) < 2 or section is None or section == 'other' or not _PORT_NAME_RE.match(parts[0]):
+            continue   # sin número no es un puerto: NX-OS escribe el encabezado en dos líneas ('Vlan', 'Channel')
         rec = dev.iface(parts[0])
         if section == 'status':
             rec['vlan'] = rec['vlan'] if str(rec['vlan']).startswith('trunk') else 'trunk'
@@ -107,14 +138,15 @@ def parse_interfaces_trunk(block, dev, ctx):
 def parse_interfaces_description(block, dev, ctx):
     """show interfaces description (IOS) / show interface description (NX-OS)."""
     n = 0
-    nxos = False
+    nxos = None   # NX-OS: las columnas entre el nombre y la descripción; 2 en los puertos y ninguna en mgmt0, Po, Lo y Vlan
     for ln, t in block.lines:
         tt = t.expandtabs().rstrip()
-        if re.match(r'^\s*(?:Port|Interface)\s+Type\s+Speed\s+Description', tt):
-            nxos = True
+        head = re.match(r'^\s*(?:Port|Interface)\s+(Type\s+Speed\s+)?Description\s*$', tt)
+        if head:
+            nxos = 2 if head.group(1) else 0
             continue
         m = re.match(r'^(\S+)\s+(admin down|administratively down|up|down|deleted)\s+(up|down)\s*(.*)$', tt)
-        if m and not nxos:
+        if m and nxos is None:
             rec = dev.iface(m.group(1))
             if m.group(4).strip() and not rec['description']:
                 rec['description'] = m.group(4).strip()
@@ -123,11 +155,11 @@ def parse_interfaces_description(block, dev, ctx):
             rec['refs'].append(block.ref(ln))
             n += 1
             continue
-        if nxos:
-            m = re.match(r'^(\S+)\s+(\S+)\s+(\S+)\s+(.+)$', tt)
-            if m and m.group(4).strip() not in ('--', ''):
+        if nxos is not None:
+            m = re.match(r'^(\S+)(?:\s+\S+){%d}\s+(\S.*)$' % nxos, tt)
+            if m and m.group(2) != '--' and _PORT_NAME_RE.match(m.group(1)):
                 rec = dev.iface(m.group(1))
-                rec['description'] = rec['description'] or m.group(4).strip()
+                rec['description'] = rec['description'] or m.group(2)
                 rec['refs'].append(block.ref(ln))
                 n += 1
     return n
@@ -152,8 +184,9 @@ def _is_iface_detail_cmd(tokens, cmd):
 _RATE_RE = re.compile(r'^(\d+) (second|minute)s? (input|output) rate (\d+) bits/sec\b')
 
 
-_RATE_HEAD_RE = re.compile(r'^(\S+) is (?:administratively down|up|down|deleted)\b')
-_OTHER_HEAD_RE = re.compile(r'^\S*\d\S* is |\bline protocol is ')
+_IFACE_HEAD = r'^([A-Za-z][A-Za-z-]* \d[\d/.:]*|\S+) is '   # Dell y Cisco ISE: 'TenGigabitEthernet 1/5 is up'
+_RATE_HEAD_RE = re.compile(_IFACE_HEAD + r'(?:administratively down|up|down|deleted)\b')
+_OTHER_HEAD_RE = re.compile(r'^(?:[A-Za-z][A-Za-z-]* )?\S*\d\S* is |\bline protocol is ')
 
 
 def _rates_shown(block, dev):
@@ -193,7 +226,7 @@ def _rates_shown(block, dev):
                 rate[way] = m.group(4)
 
 
-_STATE_HEAD_RE = re.compile(r'^(\S+) is (administratively down|up|down)\b[^,]*(?:,\s*line protocol is (up|down))?')
+_STATE_HEAD_RE = re.compile(_IFACE_HEAD + r'(administratively down|up|down)\b[^,]*(?:,\s*line protocol is (up|down))?')
 
 
 def _states_shown(block, dev):
@@ -212,6 +245,11 @@ def _states_shown(block, dev):
         elif t[:1].strip() and not t.startswith('admin state is '):   # NX-OS; lo demás de un puerto lleva sangría
             clean = False
     ports_shown(dev, block, rows, 'show:2 interfaces:3', clean, last)
+
+
+# El motivo puede quedar sin su ')': la salida se cortó ahí o la línea se partió en dos
+_DETAIL_HEAD_RE = re.compile(_IFACE_HEAD + r'([A-Za-z][^,(]*?)\s*(?:\(([^)]*)(?:\)[^,]*)?)?(?:,\s*line protocol is (up|down)\b.*|,.*)?$')
+_DETAIL_STATE_RE = re.compile(r'(?:admin(?:istratively)? down|up|down|deleted|reset|standby mode)\b', re.I)
 
 
 @_p2(('cisco',), _is_iface_detail_cmd)
@@ -239,23 +277,38 @@ def parse_interface_detail(block, dev, ctx):
             cur['refs'].append(block.ref(ln))
             n += 1
             continue
-        m = re.match(r'^([A-Za-z][A-Za-z-]* \d[\d/.:]*|\S+) is (admin(?:istratively)? down|up|down|deleted)\b(?:[^,]*)'
-                     r'(?:,\s*line protocol is (up|down))?', s)
-        if m and top and m.group(1) not in ('Hardware', 'Encapsulation', 'Description', 'Internet'):
+        m = _DETAIL_HEAD_RE.match(s) if top else None
+        known = _DETAIL_STATE_RE.match(m.group(2)) if m else None
+        if m and (known or re.search(r'\d', m.group(1))) and \
+                m.group(1) not in ('Hardware', 'Encapsulation', 'Description', 'Internet'):
             cur = dev.iface(m.group(1))
-            # NX-OS: 'Ethernet1/7 is down (Administratively down)'
-            cur['admin'] = 'down' if re.search(r' is (?:down \()?admin', m.group(0), re.I) else 'up'
-            proto = m.group(3) or ('up' if m.group(2) == 'up' else 'down')
-            anotar_oper(cur, 'err-disabled' if norm_oper(s) == 'err-disabled' else proto, block.ref(ln),
-                        apagado=cur['admin'] == 'down')
+            word, why, proto = (known or m).group(0 if known else 2).lower(), m.group(3) or '', m.group(4)
+            # NX-OS: 'Ethernet1/7 is down (Administratively down)'; '(Channel admin down)' no es de este puerto
+            cur['admin'] = 'down' if 'admin' in (word[:5], why[:5].lower()) else 'up'
+            if 'err-disabled' in (norm_oper(s), oper_class(why)):
+                oper = 'err-disabled'
+            elif word == 'up':
+                oper = proto or 'up'
+            else:   # IOS: 'is reset' y 'is standby mode' son caídas; con otra palabra no se sabe, y ST-03 la nombra
+                oper = 'down' if proto == 'down' or known else word
+            anotar_oper(cur, oper, block.ref(ln), apagado=cur['admin'] == 'down')
             cur['refs'].append(block.ref(ln))
             n += 1
+            continue
+        if top and cur is not None and re.match(r'^admin state is down\b', s):   # NX-OS, en la segunda línea del puerto
+            cur['admin'] = 'down'
+            anotar_oper(cur, 'down', block.ref(ln), apagado=True)
             continue
         if top and re.match(r'^[A-Za-z][\w-]*(?: \d+(?:/\d+)*)?$', s) and ' ' in s:
             cur = dev.iface(s)  # ISE: 'GigabitEthernet 0'
             cur['refs'].append(block.ref(ln))
             n += 1
             continue
+        m = re.match(r'^([A-Za-z][\w.-]*): (flags=.*)$', s)
+        if m and top:   # ISE: 'lo: flags=73<...>' abre otra interfaz; su 127.0.0.1 no es de la anterior
+            cur, s = dev.iface(m.group(1)), m.group(2)
+            cur['refs'].append(block.ref(ln))
+            n += 1
         if cur is None:
             continue
         m = re.match(r'^VLAN identifier (\d+)', s)   # subinterfaz del ASA
@@ -364,7 +417,7 @@ def parse_mac_table(block, dev, ctx):
                 vlan = before[-1].lstrip('*+') if before else ''
                 typ = next((x for x in t[m.end():cand[0][0]].split() if x.lower() in _MAC_TYPES), '')
                 dev.macs.append(MacRec(vlan=vlan if vlan.isdigit() else '', mac=m.group(1).lower(), type=typ.lower(),
-                                       port=cand[0][1], ref=block.ref(ln)))
+                                       port=nombre_iface(['', *(c[1] for c in cand)]), ref=block.ref(ln)))
                 n += 1
                 continue
         before = t[:m.start()].split()
@@ -374,11 +427,11 @@ def parse_mac_table(block, dev, ctx):
             vlan = ''
         typ = next((x for x in after if x.lower() in _MAC_TYPES), '')
         port = ''
-        for x in after:
+        for i, x in enumerate(after):
             xl = x.lower()
             if xl in _MAC_TYPES or xl in _NOT_PORT or x.isdigit() or len(x) == 1:
                 continue
-            port = x
+            port = nombre_iface([''] + after[i:])   # Dell OS9: 'Te 1/7'
             break
         if not port and not vlan:
             continue
@@ -421,12 +474,12 @@ def parse_arp(block, dev, ctx):
             iface = toks[0]  # ASA: nameif primero
         else:
             after = s[mm.end():].split() if mm else toks[toks.index(ip) + 1:] if ip in toks else []
-            for x in after:
+            for i, x in enumerate(after):
                 xl = x.lower()
                 if xl in _NOT_PORT or xl in _MAC_TYPES or x.isdigit() or len(x) <= 1 or IPV4_FULL_RE.match(x) or \
                         re.match(r'^0x', x) or re.match(r'^\d+:\d+', x) or xl.startswith('['):
                     continue
-                iface = x
+                iface = nombre_iface([''] + after[i:])   # Dell OS9: 'Te 1/5'
                 break
         age = ''
         if toks and toks[0] == 'Internet' and len(toks) > 2:
