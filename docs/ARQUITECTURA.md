@@ -759,6 +759,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `util` | Funciones de apoyo sin estado (rutas, hashes, huella del programa, texto, nombres seguros, celdas) |
 | `ipv4` | Direcciones, máscaras y redes IPv4 |
 | `comandos` | Comparación de comandos con abreviaturas y filtros de running-config |
+| `firmas` | Líneas que solo escribe un equipo: reconocer un ASA por su sintaxis, aunque falte el encabezado |
 | `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf) |
 | `seudonimizacion` | `Pseudonymizer` (seudónimos deterministas, solo con `seudonimizar = si`) |
 | `redaccion.reglas` | Reglas de redacción de secretos y sus funciones de contexto y forma |
@@ -771,6 +772,12 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `dominios` | Dominios de red: heurística, `DomainResolver`, dominios por interfaz |
 | `parsers.registro` | `PARSER_REGISTRY`, `@register`, `_p2` y `find_parser` |
 | `parsers.comunes` | Auxiliares compartidos por varias familias (reloj, vecinos, líneas de configuración) |
+| `parsers.acl_cisco` | Lector de una ACE de ASA, FTD e IOS (direcciones, puertos, opciones) y alias de `names` |
+| `parsers.nat_cisco` | NAT del ASA: `show nat detail`, `nat` y `static` de la configuración |
+| `parsers.asa_estado` | Estado del ASA: failover por grupos y `show module` por columnas |
+| `parsers.reglas_ftd` | Lector de `show access-control-config` (FTD) |
+| `parsers.pf_lectura` | pfSense: formas de `pfctl`, contadores, tablas y modelo del `config.xml` |
+| `parsers.nat_edgeos` | NAT de EdgeOS y VyOS: `port-forward`, `nat static` y reglas apagadas |
 | `parsers.clish` | FTD en CLISH |
 | `parsers.cisco` | Cisco IOS / IOS-XE / ASA / FTD diagnostic CLI y variantes NX-OS y Dell |
 | `parsers.edgeos` | Ubiquiti EdgeOS / VyOS |
@@ -787,10 +794,17 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
 | `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support` |
 | `corrida` | Clase `Run`: estado de una corrida completa |
+| `politicas.pf_redes` | Extremos y puertos de una regla de pf: alias, tablas, interfaces, listas y negación |
+| `politicas.acc` | Campos de una regla de `show access-control-config`: redes, servicios y condiciones |
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense) y cobertura de ACE |
 | `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones |
 | `consolidacion` | Integridad y consolidación por equipo (`finalize_device`) |
 | `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL, modelo EdgeOS) |
+| `verificaciones.usos_acl` | Dónde se usa una ACL y qué interfaz externa no tiene ninguna (FW-11 y FW-12) |
+| `verificaciones.nat` | Publicaciones y NAT sin uso (FW-07 y FW-08) |
+| `verificaciones.eventos` | Eventos de conexión del FMC (FL-01 a FL-05) |
+| `verificaciones.acceso_ot` | Acceso remoto a OT y salida desde OT (FW-13, FW-14, FL-06 y FL-07) |
+| `verificaciones.tuneles` | Tabla de túneles y túneles sin cifrar (RT-04) |
 | `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0 |
 | `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings` |
 | `analisis` | Topología, matriz de segmentación, desfase de reloj, ciclo de vida y grafo OSPF |
