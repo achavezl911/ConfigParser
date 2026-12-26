@@ -25,7 +25,7 @@ from .motor_v12 import CheckEngineV12
 PARTIAL_NO_EVIDENCE = 'partial or filtered configuration: no evidence in the capture (absence is not asserted)'
 
 # 1.8.0 (docs/ARQUITECTURA.md §21.7): una regla que solo da el hallazgo con lo desconocido como cualquier cosa no se evaluó
-PARTLY = 'partly evaluated: '   # así empieza el motivo de una verificación evaluada en parte
+PARTLY = fuentes.PARTE
 UNRESOLVED = 'with a condition or object that could not be resolved'
 TOO_MANY = 'with more than %d combinations' % ACE_EXPANSION_CAP
 NO_DOMAIN = 'without a domain'
@@ -114,18 +114,29 @@ class CheckEngine(CheckEngineV12):
 
     def settle(self, devices):
         """1.8.0 (M3): una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
-        que no se evaluó porque «no hay» algo nombra también la salida a la que le falta una parte (fuentes.impiden)."""
+        que no se evaluó porque «no hay» algo, o que ya quedó en parte por una regla o un registro sin leer, nombra también la
+        salida a la que le falta una parte (fuentes.impiden)."""
         by = dict((d.device_id, d) for d in devices)
         for c in self.coverage:
             dev = by.get(c['device_id'])
-            si = c['evaluated'] == 'yes'
+            en_parte = c['reason'].startswith(fuentes.PARTE)
+            si = c['evaluated'] == 'yes' or en_parte
             if dev is None or not si and not c['reason'].startswith('no '):
                 continue
-            malas = fuentes.impiden(dev, c['check'], si)
+            motivo = c['reason'][len(fuentes.PARTE):] if en_parte else c['reason']
+            dichos = motivo.split('; ') if en_parte else []
+            if any(re.match(r'and \d+ more$', x) for x in dichos):
+                continue   # ya nombra tres salidas y cuántas faltan
+            malas = [x for x in fuentes.impiden(dev, c['check'], si) if fuentes.motivos([x])[0] not in dichos]
+            if en_parte and malas:   # si la verificación ya nombró esa salida con otras palabras (NAT), vale el motivo de fuentes
+                nombradas = set(fuentes.sin_filtro(x)[:60] for x in malas)
+                dichos = [x for x in dichos if x.rsplit(': ', 1)[0] not in nombradas]
+                motivo = '; '.join(dichos)
             otros = ['%s: %s' % (cb['cmd'].split('|')[0].strip(), m) for cb, m in
                      fuentes.sin_final_edgeos(dev, c['check'], fuentes.PARTE_EDGEOS)]
+            otros = [x for x in otros if x not in dichos]
             if malas or otros:
-                resto = c['reason'][len('evaluated'):] if c['reason'].startswith('evaluated') else '; ' + c['reason']
+                resto = motivo[len('evaluated'):] if motivo.startswith('evaluated') else motivo and '; ' + motivo
                 c['evaluated'], c['reason'] = 'no', fuentes.PARTE + fuentes.motivo(malas, otros) + resto
 
     # --- firewall ---

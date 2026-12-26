@@ -1,0 +1,58 @@
+# -*- coding: utf-8 -*-
+"""ConfigParser 1.8.0 (I-1): lo que solo se puede probar con varias tareas juntas. Solo muestras sintéticas."""
+
+import unittest
+
+from tests.netcap.test_cor4 import _Casos
+from tests.netcap.test_fuentes import F, N
+
+REGLA = 'access-list IN_A line %d extended permit ip any %s (hitcnt=4) 0x%08x'
+ILEGIBLE = 'object-group NO_CAPTURADO'
+LISTA = ('access-list cached ACL log flows: total 0, denied 0 (deny-flow-max 4096)\n            alert-interval 300\n'
+         'access-list IN_A; 2 elements; name hash: 0x1\n') + \
+    REGLA % (1, ILEGIBLE, 1) + '\n' + REGLA % (2, 'host 10.94.2.9', 2)
+OTRAS = 'interface GigabitEthernet0/0\n nameif A_NET\n security-level 50\n ip address 10.94.1.1 255.255.255.0\n' \
+    'access-group IN_A in interface A_NET'
+
+
+class TestSettle(_Casos):
+    """COR-4 con COR-6: una regla que no se pudo leer y una salida cortada en el mismo equipo. La cobertura dice las dos."""
+
+    def corrida(self, lista):
+        return self.corre('lab-asa-94# show version\nCisco Adaptive Security Appliance Software Version 9.12(4)\n'
+                          'lab-asa-94# show running-config interface\n%s\nlab-asa-94# show access-list\n%s\nlab-asa-94#\n'
+                          % (OTRAS, lista))
+
+    def test_regla_sin_leer_y_lista_cortada(self):
+        regla = r'1 rule with a condition or object that could not be resolved: '
+        entera, cortada = self.corrida(LISTA), self.corrida(LISTA + '\n<--- More --->')
+        ev, motivo = self.cobertura(entera)['FW-01']
+        self.assertEqual(ev, 'no')
+        self.assertRegex(motivo, '^' + F.PARTE + regla)
+        ev, motivo = self.cobertura(cortada)['FW-01']
+        self.assertEqual(ev, 'no')
+        self.assertRegex(motivo, '^' + F.PARTE + 'show access-list: cut; ' + regla)
+        self.assertEqual(motivo.count(F.PARTE), 1)
+        dev = cortada.devices[0]
+        self.assertEqual(F.partes(dev, 'FW-01', motivo)[1:], ['show access-list: cut'])
+        self.assertRegex(F.partes(dev, 'FW-01', motivo)[0], '^' + regla)
+
+    def test_no_repite_ni_pierde(self):
+        """Lo que la verificación ya dijo no se repite; lo que no dijo se agrega."""
+        cortada = self.corrida(LISTA + '\n<--- More --->')
+        dev, eng = cortada.devices[0], N.CheckEngine(cortada)
+        for antes, despues in (('show access-list: cut', 'show access-list: cut'),
+                               ('2 rules x: A, B', 'show access-list: cut; 2 rules x: A, B'),
+                               ('a: cut; b: cut; c: cut; and 2 more', 'a: cut; b: cut; c: cut; and 2 more')):
+            eng.coverage = [{'device_id': dev.device_id, 'check': 'FW-01', 'evaluated': 'no', 'reason': F.PARTE + antes}]
+            eng.settle([dev])
+            self.assertEqual(eng.coverage[0]['reason'], F.PARTE + despues)
+            self.assertEqual(eng.coverage[0]['evaluated'], 'no')
+
+    def test_ausencia_no_se_lista_aparte(self):
+        self.assertEqual(F.partes(self.corrida(LISTA).devices[0], 'FW-07', F.PARTE + 'show nat detail: cut; no nat rules captured'),
+                         ['show nat detail: cut'])
+
+
+if __name__ == '__main__':
+    unittest.main()

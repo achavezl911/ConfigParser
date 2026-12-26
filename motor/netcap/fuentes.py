@@ -432,12 +432,16 @@ def motivos(cmds):
 
 
 def partes(dev, check, texto):
-    """Los motivos de una verificación evaluada en parte, uno por salida, con los que `motivo` dejó en 'and N more'."""
+    """Los motivos de una verificación evaluada en parte, uno por salida, con los que `motivo` dejó en 'and N more'. Lo que
+    se contó aparte (reglas, eventos o NAT sin leer) va entero, en uno más."""
     textos = tuple(': ' + x for x in list(INCOMPLETAS.values()) + [FILTRADA, SIN_FINAL])
     todos = texto[len(PARTE):].split('; ')
     out = set(x for x in todos if x.endswith(textos))
     if any(re.match(r'and \d+ more$', x) for x in todos):
         out |= set(motivos(incompletas(dev, check) + filtradas(dev, check)))
+    aparte = [x for x in todos if x not in out and not re.match(r'and \d+ more$', x)]
+    if aparte and not aparte[0].startswith(('no ', 'not ')):   # «no hay» no es algo que se arregle en el sitio
+        out.add('; '.join(aparte))
     return sorted(out) or [texto[len(PARTE):]]
 
 
