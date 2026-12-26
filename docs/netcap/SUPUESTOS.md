@@ -214,7 +214,7 @@ El libro Excel y el autochequeo se leen en flujo. La memoria crece con los regis
 - **«Todos los dominios de las interfaces».** En ASA/FTD son las interfaces con nameif que no son management-only. En pfSense y otras plataformas, las interfaces con IP que no son loopback.
 - **Heurística por nombre.** Las palabras cortas (`IT`, `OT`, `WAN`, `ISP`, `OOB`, `ICS`, `PLC`) se comparan como palabra completa; las largas, como subcadena. Así `TENANT` o `BOTTOM` no se clasifican por accidente.
 - **FTD.** La ACL `CSM_FW_ACL_` se une con `show access-control-config` por el nombre de la regla. La categoría `prefilter_system` es la sección `PREFILTER POLICY` con rule-id 9998 o nombre `DEFAULT TUNNEL ACTION RULE`. Los «Rule Hits» del encabezado de la política se asignan a la regla por defecto.
-- **FW-01.** «Origen any y destino any» se evalúa sobre las direcciones de la ACE, aunque la regla esté limitada por zona o `ifc`. La muestra lo exige para la regla 268435458.
+- **FW-01.** «Origen any y destino any» se evalúa sobre las direcciones de la ACE, aunque la regla esté limitada por zona o `ifc`. La muestra lo exige para la regla 268435458. `0.0.0.0/0` y `any-ipv4` son any. Una condición (aplicación, URL, usuario, horario) o un extremo ilegible impide afirmarlo: la regla se nombra en la cobertura.
 - **FW-03.** Cobertura ACE por ACE contra **una** ACE anterior de otra regla; no se evalúa la unión de varias ACE. Solo se analizan reglas de usuario.
 - **FW-04 y FW-10.** «Permiso explícito» significa que la regla nombra el puerto; `ip` o `any` no cuentan.
 - **FW-05 y FW-06.** Solo FTD con `show access-control-config`. `Trust` cuenta como permiso.
@@ -243,7 +243,7 @@ Estos formatos no están en `samples/`. Se agregaron porque aparecieron en las p
 - **Equipo sin hostname en la captura.** Si el nombre del archivo contiene una palabra con guion y dígitos (por ejemplo, `Captura fw-pf01.txt`), se usa como `device_id`, con `fuente=INFERIDO (nombre de archivo)` y la columna `hostname` vacía.
 - **Archivos que no son capturas.** Desde la 1.2.0, el `router.db` de RANCID (`equipo;tipo;estado` o `equipo:tipo:estado`) se carga en `rancid_inventory.csv` y se cruza con los equipos por hostname o IP de interfaz. Los archivos sin prompts ni configuración reconocible quedan `skipped_unsupported`, con su motivo; ya no generan un equipo `unknown-…`. El texto anterior al primer prompt (banner, login) no se cuenta como comando.
 - **ACL de la configuración ASA/FTD.** Las líneas `access-list … extended|remark|standard` se usan cuando la ACL no se capturó con `show access-list`, numeradas como lo haría el equipo (sin contadores: FW-02 no se evalúa).
-  - Los `object`/`object-group` de red y de servicio (`port-object`, `service-object`, `group-object`, `tcp-udp`) se expanden en ACE literales, con un tope de 512 por ACE. Si un objeto no se puede resolver (por ejemplo, un `fqdn`), la ACE queda sin expandir.
+  - Los `object`/`object-group` de red, servicio y protocolo se expanden en ACE literales, con un tope de 512 por ACE. Con más, se toman en diagonal (cada valor una vez), con los `any` de cada lista primero: FW-01 se decide como sobre las listas y solo FW-03 queda sin evaluar. Si un miembro no se puede resolver (por ejemplo, un `fqdn`), se conservan los demás y la ACE queda marcada.
   - La ambigüedad `object-group A object-group B` se resuelve con el tipo de objeto conocido en la configuración.
 - **ICMP.** El tipo ICMP (`echo`, `unreachable`…) se guarda en `dst_port`. En FW-03 un ICMP de un tipo no cubre otro tipo.
 - **ACL de control-plane** (`access-group … in interface X control-plane`). Filtra el tráfico dirigido al equipo, no el de tránsito: se lista en `acl_entries.csv` con `applied_as … (control-plane)`, pero no entra en FW-01…FW-10.
@@ -336,4 +336,4 @@ En `neighbors.csv` se agregan los protocolos `eigrp`, `hsrp`, `vrrp`, `vpc`, `vl
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.
 - **Reportes de reglas de acceso y NAT del FMC pegados en Word** (no CLI). No tienen parser y quedan sin procesar; conviene revisar un ejemplo real.
 - **Python 3.8 y 3.12.** La suite no se pudo correr en estas versiones en este equipo (ver criterio 5).
-- **Mapas de dominios.** Sin `--zones` ni `--networks` de cada cliente, la mayoría de las interfaces queda `DESCONOCIDO` y las verificaciones que dependen de dominios no se pueden evaluar bien.
+- **Mapas de dominios.** Sin `zones_map.csv` ni `networks_map.csv`, la mayoría de las interfaces queda `UNKNOWN`. Las verificaciones que dependen de dominios lo dicen: `partly evaluated: N rules without a domain: …`.

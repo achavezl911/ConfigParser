@@ -776,8 +776,8 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
 - El PDF de la ACP no dice si una regla está habilitada; se depende de la marca "(disable)" en el nombre.
 - FW-02 requiere los contadores de la CLI. FL-05 es inferido: depende de que el CSV cubra a todos los destinos y
   un periodo representativo, y cruza por nombre exacto de regla.
-- FQDN, geolocalización y objetos desconocidos quedan sin resolver; las reglas que los usan no cubren a otras ni
-  disparan FW-01.
+- FQDN, geolocalización, usuarios y objetos desconocidos quedan sin resolver. La regla se evalúa con lo demás y, si con
+  ellos podría dar un hallazgo, la cobertura la nombra (`partly evaluated`).
 - Un secreto de 4 a 7 caracteres pegado a letras o dígitos no se redacta (por diseño, para evitar falsos
   positivos).
 - El lector PDF no tiene tope de descompresión. No hay OCR. El truncado de celdas del Excel ACP se mide antes de

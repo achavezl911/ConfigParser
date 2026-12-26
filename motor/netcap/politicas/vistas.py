@@ -2,12 +2,11 @@
 """Vistas de reglas (FTD, ASA, pfSense) y cobertura de ACE"""
 
 import collections
-import ipaddress
 import re
 
-from ..constantes import PROTOCOL_NUMBERS, UNKNOWN_DOMAIN
+from ..constantes import PF_SERVICES, PROTOCOL_NUMBERS, UNKNOWN_DOMAIN
 from ..util import to_int
-from ..ipv4 import iface_net, is_ipv4, make_net
+from ..ipv4 import RANGE_RE, make_net, make_net6, range_nets
 from ..dominios import all_domains, iface_domain
 from ..parsers.cisco import PORT_OPS, _take_port, port_number
 
@@ -16,64 +15,105 @@ from ..parsers.cisco import PORT_OPS, _take_port, port_number
 # VISTAS DE REGLAS (FTD, ASA, pfSense) Y COBERTURA DE ACE
 # =============================================================================
 
+# 1.8.0 (docs/ARQUITECTURA.md §21.7): lo que no se puede leer de una regla vale UNREAD, nunca ANY. La regla se evalúa con lo
+# leído y, si algo quedó sin leer, otra vez con eso como cualquier cosa (widest, v['wide']).
 ANY = 'any'
+ANY6 = 'any6'            # cualquier IPv6: no cubre a una IPv4
+SOMEWHERE = 'somewhere'  # solo en la lectura máxima: una red que no es any y cuyo dominio no se sabe (IPv6)
+UNREAD = 'unknown'
+UNREAD_TEXT = '?'        # un miembro ilegible, mientras los objetos se manejan como texto
 FULL_PORTS = (0, 65535)
+ANY_NAMES = {'any': ANY, 'any4': ANY, 'any-ipv4': ANY, 'all': ANY, 'any6': ANY6, 'any-ipv6': ANY6}
+ICMP = ('icmp', 'icmp6')
+PORTED = ('tcp', 'udp', 'sctp', UNREAD)   # los protocolos con puertos, y el que no se sabe
+ANY_SERVICE = (None, FULL_PORTS, FULL_PORTS, '')   # (protocolo, puertos de origen, puertos de destino, tipo de ICMP)
+UNREAD_SERVICE = (UNREAD, UNREAD, UNREAD, '')
+KNOWN_PROTOCOLS = frozenset(PROTOCOL_NUMBERS.values()) | {
+    'carp', 'egp', 'etherip', 'igmp', 'igrp', 'ipcomp', 'ipencap', 'ipsec', 'ipv6-icmp', 'l2tp', 'nos', 'pcp', 'pfsync',
+    'pptp', 'rsvp', 'snp', 'udplite'}
+PORT_OP_RE = re.compile(r'^(neq|!=|<=|>=|<|>|lt|gt)\s*(\S+)$')
+PORT_PAIR_RE = re.compile(r'^(?:(\d+)\s*-\s*(\d+)|([^\s:<>]+)\s*(:|><|<>)\s*([^\s:<>]+))$')
 
 
 def norm_proto(p):
-    """Protocolo normalizado: None = cualquiera (ip/any), 'unknown' si es un objeto."""
+    """Protocolo normalizado: None = cualquiera (ip/any), 'unknown' si es un objeto o no se conoce."""
     p = (p or '').strip().lower()
     if p in ('', 'ip', 'any', '0', 'ipv4', 'all'):
         return None
-    if p.startswith('object'):
-        return 'unknown'
-    return PROTOCOL_NUMBERS.get(p, p)
+    p = PROTOCOL_NUMBERS.get(p, p)
+    return p if p in KNOWN_PROTOCOLS or p.isdigit() else UNREAD
+
+
+def read_literal(text):
+    """Direcciones normalizadas de un literal: red, dirección, rango o any; ['unknown'] si no lo es (o está vacío)."""
+    text = (text or '').strip()
+    if text.lower() in ANY_NAMES:
+        return [ANY_NAMES[text.lower()]]
+    m = RANGE_RE.match(text)
+    nets = range_nets(m.group(1), m.group(2)) if m else [make_net(*text.split())] if 0 < len(text.split()) < 3 else None
+    if nets and nets[0] is not None:
+        return [n if n.prefixlen else ANY for n in nets]
+    net6 = make_net6(text)
+    return [UNREAD if net6 is None else net6 if net6.prefixlen else ANY6]
+
+
+def read_addr(dev, a):
+    """Direcciones normalizadas de un extremo de una regla. Un objeto o grupo vale por sus miembros: el que no se resuelve
+    queda 'unknown' y los demás se conservan."""
+    a = (a or '').strip()
+    if a.startswith(('object ', 'object-group ')):
+        return network_members(dev, a.split(None, 1)[1]) or [UNREAD]
+    return read_literal(a) if a else [ANY]
+
+
+def _only(values):
+    return values[0] if len(values) == 1 else UNREAD
 
 
 def norm_addr(dev, a):
-    """Dirección normalizada: ANY, IPv4Network o 'unknown'."""
-    a = (a or '').strip()
-    if a in ('', 'any', 'any4', 'all', '0.0.0.0/0'):
-        return ANY
-    if a.startswith('object '):
-        name = a.split(None, 1)[1]
-        for obj in dev.objects:
-            if obj['name'] == name and obj['kind'] == 'object network' and len(obj['members']) == 1:
-                toks = obj['members'][0].split()
-                if toks[0] == 'host' and len(toks) > 1:
-                    return make_net(toks[1]) or 'unknown'
-                if toks[0] == 'subnet' and len(toks) > 2:
-                    return make_net(toks[1], toks[2]) or 'unknown'
-        return 'unknown'
-    if re.match(r'^\d+\.\d+\.\d+\.\d+(?:/\d+)?$', a):
-        return make_net(a) or 'unknown'
-    return 'unknown'
+    """Dirección normalizada: ANY, una red o 'unknown' (también si son varias)."""
+    return _only(read_addr(dev, a))
+
+
+def port_ranges(p):
+    """Rangos [(lo, hi)] de un puerto: 'neq 443' son dos; ['unknown'] si no se entiende."""
+    p = (p or '').strip()
+    if not p:
+        return [FULL_PORTS]
+    m, pair = PORT_OP_RE.match(p), PORT_PAIR_RE.match(p)
+    if m:
+        op, lo = m.group(1), port_number(m.group(2))
+        hi = lo
+    elif pair:
+        op = pair.group(4) or ':'
+        lo, hi = port_number(pair.group(1) or pair.group(3)), port_number(pair.group(2) or pair.group(5))
+    else:
+        op, lo = ':', port_number(p.lstrip('= '))
+        hi = lo
+    if lo is None or hi is None or not lo <= hi <= 65535:
+        return [UNREAD]
+    out = {':': [(lo, hi)], '><': [(lo + 1, hi - 1)], '<=': [(0, hi)], '>=': [(lo, 65535)],
+           '<': [(0, hi - 1)], 'lt': [(0, hi - 1)], '>': [(lo + 1, 65535)], 'gt': [(lo + 1, 65535)]}
+    out = out.get(op) or [(0, lo - 1), (hi + 1, 65535)]   # neq, != y <> de pf
+    return [x for x in out if x[0] <= x[1]] or [UNREAD]
 
 
 def norm_port(p):
-    """Rango de puertos (lo, hi) o 'unknown'."""
-    p = (p or '').strip()
-    if not p:
-        return FULL_PORTS
-    m = re.match(r'^=?\s*(\d+)$', p)
-    if m:
-        return (int(m.group(1)), int(m.group(1)))
-    m = re.match(r'^(\d+)\s*[-:]\s*(\d+)$', p)
-    if m:
-        return (int(m.group(1)), int(m.group(2)))
-    pn = port_number(p)
-    if pn is not None:
-        return (pn, pn)
-    return 'unknown'
+    """Rango de puertos (lo, hi) o 'unknown' (también si son varios)."""
+    return _only(port_ranges(p))
 
 
 class NAce(object):
     """ACE normalizada para comparar coberturas."""
     __slots__ = ('proto', 'src_if', 'src', 'sport', 'dst_if', 'dst', 'dport', 'rule', 'action', 'index', 'permit',
-                 'icmp_type', 'conditional')
+                 'icmp_type', 'conditional', 'condition', 'wide', 'strict')
 
     def __init__(self, dev, row, rule, index):
-        self.conditional = bool(row.get('time_range'))
+        # 1.8.0: una condición (horario, aplicación, usuario) impide decir que es any-any y que tapa a otra
+        self.condition = row.get('condition') or ('time range' if row.get('time_range') else '')
+        self.conditional = bool(self.condition)
+        self.wide = False     # lectura máxima: todos los puertos porque no se sabe cuáles
+        self.strict = False   # PDF: con algo sin resolver no cubre ni es cubierta (D15)
         self.proto = norm_proto(row.get('protocol'))
         self.icmp_type = (row.get('dst_port') or '').lower() if self.proto in ('icmp', 'icmp6') else ''
         self.src_if = (row.get('src_if') or '').lower()
@@ -87,70 +127,98 @@ class NAce(object):
         self.permit = self.action in ('permit', 'trust', 'pass', 'allow')
         self.index = index
 
+    def but(self, **fields):
+        """Otra ACE igual, salvo esos campos."""
+        a = NAce.__new__(NAce)
+        for k in self.__slots__:
+            setattr(a, k, fields.get(k, getattr(self, k)))
+        return a
 
-def _addr_covers(b, a):
-    if b == ANY:
-        return True
-    if a == ANY or a == 'unknown' or b == 'unknown':
-        return False
-    return a.subnet_of(b)
+    def unread(self):
+        """True si algo de la ACE no se pudo leer."""
+        return UNREAD in [x for x in (self.src, self.dst, self.src_if, self.dst_if, self.proto, self.sport, self.dport)
+                          if isinstance(x, str)]
 
 
-def _port_covers(b, a):
-    if b == 'unknown' or a == 'unknown':
-        return b == FULL_PORTS
+def _is_net6(addr):
+    return getattr(addr, 'version', 4) == 6
+
+
+def widest(a):
+    """1.8.0: la lectura más amplia de una ACE: lo que no se pudo leer es cualquier cosa, y su condición, ninguna. De una
+    IPv6 no se sabe el dominio (los mapas son IPv4), pero no es any."""
+    def addr(x):
+        return ANY if x == UNREAD else SOMEWHERE if _is_net6(x) else x
+
+    def ports(x):
+        return FULL_PORTS if x == UNREAD else x
+
+    return a.but(src=addr(a.src), dst=addr(a.dst), src_if='' if a.src_if == UNREAD else a.src_if,
+                 dst_if='' if a.dst_if == UNREAD else a.dst_if, proto=None if a.proto == UNREAD else a.proto,
+                 sport=ports(a.sport), dport=ports(a.dport), condition='', wide=UNREAD in (a.proto, a.dport))
+
+
+def _addr_covers(b, a, doubt=False):
+    if isinstance(a, str) or isinstance(b, str):   # comparar una red con un texto es lento
+        if b == ANY:
+            return a != ANY6
+        if UNREAD in (a, b):
+            return doubt
+        return b == ANY6 and (a == ANY6 or _is_net6(a))
+    return a.version == b.version and a.prefixlen >= b.prefixlen and a.subnet_of(b)
+
+
+def _port_covers(b, a, doubt=False):
+    if UNREAD in (a, b):
+        return doubt or b == FULL_PORTS
     return b[0] <= a[0] and a[1] <= b[1]
 
 
-def ace_covers(b, a):
-    """True si la ACE b cubre por completo a la ACE a (interfaz, protocolo, redes, puertos)."""
-    if a.proto == 'unknown' or b.proto == 'unknown' or getattr(b, 'conditional', False):
+def ace_covers(b, a, doubt=False):
+    """True si la ACE b cubre por completo a la ACE a (interfaz, protocolo, redes, puertos). Con doubt (1.8.0), si podría
+    cubrirla: lo que no se pudo leer de cualquiera de las dos no lo impide."""
+    if b.conditional or not doubt and (UNREAD in (a.proto, b.proto) or b.strict and b.unread() or a.strict and a.unread()):
         return False
-    if b.proto is not None and b.proto != a.proto:
+    if b.proto is not None and b.proto != a.proto and not (doubt and UNREAD in (a.proto, b.proto)):
         return False
     if b.icmp_type and b.icmp_type != a.icmp_type:
         return False  # ICMP de otro tipo (echo no cubre unreachable)
-    if b.src_if and b.src_if != a.src_if:
+    if b.src_if and b.src_if != a.src_if and not (doubt and UNREAD in (a.src_if, b.src_if)):
         return False
-    if b.dst_if and b.dst_if != a.dst_if:
+    if b.dst_if and b.dst_if != a.dst_if and not (doubt and UNREAD in (a.dst_if, b.dst_if)):
         return False
-    if not _addr_covers(b.src, a.src) or not _addr_covers(b.dst, a.dst):
+    if not _addr_covers(b.src, a.src, doubt) or not _addr_covers(b.dst, a.dst, doubt):
         return False
-    if b.proto is not None and b.proto in ('tcp', 'udp'):
-        if not _port_covers(b.sport, a.sport) or not _port_covers(b.dport, a.dport):
+    if b.proto in PORTED:
+        if not _port_covers(b.sport, a.sport, doubt) or not _port_covers(b.dport, a.dport, doubt):
             return False
     return True
 
 
-def addr_domains(run, dev, addr, ifname, applied_if=None):
-    """Dominios de una dirección de regla. Devuelve (dominios, fuentes)."""
-    if addr == ANY:
-        if ifname:
-            d, s = iface_domain(run, dev, ifname)
-            return {d}, {s}
-        if applied_if:
-            d, s = iface_domain(run, dev, applied_if)
-            return {d}, {s}
-        return all_domains(run, dev)
-    if addr != 'unknown':
-        dom = run.resolver.by_ip(addr)
-        if dom:
-            return {dom}, {'networks_map'}
-        # Sin --networks: la red conectada de una interfaz con dominio conocido (--zones) que contiene la dirección
-        for rec in dev.ifaces.values():
-            n = iface_net(rec)
-            if n is None or n.prefixlen >= 32 or rec['domain'] in (UNKNOWN_DOMAIN, ''):
-                continue
-            try:
-                inside = addr.subnet_of(n) if hasattr(addr, 'subnet_of') else False
-            except (TypeError, AttributeError):
-                inside = False
-            if inside:
-                return {rec['domain']}, {rec['domain_source'] or 'connected network'}
-    if ifname:
-        d, s = iface_domain(run, dev, ifname)
-        return {d}, {s}
-    return {UNKNOWN_DOMAIN}, {''}
+def entry_ifs(applied):
+    """Interfaces donde una ACL filtra lo que entra (access-group ... in interface X)."""
+    return [a.split(':', 1)[1] for a in applied if a.startswith('in:')]
+
+
+def addr_domains(run, dev, addr, ifname, applied=()):
+    """Dominios de una dirección de regla. Devuelve (dominios, fuentes). any, y lo que los mapas no dicen de una red, valen
+    por la interfaz de la regla o por las de entrada de su ACL (applied); sin ellas, o si la ACL también es global o de
+    salida, any vale por las de todo el equipo."""
+    whole, found = addr in (ANY, ANY6, SOMEWHERE), {}
+    if getattr(addr, 'version', None) == 4:
+        found = run.resolver.domains_of(addr, dev.ifaces.values())
+        if UNKNOWN_DOMAIN not in found:
+            return set(found), set(found.values())
+        del found[UNKNOWN_DOMAIN]
+    names = [ifname] if ifname else entry_ifs(applied)
+    if names and (ifname or not whole or len(names) == len(applied)):
+        rest = [iface_domain(run, dev, name) for name in names]
+        doms, srcs = set(d for d, _s in rest), set(s for _d, s in rest)
+    elif whole:
+        doms, srcs = all_domains(run, dev)
+    else:
+        doms, srcs = {UNKNOWN_DOMAIN}, {''}
+    return doms | set(found), srcs | set(found.values())
 
 
 def _first(values):
@@ -176,75 +244,171 @@ def _split_zone_list(values):
     return out
 
 
-def _acc_services(values):
-    """'HTTPS (protocol 6, port 443)' -> [('tcp', 443, 443)]."""
-    svcs = []
-    for v in values or []:
-        m = re.search(r'protocol\s+(\d+)(?:,\s*port\s+(\d+)(?:\s*-\s*(\d+))?)?', v)
-        if m:
-            proto = PROTOCOL_NUMBERS.get(m.group(1), m.group(1))
-            if m.group(2):
-                svcs.append((proto, int(m.group(2)), int(m.group(3) or m.group(2))))
-            else:
-                svcs.append((proto, 0, 65535))
-            continue
-        m = re.match(r'^(tcp|udp)\s*/\s*(\d+)(?:\s*-\s*(\d+))?', v.strip(), re.I)
-        if m:
-            svcs.append((m.group(1).lower(), int(m.group(2)), int(m.group(3) or m.group(2))))
-    return svcs
+ACC_HEADER_RE = re.compile(r'\((?:group|host|network|range|object|fqdn)\)$', re.I)   # sus valores van en las líneas siguientes
 
 
-def _acc_networks(values):
-    """Valores de redes de access-control-config -> lista de redes literales."""
-    nets = []
-    for v in values or []:
-        for tok in re.findall(r'\d+\.\d+\.\d+\.\d+(?:/\d+)?', v):
-            nets.append(tok if '/' in tok else tok + '/32')
-    return nets
+def _acc_members(ar, name, read):
+    """Miembros de un campo de show access-control-config, cada uno por separado: el que no se entiende queda 'unknown'.
+    None si el campo es any o falta; en una regla cortada a la mitad (ar['cut']), lo que falta no se sabe."""
+    values = [v.strip() for v in _acc_field(ar, name) if v.strip()]
+    if 'any' in [v.lower() for v in values]:
+        return None
+    unread = bool(ar.get('cut')) and (not values or name == list(ar['fields'])[-1])
+    if not values and not unread:
+        return None
+    out = []
+    for i, v in enumerate(values):
+        if ACC_HEADER_RE.search(v):
+            unread = unread or i == len(values) - 1
+        else:
+            m = re.search(r'\(([^()]*)\)$', v)
+            out += read(m.group(1) if m else v)
+    return list(dict.fromkeys(out + ([UNREAD] if unread else [])))
+
+
+def _acc_networks(ar, name):
+    """Redes de un campo: 'SRV (172.31.9.4)', '10.0.0.1-10.0.0.9'…"""
+    def read(text):
+        out = []
+        for part in re.split(r'\s*[,;]\s*', re.sub(r'\s*-\s*(?=\d+\.)', '-', text)):
+            whole = read_literal(part)
+            nets = [n for word in part.split() for n in read_literal(word) if n != UNREAD]
+            out += nets if whole == [UNREAD] and nets else whole
+        return out
+    return _acc_members(ar, name, read) or [ANY]
+
+
+def _acc_services(ar, name):
+    """Servicios [(protocolo, rango)] de un campo ('HTTPS (protocol 6, port 443)', 'tcp/443'…); None si es any."""
+    def read(text):
+        m = re.match(r'^(?:protocol\s+(\w+)|(tcp|udp))(?:\s*(?:,\s*(?:port|type)\s|/)\s*(.+))?$', text.strip(), re.I)
+        if not m:
+            return [UNREAD]
+        proto = norm_proto(m.group(1) or m.group(2))
+        return [(proto, x) for x in port_ranges(m.group(3))]
+    return _acc_members(ar, name, read)
+
+
+def join_services(dports, sports):
+    """1.8.0: servicios (como ANY_SERVICE) de una regla del FMC a partir de sus puertos de destino y de origen,
+    [(protocolo, rango)]; None es cualquiera, y 'unknown', lo que no se resolvió."""
+    if dports is None and sports is None:
+        return [ANY_SERVICE]
+    out = [UNREAD_SERVICE] if UNREAD in (dports or []) + (sports or []) else []
+    dst, src = [[x for x in ports or [] if x != UNREAD] for ports in (dports, sports)]
+
+    def service(proto, sport, dport):
+        if proto in PORTED:
+            return proto, sport, dport, ''
+        icmp_type = str(dport[0]) if proto in ICMP and dport not in (FULL_PORTS, UNREAD) else ''
+        return proto, FULL_PORTS, FULL_PORTS, icmp_type
+
+    if dports is None:
+        out += [service(p, x, FULL_PORTS) for p, x in src]
+    elif sports is None:
+        out += [service(p, FULL_PORTS, x) for p, x in dst]
+    else:
+        out += [service(p, y, x) for q, y in src for p, x in dst if p == q]
+    return out or [UNREAD_SERVICE]
+
+
+ACE_EXPANSION_CAP = 512
+
+
+def combine(*lists):
+    """Combinaciones de los valores de una regla y si pasan de ACE_EXPANSION_CAP. Si pasan, se toman en diagonal: cada valor
+    una vez y con los any de cada lista primero, así que dominios, servicios y FW-01 salen como sobre las listas."""
+    total = 1
+    for values in lists:
+        total *= len(values)
+    if total <= ACE_EXPANSION_CAP:
+        out = [()]
+        for values in lists:
+            out = [c + (x,) for c in out for x in values]
+        return out, False
+
+    def rank(x):
+        x = x[0] if isinstance(x, tuple) else x
+        return 0 if x in (None, ANY, ANY6, '') else 1 if x == UNREAD else 2
+
+    lists = [sorted(values, key=rank) for values in lists]
+    return [tuple(values[k % len(values)] for values in lists) for k in range(max(len(x) for x in lists))], True
 
 
 def _new_view(dev, obj, name, category, action, ref_):
     return {'device_id': dev.device_id, 'platform': dev.platform, 'object': obj, 'name': name,
             'category': category, 'action': action, 'is_permit': False, 'aces': [], 'acl_rows': [], 'parents': [],
-            'policy': '', 'section': '', 'order': 0, 'rule_id': '', 'src_zones': [], 'dst_zones': [],
+            'applied': [], 'policy': '', 'section': '', 'order': 0, 'rule_id': '', 'src_zones': [], 'dst_zones': [],
             'src_networks': [], 'dst_networks': [], 'dst_ports': [], 'logging': None, 'ips_policy': '',
             'hits_acl': None, 'hits_policy': None, 'has_counters': False, 'src_domains': set(),
             'dst_domains': set(), 'domain_sources': set(), 'services': [], 'ref': ref_, 'shadowed_by': [],
-            'shadow_kind': '', 'any_any_ip': False, 'acl_action': ''}
+            'shadow_kind': '', 'any_any_ip': False, 'acl_action': '',
+            # 1.8.0: la misma vista con la lectura máxima (None si se leyó todo); pasó de ACE_EXPANSION_CAP; no se sabe si otra
+            # regla la tapa o si tapa a otra; no se vio su política de intrusión
+            'wide': None, 'capped': False, 'shadow_doubt': False, 'ips_unread': False}
 
 
-def _finish_view_domains(run, dev, v, applied_if=None):
-    """Calcula dominios y servicios de una vista a partir de zonas o de sus ACE."""
-    srcs = set()
-    if v['src_zones']:
-        for z in v['src_zones']:
-            d, s = iface_domain(run, dev, z)
-            v['src_domains'].add(d)
+def _add_aces(v, base, services, srcs, dsts):
+    """ACE literales de una regla: cada servicio con cada origen y cada destino, con el tope de combine."""
+    combos, capped = combine(services, srcs, dsts)
+    v['aces'] += [base.but(proto=s[0], sport=s[1], dport=s[2], icmp_type=s[3], src=src, dst=dst) for s, src, dst in combos]
+    v['capped'] = v['capped'] or capped
+
+
+def add_row(dev, v, row, index):
+    """Agrega a la vista las ACE de una fila de reglas, con sus objetos expandidos (como en show access-list)."""
+    _add_aces(v, NAce(dev, row, v['object'], index), row_services(dev, row), read_addr(dev, row.get('src')),
+              read_addr(dev, row.get('dst')))
+
+
+def _side_domains(run, dev, zones, addrs, applied=()):
+    """(dominios, fuentes) de un lado de la regla: los de sus zonas y, si alguna no tiene dominio, los de sus redes. Lo que no
+    se pudo leer solo cuenta si no hay nada más."""
+    doms, srcs, by_net = set(), set(), not zones
+    for z in zones:
+        d, s = iface_domain(run, dev, z)
+        if d == UNKNOWN_DOMAIN:
+            by_net = True
+        else:
+            doms.add(d)
             srcs.add(s)
-    if v['dst_zones']:
-        for z in v['dst_zones']:
-            d, s = iface_domain(run, dev, z)
-            v['dst_domains'].add(d)
-            srcs.add(s)
-    for a in v['aces']:
-        if not v['src_zones']:
-            d, s = addr_domains(run, dev, a.src, a.src_if, applied_if)
-            v['src_domains'] |= d
+    if by_net:
+        addrs = set(addrs)
+        for addr, ifname in [x for x in addrs if x[0] != UNREAD and not _is_net6(x[0])] or addrs:
+            if zones and getattr(addr, 'version', None) != 4:
+                d, s = {UNKNOWN_DOMAIN}, {''}   # any detrás de una zona sin dominio no son todos los dominios
+            else:
+                d, s = addr_domains(run, dev, addr, ifname, applied)
+            doms |= d
             srcs |= s
-        if not v['dst_zones']:
-            d, s = addr_domains(run, dev, a.dst, a.dst_if)
-            v['dst_domains'] |= d
-            srcs |= s
-        if a.proto in ('tcp', 'udp') and a.dport not in (FULL_PORTS, 'unknown'):
-            v['services'].append((a.proto, a.dport[0], a.dport[1]))
-        if a.proto is None and a.src == ANY and a.dst == ANY:
+    return doms, srcs
+
+
+def _read_view(run, dev, v):
+    """Dominios y servicios de una vista a partir de sus zonas y sus ACE."""
+    aces = v['aces']
+    v['src_domains'], ss = _side_domains(run, dev, v['src_zones'], [(a.src, a.src_if) for a in aces], v['applied'])
+    v['dst_domains'], ds = _side_domains(run, dev, v['dst_zones'], [(a.dst, a.dst_if) for a in aces])
+    for side in ('src_domains', 'dst_domains'):
+        if not aces and not v[side]:
+            v[side] = all_domains(run, dev)[0]
+    services = set()
+    for a in aces:
+        if a.proto in ('tcp', 'udp', None) and a.dport != UNREAD and (a.dport != FULL_PORTS or a.wide):
+            services |= set((p, a.dport[0], a.dport[1]) for p in ((a.proto,) if a.proto else ('tcp', 'udp')))
+        if a.proto is None and a.src in (ANY, ANY6) and a.dst in (ANY, ANY6) and not a.condition and \
+                a.sport == a.dport == FULL_PORTS:
             v['any_any_ip'] = True
-    if not v['aces'] and not v['src_domains']:
-        v['src_domains'] |= all_domains(run, dev)[0]
-    if not v['aces'] and not v['dst_domains']:
-        v['dst_domains'] |= all_domains(run, dev)[0]
-    v['domain_sources'] = srcs
-    v['services'] = sorted(set(v['services']))
+    v['domain_sources'] = ss | ds
+    v['services'] = sorted(services)
+
+
+def _finish_view_domains(run, dev, v):
+    """Dominios y servicios de una vista con lo que se leyó y, si algo no se pudo leer, con la lectura máxima (v['wide'])."""
+    if v['ips_unread'] or any(a.unread() or a.condition or _is_net6(a.src) or _is_net6(a.dst) for a in v['aces']):
+        v['wide'] = dict(v, aces=[widest(a) for a in v['aces']], ips_unread=False)
+        _read_view(run, dev, v['wide'])
+    _read_view(run, dev, v)
 
 
 def build_ftd_views(run, dev):
@@ -278,7 +442,7 @@ def build_ftd_views(run, dev):
             v['_ref_ace'] = True
         if r['row_type'] == 'ace':
             if not r.get('inactive'):
-                v['aces'].append(NAce(dev, r, rid, idx))
+                add_row(dev, v, r, idx)
             v['acl_rows'].append(r)
         elif r['row_type'] == 'object_group_parent':
             v['parents'].append(r)
@@ -303,6 +467,8 @@ def build_ftd_views(run, dev):
         elif ar is not None:
             matched.add(v['name'])
             _apply_acc_rule(v, ar)
+            if not v['acl_rows'] and not v['parents']:
+                _add_acc_aces(dev, v, ar)   # de la ACL solo se capturó el remark de la regla
         else:
             v['action'] = v['acl_action']
     for name, ar in acc_by_name.items():
@@ -311,13 +477,7 @@ def build_ftd_views(run, dev):
         v = _new_view(dev, name, name, 'user', '', ar['ref'])
         v['order'] = len(views) + 1
         _apply_acc_rule(v, ar)
-        for sn in _acc_networks(_acc_field(ar, 'source networks')) or ['any']:
-            for dn in _acc_networks(_acc_field(ar, 'destination networks')) or ['any']:
-                for svc in _acc_services(_acc_field(ar, 'destination ports')) or [(None, 0, 65535)]:
-                    row = {'protocol': svc[0] or 'ip', 'src': sn, 'dst': dn, 'action': 'permit' if
-                           v['action'].lower() in ('allow', 'trust') else 'deny',
-                           'dst_port': '' if svc[0] is None else '%d-%d' % (svc[1], svc[2])}
-                    v['aces'].append(NAce(dev, row, name, 10 ** 6 + v['order']))
+        _add_acc_aces(dev, v, ar)
         views['acc:' + name] = v
     for v in views.values():
         v['policy'] = v['policy'] or acc.get('policy', '')
@@ -334,6 +494,14 @@ def build_ftd_views(run, dev):
     return list(views.values())
 
 
+def _add_acc_aces(dev, v, ar):
+    """ACE de una regla de show access-control-config; lo que no se pudo leer nunca es any."""
+    row = {'action': 'permit' if v['action'].lower() in ('allow', 'trust') else 'deny'}
+    _add_aces(v, NAce(dev, row, v['object'], 10 ** 6 + v['order']),
+              join_services(_acc_services(ar, 'destination ports'), _acc_services(ar, 'source ports')),
+              _acc_networks(ar, 'source networks'), _acc_networks(ar, 'destination networks'))
+
+
 def _apply_acc_rule(v, ar):
     v['action'] = _first(_acc_field(ar, 'action'))
     v['section'] = v['section'] or ar.get('section', '')
@@ -344,11 +512,9 @@ def _apply_acc_rule(v, ar):
     v['dst_ports'] = _acc_field(ar, 'destination ports')
     v['logging'] = ar['logging'] or None
     v['ips_policy'] = _first(_acc_field(ar, 'intrusion policy'))
+    v['ips_unread'] = bool(ar.get('cut')) and not v['ips_policy']
     v['hits_policy'] = to_int(_first(_acc_field(ar, 'rule hits')))
     v['acc_ref'] = ar['ref']
-
-
-ACE_EXPANSION_CAP = 512
 
 
 def _objects_index(dev):
@@ -361,145 +527,100 @@ def _objects_index(dev):
     return idx
 
 
-def resolve_network_object(dev, name, depth=0):
-    """Redes (CIDR) de un 'object network' u 'object-group network'; None si no se puede resolver."""
-    if depth > 8:
-        return None
+def network_members(dev, name, depth=0):
+    """Direcciones normalizadas de un 'object network' u 'object-group network', miembro por miembro; lista vacía si no está
+    capturado."""
     out = []
-    found = False
     for o in _objects_index(dev).get(name, []):
         if o['kind'] not in ('object network', 'object-group network'):
             continue
-        found = True
         for m in o['members']:
             t = m.split()
+            if t[:1] == ['network-object']:
+                t = t[1:]
             if not t or t[0] in ('description', 'nat'):
                 continue
-            if t[0] == 'network-object':
-                t = t[1:]
-            if not t:
-                continue
-            if t[0] == 'host' and len(t) > 1 and is_ipv4(t[1]):
-                out.append(t[1] + '/32')
-            elif t[0] == 'subnet' and len(t) > 2:
-                net = make_net(t[1], t[2])
-                if net is None:
-                    return None
-                out.append(str(net))
-            elif is_ipv4(t[0]) and len(t) > 1 and is_ipv4(t[1]):
-                net = make_net(t[0], t[1])
-                if net is None:
-                    return None
-                out.append(str(net))
-            elif t[0] == 'range' and len(t) > 2 and is_ipv4(t[1]) and is_ipv4(t[2]):
-                try:
-                    out.extend(str(n) for n in ipaddress.summarize_address_range(ipaddress.IPv4Address(t[1]),
-                                                                                  ipaddress.IPv4Address(t[2])))
-                except ValueError:
-                    return None
-            elif t[0] in ('object', 'group-object') and len(t) > 1:
-                sub = resolve_network_object(dev, t[1], depth + 1)
-                if sub is None:
-                    return None
-                out.extend(sub)
-            elif ':' in t[0]:
-                continue  # IPv6: fuera de alcance de las verificaciones IPv4
+            if t[0] in ('object', 'group-object') and len(t) > 1:
+                out += (network_members(dev, t[1], depth + 1) if depth < 8 else []) or [UNREAD]
+            elif t[0] == 'range' and len(t) > 2:
+                out += read_literal('%s-%s' % (t[1], t[2]))
             else:
-                return None  # fqdn u otro tipo: no se puede resolver
-    return out if found else None
+                out += read_literal(' '.join(t[1:] if t[0] in ('host', 'subnet') else t))
+    return list(dict.fromkeys(out))
 
 
-def _service_member(toks, default_proto):
-    """'service-object tcp destination eq 23' / 'port-object eq 23' / 'service tcp destination eq 80'."""
-    if toks[0] == 'port-object':
-        port, _ = _take_port(toks, 1)
-        return [(default_proto, port)] if port else None
-    proto = toks[1].lower() if len(toks) > 1 else ''
-    rest = toks[2:]
-    port = ''
-    if 'destination' in rest:
-        i = rest.index('destination')
-        port, _ = _take_port(rest, i + 1)
-    elif rest and rest[0] in PORT_OPS:
-        port, _ = _take_port(rest, 0)
-    return [(proto, port)]
-
-
-def resolve_service_object(dev, name, depth=0):
-    """Servicios [(protocolo, puerto)] de un 'object service' u 'object-group service'; None si no se puede."""
-    if depth > 8:
+def resolve_network_object(dev, name):
+    """Redes IPv4 (CIDR) de un objeto o grupo; None si no se puede resolver entero."""
+    nets = network_members(dev, name)
+    if not nets or UNREAD in nets:
         return None
+    return ['0.0.0.0/0' if n == ANY else str(n) for n in nets if n != ANY6 and not _is_net6(n)]
+
+
+def _service_text(t, default_proto):
+    """(protocolo, puerto de origen, puerto de destino) en texto de 'service-object tcp destination eq 23', 'port-object
+    eq 23', 'service tcp source eq 53', 'protocol-object udp'…; UNREAD_TEXT si algo no se entiende."""
+    unread = (UNREAD_TEXT, '', '')
+    if t[0] == 'port-object':
+        port, i = _take_port(t, 1)
+        return (default_proto, '', port) if port and i == len(t) else unread
+    if t[0] not in ('protocol-object', 'service-object', 'service') or len(t) < 2:
+        return unread
+    proto = t[1].lower()
+    if norm_proto(proto) in ICMP:
+        return proto, '', ' '.join(t[2:])
+    ports, i = {'source': '', 'destination': ''}, 2
+    while i < len(t):
+        side = t[i] if t[i] in ports else 'destination' if t[i] in PORT_OPS else None
+        port, j = _take_port(t, i + (t[i] in ports)) if side else ('', i)
+        if not port:
+            return unread
+        ports[side], i = port, j
+    return proto, ports['source'], ports['destination']
+
+
+def service_members(dev, name, depth=0):
+    """Servicios en texto (como _service_text) de un 'object service' u 'object-group service|protocol', miembro por miembro;
+    lista vacía si no está capturado."""
     out = []
-    found = False
     for o in _objects_index(dev).get(name, []):
-        if o['kind'] not in ('object service', 'object-group service'):
+        if o['kind'] not in ('object service', 'object-group service', 'object-group protocol'):
             continue
-        found = True
-        default_proto = (o.get('proto') or '').lower()
         for m in o['members']:
             t = m.split()
             if not t or t[0] == 'description':
                 continue
-            if t[0] in ('group-object',) or (t[0] == 'service-object' and len(t) > 2 and t[1] == 'object'):
-                sub = resolve_service_object(dev, t[-1], depth + 1)
-                if sub is None:
-                    return None
-                out.extend(sub)
-            elif t[0] in ('port-object', 'service-object', 'service'):
-                svc = _service_member(t, default_proto)
-                if svc is None:
-                    return None
-                out.extend(svc)
-    if not found:
-        return None
-    expanded = []
-    for proto, port in out:
-        for p in (('tcp', 'udp') if proto == 'tcp-udp' else (proto,)):
-            expanded.append((p, port))
-    return expanded
+            if t[0] == 'group-object' or t[:2] == ['service-object', 'object']:
+                out += (service_members(dev, t[-1], depth + 1) if depth < 8 else []) or [(UNREAD_TEXT, '', '')]
+            else:
+                out.append(_service_text(t, (o.get('proto') or '').lower()))
+    return [(p, s, d) for proto, s, d in out for p in (('tcp', 'udp') if proto == 'tcp-udp' else (proto,))]
 
 
-def expand_ace_row(dev, row, cap=ACE_EXPANSION_CAP):
-    """Expande los object/object-group de una ACE de configuración en ACE literales (como show access-list).
+def row_services(dev, row):
+    """Servicios normalizados (como ANY_SERVICE) de una fila de ACL, con sus objetos expandidos."""
+    proto, sport, dport = [(row.get(k) or '').strip() for k in ('protocol', 'src_port', 'dst_port')]
 
-    Si algún objeto no se puede resolver o la expansión supera el límite, se devuelve la ACE sin expandir.
-    """
-    if row.get('source') != 'config' and not any(str(row.get(k) or '').startswith(('object-group ', 'object '))
-                                                 for k in ('src', 'dst', 'protocol', 'dst_port')):
-        return [row]   # ACE literal (show access-list ya expandido)
-    protos = [(row.get('protocol', ''), row.get('dst_port', ''))]
-    proto = row.get('protocol', '')
-    if proto.startswith(('object-group ', 'object ')):
-        svc = resolve_service_object(dev, proto.split(None, 1)[1])
-        if svc is None:
-            return [row]
-        protos = [(p, port or row.get('dst_port', '')) for p, port in svc]
-    dport = row.get('dst_port', '')
-    if dport.startswith('object-group '):
-        ports = resolve_service_object(dev, dport.split(None, 1)[1])
-        if ports is None:
-            return [row]
-        protos = [(p, port) for p, _x in protos for pp, port in ports if pp in ('', p, 'tcp-udp')]
+    def ports(text, p):
+        if not text.startswith(('object ', 'object-group ')):
+            return port_ranges(text)
+        members = [d for q, _s, d in service_members(dev, text.split(None, 1)[1]) if q in ('', UNREAD_TEXT) or
+                   norm_proto(q) == p or p == UNREAD]
+        return [x for d in members or [UNREAD_TEXT] for x in port_ranges(d or UNREAD_TEXT)]
 
-    def addrs(a):
-        if a.startswith(('object-group ', 'object ')):
-            nets = resolve_network_object(dev, a.split(None, 1)[1])
-            return nets if nets else None
-        return [a]
-
-    srcs, dsts = addrs(row.get('src', '')), addrs(row.get('dst', ''))
-    if srcs is None or dsts is None or not protos:
-        return [row]
-    if len(protos) * len(srcs) * len(dsts) > cap:
-        return [row]
+    members = [(proto, '', '')]
+    if proto.startswith(('object ', 'object-group ')):
+        members = service_members(dev, proto.split(None, 1)[1]) or [(UNREAD_TEXT, '', '')]
     out = []
-    for p, port in protos:
-        for s in srcs:
-            for d in dsts:
-                new = dict(row)
-                new.update({'protocol': p, 'dst_port': port, 'src': s, 'dst': d})
-                out.append(new)
-    return out
+    for p, s, d in members:
+        p, s, d = norm_proto(p), s or sport, d or dport
+        if p in ICMP:
+            out.append((p, FULL_PORTS, FULL_PORTS, d.lower()))
+            continue
+        if p is None and (s or d):
+            p = UNREAD   # 'ip' no tiene puertos: algo no se entendió
+        out += [(p, x, y, '') for x in ports(s, p) for y in ports(d, p)]
+    return list(dict.fromkeys(out))
 
 
 def build_asa_views(run, dev):
@@ -521,7 +642,6 @@ def build_asa_views(run, dev):
             if r['row_type'] == 'remark':
                 continue
             by_line.setdefault(r['line'], []).append((idx, r))
-        applied_ifs = [a.split(':', 1)[1] for a in applied if a.startswith('in:')]
         for line, items in by_line.items():
             first = items[0][1]
             v = _new_view(dev, '%s line %s' % (acl, line), '%s line %s' % (acl, line), 'user', first['action'],
@@ -532,11 +652,7 @@ def build_asa_views(run, dev):
             for idx, r in items:
                 v['acl_rows'].append(r)
                 if r['row_type'] == 'ace' and not r.get('inactive'):
-                    for er in expand_ace_row(dev, r):
-                        na = NAce(dev, er, v['object'], idx)
-                        if applied_ifs and not na.src_if:
-                            na.src_if = applied_ifs[0].lower()
-                        v['aces'].append(na)
+                    add_row(dev, v, r, idx)
             parent = [r for _, r in items if r['row_type'] == 'object_group_parent']
             hits = [r['hitcnt'] for _, r in items if r['row_type'] == 'ace' and r.get('hitcnt') is not None]
             if parent and parent[0].get('hitcnt') is not None:
@@ -546,9 +662,14 @@ def build_asa_views(run, dev):
                 v['hits_acl'] = sum(hits)
                 v['has_counters'] = True
             v['is_permit'] = first['action'] in ('permit', 'trust')
-            _finish_view_domains(run, dev, v, applied_ifs[0] if applied_ifs else None)
+            _finish_view_domains(run, dev, v)
             views.append(v)
     return views
+
+
+def _pf_port(text):
+    """Puerto de pf con los nombres de FreeBSD en número."""
+    return re.sub(r'[A-Za-z][\w./-]*', lambda m: str(PF_SERVICES.get(m.group(0).lower(), m.group(0))), text or '')
 
 
 def build_pf_views(run, dev):
@@ -559,17 +680,13 @@ def build_pf_views(run, dev):
         v = _new_view(dev, obj, r['label'], r['category'], r['action'], r['ref'])
         v['order'] = r['line']
         v['is_permit'] = r['action'] == 'pass'
-        row = {'protocol': r['protocol'], 'src': r['src'], 'dst': r['dst'], 'src_port': r['src_port'],
-               'dst_port': r['dst_port'], 'action': r['action'],
+        row = {'protocol': r['protocol'], 'src': r['src'], 'dst': r['dst'], 'src_port': _pf_port(r['src_port']),
+               'dst_port': _pf_port(r['dst_port']), 'action': r['action'],
                'src_if': r['interface'] if r['direction'] in ('in', '') else '',
                'dst_if': r['interface'] if r['direction'] == 'out' else ''}
-        na = NAce(dev, row, obj, r['line'])
-        if r['src'].startswith('<') or r['src'] in ('self',):
-            na.src = 'unknown'
-        if r['dst'].startswith('<') or r['dst'] in ('self',):
-            na.dst = 'unknown'
-        v['aces'].append(na)
-        v['src_zones'] = [r['interface']] if r['interface'] and r['direction'] in ('in', '') and na.src == ANY else []
+        add_row(dev, v, row, r['line'])
+        from_any = all(a.src == ANY for a in v['aces'])
+        v['src_zones'] = [r['interface']] if r['interface'] and r['direction'] in ('in', '') and from_any else []
         v['pf'] = r
         _finish_view_domains(run, dev, v)
         views.append(v)

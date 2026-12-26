@@ -78,7 +78,8 @@ La 1.6.0 (§18) no la cambió: agregó que **la salida puede salir cifrada** (D4
 `export.zip`. La verificación previa y `check` escriben solo dentro de `output/` (garantía 3). La 1.6.1 agrega la
 12 y precisa la 1 (`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnose.py`). La
 3 habla de la corrida: el aplicador de parches escribe en la carpeta del kit (el programa y `patch_history/`) y
-se rige por la 12.
+se rige por la 12. La 1.8.0 dice cómo se cumple la 8: cada regla se lee dos veces, con lo entendido y con lo
+desconocido como cualquier cosa (§21.7).
 
 ## 4. Estructura del repositorio
 
@@ -768,7 +769,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `redaccion.depuracion` | Búsqueda de secretos en las salidas y depuración de textos (scrubber) |
 | `redaccion.autochequeo` | `SecretValueCheck`: comprobación final de que ningún secreto sale |
 | `modelo` | Estructuras por equipo: `DeviceData`, `Record`, `Block` y auxiliares |
-| `dominios` | Dominios de red: heurística, `DomainResolver`, dominios por interfaz |
+| `dominios` | Dominios de red: heurística, `DomainResolver`, dominios por interfaz y por VRF, y `domains_of`: todos los dominios que toca una red (§21.7) |
 | `parsers.registro` | `PARSER_REGISTRY`, `@register`, `_p2` y `find_parser` |
 | `parsers.comunes` | Auxiliares compartidos por varias familias (reloj, vecinos, líneas de configuración) |
 | `parsers.clish` | FTD en CLISH |
@@ -787,12 +788,12 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
 | `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support` |
 | `corrida` | Clase `Run`: estado de una corrida completa |
-| `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense) y cobertura de ACE |
-| `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones |
+| `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense), objetos, dominios de cada regla y cobertura de ACE. Lo que no se resuelve queda `unknown`; `widest` da la lectura máxima (§21.7) |
+| `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones. Cada miembro que no se resuelve queda `unknown` y los demás cuentan (§21.7) |
 | `consolidacion` | Integridad y consolidación por equipo (`finalize_device`) |
 | `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL, modelo EdgeOS) |
 | `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0 |
-| `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings` |
+| `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings`; `cover_rules` cuenta y nombra las reglas no evaluadas (§21.7) |
 | `analisis` | Topología, matriz de segmentación, desfase de reloj, ciclo de vida y grafo OSPF |
 | `comandos_faltantes` | Catálogo de comandos y lista de comandos de solo lectura que faltan |
 | `perfil` | 161-H: perfil de estructura de un texto sin prompts (conteos y veredicto, nunca texto del archivo); lo aplica `pipeline`. 161-I: con el veredicto `script_without_prompts` y un nombre de equipo, relee el archivo en modo script (`ScriptProcessor`) |
@@ -1343,3 +1344,33 @@ que sale con ellos sin cambiar de versión. Tabla completa (1.6.0 → 1.6.1) en 
     diccionario) y las 15 definiciones de `EXCEPCIONES_CODIGO`, cada grupo con su motivo: la comparación de reportes y la
     línea de comandos de `fmc_acp.py`, `--help` y `--selftest` de Netcap y `LEGACY_PATTERNS`.
   Límite: una palabra en español que no estaba en la 1.6.0 no se reconoce; se agrega a la lista.
+
+## 21. La 1.8.0
+
+### 21.7. Reglas y dominios
+
+- **Lectura mínima y máxima.** Lo que no se resuelve de una regla queda `unknown`. Se evalúa con lo leído y, si no
+  dispara, con lo desconocido como cualquier cosa (`widest`, `v['wide']`). Si solo dispara así, la regla se cuenta y se
+  nombra (`cover_rules`: `partly evaluated: 2 rules with a condition or object that could not be resolved: …`, hasta 8
+  nombres); si no, no se menciona. Las dos lecturas usan la misma condición (`RULE_FIRES`).
+- Se marca miembro por miembro: de una lista con un nombre que no se resuelve, los demás cuentan.
+- Aplicación, URL, usuario, SGT y horario son condiciones: solo impiden FW-01 y tapar a otra regla; FW-04 y FW-10 salen
+  igual. `Monitor` no permite, no bloquea y no tapa.
+- FW-03 queda en parte si lo ilegible de una regla decide si tapa a otra o si otra la tapa (`shadow_doubt`). En el PDF,
+  lo no resuelto nunca cubre ni es cubierto (D15), pero se cuenta.
+- Tope de 512 combinaciones por regla (`ACE_EXPANSION_CAP`, en `combine`), en las cuatro plataformas: se toman en
+  diagonal, cada valor una vez y con los `any` primero, así que FW-01 se decide igual que sobre las listas; solo FW-03
+  queda sin evaluar (`with more than 512 combinations`).
+- `domains_of(red)`: el dominio que la contiene y los que ella contiene; si ninguna fila la contiene, además `UNKNOWN`.
+  Una interfaz `management-only` dentro de la red no cuenta. `any`, `0.0.0.0/0` y `any-ipv4` son lo mismo.
+- **Qué dominios vale `any`.** Si la regla tiene interfaz, el de esa interfaz: en ASA, para el origen, las de entrada
+  donde se aplica la ACL; en pfSense, su `on IF`; en FTD, su `ifc`. Si no la tiene (regla flotante de pfSense, FTD sin
+  `ifc`, destino en ASA) o la ACL también es global o de salida, los de todas las interfaces del equipo. Si no hay
+  interfaces capturadas (PDF, FTD por consola), los de los mapas y EXTERNAL.
+- **Interfaces de entrada de una ACL de ASA** (`entry_ifs`). Valen por una red de origen que los mapas no conocen, aunque
+  la ACL también sea global o de salida, y son su zona de origen en `segmentation_matrix`: una fila por interfaz, con los
+  aciertos solo si es una.
+- Una zona sin dominio vale por el de las redes de la regla. Una dirección privada nunca es EXTERNAL por la ruta por
+  defecto del mapa.
+- **Sin dominio.** Una regla que daría FW-04, FW-06 o FW-10 si su extremo `UNKNOWN` fuera de algún dominio se cuenta
+  aparte (`without a domain`). La severidad baja y la nota de `UNKNOWN` salen solo si el hallazgo depende de ese extremo.

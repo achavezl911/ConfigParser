@@ -5,12 +5,12 @@ import collections
 import re
 
 from ..constantes import INFERRED_SOURCE, UNKNOWN_DOMAIN
-from ..util import host_key
+from ..util import _unique, host_key
 from ..seudonimizacion import Pseudonymizer
 from ..modelo import DeviceData, determine_platform
 from ..dominios import domain_heuristic
-from .vistas import (ACE_EXPANSION_CAP, ANY, FULL_PORTS, NAce, _new_view, ace_covers, build_asa_views,
-                     build_ftd_views, build_pf_views)
+from .vistas import (ANY, FULL_PORTS, UNREAD, NAce, _new_view, ace_covers, build_asa_views, build_ftd_views, build_pf_views,
+                     combine, join_services)
 
 
 # =============================================================================
@@ -178,73 +178,49 @@ def _acp_zone_domains(run, dev, zone):
     return set(), ''
 
 
-def _acp_net_domains(run, conj):
-    """Dominios de un conjunto de redes del PDF por networks_map (any y lo no resuelto: DESCONOCIDO)."""
+def _acp_any(conj):
+    """True si el conjunto de redes es any; 0.0.0.0/0 (el objeto any-ipv4) también lo es (1.8.0)."""
+    return conj.es_any() or any(not n.prefixlen for n in conj.elementos)
+
+
+def _acp_net_domains(run, conj, zoned, widest):
+    """Dominios de un conjunto de redes del PDF por networks_map: any son todos los que nombran los mapas, y lo no resuelto
+    solo cuenta en la lectura máxima o si no hay nada más. Con una zona sin dominio (zoned), any no se sabe."""
     doms, srcs = set(), set()
-    if conj.any or conj.unknown or not conj.elementos:
-        doms.add(UNKNOWN_DOMAIN)
+    if _acp_any(conj) or (widest and conj.unknown):
+        named = set() if zoned else run.resolver.named_domains()
+        return named or {UNKNOWN_DOMAIN}, {'networks_map'} if named else set()
     for n in conj.elementos:
-        d = run.resolver.by_ip(n)
-        if d:
-            doms.add(d)
-            srcs.add('networks_map')
-        else:
-            doms.add(UNKNOWN_DOMAIN)
-    return doms, srcs
+        found = run.resolver.domains_of(n)
+        doms |= set(found)
+        srcs |= set(found.values()) - {''}
+    return doms or {UNKNOWN_DOMAIN}, srcs
 
 
-def _acp_side_domains(run, dev, zonas, redes):
+def _acp_side_domains(run, dev, zonas, redes, widest=False):
     doms, srcs = set(), set()
-    if zonas.elementos and not zonas.any:
-        by_net = False
-        for z in zonas.elementos:
-            d, s = _acp_zone_domains(run, dev, z)
-            if d:
-                doms |= d
-                srcs.add(s)
-            else:
-                by_net = True
-        if zonas.unknown:
-            by_net = True
-        if by_net:
-            d, s = _acp_net_domains(run, redes)
+    if zonas.any:
+        return _acp_net_domains(run, redes, False, widest)
+    by_net = bool(zonas.unknown) or not zonas.elementos
+    for z in zonas.elementos:
+        d, s = _acp_zone_domains(run, dev, z)
+        if d:
             doms |= d
-            srcs |= s
-    else:
-        doms, srcs = _acp_net_domains(run, redes)
+            srcs.add(s)
+        else:
+            by_net = True
+    if by_net:
+        d, s = _acp_net_domains(run, redes, not (widest and zonas.unknown), widest)
+        doms |= d
+        srcs |= s
     return doms, srcs
 
 
 def _acp_services(dports, sports):
-    """[(proto, sport, dport, icmp_type)] de los puertos de una regla; 'unknown' si algo no se resolvió."""
-    out = []
-    if dports.unknown or sports.unknown:
-        out.append('unknown')
-    d = [] if dports.any else dports.elementos
-    s = [] if sports.any else sports.elementos
-
-    def icmp(p):
-        return '' if (p[1], p[2]) == FULL_PORTS else str(p[1])
-
-    if dports.any and sports.any:
-        out.append((None, FULL_PORTS, FULL_PORTS, ''))
-    elif dports.any:
-        for p in s:
-            out.append((p[0], (p[1], p[2]) if p[0] in ('tcp', 'udp') else FULL_PORTS, FULL_PORTS, ''))
-    elif sports.any:
-        for p in d:
-            if p[0] in ('icmp', 'icmp6'):
-                out.append((p[0], FULL_PORTS, FULL_PORTS, icmp(p)))
-            else:
-                out.append((p[0], FULL_PORTS, (p[1], p[2]) if p[0] in ('tcp', 'udp') else FULL_PORTS, ''))
-    else:
-        for q in s:
-            for p in d:
-                if p[0] == q[0]:
-                    out.append((p[0], (q[1], q[2]), (p[1], p[2]), ''))
-        if not any(x != 'unknown' for x in out):
-            out.append('unknown')
-    return out
+    """Servicios de los puertos de una regla (join_services); 'unknown' si algo no se resolvió."""
+    def ports(c):
+        return None if c.any else [(p[0], (p[1], p[2])) for p in c.elementos] + ([UNREAD] if c.unknown else [])
+    return join_services(ports(dports), ports(sports))
 
 
 def build_acp_views(run, dev):
@@ -274,46 +250,38 @@ def build_acp_views(run, dev):
             if p[0] in ('tcp', 'udp') and (p[1], p[2]) != FULL_PORTS:
                 svcs.append((p[0], p[1], p[2]))
         v['services'] = sorted(set(svcs))
-        v['any_any_ip'] = (v['is_permit'] and r['redes_origen'].es_any() and r['redes_destino'].es_any() and
-                           r['puertos_origen'].es_any() and r['puertos_destino'].es_any() and not r['capa7'])
-        v['acp_cap'] = False
+        nets, ports = (r['redes_origen'], r['redes_destino']), (r['puertos_origen'], r['puertos_destino'])
+        v['any_any_ip'] = (v['is_permit'] and all(_acp_any(c) for c in nets) and all(c.es_any() for c in ports) and
+                           not r['capa7'])
+        if r['capa7'] or any(c.unknown for c in nets + ports + (r['zonas_origen'], r['zonas_destino'])):
+            # 1.8.0: la lectura máxima, con lo no resuelto como cualquier cosa y sin condiciones
+            v['wide'] = dict(
+                v, services=[('tcp',) + FULL_PORTS, ('udp',) + FULL_PORTS] if ports[1].unknown else v['services'],
+                src_domains=_acp_side_domains(run, dev, r['zonas_origen'], nets[0], True)[0],
+                dst_domains=_acp_side_domains(run, dev, r['zonas_destino'], nets[1], True)[0],
+                any_any_ip=v['is_permit'] and all(_acp_any(c) or c.unknown for c in nets) and
+                all(c.es_any() or c.unknown for c in ports))
         if not r['disable']:
             szs = [z.lower() for z in r['zonas_origen'].elementos] if not r['zonas_origen'].any else ['']
             dzs = [z.lower() for z in r['zonas_destino'].elementos] if not r['zonas_destino'].any else ['']
             if r['zonas_origen'].unknown:
-                szs.append('unknown')
+                szs.append(UNREAD)
             if r['zonas_destino'].unknown:
-                dzs.append('unknown')
+                dzs.append(UNREAD)
 
             def addrs(c):
-                out = [ANY] if c.any else list(c.elementos)
-                if c.unknown:
-                    out.append('unknown')
-                return out
+                return ([ANY] if _acp_any(c) else list(c.elementos)) + ([UNREAD] if c.unknown else [])
 
-            srcs, dsts = addrs(r['redes_origen']), addrs(r['redes_destino'])
-            services = _acp_services(r['puertos_destino'], r['puertos_origen'])
-            total = len(szs) * len(dzs) * len(srcs) * len(dsts) * len(services)
-            if total > ACE_EXPANSION_CAP:
-                v['acp_cap'] = True
-            else:
-                action = {'permit': 'permit', 'deny': 'deny'}.get(r['tipo_accion'], r['tipo_accion'])
-                cond = bool(r['capa7']) or r['tipo_accion'] != 'permit' and r['tipo_accion'] != 'deny'
-                for sz in szs:
-                    for dz in dzs:
-                        for sa in srcs:
-                            for da in dsts:
-                                for svc in services:
-                                    index += 1
-                                    a = NAce(dev, {}, obj, index)
-                                    a.src_if, a.dst_if, a.src, a.dst = sz, dz, sa, da
-                                    a.action, a.permit, a.conditional = action, action == 'permit', cond
-                                    unknown = 'unknown' in (sz, dz, sa, da) or svc == 'unknown'
-                                    if unknown:
-                                        a.proto = 'unknown'   # lo no resuelto nunca cubre ni es cubierto (D15)
-                                    else:
-                                        a.proto, a.sport, a.dport, a.icmp_type = svc
-                                    v['aces'].append(a)
+            combos, v['capped'] = combine(szs, dzs, addrs(nets[0]), addrs(nets[1]),
+                                          _acp_services(r['puertos_destino'], r['puertos_origen']))
+            action = {'permit': 'permit', 'deny': 'deny'}.get(r['tipo_accion'], r['tipo_accion'])
+            base = NAce(dev, {'action': action}, obj, 0)
+            base.conditional = bool(r['capa7']) or r['tipo_accion'] != 'permit' and r['tipo_accion'] != 'deny'
+            base.strict = True   # lo no resuelto nunca cubre ni es cubierto (D15)
+            for sz, dz, sa, da, svc in combos:
+                index += 1
+                v['aces'].append(base.but(src_if=sz, dst_if=dz, src=sa, dst=da, proto=svc[0], sport=svc[1], dport=svc[2],
+                                          icmp_type=svc[3], index=index))
         views.append(v)
     return views
 
@@ -345,11 +313,8 @@ def acp_check_reason(dev, views, check):
         base += '; %d marked "(disable)" in their name, evaluated with informational severity: the PDF does not ' \
                 'show whether the rule is enabled' % dis
     if check == 'FW-03':
-        cap = sum(1 for v in views if v.get('acp_cap'))
         if dis:
             base += '; the ones marked "(disable)" are not considered for shadowing'
-        if cap:
-            base += '; %d left out for exceeding %d zone, network and service combinations' % (cap, ACE_EXPANSION_CAP)
     return base + ')'
 
 
@@ -366,38 +331,44 @@ def build_rule_views(run, dev):
 
 
 def compute_shadowing(views):
-    """FW-03: una regla de usuario cuyas ACE efectivas están todas cubiertas por ACE anteriores de otra regla."""
+    """FW-03: una regla de usuario cuyas ACE efectivas están todas cubiertas por ACE anteriores de otra regla. 1.8.0: marca
+    (shadow_doubt) las reglas con algo sin leer que podrían estar tapadas o tapar a otra; una que pasó del tope de
+    combinaciones sí tapa a las demás, pero no se sabe si está tapada."""
     all_aces = []
     for v in views:
         for a in v['aces']:
             all_aces.append((a.index, a, v))
     all_aces.sort(key=lambda x: x[0])
-    for v in views:
-        if v['category'] != 'user' or not v['aces']:
-            continue
-        coverers = []
-        ok = True
+    unread = [x for x in all_aces if x[1].unread()]
+
+    def coverers(v, aces, doubt=False):
+        """La regla que cubre a cada ACE de v; None si a alguna no la cubre ninguna."""
+        out = []
         for a in v['aces']:
             found = None
-            for idx, b, bv in all_aces:
+            for idx, b, bv in aces:
                 if idx >= a.index:
                     break
                 if bv is v or bv.get('acl') != v.get('acl'):
                     continue
-                if ace_covers(b, a):
+                if ace_covers(b, a, doubt):
                     found = bv
                     break
             if found is None:
-                ok = False
-                break
-            coverers.append(found)
-        if ok and coverers:
-            names = []
-            same = True
-            for c in coverers:
-                if c['object'] not in names:
-                    names.append(c['object'])
-                if c['is_permit'] != v['is_permit']:
-                    same = False
-            v['shadowed_by'] = names
-            v['shadow_kind'] = 'redundant' if same else 'conflicting'
+                return None
+            out.append(found)
+        return out
+
+    for v in views:
+        if v['category'] != 'user' or not v['aces'] or v['capped']:
+            continue
+        found = coverers(v, all_aces)
+        if found:
+            v['shadowed_by'] = _unique(c['object'] for c in found)
+            v['shadow_kind'] = 'conflicting' if any(c['is_permit'] != v['is_permit'] for c in found) else 'redundant'
+        elif unread and (any(a.unread() for a in v['aces']) or any(b.index < a.index and ace_covers(b, a, True)
+                                                                    for a in v['aces'] for _i, b, _v in unread)):
+            found = coverers(v, all_aces, True) or []
+            blame = [x for x in found + [v] if x['category'] == 'user' and any(a.unread() for a in x['aces'])]
+            for x in (blame or [v]) if found else []:
+                x['shadow_doubt'] = True
