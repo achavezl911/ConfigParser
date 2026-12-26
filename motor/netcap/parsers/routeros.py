@@ -317,7 +317,7 @@ def cierra_snmp(dev):
         dev.flags.discard('snmp_evidence')   # encendido y sin ver las comunidades: no prueba nada
 
 
-_ROS_TAPADO_RE = re.compile(r'<REDACTED:[^>]*>|\*{4,}')
+_ROS_TAPADO_RE = re.compile(r'<REDACTED:[^>]*>|\*{3,}')
 
 
 def _ros_rango(name):
@@ -782,7 +782,7 @@ def parse_ros_interfaces(block, dev, ctx):
         rec['admin'] = 'disabled' if 'X' in flags else 'up'
         rec['oper'] = 'up' if 'R' in flags else ('down' if 'X' not in flags else '')
         state = (rec['admin'], rec['oper'])
-        if seen.setdefault(dev.iface_id(name), state) != state or name in names and re.search(r'\.\.\.$|\*{4}', name):
+        if seen.setdefault(dev.iface_id(name), state) != state or name in names and re.search(r'\.\.\.$|\*{3}', name):
             block.ros_fuera.append(r['_ln'])   # dos cortados ('ENLACE...') o tapados igual: no se sabe cuál es cuál
         names.add(name)
         listed.append((name, 'X' in flags))

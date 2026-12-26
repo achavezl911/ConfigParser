@@ -211,7 +211,7 @@ class TestMensajesDeConsola(_Corrida):
             suyas = [x.replace(SW, nombres[c]) for x in lineas]
             archivos[nombres[c] + '.txt'] = captura(('show running-config', suyas), host=nombres[c]) if con_prompt else suyas
         run = self.corrida(archivos, 'con' if con_prompt else 'sin')
-        filas = dict((c, [(t, sorted((k, str(v)) for k, v in f.items() if k in CAMPOS)) for t in TABLAS for f in run.tables[t]
+        filas = dict((c, [(t, sorted((k, str(v).replace(nombres[c], SW)) for k, v in f.items() if k in CAMPOS)) for t in TABLAS for f in run.tables[t]
                           if f['device_id'] == nombres[c]]) for c in casos)
         return filas, dict((c, next(f for f in run.files if f.name == nombres[c] + '.txt')) for c in casos)
 
@@ -398,7 +398,8 @@ class TestPromptSinNombre(_Corrida):
     }
 
     ACP = ['> show access-control-config', '==================[ ACP-1 ]===================', 'Default Action            : Block',
-           '---------------[ Rule: r1 ]---------------', '    Action                : Allow', '    Source Networks       : any', '>']
+           '---------------[ Rule: r1 ]---------------', '    Action                : Allow', '    Source Networks       : any', '    Rule Hits             : 0',
+           '===============[ Advanced Settings ]===============', 'General Settings', '>']
     MANAGERS = ['> show managers', 'Type                      : Manager', 'Host                      : 10.0.0.5', '>']
     LINA = ['firepower# show running-config', ': Saved', 'NGFW Version 7.2.5', '!', 'hostname firepower', '!',
             'interface Ethernet1/1', ' nameif outside', ' ip address 192.0.2.1 255.255.255.0', '!', ': end', 'firepower#']
