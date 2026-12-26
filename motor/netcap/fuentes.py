@@ -170,7 +170,7 @@ FAMILIAS = {
     'failover': ('parse_asa_failover',),
     'failover_history': ('parse_failover_history',),
     'ntp': ('parse_ntp', 'parse_ros_ntp', 'parse_aireos_time', 'parse_ntp_status'),
-    'snmp': ('parse_ros_snmp_community',),
+    'snmp': ('parse_ros_snmp', 'parse_ros_snmp_community'),
     'sa': ('parse_vpn_sessiondb_l2l', 'parse_crypto_ikev2_sa', 'parse_crypto_isakmp_sa', 'parse_crypto_session',
            'parse_crypto_ipsec_sa', 'parse_swanctl_sas', 'parse_edgeos_ipsec_sa', 'parse_ros_ipsec'),
     'conns': ('parse_swanctl_conns',),

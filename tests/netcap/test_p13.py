@@ -14,7 +14,6 @@ CISCO = sys.modules['netcap.parsers.cisco']
 MODELO = sys.modules['netcap.modelo']
 PIPELINE = sys.modules['netcap.pipeline']
 ANALISIS = sys.modules['netcap.analisis']
-ENGANCHADO = hasattr(CISCO, 'nombre_iface')   # los archivos grandes ya usan estas funciones
 
 # Las formas de un puerto err-disabled: err o error, junto o separado, cortado o entero
 ERR = sorted(set(f(a + b + c) for a in ('err', 'error') for b in ('', '-', ' ') for c in ('disabl', 'disable', 'disabled')
@@ -279,7 +278,6 @@ def estado(formato, rows):
     return out + ['%-20s %-18s %-14s %-10s %-7s %-7s %s' % (p, 'PLC nave 4', st, '50', 'auto', 'auto', '10Gbase-SR') for p, st in rows]
 
 
-@unittest.skipUnless(ENGANCHADO, 'los archivos grandes aún no usan estas funciones (enganche de P-13)')
 class Enganchado(_P13):
 
     def test_err_disabled_en_show_interface_status(self):

@@ -535,7 +535,6 @@ class TestDePuntaAPunta(_Corrida):
            '    Rule Hits             : 5', '    Variable Set          : Default-Set', '',
            '===============[ Advanced Settings ]================', '>']
 
-    @unittest.skipUnless(ENGANCHADO, 'evaluate_checks entrega las reglas de la política con el enganche')
     def test_politica_cortada_en_cualquier_linea(self):
         """Sin el FL-03 de la regla any-any, la cobertura lo dice; con la política entera, sale."""
         ajena = ('no', 'partly evaluated: 1 flow not evaluated: the rule name is not in the captured policy')

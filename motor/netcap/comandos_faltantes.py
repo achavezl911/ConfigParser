@@ -81,7 +81,8 @@ COMMAND_CATALOG = {
                 ('swanctl --list-sas', 'IPsec SAs (ST-06)', 'ipsec'),
                 ('swanctl --list-conns', 'configured IPsec peers', 'ipsec'), ('date', 'clock (MG-11)', '')],
     'routeros': [('/system identity print', 'name', ''), ('/system resource print', 'version and model', ''),
-                 ('/ip address print', 'addresses', ''), ('/ip route print', 'routing table', ''),
+                 ('/interface print', 'interface status (ST-03)', ''), ('/ip address print', 'addresses', ''),
+                 ('/ip route print', 'routing table', ''), ('/snmp print', 'whether SNMP is enabled (MG-04)', ''),
                  ('/routing ospf neighbor print', 'OSPF neighbors', 'ospf'), ('/ip arp print', 'ARP (RT-01)', ''),
                  ('/system ntp client print', 'NTP', ''), ('/system clock print', 'clock', '')],
 }

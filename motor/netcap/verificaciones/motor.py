@@ -409,7 +409,10 @@ class CheckEngine(Nat, Eventos, CheckEngineV12):
                          % len(cfg['snmp_v12']), e['ref'])
             ok = afirma_ausencia(dev, 'MG-04') or 'snmp_evidence' in dev.flags or \
                 bool(cfg['snmp_v12'] or cfg['snmp_v3'])
-            self.cover(did, 'MG-04', ok, 'evaluated' if ok else no_ev('MG-04', partial))
+            if ok and cfg['snmp_v12'] and cfg['ros_snmp'] and not any(e.get('enabled') for e in cfg['ros_snmp']):
+                self.cover(did, 'MG-04', False, fuentes.PARTE + 'capture /snmp print to confirm that SNMP is enabled')
+            else:
+                self.cover(did, 'MG-04', ok, 'evaluated' if ok else no_ev('MG-04', partial))
         else:
             self.cover(did, 'MG-04', False, nocfg)
         # MG-05

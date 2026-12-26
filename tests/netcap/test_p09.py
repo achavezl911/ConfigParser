@@ -509,7 +509,6 @@ VERSION = ['lab-fw-09# show version', 'Cisco Adaptive Security Appliance Softwar
            'Serial Number: JAD0000AA01']
 
 
-@unittest.skipUnless(hasattr(V12, 'nombres_y_usos'), 'P-09 todavía no está enganchado en los archivos grandes')
 class TestEnganche(_Corrida):
     """Lo que solo se ve cuando los archivos grandes usan estos módulos."""
 

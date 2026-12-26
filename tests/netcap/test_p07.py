@@ -600,7 +600,6 @@ class TestDePuntaAPunta(_Corrida):
             self.assertEqual(len(self.filas(a, b)), 2)
             self.assertEqual(bool(self.hallazgos(self.run_, 'lab-fw-07', 'FW-03')), tapa, a)
 
-    @unittest.skipUnless(hasattr(CISCO, 'leer_ace'), 'politicas.vistas changes when this module is connected')
     def test_vistas(self):
         """Las dos líneas de politicas.vistas que cambian al conectar el lector."""
         pre = 'access-list CORP_in extended '

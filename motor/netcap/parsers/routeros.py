@@ -5,7 +5,7 @@ import re
 
 from ..util import _unique
 from ..ipv4 import is_ipv4, make_net
-from ..modelo import RouteRec, iface_key
+from ..modelo import RouteRec
 from .registro import register
 from .comunes import _new_neighbor
 from .cisco import ospf_established
@@ -374,7 +374,7 @@ def _cierra_direcciones_tapadas(dev):
         same = set(x['iface'] for x in addrs if (x['ip'], x['len']) == (e['ip'], e['len']) and
                    _ros_rango(x['iface']) > _ros_rango(e['iface']) and _ros_mismo(e['iface'], x['iface']))
         if len(same) == 1:
-            old, e['iface'] = dev.ifaces.get(iface_key(e['iface'])), same.pop()
+            old, e['iface'] = dev.ifaces.get(dev.iface_id(e['iface'])), same.pop()
             if old is not None:
                 old['ipv4'], old['prefix_len'], old['secondary'] = '', '', []   # si le queda otra, la pone _cierra_direcciones
 
@@ -412,8 +412,8 @@ def _cierra_nombres(dev):
         for v in dev.vlans:
             if v.get('ros'):
                 v['ros'] = [tuple(real['interface'] if x == rec['interface'] else x for x in row) for row in v['ros']]
-    used = set(iface_key(e['iface']) for e in lists) | \
-        set(iface_key(x) for e in dev.cfg.get('ros_nombres', []) for x, _off in e['rows'])
+    used = set(dev.iface_id(e['iface']) for e in lists) | \
+        set(dev.iface_id(x) for e in dev.cfg.get('ros_nombres', []) for x, _off in e['rows'])
     out = []
     for k, rec in sorted(dev.ifaces.items()):
         name = rec['interface']
@@ -453,9 +453,9 @@ def _cierra_interfaces(dev):
     shown = {}
     for e in dev.cfg.get('ros_states', []):
         if e['shown']:
-            shown.setdefault(iface_key(e['iface']), []).append((e['admin'], e['oper'], e['ref']))
+            shown.setdefault(dev.iface_id(e['iface']), []).append((e['admin'], e['oper'], e['ref']))
     for e in dev.cfg.get('ros_states', []):
-        if not e['shown'] and iface_key(e['iface']) not in shown:
+        if not e['shown'] and dev.iface_id(e['iface']) not in shown:
             dev.iface(e['iface'])['admin'] = e['admin'] if _ros_apagada(dev, e['iface']) else ''
     for k, states in shown.items():
         rec = dev.ifaces.get(k)
@@ -468,7 +468,7 @@ def _cierra_interfaces(dev):
             rec['admin'], rec['oper'], rec['status_ref'] = states[-1]
     comments = {}
     for e in sorted(dev.cfg.get('ros_comments', []), key=lambda x: x['of'] != 'interface'):
-        comments.setdefault(iface_key(e['iface']), []).append(e['text'])
+        comments.setdefault(dev.iface_id(e['iface']), []).append(e['text'])
     for k, texts in comments.items():
         rec = dev.ifaces.get(k)
         if rec is not None and _ros_rango(rec['interface']) < 2 and _ros_repetido(dev, rec['interface']):
@@ -484,7 +484,7 @@ def _cierra_direcciones(dev):
     for e in dev.cfg.get('ros_addresses', []):
         if not e['disabled']:
             place, addr = (e['export'], e['pos']), (e['ip'], e['len'])
-            seen = by.setdefault(iface_key(e['iface']), {})
+            seen = by.setdefault(dev.iface_id(e['iface']), {})
             seen[addr] = min(place, seen.get(addr, place))
     for k, seen in by.items():
         rec = dev.ifaces.get(k)
@@ -767,9 +767,6 @@ def parse_ros_ip_address(block, dev, ctx):
     return n
 
 
-# parse_ros_interfaces y parse_ros_vlans: hasta el enganche hay otras con el mismo nombre en parsers.variantes; gana la que
-# se registra antes, que es esta.
-
 @register(('routeros',), 'interface print <REST>', validated=False)
 def parse_ros_interfaces(block, dev, ctx):
     """/interface print (RouterOS): nombre, tipo y banderas R (running) / X (deshabilitada)."""
@@ -785,7 +782,7 @@ def parse_ros_interfaces(block, dev, ctx):
         rec['admin'] = 'disabled' if 'X' in flags else 'up'
         rec['oper'] = 'up' if 'R' in flags else ('down' if 'X' not in flags else '')
         state = (rec['admin'], rec['oper'])
-        if seen.setdefault(iface_key(name), state) != state or name in names and re.search(r'\.\.\.$|\*{4}', name):
+        if seen.setdefault(dev.iface_id(name), state) != state or name in names and re.search(r'\.\.\.$|\*{4}', name):
             block.ros_fuera.append(r['_ln'])   # dos cortados ('ENLACE...') o tapados igual: no se sabe cuál es cuál
         names.add(name)
         listed.append((name, 'X' in flags))

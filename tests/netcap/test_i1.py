@@ -73,5 +73,23 @@ class TestPropioCortafuegos(test_cor6._Reglas):
                          ('no', F.PARTE + '1 rule without a domain: USER_RULE: r1'))
 
 
+class TestSnmpDeRouteros(_Casos):
+    """P-MK con COR-4: sin /snmp print no se sabe si SNMP está encendido, y MG-04 lo dice."""
+
+    def test_mg04_dice_que_comando_falta(self):
+        ps = '[admin@lab-mt-94] > '
+        base = ps + '/system resource print\n  version: 7.11.2 (stable)\n  board-name: RB5009\n' + ps + \
+            '/snmp community print detail\n 0 * name="publica" addresses=::/0 security=none read-access=yes\n'
+        fin = ps + '/quit\n'
+        faltan = {}
+        for enabled, espera in (('', ('no', F.PARTE + 'capture /snmp print to confirm that SNMP is enabled')),
+                                ('yes', ('yes', 'evaluated')), ('no', ('yes', 'evaluated'))):
+            run = self.corre(base + (ps + '/snmp print\n  enabled: %s\n  contact:\n' % enabled if enabled else '') + fin)
+            self.assertEqual(self.cobertura(run)['MG-04'], espera, enabled)
+            self.assertEqual('MG-04' in [f['check'] for f in run.tables['finding_items']], enabled != 'no')
+            faltan[enabled] = '/snmp print' in [r['command'] for r in N.missing_command_rows(run, run.devices, run.tables)]
+        self.assertEqual(faltan, {'': True, 'yes': False, 'no': False})
+
+
 if __name__ == '__main__':
     unittest.main()

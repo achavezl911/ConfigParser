@@ -8,6 +8,7 @@ from ..comandos import casa_palabra, exclusiones, resto_tras
 from ..modelo import ArpRec, MacRec, iface_key
 from .registro import _p2
 from .comunes import _cmd_vrf, anotar_oper, iface_shown, interrupted, norm_oper, port_state, ports_shown
+from .routeros import filas_arp, ros_cuadra
 
 
 # =============================================================================
@@ -390,6 +391,14 @@ def parse_mac_table(block, dev, ctx):
      ['show:2 ip:2 arp:1 <REST>', 'show:2 arp:2 <REST>', 'arp -an', 'arp -a', 'ip arp print <REST>'])
 def parse_arp(block, dev, ctx):
     """Tabla ARP (IOS, NX-OS, ASA, EdgeOS, pfSense, RouterOS): IP, MAC e interfaz."""
+    if block.family == 'routeros':   # 1.8.0 (D-77, D-90): el nombre de la interfaz es toda la columna
+        rows, n = filas_arp(block)
+        for ln, ip, mac, iface in rows:
+            if mac:
+                dev.arp.append(ArpRec(vrf='', ip=ip, mac=mac, interface=iface, age='', type='', ref=block.ref(ln)))
+        ros_cuadra(block)
+        if n:
+            return n
     vrf = _cmd_vrf(block)
     n = 0
     for ln, t in block.lines:

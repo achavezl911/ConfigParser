@@ -7,7 +7,7 @@ import re
 from ..util import to_int
 from ..ipv4 import IPV4_FULL_RE, is_ipv4, make_net
 from .registro import _p2
-from .routeros import _ros_rows
+from .routeros import _ros_rows, ros_cuadra
 from .enrutamiento import _vpn
 
 
@@ -247,6 +247,7 @@ def parse_ros_ipsec(block, dev, ctx):
         _vpn(dev, block, rec['_ln'], peer, 'ipsec', state, local=rec.get('local-address') or rec.get('sa-src-address', ''),
              remote=rec.get('dst-address', ''), uptime=rec.get('uptime', ''))
         n += 1
+    ros_cuadra(block)
     return n
 
 

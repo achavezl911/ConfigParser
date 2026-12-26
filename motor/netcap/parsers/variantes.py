@@ -9,7 +9,7 @@ from ..modelo import RouteRec
 from .registro import _p2, command_tokens
 from .comunes import KV_COLON_RE, _new_neighbor
 from .cisco import _generic_route_rows, config_exclusions, parse_cisco_running_config
-from .routeros import _ros_records, _ros_rows, _ros_table
+from .routeros import _ros_records, _ros_rows, _ros_table, ros_cuadra
 
 
 @_p2(('clish',), ['show:2 network-static-routes:8'])
@@ -65,47 +65,6 @@ def parse_hios_routes(block, dev, ctx):
 
 # --- RouterOS ------------------------------------------------------------------
 
-@_p2(('routeros',), ['interface print <REST>'])
-def parse_ros_interfaces(block, dev, ctx):
-    """/interface print (RouterOS): nombre, tipo y banderas R (running) / X (deshabilitada)."""
-    n = 0
-    table = _ros_table(block)
-    if table is None:
-        table = [dict(r, NAME=r.get('name', ''), _extra={}) for r in _ros_records(block)]
-    for r in table:
-        name = (r.get('NAME') or '').split()
-        if not name:
-            continue
-        rec = dev.iface(name[0])
-        flags = r['_flags']
-        rec['admin'] = 'disabled' if 'X' in flags else 'up'
-        rec['oper'] = 'up' if 'R' in flags else ('down' if 'X' not in flags else '')
-        rec['refs'].append(block.ref(r['_ln']))
-        n += 1
-    return n
-
-
-@_p2(('routeros',), ['interface vlan print <REST>'])
-def parse_ros_vlans(block, dev, ctx):
-    """/interface vlan print (RouterOS): VLAN e interfaz padre."""
-    n = 0
-    table = _ros_table(block)
-    if table is None:
-        table = [dict(r, NAME=r.get('name', ''), **{'VLAN-ID': r.get('vlan-id', ''), 'INTERFACE': r.get('interface', '')})
-                 for r in _ros_records(block)]
-    for r in table:
-        name = (r.get('NAME') or '').split()
-        vid = (r.get('VLAN-ID') or '').split()
-        if not name or not vid or not vid[0].isdigit():
-            continue
-        parent = (r.get('INTERFACE') or '').split()
-        dev.vlans.append({'vlan': vid[0], 'name': name[0], 'status': 'disabled' if 'X' in r['_flags']
-                          else 'active', 'ports': parent[:1], 'ref': block.ref(r['_ln'])})
-        dev.iface(name[0])['vlan'] = vid[0]
-        n += 1
-    return n
-
-
 @_p2(('routeros',), ['ip neighbor print <REST>'])
 def parse_ros_neighbors(block, dev, ctx):
     """/ip neighbor print (RouterOS): vecinos de descubrimiento (MNDP/CDP/LLDP)."""
@@ -134,6 +93,7 @@ def parse_ros_neighbors(block, dev, ctx):
                                                                                      r.get('PLATFORM') or '').strip(),
                                                established=True))
             n += 1
+        ros_cuadra(block)
         return n
     for ln, t in block.lines:
         m = re.match(r'^\s*\d+\s+(\S+)\s+(\d+\.\d+\.\d+\.\d+)\s+([0-9A-Fa-f:]{17})\s+(\S+)(?:\s+(\S+))?(?:\s+(\S+))?', t)
@@ -176,6 +136,7 @@ def parse_ros_bgp_peers(block, dev, ctx):
                                            prefixes_received=to_int(rec.get('prefix-count'), '') if
                                            rec.get('prefix-count') else '', established=established))
         n += 1
+    ros_cuadra(block)
     return n
 
 

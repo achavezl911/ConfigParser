@@ -20,7 +20,6 @@ from netcap.constantes import INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_PORTS, P
 from netcap.parsers import nat_edgeos, pf_lectura  # noqa: E402
 from netcap.politicas import pf_redes, vistas  # noqa: E402
 
-ENGANCHADO = hasattr(vistas, 'Extremos')   # los archivos grandes ya llaman a estos módulos
 
 REGLA = ('pass in quick on igb1 inet proto tcp from %s to %s port = %s flags S/SA keep state label "USER_RULE: %s"')
 CONTADOR = ['  [ Evaluations: 900       Packets: %d        Bytes: 9000        States: 0     ]',
@@ -647,7 +646,6 @@ nat source rule 100 translation address 'masquerade'""", (100, 'dynamic', 'eth0'
 # DE PUNTA A PUNTA
 # =============================================================================
 
-@unittest.skipUnless(ENGANCHADO, 'los archivos grandes aún no llaman a estos módulos (enganche de P-10)')
 class TestDePuntaAPunta(unittest.TestCase):
 
     ZONAS = 'device,interface_or_zone,domain\n*,igb0,EXTERNAL\n*,igb1,IT\n*,igb2,OT\n*,WAN,EXTERNAL\n*,CORP,IT\n*,CTRL,OT\n' \

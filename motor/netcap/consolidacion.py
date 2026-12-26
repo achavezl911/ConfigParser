@@ -11,6 +11,7 @@ from .modelo import determine_platform, iface_key
 from .parsers.comunes import expand_vlan_list
 from .parsers.nat_cisco import reunir_nat, usar_config
 from .parsers.cisco import route_code_norm
+from .parsers.routeros import cierra_ros
 from .politicas.vistas import resolve_network_object
 from .politicas.acp import finalize_acp_device
 
@@ -305,6 +306,8 @@ def finalize_device(run, dev):
     """Calcula los campos de devices.csv/units.csv y completa interfaces."""
     if getattr(dev, 'acp', None) is not None:
         return finalize_acp_device(run, dev)
+    for text in cierra_ros(dev, final=True):   # 1.8.0 (P-MK): lo que un comando de RouterOS dice de otro, ya vistos todos
+        run.warn(text)
     f = dev.facts
     dev.platform = determine_platform(dev)
     plat = dev.platform
