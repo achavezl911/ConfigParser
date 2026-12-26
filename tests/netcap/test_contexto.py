@@ -805,7 +805,7 @@ set name=lab-ros9
                 ' 0   comment=%s address=10.54.0.1/24 network=10.54.0.0 interface=%s' % (texto, nombre),
                 ' 1   address=10.54.1.1/24 network=10.54.1.0 interface=ether2', P]) + '\n'})
             self.assertIn(run.exit_code, (0, 2))
-            return ([(r['interface'].split()[0], r['ipv4'], r['oper_status']) for r in run.tables['interfaces']],
+            return (sorted((r['interface'].split()[0], r['ipv4'], r['oper_status']) for r in run.tables['interfaces']),   # sin orden: P-MK une los tapados al final
                     [f['check'] for f in run.tables['findings']]), '\n'.join(salidas.values())
 
         for forma in ('terse', 'detail'):
@@ -816,7 +816,7 @@ set name=lab-ros9
                 self.assertEqual(hay, bien, (forma, texto))
                 self.assertNotIn(FUERTE, todo)
             self.assertEqual(tablas('enlace', 'CLAVE NORTE', forma)[0], (
-                [('CLAVE',) + x[1:] if x[0] == 'ether5' else x for x in bien[0]], bien[1]), forma)
+                sorted(('CLAVE',) + x[1:] if x[0] == 'ether5' else x for x in bien[0]), bien[1]), forma)
 
     def test_un_comentario_no_borra_el_nombre_de_una_lista(self):
         """Tampoco si el nombre tiene la forma de una clave."""
