@@ -2,19 +2,142 @@
 """Firewall local y administración expuesta: MG-08 y MG-09"""
 
 import collections
+import ipaddress
 import re
 
 from .. import fuentes
 from ..constantes import CONF_CONFIG, CONF_OUTPUT
-from .ayudas import (ADMIN_SNMP_PORT, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _port_list, _role_key,
-                     afirma_ausencia, edgeos_model, is_public_ipv4, motivo_sin_afirmar)
+from ..modelo import _ref_inside
+from ..parsers.pf_lectura import recorrer_xml
+from ..politicas.pf_redes import ANY, PROPIO, Extremos, protocolos
+from .ayudas import (ADMIN_SNMP_PORT, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _role_key, afirma_ausencia,
+                     edgeos_model, is_public_ipv4, motivo_sin_afirmar)
+from .edgeos_modelo import (EDGE_SIN_CERRAR, SINTAXIS_NUEVA, Servicio, _sources_public, diferencias_local, nombres_admin,
+                            regla_expuesta, servicios_admin, sin_lector, zona_local, zonas_sin_ver)
 
 
 EDGE_PARCIAL = 'partial or filtered configuration (show configuration commands | ...)'
 
 
+# =============================================================================
+# ADMINISTRACIÓN DE pfSense
+# =============================================================================
+
+ADMIN_PF = (('SSH', 'tcp'), ('GUI', 'tcp'), ('SNMP', 'udp'))   # en el orden en que se nombran
+_DICE_ADMIN_RE = re.compile(r'\b(?:ssh|gui|webconfigurator|webgui|management|admin|gestion|gestión)\b', re.I)
+
+
+def _servicios_pf(dev):
+    """[Servicio] de pfSense, con los puertos que dice config.xml (la GUI y SSH pueden tener el suyo) o, si no, los de fábrica. El
+    80 va con la GUI, que redirige desde ahí, salvo que config.xml apague la redirección."""
+    dicho = {}
+    for cb in dev.config_blocks:
+        for _ln, ruta, v in recorrer_xml(cb['lines']) if cb.get('family') == 'pfsense' else ():
+            if not isinstance(v, str):
+                continue
+            que = '/'.join(ruta[1:])
+            if que in ('system/webgui/port', 'system/ssh/port', 'snmpd/pollport') and v.strip().isdigit():
+                dicho.setdefault(que, set()).add(int(v))
+            elif que == 'system/webgui/disablehttpredirect':
+                dicho[que] = True
+    gui = set(dicho.get('system/webgui/port') or [443])
+    if 'system/webgui/disablehttpredirect' not in dicho:
+        gui.add(80)
+    puertos = {'SSH': dicho.get('system/ssh/port') or [22], 'GUI': gui, 'SNMP': dicho.get('snmpd/pollport') or [ADMIN_SNMP_PORT]}
+    return [Servicio(n, proto, p, True) for n, proto in ADMIN_PF for p in sorted(puertos[n])]
+
+
+class _BordePf(object):
+    """Las interfaces WAN de un pfSense y qué administración abre cada regla en ellas (D-103)."""
+
+    def __init__(self, dev):
+        self.dev, self.ext, self.admin = dev, Extremos(dev), _servicios_pf(dev)
+        self.wan = collections.OrderedDict()   # nombre físico en minúsculas -> como se escribe
+        for rec in dev.ifaces.values():
+            if (rec['ipv4'] and is_public_ipv4(rec['ipv4'])) or (rec['description'] or '').upper() == 'WAN' or \
+                    (rec['nameif'] or '').lower() == 'wan' and not rec['ipv4']:
+                self._es_wan(rec['interface'])
+        for _nh, via in _default_next_hops(dev):
+            self._es_wan(via)
+        for r in dev.pf_rules:
+            if r.get('reply_to_gw') and is_public_ipv4(r['reply_to_gw']):
+                self._es_wan(r['interface'])   # C-11: regla con reply-to a un gateway público
+        self.sin_wan = not self.wan and 'wan' not in self.ext.ifaces   # no se sabe cuál es
+        if 'wan' not in self.ext.ifaces:
+            self._es_wan('wan')   # una regla de config.xml sin sus interfaces a la vista
+
+    def _fisica(self, nombre):
+        """'wan' en config.xml y 'em0' en pfctl son la misma interfaz."""
+        rec = self.ext.ifaces.get(nombre.lower())
+        return rec['interface'] if rec is not None else nombre
+
+    def _es_wan(self, nombre):
+        if nombre:
+            self.wan.setdefault(self._fisica(nombre).lower(), self._fisica(nombre))
+
+    def interfaces(self, texto):
+        """Las WAN en las que vale una regla: la suya, varias o todas (regla flotante), o todas menos una ('!em1')."""
+        nombres = [x for x in re.split(r'[\s,{}]+', texto) if x]
+        suyas = set(self._fisica(x).lower() for x in nombres if not x.startswith('!'))
+        menos = set(self._fisica(x.lstrip('!')).lower() for x in nombres if x.startswith('!'))
+        return [v for k, v in self.wan.items() if (k in suyas if suyas else k not in menos) and (k != 'wan' or k in suyas)]
+
+    def _origen(self, texto):
+        """(público, qué no se leyó) del origen de una regla. Todo menos una tabla es público, aunque la tabla no esté."""
+        redes = self.ext.redes(texto)
+        publico = any(x == ANY or x.startswith('?!') or x[0] != '?' and x != PROPIO and _sources_public(x) for x in redes)
+        return publico, [x[1:] for x in redes if x[0] == '?']
+
+    def _destino(self, texto, wan):
+        """(es el cortafuegos, qué falta) del destino: any, 'self', una dirección suya o una red que contiene la de su WAN u otra
+        pública suya. Sin la dirección de la WAN a la vista, una pública puede ser esa."""
+        redes = self.ext.redes(texto)
+        nets = [ipaddress.IPv4Network(x) for x in redes if x[0] != '?' and x not in (ANY, PROPIO)]
+        ips = [(self.ext.ifaces.get(w.lower()) or {}).get('ipv4') for w in wan]
+        suyas = [ipaddress.IPv4Address(ip) for ip in self.ext.propias if ip in ips or is_public_ipv4(ip)]
+        if ANY in redes or PROPIO in redes or any(ip in n for n in nets for ip in suyas):
+            return True, []
+        falta = ['members of table %s not captured' % x[1:] if x[1:2] == '<' else 'destination %s not read' % x[1:]
+                 for x in redes if x[0] == '?']
+        if not all(ips):
+            falta += ['address of %s not captured (destination %s)' % (', '.join(wan), n.network_address) for n in nets
+                      if n.prefixlen == 32 and is_public_ipv4(n.network_address)]
+        return False, falta
+
+    def regla(self, r, wan):
+        """(servicios, nota, motivos) de una regla que vale en esas WAN. Sin servicios, no abre nada que se sepa; los motivos dicen
+        lo que falta para saberlo."""
+        nada = ([], '', [])
+        protos = protocolos(r['protocol'])
+        publico, sin_origen = self._origen(r['src'])
+        suyo, sin_destino = self._destino(r['dst'], wan)
+        if not (publico or sin_origen) or not (suyo or sin_destino) or not {'', 'tcp', 'udp'} & set(protos):
+            return nada
+        puertos = self.ext.puertos(r['dst_port'])
+        tramos = [tuple(int(n) for n in (x.split('-') * 2)[:2]) for x in puertos if x and x[0] != '?']
+        abre = [s for s in self.admin if ('' in protos or s.proto in protos) and
+                ('' in puertos or any(a <= s.puerto <= b for a, b in tramos))]
+        nombres = [n for n, _p in ADMIN_PF if any(s.nombre == n for s in abre)]
+        if not nombres and tramos and _DICE_ADMIN_RE.search(r.get('label') or ''):
+            nombres = ['management']
+        motivos = [] if nombres else ['port %s not read' % x[1:] for x in puertos if x[:1] == '?']
+        if not nombres and not motivos:
+            return nada
+        tabla = re.match(r'^<[^<>\s]+>$', r['src'] or '')
+        nota = '' if not tabla else ('sources from table %s' if publico else 'members of table %s not captured') % r['src']
+        if not publico and not tabla:
+            motivos += ['source %s not read' % x for x in sin_origen]
+        if not suyo:
+            motivos += sin_destino
+        return ([], '', motivos) if motivos else (nombres, nota, [])
+
+
 class Borde(object):
     """Métodos de CheckEngine: Firewall local y administración expuesta: MG-08 y MG-09."""
+
+    # --- MG-02: el firewall local por zonas ---
+    def _zona_local(self, dev):
+        return zona_local(dev)
 
     # --- MG-08 / MG-09 ---
     def _mg08_mg09(self, dev):
@@ -26,128 +149,95 @@ class Borde(object):
                 self.cover(did, c, False, motivo_sin_afirmar(dev, c, EDGE_PARCIAL))
         elif plat == 'edgeos' and any(cb.get('family') == 'edgeos' for cb in dev.config_blocks):
             m = edgeos_model(dev)
-            dev.cfg['_edge_model'] = m
-            self.cover(did, 'MG-08', True, 'evaluated')
+            cortada = zonas_sin_ver(dev)   # lo que se ve cuenta; que falte un firewall local no se afirma
+            if not cortada:
+                dev.cfg['_edge_model'] = m   # con él se compara con los de su mismo rol
+            self.cover(did, 'MG-08', not cortada, fuentes.PARTE + EDGE_SIN_CERRAR if cortada else 'evaluated')
             used = set()
             for e in m['ifaces'].values():
                 used |= set(e['fw'].values())
             for name, e in m['ifaces'].items():
-                if _edge_is_lan_or_tunnel(name, e) and 'local' not in e['fw']:
+                if _edge_is_lan_or_tunnel(name, e) and 'local' not in e['fw'] and not cortada:
                     self.add('MG-08', 'medium', did, name, 'Interface %s (%s) without a local firewall.' % (name, e['type']),
                              e['ref'], conf=CONF_CONFIG)
             for fw, d in m['firewalls'].items():
-                if fw not in used and fw not in m['refs']:
+                if fw not in used and fw not in m['refs'] and not cortada:
                     self.add('MG-08', 'medium', did, 'firewall name %s' % fw, 'Firewall "%s" defined but unused '
                              '(no interface or zone references it).' % fw, d['ref'], conf=CONF_CONFIG)
-            # MG-09: reglas del firewall local de interfaces WAN, con los puertos de 'service'
-            self.cover(did, 'MG-09', True, 'evaluated')
-            admin = {m['ssh_port']: 'SSH'}
-            for p in m['gui_ports']:
-                admin[p] = 'GUI'
-            if m['snmp']:
-                admin[ADMIN_SNMP_PORT] = 'SNMP'
-            # 1.8.0: un puerto de fábrica solo vale si se ve que la configuración no lo cambia; si no, settle la deja en parte
-            conocidos = set(p for p, s in admin.items() if p in m['puertos_leidos'] or s == 'SNMP' or
-                            fuentes.visto_tras(dev, 'service ssh' if s == 'SSH' else 'service gui'))
+            # MG-09: reglas del firewall local de interfaces WAN, con los puertos de 'service'. 1.8.0: un puerto de fábrica solo
+            # vale si se ve que la configuración no lo cambia; si no, settle la deja en parte
+            admin = servicios_admin(m, dev, ADMIN_SNMP_PORT)
+            nombres = nombres_admin(admin)
             wan_by_fw = collections.OrderedDict()
             for name, e in m['ifaces'].items():
-                if not _edge_is_wan(name, e, dev):
+                if not admin or not _edge_is_wan(name, e, dev):
                     continue
                 fwname = e['fw'].get('local')
+                if not fwname and cortada:
+                    continue
                 if not fwname:
                     self.add('MG-09', 'high', did, name, 'WAN interface %s without a local firewall: device %s '
-                             'exposed to public sources.' % (name, '/'.join(sorted(set(admin.values())))),
-                             e['ref'], conf=CONF_CONFIG)
+                             'exposed to public sources.' % (name, nombres), e['ref'], conf=CONF_CONFIG)
                     continue
                 wan_by_fw.setdefault(fwname, []).append(name)
                 fwd = m['firewalls'].get(fwname, {})
                 if (fwd.get('default') or '').lower() == 'accept':
                     self.add('MG-09', 'high', did, '%s default-action' % fwname, 'Local firewall "%s" of WAN %s with '
                              'default-action accept: device %s exposed to public sources except what its rules '
-                             'block.' % (fwname, name, '/'.join(sorted(set(admin.values())))),
-                             fwd.get('ref', e['ref']), conf=CONF_CONFIG)
+                             'block.' % (fwname, name, nombres), fwd.get('ref', e['ref']), conf=CONF_CONFIG)
             # C-10: grupos resueltos; una ocurrencia por regla con todas sus interfaces WAN y todos sus orígenes
+            faltan = [EDGE_SIN_CERRAR] if cortada else []
             for fwname, ifnames in wan_by_fw.items():
                 fw = m['firewalls'].get(fwname, {'rules': {}})
                 for rid, rule in fw['rules'].items():
-                    if rule['disabled'] or rule['action'] != 'accept':
-                        continue
-                    if rule['states'] and not ({'new', 'invalid'} & rule['states']):
-                        continue  # solo established/related: no abre acceso nuevo
-                    sources = [x.strip() for x in rule['src'].split(',') if x.strip()] if rule['src'] else []
-                    src_desc = []
-                    for kind, gname in rule['src_groups']:
-                        members = m['groups'].get(kind, {}).get(gname, [])
-                        sources += members
-                        src_desc.append('%s %s (%s)' % (kind, gname, ', '.join(members) if members else
-                                                        'no members in the source'))
-                    if rule['src']:
-                        src_desc.insert(0, ', '.join(x.strip() for x in rule['src'].split(',')))
-                    if (rule['src'] or rule['src_groups']) and not any(
-                            is_public_ipv4(x.split('/')[0]) for x in sources if re.match(r'^[\d./]+$', x)):
-                        continue  # orígenes privados: no es administración desde Internet
-                    ports = _port_list(rule['dport'])
-                    for g in rule['dport_groups']:
-                        ports |= _port_list(','.join(m['groups']['port-group'].get(g, [])))
-                    hit = sorted(set(admin[p] for p in ports if p in conocidos)) if ports else \
-                        (sorted(set(admin.values())) if rule['proto'] in ('', 'all', 'tcp', 'udp') else [])
+                    hit, ports, origen, motivos = regla_expuesta(m, rule, admin)
+                    faltan += [x for x in motivos if x not in faltan]
                     if hit:
                         self.add('MG-09', 'high', did, '%s rule %s' % (fwname, rid), 'Local firewall "%s" (WAN: %s), '
                                  'rule %s: accepts %s (ports %s) from %s.'
-                                 % (fwname, ', '.join(ifnames), rid, '/'.join(hit),
-                                    ', '.join(str(p) for p in sorted(p for p in ports if p in conocidos)) or 'all',
-                                    '; '.join(src_desc) or 'any source'), rule['ref'], conf=CONF_CONFIG)
+                                 % (fwname, ', '.join(ifnames), rid, '/'.join(hit), ports, origen), rule['ref'],
+                                 conf=CONF_CONFIG)
+            self.cover(did, 'MG-09', not faltan, fuentes.PARTE + '; '.join(faltan) if faltan else 'evaluated')
         elif plat == 'pfsense' and dev.pf_rules:
             self.cover(did, 'MG-08', False, 'only EdgeOS/VyOS')
-            self.cover(did, 'MG-09', True, 'evaluated')
-            wan = set()
-            for rec in dev.ifaces.values():
-                if (rec['ipv4'] and is_public_ipv4(rec['ipv4'])) or (rec['description'] or '').upper() == 'WAN':
-                    wan.add(rec['interface'])
-            for nh, via in _default_next_hops(dev):
-                if via:
-                    wan.add(via)
-            for r in dev.pf_rules:
-                if r.get('reply_to_gw') and is_public_ipv4(r['reply_to_gw']):
-                    wan.add(r['interface'])  # C-11: regla con reply-to a un gateway público
-            admin = {22: 'SSH', 443: 'GUI', 80: 'GUI', ADMIN_SNMP_PORT: 'SNMP'}
-            shown = set(c['command'].split()[2] for c in dev.commands
-                        if re.match(r'^pfctl -t \S+ -T show$', c['command']))
-            for r in dev.pf_rules:
-                if r['action'] != 'pass' or r['direction'] not in ('in', '') or r['interface'] not in wan:
-                    continue
-                label = r.get('label') or ''
-                if 'USER_RULE' not in label:
-                    continue
-                src = r['src'] or 'any'
-                table = re.match(r'^<([^<>\s]+)>$', src)
-                if src != 'any' and not table and not is_public_ipv4(src.split('/')[0].strip('()<>')):
-                    continue
-                ports = _port_list(r['dst_port'].replace('=', '').strip()) if r['dst_port'] else set()
-                if r['dst_port'] and not ports:
-                    continue  # puerto con nombre no reconocido: no se presume administración
-                to_self = r['dst'] in ('any', '(self)', 'self') or 'self' in r['dst']
-                named = re.search(r'\b(?:ssh|gui|webconfigurator|webgui|management|admin|gestion|gestión)\b', label,
-                                  re.I)
-                hit = sorted(set(admin[p] for p in ports if p in admin)) if ports else \
-                    (['SSH/GUI/SNMP'] if to_self and r['protocol'] in ('', 'tcp', 'udp') else [])
-                if not hit and named and ports:
-                    hit = ['management']
-                if not (hit and to_self):
-                    continue
-                note = ''
-                if table:
-                    note = ('; members of table <%s> not captured' % table.group(1)
-                            if table.group(1) not in shown else '; sources from table <%s>' % table.group(1))
-                self.add('MG-09', 'high', did, '%s (%s)' % (label or r['interface'], r['interface']),
-                         'Rule on WAN %s permits %s (port %s) to the firewall itself from %s%s.'
-                         % (r['interface'], '/'.join(hit), r['dst_port'].replace('=', '').strip() or 'any',
-                            src, note), r['ref'], note=note.strip('; '), conf=CONF_OUTPUT)
+            self._mg09_pf(dev)
         else:
             self.cover(did, 'MG-08', False, 'only EdgeOS/VyOS with show configuration commands')
             self.cover(did, 'MG-09', False, 'only EdgeOS, pfSense or MikroTik with captured rules')
 
+    def _mg09_pf(self, dev):
+        """MG-09 en pfSense: las reglas del usuario que dejan pasar en una WAN hacia el propio cortafuegos."""
+        borde, faltan = _BordePf(dev), []
+        for r in dev.pf_rules:
+            wan = borde.interfaces(r['interface'])
+            label = r.get('label') or ''
+            if r['action'] != 'pass' or r['direction'] not in ('in', '') or 'USER_RULE' not in label or not (wan or borde.sin_wan):
+                continue
+            hit, nota, motivos = borde.regla(r, wan)
+            if not wan:
+                hit, motivos = [], ['no interface identified as WAN'] if hit or motivos else []
+            faltan += [x for x in motivos if x not in faltan]
+            if hit:
+                de_config = any(_ref_inside(r['ref'], cb['file'], cb['start'], cb['end']) for cb in dev.config_blocks)
+                self.add('MG-09', 'high', dev.device_id, '%s (%s)' % (label or ', '.join(wan), ', '.join(wan)),
+                         'Rule on WAN %s permits %s (port %s) to the firewall itself from %s%s.'
+                         % (', '.join(wan), '/'.join(hit), r['dst_port'] or 'any', r['src'] or 'any', nota and '; ' + nota),
+                         r['ref'], note=nota, conf=CONF_CONFIG if de_config else CONF_OUTPUT)
+        self.cover(dev.device_id, 'MG-09', not faltan, fuentes.PARTE + '; '.join(faltan) if faltan else 'evaluated')
+
+    def _sin_lector(self, dev):
+        """La sintaxis de VyOS 1.4 no se lee (D-112): lo que dirían estas verificaciones no vale, ni sus hallazgos."""
+        checks = sin_lector(dev)
+        self.findings = [f for f in self.findings if f['device_id'] != dev.device_id or f['check'] not in checks]
+        self.coverage = [c for c in self.coverage if c['device_id'] != dev.device_id or c['check'] not in checks]
+        for c in checks:
+            self.cover(dev.device_id, c, False, SINTAXIS_NUEVA)
+
     def _mg08_roles(self, devices):
+        for d in devices:
+            if d.platform == 'edgeos' and sin_lector(d):
+                self._sin_lector(d)
+                d.cfg.pop('_edge_model', None)
         groups = collections.defaultdict(list)
         for d in devices:
             if d.platform == 'edgeos' and d.cfg.get('_edge_model'):
@@ -155,18 +245,12 @@ class Borde(object):
         for role, devs in groups.items():
             if len(devs) < 2:
                 continue
-            sigs = {}
-            for d in devs:
-                m = d.cfg['_edge_model']
-                sigs[d.device_id] = set((n, e['fw'].get('local', '')) for n, e in m['ifaces'].items()
-                                        if e['fw'].get('local'))
             for d in devs:
                 for o in devs:
                     if o is d:
                         continue
-                    only = sigs[d.device_id] - sigs[o.device_id]
+                    only = diferencias_local(d.cfg['_edge_model'], o.cfg['_edge_model'])
                     if only:
                         self.add('MG-08', 'medium', d.device_id, 'role %s' % role, 'Local firewall different from the '
-                                 'one on %s (same role): %s.' % (o.device_id, ', '.join('%s=%s' % x
-                                                                                      for x in sorted(only)[:8])),
+                                 'one on %s (same role): %s.' % (o.device_id, ', '.join(sorted(only)[:8])),
                                  self._cfg_ref(d), conf=CONF_CONFIG)

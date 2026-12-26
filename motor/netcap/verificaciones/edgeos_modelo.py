@@ -5,6 +5,7 @@ import collections
 import ipaddress
 import re
 
+from ..fuentes import visto_tras
 from ..parsers.cisco import port_number
 from ..parsers.edgeos import _split_quoted
 from ..util import ref
@@ -31,38 +32,44 @@ EDGE_IF_TYPES = ('ethernet', 'bonding', 'switch', 'wireguard', 'vti', 'openvpn',
 
 
 def edgeos_model(dev):
-    """Interfaces (dirección y firewall in/out/local), firewalls con sus reglas y puertos de servicio."""
+    """Interfaces (dirección, firewall in/out/local y si está apagada), firewalls con sus reglas y grupos, y servicios (puerto
+    y direcciones donde escuchan)."""
     m = {'ifaces': collections.OrderedDict(), 'firewalls': collections.OrderedDict(), 'ssh_port': 22,
-         'gui_ports': set([443]), 'snmp': False, 'puertos_leidos': set(), 'refs': {},
+         'gui_ports': set([443]), 'snmp': False, 'telnet_port': None, 'puertos_leidos': set(), 'refs': {},
+         'listen': {'ssh': [], 'gui': [], 'telnet': [], 'snmp': []},
          'groups': {'address-group': collections.OrderedDict(), 'network-group': collections.OrderedDict(),
                     'port-group': collections.OrderedDict()}}
     for cb in dev.config_blocks:
         if cb.get('family') != 'edgeos':
             continue
         for ln, text in cb['lines']:
-            toks = _split_quoted(text.strip()) if text.startswith('set ') else []
+            text = text.strip()
+            toks = _split_quoted(text) if text.startswith('set ') else []
             if len(toks) < 3:
                 continue
             r = ref(cb['file'], ln)
             if toks[1] == 'interfaces' and len(toks) >= 4 and toks[2] in EDGE_IF_TYPES:
                 name = toks[3]
-                rest = toks[4:]
+                rest, sobre = toks[4:], ''
                 if rest[:1] == ['vif'] and len(rest) >= 2:
-                    name, rest = '%s.%s' % (name, rest[1]), rest[2:]
+                    name, rest, sobre = '%s.%s' % (name, rest[1]), rest[2:], name
                 if rest[:1] == ['pppoe'] and len(rest) >= 2:
-                    name, rest = 'pppoe%s' % rest[1], rest[2:]
+                    name, rest, sobre = 'pppoe%s' % rest[1], rest[2:], name
                 e = m['ifaces'].setdefault(name, {'type': toks[2], 'addresses': [], 'fw': {}, 'ref': r,
-                                                  'description': ''})
+                                                  'description': '', 'disabled': False, 'sobre': sobre})
                 if rest[:1] == ['address'] and len(rest) > 1:
                     e['addresses'].append(rest[1])
                 elif rest[:1] == ['description'] and len(rest) > 1:
                     e['description'] = rest[1]
+                elif rest == ['disable']:
+                    e['disabled'] = True
                 elif rest[:1] == ['firewall'] and len(rest) >= 4 and rest[1] in ('in', 'out', 'local') and \
                         rest[2] == 'name':
                     e['fw'][rest[1]] = rest[3]
-            elif toks[1] == 'firewall' and len(toks) >= 6 and toks[2] == 'group' and toks[3] in m['groups'] and \
-                    toks[5] in ('address', 'network', 'port') and len(toks) > 6:
-                m['groups'][toks[3]].setdefault(toks[4], []).append(toks[6])
+            elif toks[1] == 'firewall' and len(toks) >= 5 and toks[2] == 'group' and toks[3] in m['groups']:
+                miembros = m['groups'][toks[3]].setdefault(toks[4], [])   # definido, aunque no tenga miembros
+                if len(toks) > 6 and toks[5] in ('address', 'network', 'port'):
+                    miembros.append(toks[6])
             elif toks[1] == 'firewall' and len(toks) >= 4 and toks[2] == 'name':
                 fw = m['firewalls'].setdefault(toks[3], {'rules': collections.OrderedDict(), 'default': '',
                                                          'ref': r})
@@ -72,8 +79,9 @@ def edgeos_model(dev):
                 elif rest[:1] == ['rule'] and len(rest) >= 3:
                     rule = fw['rules'].setdefault(rest[1], {'action': '', 'dport': '', 'src': '', 'proto': '',
                                                             'disabled': False, 'states': set(), 'ref': r,
-                                                            'src_groups': [], 'dport_groups': []})
+                                                            'src_groups': [], 'dport_groups': [], 'texto': []})
                     k = rest[2:]
+                    rule['texto'].append(tuple(k))
                     if k[:1] == ['action'] and len(k) > 1:
                         rule['action'] = k[1]
                     elif k[:2] == ['destination', 'port'] and len(k) > 2:
@@ -90,20 +98,27 @@ def edgeos_model(dev):
                         rule['disabled'] = True
                     elif k[:1] == ['state'] and len(k) > 2 and k[2] == 'enable':
                         rule['states'].add(k[1])
-            elif toks[1] == 'service' and len(toks) >= 4:
-                if toks[2] == 'ssh' and toks[3] == 'port' and len(toks) > 4 and toks[4].isdigit():
-                    m['ssh_port'] = int(toks[4])
-                    m['puertos_leidos'].add(int(toks[4]))
-                elif toks[2] == 'gui' and toks[3] in ('https-port', 'http-port') and len(toks) > 4 and \
-                        toks[4].isdigit():
-                    m['gui_ports'].add(int(toks[4]))
-                    m['puertos_leidos'].add(int(toks[4]))
-                elif toks[2] == 'snmp':
+            elif toks[1] == 'service' and toks[2] in m['listen']:
+                k, puerto = toks[3:], int(toks[4]) if len(toks) > 4 and toks[4].isdigit() else None
+                if toks[2] == 'snmp' and k:
                     m['snmp'] = True
+                elif toks[2] == 'telnet':
+                    m['telnet_port'] = m['telnet_port'] or 23
+                if k[:1] == ['listen-address'] and len(k) > 1:
+                    m['listen'][toks[2]].append(k[1])
+                elif puerto is not None and toks[2] == 'ssh' and k[0] == 'port':
+                    m['ssh_port'] = puerto
+                    m['puertos_leidos'].add(puerto)
+                elif puerto is not None and toks[2] == 'telnet' and k[0] == 'port':
+                    m['telnet_port'] = puerto
+                elif puerto is not None and toks[2] == 'gui' and k[0] in ('https-port', 'http-port'):
+                    m['gui_ports'].add(puerto)
+                    m['puertos_leidos'].add(puerto)
             elif toks[1] == 'zone-policy':
                 for t in toks:
                     m['refs'][t] = r
-                zp = m.setdefault('_zones', {'ifs': collections.defaultdict(list), 'local': set(), 'from': {}})
+                zp = m.setdefault('_zones', {'todas': set(), 'ifs': collections.defaultdict(list), 'local': set(), 'from': {}})
+                zp['todas'].update(toks[3:4] if toks[2] == 'zone' else ())
                 if len(toks) >= 6 and toks[2] == 'zone' and toks[4] == 'interface':
                     zp['ifs'][toks[3]].append(toks[5])
                 elif len(toks) >= 5 and toks[2] == 'zone' and toks[4] == 'local-zone':
@@ -118,23 +133,35 @@ def edgeos_model(dev):
                 for ifn in zp['ifs'].get(from_zone, []):
                     if ifn in m['ifaces']:
                         m['ifaces'][ifn]['fw'].setdefault('local', fw)
+    for _nivel in (1, 2):
+        # una VLAN o un PPPoE no funcionan si la interfaz de la que cuelgan está apagada (PPPoE sobre VLAN: dos niveles)
+        for e in m['ifaces'].values():
+            e['disabled'] = e['disabled'] or m['ifaces'].get(e['sobre'], {}).get('disabled', False)
     return m
 
 
-def _port_list(text):
-    out = set()
-    for part in str(text or '').split(','):
+TODOS_LOS_PUERTOS = frozenset(range(1, 65536))
+
+
+def _puertos(text):
+    """(puertos, partes que no se entienden) de '22', 'ssh', '20-25', una lista con comas o su negación con '!' delante."""
+    out, malas = set(), []
+    text = str(text or '').strip()
+    for part in text.lstrip('!').split(','):
         part = part.strip()
         mm = re.match(r'^(\d+)-(\d+)$', part)
-        if mm:
-            a, b = int(mm.group(1)), int(mm.group(2))
-            if b - a <= 70000:
-                out.update(range(a, b + 1))
-        else:
-            p = port_number(part) if part else None
-            if p is not None:
-                out.add(p)
-    return out
+        a, b = (int(mm.group(1)), int(mm.group(2))) if mm else (port_number(part) if part else None,) * 2
+        if a is not None and a <= b <= 65535:
+            out.update(range(a, b + 1))
+        elif part:
+            malas.append(part)
+    if text.startswith('!'):
+        out = set() if malas or not out else set(TODOS_LOS_PUERTOS - out)
+    return out, malas
+
+
+def _port_list(text):
+    return _puertos(text)[0]
 
 
 def _edge_is_lan_or_tunnel(name, e):
@@ -147,24 +174,278 @@ def _edge_is_lan_or_tunnel(name, e):
 
 
 def _edge_is_wan(name, e, dev):
-    """WAN de un EdgeOS: IP pública, PPPoE, DHCP o descripción WAN/Internet/ISP.
+    """WAN de un EdgeOS: encendida, y con IP pública, PPPoE, DHCP o descripción WAN/Internet/ISP.
 
     No se usa la ruta por defecto: en un router interno apunta hacia el núcleo, no hacia Internet.
     """
+    if e.get('disabled'):
+        return False
     if name.startswith('pppoe') or any(is_public_ipv4(a) for a in e['addresses'] if '.' in a) or \
             any(a == 'dhcp' for a in e['addresses']):
         return True
     return bool(re.search(r'\b(?:wan|internet|isp|inet)\b', e.get('description') or '', re.I))
 
 
+def _solo_en_lan(m, svc, dev):
+    """True si el servicio tiene 'listen-address' y todas son direcciones propias que no están en una WAN.
+
+    Una dirección que no es de ninguna interfaz puede ser la que recibe una WAN por DHCP o PPPoE: con una así no se descarta."""
+    if not m['listen'][svc]:
+        return False
+    en_wan, en_lan, dinamica = set(), set(), False
+    for n, e in m['ifaces'].items():
+        ips = set(a.split('/')[0] for a in e['addresses'] if re.match(r'^\d+\.', a))
+        if _edge_is_wan(n, e, dev):
+            en_wan |= ips
+            dinamica = dinamica or not ips or 'dhcp' in e['addresses']
+        else:
+            en_lan |= ips
+    for a in m['listen'][svc]:
+        if a.startswith('127.') or a == '::1':
+            continue
+        if not re.match(r'^\d+\.\d+\.\d+\.\d+$', a) or a == '0.0.0.0' or is_public_ipv4(a) or a in en_wan or \
+                (dinamica and a not in en_lan):
+            return False
+    return True
+
+
+class Servicio(object):
+    """Un servicio de administración, en un puerto. 'visto' es False si es el de fábrica y no se ve si la configuración lo cambia."""
+
+    def __init__(self, nombre, proto, puerto, visto):
+        self.nombre, self.proto, self.puerto, self.visto = nombre, proto, puerto, visto
+
+
+def servicios_admin(m, dev, snmp_port):
+    """Los servicios de administración a los que se llega por una WAN: [Servicio], sin los que solo escuchan en la LAN."""
+    out = []
+    for svc, nombre, proto, puertos in (('ssh', 'SSH', 'tcp', [m['ssh_port']]), ('gui', 'GUI', 'tcp', sorted(m['gui_ports'])),
+                                        ('telnet', 'Telnet', 'tcp', [m['telnet_port']] if m['telnet_port'] else []),
+                                        ('snmp', 'SNMP', 'udp', [snmp_port] if m['snmp'] else [])):
+        if not _solo_en_lan(m, svc, dev):
+            out += [Servicio(nombre, proto, p, p in m['puertos_leidos'] or svc == 'snmp' or visto_tras(dev, 'service ' + svc))
+                    for p in puertos]
+    return out
+
+
+def nombres_admin(servicios):
+    """'GUI/SSH': los nombres de unos servicios, para el texto del hallazgo."""
+    return '/'.join(sorted(set(s.nombre for s in servicios)))
+
+
+def zonas_sin_ver(dev):
+    """True si la configuración viene en llaves, no cierran y ninguna otra se ve entera: 'zone-policy' va al final, así que una
+    interfaz sin firewall local pudo tenerlo por su zona. En líneas 'set' un corte ahí no se nota."""
+    cbs = [cb for cb in dev.config_blocks if cb.get('family') == 'edgeos']
+    return any(cb.get('sin_cerrar') for cb in cbs) and not any(cb.get('closed') for cb in cbs)
+
+
+EDGE_SIN_CERRAR = 'the braces of the configuration do not close, zone-policy may be missing'
+
+
+def zona_local(dev):
+    """(hay firewall local por zonas, por qué no se sabe). Lo hay si la zona local ('local-zone') tiene un firewall desde otra zona.
+    Sin zona local, las zonas no filtran lo que va al propio equipo [supuesto]."""
+    zonas = edgeos_model(dev).get('_zones') or {'todas': set(), 'ifs': {}, 'local': set(), 'from': {}}
+    if any(hacia in zonas['local'] for hacia, _desde in zonas['from']):
+        return True, ''
+    sueltas = zonas['todas'] - set(zonas['ifs']) - zonas['local']   # cada zona tiene interfaces o es la local
+    return False, ('local zone %s without a firewall name from another zone' % ', '.join(sorted(zonas['local'])) if zonas['local'] else
+                   'zone %s without its interfaces or local-zone in the capture' % ', '.join(sorted(sueltas)) if sueltas else
+                   EDGE_SIN_CERRAR if zonas_sin_ver(dev) else '')
+
+
+SINTAXIS_NUEVA = 'not evaluated: VyOS 1.4 or later syntax is not read'
+_NUEVA_RE = re.compile(r'^set (?:(firewall (?:ipv4|ipv6|zone|interface))|service ntp|system syslog remote)(?=\s|$)')
+
+
+def sin_lector(dev):
+    """Las verificaciones que no se pueden hacer porque la configuración usa la sintaxis de VyOS 1.4 o posterior, que no se lee
+    (D-112): el NTP, el registro, los pares de IPsec y el cortafuegos se escriben en otros nodos. MG-02 mira si hay un
+    cortafuegos local: solo se deja si lo que cambió no es el cortafuegos."""
+    vistos = [m for cb in dev.config_blocks if cb.get('family') == 'edgeos'
+              for m in (_NUEVA_RE.match(t.strip()) for _ln, t in cb['lines']) if m]
+    if not vistos:
+        return ()
+    return ('MG-05', 'MG-06', 'MG-08', 'MG-09', 'ST-06') + (('MG-02',) if any(m.group(1) for m in vistos) else ())
+
+
+_NO_PUBLICAS = sorted((int(n.network_address), int(n.broadcast_address))
+                      for n in NON_PUBLIC_NETS + [ipaddress.IPv4Network('224.0.0.0/4')])
+
+
+def _tiene_publicas(a, b):
+    """True si entre las direcciones a y b (números) hay alguna pública."""
+    for lo, hi in _NO_PUBLICAS:
+        if lo <= a <= hi:
+            a = hi + 1
+    return a <= b
+
+
 def _sources_public(src):
-    """Origen de una regla: vacío = cualquiera (público); lista: público si alguno lo es; grupo: no se evalúa."""
+    """Origen de una regla: vacío = cualquiera (público). Dirección, red, rango 'a-b', su negación con '!' o una lista: True si
+    admite alguna dirección pública, False si ninguna, y None si alguna parte no se entiende (nunca se toma por privada)."""
     if not src:
         return True
-    if src.startswith('grupo') or src.startswith('!'):
-        return False
-    parts = [x.strip() for x in src.split(',') if x.strip()]
-    return any(is_public_ipv4(x.split('/')[0]) for x in parts if re.match(r'^[\d./-]+$', x))
+    malas = False
+    for x in (x.strip() for x in src.split(',')):
+        texto = x.lstrip('!').strip()
+        try:
+            if '-' in texto:
+                a, b = (int(ipaddress.IPv4Address(t.strip())) for t in texto.split('-', 1))
+            else:
+                red = ipaddress.IPv4Network(texto, strict=False)
+                a, b = int(red.network_address), int(red.broadcast_address)
+        except ValueError:
+            a, b = 1, 0
+        if a > b:
+            malas = malas or bool(x)
+            continue
+        if (_tiene_publicas(0, a - 1) or _tiene_publicas(b + 1, 2 ** 32 - 1)) if x.startswith('!') else _tiene_publicas(a, b):
+            return True
+    return None if malas else False
+
+
+def _origen_regla(m, rule):
+    """(público, origen para el texto, motivos) de una regla: su dirección y sus grupos. Público es None si falta un grupo o no
+    se entiende una dirección, y nada más es público; los motivos dicen qué."""
+    if not rule['src'] and not rule['src_groups']:
+        return True, 'any source', []
+    vistos, desc, motivos = [], [], []
+    if rule['src']:
+        vistos.append(_sources_public(rule['src']))
+        desc.append(', '.join(x.strip() for x in rule['src'].split(',')))
+        if vistos[-1] is None:
+            motivos.append('source %s not read' % rule['src'])
+    for kind, gname in rule['src_groups']:
+        nombre = gname.lstrip('!')
+        members = m['groups'].get(kind, {}).get(nombre)
+        if gname.startswith('!'):
+            # todas menos las del grupo: es público aunque el grupo no esté, salvo que el grupo ya las abarque
+            vistos.append(all(_sources_public('!' + x) is not False for x in members or []))
+        elif members is None:
+            vistos.append(None)
+            motivos.append('group %s %s' % (nombre, 'not captured' if kind in m['groups'] else 'not read'))
+        else:
+            vistos.append(_sources_public(','.join(members)) if members else False)
+            if vistos[-1] is None:
+                motivos.append('members of group %s not read' % nombre)
+        desc.append('%s %s (%s)' % (kind, gname, 'not captured' if members is None else
+                                    ', '.join(members) or 'no members in the source'))
+    return True if True in vistos else None if None in vistos else False, '; '.join(desc), motivos
+
+
+def _puertos_regla(m, rule):
+    """(puertos de destino, motivos) de una regla; los puertos son None si no pide ninguno: todos."""
+    if not rule['dport'] and not rule['dport_groups']:
+        return None, []
+    out, malas = _puertos(rule['dport'])
+    motivos = ['port %s not read' % x for x in malas]
+    for g in rule['dport_groups']:
+        nombre = g.lstrip('!')
+        members = m['groups']['port-group'].get(nombre)
+        if members is None:
+            motivos.append('group %s not captured' % nombre)
+            continue
+        suyos, malas = _puertos(','.join(members))
+        motivos += ['port %s of group %s not read' % (x, nombre) for x in malas]
+        if not g.startswith('!'):
+            out |= suyos
+        elif not malas:
+            out |= TODOS_LOS_PUERTOS - suyos
+    return out, motivos
+
+
+_PROTOS = {'': ('tcp', 'udp'), 'all': ('tcp', 'udp'), '0': ('tcp', 'udp'), 'ip': ('tcp', 'udp'), 'tcp_udp': ('tcp', 'udp'),
+           'tcp': ('tcp',), '6': ('tcp',), 'udp': ('udp',), '17': ('udp',)}
+
+
+def _protocolos(proto):
+    """De TCP y UDP, los que abarca el protocolo de una regla: sin protocolo o 'all', los dos; '!tcp', UDP; 'icmp', ninguno."""
+    p = proto.lower()
+    suyos = _PROTOS.get(p.lstrip('!').strip(), ())
+    return tuple(x for x in ('tcp', 'udp') if x not in suyos) if p.startswith('!') else suyos
+
+
+def regla_expuesta(m, rule, admin):
+    """Qué administración abre a Internet una regla de un firewall local de la WAN: (servicios, puertos, origen, motivos).
+
+    'admin' es [Servicio]. Sin servicios, no abre nada que se sepa. Los motivos dicen lo que falta para saberlo
+    ('group X not captured'), y solo salen si eso puede cambiar la respuesta."""
+    nada = ([], '', '', [])
+    admin = [s for s in admin if s.proto in _protocolos(rule['proto'])]
+    if rule['disabled'] or rule['action'] != 'accept' or not admin:
+        return nada
+    if rule['states'] and not ({'new', 'invalid'} & rule['states']):
+        return nada   # solo established/related: no abre acceso nuevo
+    publico, origen, mot_origen = _origen_regla(m, rule)
+    if publico is False:
+        return nada   # orígenes privados: no es administración desde Internet
+    puertos, motivos = _puertos_regla(m, rule)
+    abre = admin if puertos is None else [s for s in admin if s.visto and s.puerto in puertos]
+    if publico is None:
+        if abre or motivos:
+            motivos = mot_origen + motivos
+        abre = []
+    return (sorted(set(s.nombre for s in abre)),
+            'all' if puertos is None else ', '.join(str(p) for p in sorted(set(s.puerto for s in abre))), origen, motivos)
+
+
+def _reglas_que_valen(m, fwname):
+    """(acción por defecto, [(número, contenido)]) de un firewall, en su orden; None si no está definido.
+
+    El contenido no lleva número, descripción ni registro, y los grupos van por sus miembros: si filtran igual, son iguales."""
+    fw = m['firewalls'].get(fwname)
+    if fw is None:
+        return None
+    out = []
+    for rid, rule in sorted(fw['rules'].items(), key=lambda x: (not x[0].isdigit(), int(x[0]) if x[0].isdigit() else 0, x[0])):
+        if rule['disabled']:
+            continue
+        partes = set()
+        for k in rule['texto']:
+            if k[0] in ('description', 'log') or k == ('protocol', 'all') or (k[0] == 'state' and k[-1] == 'disable'):
+                continue
+            if k[1:2] == ('group',) and len(k) > 3:
+                members = m['groups'].get(k[2], {}).get(k[3].lstrip('!'))
+                if members is not None:
+                    k = k[:3] + ('!' if k[3].startswith('!') else '',) + tuple(sorted(set(members)))
+            partes.add(k)
+        out.append((rid, frozenset(partes)))
+    return fw['default'] or 'drop', out
+
+
+def diferencias_local(m, otro):
+    """Qué tiene el firewall local de cada interfaz de un equipo y no el de otro del mismo rol: ['eth0=WAN_LOCAL (rule 40)'].
+
+    Compara las reglas, no el nombre del firewall. Si cada uno tiene reglas que el otro no, cada uno dice las suyas."""
+    out = []
+    for name, e in m['ifaces'].items():
+        fw = e['fw'].get('local')
+        if not fw:
+            continue
+        suyo = otro['ifaces'].get(name, {'fw': {}})['fw'].get('local')
+        a, b = _reglas_que_valen(m, fw), _reglas_que_valen(otro, suyo)
+        if a is None or b is None:
+            if a is not b or fw != suyo:
+                out.append('%s=%s' % (name, fw))
+            continue
+        quedan, mas, comunes = [c for _r, c in b[1]], [], []
+        for rid, c in a[1]:
+            if c in quedan:
+                quedan.remove(c)
+                comunes.append(c)
+            else:
+                mas.append(rid)
+        partes = ['default-action %s' % a[0]] if a[0] != b[0] else []
+        if mas:
+            partes.append('rule %s%s' % (', '.join(mas[:8]), ' and %d more' % (len(mas) - 8) if len(mas) > 8 else ''))
+        if not mas and not quedan and comunes != [c for _r, c in b[1]] and \
+                len(set(k for c in comunes for k in c if k[0] == 'action')) > 1:
+            partes.append('rule order')   # entre reglas con la misma acción, el orden no cambia nada
+        if partes:
+            out.append('%s=%s (%s)' % (name, fw, '; '.join(partes)))
+    return out
 
 
 def _role_key(device_id):

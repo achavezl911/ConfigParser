@@ -10,7 +10,7 @@ from .fuentes import CONFIG, FAMILIAS, UNA_COPIA
 from .modelo import CONFIG_VOLATILE_RE, Block, DeviceData, _ref_inside
 from .piezas import contadores, contenido, de_mas, en_orden, id_ace, limpio, piezas, por_valor, sumar
 from .parsers.registro import identidad
-from .parsers.edgeos import _edgeos_braces_to_set, _split_quoted
+from .parsers.edgeos import _edgeos_braces_to_set, _split_quoted, forma_edgeos
 
 # =============================================================================
 # De una configuración, y de cada salida de UNA_COPIA, vale una captura si hay una entera; si no, la suma de lo que enseña cada
@@ -188,7 +188,7 @@ def _cuerpo(cb):
     tapó cada secreto y, en EdgeOS, sin importar el formato."""
     lines = cb['lines']
     if cb.get('family') == 'edgeos':
-        if not any(t.lstrip().startswith('set ') for _, t in lines):
+        if forma_edgeos(lines) == 'llaves':
             lines = _edgeos_braces_to_set(lines)
         lines = [(ln, ' '.join(_split_quoted(t))) for ln, t in lines]
     cuerpo, sello, revision = [], None, False
