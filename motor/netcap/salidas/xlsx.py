@@ -177,7 +177,7 @@ COLUMN_LABELS = {
     'object': ('Object', 'Affected object; in changes, the object that changed'), 'evidence_ref': ('Evidence', 'File and line of the evidence'), 'recommendation_category': ('Recommendation', 'Recommendation category'),
     'domain_note': ('Domain note', 'Note about domains or assumptions'), 'confidence': ('Confidence', 'confirmed by output, confirmed by config, inferred or inconclusive'),
     'occurrences': ('Occurrences', 'Grouped occurrences'), 'item_id': ('Occurrence ID', 'Occurrence identifier'),
-    'classification': ('Classification', 'secret, file_reference, fixed_value or public_block'), 'host': ('Host', 'Inventory device'),
+    'classification': ('Classification', 'secret, candidate, file_reference, fixed_value, public_block or unlisted_section'), 'host': ('Host', 'Inventory device'),
     'comment': ('Comment', 'Inventory comment'), 'format': ('Format', 'rancid2 or rancid3'), 'captured': ('Captured', 'Whether there is a capture of the device'),
     'cross_check': ('Cross-check', 'captured, not_captured or outside_inventory'), 'condition': ('Condition', 'Evaluated condition; in missing_commands, condition for requesting the command'),
     # 1.5.0: inventario_ip (type, role, interface y domain, arriba: la descripción dice qué son en cada tabla)

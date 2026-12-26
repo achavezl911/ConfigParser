@@ -66,6 +66,10 @@ class Run(object):
         # Autochequeo por valor (solo en memoria, nunca en disco ni en la bitácora)
         self.secret_values = {}      # valor redactado -> {'type', 'refs'}
         self.secret_candidates = {}  # candidato amplio de la fuente cruda -> {'type', 'refs'}
+        self.seen = {}               # 1.6.1: línea -> lo que hallaron los dos reconocedores, mientras se cierra un bloque
+        self.name_candidates = {}    # 1.6.1: candidato visto en la salida de un comando -> [(archivo, línea)]
+        self.candidates_hidden = []  # de esos, los que se tapan en todo el paquete
+        self.candidates_used = set()  # de esos, los que sí estaban en alguna salida: se avisan
         self.secret_overflow = 0
         self.scrubber = None         # valores redactados que se depuran en todas las salidas
         self.scrubbed = 0
@@ -97,10 +101,12 @@ class Run(object):
         store = self.secret_values if strict else self.secret_candidates
         e = store.get(v)
         if e is None:
-            if not strict and len(store) >= self.SECRET_REGISTRY_CAP:
+            if (not strict or kind == 'candidate') and len(store) >= self.SECRET_REGISTRY_CAP:
                 self.secret_overflow += 1
                 return
             e = store[v] = {'type': kind, 'refs': set()}
+        elif e['type'] == 'candidate':   # reconocido por parecido y luego en una orden conocida
+            e['type'] = kind
         if len(e['refs']) < 256:
             e['refs'].add((file_name, lineno))
 

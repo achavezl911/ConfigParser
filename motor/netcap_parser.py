@@ -83,9 +83,10 @@ if __package__:
     from .netcap import firmas as _m_firmas
     from .netcap import entradas as _m_entradas
     from .netcap import seudonimizacion as _m_seudonimizacion
+    from .netcap.redaccion import contexto as _m_redaccion_contexto
     from .netcap.redaccion import reglas as _m_redaccion_reglas
-    from .netcap.redaccion import redactor as _m_redaccion_redactor
     from .netcap.redaccion import candidatos as _m_redaccion_candidatos
+    from .netcap.redaccion import redactor as _m_redaccion_redactor
     from .netcap.redaccion import crudo as _m_redaccion_crudo
     from .netcap.redaccion import depuracion as _m_redaccion_depuracion
     from .netcap.redaccion import autochequeo as _m_redaccion_autochequeo
@@ -152,9 +153,10 @@ else:
     from netcap import firmas as _m_firmas
     from netcap import entradas as _m_entradas
     from netcap import seudonimizacion as _m_seudonimizacion
+    from netcap.redaccion import contexto as _m_redaccion_contexto
     from netcap.redaccion import reglas as _m_redaccion_reglas
-    from netcap.redaccion import redactor as _m_redaccion_redactor
     from netcap.redaccion import candidatos as _m_redaccion_candidatos
+    from netcap.redaccion import redactor as _m_redaccion_redactor
     from netcap.redaccion import crudo as _m_redaccion_crudo
     from netcap.redaccion import depuracion as _m_redaccion_depuracion
     from netcap.redaccion import autochequeo as _m_redaccion_autochequeo
@@ -212,19 +214,19 @@ else:
     from netcap import selftest as _m_selftest
     from netcap import cli as _m_cli
 _reexportar(_m_constantes, _m_esquema, _m_util, _m_ipv4, _m_fabricantes, _m_comandos, _m_firmas, _m_entradas,
-            _m_seudonimizacion, _m_redaccion_reglas, _m_redaccion_redactor, _m_redaccion_candidatos,
-            _m_redaccion_crudo, _m_redaccion_depuracion, _m_redaccion_autochequeo, _m_fuentes, _m_modelo, _m_dominios,
-            _m_parsers_registro, _m_parsers_comunes, _m_parsers_acl_cisco, _m_parsers_nat_cisco,
-            _m_parsers_asa_estado, _m_parsers_reglas_ftd, _m_parsers_pf_lectura, _m_parsers_nat_edgeos,
-            _m_parsers_clish, _m_parsers_cisco, _m_parsers_edgeos, _m_parsers_routeros, _m_parsers_pfsense,
-            _m_parsers_hios, _m_parsers_conmutacion, _m_parsers_redundancia_vecinos, _m_parsers_enrutamiento,
-            _m_parsers_vpn, _m_parsers_sistema, _m_parsers_variantes, _m_parsers_complementarios, _m_parsers_fmc_csv,
-            _m_segmentacion, _m_corrida, _m_politicas_pf_redes, _m_politicas_acc, _m_politicas_vistas,
-            _m_politicas_acp, _m_consolidacion, _m_verificaciones_ayudas, _m_verificaciones_usos_acl,
-            _m_verificaciones_nat, _m_verificaciones_eventos, _m_verificaciones_acceso_ot, _m_verificaciones_tuneles,
-            _m_verificaciones_motor_v12, _m_verificaciones_motor, _m_analisis, _m_comandos_faltantes, _m_perfil,
-            _m_comparacion, _m_inventario_ip, _m_tablas, _m_salidas_exportador, _m_salidas_reportes, _m_salidas_xlsx,
-            _m_salidas_html, _m_pipeline, _m_selftest, _m_cli)
+            _m_seudonimizacion, _m_redaccion_contexto, _m_redaccion_reglas, _m_redaccion_candidatos,
+            _m_redaccion_redactor, _m_redaccion_crudo, _m_redaccion_depuracion, _m_redaccion_autochequeo, _m_fuentes,
+            _m_modelo, _m_dominios, _m_parsers_registro, _m_parsers_comunes, _m_parsers_acl_cisco,
+            _m_parsers_nat_cisco, _m_parsers_asa_estado, _m_parsers_reglas_ftd, _m_parsers_pf_lectura,
+            _m_parsers_nat_edgeos, _m_parsers_clish, _m_parsers_cisco, _m_parsers_edgeos, _m_parsers_routeros,
+            _m_parsers_pfsense, _m_parsers_hios, _m_parsers_conmutacion, _m_parsers_redundancia_vecinos,
+            _m_parsers_enrutamiento, _m_parsers_vpn, _m_parsers_sistema, _m_parsers_variantes,
+            _m_parsers_complementarios, _m_parsers_fmc_csv, _m_segmentacion, _m_corrida, _m_politicas_pf_redes,
+            _m_politicas_acc, _m_politicas_vistas, _m_politicas_acp, _m_consolidacion, _m_verificaciones_ayudas,
+            _m_verificaciones_usos_acl, _m_verificaciones_nat, _m_verificaciones_eventos, _m_verificaciones_acceso_ot,
+            _m_verificaciones_tuneles, _m_verificaciones_motor_v12, _m_verificaciones_motor, _m_analisis,
+            _m_comandos_faltantes, _m_perfil, _m_comparacion, _m_inventario_ip, _m_tablas, _m_salidas_exportador,
+            _m_salidas_reportes, _m_salidas_xlsx, _m_salidas_html, _m_pipeline, _m_selftest, _m_cli)
 # --- fachada: fin ---
 
 

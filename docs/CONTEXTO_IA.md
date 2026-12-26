@@ -408,11 +408,15 @@ seudónimo, con la misma instancia que usa Netcap. Así una IP tiene el mismo se
 
 ### 6.8 Protección de secretos (el núcleo de la herramienta)
 
-1. **Redacción en la fuente.** Línea por línea, con el contexto del comando, cada secreto se reemplaza por
-   `<REDACTED:tipo>`: contraseñas, hashes, PSK, comunidades, llaves RADIUS/TACACS, autenticación OSPF/BGP/HSRP,
-   llaves privadas PEM y scripts de RouterOS. Los certificados se conservan (son públicos). Lo tecleado en modo
-   configuración se publica solo con su verbo. Los comandos que muestran secretos sin palabra clave (`show snmp`,
-   `show tech`, `show key chain`…) se excluyen de la salida cruda.
+1. **Redacción en la fuente.** Línea por línea, con el contexto del comando. Primero las reglas con nombre (tipo y
+   formato exactos). Después el **contexto** (`redaccion.contexto`, 1.6.1): lo que sigue a una palabra clave es secreto
+   por su lugar, sin mirar su forma, salvo una lista cerrada de excepciones y los lugares donde esa palabra es el nombre
+   de algo. Al final, un **segundo reconocedor** distinto (`redaccion.candidatos`) tapa lo que el primero no vio.
+   También las formas sin palabra clave que se conocen, el texto libre junto a una palabra clave, la columna de
+   contraseñas de una tabla pegada, lo que el terminal pasó a la línea siguiente y las secciones de `config.xml` que el
+   programa no lee. Se reemplaza por `<REDACTED:tipo>`. Los certificados se conservan (son públicos). Lo tecleado en
+   modo configuración se publica solo con su verbo. Los comandos cuyo resultado es un secreto (`show snmp`,
+   `show key chain`, `wg showconf`, `ps`…) se excluyen de la salida cruda. Detalle y límites: §20.10 de la arquitectura.
 2. **Depuración de reapariciones** (`scrub_text` con `SecretMatcher`). Todo valor registrado que reaparece fuera
    de su lugar (una contraseña reutilizada en una descripción) se redacta en **todas** las salidas. La frontera,
    desde Netcap 1.4.0:
@@ -424,7 +428,10 @@ seudónimo, con la misma instancia que usa Netcap. Así una IP tiene el mismo se
    de secreto en **todo** lo escrito (CSV, Markdown, JSON, HTML, interior de los Excel, `local_only`). Con
    seudonimización también busca la forma seudonimizada de cada valor. Decide por posición: si el valor está en la
    misma línea donde estaba en la fuente, es fuga. Ante una fuga borra `export/`, no genera zip, sale con
-   **código 3** y la consola solo muestra archivo, línea, tipo y longitud.
+   **código 3** y la consola solo muestra archivo, línea, tipo y longitud. Un candidato dudoso ya no detiene la corrida:
+   se tapa (`<REDACTED:candidate>`) y se cuenta. El código 3 queda para un valor ya tapado que reaparece, un patrón de
+   alta confianza o el desborde del registro. También se revisan los nombres de los archivos. Los candidatos salen de los
+   dos reconocedores.
 4. **Sin trazas.** Un error inesperado nunca imprime un traceback (podría citar la entrada): solo el tipo y el
    lugar, con limpieza de emergencia. Lo mismo ante Ctrl+C.
 
@@ -583,9 +590,13 @@ el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la mi
 2. Solo biblioteca estándar; sintaxis compatible con Python 3.8.
 3. No modifica, mueve ni borra nada de `input/`; escribe solo en `output/` (y crea `input/` si no existe).
    No escribe `__pycache__` junto al producto.
-4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo por valor corre sobre todo `export/`,
-   incluidos `export/acp/` y los Excel; si encuentra una fuga, borra `export/`, no genera paquete y sale con código 3.
-   Ante la duda, falla cerrado. El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de
+4. Ningún secreto en consola, bitácora, mensajes ni salidas, tampoco en los **nombres** de archivo del paquete. Un
+   valor es secreto por su lugar (lo que sigue a una palabra clave), no por su forma: lo dudoso se tapa y la corrida
+   sigue. Dos reconocedores distintos tapan y comprueban: lo que uno no conoce lo puede ver el otro (§20.10 de la
+   arquitectura). Una clave sola, sin palabra que la anuncie, no se reconoce, y la guía lo dice. El autochequeo por
+   valor corre sobre todo `export/`, incluidos `export/acp/` y los Excel; si un valor ya tapado reaparece, borra
+   `export/`, no genera paquete y sale con código 3. Ante la duda, falla cerrado.
+   El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de
    plantillas (cada línea casa con una plantilla de huecos tipados; lo que no casa sale como «línea omitida»).
 5. Nunca una traza (traceback) en consola: puede citar contenido de la entrada. Vale también para la compuerta, el
    aplicador de parches y `diagnose.py`. Ante un error inesperado o una interrupción (Ctrl+C), no queda nada sin
@@ -639,7 +650,7 @@ bajan. Conviene preparar los mapas con el cliente.
 | 0 | Todo procesado |
 | 2 | Advertencias: archivos omitidos, comandos sin parser, comandos cortados, ACP con validación ERROR, etc. (las secciones `tech_section` de un show tech no cuentan) |
 | 1 | Error: Python antiguo, `input/` vacía, configuración inválida, verificación previa fallida (copia dañada, sin escritura, sin espacio, destinatarios), falla de escritura común o disco lleno, error interno o Ctrl+C |
-| 3 | El autochequeo encontró un secreto: no hay paquete; desde la 1.6.0 la consola lista los archivos de entrada implicados y qué hacer (D46) |
+| 3 | Un valor ya tapado reapareció o salió un patrón de alta confianza: no hay paquete; la consola lista los archivos de entrada implicados y qué hacer (D46) |
 | 4 | 1.6.0 (D45): con `config/age_recipients.txt`, no se pudo cifrar o verificar `export.zip.age`; `export.zip` queda en claro, sin `.age` |
 
 La 1.6.1 no cambia los códigos de salida. **Códigos de motivo** (1.6.1, `motor/motivos.py`, 50): cada error lleva uno
@@ -738,7 +749,7 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   `tests/test_nombres_ingles.py` (nombres del kit, del parche, del historial y del diagnóstico)
   y `tests/test_documentos_161.py` (los textos citados en `README.txt` y la guía existen en el código; §7 igual a
   `ARQUITECTURA.md` §3).
-- **Suite actual:** 973 pruebas (1.6.1; en Linux se omiten 12) y selftest 608/608:
+- **Suite actual:** 1016 pruebas (1.6.1; en Linux se omiten 12) y selftest 608/608:
   `python3 -m unittest discover -s tests -t .`. CI: la matriz Linux y Windows con Python 3.8 y 3.x corre
   `tools/ci_local.py`; el trabajo `kit` arma el kit en Windows y corre `check.cmd` y `process.cmd` con cifrado
   con `python\` y `python38\`, buscando «Encryption: export.zip.age».
@@ -806,7 +817,7 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   Un Ctrl+C después de escrito el paquete sale con código 1.
 - **`show tech-support`:** solo Cisco (`cisco`). Las secciones sin parser no aportan datos y su salida no se
   publica salvo la lista de permitidos; un secreto que una bitácora (`show logging`) muestre fuera del inicio de la
-  línea no se redacta por regla, pero el autochequeo lo vigila como candidato. Si el prompt final de una captura sin
+  línea no se redacta por regla; se tapa como candidato si sigue a una palabra clave. Si el prompt final de una captura sin
   prompt inicial no coincide con el nombre de `show version` (p. ej. un nombre recortado), ese prompt queda como
   salida de la última sección. Cada sección sin parser deja un archivo de dos líneas en `raw_sanitized/`.
 - Probado con Python 3.8 (3.8.20 en Linux, 3.8.10 portátil en Windows), 3.13 y 3.15.2 portátil. El kit trae
@@ -823,6 +834,11 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   reciente (`PRE-12`), y en un sistema de archivos sin candados no se detecta. La suite pasó en Windows 11 con Python
   3.13, 3.15.2 y 3.8.10; no se probó en Windows 10, en carpetas de red reales ni con antivirus que bloqueen el kit.
   El aviso de carpeta sincronizada es una heurística por nombres y variables.
+- **Secretos por contexto (1.6.1, §20.10 de la arquitectura):** no se reconoce una clave sola, sin palabra que la
+  anuncie; una palabra que no está en la lista (`ppk`, `salt`, `acceso`, `frase`); una palabra común buscada con un
+  filtro (`| include …`); un valor con forma de nombre donde se espera un nombre o tras una palabra compuesta como
+  `CLAVE_WIFI`; ni un número donde va un número de llave. Tapa de más la palabra que sigue, en un comentario o en una
+  salida, a un nombre escrito igual que una clave (`LLAVE`).
 - **Código 3 (1.6.0):** una coincidencia en tablas, reportes, Excel, HTML, manifiesto o en un nombre de archivo no
   se atribuye a un archivo de entrada: entonces no hay «What to do» y la consola pide avisar al equipo del proyecto.
 

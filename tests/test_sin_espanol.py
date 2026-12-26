@@ -229,6 +229,9 @@ EXCEPCIONES_CODIGO = {
     'motor/netcap/cli.py': (('build_arg_parser',), 'netcap_parser.py --help: uso de desarrollo'),
     'motor/netcap/selftest.py': (None, '--selftest: uso de desarrollo'),
     'motor/netcap/comparacion.py': (('LEGACY_PATTERNS',), 'valores de la 1.6.0 que --diff traduce al leer'),
+    'motor/netcap/redaccion/contexto.py': (('RAICES', 'DEBILES', 'TEXTO_PAR_RE', 'PROPIAS', '_PISTAS'),
+                                           'palabras que anuncian una clave en una nota en español: se leen, no se escriben'),
+    'motor/netcap/redaccion/candidatos.py': (('SEPARADO_RE',), 'lo mismo, para el segundo reconocedor'),
 }
 # Los textos que EN-Q2 corrigió (DISENO_161_COLUMNAS.md §1.2 y §7), como salían antes
 TEXTOS_VIEJOS = (

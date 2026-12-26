@@ -1,0 +1,325 @@
+# Sintaxis con un secreto en {v}. Cada sección: ## familia | comando, y la línea de la que dependen las demás, si
+# hace falta: ## familia | comando | línea
+## cisco | show running-config
+enable password {v}
+enable password level 5 {v}
+enable secret {v}
+enable secret 0 {v}
+username user1 password {v}
+username user1 privilege 15 password 0 {v}
+username user1 privilege 15 secret {v}
+username user1 password {v} encrypted privilege 15
+username user1 secret level 5 {v}
+ password {v}
+ password 0 {v}
+line con 0 password {v}
+snmp-server community {v} RO
+snmp-server community {v} RW 10
+snmp-server community {v} view VISTA RO ACL_NMS
+snmp-server community {v}
+snmp-server host 10.1.1.1 {v}
+snmp-server host 10.1.1.1 version 2c {v}
+snmp-server host 10.1.1.1 traps version 2c {v} udp-port 162
+snmp-server host 10.1.1.1 informs {v} snmp
+snmp-server host LAN 10.1.1.1 community {v} version 2c
+snmp-server host LAN 10.1.1.1 poll community {v}
+snmp-server user u1 G1 v3 auth sha {v} priv aes 128 {v}
+snmp-server user u1 G1 v3 encrypted auth md5 {v}
+snmp-server user u1 G1 v3 auth md5 {v}
+tacacs-server key {v}
+tacacs-server key 0 {v}
+tacacs-server host 10.1.1.1 key {v}
+tacacs-server host 10.1.1.1 port 49 timeout 5 key {v}
+radius-server key {v}
+radius-server host 10.1.1.1 auth-port 1812 acct-port 1813 key {v}
+radius-server host 10.1.1.1 key 0 {v}
+radius-server host 10.1.1.1 pac key {v}
+radius-server host 10.1.1.1 test username probador password {v}
+ key {v}
+ key 0 {v}
+ key config-key {v}
+ pac key {v}
+ server-key {v}
+ client 10.1.1.1 server-key {v}
+ server-private 10.1.1.1 key {v}
+ server-private 10.1.1.1 auth-port 1812 acct-port 1813 key {v}
+ server 10.1.1.1 key {v}
+ key-string {v}
+ key-string 0 {v}
+key config-key password-encrypt {v}
+crypto isakmp key {v} address 198.51.100.1
+crypto isakmp key 0 {v} address 198.51.100.1
+crypto isakmp key {v} hostname sitio2
+ pre-shared-key {v}
+ pre-shared-key local {v}
+ pre-shared-key remote {v}
+ pre-shared-key address 198.51.100.1 key {v}
+ pre-shared-key address 0.0.0.0 0.0.0.0 key {v}
+ pre-shared-key hostname sitio2 key {v}
+ ikev1 pre-shared-key {v}
+ ikev2 local-authentication pre-shared-key {v}
+ ikev2 remote-authentication pre-shared-key {v}
+ authentication local pre-share key {v}
+ authentication remote pre-share key {v}
+tunnel-group 198.51.100.1 ipsec-attributes pre-shared-key {v}
+isakmp key {v} address 198.51.100.1
+ ip ospf authentication-key {v}
+ ip ospf message-digest-key 1 md5 {v}
+ ip ospf message-digest-key 1 md5 0 {v}
+ ospf authentication-key {v}
+ ospf message-digest-key 1 md5 {v}
+ area 0 virtual-link 10.1.1.1 authentication-key {v}
+ area 0 virtual-link 10.1.1.1 message-digest-key 1 md5 {v}
+ neighbor 10.1.1.1 password {v}
+ neighbor 10.1.1.1 password 0 {v}
+ neighbor PEERS password {v}
+ neighbor 10.1.1.1 inherit peer-session S password {v}
+ authentication key eigrp 100 {v} key-id 1
+ isis password {v}
+ isis authentication key {v}
+ domain-password {v}
+ area-password {v}
+ standby 1 authentication {v}
+ standby 1 authentication text {v}
+ standby 1 authentication md5 key-string {v}
+ vrrp 1 authentication text {v}
+ vrrp 1 authentication md5 key-string {v}
+ glbp 1 authentication text {v}
+ glbp 1 authentication md5 key-string {v}
+ ppp chap password {v}
+ ppp chap password 0 {v}
+ ppp pap sent-username u1 password {v}
+ ppp pap sent-username u1 password 0 {v}
+vpdn username u1 password {v}
+vtp password {v}
+vtp domain D1 password {v}
+ntp authentication-key 1 md5 {v}
+ntp server 10.1.1.1 key {v}
+sntp authentication-key 1 md5 {v}
+ldap-server host 10.1.1.1 key {v}
+ ldap-login-password {v}
+ ldap-login-dn cn=x password {v}
+ bind authenticate root-dn cn=x password {v}
+ bind password {v}
+ aaa-server RAD key {v}
+aaa-server RAD (LAN) host 10.1.1.1 {v}
+aaa-server RAD (LAN) host 10.1.1.1 {v} timeout 10
+ radius-common-pw {v}
+failover key {v}
+failover ipsec pre-shared-key {v}
+ enrollment password {v}
+crypto pki trustpoint T1 password {v}
+ password {v} encrypted
+passwd {v}
+passwd {v} encrypted
+http server basic-auth-client X password {v}
+ip ftp password {v}
+ip ftp password 0 {v}
+ip http client password {v}
+ip http client password 0 {v}
+ip domain lookup password {v}
+ wpa-psk ascii {v}
+ wpa-psk ascii 0 {v}
+ security wpa psk set-key ascii 0 {v}
+ encryption key 1 size 40bit 0 {v}
+ dot11 wep key {v}
+ wpa passphrase {v}
+ mesh security psk ascii {v}
+logging host 10.1.1.1 key {v}
+archive path ftp://user1:{v}@10.1.1.1/cfg
+ path scp://user1:{v}@10.1.1.1/cfg
+copy running-config ftp://user1:{v}@10.1.1.1/x
+username user1 role network-admin password {v}
+username user1 password 5 {v} role network-admin
+username user1 password {v} role network-operator
+snmp-server user user1 network-operator auth md5 {v} priv {v} localizedkey
+snmp-server community {v} group network-operator
+tacacs-server key 7 "{v}"
+radius-server host 10.1.1.1 key "{v}" authentication accounting
+key {v}
+fhrp key {v}
+ authentication-key {v}
+ authentication mode md5 key {v}
+ authentication text {v}
+username admin password {v} role sysadmin
+aaa ldap server password {v}
+password-encryption key {v}
+ mka psk {v}
+ cts manual sap pmk {v}
+ sap pmk {v} mode-list gcm-encrypt
+cts sxp default password {v}
+cts sxp default password 0 {v}
+cts credentials id sw1 password {v}
+ tunnel key {v}
+nhrp authentication {v}
+ ip nhrp authentication {v}
+user user1 password {v}
+users password user1 {v}
+ user-identity password {v}
+ proxy password {v}
+ smtp password {v}
+ server password {v}
+ group password {v}
+ login password {v}
+ exec password {v}
+ access password {v}
+ console password {v}
+ trap community {v}
+ default password {v}
+ username password {v}
+ profile secret {v}
+ peer secret {v}
+ domain secret {v}
+ policy key {v}
+ wlan key {v}
+ server secret {v}
+ server community {v}
+ host key {v}
+ host community {v}
+ group key {v}
+ group secret {v}
+ admin password {v}
+ set security psk {v}
+ address community {v}
+ service key {v}
+ template password {v}
+ pool secret {v}
+ list password {v}
+ view community {v}
+ in password {v}
+ to password {v}
+ from password {v}
+ on password {v}
+ identity key {v}
+ role password {v}
+ action password {v}
+ method psk {v}
+ method key {v}
+ rate key {v}
+ create password {v}
+ add password {v}
+ security password {v}
+ security key {v}
+ security psk {v}
+ security passphrase {v}
+ network key {v}
+ network-key {v}
+ wep key {v}
+ wep-key {v}
+## edgeos | show configuration commands
+set system login user user1 authentication plaintext-password {v}
+set system login user user1 authentication encrypted-password {v}
+set vpn ipsec site-to-site peer 198.51.100.1 authentication pre-shared-secret {v}
+set vpn ipsec site-to-site peer sitio2 authentication pre-shared-secret {v}
+set vpn ipsec authentication psk SUC secret {v}
+set vpn ipsec authentication psk SUC secret "{v}"
+set vpn l2tp remote-access authentication local-users username user1 password {v}
+set vpn l2tp remote-access ipsec-settings authentication pre-shared-secret {v}
+set vpn l2tp remote-access authentication radius-server 10.1.1.1 key {v}
+set vpn l2tp remote-access authentication radius server 10.1.1.1 key {v}
+set vpn pptp remote-access authentication local-users username user1 password {v}
+set vpn openconnect authentication local-users username user1 password {v}
+set service snmp community {v}
+set service snmp community {v} authorization ro
+set service snmp community {v} client 10.1.1.1
+set service snmp v3 user user1 auth plaintext-key {v}
+set service snmp v3 user user1 auth plaintext-password {v}
+set service snmp v3 user user1 privacy plaintext-key {v}
+set service snmp v3 user user1 auth encrypted-key {v}
+set service snmp trap-target 10.1.1.1 community {v}
+set interfaces ethernet eth0 pppoe 0 password {v}
+set interfaces pppoe pppoe0 authentication password {v}
+set interfaces wireless wlan0 security wpa passphrase {v}
+set interfaces wireless wlan0 security wep key {v}
+set interfaces wireguard wg0 private-key {v}
+set interfaces wireguard wg0 peer SUC preshared-key {v}
+set interfaces wireguard wg0 peer SUC preshared-secret {v}
+set interfaces openvpn vtun0 authentication password {v}
+set interfaces openvpn vtun0 encryption password {v}
+set interfaces ethernet eth1 ip ospf authentication plaintext-password {v}
+set interfaces ethernet eth1 ip ospf authentication md5 key-id 1 md5-key {v}
+set interfaces ethernet eth1 ip rip authentication plaintext-password {v}
+set protocols ospf interface eth1 authentication plaintext-password {v}
+set protocols ospf interface eth1 authentication md5 key-id 1 md5-key {v}
+set protocols ospf area 0 virtual-link 10.1.1.1 authentication md5 key-id 1 md5-key {v}
+set protocols bgp 65001 neighbor 10.1.1.1 password {v}
+set protocols bgp neighbor PEERS password {v}
+set protocols bgp 65001 peer-group PEERS password {v}
+set protocols isis area-password plaintext-password {v}
+set protocols isis interface eth0 password plaintext-password {v}
+set system radius-server 10.1.1.1 secret {v}
+set system login radius server 10.1.1.1 key {v}
+set system login radius-server 10.1.1.1 secret {v}
+set system login tacacs server 10.1.1.1 key {v}
+set service dns dynamic interface eth0 service dyndns password {v}
+set service dns dynamic address eth0 service dyndns password {v}
+set service https api keys id clave1 key {v}
+set service webproxy authentication ldap password {v}
+set service pppoe-server authentication local-users username user1 password {v}
+set service pppoe-server authentication radius server 10.1.1.1 key {v}
+set high-availability vrrp group G1 authentication password {v}
+set interfaces ethernet eth0 vrrp vrrp-group 10 authentication password {v}
+set system config-management commit-archive location scp://user1:{v}@10.1.1.1/x
+## edgeos | show configuration
+        pre-shared-secret {v}
+        plaintext-password {v}
+        password {v}
+        passphrase {v}
+        md5-key {v}
+        key {v}
+        secret {v}
+    community {v} {
+        plaintext-key {v}
+## routeros | /export
+add name=user1 password={v} profile=vpn service=l2tp
+add name=user1 password={v}
+add name=user1 group=full password={v}
+add address=198.51.100.1/32 secret={v}
+add peer=suc secret={v}
+add peer=suc auth-method=pre-shared-key secret={v} my-id=x
+add address=10.1.1.1 secret={v} service=login
+add address=10.1.1.1 service=ppp,login secret="{v}"
+set [ find default=yes ] authentication-types=wpa2-psk mode=dynamic-keys wpa2-pre-shared-key={v}
+add authentication-types=wpa2-psk name=sitio1 wpa-pre-shared-key={v} wpa2-pre-shared-key={v}
+add name=sitio1 supplicant-identity=x wpa2-pre-shared-key={v}
+set wifi1 security.passphrase={v}
+add name=sec1 passphrase={v}
+set ipsec-secret={v} use-ipsec=yes enabled=yes
+add connect-to=10.1.1.1 ipsec-secret={v} name=l2tp1 password={v} user=user1
+add interface=ether1 password={v} user=user1
+add authentication-key={v} interface=ether1
+add auth=md5 auth-key={v} interfaces=ether1
+add authentication=md5 authentication-key={v} interface=ether2
+add name=par1 remote.address=10.1.1.1 tcp-md5-key={v}
+add name=par1 tcp-md5-key={v}
+set password={v} from=x user=user1
+add key={v} name=k1
+add private-key="{v}" name=wg1
+add preshared-key="{v}" interface=wg1
+set radius-password={v}
+add authentication-password={v} encryption-password={v} name=u1
+add name=u1 security=private authentication-protocol=SHA1 authentication-password={v}
+add password={v} interface=ether1 vrid=10
+add dh-group=x secret={v}
+add mac-address=00:11:22:33:44:55 password={v} server=hs1
+## pfsense | config.xml
+<password>{v}</password>
+<bcrypt-hash>{v}</bcrypt-hash>
+<pre-shared-key>{v}</pre-shared-key>
+<radius_secret>{v}</radius_secret>
+<ldap_bindpw>{v}</ldap_bindpw>
+<rocommunity>{v}</rocommunity>
+<shared_key>{v}</shared_key>
+<auth_pass>{v}</auth_pass>
+<passphrase>{v}</passphrase>
+<proxy_passwd>{v}</proxy_passwd>
+<prv>{v}</prv>
+<tls>{v}</tls>
+<secret>{v}</secret>
+<presharedkey>{v}</presharedkey>
+<privatekey>{v}</privatekey>
+<api_key>{v}</api_key>
+<token>{v}</token>
+## routeros | /export | /snmp community
+set [ find default=yes ] name={v}
+add addresses=10.0.0.0/8 name={v}

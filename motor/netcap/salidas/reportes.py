@@ -9,7 +9,8 @@ from ..constantes import (CHECKS, CONF_CONFIG, CONF_INFERRED, CONF_NOT_CONCLUSIV
                           __version__)
 from ..util import _cell, dot_id, safe_name, si_no
 from ..fuentes import INCOMPLETAS, PARTE, partes
-from ..redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET
+from ..redaccion.reglas import (CLASS_CANDIDATE, CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET,
+                                CLASS_UNLISTED)
 from ..parsers.registro import PARSER_REGISTRY
 from ..inventario_ip import inventario_linea
 from .exportador import external_rows
@@ -50,10 +51,11 @@ def report_resumen(run, tables, devices):
         lines.append('- %s: %d rows' % (name, len(tables[name])))
     lines.append('- ' + inventario_linea(tables) + ' (tables/ip_inventory.csv)')
     kl = collections.Counter(r['classification'] for r in tables['redactions'])
-    lines.append('- redactions: %d secrets; certificate blocks kept (they are public): %d; not redacted because '
-                 'they are not secrets: file references %d, fixed values %d'
-                 % (kl.get(CLASS_SECRET, 0), kl.get(CLASS_PUBLIC_BLOCK, 0), kl.get(CLASS_FILE_REF, 0),
-                    kl.get(CLASS_FIXED, 0)))
+    lines.append('- redactions: %d secrets; possible secrets that could also be a name: %d; values of XML sections '
+                 'that are not on the published list: %d; certificate blocks kept (they are public): %d; not redacted '
+                 'because they are not secrets: file references %d, fixed values %d'
+                 % (kl.get(CLASS_SECRET, 0), kl.get(CLASS_CANDIDATE, 0), kl.get(CLASS_UNLISTED, 0),
+                    kl.get(CLASS_PUBLIC_BLOCK, 0), kl.get(CLASS_FILE_REF, 0), kl.get(CLASS_FIXED, 0)))
     lines += ['', '## Findings by severity', '']
     for s in SEVERITIES:
         lines.append('- %s: %d' % (SEVERITY_LABEL[s], sev.get(s, 0)))
@@ -149,6 +151,9 @@ def report_cobertura(run, tables, devices):
         errs = [n for n in dev.notes if n[0] == 'parser_error']
         for n in errs:
             lines.append('- Parser %s failed in %s (exception %s); the block was left as unparsed.' % (n[2], n[1], n[3]))
+        for n in dev.notes:
+            if n[0] == 'bad_ip':
+                lines.append('- Interface %s: %d IP address(es) that cannot exist were left empty (%s).' % (n[2], n[3], n[1]))
         lines.append('')
     lines += ['## Registered parsers', '',
               md_table(['p', 'c', 'v'], [{'p': f.__name__, 'c': '/'.join(fams), 'v': 'yes' if val else 'no'}
@@ -436,8 +441,15 @@ def leeme_revision(run, tables, outputs_info):
              '', '**%s.** %s' % (aviso_t, aviso_x), '',
              '- ' + inventario_linea(tables) + '.',
              '', '## What was removed', '',
-             '- Passwords, hashes, pre-shared keys, private keys and SNMP communities were replaced by '
-             '`<REDACTED:type>`. The value was never written to any file.',
+             '- Passwords, hashes, pre-shared keys, private keys and SNMP communities recognized by their keyword, their '
+             'position or their shape were replaced by `<REDACTED:type>`. A recognized value was never written to any '
+             'file.',
+             '- A value that could also be a name was replaced by `<REDACTED:candidate>` only on its own line: %d in '
+             'configurations, commands and tables.' % sum(1 for r in tables['redactions']
+                                                          if r['classification'] == CLASS_CANDIDATE),
+             '- **Not everything can be recognized.** Before approving, read the free text (descriptions, banners, '
+             'remarks, comments) and `raw_sanitized/`: a password written there without a keyword next to it is still '
+             'there.',
              '- Certificates (public) are kept in full.',
              '- Redactions by type: ' + (', '.join('%s=%d' % (k, red[k]) for k in sorted(red)) or 'none'),
              '- `tables/redactions.csv` lists each redaction with file, line, device and type (without the value).',

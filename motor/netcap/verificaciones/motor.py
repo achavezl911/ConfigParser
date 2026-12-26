@@ -9,7 +9,7 @@ from ..constantes import (CHECKS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAI
                           SEC01_EXCLUDED_TYPES, SEVERITIES, UNKNOWN_DOMAIN, WEAK_CREDENTIAL_STORAGE)
 from ..util import _unique, host_key, ref, si_no
 from .. import fuentes
-from ..redaccion.reglas import CLASS_SECRET
+from ..redaccion.reglas import CLASS_CANDIDATE, CLASS_SECRET
 from ..modelo import iface_key
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
@@ -472,7 +472,8 @@ class CheckEngine(Nat, Eventos, CheckEngineV12):
             # C-05: el digest MD5 de VTP es derivado (no un secreto en claro): se redacta pero no cuenta en SEC-01
             if klass == CLASS_SECRET and rtype not in SEC01_EXCLUDED_TYPES:
                 by_type.setdefault(rtype, []).append(ref(file_name, line))
-        if not dev.redactions and not dev.config_blocks:
+        # 1.6.1: lo que podría ser un nombre no es un secreto hallado ni prueba de que se revisó una configuración
+        if all(r[3] == CLASS_CANDIDATE for r in dev.redactions) and not dev.config_blocks:
             self.cover(did, 'SEC-01', False, 'no configuration or secrets in the captured evidence')
             return
         self.cover(did, 'SEC-01', True, 'evaluated')

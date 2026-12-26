@@ -1,6 +1,6 @@
 # ConfigParser: arquitectura unificada
 
-Versión del documento: 1.6.1 (21 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
+Versión del documento: 1.6.1 (26 de diciembre de 2026; §13 para ConfigParser 1.1.0, §14 para la 1.2.0, §15 para la
 1.3.0, §16 para la 1.4.0, §17 para la 1.5.0, §18 para la 1.6.0, §19 y §20 para la 1.6.1). Autor: arquitecto del proyecto.
 Este documento es el contrato de diseño. Cualquier desviación se consulta con el arquitecto antes de implementarla.
 
@@ -52,9 +52,13 @@ Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y e
 2. Solo biblioteca estándar; sintaxis compatible con Python 3.8.
 3. No modifica, mueve ni borra nada de `input/`; escribe solo en `output/` (y crea `input/` si no existe).
    No escribe `__pycache__` junto al producto.
-4. Ningún secreto en consola, bitácora, mensajes ni salidas. El autochequeo por valor corre sobre todo `export/`,
-   incluidos `export/acp/` y los Excel; si encuentra una fuga, borra `export/`, no genera paquete y sale con código 3.
-   Ante la duda, falla cerrado. El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de
+4. Ningún secreto en consola, bitácora, mensajes ni salidas, tampoco en los **nombres** de archivo del paquete. Un
+   valor es secreto por su lugar (lo que sigue a una palabra clave), no por su forma: lo dudoso se tapa y la corrida
+   sigue. Dos reconocedores distintos tapan y comprueban: lo que uno no conoce lo puede ver el otro (§20.10 de la
+   arquitectura). Una clave sola, sin palabra que la anuncie, no se reconoce, y la guía lo dice. El autochequeo por
+   valor corre sobre todo `export/`, incluidos `export/acp/` y los Excel; si un valor ya tapado reaparece, borra
+   `export/`, no genera paquete y sale con código 3. Ante la duda, falla cerrado.
+   El paquete de diagnóstico no pasa por el autochequeo: lo cubre el validador de
    plantillas (cada línea casa con una plantilla de huecos tipados; lo que no casa sale como «línea omitida»).
 5. Nunca una traza (traceback) en consola: puede citar contenido de la entrada. Vale también para la compuerta, el
    aplicador de parches y `diagnose.py`. Ante un error inesperado o una interrupción (Ctrl+C), no queda nada sin
@@ -80,8 +84,9 @@ La 1.6.0 (§18) no la cambió: agregó que **la salida puede salir cifrada** (D4
 `export.zip`. La verificación previa y `check` escriben solo dentro de `output/` (garantía 3). La 1.6.1 agrega la
 12 y precisa la 1 (`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnose.py`). La
 3 habla de la corrida: el aplicador de parches escribe en la carpeta del kit (el programa y `patch_history/`) y
-se rige por la 12. La 1.8.0 agrega la 13 (§21.4 y §21.6) y dice cómo se cumple la 8: cada regla se lee dos veces, con lo
-entendido y con lo desconocido como cualquier cosa (§21.7).
+se rige por la 12. La 1.6.1 precisa además la 4: el secreto se decide por contexto (§20.10). La 1.8.0 agrega la 13
+(§21.4 y §21.6) y dice cómo se cumple la 8: cada regla se lee dos veces, con lo entendido y con lo desconocido como
+cualquier cosa (§21.7).
 
 ## 4. Estructura del repositorio
 
@@ -775,10 +780,11 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `firmas` | Líneas que solo escribe un equipo: reconocer un ASA por su sintaxis, aunque falte el encabezado |
 | `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf) |
 | `seudonimizacion` | `Pseudonymizer` (seudónimos deterministas, solo con `seudonimizar = si`) |
-| `redaccion.reglas` | Reglas de redacción de secretos y sus funciones de contexto y forma |
-| `redaccion.redactor` | Clase `Redactor`: aplica las reglas línea por línea |
-| `redaccion.candidatos` | Candidatos a secreto en la fuente cruda (autochequeo por valor) y `FREE_TEXT_PARSERS` |
-| `redaccion.crudo` | Qué comandos pueden guardarse en crudo y cuáles se bloquean |
+| `redaccion.contexto` | Qué es secreto por su lugar: palabras clave (también como parte de otra, `es_clave`), lugares donde esa palabra es un nombre propio (`sin_nombres`), calificadores, sintaxis que termina un valor, excepciones cerradas y formas sin palabra clave. Es el primer reconocedor (`valores`, `tapar`). No importa nada del paquete (§20.10) |
+| `redaccion.reglas` | Reglas con nombre: tipo y formato exactos de cada secreto conocido; alimentan MG-07, MG-08 y SEC-01 |
+| `redaccion.candidatos` | Segundo reconocedor, independiente del contexto: clave y valor juntos o separados por un signo (`secret_candidates`, `separados`). Tapa y alimenta el autochequeo por valor. De `contexto` solo usa las excepciones, los lugares de nombre y qué palabra está escrita como sintaxis. `FREE_TEXT_PARSERS` |
+| `redaccion.redactor` | Clase `Redactor`: aplica las reglas, el contexto y el segundo reconocedor, línea por línea; valor en la línea siguiente; abreviaturas de los comandos de configuración; secciones de `config.xml` que no se publican (`XML_PUBLICAS`) |
+| `redaccion.crudo` | Qué comandos pueden guardarse en crudo, cuáles se bloquean por su contenido, y la columna de contraseñas de una tabla pegada |
 | `redaccion.depuracion` | Búsqueda de secretos en las salidas y depuración de textos (scrubber) |
 | `redaccion.autochequeo` | `SecretValueCheck`: comprobación final de que ningún secreto sale |
 | `fuentes` | 1.8.0: qué estados son incompletos y su texto, cuándo una configuración está cerrada, qué escribe cada equipo cuando no hay registros (`VACIO`), familias de parsers y de qué familias depende cada verificación. No importa nada del paquete (§21.4 y §21.6) |
@@ -1171,7 +1177,7 @@ Windows de 32 bits. Procedimientos: `docs/GUIA_CAMPO.md` (sitio) y `docs/CIFRADO
 | 0 | Todo procesado | sí | sí, si hay destinatarios | sí |
 | 2 | Advertencias: archivos omitidos, comandos sin parser o cortados, ACP con validación ERROR, salidas derivadas no escritas | sí | sí, si hay destinatarios | sí |
 | 1 | Python viejo, `entrada/` vacía, `config/` inválida, verificación previa fallida, escritura fatal, error interno o interrupción | no (una interrupción durante el cifrado deja `export.zip` en claro, sin `.age`) | no | no |
-| 3 | El autochequeo encontró un secreto | no (`export/` se borra) | no | no: archivos implicados y qué hacer |
+| 3 | Un valor ya tapado reaparece en el paquete, sale un patrón de alta confianza (llave privada, hash) o se desborda el registro de valores. Un candidato dudoso no detiene la corrida: se tapa y se cuenta (desde la 1.6.1) | no (`export/` se borra) | no | no: archivos implicados y qué hacer |
 | 4 | No se pudo cifrar o verificar `export.zip.age` | sí, en claro, sin `.age` | falló | sí |
 
 `comprobar` usa los mismos códigos y no muestra el cierre de sitio (la captura es sintética).
@@ -1258,6 +1264,8 @@ que ven el operador, el cliente y quien lee el paquete está en inglés (consola
 la entrega), también los **nombres** de archivos y carpetas y los encabezados de los
 CSV de `tables\` (§20.9). Netcap 1.9.1; motor ACP 1.2.0. Las decisiones D66–D85 están en §19;
 esta sección describe lo construido, sin repetirlas. El detalle para el cliente, en inglés: `CHANGELOG.md`.
+Sale con la protección de secretos por contexto (§20.10): la 1.6.0 dejaba en claro valores cuya palabra o forma no
+estaba en sus listas.
 
 ### 20.2. Qué módulo hace qué (nuevo o cambiado desde la 1.6.0)
 
@@ -1273,6 +1281,9 @@ esta sección describe lo construido, sin repetirlas. El detalle para el cliente
 | `motor/consola.py` | `local_only\console.txt` (D47), separado del orquestador sin cambiar su comportamiento |
 | `diagnose.py`, `diagnose_templates.py`, `motor/diagnostico_completo.py`, `diagnose.cmd`/`.sh` | Diagnóstico autónomo y validador de plantillas (D79–D81) |
 | `motor/netcap/perfil.py` | Perfil de estructura de un `.txt` sin prompts (§20.6) |
+| `motor/netcap/redaccion/contexto.py` | Qué es secreto por su lugar (§20.10) |
+| `motor/netcap/redaccion/crudo.py` | Bloqueo por contenido y columnas de contraseñas (§20.10) |
+| `motor/netcap/pipeline.py` | El nombre del archivo de entrada se depura antes de usarlo en `raw_sanitized/` |
 | `motor/netcap/util.py` | `fs_path` (`\\?\`) y `with_retries` (5 intentos, 1 s) |
 | `motor/netcap/comparacion.py` | `--diff` contra una exportación de la 1.6.0: `LEGACY_VALUES` y `LEGACY_PATTERNS` traducen los valores viejos al leer, `LEGACY_TABLES` los nombres de tabla y `LEGACY_COLUMNS` los de columna (§20.9) |
 | `parche/` (`compuerta.py`, `aplicador/`, `APPLY_PATCH.cmd`, `apply_patch.sh`, `PARCHE.plantilla.txt`, `bases/`) | Aplicador de parches (D66–D76); códigos `PAR-01` a `PAR-24`. En el zip, `aplicador/` sale como `applier\` y la plantilla como `PATCH.txt` |
@@ -1336,7 +1347,7 @@ con la base `parche/bases/1.6.0.txt`).
 
 ### 20.8. Pruebas y versiones
 
-- Suite: **973 pruebas** (12 omitidas en Linux: las que solo corren en Windows y las que piden herramientas
+- Suite: **1016 pruebas** (12 omitidas en Linux: las que solo corren en Windows y las que piden herramientas
   externas); selftest **608/608**; `tests/test_modulos.py` (20) con `python -m unittest`.
 - `tests/test_windows_161.py`: los arreglos de Windows simulados en cualquier sistema (ruta larga con `EN_WINDOWS`
   fijado en los dos sentidos, `fs_path` desviado, `PermissionError`); W-02 en `test_diagnostico_completo`, W-03 y W-17
@@ -1345,6 +1356,8 @@ con la base `parche/bases/1.6.0.txt`).
   `test_perfil`, `test_modo_script`, `test_previa_161`, `test_marca`, `test_sin_espanol` (detector en 0), `test_columnas_ingles`, `test_textos_ingles` y
   `test_documentos_161` (textos citados en `README.txt` y la guía existen en el código; garantías iguales en §3 y en
   `CONTEXTO_IA.md` §7).
+- `tests/netcap/test_contexto.py` (§20.10): palabra clave × forma del valor × plataforma, y cada excepción en los dos
+  sentidos. Los casos se generan de las listas del código y de `tests/netcap/fixtures_cor1/`.
 - `tools/ci_local.py`: suite, selftest, entrega armada dos veces e idéntica, `check`, `process` y corrida
   cifrada desde la entrega extraída. CI (`.github/workflows/ci.yml`): matriz `ubuntu-latest` y `windows-latest` con
   Python 3.8 y 3.x (3.8 de Linux en `ubuntu-24.04`) y el trabajo `kit` en `windows-latest`: arma el kit con los
@@ -1392,6 +1405,59 @@ que sale con ellos sin cambiar de versión. Tabla completa (1.6.0 → 1.6.1) en 
     diccionario) y las 15 definiciones de `EXCEPCIONES_CODIGO`, cada grupo con su motivo: la comparación de reportes y la
     línea de comandos de `fmc_acp.py`, `--help` y `--selftest` de Netcap y `LEGACY_PATTERNS`.
   Límite: una palabra en español que no estaba en la 1.6.0 no se reconoce; se agrega a la lista.
+
+### 20.10. Secretos por contexto
+
+Hasta la 1.6.0, un valor se tapaba si su palabra **y** su forma estaban en una lista: lo que nadie previó salía en
+claro, y lo parecido a un secreto detenía la corrida. Ahora:
+
+| # | Decisión |
+|---|---|
+| D98 | Lo que sigue a una palabra clave es secreto por su lugar. Una palabra es clave si lo es **alguna de sus partes** (`redaccion.contexto.RAICES`), separadas por `-`, `_`, `.`, `/`, `:` o mayúscula interna, con una cifra al final, o pegadas (`key-octet-string`, `RADIUS_SECRET`, `apiKey`, `key1`, `rootpw`; de `snmp.community` o `user/pass` cuenta lo último), salvo que la última hable de la llave y no la traiga (`key-chain`: `SOBRE`). Vale en configuración, salida cruda y texto libre, con **una sola lista** de claves. Lo que va entre comillas se analiza por dentro. Un rótulo no está exento: `Password X` se tapa, y `Password Policy` no, porque lo que sigue es sintaxis. El valor empieza tras los calificadores y termina donde empieza la sintaxis conocida o la línea; si después de la sintaxis viene anunciado (`ascii`, `hex`, `0`, `7` o `:`), también es el valor. Una palabra que termina en `=` y no tiene nada pegado detrás es un valor (base64), no un parámetro |
+| D99 | Las excepciones (`EXCEPCIONES`) son una lista cerrada por contexto (`send-community`, `feature password`, `ntp trusted-key`…), cada una con una prueba que falla si sobra; cada una calla solo sus palabras, no la línea (`aaa authorization … password V` se tapa), y ninguna protege un valor que no puede ser un nombre (`nombre_no`: letras y cifras alternadas, o base64). Solo cuenta como interfaz lo que empieza con un prefijo conocido (`Gi`, `Te`, `Vlan`…) y no sigue a una palabra que escriben los equipos: `server-key Vlan2026` se tapa. Una política de contraseñas no trae ninguna: se reconoce por su forma, una opción seguida de un número o un estado hasta el final (`POLITICA_RE`: `min-length 8`, `case-check enabled`), y lo mismo una lista de palabras separadas por comas (`policy=read,password,web`). Olvidar una excepción tapa de más. Olvidar una palabra clave sí puede fugar: por eso hay un segundo reconocedor y límites declarados. **Un nombre propio no es una clave** (`sin_nombres`), y la regla vale para toda palabra que **cualquiera** de los dos reconocedores tome por clave: no lo es la palabra que sigue a una de `NOMBRA` (`access-list`, `object`, `nameif`, `route-map`, `vlan`…) o a un `=`, la que está entre paréntesis (`nat (X,Y)`), la que está sola entre comillas, ni la que a media línea no está escrita como sintaxis (`pre-shared-key` sí; `SRV-OTP`, `token_in` y `bomba-pw` no), salvo que lleve detrás `:`, `=` o puntos, o un valor que no puede ser un nombre. En texto libre es clave la palabra escrita como sintaxis, o la que precede a un valor que no puede ser un nombre: `WPA2-PSK norte` se lee como nombre y `WPA2-PSK Zx7kQm41pT` se tapa |
+| D100 | **Dos reconocedores que no se parecen.** El contexto y `redaccion.candidatos` (la búsqueda de la 1.6.1 anterior, completa, más clave y valor separados por un signo, también `=>`; parte las palabras por `:`). Los dos tapan, sobre la línea original, y los dos alimentan el autochequeo. Solo comparten las excepciones y los lugares de nombre |
+| D101 | Lo dudoso se tapa y se cuenta (`<REDACTED:candidate>`, clase `candidate`) en su línea y sin contar en SEC-01. **Solo una orden conocida cuenta en SEC-01**: una regla con nombre, una forma de `PROPIAS` o una palabra escrita como la escriben los equipos (`es_orden`); lo que se reconoce por parecido (`foo-psk`, `clave`) y todo lo que está en un texto libre (`zonas_de_texto`: descripción, comentario, banner, `remark`, etiqueta de una regla, registro) es candidato. Un candidato que **no puede ser un nombre** (`depurable`) se depura además en todo el paquete y lo mira la comprobación final, salvo que la fuente lo use de nombre de un objeto, una lista, una interfaz, un equipo o un usuario (`SecretValueCheck.nombres`). El que sí puede serlo se tapa solo donde se vio; si se vio en la salida de un comando y no está en ninguna otra parte de la fuente, se oculta en todas las salidas y se avisa con código 2 (`pipeline.hide_candidates`). Ningún texto libre detiene la corrida. La palabra de un filtro tecleado (`\| include X`) casi siempre es un nombre: se tapa solo en ese comando, sin registrarla. La corrida solo se detiene (código 3) si reaparece un valor ya tapado, sale un patrón de alta confianza o se desborda el registro |
+
+Orden de las capas: reglas con nombre → contexto → formas sin palabra clave (`PROPIAS`) → texto libre junto a una
+palabra → columnas y comandos tecleados → bloqueo entero de comandos cuyo resultado es un secreto.
+En `show interfaces description` y `status`, la clave dentro de la descripción se cambia por asteriscos del mismo
+largo: los lectores cortan por columna.
+
+**`config.xml` de pfSense: por sección, no por nombre.** Solo se publican las secciones de `XML_PUBLICAS`, que el
+programa lee o que son inocuas. En cualquier otra (paquetes, notificaciones, portal, `widgets`), y en
+`custom_options`, se tapa todo valor que no sea interruptor, número de hasta 3 cifras o dirección:
+`<REDACTED:unlisted>`, clase `unlisted_section`, un evento por sección, que no cuenta en SEC-01.
+
+**Prueba diferencial.** `tests/netcap/test_contexto.py` compara con `fixtures_cor1/referencia.json`, que guarda lo que
+tapaba la 1.6.1 anterior a este cambio (`ae8f58a`). **Una cara:** cada palabra clave, en cada lugar de clave y con cada
+forma de valor: nada de lo que se tapaba queda a la vista. **La otra:** cada palabra clave usada como nombre propio, en
+cada lugar de nombre de cada plataforma: ninguna línea de configuración ni comando tecleado se tapa si antes no se
+tapaba. Las palabras salen de las listas de los dos reconocedores. Un cambio de esas listas corre las dos caras; con
+una sola, el arreglo de una rompe la otra. Si cambian los lugares, las palabras o las formas, la referencia se rehace con
+`python -m tests.netcap.test_contexto referencia <carpeta con ae8f58a>`, nunca con el código nuevo.
+
+**Rendimiento.** Una línea puede medir 30 MB (`test_robustez`): una línea sin una raíz de clave (`tiene_raiz`, sobre la
+línea en minúsculas) sale antes de analizarse, y ningún patrón vuelve a recorrer la línea entera por cada palabra. Un
+`show logging` de 30 000 líneas pasa de 2.5 a 3.3–4.3 s; una configuración de ASA de 30 000 líneas, de 14.7 a 15.7 s; una
+línea de 40 KB, sea JSON, XML, registro u orden, tarda menos de un segundo. Las expresiones que miran toda línea van sobre
+la copia en minúsculas (`minusculas`), sin `re.I`, y lo que se vio al registrar los candidatos se reutiliza al tapar.
+
+**Límites.** No se reconoce:
+
+- una clave sola, sin palabra que la anuncie (tecleada como comando, o suelta en una nota);
+- una palabra que no está en la lista (`ppk`, `salt`, `acceso`, `frase` y los plurales sin signo: `passwords V`,
+  `credenciales V`), ni un secreto sin palabra clave cuya forma no esté en `PROPIAS`;
+- una palabra común buscada con un filtro (`| include bombeonorte`): en el comando tecleado solo se tapa lo que mezcla
+  mayúsculas, minúsculas y cifras;
+- un valor con forma de nombre donde se espera un nombre (`match community Planta2026`), o tras una palabra compuesta
+  que no está escrita como sintaxis (`CLAVE_WIFI norte` o `CLAVE_WIFI Colmena2031` en una descripción o en la
+  configuración);
+- un valor de solo cifras donde va un número de llave (`ntp server … key 1234`);
+- un valor que puede ser un nombre (`Colmena2031`), repetido en otro texto sin palabra que lo anuncie.
+
+Y tapa de más cuando un nombre se escribe igual que una clave (`LLAVE`) y le sigue otra palabra en un comentario o en
+una salida, y cuando un objeto se llama exactamente `secret` o `pre-shared-key`: ahí decide la regla con nombre, como
+antes. El README del paquete lo dice y pide leer el texto libre antes de enviar.
 
 ## 21. Estado de cada captura y cobertura (ConfigParser 1.8.0)
 

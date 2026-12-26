@@ -10,10 +10,12 @@ from .constantes import (CAPTURE_ANNOTATION_RE, CAPTURE_ANNOTATION_UTC_RE, COMMA
                          TECH_NO_PARSER_RE, TECH_PRELUDE_RE, TECH_SECTION_RE, is_show_tech)
 from .util import FAILOVER_PROMPT_SEGMENTS, filename_utc, host_key, iso_utc, observe, ref
 from .entradas import clean_line, iter_file_lines, pager_mark
-from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADER_RE
-from .redaccion.redactor import Redactor
-from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
-from .redaccion.crudo import TECH_RAW_REASON, raw_block_secret_reason, raw_candidate_redact, tech_raw_safe
+from .redaccion.contexto import INTERFAZ_RE, en_zona, partes_depurables, valores, zonas_de_texto
+from .redaccion.reglas import CLASS_CANDIDATE, CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADER_RE
+from .redaccion.candidatos import FREE_TEXT_PARSERS, vistos
+from .redaccion.redactor import BANNER_START_RE, Redactor
+from .redaccion.crudo import (TECH_RAW_REASON, raw_block_secret_reason, raw_candidate_redact, tapar_columnas,
+                              tapar_con_lector, tech_raw_safe, ver)
 from .fuentes import CONFIG, FINALES, estado_de_error, mal_tecleado, no_admitido, no_reconocida, trae_cierre
 from .modelo import Block, DeviceData
 from .parsers.registro import find_parser
@@ -110,10 +112,6 @@ class ParseContext(object):
 
     def platform(self, name):
         self.processor.session.dev.platform_hits.add(name)
-
-
-BANNER_START_RE = re.compile(r'^\s*banner\s+(?:motd|login|exec|incoming|prompt-timeout|slip-ppp|config-save)\s+'
-                             r'(\^C|\^c|\S)')
 
 
 def publish_config_command(cmd):
@@ -439,9 +437,9 @@ class FileProcessor(object):
             self.session_redactor_dev = s.dev
             self.redactor.asa = False   # el contexto ASA es por equipo
         self.banner_delim = None
-        self._scan_candidates(cmd, lineno)
-        self.redactor.start_block(kind, cmd)
         mode = self.prompt_mode if self.config_mode else None
+        self._scan_candidates(cmd, lineno, bool(mode), True)
+        self.redactor.start_block(kind, cmd)
         cmd_red = self.redactor.redact_command(cmd, lineno, mode)
         self._drain_redactions()
         self.last_cmd_ended = False
@@ -471,7 +469,7 @@ class FileProcessor(object):
                 ROS_EXPORT_HEADER_RE.match(text):
             # /export de RouterOS sin prompt (respaldo): sus reglas (clave=valor, scripts) deben actuar desde aquí
             self.redactor.start_block('routeros', '/export')
-        self._scan_candidates(text, lineno)
+        self._scan_candidates(text, lineno, self.redactor.in_config)
         red = self.redactor.process(text, lineno)
         if self.redactor.events or self.redactor.cert_events or self.redactor.values:
             self._drain_redactions()
@@ -479,7 +477,22 @@ class FileProcessor(object):
             self.block.omitted.append(lineno)
         if red is None:
             return
+        if self.block.parser_name in FREE_TEXT_PARSERS:
+            red = self._texto_de_tabla(red, lineno)
+        elif self.block.parser is not None and not self.redactor.in_config:
+            red, n = tapar_con_lector(red, self.block.visto.get(red))
+            self.session.dev.redactions += [(self.info.name, lineno, 'candidate', CLASS_CANDIDATE)] * n
         self.block.add(lineno, red)
+
+    def _texto_de_tabla(self, text, lineno):
+        """1.6.1: una descripción en una salida de estado puede traer una clave: se cambia por asteriscos del mismo largo,
+        porque estos lectores cortan por columna."""
+        dev = self.session.dev
+        for a, b, t in valores(text, False, libre='table'):
+            self._nota_nombre(text[a:b], t, lineno)
+            dev.redactions.append((self.info.name, lineno, t, CLASS_CANDIDATE))
+            text = text[:a] + '*' * (b - a) + text[b:]
+        return text
 
     def _drain_redactions(self):
         dev = self.session.dev if self.session else None
@@ -503,30 +516,57 @@ class FileProcessor(object):
         self.redactor.cert_events = []
         self.redactor.values = []
 
-    def _scan_candidates(self, text, lineno):
-        """Autochequeo: registra en memoria los candidatos amplios a secreto de la línea cruda."""
-        # Banner multilínea ('banner motd ^C' ... '^C'): texto libre, no hay candidatos (solo formas XML/URL)
-        if self.banner_delim is not None:
-            if self.banner_delim in text:
-                self.banner_delim = None
-            for kind, value in secret_candidates(text):
-                if kind.startswith('xml:') or kind == 'url_password':
-                    self.run.note_secret(value, kind, self.info.name, lineno, strict=False)
+    def _candidatos(self, text, config, tecleado):
+        """[(tipo, valor)] que ven los dos reconocedores y no están en un texto libre."""
+        libre = self.banner_delim is not None
+        if not (config or tecleado or libre):
+            uno, otro = ver(text)
+            if self.block is not None:
+                self.block.visto[text] = uno, otro
+        else:
+            uno, otro = valores(text, config, self.redactor.top_line, tecleado, libre), vistos(text, config, tecleado)
+        zonas = zonas_de_texto(text) if uno or otro else ()
+        if not zonas:
+            return [(t, text[a:b]) for a, b, t in uno] + otro
+        fuera = text
+        for a, b in zonas:
+            fuera = fuera[:a] + ' ' * (b - a) + fuera[b:]
+        return [(t, text[a:b]) for a, b, t in uno if not en_zona(zonas, a) or partes_depurables(text[a:b])] + \
+            vistos(fuera, config, tecleado) + [x for x in otro if partes_depurables(x[1])]
+
+    def _scan_candidates(self, text, lineno, config=False, tecleado=False):
+        """Autochequeo: registra en memoria los candidatos amplios a secreto de la línea cruda; la comprobación final verifica
+        que ninguno haya salido. En un texto libre (comentario, banner, descripción) solo cuentan las formas XML y URL y lo
+        que no puede ser un nombre: lo demás ya se tapó en su línea, y registrarlo dejaría la corrida sin paquete."""
+        banner = self.banner_delim is not None
+        libre = banner or self.block is not None and self.block.parser_name in FREE_TEXT_PARSERS
+        if banner and self.banner_delim in text:
+            self.banner_delim = None
+        mb = None if libre else BANNER_START_RE.match(text)
+        if mb and mb.group(1) not in text[mb.end():]:
+            self.banner_delim = mb.group(1)
+        for kind, value in self._candidatos(text, config, tecleado):
+            forma = kind.startswith('xml:') or kind == 'url_password'
+            if libre and not forma:
+                continue
+            if config or tecleado or forma:
+                self.run.note_secret(value, kind, self.info.name, lineno, strict=False)
+            else:
+                self._nota_nombre(value, kind, lineno)
+
+    def _nota_nombre(self, value, kind, lineno):
+        """Un candidato en la salida de un comando. Si no puede ser un nombre se depura en todo el paquete; si puede ser parte
+        de uno ('KEY NORTE'), pipeline.hide_candidates decide."""
+        fuertes = partes_depurables(value)
+        for v in fuertes:
+            self.run.note_secret(v, 'candidate', self.info.name, lineno, strict=True)
+        value = value.strip('\'"')
+        if fuertes or INTERFAZ_RE.match(value):
             return
-        if self.block is not None and self.block.parser_name in FREE_TEXT_PARSERS:
-            # Salida de estado (descripciones, nombres): texto libre; solo cuentan las formas XML y URL
-            for kind, value in secret_candidates(text):
-                if kind.startswith('xml:') or kind == 'url_password':
-                    self.run.note_secret(value, kind, self.info.name, lineno, strict=False)
-            return
-        mb = BANNER_START_RE.match(text)
-        if mb:
-            delim = mb.group(1)
-            rest = text[mb.end():]
-            if delim not in rest:
-                self.banner_delim = delim
-        for kind, value in secret_candidates(text):
-            self.run.note_secret(value, kind, self.info.name, lineno, strict=False)
+        self.run.note_secret(value, kind, self.info.name, lineno, strict=False)
+        refs = self.run.name_candidates.setdefault(value, [])
+        if len(refs) < 20:   # las que caben en el aviso
+            refs.append((self.info.name, lineno))
 
     def bind_host(self, name, source):
         """Fija el hostname de la sesión (primero que se conoce)."""
@@ -614,9 +654,28 @@ class FileProcessor(object):
         else:
             return
         b.backup = True
+        self._redactar_otra_vez(b)
         func, validated = find_parser(b.family, b.cmd)
         if func:
             b.parser, b.parser_name, b.validated = func, func.__name__, ('yes' if validated else 'no')
+
+    def _redactar_otra_vez(self, b):
+        """1.6.1: una configuración reconocida al cierre se leyó sin su contexto: se vuelve a tapar con él."""
+        r = self.redactor
+        r.start_block(b.family, b.cmd)
+        lines = []
+        for lineno, text in b.lines:
+            antes = [(x, len(x)) for x in (r.events, r.cert_events, r.values)]
+            red = r.process(text, lineno)
+            if red == text:   # ya estaba tapada: lo que contó la primera lectura no se cuenta dos veces
+                for x, n in antes:
+                    del x[n:]
+            if red is None:
+                b.omitted.append(lineno)
+            else:
+                lines.append((lineno, red))
+        b.lines = lines
+        self._drain_redactions()
 
     def _close_block(self, at_eof=False, eof_ended=True):
         b = self.block
@@ -704,12 +763,15 @@ class FileProcessor(object):
             elif self.run.include_raw and b.lines:
                 lines = list(b.lines)
                 if b.parser_name not in FREE_TEXT_PARSERS and not raw_block_secret_reason(b.cmd):
-                    lines = [(ln, raw_candidate_redact(self.run, t)) for ln, t in lines]
+                    self.run.seen = b.visto
+                    lines = [(ln, raw_candidate_redact(self.run, t)) for ln, t in tapar_columnas(lines)]
+                    self.run.seen = {}
                 dev.raw_blocks.append((b.file, b.line_start, b.line_end, b.cmd, lines, ''))
         if status == 'truncated':
             self.run.warn('Truncated block: %s (%s)' % (b.ref(), b.base_cmd()[:60]))
         b.status = status
         b.records = records
+        b.visto = {}
         rb = getattr(b, 'rebuilt', None)
         if rb is not None:
             if status in ('parsed', 'truncated', 'no_end', 'no_records'):

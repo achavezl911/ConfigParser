@@ -1,11 +1,23 @@
 # -*- coding: utf-8 -*-
 """SecretValueCheck: comprobación final de que ningún secreto sale"""
 
+import re
+
 from ..constantes import SECRET_SCAN_PATTERNS
 from ..entradas import clean_line, extract_docx, extract_rtf, iter_file_lines
 from ..seudonimizacion import Pseudonymizer
+from ..util import safe_name
 from .candidatos import _CAND_KEYWORDS
 from .depuracion import SECRET_MIN_LEN, SECRET_SCAN_ANY, SecretMatcher, _iter_output_chunks, _weak_secret_shape
+
+
+# Lo que precede al nombre de un objeto, una lista, una interfaz, un equipo o un usuario
+NOMBRE_DE_RE = re.compile(
+    r'(?:(?<![\w-])(?:object(?:-group)?|network(?:-object)?|group-object|service|protocol|icmp-type|access-(?:list|group|class)|'
+    r'standard|extended|(?:[\w-]+-)?list|route-map|class-map|policy-map|match-any|match-all|class|map|zone|zone-member|security|'
+    r'nameif|(?:[\w-]+-)?interface|vlan|hostname|host-name|switchname|sysname|host|username|user|(?:default-)?name|group|'
+    r'group-policy|tunnel-group|peer-group|policy|profile|pool|vrf|forwarding|chain|keyring|trustpoint|template|server|acl|'
+    r'static|dynamic|from|src|dst)(?:\s+|=|\s*:\s*)|<(?:name|hostname|if|interface|alias|username|address|network)>)["\']?$', re.I)
 
 
 class SecretValueCheck(object):
@@ -22,8 +34,9 @@ class SecretValueCheck(object):
     Nunca se imprime ni se escribe un valor.
     """
 
-    def __init__(self, run, pseudo=None):
+    def __init__(self, run, pseudo=None, equipos=()):
         self.run = run
+        self.equipos = [safe_name(e) for e in equipos]   # nombres de los equipos: dan nombre a carpetas y archivos
         self.values = {}   # valor -> (tipo, posiciones secretas en la fuente, estricto)
         for v, e in run.secret_candidates.items():
             self.values[v] = (e['type'], set(e['refs']), False)
@@ -70,6 +83,13 @@ class SecretValueCheck(object):
                     mm = rx.search(text)
                     if mm:
                         hits.append((rel, lb + text.count('\n', 0, mm.start()), name, len(mm.group(0)), None))
+        for rel in sorted(set(r.split('!')[0] for r in seen)):
+            # 1.6.1: el nombre del archivo también viaja. Solo cuenta un secreto registrado; una clave igual al nombre
+            # del equipo ya se veía en él, y el valor no se imprime.
+            for _s, _e, v in self.matcher.find(rel):
+                v = self.alias.get(v, v)
+                if self.values[v][2] and not any(v in e for e in self.equipos):
+                    hits.append((rel.split('/')[0] + '/(file name)', 0, self.values[v][0], len(v), v))
         return hits
 
     def contains_value(self, text):
@@ -87,32 +107,52 @@ class SecretValueCheck(object):
             return (src, lst[line - 1])
         return None
 
+    def _relectura(self, values):
+        """Segunda lectura de la fuente: (archivo, línea, texto, apariciones) donde está alguno de los valores."""
+        if not values:
+            return
+        matcher = SecretMatcher(values)
+        for info in self.run.files:
+            if info.kind not in ('text', 'docx', 'rancid_router_db', 'rtf'):
+                continue
+            try:
+                if info.kind == 'docx':
+                    extract_docx(info)
+                elif info.kind == 'rtf':
+                    extract_rtf(info)
+                for lineno, raw, _ended in iter_file_lines(info):
+                    text, _ts = clean_line(raw, _NullStats())
+                    found = matcher.find(text) if text else ()
+                    if found:
+                        yield info, lineno, text, found
+            except Exception:   # la segunda lectura no puede ampliar la tolerancia: el valor queda como fuga
+                pass
+            finally:
+                info.docx_lines = None
+
+    def nombres(self, values, otros=()):
+        """De 'values', los que la fuente usa de nombre: 'object network X', 'list=X', '<name>X</name>', el prompt. En la
+        misma lectura busca los 'otros' fuera de sus posiciones secretas (_found_elsewhere)."""
+        out, values, otros = set(), set(values), set(otros)
+        self._elsewhere.update((v, False) for v in otros)
+        for info, lineno, text, found in self._relectura(values | otros):
+            for s, e, v in found:
+                if v in otros and (info.name, lineno) not in self.values[v][1]:
+                    self._elsewhere[v] = True
+                if v in values and v not in out and (NOMBRE_DE_RE.search(text[max(0, s - 80):s]) or
+                                                     s == 0 and text[e:e + 1] in ('#', '>', '(')):
+                    out.add(v)
+        return out
+
     def _found_elsewhere(self, values):
         """Valores que aparecen en la fuente fuera de sus posiciones secretas (segunda lectura de la fuente)."""
         pending = set(v for v in values if v not in self._elsewhere)
-        if pending:
-            for v in pending:
-                self._elsewhere[v] = False
-            matcher = SecretMatcher(pending)
-            for info in self.run.files:
-                if info.kind not in ('text', 'docx', 'rancid_router_db', 'rtf'):
-                    continue
-                try:
-                    if info.kind == 'docx':
-                        extract_docx(info)
-                    elif info.kind == 'rtf':
-                        extract_rtf(info)
-                    for lineno, raw, _ended in iter_file_lines(info):
-                        text, _ts = clean_line(raw, _NullStats())
-                        if not text:
-                            continue
-                        for _s, _e, v in matcher.find(text):
-                            if (info.name, lineno) not in self.values[v][1]:
-                                self._elsewhere[v] = True
-                except Exception:   # la segunda lectura no puede ampliar la tolerancia: el valor queda como fuga
-                    pass
-                finally:
-                    info.docx_lines = None
+        for v in pending:
+            self._elsewhere[v] = False
+        for info, lineno, _text, found in self._relectura(pending):
+            for _s, _e, v in found:
+                if (info.name, lineno) not in self.values[v][1]:
+                    self._elsewhere[v] = True
         return set(v for v in values if self._elsewhere.get(v))
 
     def leaks(self, hits):

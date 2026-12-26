@@ -4,7 +4,8 @@
 import re
 
 from ..comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
-from .candidatos import secret_candidates
+from .candidatos import vistos
+from .contexto import apariciones, depurable, en_zona, recortar, valores, zonas_de_texto
 
 
 SAFE_COMMAND_RE = re.compile(r'^(?:show |sh |cat /etc/version$|ifconfig|netstat |pfctl -s|pfctl -t \S+ -T show$|'
@@ -34,7 +35,11 @@ RAW_BLOCKED_RES = [
     (re.compile(r'^\s*more\s+system:', re.I), 'more system:'),
     (re.compile(r'^\s*show\s+snmp\b', re.I), 'show snmp'),
     (re.compile(r'^\s*show\s+vtp\s+password', re.I), 'show vtp password'),
-    (re.compile(r'\bwg\s+showconf\b', re.I), 'wg showconf'),
+    # 1.6.1: comandos cuyo resultado es un secreto, sin una palabra clave en la línea
+    (re.compile(r'\bwg\s+(?:showconf|show\s+\S+\s+(?:dump|private-key|preshared-keys))\b', re.I), 'wg showconf'),
+    (re.compile(r'\bip\s+xfrm\s+state|\bsetkey\s+-D', re.I), 'ip xfrm state'),
+    (re.compile(r'^\s*(?:sudo\s+)?ps\s+\S*[aAeEfFwW]', re.I), 'process list'),
+    (re.compile(r'\bcrypto\s+(?:ca|pki|key)\s+(?:export|import)', re.I), 'crypto export'),
 ]
 # 1.6.0 (D23): una sección de show tech-support sin parser no se copia a raw_sanitized/ (volcados de memoria,
 # bitácoras con comandos de configuración registrados) salvo que su comando esté en esta lista corta y explícita.
@@ -55,34 +60,98 @@ def tech_raw_safe(cmd):
 
 RAW_SECRET_CMD_RE = re.compile(
     r'\bkeys?\b|key-?chain|keyring|key-string|private-key|community|passw|secret|\bpsk\b|pre-?shared|credential|'
-    r'\bsnmp\b|\b(?:standby|vrrp|glbp|hsrp)\b(?!.*\bbrief\b)|wireguard|hotspot|e-mail|\bemail\b|script|scheduler|'
+    r'\bsnmp\b|\b(?:standby|vrrp|glbp|hsrp)\b(?!.*\bbrief\b)|wireguard|hotspot|e-mail|\bemail\b|\bscripts?\b|scheduler|'
     r'archive|\bcat\b|\bmore\b|\btype\b|\btech(?:-support)?\b|backup|\bwlan\b(?!.*\bsummary\b)|security-profile|'
     r'\bwifi\s+security|\bwireless\s+security|ldap|ipsec\s+(?:identity|peer|installed-sa)|\bradius\s+print',
     re.I)
 
 
-RAW_EXTRA_SECRET_RE = re.compile(r'(?i)(?<![\w-])(?:password|passwd|pwd|secret|psk|token)\s*[:=]\s*'
-                                 r'(?P<v>"[^"]+"|[^\s<]\S*)')
 # En español ('clave enable X', 'Contraseña: dos palabras') se redacta el resto de la línea
 RAW_EXTRA_ES_RE = re.compile(r'(?i)(?<![\w-])(?:clave|contrase(?:ñ|n)a)s?(?![\w-])\s*[:=]?\s*(?P<v>[^\s<].*?)\s*$')
+
+
+def ver(text):
+    """Lo que ve cada reconocedor en una línea que no es configuración."""
+    return valores(text, False), vistos(text)
+
+
+def tramos(text, visto=None):
+    """[(inicio, fin, tipo)] de lo que ven los dos reconocedores en una línea que no es configuración, sin traslapes: lo que
+    uno olvide lo tapa el otro. 'visto' es ver(text), si ya se tiene."""
+    uno, otro = visto or ver(text)
+    low, out = text.lower(), list(uno)
+    es = RAW_EXTRA_ES_RE.finditer(text) if 'clave' in low or 'contrase' in low else ()
+    if not (uno or otro or es):
+        return []
+    # el mismo valor, repetido en la línea, se tapa todas las veces
+    enteros = {text[a:b]: t for a, b, t in out if b - a >= 4 and (t != 'candidate' or depurable(text[a:b]))}
+    sueltos = {v.strip('"\'') for v in [v for _k, v in otro] + [m.group('v') for m in es]}
+    out += [(a, b, enteros[v]) for a, b, v in apariciones(text, enteros, True)]
+    out += [(a, b, 'candidate') for a, b, v in apariciones(text, {v for v in sueltos if len(v) >= 4 and '<REDACTED' not in v})]
+    fin, sin = 0, []
+    for a, b, t in sorted(out, key=lambda x: (x[0], -x[1], x[2])):
+        if b <= fin or '<REDACTED' in text[a:b]:
+            continue
+        if a < fin:   # sobresale del anterior: se tapan juntos
+            sin[-1] = (sin[-1][0], b, sin[-1][2])
+        else:
+            sin.append((a, b, t))
+        fin = b
+    return [recortar(text, a, b) + (t,) for a, b, t in sin]
+
+
+def cubrir(text, tapados):
+    out, pos = [], 0
+    for a, b, t in tapados:
+        out.append(text[pos:a] + '<REDACTED:%s>' % t)
+        pos = b
+    return ''.join(out) + text[pos:]
+
+
+def tapar_con_lector(text, visto=None):
+    """(línea, veces) de la salida de un comando que sí alimenta tablas y verificaciones: solo se tapa lo que está en un texto
+    libre (el comentario de una regla) o no puede ser un nombre; del resto decide pipeline.hide_candidates."""
+    suyos = tramos(text, visto)
+    zonas = zonas_de_texto(text) if suyos else ()
+    suyos = [x for x in suyos if en_zona(zonas, x[0]) or depurable(text[x[0]:x[1]])]
+    return cubrir(text, suyos), len(suyos)
 
 
 def raw_candidate_redact(run, text):
     """Salida cruda (1.2.5): un candidato a secreto (el valor junto a key, password, secret, community...) que ninguna
     regla redactó se reemplaza por <REDACTED:candidate> en su línea. La salida cruda no alimenta verificaciones; perder
-    una palabra junto a una palabra clave es preferible a una fuga o a una corrida sin paquete (código 3)."""
-    cands = [v for _kind, v in secret_candidates(text)]
-    # Además (solo en la salida cruda): 'Password: X', 'Contraseña = X', 'clave X' en cualquier caja; una nota pegada
-    # entre comandos puede traer una contraseña así, y la salida cruda no alimenta verificaciones.
-    cands += [m.group('v') for m in RAW_EXTRA_SECRET_RE.finditer(text)]
-    cands += [m.group('v') for m in RAW_EXTRA_ES_RE.finditer(text)]
-    for v in cands:
-        v = v.strip('"\'')
-        if len(v) < 4 or '<REDACTED' in v or v not in text:
-            continue
-        text = text.replace(v, '<REDACTED:candidate>')
-        run.raw_candidates_redacted += 1
-    return text
+    una palabra junto a una palabra clave es preferible a una fuga o a una corrida sin paquete (código 3).
+    1.6.1: se une lo que ven los dos reconocedores, cada uno sobre la misma línea (tramos); run.seen guarda lo que
+    ya se vio al registrar los candidatos del bloque."""
+    suyos = tramos(text, getattr(run, 'seen', {}).get(text))
+    run.raw_candidates_redacted += len(suyos)
+    return cubrir(text, suyos)
+
+
+COLUMNA_CLAVE_RE = re.compile(r'(?i)^(?:contrase(?:ñ|n)a|clave|password|passwd|pwd|pass|psk|secret)s?$')
+SEPARADORES = ('\t', ';', '|', ',')
+
+
+def tapar_columnas(lines):
+    """Tabla pegada con encabezado (tabuladores, ; | o ,): la columna de la contraseña se tapa hasta la línea vacía."""
+    out, col, sep = [], None, None
+    for ln, t in lines:
+        if not t.strip():
+            col = None
+        elif col is not None:
+            c = t.split(sep)
+            if col < len(c) and c[col].strip():
+                c[col] = '<REDACTED:password>'
+                t = sep.join(c)
+        else:
+            for x in SEPARADORES:
+                c = [y.strip() for y in t.split(x)]
+                k = [i for i, y in enumerate(c) if COLUMNA_CLAVE_RE.match(y)]
+                if len(c) > 1 and k:
+                    col, sep = k[0], x
+                    break
+        out.append((ln, t))
+    return out
 
 
 def raw_block_secret_reason(cmd):

@@ -150,7 +150,7 @@ def diff_rows(prev, tables, norm=None):
         def k(r):
             return tuple(_cell(r.get(c, '')) for c in key)
         om = collections.OrderedDict((k(r), r) for r in old)
-        nm = collections.OrderedDict((k(r), r) for r in new)
+        nm = collections.OrderedDict((tuple(norm(x) for x in k(r)), r) for r in new)   # también el nombre va depurado
         nuevas = _new_checks(prev, new) if table == 'finding_items' else set()
         omitidos = [kk for kk in nm if nuevas and nm[kk]['check'] in nuevas]
         for kk in omitidos:
