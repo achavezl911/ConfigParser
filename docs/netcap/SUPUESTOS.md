@@ -351,6 +351,11 @@ De memoria, sin una captura real que lo confirme:
 - **PF-04. Salida con `-v`.** Las cuentas de `<PLC:3>`, `(igb1:network:1)` y `(self:*)` no son parte del nombre. En `pfctl -t X -T show -v`, `Cleared:` y `In/Block:` son contadores; cualquier otra línea que no sea una dirección deja la tabla incompleta.
 - **PF-05. Reglas flotantes.** Solo una regla con `<floating>yes` dice su sentido (`direction`) y si es `quick`. Una flotante de salida no cuenta como acceso al propio cortafuegos (MG-09); hasta la 1.6.1 se tomaba por una de entrada.
 
+## `show tech-support` de NX-OS y mensajes pegados (1.8.0)
+
+- **C04-1. Títulos de sección.** NX-OS escribe el comando entre acentos graves, solo en su línea: `` `show version` ``. No hay muestra real. Por eso el formato se da por conocido si al menos dos de sus secciones tienen lector; con menos, `run.log` avisa (código 2) y las verificaciones sin evaluar dicen `captured but not read: show tech-support`. Lo que sí se leyó cuenta igual.
+- **C04-2. Un mensaje de consola con una línea de la configuración pegada detrás.** El programa quita el mensaje entero. Si lo que lleva detrás pudo proteger o apagar un túnel, su `protected` queda `unknown`. No se conoce un equipo que escriba así.
+
 ## Estado de un puerto entre capturas (1.8.0)
 
 - **P13-1. `errDisabl` en NX-OS.** Se toma por `err-disabled`: `show interface status` recorta la columna. No hay muestra real.

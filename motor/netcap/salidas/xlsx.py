@@ -63,7 +63,9 @@ COLUMN_LABELS = {
     'oper_status': ('Oper status', 'Link status'), 'vlan': ('VLAN', 'VLAN identifier'),
     'security_level': ('Security level', 'ASA security level'), 'management_only': ('Management only', 'management-only interface'),
     'description': ('Description', 'Description'), 'rd': ('RD', 'Route distinguisher'), 'interfaces': ('Interfaces', 'Interfaces'),
-    'table': ('Table', 'Routing table (global, VRF or static_config)'), 'code': ('Code', 'Route code'),
+    'table': ('Table', 'Routing table (global, VRF or static_config); tunneled is the default route that an ASA only uses for traffic '
+              'that comes out of its tunnels'),
+    'code': ('Code', 'Route code'),
     'protocol': ('Protocol', 'Protocol'), 'prefix': ('Prefix', 'Destination network'), 'next_hop': ('Next hop', 'Next-hop'),
     'ad': ('Distance', 'Administrative distance'), 'metric': ('Metric', 'Metric'), 'age': ('Age', 'Age of the route or of the LSA (LS age, seconds)'),
     'selected': ('Selected', 'Selected route'), 'ecmp_index': ('ECMP index', 'Position among equal-cost routes'),
@@ -125,6 +127,15 @@ COLUMN_LABELS = {
     'port_channel': ('Port-channel', 'Link aggregate'), 'ip': ('IP', 'IP address'), 'mac': ('MAC', 'MAC address'),
     'vendor': ('Vendor', 'Vendor of the network card, by MAC prefix (config/manuf.txt); not always the vendor of the device. Empty without that file and for multicast or locally administered addresses'),
     'port': ('Port', 'Port'),
+    # 1.8.0 (R-07): tunnels
+    'mode': ('Mode', 'Tunnel encapsulation; unknown if the capture does not show it'),
+    'source_ip': ('Source address', 'Address of the source interface of the tunnel'),
+    'tunnel_vrf': ('Tunnel VRF', 'VRF that carries the encapsulated traffic; empty if it is the global table'),
+    'overlay_vrf': ('Overlay VRF', 'VRF of the traffic inside the tunnel; empty if it is the global table'),
+    'protected': ('Protected', 'Whether this device encrypts the tunnel: yes, no or unknown'),
+    'protection': ('Protection', 'What encrypts the tunnel or, if unknown, what prevents telling; never a key'),
+    'overlay_domains': ('Overlay domains', 'Domains of the traffic inside the tunnel: its interface and the routes through it'),
+    'underlay_domains': ('Underlay domains', 'Domains that carry the tunnel: its source interface and its destination'),
     'session': ('Session', 'SPAN session'), 'source': ('Source', 'Source'), 'direction': ('Direction', 'Traffic direction'), 'destination': ('Destination', 'Destination'),
     'peer': ('Peer', 'VPN peer'), 'local_address': ('Local address', 'Local address'), 'remote_networks': ('Remote networks', 'Remote networks'),
     'server': ('Server', 'NTP server'), 'reference': ('NTP reference', 'Reference of the NTP server'), 'stratum': ('Stratum', 'NTP stratum'),
@@ -193,6 +204,9 @@ def column_label(key):
 
 
 XLSX_MAX_ROWS = 1048575          # filas de datos por hoja (más el encabezado = límite de Excel)
+XLSX_MAX_CELL = 32767            # 1.8.0 (D-149): letras por celda; con más, Excel pide reparar el libro y vacía la celda
+XLSX_CUT = ' … [cut: %d characters; see the CSV]'
+XLSX_CUT_BACK = 1000             # hasta dónde se retrocede para no partir un elemento
 XLSX_WIDTH_SAMPLE = 2000         # filas que se miden para calcular anchos
 XLSX_WRAP_COLS = ('description', 'members', 'reason', 'value_sanitized', 'evidence_ref', 'evidence', 'message',
                   'domain_note', 'rules', 'services', 'src_networks', 'dst_networks', 'dst_ports', 'ports',
@@ -212,7 +226,7 @@ XLSX_SHEETS = [
     ('Units', 'units'), ('Inventory', 'inventory_components'), ('Interfaces', 'interfaces'),
     ('IP inventory', 'ip_inventory'), ('VRF', 'vrfs'), ('Routes', 'routes'), ('Route lookups', 'route_lookups'), ('Route summary', 'route_summary'),
     ('Neighbors', 'neighbors'), ('ACL', 'acl_entries'), ('Policies', 'policy_rules'), ('NAT', 'nat_rules'),
-    ('NAT statistics', 'nat_stats'), ('Objects', 'objects'), ('VPN', 'vpn_peers'), ('VLAN', 'vlans'),
+    ('NAT statistics', 'nat_stats'), ('Objects', 'objects'), ('VPN', 'vpn_peers'), ('Tunnels', 'tunnels'), ('VLAN', 'vlans'),
     ('Port-channels', 'port_channels'), ('STP', 'stp'), ('Transceivers', 'transceivers'),
     ('Interface errors', 'interface_errors'), ('ARP', 'arp'), ('MAC', 'mac_table'), ('SPAN', 'span_sessions'),
     ('NTP', 'ntp_associations'), ('Management plane', 'mgmt_plane'), ('OSPF interfaces', 'ospf_interfaces'),
@@ -241,6 +255,25 @@ def _xt(s):
     if not s.isprintable():
         s = _XML_BAD.sub('', s)
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+
+
+def _fit_cell(text):
+    """El mismo texto si cabe en una celda; si no, lo que cabe y XLSX_CUT con las letras que faltan (D-149).
+
+    Excel cuenta unidades UTF-16. El corte cae entre dos elementos de la lista: media dirección parecería otra."""
+    if len(text) * 2 <= XLSX_MAX_CELL:
+        return text
+    units = text.encode('utf-16-le', 'surrogatepass')
+    if len(units) <= XLSX_MAX_CELL * 2:
+        return text
+    room = XLSX_MAX_CELL - len(XLSX_CUT % len(text))
+    kept = units[:room * 2].decode('utf-16-le', 'ignore')
+    for sep in ';, ':
+        k = text.rfind(sep, len(kept) - XLSX_CUT_BACK, len(kept) + 1)
+        if k > 0:
+            kept = text[:k]
+            break
+    return kept + XLSX_CUT % (len(text) - len(kept))
 
 
 def _col_letter(i):
@@ -354,6 +387,7 @@ class XlsxWriter(object):
         # 1.3.0: callable(texto) -> texto redactado, por celda y ANTES del seudónimo: si el seudónimo se aplica
         # primero, un secreto que contiene una IPv4 deja de coincidir y queda visible el resto del valor.
         self.scrub_cell = scrub_cell
+        self.cut = collections.Counter()   # 1.8.0 (D-149): hoja -> celdas cortadas
 
     def _sx(self, s):
         return self.scrub(s) if self.scrub is not None else s
@@ -370,8 +404,8 @@ class XlsxWriter(object):
         if self.scrub_cell is not None and v:
             v = self.scrub_cell(v)
         if self.pseudo is not None and v:
-            return self.pseudo.apply(v)
-        return v
+            v = self.pseudo.apply(v)
+        return _fit_cell(v) if v else v
 
     def sheet(self, name, columns, rows, links=None, title_rows=None, headers=None, no_wrap=()):
         """Hoja con encabezado, filas alternas, autofiltro y primera fila inmovilizada.
@@ -466,6 +500,10 @@ class XlsxWriter(object):
                             text = scrub_cell(text)
                         if pseudo is not None:
                             text = pseudo.apply(text)
+                        fits = _fit_cell(text)   # al final: ni un secreto ni una IP quedan a medias
+                        if fits is not text:
+                            self.cut[name] += 1
+                            text = fits
                         cells.append('<c r="%s%d" s="%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>'
                                      % (letters[j], rn, style, _xt(text)))
                 batch.append('<row r="%d">%s</row>\n' % (rn, ''.join(cells)))
@@ -629,6 +667,10 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
     dic = [{'k': c, 'l': COLUMN_LABELS.get(c, (c, ''))[0], 'd': COLUMN_LABELS.get(c, ('', ''))[1],
             't': ', '.join(ts)} for c, ts in where.items()]
     xw.sheet(SHEET_DICTIONARY, ['k', 'l', 'd', 't'], dic, headers=DICTIONARY_HEADERS)
+    if xw.cut:
+        run.warn('Excel workbook: %d cell(s) over the Excel limit of 32,767 characters were cut (sheets: %s); the full '
+                 'text is in the CSV files of tables/' % (sum(xw.cut.values()),
+                                                          ', '.join('%s %d' % (n, xw.cut[n]) for n in xw.cut)))
     return xw.close(title, run.started_iso)
 
 

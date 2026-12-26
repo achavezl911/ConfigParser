@@ -8,7 +8,7 @@ from ..constantes import (CHECKS, CONF_CONFIG, CONF_INFERRED, CONF_NOT_CONCLUSIV
                           SEVERITIES, SEVERITY_LABEL, SHEET_DICTIONARY, SHEET_FINDINGS, SHEET_OCCURRENCES,
                           __version__)
 from ..util import _cell, dot_id, safe_name, si_no
-from ..fuentes import INCOMPLETAS, PARTE, partes
+from ..fuentes import INCOMPLETAS, PARTE, TUNNELED, partes
 from ..redaccion.reglas import (CLASS_CANDIDATE, CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET,
                                 CLASS_UNLISTED)
 from ..parsers.registro import PARSER_REGISTRY
@@ -47,7 +47,7 @@ def report_resumen(run, tables, devices):
              '', '## Counts', '']
     for name in ('interfaces', 'routes', 'neighbors', 'acl_entries', 'policy_rules', 'nat_rules', 'flows',
                  'topology_edges', 'findings', 'vlans', 'port_channels', 'arp', 'mac_table', 'span_sessions',
-                 'vpn_peers', 'ntp_associations', 'ospf_lsdb_router', 'ospf_lsdb_external'):
+                 'vpn_peers', 'tunnels', 'ntp_associations', 'ospf_lsdb_router', 'ospf_lsdb_external'):
         lines.append('- %s: %d rows' % (name, len(tables[name])))
     lines.append('- ' + inventario_linea(tables) + ' (tables/ip_inventory.csv)')
     kl = collections.Counter(r['classification'] for r in tables['redactions'])
@@ -297,6 +297,8 @@ def report_device(run, dev, tables):
         ('Port-channels' + NO_VALIDADO, 'port_channels', ['port_channel', 'protocol', 'status', 'members']),
         ('VPN peers' + NO_VALIDADO, 'vpn_peers', ['peer', 'local_address', 'kind', 'state', 'interface',
                                                 'remote_networks', 'uptime']),
+        ('Tunnels' + NO_VALIDADO, 'tunnels', ['interface', 'mode', 'source', 'source_ip', 'destination', 'tunnel_vrf', 'overlay_vrf',
+                                              'protected', 'protection', 'overlay_domains', 'underlay_domains']),
         ('NTP' + NO_VALIDADO, 'ntp_associations', ['server', 'reference', 'stratum', 'reach', 'status', 'synced']),
         ('SPAN sessions' + NO_VALIDADO, 'span_sessions', ['session', 'type', 'state', 'source', 'direction',
                                                         'destination']),
@@ -310,7 +312,8 @@ def report_device(run, dev, tables):
             routes = rows('routes')
             if routes:
                 cnt = collections.Counter((x['table'], x['protocol']) for x in routes)
-                defaults = [x for x in routes if x['prefix'] == '0.0.0.0' and str(x['prefix_len']) == '0']
+                defaults = [x for x in routes if x['prefix'] == '0.0.0.0' and str(x['prefix_len']) == '0' and
+                            x['table'] != TUNNELED]
                 lines += ['## Routing summary', '',
                           md_table(['t', 'p', 'n'], [{'t': k[0], 'p': k[1], 'n': v} for k, v in sorted(cnt.items())],
                                    ['Table', 'Protocol', 'Entries']), '']
@@ -364,7 +367,7 @@ def config_sanitized_files(dev):
         lines = {}
         omitted = set()
         for cb in blocks:
-            for ln, t in cb['lines']:
+            for ln, t in cb.get('source_lines') or cb['lines']:   # 1.8.0 (D-79): en EdgeOS, 'lines' no son las de la fuente
                 lines[ln] = t
             omitted.update(cb.get('omitted', []))
         nums = list(lines) + list(omitted)
@@ -468,9 +471,11 @@ def leeme_revision(run, tables, outputs_info):
                  if (run.opts.manifest_extra or {}).get('product') == 'ConfigParser' else '`--pseudonymize`')),
              '- Known limit: a /16 network is not related to its /24s when pseudonymizing.', '',
              '## How to check it', '',
-             '1. Open the CSV files of `tables/` in Excel and search for: `password`, `secret`, `key`, `community`, '
-             '`$1$`, `$9$`, `$sha512$`, `BEGIN`. They must only appear as a configuration word followed by '
-             '`<REDACTED:...>`.',
+             '1. Open the Excel workbook `netcap_<date>.xlsx` and search every sheet for: `password`, `secret`, `key`, '
+             '`community`, `$1$`, `$9$`, `$sha512$`, `BEGIN`. They must only appear as a configuration word followed by '
+             '`<REDACTED:...>`. The CSV files of `tables/` hold the same data for loading into other programs: do not '
+             'review them in Excel, which changes some values. In them, a cell that starts with `=`, `+`, `-` or `@` and is '
+             'not a number has an apostrophe in front.',
              '2. Review `configs_sanitized/`: line N of each file is line N of the source; the source file and lines '
              'are in `<device>.meta.json`.',
              '3. Check `manifest.json`: it lists the SHA-256 of each input and each output, and the result of the '
@@ -516,7 +521,9 @@ TABLE_DESCRIPTIONS = {
     'redactions': 'redactions (without values)',
     'vlans': 'VLAN', 'port_channels': 'port-channels and members',
     'arp': 'ARP table', 'mac_table': 'MAC table', 'span_sessions': 'SPAN sessions',
-    'vpn_peers': 'VPN peers and state, without keys', 'ntp_associations': 'NTP associations',
+    'vpn_peers': 'VPN peers and state, without keys',
+    'tunnels': 'tunnels, their protection and the domains they join, without keys',
+    'ntp_associations': 'NTP associations',
     'ospf_lsdb_router': 'OSPF LSDB: router LSAs per link', 'ospf_lsdb_external': 'OSPF LSDB: external LSAs',
     'ip_inventory': 'IP inventory: each IPv4 address of the other tables by device, role and context',
     # 1.6.1 (TX-35): las tablas que no tenían descripción

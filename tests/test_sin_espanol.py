@@ -212,6 +212,7 @@ PALABRAS_APROBADAS = frozenset("""
     translate translated truncated tx type types undersize unit units unparsed unsaved unsupported untranslate uptime
     use used utc v validated value values vendor version versions via vid vip vlan vlans voltage vpn vrf vrfs weak
     weight xmit zone zones
+    tunnel tunnels overlay underlay protection
 """.split())
 AYUDA_NOMBRES = ('Palabras que no están aprobadas. Si son inglés (o una sigla), agréguelas a PALABRAS_APROBADAS en '
                  'tests/test_sin_espanol.py; si son español, cambie el nombre: ')

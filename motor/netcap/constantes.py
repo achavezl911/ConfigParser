@@ -47,8 +47,22 @@ CLEAR_ADMIN_PORTS = [
     ('tcp', 514, 'rsh'),
 ]
 
-# Tipos de almacenamiento de credenciales que MG-07 considera débiles.
-WEAK_CREDENTIAL_STORAGE = ('type_0', 'type_7', 'cleartext', 'type_5', 'md5')
+# Acceso remoto a OT (FW-13, FL-06). Los puertos que ya reporta FW-04 o FL-02 no se repiten.
+REMOTE_ACCESS_PORTS = [
+    ('tcp', 22, 'ssh'),
+    ('tcp', 23, 'telnet'),
+    ('tcp', 135, 'msrpc'),
+    ('tcp', 139, 'netbios-ssn'),
+    ('tcp', 445, 'smb'),
+    ('tcp', 3389, 'rdp'),
+    ('tcp', 5900, 'vnc'),
+    ('tcp', 5985, 'winrm'),
+    ('tcp', 5986, 'winrm-https'),
+]
+
+# Tipos de almacenamiento de credenciales que MG-07 considera débiles. 1.8.0 (D-115): el 4 es SHA-256 sin sal, que Cisco
+# retiró; el 6 es reversible (AES con la llave maestra del equipo).
+WEAK_CREDENTIAL_STORAGE = ('type_0', 'type_7', 'cleartext', 'type_5', 'md5', 'type_4', 'type_6')
 
 # Dominios válidos y heurística por nombre (sección 8). Las palabras cortas se
 # comparan como palabra completa; las largas como subcadena.
@@ -116,11 +130,11 @@ CHECKS = collections.OrderedDict([
     ('MG-01', ('Telnet enabled for management', 'disable the protocol', 'presence')),
     ('MG-02', ('Management from any source or through an EXTERNAL or THIRD-PARTY interface',
                'restrict the management source', 'presence/absence')),
-    ('MG-03', ('Unencrypted HTTP server enabled (ip http server)', 'disable the service', 'presence')),
+    ('MG-03', ('Unencrypted HTTP server enabled', 'disable the service', 'presence')),
     ('MG-04', ('SNMP v1/v2c with a configured community', 'migrate to a secure protocol (SNMPv3)', 'presence')),
     ('MG-05', ('No NTP server', 'configure time synchronization', 'absence')),
     ('MG-06', ('No remote logging server', 'enable remote logging', 'absence')),
-    ('MG-07', ('Credentials in cleartext, reversible or MD5-hashed', 'use strong credential storage', 'presence')),
+    ('MG-07', ('Credentials in cleartext, reversible or weakly hashed (MD5 or type 4)', 'use strong credential storage', 'presence')),
     ('ST-01', ('Routing neighbor not established', 'review the adjacency', 'presence')),
     ('ST-02', ('Degraded failover', 'review high availability', 'presence')),
     ('ST-03', ('Interface err-disabled or enabled with no link', 'review the interface status', 'presence')),
@@ -151,6 +165,7 @@ CHECKS = collections.OrderedDict([
                'presence')),
     ('RT-03', ('The same prefix is routed to different domains depending on the device',
                'review the addressing between domains', 'presence')),
+    ('RT-04', ('Unencrypted tunnel carries OT traffic over another domain', 'encrypt the tunnel (IPsec)', 'presence')),
     ('MG-11', ('Device clock off or not synchronized via NTP', 'synchronize the time with NTP', 'presence')),
     # --- v1.2.1 (IDs libres: ver CHANGELOG) ---
     ('ST-08', ('Orphan IPsec configuration: L2L tunnel-group with no crypto map', 'remove or complete the configuration',
@@ -165,6 +180,10 @@ CHECKS = collections.OrderedDict([
     ('L2-02', ('Mirror session source missing or down', 'review the source ports of the mirror session', 'presence')),
     ('L2-03', ('Mirror destination receives much less traffic than its sources', 'review the mirror session and the speed of '
                'its destination', 'presence')),
+    ('FW-13', ('Remote access permitted directly to OT', 'use an intermediate zone (OT-DMZ)', 'presence')),
+    ('FW-14', ('Direct outbound access permitted from OT', 'use an intermediate zone (OT-DMZ)', 'presence')),
+    ('FL-06', ('Permitted remote access flow directly to OT', 'use an intermediate zone (OT-DMZ)', 'presence')),
+    ('FL-07', ('Permitted outbound flow from OT', 'use an intermediate zone (OT-DMZ)', 'presence')),
 ])
 
 # Verificaciones del catálogo v1.0 (expected_results.json de samples/ se compara solo contra estas).
@@ -222,7 +241,9 @@ KNOWN_COMMAND_RE = re.compile(
 # abre un bloque nuevo del mismo equipo, como si se hubiera tecleado 'equipo#show interfaces status'. Columna 0, seis
 # guiones o más, un espacio y el comando; los guiones finales pueden venir recortados o faltar. Las reglas de tabla
 # ('------ ----- -----') y los guiones sin un comando con esos verbos no son encabezados.
-TECH_SECTION_RE = re.compile(r'^-{6,} (?P<cmd>(?:show|sh|dir|more|remote command) +\S.*?)(?: +-+)?\s*$', re.I)
+# 1.8.0 (D-66): NX-OS escribe el comando entre acentos graves, `show version` [supuesto]. Si no se leen al menos dos secciones, se
+# avisa (fuentes.tech_sin_leer).
+TECH_SECTION_RE = re.compile(r'^(?:(?P<nx>`)|-{6,} )(?P<cmd>(?:show|sh|dir|more|remote command) +\S.*?)(?(nx)`|(?: +-+)?)\s*$', re.I)
 # Secciones que nunca usan parser aunque su comando case con uno: 'remote command all show ...' es la salida de
 # cada miembro del stack, una tras otra con su encabezado 'Switch :N :'. Las demás secciones que casan por prefijo
 # ('show interfaces history', 'show mac-address-table count', 'show cdp neighbor', 'show lldp neighbors') se
@@ -359,6 +380,16 @@ IFACE_ABBREVIATIONS = [
     ('loopback', 'Loopback'), ('lo', 'Loopback'),
     ('tunnel', 'Tunnel'), ('tu', 'Tunnel'),
     ('management', 'Management'), ('mgmt', 'mgmt'), ('ma', 'Management'),
+    # 1.8.0 (D-75): las de WAN y las lógicas, con dos letras (show interfaces description) y con tres (CDP). Sin ellas la IP
+    # queda en una interfaz y el estado en otra.
+    ('serial', 'Serial'), ('se', 'Serial'), ('ser', 'Serial'),
+    ('dialer', 'Dialer'), ('di', 'Dialer'), ('dia', 'Dialer'),
+    ('bdi', 'BDI'), ('bd', 'BDI'),
+    ('bvi', 'BVI'), ('bv', 'BVI'),
+    ('multilink', 'Multilink'), ('mu', 'Multilink'), ('mul', 'Multilink'),
+    ('atm', 'ATM'), ('at', 'ATM'),
+    ('cellular', 'Cellular'), ('ce', 'Cellular'), ('cel', 'Cellular'),
+    ('virtual-access', 'Virtual-Access'), ('vi', 'Virtual-Access'), ('virtual-template', 'Virtual-Template'), ('vt', 'Virtual-Template'),
 ]
 
 

@@ -106,6 +106,10 @@ lab-sw-81#show ip ospf neighbor
 
 Neighbor ID     Pri   State           Dead Time   Address         Interface
 10.94.2.9         1   FULL/DR         00:00:35    10.94.2.9       GigabitEthernet1/0/3
+lab-sw-81#show ip http server status
+HTTP server status: Disabled
+HTTP server port: 80
+HTTP secure server status: Disabled
 lab-sw-81#exit
 '''
 PFSENSE = '''[2.7.2-RELEASE][admin@lab-pf-82.lab.example]/root: swanctl --list-conns
@@ -144,10 +148,10 @@ RECHAZOS = ("% Invalid input detected at '^' marker.", "ERROR: % Invalid input d
             'bad command name foo (line 1 column 2)', 'expected end of command (line 1 column 9)', '% Type "show ?" for a list of subcommands',
             '% This command is not supported on this platform')
 # Pares que ninguna muestra puede dar: en pfSense solo se evalúan FW-01, FW-04, FW-07 a FW-10
-SIN_PAR = [(c, 'pf') for c in ('FW-02', 'FW-03', 'FW-05', 'FW-06')] + [('FW-06', 'pf_tables')]
+SIN_PAR = [(c, 'pf') for c in ('FW-02', 'FW-03', 'FW-05', 'FW-06')] + [('FW-06', 'pf_tables'), ('FW-14', 'pf_tables')]
 # Verificaciones cuyo hallazgo dice que algo NO está: con una salida a medias no pueden salir de nuevas
 AFIRMAN = ('MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-05', 'MG-06', 'MG-08', 'MG-09', 'MG-10', 'FW-09', 'FW-11', 'FW-12', 'ST-06',
-           'HA-02', 'RT-01', 'L2-01')
+           'HA-02', 'RT-01', 'RT-04', 'L2-01')
 
 
 def numeradas(*textos):
