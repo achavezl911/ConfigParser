@@ -14,7 +14,7 @@ from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADE
 from .redaccion.redactor import Redactor
 from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
 from .redaccion.crudo import TECH_RAW_REASON, raw_block_secret_reason, raw_candidate_redact, tech_raw_safe
-from .fuentes import CONFIG, FINALES, estado_de_error, no_admitido, no_reconocida, trae_cierre
+from .fuentes import CONFIG, FINALES, estado_de_error, mal_tecleado, no_admitido, no_reconocida, trae_cierre
 from .modelo import Block, DeviceData
 from .parsers.registro import find_parser
 from .parsers.comunes import RANCID_HEADER_RE
@@ -732,7 +732,8 @@ class FileProcessor(object):
                              'records': records if (b.parser is not None and status != 'error') else '',
                              'validated': b.validated if b.parser is not None else '',
                              'family': b.family, 'filtered': b.has_filter(),
-                             'rejected': status == 'source_error' and no_admitido(b.head), 'user_mode': b.user_mode})
+                             'rejected': status == 'source_error' and no_admitido(b.head),
+                             'mistyped': status == 'source_error' and mal_tecleado(b.head), 'user_mode': b.user_mode})
         if SESSION_END_RE.match(b.cmd.strip()):
             self.last_cmd_ended = True
 

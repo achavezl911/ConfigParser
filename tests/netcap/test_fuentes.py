@@ -342,6 +342,26 @@ class TestDependencias(unittest.TestCase):
             self.assertFalse(F.rechazado(dev(cmd), 'show ip arp'), cmd)
         self.assertFalse(F.rechazado(dev('show ip arp', user_mode=True), 'show ip arp'))
         self.assertFalse(F.rechazado(dev('show ip arp', rejected=False), 'show ip arp'))
+        # la configuración la tiene todo equipo, aunque haya otra captura suya
+        conf = _Equipo([(F.CONFIG[0], 'show running-config', 'truncated'),
+                        (F.CONFIG[0], 'show running-config', 'source_error', {'rejected': True})])
+        self.assertFalse(F.rechazado(conf, 'show running-config'))
+
+    def test_rechazado_de_una_funcion_configurada(self):
+        """Cuenta como una lectura fallida, y se pide, solo si ninguna otra salida de su familia respondió."""
+        lineas = {'ospf': 'router ospf 1', 'bgp': 'router bgp 65010', 'wireguard': 'set interfaces wireguard wg0 mtu 1420',
+                  'ipsec': 'crypto map CM 10 ipsec-isakmp', 'failover': 'failover'}
+        self.assertEqual(set(lineas), set(F.FUNCIONES))
+        for funcion, (_patron, familias) in F.FUNCIONES.items():
+            for familia in familias:
+                check = next(c for c in sorted(F.USA) if familia in F.USA[c] and c not in F.SOLO_EN)
+                no = (F.FAMILIAS[familia][0], 'show uno', 'source_error', {'rejected': True})
+                otra = (F.FAMILIAS[familia][-1], 'show dos', 'parsed')
+                for conf, cmds, n in ((lineas[funcion], [no], 1), (lineas[funcion], [no, otra], 0), ('hostname lab', [no], 0),
+                                      ('', [no], 1), ('', [no, otra], 0)):   # sin configuración no se sabe si la tiene
+                    dev = _Equipo(cmds, bloques=[{'lines': numeradas(conf)}] if conf else [])
+                    self.assertEqual(len(F.incompletas(dev, check, (familia,))), n, (familia, conf, cmds))
+                    self.assertEqual(F.rechazado(dev, 'show uno'), conf == 'hostname lab', (familia, conf))
 
     def test_impiden(self):
         """Una fila «no hay …» solo nombra la salida a la que le falta una parte; una evaluada, también la vacía y la que falló."""
@@ -370,10 +390,18 @@ class TestDependencias(unittest.TestCase):
             nada = cmd(status, 0, estado, 'parse_ios_int_status')
             self.assertEqual(F.impiden(_Equipo([nada, cmd(brief)]), 'ST-03'), [], estado)
             self.assertEqual(F.motivo(F.impiden(_Equipo([nada]), 'ST-03')), 'show interfaces status: ' + F.FILTRADA, estado)
-        # la configuración filtrada tiene su propia regla; de las familias que prueban una ausencia, basta una entera
+        # la configuración filtrada tiene su propia regla
         self.assertEqual(F.filtradas(_Equipo([cmd('show running-config | include x', lector=F.CONFIG[0])]), 'MG-05'), [])
-        self.assertEqual(F.filtradas(_Equipo([cmd('show arp | include x', lector='parse_arp'),
-                                              cmd('show ip arp', lector='parse_arp')]), 'RT-01'), [])
+        # de las familias de las que se afirma una ausencia, otra entera no basta: puede ser de otra VRF, VLAN o protocolo
+        for familia in F.PRUEBAN:
+            check = next(c for c in sorted(F.USA) if familia in F.USA[c] and c not in F.SOLO_EN)
+            entera, otra = cmd('show uno', lector=F.FAMILIAS[familia][0]), cmd('show dos', lector=F.FAMILIAS[familia][-1])
+            self.assertEqual((F.prueba_ausencia(_Equipo([entera, otra]), familia), F.impiden(_Equipo([entera, otra]), check)), (True, []))
+            for registros, estado in ((1, 'parsed'), (0, 'parsed'), (0, 'empty')):
+                dev = _Equipo([entera, cmd('show dos | include x', registros, estado, F.FAMILIAS[familia][-1])])
+                self.assertEqual(F.motivo(F.impiden(dev, check)), 'show dos: ' + F.FILTRADA, (familia, estado))
+                self.assertEqual((F.prueba_ausencia(dev, familia), F.sin_prueba(dev, familia)),
+                                 (False, F.PARTE + 'show dos: ' + F.FILTRADA), (familia, estado))
         dev = _Equipo([cmd('/ip arp print where interface=ether1', lector='parse_arp')])
         self.assertEqual(F.motivo(F.filtradas(dev, 'RT-01')), '/ip arp print: ' + F.FILTRADA)
 

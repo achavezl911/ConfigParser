@@ -176,6 +176,9 @@ class CheckEngineV12(object):
                 admin[p] = 'GUI'
             if m['snmp']:
                 admin[ADMIN_SNMP_PORT] = 'SNMP'
+            # 1.8.0: un puerto de fábrica solo vale si se ve que la configuración no lo cambia; si no, settle la deja en parte
+            conocidos = set(p for p, s in admin.items() if p in m['puertos_leidos'] or s == 'SNMP' or
+                            fuentes.visto_tras(dev, 'service ssh' if s == 'SSH' else 'service gui'))
             wan_by_fw = collections.OrderedDict()
             for name, e in m['ifaces'].items():
                 if not _edge_is_wan(name, e, dev):
@@ -216,13 +219,13 @@ class CheckEngineV12(object):
                     ports = _port_list(rule['dport'])
                     for g in rule['dport_groups']:
                         ports |= _port_list(','.join(m['groups']['port-group'].get(g, [])))
-                    hit = sorted(set(admin[p] for p in ports if p in admin)) if ports else \
+                    hit = sorted(set(admin[p] for p in ports if p in conocidos)) if ports else \
                         (sorted(set(admin.values())) if rule['proto'] in ('', 'all', 'tcp', 'udp') else [])
                     if hit:
                         self.add('MG-09', 'high', did, '%s rule %s' % (fwname, rid), 'Local firewall "%s" (WAN: %s), '
                                  'rule %s: accepts %s (ports %s) from %s.'
                                  % (fwname, ', '.join(ifnames), rid, '/'.join(hit),
-                                    ', '.join(str(p) for p in sorted(p for p in ports if p in admin)) or 'all',
+                                    ', '.join(str(p) for p in sorted(p for p in ports if p in conocidos)) or 'all',
                                     '; '.join(src_desc) or 'any source'), rule['ref'], conf=CONF_CONFIG)
         elif plat == 'pfsense' and dev.pf_rules:
             self.cover(did, 'MG-08', False, 'only EdgeOS/VyOS')

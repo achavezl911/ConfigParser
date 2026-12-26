@@ -70,8 +70,8 @@ class CheckEngine(CheckEngineV12):
             if dev is None or not si and not c['reason'].startswith('no '):
                 continue
             malas = fuentes.impiden(dev, c['check'], si)
-            otros = ['%s: %s' % (cb['cmd'].split('|')[0].strip(), m) for cb, m in fuentes.sin_final_edgeos(dev, c['check'])] \
-                if c['check'] in ('FW-07', 'FW-08') else []   # las demás ya lo deciden con afirma_ausencia
+            otros = ['%s: %s' % (cb['cmd'].split('|')[0].strip(), m) for cb, m in
+                     fuentes.sin_final_edgeos(dev, c['check'], fuentes.PARTE_EDGEOS)]
             if malas or otros:
                 resto = c['reason'][len('evaluated'):] if c['reason'].startswith('evaluated') else '; ' + c['reason']
                 c['evaluated'], c['reason'] = 'no', fuentes.PARTE + fuentes.motivo(malas, otros) + resto

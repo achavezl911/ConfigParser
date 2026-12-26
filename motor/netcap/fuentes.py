@@ -27,6 +27,8 @@ _MARCA_RE = re.compile(r'^\s*\^\s*$')   # la línea con '^' bajo la palabra que 
 _NO_ADMITIDO_RE = re.compile(r'(?:invalid (?:input|command)|(?:un(?:known|recognized)|ambiguous|incomplete|bad) command|syntax error|'
                              r'command not found|\bnot supported\b|% ?Type "show \?"|expected (?:end of command|command name)|'
                              r'input does not match any value)', re.I)
+# De esos, los que no dicen nada del equipo: la abreviatura no alcanza o el comando quedó a medias
+_MAL_TECLEADO_RE = re.compile(r'\b(?:ambiguous|incomplete) command|expected command name', re.I)
 
 
 def estado_de_error(head, nonblank):
@@ -38,6 +40,11 @@ def estado_de_error(head, nonblank):
 def no_admitido(head):
     """True si el equipo no admite el comando ('% Invalid input' y equivalentes), entre las primeras líneas de un error."""
     return any(_NO_ADMITIDO_RE.search(t) for t in head)
+
+
+def mal_tecleado(head):
+    """True si el equipo no admite el comando por cómo se tecleó ('% Ambiguous command'): puede tenerlo."""
+    return any(_MAL_TECLEADO_RE.search(t) for t in head)
 
 
 # Lo que lleva cifras y no es un registro, en la salida de cualquier lector
@@ -94,10 +101,13 @@ CONFIG = ('parse_cisco_running_config', 'parse_running_configuration', 'parse_ed
 FINALES = {'ios': 'end', 'asa': ': end', 'pfsense': '</pfsense>'}
 
 # EdgeOS y VyOS escriben los nodos en orden alfabético [supuesto]: lo que busca una verificación no está si ya se ve algo que
-# va después. MG-08 y MG-09 miran todas las interfaces; MG-09 toma los puertos de administración de fábrica si no ve 'service'.
+# va después. MG-08 y MG-09 miran todas las interfaces.
 TRAS_EDGEOS = {'MG-01': 'service telnet', 'MG-02': 'service ssh', 'MG-03': 'service gui', 'MG-04': 'service snmp',
                'MG-05': 'system ntp', 'MG-06': 'system syslog', 'MG-07': 'system login', 'MG-08': 'interfaces z',
                'MG-09': 'interfaces z', 'MG-10': 'system config-management', 'FW-07': 'service nat', 'FW-08': 'service nat'}
+# Las que se evalúan con lo que se ve y quedan en parte si no se llega a ver algo posterior a este nodo. MG-09: sin 'service' no
+# se sabe en qué puertos escucha la administración, y no se suponen los de fábrica
+PARTE_EDGEOS = {'FW-07': 'service nat', 'FW-08': 'service nat', 'MG-09': 'service ssh'}
 # ISE no escribe 'end': la cierra su última línea [supuesto]. Estas líneas solo las escribe ISE ('cdp timer', también IOS)
 ISE_RE = re.compile(r'^(?:Generating configuration|service sshd|repository \S|logging loglevel)')
 _ISE_FINAL_RE = re.compile(r'^icmp echo \w+\s*$')
@@ -222,9 +232,39 @@ SIN_VERIFICACION = (
 SOLO_EN = {'MG-02': (('addresses', 'routes'), ('cisco_asa', 'cisco_ftd')), 'MG-09': (('pf', 'addresses', 'routes'), ('pfsense',))}
 SIN_SUPLENTE = ('FW-02',)            # la configuración trae las mismas reglas que la lista, pero no sus contadores
 SOLO_SALIDA = ('MG-02', 'MG-09')     # de las rutas solo miran la ruta por defecto
-PRUEBAN = ('ntp', 'sa', 'arp', 'vlans', 'pf')   # una salida entera de estas ya dice todo lo que hay (prueba_ausencia)
+PRUEBAN = ('ntp', 'sa', 'arp', 'vlans', 'pf')   # de estas se afirma que algo no está (prueba_ausencia)
 # Si estas quedaron evaluadas es que la configuración ya respondió, o que esa familia lo prueba: su propia regla lo decidió
 CONFIG_RESPONDE = {'MG-05': 'ntp', 'L2-01': 'vlans'}
+
+
+# Función que declara una configuración -> (sus líneas, las familias que leen su estado). Si la configuración la declara, el
+# equipo tiene sus comandos aunque los haya rechazado
+FUNCIONES = {
+    'ospf': (r'(?:router ospf|set protocols ospf)\b', ('ospf_neighbors', 'ospf_interfaces')),
+    'bgp': (r'(?:router bgp|set protocols bgp)\b', ('bgp_neighbors', 'bgp_detail')),
+    'wireguard': (r'set interfaces wireguard\b', ('wireguard',)),
+    'ipsec': (r'crypto map\b|tunnel-group \S+ type ipsec-l2l|set vpn ipsec site-to-site|crypto isakmp', ('sa', 'conns')),
+    'failover': (r'failover\b', ('failover', 'failover_history')),
+}
+_FUNCIONES_RE = dict((k, re.compile(v[0])) for k, v in FUNCIONES.items())
+
+
+def funciones(dev):
+    """Las funciones de FUNCIONES que declara la configuración del equipo."""
+    out = set()
+    for cb in dev.config_blocks:
+        if 'funciones' not in cb:   # se lee una vez por configuración
+            textos = [t.strip() for _, t in cb.get('lines', ())]
+            cb['funciones'] = set(k for k, r in _FUNCIONES_RE.items() if any(r.match(t) for t in textos))
+        out |= cb['funciones']
+    return out
+
+
+def _declarado(dev, c):
+    """Los lectores de la familia del comando si la configuración declara su función, o si no hay configuración que diga que no la
+    tiene; si no, ()."""
+    declara = funciones(dev) if dev.config_blocks else FUNCIONES
+    return next((FAMILIAS[f] for k in sorted(declara) for f in FUNCIONES[k][1] if c.get('parser') in FAMILIAS[f]), ())
 
 
 def _filtrada(c):
@@ -240,9 +280,18 @@ def mismo_comando(c):
     return c.get('parser'), c.get('ident') or ' '.join(texto.lower().split())
 
 
+def _cuenta(dev, c):
+    """False si es una copia que no se usa o un comando que el equipo no admite. Este sí cuenta, como una lectura fallida, si la
+    configuración declara su función (_declarado) y ninguna otra salida de su familia la respondió."""
+    if c.get('superseded') or not c.get('rejected'):
+        return not c.get('superseded')
+    lectores = _declarado(dev, c)
+    return bool(lectores) and not any(x.get('parser') in lectores and x['status'] == 'parsed' for x in dev.commands)
+
+
 def _vigentes(dev, parsers):
-    """Las salidas de esos lectores que cuentan: ni una copia que no se usa ni un comando que el equipo no admite."""
-    return [c for c in dev.commands if c.get('parser') in parsers and not c.get('superseded') and not c.get('rejected')]
+    """Las salidas de esos lectores que cuentan."""
+    return [c for c in dev.commands if c.get('parser') in parsers and _cuenta(dev, c)]
 
 
 def _solo_filtrada(c):
@@ -292,31 +341,35 @@ def _abarca(entera, c):
 
 def filtradas(dev, check, familias=None):
     """Salidas de operación de las que depende la verificación, pedidas con un filtro que quita líneas y sin otra entera que
-    las abarque. Una de la que no salió nada, si la familia tiene otra salida entera, es como no haberla pedido. Las
+    las abarque: otra entera de la familia puede ser de otra VRF, otra VLAN u otro protocolo. Una de la que no salió nada, si
+    hay otra entera, es como no haberla pedido, salvo en las familias de las que se afirma que algo no está (PRUEBAN). Las
     configuraciones filtradas tienen su propia regla (ayudas.afirma_ausencia)."""
     out = []
     for f in necesarias(dev, check, familias):
         cmds = _vigentes(dev, FAMILIAS[f] if f != 'config' else ())
         enteras = [c for c in cmds if c['status'] == 'parsed' and not _filtrada(c)]
         out += [c for c in cmds if _solo_filtrada(c) and not any(_abarca(e, c) for e in enteras) and
-                (c.get('records') and f not in PRUEBAN or not enteras) and c not in out]
+                (c.get('records') or f in PRUEBAN or not enteras) and c not in out]
     return out
 
 
 def impiden(dev, check, evaluada=True):
     """Salidas por las que la verificación no queda como la dejaron sus reglas. Evaluada, las incompletas y las filtradas; si ya
-    decía «no hay …», solo las que traen una parte: una vacía o con error no cambia ese motivo."""
+    decía «no hay …», solo las que traen una parte: una vacía o con error no cambia ese motivo. Una filtrada cuenta aunque ya
+    respondiera la configuración (CONFIG_RESPONDE): la verificación también la usa."""
     if not evaluada:
         return [c for c in incompletas(dev, check) if c['status'] not in SIN_CONTENIDO]
     familias = [f for f in USA.get(check, ()) if f != CONFIG_RESPONDE.get(check)]
-    return incompletas(dev, check, familias) + filtradas(dev, check, familias)
+    return incompletas(dev, check, familias) + filtradas(dev, check)
 
 
 def prueba_ausencia(dev, familia):
     """True si se puede afirmar que algo no está en lo que lee la familia: hay una salida entera y sin filtro, y ninguna otra
-    a la que le falte una parte, sin su copia entera. Un comando de más que respondió con error no quita lo que ya se sabe."""
+    a la que le falte una parte o le quite líneas un filtro, sin su copia entera. Un comando de más que respondió con error no
+    quita lo que ya se sabe."""
     enteras = [c for c in _vigentes(dev, FAMILIAS[familia]) if c['status'] == 'parsed' and not _filtrada(c)]
-    return bool(enteras) and all(c['status'] in SIN_CONTENIDO for c in incompletas(dev, '', (familia,)))
+    return bool(enteras) and all(c['status'] in SIN_CONTENIDO for c in incompletas(dev, '', (familia,))) and \
+        not filtradas(dev, '', (familia,))
 
 
 def sin_prueba(dev, familia):
@@ -330,7 +383,8 @@ def sin_prueba(dev, familia):
 def por_repetir(dev, checks=()):
     """Salidas que hay que capturar otra vez, sin las que tienen otra captura entera: las cortadas y, si de ellas depende una
     de `checks` (las evaluadas en parte), las vacías, las que respondieron con error y las pedidas con filtro."""
-    faltan = [id(c) for x in checks for c in incompletas(dev, x) + filtradas(dev, x) if c['status'] in SIN_CONTENIDO or _solo_filtrada(c)]
+    faltan = [id(c) for x in checks for c in incompletas(dev, x) + filtradas(dev, x)
+              if c['status'] in SIN_CONTENIDO or _solo_filtrada(c)]
     cmds = [c for c in dev.commands if c.get('parser') and not c.get('superseded')]
     vistas = set(mismo_comando(c) for c in cmds if c['status'] == 'parsed' and id(c) not in faltan)
     out = []
@@ -342,18 +396,27 @@ def por_repetir(dev, checks=()):
 
 
 def rechazado(dev, cmd):
-    """True si el equipo ya dijo que no admite ese comando, tecleado entero o abreviado. En modo usuario ('equipo>') no cuenta:
-    ahí rechaza también los que sí tiene."""
+    """True si el equipo ya dijo que no tiene ese comando, tecleado entero o abreviado. No lo dice si lo rechazó por cómo se tecleó,
+    en modo usuario ('equipo>') o sin privilegio (rechazó también su configuración), ni si la configuración declara su función."""
+    conf = [c for c in dev.commands if c.get('parser') in CONFIG]
+    if any(c.get('rejected') for c in conf) and all(c['status'] == 'source_error' for c in conf):
+        return False
     palabras = cmd.lower().split()
-    return any(c.get('rejected') and not c.get('user_mode') and len(c['command'].split()) == len(palabras) and
+    return any(c.get('rejected') and not (c.get('mistyped') or c.get('user_mode') or c in conf or _declarado(dev, c)) and
+               len(c['command'].split()) == len(palabras) and
                all(a.startswith(b) for a, b in zip(palabras, c['command'].lower().split())) for c in dev.commands)
 
 
-def sin_final_edgeos(dev, check):
+def visto_tras(dev, nodo):
+    """True si en alguna configuración de EdgeOS o VyOS se ve algo posterior a ese nodo."""
+    return any(cb.get('family') == 'edgeos' and cb.get('visto', '') > nodo for cb in dev.config_blocks)
+
+
+def sin_final_edgeos(dev, check, nodos=TRAS_EDGEOS):
     """[(configuración, motivo)] de EdgeOS o VyOS si en ninguna se ve un nodo posterior al que busca la verificación: las
     enteras, a las que no se les ve el final, y las pedidas con filtro. De las cortadas ya avisa `incompletas`."""
     cbs = [cb for cb in dev.config_blocks if cb.get('family') == 'edgeos']
-    if check not in TRAS_EDGEOS or any(cb.get('visto', '') > TRAS_EDGEOS[check] for cb in cbs):
+    if check not in nodos or visto_tras(dev, nodos[check]):
         return []
     return [(cb, FILTRADA if cb.get('filtered') else SIN_FINAL) for cb in cbs if cb.get('complete') or cb.get('filtered')]
 
