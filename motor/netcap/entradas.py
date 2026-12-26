@@ -39,6 +39,7 @@ class FileInfo(object):
         self.rows = 0
         self.ansi_removed = 0
         self.pager_removed = 0
+        self.pager_widths = None   # 1.8.0: espacios con que el equipo sobrescribe su marca (ancho_paginador)
         self.timestamps_removed = 0
         self.annotations_removed = 0   # líneas de anotación de la herramienta de captura (#### X [fecha] ...)
         self.commands_rejoined = 0     # comandos separados de su prompt que se reunieron con él
@@ -520,24 +521,156 @@ ANSI_CSI_RE = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 # ESC ( B (juego de caracteres), ESC > / ESC = (teclado de 'less'), CSI cortada al final de la línea, ESC suelto
 ANSI_OTHER_RE = re.compile(r'\x1b(?:[()*+\-./][A-Za-z0-9@<=>]|\[[0-?]*[ -/]*$|[@-Z\\-_=>])?')
 CONTROL_CHARS_RE = re.compile(r'[\x00-\x07\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]')
-PAGER_ERASE_RE = re.compile(r' ?(?:--More--|-- More --|<--- More --->)(?: or \(q\)uit)? ?\x08+ *\x08*')
+PAGER_ERASE_RE = re.compile(r' ?(?:--More--|-- More --|<--- More --->)(?: or \(q\)uit)? ?(\x08+)( *)(\x08*)')
 PAGER_RE = re.compile(
-    r'<--- More --->|\s?--More--(?: or \(q\)uit)?\s?|-- More --|Press any key to continue'
-    r'(?:\s*\(Q to quit\)|,? or q to quit)?|\(?\b[Qq] to quit\)?')
+    r'<--- More --->|\s?--More--(?: or \(q\)uit)?\s?|-- More --|-- \[Q quit\|[^\]]*\]|'
+    r'Press any key to continue(?:\s*\(Q to quit\)|,? or q to quit)?|\(?\b[Qq] to quit\)?')
+PAGER_QUIT_RE = re.compile(r'\s*(?:[qQ]|\^C)\s*$')   # lo que se teclea para salir del paginador
+PAGER_OVERWRITE = 8   # con menos espacios que estos tras la marca, el equipo no escribió encima: son sangría
+# Mensaje de consola (syslog de Cisco y Dell) intercalado en una salida: '%XXX-n-YYY:' con su sello delante, si lo trae
+SYSLOG_LINE_RE = re.compile(
+    r'^\s*(?:<\d+>\s*)?(?:\d\w*:\s*)*'
+    r'(?:(?:[*.]?[\w.\-/\[\]]+:\s*){0,3}[*.]?(?:(?:\d{4}\s+)?[A-Z][a-z]{2}\s+\d{1,2}(?:\s+\d{4})?\s+|\d{4}-\d\d-\d\d[T ])'
+    r'\d{1,2}:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?(?:\s+[\w.\-/]+){0,3}\s*(?::\s*)?(?:[\w.\-/\[\]]+:\s*){0,2})?'
+    r'(?:%\$ VDC-\S+ %\$\s+)?(?:%[\w\-]+:\w+\s+)?%[A-Z]\w*(?:-\w+)*-[0-7]-\w+\s?:')
 # 1.5.0 (D27): también ISO 8601 con 'T', fracción y zona ('[2026-12-04T10:43:03Z] '); con zona es referencia de hora
-TIMESTAMP_PREFIX_RE = re.compile(r'^\[(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)\] ')
+TIMESTAMP_PREFIX_RE = re.compile(r'^\[(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)\] ?')
+
+
+def _quita_sello(line):
+    """(sello, línea sin él). El sello lo pone el programa que graba, no el equipo: se quita antes de mirar la línea, porque
+    una marca de paginador entre los dos se lleva el espacio que los separa y el sello quedaría pegado al texto."""
+    m = TIMESTAMP_PREFIX_RE.match(line) if line.startswith('[') else None
+    return (m.group(1), line[m.end():]) if m else (None, line)
+
+
+def _has_pager(line):
+    return 'More' in line or 'Press any key' in line or 'to quit' in line or '[Q quit' in line
+
+
+def _cursor(m):
+    """Lo que una secuencia CSI le hace a la marca del paginador: '\r' si regresa el cursor, '\v' si borra, '' si nada."""
+    seq = m.group(0)
+    return '\r' if seq[-1] in 'DG' else '\r\v' if seq[-2:] in ('1K', '2K') else '\v' if seq[-1] in 'KJ' else ''
+
+
+# Detrás de la marca: el equipo regresó el cursor y borró o escribió encima. Un '\r' al final de la línea no borra nada
+_PAGER_ERASED_RE = re.compile(r' *(?:\x08|\r+[^\r]| {%d})' % PAGER_OVERWRITE)
 
 
 def pager_mark(line):
-    """Marca de un paginador en una línea sin limpiar: '' si no hay, 'same' si después de la marca sigue texto en la misma
-    línea, 'next' si no."""
-    if not ('More' in line or 'Press any key' in line or 'to quit' in line):
+    """Qué siguió a la última marca de un paginador, en una línea sin limpiar (docs/ARQUITECTURA.md §16.2):
+
+    ''      no hay marca, o el equipo la borró y no escribió nada más en esa línea: la salida siguió.
+    'same'  después de la marca sigue texto en la misma línea. Si es salida, la salida siguió; si es el prompt, se cortó.
+    'next'  la marca se quedó en la pantalla, o detrás está la tecla con que se salió ('q', '^C'): solo una línea con texto
+            después prueba que la salida siguió."""
+    if not _has_pager(line):
         return ''
-    line = ANSI_OTHER_RE.sub('', ANSI_CSI_RE.sub('', line))
+    line = _quita_sello(ANSI_OTHER_RE.sub('', ANSI_CSI_RE.sub(_cursor, line)).lstrip('\r\v'))[1]
     marks = list(PAGER_RE.finditer(line))
     if not marks:
         return ''
-    return 'same' if CONTROL_CHARS_RE.sub('', line[marks[-1].end():].replace('\x08', '')).strip() else 'next'
+    start, end = marks[-1].start(), marks[-1].start() + len(marks[-1].group(0).rstrip())
+    rest = CONTROL_CHARS_RE.sub('', line[end:].replace('\x08', '')).strip()
+    if rest:
+        return 'next' if PAGER_QUIT_RE.match(rest) else 'same'
+    # con texto delante, la marca no estaba en su línea: borrarla no dice que la salida siguió
+    alone = not CONTROL_CHARS_RE.sub('', line[:start].replace('\x08', '')).strip()
+    return '' if alone and _PAGER_ERASED_RE.match(line, end) else 'next'
+
+
+def _pager_spaces(line):
+    """Cada marca de la línea, con los espacios que la siguen: (inicio, fin, marca sin espacios al final, cuántos)."""
+    for m in PAGER_RE.finditer(line):
+        mark = m.group(0).rstrip()
+        end = m.start() + len(mark)
+        yield m.start(), end, mark, len(line) - end - len(line[end:].lstrip(' '))
+
+
+_PROMPT_LIKE_RE = re.compile(r'[\w.\-/@~:()\[\]]*[#>$](?: ?[a-z]|\s*$)')
+
+
+def _anchos_encima(mark, veces):
+    """Con cuántos espacios escribe encima de su marca un equipo: 9 (IOS con retrocesos) u 11 (IOS con retorno de carro) si
+    la marca trae su espacio delante; 8 si no lo trae (NX-OS), o también 9 y 11 si se repite, porque pudo perderlo al
+    copiar; en las demás, lo que mide la marca."""
+    if mark.lstrip(' ') != '--More--':
+        return (len(mark),)
+    return (9, 11) if mark[0] == ' ' else (8, 9, 11) if veces > 1 else (8,)
+
+
+def _marks(line):
+    """Cada marca que ancho_paginador mide: (fin, marca, espacios que la siguen). Una marca con retrocesos y luego espacios,
+    sin volver a retroceder, se mide por sus retrocesos."""
+    if '\x08' not in line:
+        return [(end, mark, n) for _start, end, mark, n in _pager_spaces(line)]
+    return [(m.start(2), m.group(1), len(m.group(2))) for m in PAGER_ERASE_RE.finditer(line) if not m.group(3)]
+
+
+def ancho_paginador(lines):
+    """{marca: espacios detrás de ella que son suyos} para las marcas de un archivo que perdió los retrocesos. Los demás son
+    sangría de la línea, y esa sangría decide a qué sección pertenece.
+
+    Deciden todas las marcas iguales del archivo: si una trae menos espacios que los de escribir encima, ese equipo no escribe
+    encima. Si no, gana el ancho que deja más líneas con una sangría como la de sus vecinas; si ninguno gana, el menor: ante la
+    duda, los espacios son sangría."""
+    seen, before, waiting = {}, 0, []
+    for _lineno, line, _ended in lines:
+        if '\x1b' in line:
+            line = ANSI_CSI_RE.sub('', line)
+        line = _quita_sello(line)[1].rstrip('\r').replace('\xa0', ' ')
+        if not line.strip():
+            continue
+        if not _has_pager(line):
+            before = len(line) - len(line.lstrip(' '))
+            for near in waiting:
+                near.add(before)
+            waiting = []
+            continue
+        if '\r' in line:
+            continue
+        for end, mark, n in _marks(line):
+            text = line[end + n:]
+            if not text or PAGER_QUIT_RE.match(text):
+                continue
+            near = {0}
+            if not _PROMPT_LIKE_RE.match(text):   # un prompt no tiene sangría
+                near = {before}
+                waiting.append(near)
+            seen.setdefault(mark, []).append((n, near))
+    widths = {}
+    for mark, cases in seen.items():
+        least, over = min(n for n, _near in cases), _anchos_encima(mark, len(cases))
+        # sin escribir encima: el espacio con que termina la marca, si lo trae
+        own = [1] if mark == ' --More--' else [0, 1] if '--More--' in mark else [0]
+        fits = [w for w in own + list(over) if w <= least] or [least]
+        usual = int(mark.endswith('(q)uit'))   # con cuántos espacios termina esa marca: decide el empate
+        votes = dict((w, [_encaja(n - w, near) for n, near in cases]) for w in fits)
+        if len(cases) == 1:   # con una sola marca, parecerse no basta para decir que escribió encima
+            votes.update((w, [0]) for w in over if votes.get(w) == [1])
+        widths[mark] = max(fits, key=lambda w: (sum(votes[w]), w == usual, -w))
+    return widths
+
+
+def _encaja(indent, near):
+    """2 si es la sangría de una línea vecina o, en una configuración, está entre las dos o sale un nivel; 1 si está a un
+    nivel de alguna; 0 si no se parece. Una configuración no pasa de 6 espacios."""
+    if indent in near or max(near) <= 6 and min(near) - 2 <= indent <= max(near):
+        return 2
+    return int(indent <= 6 and min(abs(indent - x) for x in near) <= 2)
+
+
+def quita_paginador(line, widths=None):
+    """Quita cada marca y solo los espacios que son de ella: los demás son sangría de la línea. widths: el resultado de
+    ancho_paginador. Devuelve (texto, cuántas marcas)."""
+    out, pos, k = '', 0, 0
+    for start, end, mark, n in _pager_spaces(line):
+        own = (widths or {}).get(mark, int(mark == ' --More--' or mark.endswith('(q)uit')))
+        out += line[pos:start]
+        pos = end + min(n, own)
+        k += 1
+    return out + line[pos:], k
 
 
 def _apply_backspaces(line):
@@ -569,9 +702,12 @@ def clean_line(line, stats):
         if new != line:
             stats.ansi_removed += 1
         line = new
+    ts, line = _quita_sello(line)
     if '\x08' in line:
         if 'More' in line:
-            line, k = PAGER_ERASE_RE.subn('', line)
+            # sin un segundo grupo de retrocesos, los espacios pueden ser sangría de la línea
+            widths = getattr(stats, 'pager_widths', None) or {}
+            line, k = PAGER_ERASE_RE.subn(lambda m: '' if m.group(3) else m.group(2)[widths.get(m.group(1), 0):], line)
             stats.pager_removed += k
         line = _apply_backspaces(line)
     if CONTROL_CHARS_RE.search(line):
@@ -582,17 +718,17 @@ def clean_line(line, stats):
             if seg.strip():
                 chosen = seg
                 break
-        line = chosen
-    if 'More' in line or 'Press any key' in line or 'to quit' in line:
-        new, k = PAGER_RE.subn('', line)
+        otro, line = _quita_sello(chosen)
+        ts = otro or ts
+    if _has_pager(line):
+        new, k = quita_paginador(line, getattr(stats, 'pager_widths', None))
         if k:
             stats.pager_removed += k
-            line = new.rstrip() if not new.strip() else new
-    ts = None
-    if line.startswith('['):
-        m = TIMESTAMP_PREFIX_RE.match(line)
-        if m:
-            ts = m.group(1)
-            line = line[m.end():]
-            stats.timestamps_removed += 1
+            otro, resto = _quita_sello(new.lstrip(' '))   # un sello detrás de la marca
+            ts, new = otro or ts, resto if otro else new
+            line = '' if not new.strip() or PAGER_QUIT_RE.match(new) else new
+    if ts is None:
+        ts, line = _quita_sello(line)
+    if ts is not None:
+        stats.timestamps_removed += 1
     return line, ts

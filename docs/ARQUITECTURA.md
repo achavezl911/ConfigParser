@@ -778,7 +778,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `ipv4` | Direcciones, máscaras y redes IPv4 |
 | `comandos` | Comparación de comandos con abreviaturas y filtros de running-config |
 | `firmas` | Líneas que solo escribe un equipo: reconocer un ASA por su sintaxis, aunque falte el encabezado |
-| `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf) |
+| `entradas` | Descubrir, clasificar, decodificar y limpiar los archivos de entrada (texto, docx, rtf); quita la marca del paginador con los espacios que son suyos (`quita_paginador`, `ancho_paginador`) y el `q` o `^C` con que se sale de él, dice si la salida siguió después de la marca (`pager_mark`), y reconoce los mensajes de consola intercalados (`SYSLOG_LINE_RE`). El sello de hora de cada línea se quita antes de mirar la marca; ante la duda, los espacios son sangría |
 | `seudonimizacion` | `Pseudonymizer` (seudónimos deterministas, solo con `seudonimizar = si`) |
 | `redaccion.contexto` | Qué es secreto por su lugar: palabras clave (también como parte de otra, `es_clave`), lugares donde esa palabra es un nombre propio (`sin_nombres`), calificadores, sintaxis que termina un valor, excepciones cerradas y formas sin palabra clave. Es el primer reconocedor (`valores`, `tapar`). No importa nada del paquete (§20.10) |
 | `redaccion.reglas` | Reglas con nombre: tipo y formato exactos de cada secreto conocido; alimentan MG-07, MG-08 y SEC-01 |
@@ -812,7 +812,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS y RouterOS adicionales, y `show running-configuration` de Dell OS10 e ISE, que no escribe `end`: no por eso está cortada, pero un corte ya visto se conserva (§21.4) |
 | `parsers.complementarios` | Parsers añadidos en Netcap 1.2.0: failover, rutas, transceptores, errores, STP, OSPF y BGP ampliados, pf |
 | `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
-| `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support`. `_close_block` es el único lugar que asigna el estado de una salida (§21.4) |
+| `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support`; decide cuándo un prompt sin nombre (CLISH de FTD, AireOS) es de otro equipo (`_other_device`, `_told_name`). `_close_block` es el único lugar que asigna el estado de una salida (§21.4) |
 | `corrida` | Clase `Run`: estado de una corrida completa |
 | `politicas.pf_redes` | Extremos y puertos de una regla de pf: alias, tablas, interfaces, listas y negación |
 | `politicas.acc` | Campos de una regla de `show access-control-config`: redes, servicios y condiciones |

@@ -259,11 +259,15 @@ class TestOrigen(_Espejo):
         e = estado(Gi1_0_1='notconnect', Gi1_0_2='connected')
         self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:5] + [' --More-- '])
         self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:5] + [' --More-- ', 'Connection closed by foreign host.'])
-        for otro in ('^C', '% Interrupted', 'Connection closed by foreign host.', 'client_loop: send disconnect: Broken pipe',
-                     '*Nov 25 10:00:00.123: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/2, changed state to down',
-                     'Nov 25 10:00:00: %SYS-5-CONFIG_I: Configured from console by admin'):
+        for otro in ('^C', '% Interrupted', 'Connection closed by foreign host.', 'client_loop: send disconnect: Broken pipe'):
             for hasta in (2, 4, 7, 8):   # tras el nombre, el rótulo del origen, los orígenes y el destino
                 self.no_evaluada(SESION, e + span(una('Gi1/0/1'))[:hasta] + [otro])
+        # un mensaje de consola no es de la salida ni la corta: el resultado es el mismo que sin él
+        for otro in ('*Nov 25 10:00:00.123: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/2, changed state to down',
+                     'Nov 25 10:00:00: %SYS-5-CONFIG_I: Configured from console by admin'):
+            for hasta in (2, 4, 7, 8):
+                salida = e + span(una('Gi1/0/1'))[:hasta]
+                self.assertEqual(self.ver(salida + [otro]), self.ver(salida))
         for hasta in (7, 8):   # al final de la línea de los orígenes o del destino
             cortada = span(una('Gi1/0/1'))[:hasta]
             self.no_evaluada(SESION, e + cortada[:-1] + [cortada[-1] + '^C'])
