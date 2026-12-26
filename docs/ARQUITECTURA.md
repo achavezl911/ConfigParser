@@ -328,6 +328,10 @@ Cambios mínimos; **no se toca** el lector PDF, la reconstrucción del diseño, 
 - La comparación (`--comparar`), la línea de comandos y el modo gráfico se conservan para desarrollo; el flujo
   del cliente no los usa.
 - `__version__` pasa a `1.2.0`.
+- **1.2.1 (1.8.0).** Una celda partida entre dos páginas puede continuar antes del encabezado repetido. El encabezado
+  se compara con la página del encabezado anterior, no con la última fila, y se reconoce por su posición: está más
+  arriba que todas las líneas de la tabla en esa página. Uno por debajo de ellas es de otra tabla con el mismo título.
+  Los PDF que ya se leían bien dan lo mismo.
 
 ### 7.3 Manejador (`motor/manejador_acp.py`)
 
@@ -488,6 +492,12 @@ Funciones puras sobre un `ParsedReport` ya analizado; sin E/S. Produce la polít
   después (coincidencia exacta). Fase 2b (C6): los valores de un objeto simple (red, host, rango, puerto) son
   siempre literales; solo los miembros de un grupo se buscan primero como nombre de objeto, y un miembro que ya está
   en la pila de expansión se toma como literal si lo es (zonas: si hay una zona con ese nombre); si no, es ciclo.
+  Desde la 1.8.0, `grupo(nombre, campo)` mira de qué tipo son los miembros: un grupo del mismo nombre pero de otro tipo
+  no cuenta. Un objeto simple del tipo del campo manda sobre un grupo, y una zona declarada también (salvo un grupo de
+  zonas que la contiene). Si hay varios grupos distintos con ese nombre y no hay uno solo que sea con seguridad del tipo,
+  el valor queda `unknown` (`ambiguous object name (X)`): tampoco se elige por descarte, porque al reporte le puede faltar
+  una definición. Una zona sin declarar con un grupo de tipo dudoso queda igual; si los miembros no dicen nada, el grupo
+  se expande, porque los reportes no siempre declaran las zonas.
 - Objetos para `objects.csv` (`kind`, `name`, `members`).
 
 #### 13.4.2 Netcap 1.4.0

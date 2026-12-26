@@ -38,6 +38,7 @@ _RE_IP = re.compile(r'^%s$' % _IPV4)
 _RE_CIDR = re.compile(r'^(%s)\s*/\s*(\d{1,2})$' % _IPV4)
 _RE_RANGO = re.compile(r'^(%s)\s*-\s*(%s)$' % (_IPV4, _IPV4))
 _RE_IPV6 = re.compile(r'^[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*(?:/\d{1,3})?$')
+_RE_VLAN = re.compile(r'^\d+(?:\s*-\s*\d+)?$')
 _RE_FQDN = re.compile(r'^(?:\*\.)?(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\.?$')
 # "TCP (6)", "TCP (6):443", "TCP (6)/443", "UDP (17)/1-65535", "ICMP (1)", "ICMP (1):8"
 _RE_PUERTO = re.compile(r'^([A-Za-z0-9-]+)\s*\(\s*(\d+)\s*\)\s*(?:[:/]\s*(.*?))?\s*$')
@@ -69,6 +70,35 @@ def _familia(o):
     return 'otro'
 
 
+# Tipos que puede tener un grupo: los de los campos que se resuelven, 'url' y 'other' (VLAN, aplicaciones...)
+TIPOS = frozenset(('network', 'port', 'zone', 'url', 'other'))
+
+
+def _tipo_objeto(o):
+    """Tipo de un objeto declarado que no es grupo."""
+    f = _familia(o)
+    if f == 'otro':
+        t = (o.otype or '').lower()
+        return 'zone' if 'zone' in t or 'interface' in t else 'other'
+    return 'network' if f == 'geo' else f
+
+
+def _tipos_literal(v):
+    """Tipos que puede tener un miembro que no es un objeto del reporte (TIPOS: no dice nada)."""
+    if literal_puerto(v)[0]:
+        return {'port'}
+    nets, motivo = literal_red(v)
+    if nets or motivo.startswith(('IPv6', 'invalid', 'reversed')):
+        return {'network'}
+    if '://' in v or ('/' in v and _RE_FQDN.match(v.split('/')[0])):
+        return {'url'}
+    if _RE_FQDN.match(v):
+        return {'network', 'url', 'zone'}   # una zona también puede llevar puntos
+    if _RE_VLAN.match(v):
+        return {'zone', 'other'}
+    return TIPOS
+
+
 class Indice(object):
     """Objetos del reporte por nombre exacto."""
 
@@ -76,6 +106,7 @@ class Indice(object):
         self.por_nombre = collections.OrderedDict()
         for o in objetos or []:
             self.por_nombre.setdefault(o.name, []).append(o)
+        self._tipos = {}        # id(grupo) -> tipos posibles
 
     def buscar(self, nombre, familias):
         """Primer objeto con ese nombre exacto cuya familia está en familias."""
@@ -83,6 +114,55 @@ class Indice(object):
             if _familia(o) in familias:
                 return o
         return None
+
+    def es_zona(self, nombre):
+        """True si el reporte declara una zona con ese nombre."""
+        return any(_familia(o) != 'group' and _tipo_objeto(o) == 'zone' for o in self.por_nombre.get(nombre, ()))
+
+    def tipos(self, grupo, pila=()):
+        """Tipos que puede tener un grupo según sus miembros, que en el FMC son todos del mismo.
+
+        TIPOS si no dicen nada (sin miembros o con nombres sin definir); vacío si se contradicen.
+        """
+        if not pila and id(grupo) in self._tipos:
+            return self._tipos[id(grupo)]
+        out = TIPOS
+        pila = pila + (grupo,)
+        for m in grupo.values:
+            m = norm(m)
+            if not m or m.lower() == ANY:
+                continue
+            posibles = set()
+            for o in self.por_nombre.get(m, ()):
+                if any(o is x for x in pila):
+                    continue
+                if _familia(o) != 'group':
+                    posibles.add(_tipo_objeto(o))
+                elif len(pila) > PROFUNDIDAD_MAX:
+                    posibles |= TIPOS
+                else:
+                    posibles |= self.tipos(o, pila)
+            out = out & (posibles or _tipos_literal(m))
+        if len(pila) == 1:
+            self._tipos[id(grupo)] = out
+        return out
+
+    def grupo(self, nombre, campo):
+        """(grupo de ese nombre para un campo 'network', 'port' o 'zone', motivo si no se puede saber cuál es).
+
+        El FMC permite el mismo nombre en grupos de tipos distintos y el reporte no dice el tipo. Si solo uno es con
+        seguridad del tipo del campo, es ese. Si ninguno lo es, uno dudoso solo vale cuando no hay otro distinto con
+        el mismo nombre: descartar a los demás no basta, porque al reporte le puede faltar la definición de un miembro.
+        """
+        grupos = [o for o in self.por_nombre.get(nombre, ()) if _familia(o) == 'group']
+        seguros = [g for g in grupos if self.tipos(g) == {campo}]
+        posibles = [g for g in grupos if campo in self.tipos(g) or not self.tipos(g)]
+        if not posibles:
+            return None, None
+        candidatos = seguros or grupos
+        if any(g.values != candidatos[0].values for g in candidatos):
+            return None, 'ambiguous object name (%s)' % nombre
+        return candidatos[0], None
 
 
 # -----------------------------------------------------------------------------
@@ -166,7 +246,12 @@ def _resolver_red(indice, nombre, out, prof, pila):
         out.desconocido('negated value (%s)' % nombre)
         return
     geo = indice.buscar(nombre, ('geo',))
-    obj = indice.buscar(nombre, ('network', 'group'))
+    obj, motivo = indice.buscar(nombre, ('network',)), None
+    if obj is None:
+        obj, motivo = indice.grupo(nombre, 'network')
+    if motivo:
+        out.desconocido(motivo)
+        return
     if obj is None and geo is not None:
         out.desconocido('geolocation (%s)' % nombre)
         return
@@ -192,7 +277,7 @@ def _resolver_red(indice, nombre, out, prof, pila):
         for m in obj.values:   # miembros de un grupo: primero como nombre de objeto
             _resolver_red(indice, m, out, prof + 1, pila + (nombre,))
         return
-    if indice.buscar(nombre, ('port', 'url', 'otro')) is not None:
+    if indice.buscar(nombre, ('port', 'url', 'otro', 'group')) is not None:
         out.desconocido('object of another type (%s)' % nombre)
         return
     _literal_red_en(out, nombre)
@@ -262,7 +347,12 @@ def _resolver_puerto(indice, nombre, out, prof, pila):
     if nombre.lower() == ANY:
         out.any = True
         return
-    obj = indice.buscar(nombre, ('port', 'group'))
+    obj, motivo = indice.buscar(nombre, ('port',)), None
+    if obj is None:
+        obj, motivo = indice.grupo(nombre, 'port')
+    if motivo:
+        out.desconocido(motivo)
+        return
     if obj is not None:
         if nombre in pila:   # miembro que ya está en la pila: literal si lo es; si no, ciclo
             p, motivo = literal_puerto(nombre)
@@ -296,7 +386,7 @@ def _resolver_puerto(indice, nombre, out, prof, pila):
         return
     p, motivo = literal_puerto(nombre)
     if motivo:
-        out.desconocido(motivo if indice.buscar(nombre, ('network', 'url', 'geo', 'otro')) is None
+        out.desconocido(motivo if indice.buscar(nombre, ('network', 'url', 'geo', 'otro', 'group')) is None
                         else 'object of another type (%s)' % nombre)
         return
     out.agregar(p)
@@ -324,21 +414,37 @@ def _resolver_zona(indice, nombre, out, prof, pila):
     if nombre.lower() == ANY:
         out.any = True
         return
-    obj = indice.buscar(nombre, ('group',))
-    if obj is not None:
-        if nombre in pila:   # miembro que ya está en la pila: zona si hay una zona (objeto no grupo) con ese
-            if indice.buscar(nombre, ('network', 'port', 'url', 'geo', 'otro')) is not None:   # nombre; si no, ciclo
-                out.agregar(nombre)
-            else:
-                out.desconocido('group cycle (%s)' % nombre)
-            return
-        if prof >= PROFUNDIDAD_MAX:
-            out.desconocido('group depth greater than %d (%s)' % (PROFUNDIDAD_MAX, nombre))
-            return
-        for m in obj.values:
-            _resolver_zona(indice, m, out, prof + 1, pila + (nombre,))
+    if nombre in pila:   # miembro que ya está en la pila: zona si hay una zona con ese nombre; si no, ciclo
+        if indice.es_zona(nombre):
+            out.agregar(nombre)
+        else:
+            out.desconocido('group cycle (%s)' % nombre)
         return
-    out.agregar(nombre)
+    obj, motivo = indice.grupo(nombre, 'zone')
+    if indice.es_zona(nombre):
+        # la zona manda sobre un grupo homónimo, salvo un grupo de zonas que la contiene
+        if obj is None or indice.tipos(obj) != {'zone'} or nombre not in [norm(m) for m in obj.values]:
+            out.agregar(nombre)
+            return
+    elif motivo:
+        out.desconocido(motivo)
+        return
+    elif obj is not None:
+        # El reporte no siempre declara las zonas: el nombre puede ser el de una zona y el grupo, de otro tipo
+        if not obj.values:
+            out.desconocido('object with no values (%s)' % nombre)
+            return
+        if indice.tipos(obj) not in ({'zone'}, TIPOS):
+            out.desconocido('ambiguous object name (%s)' % nombre)
+            return
+    if obj is None:
+        out.agregar(nombre)
+        return
+    if prof >= PROFUNDIDAD_MAX:
+        out.desconocido('group depth greater than %d (%s)' % (PROFUNDIDAD_MAX, nombre))
+        return
+    for m in obj.values:
+        _resolver_zona(indice, m, out, prof + 1, pila + (nombre,))
 
 
 def resolver_zonas(indice, valores):
