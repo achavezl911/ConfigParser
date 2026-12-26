@@ -1795,7 +1795,8 @@ class TestV12Products(unittest.TestCase):
             self.assertTrue(tablas['ip_inventory'], fuente)
         ob = os.path.join(work, 'ob')
         run = N.run_pipeline(N.Options([a_in], ob, quiet=True, diff=zpath))
-        self.assertEqual(run.tables['changes'], [])
+        self.assertEqual([(r['category'], r['change']) for r in run.tables['changes']],
+                         [('scope', 'not compared')])   # 1.8.0 (C-17): solo la fila de lo que no se compara
         self.assertTrue(os.path.isfile(os.path.join(ob, 'export', 'tables', 'changes.csv')))
         self.assertFalse(os.path.exists(os.path.join(ob, 'export', 'tables', 'cambios.csv')))
 

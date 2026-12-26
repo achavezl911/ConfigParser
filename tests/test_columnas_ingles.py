@@ -74,6 +74,9 @@ VALORES_160 = {
 }
 TABLAS_160 = {'changes': 'cambios', 'ip_inventory': 'inventario_ip'}
 
+ALCANCE = {'category': 'scope', 'device_id': '', 'object': comparacion.NOT_COMPARED, 'change': 'not compared',
+           'before': '', 'after': ''}   # 1.8.0 (C-17): primera fila de changes.csv con --diff
+
 
 def _leer_csv(path):
     with open(path, encoding='utf-8-sig', newline='') as fh:
@@ -170,9 +173,10 @@ class TestCorrida(unittest.TestCase):
         self.assertEqual(set(r['fuente'] for r in rutas), {'config', 'ejecucion'})
         self.assertIn('config_estatica', set(r['table'] for r in rutas))
         self.assertTrue(os.path.isfile(os.path.join(previo, 'tables', 'cambios.csv')))
-        self.assertEqual(self.comparar(previo, 'd160'), [])
+        self.assertEqual(self.comparar(previo, 'd160'), [ALCANCE])
         with mock.patch.object(comparacion, 'LEGACY_COLUMNS', {}):   # sin traducir la columna sí habría cambios
             falsos = self.comparar(previo, 'd160_sin')
+        self.assertEqual(falsos.pop(0), ALCANCE)
         self.assertEqual(set((r['category'], r['change']) for r in falsos), {('routes', 'removed')})
         self.assertEqual(len(falsos), len([r for r in rutas if r['fuente'] == 'config']))
 
@@ -200,7 +204,7 @@ class TestCorrida(unittest.TestCase):
         for nombre, previo in (('161', v161), ('160', self.paquete_160('sin160'))):
             with self.subTest(previo=nombre):
                 self.quitar(previo, checks)
-                self.assertEqual(self.comparar(previo, 'dsin' + nombre), [fila])
+                self.assertEqual(self.comparar(previo, 'dsin' + nombre), [ALCANCE, fila])
 
     def test_toda_verificacion_con_hallazgos_tiene_cobertura(self):
         cobertura = set(r['check'] for r in _leer_csv(os.path.join(self.tablas, 'checks_coverage.csv')))
@@ -208,7 +212,7 @@ class TestCorrida(unittest.TestCase):
                          set())
 
     def test_diff_contra_un_paquete_de_hoy(self):
-        self.assertEqual(self.comparar(os.path.join(self.salida, 'export.zip'), 'dhoy'), [])
+        self.assertEqual(self.comparar(os.path.join(self.salida, 'export.zip'), 'dhoy'), [ALCANCE])
 
     def test_ajuste_de_linea_por_hoja(self):
         """'condition' se ajusta en Findings (como antes 'condicion') y no en la hoja de comandos faltantes."""

@@ -291,12 +291,14 @@ class TestNetcap(_Base):
             with open(ruta, 'w', encoding='utf-8-sig', newline='') as fh:
                 fh.write(texto.replace(nuevo, viejo))
         run, _export = self.correr('d160', CAPTURAS, diff=previo)
-        self.assertEqual(run.tables['changes'], [])
+        alcance = [{'category': 'scope', 'device_id': '', 'object': comparacion.NOT_COMPARED, 'change': 'not compared',
+                    'before': '', 'after': ''}]   # 1.8.0 (C-17): primera fila siempre
+        self.assertEqual(run.tables['changes'], alcance)
         with mock.patch.object(comparacion, 'LEGACY_PATTERNS', {}):
             run, _export = self.correr('d160_sin', CAPTURAS, diff=previo)
         self.assertEqual(sorted((r['category'], r['change']) for r in run.tables['changes']),
                          [('devices', 'modified'), ('interfaces', 'modified')] + [('neighbors', 'added')] * 2 +
-                         [('neighbors', 'removed')] * 2)
+                         [('neighbors', 'removed')] * 2 + [('scope', 'not compared')])
 
     def test_diff_regla_de_pf(self):
         fila = {'device_id': 'lab-pf-01', 'check': 'FW-01', 'object': 'pf regla 12', 'severity': 'alta'}
