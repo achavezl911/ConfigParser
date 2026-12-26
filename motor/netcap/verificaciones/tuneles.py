@@ -107,8 +107,7 @@ def _cerrada(cb, todo=True):
 def _bloques(dev):
     """Las configuraciones que cuentan: las vigentes y las que solo perdieron por el orden de los archivos o por ser copias (P-2).
     La de arranque, solo si no hay otra."""
-    dudosas = set(c['superseded'] for c in dev.config_conflicts if c['basis'].startswith('file order'))
-    todas = dev.config_blocks + [cb for cb in dev.superseded_config_blocks if cb.get('duplicate') or cb['file'] in dudosas]
+    todas = dev.config_blocks + [cb for cb in dev.superseded_config_blocks if cb.get('duplicate') or cb.get('sin_orden')]
     return [cb for cb in todas if not cb.get('startup')] or todas
 
 

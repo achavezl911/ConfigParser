@@ -15,6 +15,9 @@ SIN_CONTENIDO = ('source_error', 'empty')   # no traen nada que contradiga a otr
 FILTRADA = 'captured with a filter'
 PARTE = 'partly evaluated: '   # así empieza el motivo de una verificación evaluada en parte
 SIN_FINAL = 'the end of the configuration is not in the capture'
+DE_GUARDADA = '; configuration taken from show startup-config (the capture has no running configuration)'
+RESTO_GUARDADA = '; what the running configuration does not show is taken from show startup-config'
+EN_GUARDADA = ' Seen in the saved configuration (show startup-config).'   # en el hallazgo
 
 # El equipo dice que no tiene eso: es una respuesta completa
 SIN_DATOS_RE = re.compile(r'(?<!command )\bnot (?:active|running|enabled|configured|found|present|in table)\b|\bno (?:entries|sessions?|active|such '
@@ -229,6 +232,10 @@ SIN_VERIFICACION = (
     'parse_show_clock', 'parse_ros_clock', 'parse_span',
 )
 
+# Salidas cuyo total importa (listas de reglas, NAT detallado, failover): de varias copias vale una, no la suma (copias.py)
+UNA_COPIA = ('parse_asa_access_list', 'parse_ftd_acc', 'parse_pf_rules', 'parse_asa_nat_detail', 'parse_pf_nat',
+             'parse_asa_failover')
+
 # Familias de USA que la verificación solo mira en unas plataformas; en las demás le basta la configuración
 SOLO_EN = {'MG-02': (('addresses', 'routes'), ('cisco_asa', 'cisco_ftd')), 'MG-09': (('pf', 'addresses', 'routes'), ('pfsense',))}
 SIN_SUPLENTE = ('FW-02',)            # la configuración trae las mismas reglas que la lista, pero no sus contadores
@@ -329,15 +336,26 @@ def incompletas(dev, check, familias=None):
     return [c for c in cmds if c['status'] in INCOMPLETAS and not _solo_filtrada(c) and mismo_comando(c) not in enteras]
 
 
+def aportan(dev, check, familias=None):
+    """Salidas incompletas que enseñan algo que la entera no trae (copias): cuentan aunque haya otra entera."""
+    familias = USA.get(check, ()) if familias is None else familias
+    return [c for c in _vigentes(dev, set(p for f in familias for p in FAMILIAS[f])) if c.get('aporta')]
+
+
 def sin_filtro(c):
     """El comando de una salida filtrada, sin su filtro ('| include x'; en RouterOS, 'where x')."""
     return re.split(r'\s*\||\swhere\s', c['command'])[0].strip()
 
 
+OTRA_TABLA = ('vrf', 'management-only')   # con estas palabras, el mismo comando enseña otra tabla
+
+
 def _abarca(entera, c):
-    """True si la salida entera trae todo lo de la filtrada: el mismo comando sin filtro, o sin su argumento."""
-    a, b = (sin_filtro(x).lower().split() for x in (entera, c))
-    return entera['parser'] == c['parser'] and b[:len(a)] == a and 'vrf' not in b[len(a):]
+    """True si la salida entera trae todo lo de la filtrada: el mismo comando sin filtro, o sin su argumento. Se compara qué
+    comando es (registro.identidad), no cómo se tecleó: 'sh ip arp' y 'show arp' abarcan a 'show ip arp | include x'."""
+    a, b = (x['ident'][:2] if x.get('ident') else (tuple(sin_filtro(x).lower().split()), ()) for x in (entera, c))
+    return entera['parser'] == c['parser'] and all(y[:len(x)] == x for x, y in zip(a, b)) and \
+        not any(w in OTRA_TABLA for x, y in zip(a, b) for w in y[len(x):])
 
 
 def filtradas(dev, check, familias=None):
@@ -361,7 +379,7 @@ def impiden(dev, check, evaluada=True):
     if not evaluada:
         return [c for c in incompletas(dev, check) if c['status'] not in SIN_CONTENIDO]
     familias = [f for f in USA.get(check, ()) if f != CONFIG_RESPONDE.get(check)]
-    return incompletas(dev, check, familias) + filtradas(dev, check)
+    return incompletas(dev, check, familias) + filtradas(dev, check) + aportan(dev, check)
 
 
 def prueba_ausencia(dev, familia):
@@ -370,14 +388,14 @@ def prueba_ausencia(dev, familia):
     quita lo que ya se sabe."""
     enteras = [c for c in _vigentes(dev, FAMILIAS[familia]) if c['status'] == 'parsed' and not _filtrada(c)]
     return bool(enteras) and all(c['status'] in SIN_CONTENIDO for c in incompletas(dev, '', (familia,))) and \
-        not filtradas(dev, '', (familia,))
+        not filtradas(dev, '', (familia,)) and not aportan(dev, '', (familia,))
 
 
 def sin_prueba(dev, familia):
     """'' si la familia prueba una ausencia; si no, el motivo para la cobertura: qué salida está incompleta o filtrada."""
     if prueba_ausencia(dev, familia):
         return ''
-    malas = incompletas(dev, '', (familia,)) or filtradas(dev, '', (familia,))
+    malas = incompletas(dev, '', (familia,)) + aportan(dev, '', (familia,)) or filtradas(dev, '', (familia,))
     return PARTE + motivo(malas) if malas else ''
 
 
@@ -424,7 +442,7 @@ def sin_final_edgeos(dev, check, nodos=TRAS_EDGEOS):
 
 def por_que(c):
     """Qué le falta a la salida, para la cobertura y para pedirla otra vez."""
-    return FILTRADA if _solo_filtrada(c) else INCOMPLETAS[c['status']]
+    return FILTRADA if _solo_filtrada(c) else INCOMPLETAS.get(c['status'], INCOMPLETAS['truncated'])
 
 
 def motivos(cmds):
@@ -439,7 +457,7 @@ def partes(dev, check, texto):
     todos = texto[len(PARTE):].split('; ')
     out = set(x for x in todos if x.endswith(textos))
     if any(re.match(r'and \d+ more$', x) for x in todos):
-        out |= set(motivos(incompletas(dev, check) + filtradas(dev, check)))
+        out |= set(motivos(incompletas(dev, check) + filtradas(dev, check) + aportan(dev, check)))
     aparte = [x for x in todos if x not in out and not re.match(r'and \d+ more$', x)]
     if aparte and not aparte[0].startswith(('no ', 'not ')):   # «no hay» no es algo que se arregle en el sitio
         out.add('; '.join(aparte))

@@ -193,4 +193,5 @@ def sin_acl_de_entrada(run, dev):
                 con_acl.add(a[3:].lower())
     return [rec for rec in dev.ifaces.values()
             if rec['nameif'] and not rec['management_only'] and not rec.get('cfg_shutdown') and
-            (rec['ipv4'] or rec.get('ip_dynamic')) and rec['nameif'].lower() not in con_acl]
+            (rec['ipv4'] or rec.get('ip_dynamic')) and rec['nameif'].lower() not in con_acl and
+            not dev.config_hides('access-group x in interface ' + rec['nameif'])]

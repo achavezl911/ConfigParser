@@ -18,6 +18,33 @@ _ENLACES = (('failover', re.compile(r'^Failover LAN Interface:\s*(\S+)\s.*?\((.+
             ('state', re.compile(r'^Link\s*:\s*(\S+)\s.*?\((.+)\)\s*$')))
 
 
+def anotar_failover(dev, fo):
+    """Lo que se sabe del failover pasa al equipo: modo, rol, estado y serie de cada unidad."""
+    dev.facts['failover'] = fo
+    if fo['state']:
+        dev.set_fact('ha_mode', 'failover %s' % fo['state'], override=True)
+    # Con filtro ('show failover | include This host|Other host') no sale 'Failover On', pero las dos unidades sí
+    # Un contexto no dice qué equipo es: no llena dev.units, y el rol queda para el prompt o la configuración
+    contexto = any(h and h['role'].endswith(' context') for h in (fo['this'], fo['other']))
+    if not contexto and (fo['state'] == 'On' or (not fo['state'] and fo['this'] and fo['other'])):
+        for which, serial, unit in (('this', fo['serial_ours'], 'this_host'),
+                                    ('other', fo['serial_mate'], 'other_host')):
+            h = fo[which]
+            if h:
+                dev.units.append({'unit': unit, 'model': h['model'], 'serial': serial, 'ha_role': h['role'],
+                                  'ha_state': h['state'], 'source': 'show failover', 'ref': h['ref']})
+
+
+def unidades_degradadas(fo):
+    """Las unidades del failover que no están como deben: la otra solo está bien en espera o activa, en cada uno de sus grupos."""
+    bad = [h for h in (fo.get('this'), fo.get('other')) if h and re.search(r'Failed|Cold Standby|Disabled', h['state'], re.I)]
+    other = fo.get('other')
+    estados = [g[1] for g in other['groups']] or [other['state']] if other else []
+    if any(x not in ('Standby Ready', 'Active') for x in estados) and other not in bad:
+        bad.append(other)
+    return bad
+
+
 def leer_failover(block, dev, ctx):
     """show failover: estado, rol y estado de cada unidad, series Ours/Mate, IP y estado de sus interfaces.
 
@@ -33,7 +60,6 @@ def leer_failover(block, dev, ctx):
     fo = {'state': '', 'unit': '', 'this': None, 'other': None, 'serial_ours': '', 'serial_mate': '',
           'enlaces': [], 'ref': block.ref()}
     host = None
-    contexto = False
     n = 0
     for ln, t in block.lines:
         s = t.strip()
@@ -56,7 +82,6 @@ def leer_failover(block, dev, ctx):
         m = c or _ANFITRION_RE.match(s)
         if m:
             host = 'this' if m.group(1) == 'This' else 'other'
-            contexto = contexto or bool(c)
             rol, estado = ('%s context' % c.group(1), c.group(2)) if c else (m.group(2), m.group(3) or '')
             fo[host] = {'role': rol, 'state': estado, 'model': '', 'groups': [],
                         'ifaces': collections.OrderedDict(), 'estados': collections.OrderedDict(), 'caidas': [],
@@ -82,20 +107,9 @@ def leer_failover(block, dev, ctx):
             n -= 1
     if fo['state'] == 'On' and not (fo['this'] and fo['other']) and not block.has_filter():
         block.truncated = True   # con failover encendido el equipo siempre escribe las dos partes
-    dev.facts['failover'] = fo
     if n:
         dev.flags.add('asa_signature')  # 'show failover' solo existe en ASA/FTD (también con '| include')
-    if fo['state']:
-        dev.set_fact('ha_mode', 'failover %s' % fo['state'], override=True)
-    # Con filtro ('show failover | include This host|Other host') no sale 'Failover On', pero las dos unidades sí
-    # Un contexto no dice qué equipo es: no llena dev.units, y el rol queda para el prompt o la configuración
-    if not contexto and (fo['state'] == 'On' or (not fo['state'] and fo['this'] and fo['other'])):
-        for which, serial, unit in (('this', fo['serial_ours'], 'this_host'),
-                                    ('other', fo['serial_mate'], 'other_host')):
-            h = fo[which]
-            if h:
-                dev.units.append({'unit': unit, 'model': h['model'], 'serial': serial, 'ha_role': h['role'],
-                                  'ha_state': h['state'], 'source': 'show failover', 'ref': h['ref']})
+    anotar_failover(dev, fo)
     return n
 
 

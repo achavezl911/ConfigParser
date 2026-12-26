@@ -344,10 +344,10 @@ def _read_fields(core, ace, net_group, spare):
     ace['dst'] = text
     if i < n and core[i] in PORT_OPS and ported:
         ace['dst_port'], i = _take_port(core, i)
-    elif i + 1 < n and core[i] == 'object-group' and not (
+    elif i + 1 < n and core[i] in ('object-group', 'object') and not (   # 1.8.0: también 'object SERVICIO'
             ace['protocol'] in NO_PORT_PROTOCOLS or _is_option(core[i + 1]) or
             net_group is not None and net_group(core[i + 1])):
-        ace['dst_port'] = 'object-group ' + core[i + 1]
+        ace['dst_port'] = '%s %s' % (core[i], core[i + 1])
         i += 2
     elif i < n and ace['protocol'] in ICMP_PROTOCOLS and (
             core[i] in ICMP_NAMES or core[i].isdecimal() and int(core[i]) <= 255):

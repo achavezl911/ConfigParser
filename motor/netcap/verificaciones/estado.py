@@ -6,6 +6,7 @@ import re
 from .. import fuentes
 from ..constantes import CONF_INFERRED, CONF_OUTPUT
 from ..modelo import iface_key
+from ..parsers.asa_estado import unidades_degradadas
 from .ayudas import _first_ref, seccion_entera
 
 
@@ -58,11 +59,7 @@ class Estado(object):
             self.cover(did, 'ST-02', True, 'evaluated')
             if fo['state'] in ('On', ''):
                 hosts = [h for h in (fo.get('this'), fo.get('other')) if h]
-                bad = [h for h in hosts if re.search(r'Failed|Cold Standby|Disabled', h['state'], re.I)]
-                other = fo.get('other')
-                estados = [g[1] for g in other['groups']] or [other['state']] if other else []
-                if any(x not in ('Standby Ready', 'Active') for x in estados) and other not in bad:
-                    bad.append(other)
+                bad = unidades_degradadas(fo)
                 # Dentro de un contexto el texto no tiene muestra real (SUPUESTOS, P09-1): no llega a 'high'
                 sev = 'medium' if any(h['role'].endswith(' context') for h in hosts) else 'high'
                 if bad:

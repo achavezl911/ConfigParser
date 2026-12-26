@@ -522,7 +522,7 @@ class TestGanchoPorComando(Base):
         self.assertNotIn(MARCA_EXC, '\n'.join(lineas))
         numero = int(re.search(r'ref segmentacion:([0-9]+)@', linea).group(1))
         with open(segmentacion.__file__, encoding='utf-8') as fh:
-            self.assertIn('res = b.parser(b, dev, ctx)', fh.read().split('\n')[numero - 1])
+            self.assertIn('res = b.parser(b, donde, ctx)', fh.read().split('\n')[numero - 1])
 
     def correr_main(self):
         with falla_en_show_version():

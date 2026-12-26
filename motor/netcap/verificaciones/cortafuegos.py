@@ -112,8 +112,11 @@ class Cortafuegos(object):
             self.cover(did, 'FW-02', False, 'cannot be evaluated from the ACP PDF (it has no hit counters); '
                        'see FL-05')
         elif is_fw and counters:
-            self.cover(did, 'FW-02', True, 'evaluated')
-            for v in counters:
+            # 1.8.0: sin saber si la lista está aplicada (vistas.build_asa_views), que nada coincida no dice que la regla sobre
+            known = [v for v in counters if not v.get('acl') or v['applied'] or 'config' not in dev.flags]
+            self.cover(did, 'FW-02', len(known) == len(counters), 'evaluated' if len(known) == len(counters) else
+                       'no access-group in the captured configuration')
+            for v in known:
                 if v['hits_acl'] == 0 and (v['hits_policy'] in (None, 0)):
                     self.add('FW-02', 'low', did, v['object'], 'User rule "%s" with zero hits.'
                              % (v['name'] or v['object']), v['ref'])

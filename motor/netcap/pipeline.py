@@ -24,7 +24,7 @@ from .corrida import Run
 from .politicas.acp import register_acp_policies
 from .consolidacion import finalize_device
 from .verificaciones.eventos import flow_rows
-from .verificaciones.motor import evaluate_checks
+from .verificaciones.motor import evaluate_checks, hallazgos_de
 from .analisis import (annotate_lifecycle, build_segmentation, build_topology, clock_offsets, config_saves,
                        diagram_ospf, diagram_ospf_areas, interface_rates, interface_vrfs, load_lifecycle,
                        mirror_sessions, syslog_paths)
@@ -129,6 +129,7 @@ def run_pipeline(opts):
         profile_file(run, info, i)   # 1.6.1 (161-H): perfil de un texto sin prompts
         # EN-B3: después del perfil, con el estado final (el modo script puede dejarlo parsed)
         run.log('File %s: %s, %d device(s)' % (info.name, info.status, len(info.devices)))
+    run.elegir_copias(hallazgos_de)   # 1.8.0 (M2)
     register_acp_policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
     devices = [run.registry[k] for k in sorted(run.registry)]
     for dev in devices:

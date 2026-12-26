@@ -55,8 +55,8 @@ def resto_tras(tokens, spec):
     return None if best is None else list(tokens[best:])
 
 
-def command_matches(cmd_tokens, spec):
-    """True si las palabras del comando cumplen la especificación.
+def desabreviar(cmd_tokens, spec):
+    """(palabras completas, argumentos) si las palabras del comando cumplen la especificación; None si no.
 
     La especificación es una cadena de palabras: 'show:2 ip:2 route:1 vrf <ARG>'.
     'palabra:n' acepta abreviaturas de al menos n letras; '<ARG>' es un argumento
@@ -67,20 +67,29 @@ def command_matches(cmd_tokens, spec):
 
     def rec(i, j):
         if j == len(specs):
-            return i == len(cmd_tokens)
+            return ((), ()) if i == len(cmd_tokens) else None
         s = specs[j]
         if s == '<REST>':
-            return True
+            return (), tuple(cmd_tokens[i:])
         optional = s.endswith('?')
         core = s[:-1] if optional else s
         if i < len(cmd_tokens) and casa_palabra(cmd_tokens[i], core):
-            if rec(i + 1, j + 1):
-                return True
-        if optional:
-            return rec(i, j + 1)
-        return False
+            resto = rec(i + 1, j + 1)
+            if resto is not None:
+                if core == '<ARG>':
+                    return resto[0], (cmd_tokens[i],) + resto[1]
+                word, _, n = core.rpartition(':')
+                return (word if word and n.isdigit() else cmd_tokens[i].lower(),) + resto[0], resto[1]
+        return rec(i, j + 1) if optional else None
 
     return rec(0, 0)
+
+
+def command_matches(cmd_tokens, spec):
+    """True si las palabras del comando cumplen la especificación (ver desabreviar)."""
+    return desabreviar(cmd_tokens, spec) is not None
+
+
 # Filtro exacto de la configuración (C-01): nunca se pide la configuración completa sin filtro.
 RUNNING_CONFIG_FILTER = 'show running-config | exclude password|passwd|secret|key|community|snmp-server|authentication|://'
 RUNNING_CONFIG_FILTER_NXOS = ('show running-config | exclude password | exclude passwd | exclude secret | exclude key | '
@@ -174,3 +183,21 @@ def exclusiones(cmd):
         if pat not in pats:
             pats.append(pat)
     return pats
+
+
+# Verbos de un filtro. En este orden: 'e' es exclude y 'i', include, como en IOS; 'except' (Dell OS10) quita lo mismo
+_FILTER_VERBS = ('include', 'exclude', 'begin', 'section', 'count', 'match', 'grep', 'egrep')
+
+
+def filtro_normal(cmd):
+    """El filtro de un comando sin sus abreviaturas ni lo que no quita nada ('| no-more'); '' si pide la salida entera."""
+    if exclusiones(cmd) in (None, []):
+        return ''
+    out = []
+    for stage in _STAGE_SPLIT_RE.split(cmd.partition('|')[2].strip()):
+        w, _, rest = ' '.join(stage.split()).partition(' ')
+        w = w.lower()
+        if w not in _NEUTRAL_STAGES:
+            verb = 'exclude' if _exclusion_word(w) else next((v for v in _FILTER_VERBS if w and v.startswith(w)), w)
+            out.append((verb + ' ' + rest).strip())
+    return ' | '.join(out)

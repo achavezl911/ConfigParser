@@ -7,6 +7,7 @@ import re
 from .. import fuentes
 from ..constantes import (CHECKS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, SEC01_EXCLUDED_TYPES, SEVERITIES,
                           UNKNOWN_DOMAIN)
+from ..modelo import _ref_inside, determine_platform
 from ..politicas.acp import ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, build_rule_views
 from ..redaccion.reglas import CLASS_CANDIDATE, CLASS_SECRET
 from ..util import _unique, host_key, ref, si_no
@@ -58,6 +59,20 @@ class CheckEngine(Administracion, Cortafuegos, Nat, Eventos, CheckEngineV12):
     def cover(self, device_id, check, evaluated, reason):
         self.coverage.append({'device_id': device_id, 'check': check, 'evaluated': si_no(evaluated),
                               'reason': reason})
+
+    def say_saved(self, devices):
+        """1.8.0 (M2): sin una configuración en uso se evalúa la guardada; si está cortada, por lo que no alcanza a mostrar. Lo dicen
+        las verificaciones que la miran y los hallazgos que salen de ella."""
+        for dev in devices:
+            dice = [t for k, t in (('config_saved', fuentes.DE_GUARDADA), ('config_saved_rest', fuentes.RESTO_GUARDADA)) if k in dev.flags]
+            for c in self.coverage if dice else ():
+                if c['device_id'] == dev.device_id and 'config' in fuentes.USA.get(c['check'], ()) and (
+                        c['evaluated'] == 'yes' or dice == [fuentes.RESTO_GUARDADA] and c['reason'].startswith(fuentes.PARTE)):
+                    c['reason'] += dice[0]
+            guardadas = [(cb['file'], cb['start'], cb['end']) for cb in dev.config_blocks if cb.get('startup')]
+            for f in self.findings if dice else ():
+                if f['device_id'] == dev.device_id and any(_ref_inside(f['evidence_ref'], *donde) for donde in guardadas):
+                    f['description'] += fuentes.EN_GUARDADA
 
     def settle(self, devices):
         """1.8.0 (M3): una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
@@ -147,6 +162,31 @@ def _any_any_dudosa(v):
     return bool(w) and v['category'] == 'user' and w['is_permit'] and w['any_any_ip'] and not v['any_any_ip']
 
 
+def hallazgos_de(run, dev, parte):
+    """1.8.0 (M2): cuántos hallazgos da por sí sola una captura, por gravedad, para elegir entre dos que se contradicen cuando no se
+    sabe cuál es posterior. `parte` es un equipo que solo la leyó a ella; lo demás sale del equipo."""
+    parte.device_id = dev.device_id
+    if parte.config_blocks:
+        parte.acl_rows = parte.cfg.get('acl_config_rows', [])
+    else:
+        parte.ifaces = dict((k, dict(rec)) for k, rec in dev.ifaces.items())
+        parte.flags = parte.flags | dev.flags
+        parte.config_blocks, parte.objects = dev.config_blocks, dev.objects
+    parte.prompt_families, parte.platform_hits = dev.prompt_families, dev.platform_hits | parte.platform_hits
+    parte.platform = determine_platform(parte)
+    for rec in parte.ifaces.values():
+        rec['domain'], rec['domain_source'] = run.resolver.resolve_iface(dev.device_id, rec)
+    eng, notas = CheckEngine(run), list(run.counter_notes)
+    eng.firewall(parte, build_rule_views(run, parte))
+    eng.nat(parte)
+    eng.state(parte)
+    if parte.config_blocks is not dev.config_blocks:
+        eng.mgmt(parte)
+        eng._fw11_fw12(parte)
+    run.counter_notes[:] = notas
+    return tuple(sum(f['severity'] == s for f in eng.findings) for s in SEVERITIES)
+
+
 def evaluate_checks(run, devices, flows):
     """Ejecuta todas las verificaciones; devuelve (hallazgos ordenados, cobertura)."""
     eng = CheckEngine(run)
@@ -196,6 +236,7 @@ def evaluate_checks(run, devices, flows):
         eng.clock(dev)
         eng.v12_checks(dev, devices_real)
     eng.cross_device(devices_real)
+    eng.say_saved(devices_real)
     eng.settle(devices_real)
     for dev in acp_devs:
         done = set(c['check'] for c in eng.coverage if c['device_id'] == dev.device_id)

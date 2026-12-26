@@ -53,6 +53,8 @@ def parse_show_clock(block, dev, ctx):
             if ci:
                 ci['ref'] = block.ref(ln)
                 dev.facts.setdefault('clock_info', ci)
+                if not ci['unsynced']:   # 1.8.0 (M2): cuándo se hizo cada captura (copias)
+                    dev.cfg['clock_seen'].append(dict((k, ci[k]) for k in ('utc', 'local', 'tz', 'ref')))
                 if ci['unsynced']:   # 1.8.0 (R-09): las marcas de todas las capturas; clock_info es de una
                     dev.cfg['clock_flags'].append({'flag': ci['flag'], 'ref': ci['ref']})
             return 1

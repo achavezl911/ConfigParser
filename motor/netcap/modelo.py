@@ -84,7 +84,7 @@ def _config_time(cb):
 def _capture_times(dev):
     """Las horas de las configuraciones en uso de una sesión, para saber si es posterior a otra. Vacío si no se sabe: sin una
     completa o si alguna completa no dice la suya. show startup-config no cuenta: su hora es la de un cambio viejo."""
-    running = [cb for cb in dev.config_blocks if not cb.get('startup')]
+    running = [cb for cb in dev.config_blocks + [c.cb for c in dev.copias if c.cb and not c.guardada] if not cb.get('startup')]
     full = [cb for cb in running if cb.get('complete') or cb.get('exclude') is not None]
     if not full or None in [_config_time(cb) for cb in full]:
         return ()
@@ -148,7 +148,9 @@ class DeviceData(object):
                   'lsdb_summary', 'bgp_rib', 'bgp_advertised', 'pf_state_stats',
                   'vrf_shown',   # 1.8.0 (R-06): VRF de una interfaz según un comando show
                   # v1.2.5: configuraciones que solo se escriben en configs_sanitized (no alimentan verificaciones)
-                  'export_config_blocks')
+                  'export_config_blocks',
+                  # 1.8.0: capturas de las que solo vale una por comando; las resuelve copias.elegir_copias
+                  'copias')
 
     def __init__(self):
         self.device_id = ''
@@ -167,6 +169,8 @@ class DeviceData(object):
         self.superseded_config_blocks = []   # configuraciones completas reemplazadas por una más reciente
         self.config_conflicts = []           # [{usada, reemplazada, criterio}]
         self.oper_seen = None                # al unir: {interfaz: cómo la vio cada sesión} (_oper_seen)
+        self.nat_vistas = []                 # 1.8.0: reglas de un show nat detail incompleto (copias)
+        self.desgloses = []                  # 1.8.0: lo que enseñó una lista incompleta debajo de cada regla (copias)
 
     # --- hechos simples ---
     def set_fact(self, key, value, override=False):
@@ -227,9 +231,19 @@ class DeviceData(object):
         return out
 
     def config_hides(self, *lineas):
-        """True si el alcance es 'filtrada' y algún patrón de exclusión casa con alguna de las líneas de ejemplo."""
-        pats = [patron_exclusion(p) for p in self.config_exclusions()]
-        return any(p is not None and p.search(ln) for p in pats for ln in lineas)
+        """True si el alcance es 'filtrada' y algún patrón de exclusión casa con alguna de las líneas de ejemplo. 1.8.0: si se suman
+        dos filtradas (copias), una línea solo falta si la quitan las dos; la que no enseña su final no prueba que se vería."""
+        if self.config_scope() != 'filtrada':
+            return False
+        filtradas = [cb for cb in self.config_blocks if cb.get('exclude') is not None]
+        pats = [[patron_exclusion(p) for p in cb['exclude']] for cb in filtradas if cb.get('closed')] or \
+            [[patron_exclusion(p) for cb in filtradas for p in cb['exclude']]]
+        return any(all(any(p is not None and p.search(ln) for p in suyos) for suyos in pats) for ln in lineas)
+
+    def puertas(self, acl):
+        """Las líneas que aplicarían esa lista en cada interfaz con nombre."""
+        nombres = sorted(set(r['nameif'] for r in self.ifaces.values() if r['nameif'])) or ['x']
+        return ['access-group %s in interface %s' % (acl, n) for n in nombres]
 
     def latest_full_config(self):
         """Última configuración completa o filtrada del equipo: bloque, marca 'Last configuration change', huella
@@ -326,6 +340,7 @@ class DeviceData(object):
             self.facts.setdefault(k, v)
         for k, rec in other.ifaces.items():
             mine = self.ifaces.get(k)
+            unir_iface(mine, rec)
             if mine is None:
                 self.ifaces[k] = rec
                 continue
@@ -375,6 +390,16 @@ class DeviceData(object):
                 self.cfg[k] = dedupe_rows(self.cfg[k])
         for a in DEDUP_LIST_ATTRS:
             setattr(self, a, dedupe_rows(getattr(self, a), DEDUP_IGNORE.get(a, ())))
+
+
+def unir_iface(mine, rec):
+    """1.8.0: lo que no depende de qué archivo se leyó antes al unir la misma interfaz: el nombre largo gana al corto. Sin una
+    anterior (None), no hay nada que hacer."""
+    if mine is None:
+        return
+    mine['interface'] = max(mine['interface'], rec['interface'], key=lambda x: (len(x), x))
+    if rec.get('oper_detail') and not mine.get('oper_detail'):   # pfSense: 'status:' dice más que las banderas
+        mine['oper'] = rec['oper']
 
 
 class Record(object):
@@ -538,6 +563,11 @@ class Block(object):
         if lineno is None:
             return ref(self.file, self.line_start, self.line_end)
         return ref(self.file, lineno)
+
+    def cmd_entero(self):
+        """1.8.0: el comando que respondió el equipo, aunque el eco haya perdido sus primeras letras."""
+        rebuilt = getattr(self, 'rebuilt', None)
+        return rebuilt[1] if rebuilt else self.cmd
 
     def base_cmd(self):
         """Comando sin filtro '|'."""

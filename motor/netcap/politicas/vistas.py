@@ -7,6 +7,7 @@ import re
 from ..constantes import PROTOCOL_NUMBERS, UNKNOWN_DOMAIN
 from ..util import to_int
 from ..ipv4 import RANGE_RE, make_net, make_net6, range_nets
+from ..comandos import filtro_normal, patron_exclusion
 from ..dominios import all_domains, iface_domain
 from ..parsers.cisco import PORT_OPS, _take_port, port_number
 from .acc import condicion, filas
@@ -449,8 +450,8 @@ def build_ftd_views(run, dev):
             for a in v['aces']:   # la ACL puede no decir que depende de una aplicación o una URL; su horario se conserva
                 a.condition = condicion(ar) or a.condition
                 a.conditional = bool(a.condition)
-            if not v['acl_rows'] and not v['parents']:
-                _add_acc_aces(dev, v, ar)   # de la ACL solo se capturó el remark de la regla
+            if not v['acl_rows'] and not v['parents'] or any(sin_resolver(dev, r) for r in v['acl_rows']):
+                _add_acc_aces(dev, v, ar)   # de la ACL solo se vio el remark, o la configuración no resuelve sus objetos
         else:
             v['action'] = v['acl_action']
     for name, ar in acc_by_name.items():
@@ -611,6 +612,51 @@ def row_services(dev, row):
     return list(dict.fromkeys(out))
 
 
+def _texto_puertos(p):
+    return '' if p == FULL_PORTS else '%d' % p[0] if p[0] == p[1] else '%d-%d' % p
+
+
+def literales(dev, row):
+    """1.8.0: las filas de una regla de la configuración con sus objetos escritos, como en el desglose de show access-list. None
+    si alguno no se resuelve o son demasiadas combinaciones: show access-list sí lo diría."""
+    combos, capped = combine(row_services(dev, row), read_addr(dev, row.get('src')), read_addr(dev, row.get('dst')))
+    if capped or any(UNREAD in s[:3] + (src, dst) for s, src, dst in combos):
+        return None
+    if not any(str(row.get(k) or '').startswith(('object ', 'object-group ')) for k in ('protocol', 'src', 'src_port', 'dst', 'dst_port')):
+        return [row]
+    return [dict(row, protocol=s[0] or 'ip', src=str(src), src_port=_texto_puertos(s[1]), dst=str(dst),
+                 dst_port=s[3] or _texto_puertos(s[2])) for s, src, dst in combos]
+
+
+def sin_resolver(dev, row):
+    """1.8.0: True si la configuración no dice a qué tráfico toca la regla (literales)."""
+    return row.get('source') == 'config' and literales(dev, row) is None
+
+
+def _sin_aplicar(dev, acl):
+    """1.8.0: True si alguna configuración enseñaría el access-group de la lista y no está. No lo dice una sin ninguno a la vista, ni
+    una con un filtro que lo quita, ni una cortada entre los access-group."""
+    lineas = dev.puertas(acl)
+    if any(t.startswith('access-group %s ' % acl) for cb in dev.config_blocks for _ln, t in cb['lines']):
+        return False   # en un fragmento del que no se supo que es de un ASA
+    for cb in dev.config_blocks:
+        if cb.get('complete') and cb.get('closed'):
+            return True
+        filtro = filtro_normal(cb['cmd'])
+        verbo, _sep, pat = filtro.partition(' ')
+        if cb.get('exclude') is not None:
+            if not any(p.search(x) for p in map(patron_exclusion, cb['exclude']) for x in lineas):
+                return True
+            continue
+        escritas = [t for _ln, t in cb['lines'] if t.strip()]
+        vistos = [i for i, t in enumerate(escritas) if t.startswith('access-group ')]
+        p = patron_exclusion(pat) if verbo in ('include', 'grep', 'egrep') and ' | ' not in filtro else None
+        if vistos and (all(p.search(x) for x in lineas) if p is not None else filtro or
+                       any(not t[0].isspace() for t in escritas[vistos[-1] + 1:-1])):
+            return True
+    return False
+
+
 def build_asa_views(run, dev):
     """Una vista por línea de ACL aplicada (access-group) en ASA."""
     views = []
@@ -618,7 +664,7 @@ def build_asa_views(run, dev):
         if acl.startswith('CSM_FW_ACL_'):
             continue
         applied = meta.get('applied', [])
-        if not applied and 'config' in dev.flags:
+        if not applied and 'config' in dev.flags and _sin_aplicar(dev, acl):
             continue
         if meta.get('control_plane'):
             continue  # ACL de control-plane: filtra tráfico hacia el equipo, no tráfico de tránsito
@@ -629,8 +675,8 @@ def build_asa_views(run, dev):
         for idx, r in enumerate(rows):
             if r['row_type'] == 'remark':
                 continue
-            by_line.setdefault(r['line'], []).append((idx, r))
-        for line, items in by_line.items():
+            by_line.setdefault((r['line'], r['action']), []).append((idx, r))   # 1.8.0: de dos capturas, dos reglas en una línea
+        for (line, _accion), items in by_line.items():
             first = items[0][1]
             v = _new_view(dev, '%s line %s' % (acl, line), '%s line %s' % (acl, line), 'user', first['action'],
                           first['ref'])

@@ -5,14 +5,15 @@ import collections
 import ipaddress
 import re
 
-from .util import _unique, host_key, si_no
+from .util import _unique, host_key, ref, si_no
 from .ipv4 import is_ipv4, make_net
-from .modelo import determine_platform, iface_key
+from .modelo import _ref_inside, determine_platform, iface_key
+from .copias import avisar_de_mas
 from .parsers.comunes import expand_vlan_list
 from .parsers.nat_cisco import reunir_nat, usar_config
 from .parsers.cisco import route_code_norm
 from .parsers.routeros import cierra_ros
-from .politicas.vistas import resolve_network_object
+from .politicas.vistas import NAce, ace_covers, literales, resolve_network_object, sin_resolver
 from .politicas.acp import finalize_acp_device
 
 
@@ -242,6 +243,35 @@ def _route_summary_check(dev):
         rec['matches'] = si_no(expected == n) if expected is not None else ''
 
 
+def _nombres_nat(toks):
+    """Los nombres de una regla de NAT como los escribe el equipo: origen, traducido y, si los hay, los del destino."""
+    j = toks.index('destination') if 'destination' in toks else len(toks)
+    return tuple(toks[:min(2, j)] + toks[j + 2:j + 4])
+
+
+def contadores_nat(run, dev):
+    """1.8.0: las reglas salieron de la configuración porque show nat detail está cortado o filtrado (copias): las que sí se
+    vieron ahí conservan sus contadores, y las que la configuración no trae se conservan enteras y se avisa."""
+    escritas = {}
+    for e in dev.cfg.get('nat_config', ()) if dev.nat_vistas else ():
+        escritas[e['ref']] = tuple(x for x in (e['original'], e['translated'], e['dst_original'], e['dst_translated']) if x)
+    nuevas = []
+    for v in dev.nat_vistas:
+        suyas = [n for n in dev.nat if (n['type'], n['real_if'], n['mapped_if']) == (v['type'], v['real_if'], v['mapped_if']) and
+                 escritas.get(n['ref']) == _nombres_nat(v['spec'].split())]
+        if suyas:
+            n = next((n for n in suyas if (n['section'], n['line']) == (v['section'], v['line'])), suyas[0])
+            n['translate_hits'], n['untranslate_hits'] = v['translate_hits'], v['untranslate_hits']
+        else:
+            v.setdefault('data_source', 'runtime')
+            nuevas.append(v)
+    dev.nat += nuevas
+    for c in dev.commands:
+        if c['parser'] == 'parse_asa_nat_detail' and any(_ref_inside(v['ref'], c['file'], c['line_start'], c['line_end']) for v in nuevas):
+            avisar_de_mas(run, dev, c, ref(c['file'], c['line_start']), ref(dev.config_blocks[-1]['file'], dev.config_blocks[-1]['start']),
+                          'it is kept')
+
+
 def finalize_v12(run, dev):
     """Completa los datos de la v1.2.0: plataforma y hostname con su fuente, HA, VLAN, port-channels, NAT."""
     f = dev.facts
@@ -271,7 +301,32 @@ def finalize_v12(run, dev):
     _merge_vlans(dev)
     _config_port_channels(dev)
     _config_nat_rules(dev)
+    contadores_nat(run, dev)
     _drop_self_discovery(dev)
+
+
+def desglosar_listas(dev):
+    """1.8.0: de una lista incompleta mandan las reglas de la configuración (copias), con el desglose que enseñó la lista donde la
+    configuración no resuelve sus objetos o trae menos. La lista solo está completa si de cada regla se sabe a qué tráfico toca;
+    si no, queda en parte, y la cobertura nombra las reglas al leerlas (§21.7)."""
+    for madre, hijas, entero in dev.desgloses:
+        lugar = next((n for n, r in enumerate(dev.acl_rows) if r is madre), None)
+        if lugar is None:
+            continue
+        escritas = literales(dev, madre)
+        propias = [dict(er, source='', hitcnt=None) for er in escritas or ()]
+        vistas = [NAce(dev, r, '', 0) for r in propias]
+        hijas = [r for r in hijas if not any(ace_covers(v, NAce(dev, r, '', 0)) for v in vistas)]
+        if not hijas:
+            continue
+        if escritas is None and not entero:
+            propias = [dict(madre, hitcnt=None)]   # ella misma, sin leer: puede tocar más de lo que enseñó la lista
+        for r in propias + hijas:
+            r.update(parent=madre, line=madre['line'], cfg_block=madre['cfg_block'], children=0)
+        madre['row_type'], madre['children'] = 'object_group_parent', len(propias) + len(hijas)
+        dev.acl_rows[lugar + 1:lugar + 1] = propias + hijas
+    if any(r['row_type'] == 'ace' and not r['inactive'] and sin_resolver(dev, r) for r in dev.acl_rows):
+        dev.flags.discard('acl_in_config')
 
 
 def merge_config_acls(dev):
@@ -377,6 +432,7 @@ def finalize_device(run, dev):
             u['model'] = model
     dev.serials = [u['serial'] for u in dev.units if u.get('serial')]
     merge_config_acls(dev)
+    desglosar_listas(dev)
     # Interfaces: IPs de standby desde show failover si la configuración no las trae
     fo = f.get('failover')
     if fo and fo.get('state') == 'On':

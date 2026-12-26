@@ -549,7 +549,8 @@ class TestP3(_Mapas):
             for capturas, vrf, n, cobertura in (
                     ([(c, '', None), (c, 'CORP', None)], 'unknown', 0, no),          # depende de la VRF
                     ([(c, '', 20), (x, 'CORP', 25)], 'unknown', 0, no),
-                    ([(c, 'PLANT', 20), (x, 'CORP', 25)], 'unknown', 0, si),         # dudosa, pero ninguna es la de la otra
+                    # dudosa, pero ninguna es la de la otra; la cortada, posterior, enseña algo que la entera no trae
+                    ([(c, 'PLANT', 20), (x, 'CORP', 25)], 'unknown', 0, ('no', 'partly evaluated: show running-config: cut')),
                     ([(fil, 'CORP', 20), (fil, '', 25)], '', 1, si),
                     ([(c, 'CORP', 20), (c, '', 25)], '', 1, si), ([(c, '', 25), (x, 'CORP', 20)], '', 1, si)):
                 with self.subTest(plat=plat, capturas=[(f == x, v, d) for f, v, d in capturas]):

@@ -12,6 +12,7 @@ import sys
 from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT,
                          FatalError, CSV_UNRECOGNIZED_MESSAGE, OLE_SIGNATURE, PROTECTED_MESSAGE,
                          TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS, WARNING_PREFIX)
+from .copias import elegir_copias
 from .util import fs_path, host_key, observe, ref, sha256_file, to_int
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
@@ -22,6 +23,8 @@ from .segmentacion import FileProcessor
 # 1.6.0 (D47): avance en consola mientras se leen las entradas
 PROGRESS_SECONDS = 5
 PROGRESS_LINE = 'Processing file %d of %d'
+# De qué hora salió que una configuración es más nueva; los demás motivos no son una hora
+RELOJES = ('Last configuration change', 'show clock', 'file order (no comparable Last configuration change)')
 CONFIG_KIND_TEXT = {'completa': 'full', 'filtrada': 'filtered'}   # tipo de la configuración reemplazada (texto)
 
 
@@ -123,19 +126,35 @@ class Run(object):
             n0 = len(reg.config_conflicts)
             reg.merge(dev)
             for c in reg.config_conflicts[n0:]:
-                msg = ('%s configuration of %s replaced by the one in %s (newer according to %s): not evaluated; '
-                       'kept in configs_sanitized' % (CONFIG_KIND_TEXT.get(c.get('kind', 'completa'), c.get('kind')),
-                                                      device_id, c['used'], c['basis']))
-                for info in self.files:
-                    if info.name == c['superseded']:
-                        info.message = (info.message + '; ' if info.message else '') + msg
-                self.warn('Device %s: %s' % (device_id, msg))
+                self.avisar_reemplazo(device_id, c)
         else:
             dev.device_id = device_id
             dev.dedupe_lists()
             self.registry[device_id] = dev
         if display:
             self.display_names.setdefault(device_id, display)
+
+    # --- copias (1.8.0, M2) ---
+    def avisar_reemplazo(self, device_id, c):
+        """Dos configuraciones que se contradicen: cuál se evalúa y por qué. En run.log y en la fila del archivo."""
+        msg = ('%s configuration of %s replaced by the one in %s (%s): not evaluated; '
+               'kept in configs_sanitized' % (CONFIG_KIND_TEXT.get(c.get('kind', 'completa'), c.get('kind')),
+                                              device_id, c['used'], (
+                                                  'newer according to ' if c['basis'] in RELOJES else '') + c['basis']))
+        for info in self.files:
+            if info.name == c['superseded']:
+                info.message = (info.message + '; ' if info.message else '') + msg
+        self.warn('Device %s: %s' % (device_id, msg))
+
+    def avisar_copias(self, msg):
+        """Dos capturas enteras del mismo comando que no dicen lo mismo. Una vez, aunque difieran en varias listas."""
+        if WARNING_PREFIX + msg not in self.logs:
+            self.warn(msg)
+
+    def elegir_copias(self, hallazgos):
+        """Con todos los archivos leídos y antes de evaluar: qué captura vale de cada comando (copias.elegir_copias)."""
+        for device_id in sorted(self.registry):
+            elegir_copias(self, self.registry[device_id], lambda dev, parte: hallazgos(self, dev, parte))
 
     # --- archivos ---
     def progress(self, i, n):
