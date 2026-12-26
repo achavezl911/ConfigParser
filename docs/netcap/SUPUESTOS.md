@@ -358,6 +358,19 @@ De memoria, sin una captura real que lo confirme:
 - **P13-3. Qué fechas ordenan capturas.** `Last configuration change` y, en NX-OS, `!Time:`. La fecha de Dell OS9 y `NVRAM config last updated` no se usan: el puerto sale `err-disabled`, con aviso.
 - **P13-4. `notconnec` de NX-OS.** El equipo recorta así `notconnect`; un puerto con IP en ese estado no da ST-03 (igual que en la 1.6.1).
 
+## Plano de administración (1.8.0)
+
+De la documentación de los fabricantes, sin una captura real que lo confirme:
+
+- **MG-A1. ACL de una `access-class` que no existe o está vacía.** En IOS e IOS-XE se supone que no restringe a nadie (MG-02, `high`), y solo se dice con la configuración completa. En NX-OS y Dell no consta qué hace el equipo: MG-02 queda en parte, con ese motivo y sin hallazgo.
+- **MG-A2. `transport input` ausente en IOS-XE.** Se avisa igual que en IOS clásico, como «inferido» y `medium`. Amplía Z-12.
+- **MG-A3. Telnet en Dell.** En OS10 el servidor está apagado si no sale `ip telnet server enable`. En OS9 no se sabe cuál es el valor por defecto: sin la orden ni su `no`, MG-01 queda en parte.
+- **MG-A4. Hora de un ASA sobre FXOS y de un contexto.** MG-05 no se evalúa aunque la configuración esté completa, salvo que haya un servidor NTP a la vista. Reemplaza la última oración de X-07. El contexto se reconoce por `<context>` en la línea `ASA Version`.
+- **MG-A5. Hora de un FTD.** La configuración nunca prueba que falte el NTP: se fija en la plataforma. Solo cuenta la salida de `show ntp`; un `show ntp associations` vacío no.
+- **MG-A6. HTTP en NX-OS.** `feature http-server` y `nxapi http port N` (con `feature nxapi`) sirven sin cifrar. Que falte el puerto de NX-API no dice nada, porque el valor por defecto depende de la versión.
+- **MG-A7. Valores enmascarados del ASA.** `password ***** encrypted` es el hash MD5 de siempre, y `pbkdf2`, uno fuerte.
+- **MG-A8. Qué archivo es la configuración (MG-10).** Lo dice el nombre: `conf`, `cfg`, `running`, `startup` o `backup`. Con otro nombre no se afirma nada.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.
