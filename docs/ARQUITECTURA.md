@@ -1444,7 +1444,8 @@ contando (SEC-01).
 
 **El mismo comando** es el mismo parser con las mismas palabras ya desabreviadas, los mismos argumentos y el mismo filtro
 (`registro.identidad`, en `ident` de cada fila de `dev.commands`): `sh access-l` y `show access-list` son uno; `sh run`, `show
-running-config` y `write terminal`, también. Un argumento o un filtro lo hacen otro. Un comando con una palabra tapada solo
+running-config` y `write terminal`, también, y los demás pares de `MISMO_COMANDO` (`show arp` y `show ip arp`, `show vlan` y `show
+vlan brief`, `pfctl -sr` y `pfctl -s rules`). Un argumento o un filtro lo hacen otro. Un comando con una palabra tapada solo
 es igual a sí mismo.
 
 **Entre dos enteras** gana la posterior, si se sabe cuál es: por el último cambio de la configuración en uso o por el `show
@@ -1488,9 +1489,10 @@ las muestras para comprobar que lo que se pierde se avisa y que el daño no **cr
 
 **Una salida de operación pedida con filtro** (`| include`, `| exclude`, `| match`; en RouterOS, `print where`) tampoco permite
 decir `evaluated`: `partly evaluated: <comando>: captured with a filter` (`filtradas`), y `missing_commands` la pide sin él.
-No cuenta si hay otra entera del mismo comando, sin filtro o sin su argumento. Otra entera de la misma familia no basta: puede
-ser de otra VRF, otra VLAN u otra versión de IKE. Si no trajo nada, sí basta, salvo en las familias de las que se afirma que
-algo no está (`PRUEBAN`: NTP, SA, ARP, VLAN y reglas de pf); con ellas tampoco se afirma la ausencia. Una configuración filtrada sigue la regla de §17.4; en EdgeOS, también FW-07 y FW-08.
+No cuenta si hay otra entera del mismo comando (§21.5: como sea que se teclee), sin filtro o sin su argumento (`_abarca`).
+Otra entera de la misma familia no basta: puede ser de otra VRF, otra VLAN u otra versión de IKE. Si no trajo nada, sí basta,
+salvo en las familias de las que se afirma que algo no está (`PRUEBAN`: NTP, SA, ARP, VLAN y reglas de pf); con ellas tampoco
+se afirma la ausencia. Una configuración filtrada sigue la regla de §17.4; en EdgeOS, también FW-07 y FW-08.
 
 **Una fila que ya decía «no …»** solo nombra la salida a la que le falta una parte (`impiden`): una vacía o con error no
 cambia ese motivo. MG-05 y L2-01, si la configuración entera ya respondió, no quedan en parte porque su comando esté vacío,

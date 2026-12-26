@@ -346,10 +346,15 @@ def sin_filtro(c):
     return re.split(r'\s*\||\swhere\s', c['command'])[0].strip()
 
 
+OTRA_TABLA = ('vrf', 'management-only')   # con estas palabras, el mismo comando enseña otra tabla
+
+
 def _abarca(entera, c):
-    """True si la salida entera trae todo lo de la filtrada: el mismo comando sin filtro, o sin su argumento."""
-    a, b = (sin_filtro(x).lower().split() for x in (entera, c))
-    return entera['parser'] == c['parser'] and b[:len(a)] == a and 'vrf' not in b[len(a):]
+    """True si la salida entera trae todo lo de la filtrada: el mismo comando sin filtro, o sin su argumento. Se compara qué
+    comando es (registro.identidad), no cómo se tecleó: 'sh ip arp' y 'show arp' abarcan a 'show ip arp | include x'."""
+    a, b = (x['ident'][:2] if x.get('ident') else (tuple(sin_filtro(x).lower().split()), ()) for x in (entera, c))
+    return entera['parser'] == c['parser'] and all(y[:len(x)] == x for x, y in zip(a, b)) and \
+        not any(w in OTRA_TABLA for x, y in zip(a, b) for w in y[len(x):])
 
 
 def filtradas(dev, check, familias=None):

@@ -192,6 +192,8 @@ class TestIdentidad(unittest.TestCase):
                                desabreviar(R.command_tokens(familia, b), s) is not None)
                 if familia != 'pfsense' and primera == spec:
                     self.assertEqual(R.identidad(familia, a), R.identidad(familia, b), (familia, a, b))
+                    for x, y in itertools.permutations((a, b)):   # y sin filtro abarca a la que lo lleva
+                        self.assertTrue(F._abarca(self.fila(familia, x), self.fila(familia, y + ' | include x')), (familia, x, y))
                     vistos += 1
         self.assertGreater(vistos, 60)
 
@@ -205,6 +207,68 @@ class TestIdentidad(unittest.TestCase):
                 ('pfsense', ('pfctl -s rules', 'pfctl -sr', 'pfctl -sr -vv', 'pfctl -s r')),
                 ('routeros', ('/ip/arp/print', '/ip arp print', '/ip arp print without-paging'))):
             self.assertEqual(len(set(R.identidad(familia, f) for f in formas)), 1, [R.identidad(familia, f) for f in formas])
+
+    # Lo que se teclea de otra forma en un mismo equipo: (familia, entera, filtradas que abarca)
+    FORMAS = (('cisco', ('show arp', 'sh arp', 'show ip arp', 'sh ip arp', 'SH IP AR')),
+              ('cisco', ('show vlan', 'show vlan brief', 'sh vl', 'sh vlan br')),
+              ('cisco', ('show ip interface brief', 'sh ip int br', 'show interface ip brief', 'sh int ip bri')),
+              ('cisco', ('show interfaces', 'sh int', 'show interface')),
+              ('cisco', ('show ip bgp summary', 'sh ip bgp sum', 'show bgp ipv4 unicast summary', 'show bgp summary')),
+              ('cisco', ('show ip ospf neighbor', 'show ospf neighbor', 'show ip ospf neighbors', 'sh ip ospf nei')),
+              ('cisco', ('show ip route', 'show route', 'sh ip ro')),
+              ('cisco', ('show ip eigrp neighbors', 'sh eigrp nei')), ('cisco', ('show vpc', 'sh vpc brief')),
+              ('cisco', ('show mac address-table', 'show mac-address-table', 'show mac-addr-table', 'sh mac add')),
+              ('cisco', ('show running-config', 'sh run', 'write terminal', 'more system:running-config')),
+              ('cisco', ('show running-configuration',)), ('edgeos', ('wg show all endpoints', 'sudo wg show all endpoints')),
+              ('edgeos', ('show ip arp', 'show arp', 'sh arp')), ('hios', ('show arp', 'sh arp')),
+              ('hios', ('show port all', 'sh port all')),
+              ('pfsense', ('pfctl -sr', 'pfctl -s rules', 'pfctl -sr -vv')), ('pfsense', ('arp -an', 'arp -a')),
+              ('pfsense', ('pfctl -sn', 'pfctl -s nat')), ('pfsense', ('ifconfig', 'ifconfig -a')),
+              ('pfsense', ('netstat -rn', 'netstat -nr')),
+              ('routeros', ('/ip/arp/print', '/ip arp print', 'ip arp print without-paging')))
+
+    @staticmethod
+    def fila(familia, cmd):
+        return {'command': cmd, 'parser': R.find_parser(familia, cmd)[0].__name__, 'ident': R.identidad(familia, cmd),
+                'filtered': '|' in cmd or ' where ' in cmd, 'status': 'parsed'}
+
+    def test_la_entera_abarca_a_la_filtrada_como_se_tecleen(self):
+        for familia, formas in self.FORMAS:
+            for entera, otra in itertools.product(formas, formas):
+                filtro = ' where interface=ether1' if familia == 'routeros' else ' | grep x' if familia == 'pfsense' else ' | include x'
+                a, b = self.fila(familia, entera), self.fila(familia, otra + filtro)
+                self.assertTrue(F._abarca(a, b), (familia, entera, otra))
+                self.assertEqual(a['ident'], self.fila(familia, otra)['ident'], (familia, entera, otra))
+
+    def test_cada_sinonimo_es_de_un_comando_del_registro(self):
+        """Ningún comando se queda con el nombre que se cambia, y FORMAS prueba cada cambio."""
+        nombres = set(R.identidad(f, ' '.join(self.formas(s)[0]))[0] for fams, s, _p, _v in R.PARSER_REGISTRY if not callable(s) for f in fams)
+        usados, cambia = set(), R.MISMO_COMANDO
+
+        class Mira(dict):
+            def __getitem__(self, k):
+                usados.add(k)
+                return dict.__getitem__(self, k)
+        R.MISMO_COMANDO = Mira(cambia)
+        try:
+            for familia, formas in self.FORMAS:
+                for forma in formas:
+                    R.identidad(familia, forma)
+        finally:
+            R.MISMO_COMANDO = cambia
+        for otro in cambia:
+            self.assertEqual([n for n in nombres if n[:len(otro)] == otro], [], otro)
+            self.assertIn(otro, usados)
+
+    def test_lo_que_ensena_otra_tabla_no_se_abarca(self):
+        for familia, entera, otra in (
+                ('cisco', 'show arp', 'show ip arp vrf A | include x'), ('cisco', 'sh ip ro', 'show ip route vrf A | include x'),
+                ('cisco', 'show route', 'show route management-only | include x'), ('cisco', 'show vlan id 10', 'show vlan brief | include x'),
+                ('cisco', 'show ip arp vrf A', 'show arp | include x'), ('cisco', 'show ip arp vrf A', 'show ip arp vrf B | include x'),
+                ('cisco', 'show interfaces Gi0/1', 'sh int | include x'), ('cisco', 'show crypto isakmp sa', 'show crypto ikev1 sa | include x'),
+                ('pfsense', 'pfctl -sn', 'pfctl -s rules | grep x')):
+            self.assertFalse(F._abarca(self.fila(familia, entera), self.fila(familia, otra)), (entera, otra))
+        self.assertTrue(F._abarca(self.fila('cisco', 'sh int'), self.fila('cisco', 'show interfaces Gi0/1 | include x')))
 
     def test_lo_que_no_es_lo_mismo(self):
         formas = ('show access-list', 'show access-list OUT_in', 'show access-list out_in', 'show access-list | include deny',
@@ -904,6 +968,53 @@ class TestOrdenConocido(_Copias):
             orden = [self.m.equipo(con(cmd, '09:00:00'), (self.m.cmd, self.m.entera)), self.m.equipo(con(cmd, '11:00:00'), (self.m.cmd, self.m.otra))]
             for run in (self.corre(*orden), self.corre(*orden[::-1])):
                 self.assertEqual(len(self.salen(run, 'ST-02')), sale, cmd)
+
+
+class TestOtraForma(_Copias):
+    """Una salida entera, tecleada como sea, vale por la que se pidió con filtro y por la cortada: lo que falta en ella falta."""
+    ARP = {'cisco': ('Protocol  Address          Age (min)  Hardware Addr   Type   Interface\n'
+                     'Internet  10.94.1.5               3   0011.2233.4455  ARPA   Vlan10'),
+           'asa': '\tINSIDE 10.94.1.5 0011.2233.4455 12'}
+    VLAN = ('VLAN Name                             Status    Ports\n---- -------------------------------- --------- ------\n'
+            '10   CAM                              active    Gi0/1')
+
+    def comprobar(self, equipo, check, enteras, filtrada, antes=()):
+        for cmd, texto in enteras:
+            sola = self.corre(equipo(*antes + ((cmd, texto),)))
+            self.assertTrue(self.salen(sola, check), (check, cmd))
+            self.assertEqual(self.cobertura(sola)[check][0], 'yes', (check, cmd))
+            for como, run in self.en_cada_orden(lambda *s: equipo(*antes + s), (cmd, texto), filtrada):
+                self.assertEqual((self.salen(run, check), self.cobertura(run)[check]), (self.salen(sola, check), self.cobertura(sola)[check]),
+                                 (como, check, cmd, filtrada[0]))
+            pedida = re.split(r'\s*\|', filtrada[0])[0]
+            corta = equipo((pedida, texto[:-4])).rstrip('\n').rsplit('\n', 1)[0]   # termina a media línea y sin prompt
+            for orden in itertools.permutations((equipo(*antes + ((cmd, texto),)), corta)):
+                run = self.corre(*orden)
+                self.assertEqual(sorted(c['status'] for c in run.devices[0].commands if c['command'] in (cmd, pedida)), ['parsed', 'truncated'])
+                self.assertEqual((self.salen(run, check), self.cobertura(run)[check]), (self.salen(sola, check), self.cobertura(sola)[check]),
+                                 (check, cmd, pedida, 'cortada', orden[0] is corta))
+
+    def test_arp(self):
+        conf = ('show running-config', config_ios('interface Vlan10', ' ip address 10.94.1.1 255.255.255.0',
+                                                  'ip route 10.99.0.0 255.255.0.0 10.94.1.77'))
+        visto = self.ARP['cisco'].split('\n')[1]
+        for filtrada in ('show ip arp | include 1.5', 'sh arp | i 1.5'):
+            self.comprobar(TestConfiguraciones.equipo, 'RT-01', [(c, self.ARP['cisco']) for c in ('sh ip arp', 'show arp', 'show ip arp')],
+                           (filtrada, visto), (conf,))
+        conf = 'show running-config', config_asa('route INSIDE 10.99.0.0 255.255.0.0 10.94.1.77 1')
+        self.comprobar(TestListas.equipo, 'RT-01', [(c, self.ARP['asa']) for c in ('sh arp', 'show arp')],
+                       ('show arp | include 1.5', self.ARP['asa']), (conf,))
+
+    def test_vlan(self):
+        conf = 'show running-config', config_ios('interface GigabitEthernet0/2', ' switchport mode access', ' switchport access vlan 20')
+        self.comprobar(TestConfiguraciones.equipo, 'L2-01', [(c, self.VLAN) for c in ('show vlan brief', 'sh vlan br', 'show vlan', 'sh vl')],
+                       ('show vlan | include CAM', self.VLAN.split('\n')[2]), (conf,))
+
+    def test_reglas_de_pfsense(self):
+        reglas = PF_RULES.split('\n', 1)[1] % 'https'   # sin el bloqueo por omisión
+        for filtrada in ('pfctl -s rules | grep Uno', 'pfctl -sr | grep Uno'):
+            self.comprobar(pf, 'FW-09', [(c, reglas) for c in ('pfctl -sr', 'pfctl -s rules')],
+                           (filtrada, reglas.split('\n')[0]))
 
 
 class TestSueltos(_Copias):
