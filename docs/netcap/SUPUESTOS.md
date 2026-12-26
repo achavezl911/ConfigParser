@@ -358,6 +358,13 @@ De memoria, sin una captura real que lo confirme:
 - **P13-3. Qué fechas ordenan capturas.** `Last configuration change` y, en NX-OS, `!Time:`. La fecha de Dell OS9 y `NVRAM config last updated` no se usan: el puerto sale `err-disabled`, con aviso.
 - **P13-4. `notconnec` de NX-OS.** El equipo recorta así `notconnect`; un puerto con IP en ese estado no da ST-03 (igual que en la 1.6.1).
 
+## Reglas del cortafuegos y ASA (1.8.0)
+
+- **C03-1. Rutas `tunneled` de ASA.** Si la configuración no escribe la distancia, se anota 255, la que muestra `show route`. Las formas `route Null0 …` y `route IF … Null0` se leen igual.
+- **C03-2. Registro remoto de ASA.** Sin `logging enable`, los `logging host` no envían nada. En un ASA tampoco sin `logging trap`, salvo que haya `logging class X trap NIVEL`; en un FTD no se exige, porque los eventos de sus reglas salen por otro camino.
+- **C03-3. Reglas de pfSense en varias líneas.** Para FW-02, las líneas seguidas de `pfctl -vvsr` con la misma etiqueta `USER_RULE: …` son una sola regla. Dos reglas distintas, seguidas y con la misma descripción, se juntan: solo sale el hallazgo si ninguna tiene paquetes.
+- **C03-4. Prefiltro de FTD.** Una regla `trust` de la ACL no pasa por el IPS, esté o no en `show access-control-config`.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.

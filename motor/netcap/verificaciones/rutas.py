@@ -24,7 +24,7 @@ class Rutas(object):
             return
         def tabla(r):
             t = (r['table'] or '').lower()
-            return '' if t in ('global', 'default', 'main', 'static_config') else t
+            return '' if t in ('global', 'default', 'main', 'static_config', 'tunneled') else t
         # 1.8.0: las estáticas de la configuración solo valen en la VRF de la que no se ve ninguna en uso ni su tabla entera:
         # las demás son de respaldo o de una interfaz apagada
         statics = [r for r in dev.routes if r['protocol'] == 'static' and r['data_source'] != 'config']
