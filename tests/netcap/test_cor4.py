@@ -379,6 +379,48 @@ class TestSalidasIncompletas(_Casos):
             self.assertEqual((self.estado(run, 'show nat detail'), len(run.devices[0].nat)), ([estado], n))
 
 
+class TestReglaPropia(_Casos):
+    """MG-11, MG-13 y L2-02 no pasan por USA: miran por su cuenta si la salida está entera. Una que acaba sin prompt no lo está."""
+    MUESTRAS = {
+        'MG-13': (('show running-config', config_ios('logging host 10.99.0.9')),
+                  ('show ip route', 'Gateway of last resort is not set\n\nS        10.95.0.0/16 [1/0] via 10.94.1.77\n'
+                                    'C        10.94.1.0/24 is directly connected, Vlan10')),
+        'L2-02': (('show monitor session all', 'Session 1\n---------\nType                   : Local Session\n'
+                                               'Source Ports           :\n    Both               : Gi1/0/9\nDestination Ports      : Gi1/0/24'),
+                  ('show interfaces status', 'Port      Name               Status       Vlan       Duplex  Speed Type\n'
+                                             'Gi1/0/1                      connected    1          a-full a-1000 10/100/1000BaseTX')),
+        'MG-11': (('show version', VERSION['ios']),
+                  ('show ntp associations', '  address         ref clock       st   when   poll reach  delay  offset   disp\n'
+                                            ' ~192.0.2.1       .INIT.          16      -     64     0  0.000   0.000 15937.')),
+    }
+
+    def test_sin_prompt_detras(self):
+        casos = sorted(self.MUESTRAS.items())
+        casos.append(('L2-02', self.MUESTRAS['L2-02'][::-1]))   # la última sesión de una lista cortada puede seguir
+        for check, salidas in casos:
+            texto = cap('lab-sw-84', *salidas)
+            sin = texto[:texto.rindex('lab-sw-84#')]
+            self.assertEqual(len(self.salen(self.corre(texto), check)), 1, check)
+            for cortada in (sin, sin + ' --More-- \nlab-sw-84#\n'):
+                run = self.corre(cortada)
+                self.assertIn(self.estado(run, salidas[1][0]), (['no_end'], ['truncated']))
+                self.assertEqual(self.salen(run, check), [], (check, cortada[-20:]))
+                self.parcial(run, check)
+
+    def test_una_copia_sin_prompt_no_contradice_a_la_entera(self):
+        """MG-13, NX-OS: que el servidor falte en una configuración sin su final no es otra versión de la configuración."""
+        conf = '!Command: show running-config\nversion 9.3(8)\nhostname lab-sw-84\n%sinterface Vlan10\n  no shutdown'
+        rutas = 'IP Route Table for VRF "default"\n\n10.95.0.0/16, ubest/mbest: 1/0\n    *via 10.94.1.77, Vlan10, [1/0], 1w2d, static'
+        entera = cap('lab-sw-84', ('show version', VERSION['nxos']), ('show ip route', rutas), (
+            'show running-config', conf % 'logging server 10.99.0.9 5 use-vrf default\n'))
+        otra = cap('lab-sw-84', ('show version', VERSION['nxos']), ('show running-config', conf % ''))
+        for texto, evaluada in ((otra[:otra.rindex('lab-sw-84#')], 'yes'), (otra, 'no')):
+            for orden in ((entera, texto), (texto, entera)):
+                run = self.corre(*orden)
+                self.assertEqual(self.cobertura(run)['MG-13'][0], evaluada, self.cobertura(run)['MG-13'])
+                self.assertEqual(len(self.salen(run, 'MG-13')), int(evaluada == 'yes'))
+
+
 class TestPresentacion(_Casos):
     """Una fila por salida que falta, no por verificación; y lo cortado se pide otra vez."""
 

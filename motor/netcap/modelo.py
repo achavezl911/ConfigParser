@@ -440,6 +440,11 @@ class Block(object):
         """True si el comando pide solo una parte; '| no-more' y '| cat' no quitan nada."""
         return exclusiones(self.cmd) not in (None, [])
 
+    def sin_final(self):
+        """1.8.0: True si le puede faltar una parte: se cortó, o el archivo acaba sin prompt detrás. Lo que no se ve en ella no
+        prueba que no esté."""
+        return self.truncated or self.no_end
+
 
 def determine_platform(dev):
     """Plataforma por prioridad de firmas de contenido; si no hay, por el estilo de prompt.

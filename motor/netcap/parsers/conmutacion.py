@@ -507,7 +507,7 @@ def _sessions_shown(block, dev, sessions, last, other):
     sesiones, solo si la salida no dice otra cosa). Si la salida se cortó, la última queda sin terminar ('cut')."""
     if exclusiones(block.cmd) not in (None, []):
         return
-    cut = block.truncated or last < block.paged or interrupted(block)
+    cut = block.sin_final() or last < block.paged or interrupted(block)
     said = {}
     for i, c in enumerate(sessions):
         s = said.setdefault(c['session'], {'kinds': [], 'sources': [], 'dest': [], 'filter': '', 'cut': False, 'ref': c['ref']})

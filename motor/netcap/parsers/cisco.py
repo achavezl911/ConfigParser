@@ -580,8 +580,8 @@ _ROUTE_LINE_RE = re.compile(
 def _is_whole_route_table(block):
     """show ip route [vrf X|all|*], sin protocolo, prefijo ni filtro, y con la salida sin cortar: tras la última marca del
     paginador sigue la tabla, no otro texto (cierre de la sesión, mensaje de consola)."""
-    if block.truncated or block.paged and not any(ln >= block.paged and _ROUTE_LINE_RE.match(t.expandtabs())
-                                                  for ln, t in block.lines):
+    if block.sin_final() or block.paged and not any(ln >= block.paged and _ROUTE_LINE_RE.match(t.expandtabs())
+                                                    for ln, t in block.lines):
         return False
     rest = resto_tras(command_tokens('cisco', block.cmd), 'show:2 ip:2 route:1')
     return rest is not None and not block.has_filter() and (not rest or len(rest) == 2 and casa_palabra(rest[0], 'vrf'))

@@ -1422,6 +1422,10 @@ ST-03 deja en duda un puerto caído si lo que falta de la configuración podría
 rutas estáticas en uso; las de la configuración solo cuentan en una VRF cuya tabla no se capturó entera, y nunca por una
 interfaz apagada.
 
+**Las de regla propia** (`SIN_FUENTE`). MG-11, MG-13, L2-02 y L2-03 deciden al leer si la tabla, la lista de puertos o la
+de sesiones está entera, con `Block.sin_final()`: ni cortada ni con el archivo acabado sin prompt. Entre varias capturas, una
+configuración sin su final aporta lo que trae, pero no contradice a la que nombra un servidor.
+
 **Presentación.** `coverage.md` agrupa por motivo, primero lo parcial, y lista cada salida incompleta con su estado.
 `missing_commands.txt` vuelve a pedir lo cortado y, si una verificación lo necesita, lo vacío o con error, salvo que haya
 otra captura entera. La consola y el HTML cuentan aparte lo parcial.
