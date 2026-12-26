@@ -25,6 +25,9 @@ def _es_peer_status(block):
 # Un '*' delante de un servidor que la tabla no lee: un IPv6 (a veces solo en su línea) o cualquier nombre seguido de
 # refid y estrato. Las leyendas de las marcas y los mensajes de consola no tienen esa forma.
 _NTP_SELECTED_RE = re.compile(r'^\s*\*~?\s*(?:(?=\S*::|(?:[0-9A-Fa-f]+:){7})[0-9A-Fa-f:.]+(?:\s|$)|\S+\s+\S+\s+\d{1,2}\s)')
+# Tabla de fuentes de ISE 3 (chrony): '^* 10.0.0.5   3  10   377   512   +123us[ +130us] +/-   25ms'. '^' es un servidor y '=' un
+# par; '*' es el elegido. Las filas '#' (reloj local) no son un servidor
+_NTP_CHRONY_RE = re.compile(r'^\s*[\^=]([*+\-x?~])\s*(\S+)\s+(\d{1,2})\s+(\d+)\s+([0-7]+)\s+(?:-|\d+[smhdy]?)\s')
 _NTP_STATUS_RE = re.compile(r'^\s*Clock is (un)?synchroni[sz]ed(?:,\s*stratum (\d+))?', re.I)
 
 
@@ -32,6 +35,17 @@ def _ntp_synced(status):
     """True si el estado escrito dice que sincroniza ('synchronized', 'In Sync'); no con 'unsynchronized' ni 'Not Synched'."""
     return bool(re.search(r'\b(?:synchroni[sz]ed|sync(?:h?ed)?)\b', status, re.I)) and \
         not re.search(r'\bnot?\b|\bout of\b', status, re.I)
+
+
+def _ntp_chrony(dev, block, ln, m, first):
+    """Una fila de la tabla de fuentes de ISE 3: manda sobre la de la lista de servidores, que solo trae la dirección."""
+    mark, server, stratum, _poll, reach = m.groups()
+    old = [r for r in dev.ntp_assoc[first:] if r['server'].lower() == server.lower() and r['synced'] is None]
+    if old:
+        old[0].update({'stratum': stratum, 'reach': reach, 'status': mark.strip(), 'synced': mark == '*', 'ref': block.ref(ln)})
+        return old[0]
+    _ntp(dev, block, ln, server, '', stratum, reach, mark.strip(), mark == '*')
+    return dev.ntp_assoc[-1]
 
 
 def _ntp_state(dev, block, synced, rows=(), text=''):
@@ -67,8 +81,25 @@ def parse_ntp(block, dev, ctx):
     ise_sync = ''
     in_ise = False
     peer_status = _es_peer_status(block)
+    chrony = []
+    ftd = []
+    local = False
     for ln, t in block.lines:
         s = t.rstrip()
+        m = _NTP_CHRONY_RE.match(s + ' ')
+        if m:
+            chrony.append(_ntp_chrony(dev, block, ln, m, first))
+            continue
+        m = re.match(r'^\s*NTP Server\s*:\s*(\S+)$', s)   # FTD: una ficha por servidor
+        if m:
+            _ntp(dev, block, ln, m.group(1), '', '', '', '', None)
+            ftd.append(dev.ntp_assoc[-1])
+            continue
+        m = re.match(r'^\s*Status\s*:\s*(\S.*)$', s)
+        if m and ftd:
+            ftd[-1]['status'] = ftd[-1]['status'] or m.group(1)
+            continue
+        local = local or bool(re.match(r'\s*#\*\s*\S+\s+\d', s))
         selected = selected or bool(_NTP_SELECTED_RE.match(s))
         unsynced = unsynced or bool(re.match(r'\s*unsynchroni[sz]ed\b', s))   # ISE
         m = re.search(r'\bsynchroni[sz]ed to (?:NTP server|local)\s*\(?(\d+\.\d+\.\d+\.\d+)?', s)
@@ -97,16 +128,25 @@ def parse_ntp(block, dev, ctx):
             _ntp(dev, block, ln, m.group(2), '' if nx else m.group(3), m.group(4), reach, mark,
                  '*' in mark)
             n += 1
-    if ise_sync:
-        for r in dev.ntp_assoc:
-            if r['server'] == ise_sync and r['synced'] is None:
-                r['synced'] = True
-    for r in dev.ntp_assoc:
-        if r['synced'] is None:
-            r['synced'] = False
     rows = dev.ntp_assoc[first:]
-    # La lista de servidores de ISE, sola, no dice si sincronizan
-    if selected or rows and (unsynced or any(r['stratum'] for r in rows)):
+    if chrony:
+        # '+' y '-' solo salen junto a un elegido '*'; sin él, o con el reloj local elegido ('#*'), no se sabe
+        synced = any(r['synced'] for r in chrony)
+        _ntp_state(dev, block, synced or (None if local or any(r['status'] in ('+', '-') for r in chrony) else False), chrony)
+        return len(rows)
+    if ftd:
+        # 'Being Used' es el elegido. Sin ninguno no se sabe: no hay muestra de cómo escribe FTD un servidor caído
+        used = any(r['status'].lower() == 'being used' for r in ftd)
+        for r in ftd:
+            r['synced'] = r['status'].lower() == 'being used' if used else None
+        _ntp_state(dev, block, used or None, ftd)
+        return len(rows)
+    # La lista de servidores de ISE, sola, no dice si sincronizan: synced queda vacío
+    known = selected or unsynced or any(r['stratum'] for r in rows)
+    for r in rows:
+        if r['synced'] is None and known:
+            r['synced'] = bool(ise_sync) and r['server'] == ise_sync
+    if selected or rows and known:
         _ntp_state(dev, block, selected or any(r['synced'] for r in rows), rows)
     return n
 
@@ -163,9 +203,67 @@ def parse_show_hostname(block, dev, ctx):
     return 0
 
 
+_CAT_STACK_RE = re.compile(r'^\s*\*?\s*(\d+)\s+\d+\s+(\S+)\s+(?:(\S+)\s+)?[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}\s', re.I)
+
+
+def _cat_stack(block, dev):
+    """show module de una pila Catalyst ('Switch Ports Model Serial No.'): modelo y serie de cada miembro, en la misma unidad
+    que show switch y show version. Con otra serie es otro equipo."""
+    n = 0
+    table = False
+    for ln, t in block.lines:
+        if re.match(r'^\s*Switch\s+Ports\s+Model\s+Serial No', t):
+            table = True
+            continue
+        m = _CAT_STACK_RE.match(t) if table else None
+        if not m:
+            continue
+        unit, model, serial = 'switch %s' % m.group(1), m.group(2), m.group(3) or ''
+        found = [u for u in dev.units if u['unit'] == unit and (not u['serial'] or not serial or u['serial'] == serial)]
+        if found:
+            found[0]['model'], found[0]['serial'] = found[0]['model'] or model, found[0]['serial'] or serial
+        else:   # la misma fuente que show switch: así show version completa esta fila en vez de agregar otra
+            dev.units.append({'unit': unit, 'model': model, 'serial': serial, 'ha_role': '', 'ha_state': '',
+                              'source': 'show switch', 'ref': block.ref(ln)})
+        n += 1
+    return n
+
+
+def _cat_modules(block, dev):
+    """show module de un chasis Catalyst ('Mod Ports Card Type Model Serial No.'), por columnas. En un VSS cada chasis trae su
+    tabla, y los números de módulo se repiten: el nombre lleva también el del chasis."""
+    cols = None
+    chassis = ''
+    n = 0
+    for ln, t in block.lines:
+        t = t.expandtabs().rstrip()
+        m = re.match(r'^\s*Switch Number:\s*(\d+)', t)
+        if m:
+            chassis = 'switch %s ' % m.group(1)
+        if re.match(r'^\s*Mod\s+Ports\s+Card Type\s+Model\s+Serial No', t):
+            cols = (t.index('Card Type'), t.index('Model'), t.index('Serial No'), None)
+            continue
+        if re.match(r'^\s*Mod\s', t):
+            cols = None   # las tablas de abajo repiten 'Mod' con otras columnas
+        m = re.match(r'^\s*(\d+)\s+\d+\s', t)
+        if cols is None or not m:
+            continue
+        if all(len(t) <= c or t[c - 1] == ' ' for c in cols[:3]):
+            descr, pid, sn = [t[a:b].strip() for a, b in zip(cols, cols[1:])]
+        else:   # un valor más ancho que su columna corre a los demás
+            descr, pid, sn = (t[m.end():].strip().rsplit(None, 2) + ['', ''])[:3]
+        dev.inventory.append({'name': '%smodule %s' % (chassis, m.group(1)), 'descr': descr, 'pid': pid, 'vid': '', 'sn': sn,
+                              'card': True, 'ref': block.ref(ln)})   # una tarjeta: su serie no es la del chasis
+        n += 1
+    return n
+
+
 @_p2(('cisco',), ['show:2 module:3'])
 def parse_show_module(block, dev, ctx):
-    """show module (NX-OS, ASA): módulos y series como componentes de inventario."""
+    """show module (NX-OS, ASA, Catalyst): módulos y series como componentes de inventario; en una pila, sus miembros."""
+    cat = _cat_stack(block, dev) or _cat_modules(block, dev)
+    if cat:
+        return cat
     asa = leer_modulos(block.lines)
     if asa:
         dev.inventory.extend({'name': 'module %s' % x['mod'], 'descr': x['descr'], 'pid': x['pid'], 'vid': '',
