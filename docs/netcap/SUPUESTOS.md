@@ -218,7 +218,7 @@ El libro Excel y el autochequeo se leen en flujo. La memoria crece con los regis
 - **FW-03.** Cobertura ACE por ACE contra **una** ACE anterior de otra regla; no se evalúa la unión de varias ACE. Solo se analizan reglas de usuario.
 - **FW-04 y FW-10.** «Permiso explícito» significa que la regla nombra el puerto; `ip` o `any` no cuentan.
 - **FW-05 y FW-06.** Solo FTD con `show access-control-config`. `Trust` cuenta como permiso.
-- **FW-07.** Cuentan los NAT estáticos, `rdr` y `binat` cuyo lado traducido está en una interfaz EXTERNAL. No cuenta el NAT de identidad (original = traducido).
+- **FW-07.** Cuentan los NAT estáticos, `rdr`, `binat`, 1:1 y port-forward cuyo lado traducido está en una interfaz EXTERNAL o THIRD-PARTY, según el mapa o, sin él, por su IP pública o por la ruta por defecto. No cuentan la identidad (con o sin `/32`), las reglas apagadas ni las `unidirectional` escritas desde dentro. `destination static` desde la interfaz externa sí cuenta aunque sea `unidirectional`: esa opción solo impide que el destino inicie la conexión, y se sigue pudiendo entrar. Si no se sabe si la interfaz es externa, la regla no se evalúa y se cuenta.
 - **FW-09.** Se consideran permisivas las acciones por defecto `Allow`, `Trust`, `Monitor`, «Intrusion Prevention» y «Network Discovery». En pfSense se busca una regla `block` sin `quick`, de any a any y sin interfaz.
 - **FL.** «Permitido» es toda acción que no contenga block/deny/drop/reset/reject. FL-04 exige dominios distintos.
 - **Fechas de flujos.** `first_seen` y `last_seen` toman el mínimo y el máximo lexicográfico del texto tal como viene, sin convertir zona horaria.
