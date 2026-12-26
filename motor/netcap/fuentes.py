@@ -11,6 +11,8 @@ import re
 INCOMPLETAS = {'source_error': 'answered with an error', 'truncated': 'cut', 'empty': 'empty',
                'no_end': 'the file ends without a prompt after it', 'no_records': 'format not recognized',
                'parser_error': 'could not be read'}
+SIN_CONTENIDO = ('source_error', 'empty')   # no traen nada que contradiga a otra salida entera de la misma familia
+FILTRADA = 'captured with a filter'
 PARTE = 'partly evaluated: '   # así empieza el motivo de una verificación evaluada en parte
 SIN_FINAL = 'the end of the configuration is not in the capture'
 
@@ -31,7 +33,8 @@ def estado_de_error(head, nonblank):
 
 # Lo que lleva cifras y no es un registro, en la salida de cualquier lector
 _LEYENDA_RE = re.compile(r'^\s*(?:Codes?:|Flags?:|Capability|Legend|Load for|Time source|Status codes|Origin codes|RPKI|\S{1,3}\s+-\s+\w)|'
-                         r'(?:,|\s)\S{1,3} - \w+.*,|\*\s*(?:sys\.peer|master)|^\s*#')
+                         r'(?:,|\s)\S{1,3} - \w+.*,|\*\s*(?:sys\.peer|master)|^\s*#|'
+                         r'%[A-Z][\w-]*-[0-7]-\w+:')   # el último, un mensaje de consola en medio de la salida
 _EN_CERO_RE = re.compile(r'^[^\d]*\b0\b[^\d]*$')
 
 # Lo que escribe cada equipo cuando no hay registros y lleva cifras: encabezados, totales en cero, sesiones caídas. Un lector
@@ -85,8 +88,8 @@ FINALES = {'ios': 'end', 'asa': ': end', 'pfsense': '</pfsense>'}
 TRAS_EDGEOS = {'MG-01': 'service telnet', 'MG-02': 'service ssh', 'MG-03': 'service gui', 'MG-04': 'service snmp',
                'MG-05': 'system ntp', 'MG-06': 'system syslog', 'MG-07': 'system login', 'MG-08': 'interfaces z',
                'MG-09': 'service ssh', 'MG-10': 'system config-management', 'FW-07': 'service nat', 'FW-08': 'service nat'}
-# ISE no escribe 'end': la cierra su última línea [supuesto]. Estas líneas solo las escribe ISE.
-ISE_RE = re.compile(r'^(?:Generating configuration|service sshd|repository |logging loglevel|cdp timer)')
+# ISE no escribe 'end': la cierra su última línea [supuesto]. Estas líneas solo las escribe ISE ('cdp timer', también IOS)
+ISE_RE = re.compile(r'^(?:Generating configuration|service sshd|repository \S|logging loglevel)')
 _ISE_FINAL_RE = re.compile(r'^icmp echo \w+\s*$')
 
 
@@ -110,15 +113,10 @@ def config_cerrada(familia, lines):
     return familia in FINALES and FINALES[familia] in ultimas
 
 
-def cierre_final(parser, lines):
-    """True si lo último que se ve de una configuración es su propio final: lo que haya detrás no le quita nada."""
-    return parser in CONFIG and next((t.strip() for _, t in reversed(lines) if t.strip()), '') in FINALES.values()
-
-
-def trae_cierre(parser, lines, por_partes):
-    """True si da igual que el archivo acabe ahí: la configuración trae a la vista su final, o se pidió con filtro y
-    entonces nunca prueba que algo falte."""
-    return parser in CONFIG and (por_partes or any(config_cerrada(f, lines) for f in FINALES))
+def trae_cierre(parser, lines):
+    """True si es una configuración que trae a la vista su propio final: lo que haya detrás (la marca del paginador, el fin del
+    archivo) no le quita nada."""
+    return parser in CONFIG and any(config_cerrada(f, lines) for f in tuple(FINALES) + ('ise',))
 
 
 # =============================================================================
@@ -162,9 +160,10 @@ FAMILIAS = {
 
 # Verificación -> familias que mira. Una salida incompleta de cualquiera la deja evaluada en parte.
 _FW = ('acl', 'acp', 'pf', 'config')
+_FW_DOM = _FW + ('addresses',)   # comparan dominios, y un dominio sale de las direcciones de las interfaces
 USA = {
-    'FW-01': _FW, 'FW-02': _FW, 'FW-03': _FW, 'FW-04': _FW, 'FW-05': _FW, 'FW-06': _FW, 'FW-09': _FW, 'FW-10': _FW,
-    'FW-07': ('nat', 'config'), 'FW-08': ('nat', 'config'), 'FW-11': ('config', 'acl'), 'FW-12': ('config',),
+    'FW-01': _FW, 'FW-02': _FW, 'FW-03': _FW, 'FW-05': _FW, 'FW-09': _FW, 'FW-04': _FW_DOM, 'FW-06': _FW_DOM, 'FW-10': _FW_DOM,
+    'FW-07': ('nat', 'config', 'addresses'), 'FW-08': ('nat', 'config'), 'FW-11': ('config',), 'FW-12': ('config',),
     'MG-01': ('config',), 'MG-02': ('config', 'addresses', 'routes'), 'MG-03': ('config',), 'MG-04': ('config', 'snmp'),
     'MG-05': ('config', 'ntp'), 'MG-06': ('config',), 'MG-07': ('config',), 'MG-08': ('config',),
     'MG-09': ('config', 'pf', 'addresses', 'routes'), 'MG-10': ('config',),
@@ -214,9 +213,17 @@ SIN_SUPLENTE = ('FW-02',)            # la configuración trae las mismas reglas 
 SOLO_SALIDA = ('MG-02', 'MG-09')     # de las rutas solo miran la ruta por defecto
 
 
+def _filtrada(c):
+    """'| no-more' o '| cat' solo evitan el paginador: no son un filtro (comandos.exclusiones)."""
+    return c.get('filtered', '|' in c['command'])
+
+
 def mismo_comando(c):
     """Qué comando es, para saber si otra captura es copia suya. 'ident' (registro.identidad) no depende de cómo se tecleó."""
-    return c.get('parser'), c.get('ident') or ' '.join(c['command'].lower().split())
+    texto = c['command'] if _filtrada(c) else c['command'].split('|')[0]
+    if texto.startswith('/'):
+        texto = texto.replace('/', ' ')   # RouterOS: '/ip/arp/print' (v7) y '/ip arp print' (v6)
+    return c.get('parser'), c.get('ident') or ' '.join(texto.lower().split())
 
 
 def _vigentes(dev, parsers):
@@ -244,10 +251,32 @@ def incompletas(dev, check, familias=None):
 
 
 def prueba_ausencia(dev, familia):
-    """True si se puede afirmar que algo no está en lo que lee la familia: hay una salida entera y sin filtro, y ninguna
-    incompleta sin su copia entera."""
-    enteras = [c for c in _vigentes(dev, FAMILIAS[familia]) if c['status'] == 'parsed' and '|' not in c['command']]
-    return bool(enteras) and not incompletas(dev, '', (familia,))
+    """True si se puede afirmar que algo no está en lo que lee la familia: hay una salida entera y sin filtro, y ninguna otra
+    a la que le falte una parte, sin su copia entera. Un comando de más que respondió con error no quita lo que ya se sabe."""
+    enteras = [c for c in _vigentes(dev, FAMILIAS[familia]) if c['status'] == 'parsed' and not _filtrada(c)]
+    return bool(enteras) and all(c['status'] in SIN_CONTENIDO for c in incompletas(dev, '', (familia,)))
+
+
+def sin_prueba(dev, familia):
+    """'' si la familia prueba una ausencia; si no, el motivo para la cobertura: qué salida está incompleta o filtrada."""
+    if prueba_ausencia(dev, familia):
+        return ''
+    malas = incompletas(dev, '', (familia,)) or [c for c in _vigentes(dev, FAMILIAS[familia]) if c['status'] == 'parsed']
+    return PARTE + motivo(malas) if malas else ''
+
+
+def por_repetir(dev, checks=()):
+    """Salidas que hay que capturar otra vez, sin las que tienen otra captura entera: las cortadas y, si de ellas depende una
+    de `checks` (las evaluadas en parte), las vacías y las que respondieron con error."""
+    faltan = [id(c) for x in checks for c in incompletas(dev, x) if c['status'] in SIN_CONTENIDO]
+    cmds = [c for c in dev.commands if c.get('parser') and not c.get('superseded')]
+    vistas = set(mismo_comando(c) for c in cmds if c['status'] == 'parsed')
+    out = []
+    for c in cmds:
+        if (c['status'] in ('truncated', 'no_end') or id(c) in faltan) and mismo_comando(c) not in vistas:
+            vistas.add(mismo_comando(c))
+            out.append(c)
+    return out
 
 
 def sin_final_edgeos(dev, check):
@@ -260,10 +289,20 @@ def sin_final_edgeos(dev, check):
 
 def motivos(cmds):
     """Qué salida falta y por qué, sin repetir: ['show access-list: cut', ...]."""
-    return sorted(set('%s: %s' % (c['command'].split('|')[0].strip()[:60], INCOMPLETAS[c['status']]) for c in cmds))
+    return sorted(set('%s: %s' % (c['command'].split('|')[0].strip()[:60], INCOMPLETAS.get(c['status'], FILTRADA)) for c in cmds))
 
 
-def motivo(cmds):
+def partes(dev, check, texto):
+    """Los motivos de una verificación evaluada en parte, uno por salida, con los que `motivo` dejó en 'and N more'."""
+    textos = tuple(': ' + x for x in list(INCOMPLETAS.values()) + [FILTRADA, SIN_FINAL])
+    todos = texto[len(PARTE):].split('; ')
+    out = set(x for x in todos if x.endswith(textos))
+    if any(re.match(r'and \d+ more$', x) for x in todos):
+        out |= set(motivos(incompletas(dev, check)))
+    return sorted(out) or [texto[len(PARTE):]]
+
+
+def motivo(cmds, otros=()):
     """El texto de la cobertura: tres motivos como máximo y cuántos faltan."""
-    partes = motivos(cmds)
-    return '; '.join(partes[:3]) + ('; and %d more' % (len(partes) - 3) if len(partes) > 3 else '')
+    todos = motivos(cmds) + list(otros)
+    return '; '.join(todos[:3]) + ('; and %d more' % (len(todos) - 3) if len(todos) > 3 else '')

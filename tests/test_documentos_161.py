@@ -299,7 +299,7 @@ class TestGarantias(unittest.TestCase):
     def test_misma_lista_en_los_dos_documentos(self):
         arq = garantias(seccion(leer('docs/ARQUITECTURA.md'), '3. Garantías que se conservan (no negociables)'))
         ctx = garantias(seccion(leer('docs/CONTEXTO_IA.md'), '7. Garantías e invariantes (no romper nunca)'))
-        self.assertEqual([n for n, _ in arq], list(range(1, 13)))
+        self.assertEqual([n for n, _ in arq], list(range(1, 14)))
         self.assertEqual(arq, ctx)
         g = dict(arq)
         self.assertIn('`parche/`', g[1])
@@ -311,6 +311,7 @@ class TestGarantias(unittest.TestCase):
         for parte in ('Nunca escribe en `output/` ni en `input/` ni en la configuración del cliente',
                       'Deja el estado previo para revertir', 'Ningún estado intermedio ejecuta código mezclado'):
             self.assertIn(parte, g[12])
+        self.assertIn('se cuenta y se nombra', g[13])
 
 
 DECISIONES = '19. Decisiones D66–D85 (1.6.1)'

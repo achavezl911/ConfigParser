@@ -6,6 +6,7 @@ import re
 
 from .constantes import __version__
 from .ipv4 import mask_to_len
+from .fuentes import INCOMPLETAS, PARTE, por_repetir
 from .comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .redaccion.crudo import command_blocked
 from .parsers.registro import find_parser
@@ -255,6 +256,16 @@ def missing_command_rows(run, devices, tables):
                              'reason': 'failed in the source as "%s" (%s:%s)' % (c['command'], c['file'],
                                                                                 c['line_start']),
                              'condition': ''})
+        # 1.8.0 (M3): lo que quedó incompleto se pide otra vez; si su comando muestra secretos, la forma del catálogo
+        for c in por_repetir(dev, [x['check'] for x in (tables or {}).get('checks_coverage', ())
+                                   if x['device_id'] == dev.device_id and x['reason'].startswith(PARTE)]):
+            cmd = c['command']
+            if command_blocked(plat, cmd):
+                cmd = next((x for x, _w, _r in catalog or () if getattr(find_parser(fam, x)[0], '__name__', '') == c['parser']), '')
+            if cmd and not any(r['device_id'] == dev.device_id and r['command'] == cmd for r in rows):
+                rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'condition': '',
+                             'reason': '%s: capture it again' % ('the capture is cut' if c['status'] == 'truncated' else
+                                                                  INCOMPLETAS[c['status']])})
     out = []
     for r in rows:
         why = command_blocked(r['platform'], r['command'])

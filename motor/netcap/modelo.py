@@ -8,7 +8,7 @@ import sys
 
 from .constantes import IFACE_ABBREVIATIONS, PLATFORM_PRIORITY
 from .util import MONTHS, ref
-from .comandos import patron_exclusion
+from .comandos import exclusiones, patron_exclusion
 
 
 # =============================================================================
@@ -113,7 +113,7 @@ class DeviceData(object):
         """'completa', 'filtrada' (solo exclusión), 'parcial' o '' (sin configuración), según config_blocks."""
         if not self.config_blocks:
             return ''
-        if any(cb.get('complete') for cb in self.config_blocks):
+        if any(cb.get('complete') and cb.get('closed') for cb in self.config_blocks):   # 1.8.0: con su final a la vista
             return 'completa'
         if any(cb.get('exclude') is not None for cb in self.config_blocks):
             return 'filtrada'
@@ -153,7 +153,7 @@ class DeviceData(object):
             if st and not CONFIG_VOLATILE_RE.match(st):
                 body.append(st)
         return {'block': cb, 'stamp': stamp, 'sig': hashlib.sha256('\n'.join(body).encode('utf-8', 'replace')).hexdigest(),
-                'filtered': not cb.get('complete')}
+                'filtered': not cb.get('complete'), 'body': body}
 
     def drop_config(self, cb):
         """Quita lo que salió de una configuración reemplazada por otra más reciente del mismo equipo. El bloque
@@ -184,7 +184,7 @@ class DeviceData(object):
             rec['refs'] = kept
         for k in [k for k, v in self.acl_meta.items() if _ref_inside(v.get('ref', ''), f, a, b)]:
             del self.acl_meta[k]
-        if not any(x.get('complete') for x in self.config_blocks):
+        if self.config_scope() != 'completa':
             self.flags.discard('config_complete')
 
     def merge(self, other):
@@ -195,7 +195,11 @@ class DeviceData(object):
         mine, theirs = self.latest_full_config(), other.latest_full_config()
         other_newer = False
         if mine and theirs and mine['sig'] != theirs['sig']:
-            if mine['stamp'] and theirs['stamp'] and theirs['stamp'] != mine['stamp']:
+            short, long_ = sorted((mine['body'], theirs['body']), key=len)
+            if not mine['filtered'] and not theirs['filtered'] and long_[:len(short)] == short:
+                other_newer = long_ is theirs['body']   # 1.8.0: sin marca de cierre, la corta puede ser la misma, cortada
+                basis = 'the other one only has its first lines'
+            elif mine['stamp'] and theirs['stamp'] and theirs['stamp'] != mine['stamp']:
                 other_newer = theirs['stamp'] > mine['stamp']
                 basis = 'Last configuration change'
             elif mine['stamp'] and theirs['stamp'] and mine['filtered'] != theirs['filtered']:
@@ -400,6 +404,7 @@ class Block(object):
         self.validated = ''
         self.buffer = False
         self.truncated = False
+        self.no_end = False  # 1.8.0: el archivo termina tras una línea entera, sin prompt ni cierre propio (fuentes)
         self.paged = 0       # 1.8.0 (R-09): desde qué línea sigue la salida tras la última marca del paginador
         self.status = ''
         self.records = 0
@@ -432,7 +437,8 @@ class Block(object):
         return self.cmd.split('|')[0].strip()
 
     def has_filter(self):
-        return '|' in self.cmd
+        """True si el comando pide solo una parte; '| no-more' y '| cat' no quitan nada."""
+        return exclusiones(self.cmd) not in (None, [])
 
 
 def determine_platform(dev):

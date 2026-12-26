@@ -70,6 +70,8 @@ Heredadas de Netcap y extendidas a todo el producto, incluido el orquestador y e
 12. Un parche solo se aplica sobre una copia reconocida, o reparada con confirmación escrita (`REPAIR`). Nunca
     escribe en `output/` ni en `input/` ni en la configuración del cliente. Deja el estado previo para revertir.
     Ningún estado intermedio ejecuta código mezclado ni muestra el mensaje de copia dañada.
+13. Una ausencia, o un «evaluated», solo se afirma con la fuente completa y legible. Lo que no se pudo evaluar se
+    cuenta y se nombra en la cobertura («partly evaluated: …»); los hallazgos encontrados se conservan.
 
 La lista es la misma que la de `docs/CONTEXTO_IA.md` §7, con la misma numeración (una prueba compara las dos).
 La 1.6.0 (§18) no la cambió: agregó que **la salida puede salir cifrada** (D45). Con `config/age_recipients.txt`,
@@ -78,7 +80,7 @@ La 1.6.0 (§18) no la cambió: agregó que **la salida puede salir cifrada** (D4
 `export.zip`. La verificación previa y `check` escriben solo dentro de `output/` (garantía 3). La 1.6.1 agrega la
 12 y precisa la 1 (`parche/`), la 4 (el paquete de diagnóstico) y la 5 (compuerta, aplicador y `diagnose.py`). La
 3 habla de la corrida: el aplicador de parches escribe en la carpeta del kit (el programa y `patch_history/`) y
-se rige por la 12.
+se rige por la 12. La 1.8.0 agrega la 13 (§21.4 y §21.6).
 
 ## 4. Estructura del repositorio
 
@@ -767,13 +769,14 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `redaccion.crudo` | Qué comandos pueden guardarse en crudo y cuáles se bloquean |
 | `redaccion.depuracion` | Búsqueda de secretos en las salidas y depuración de textos (scrubber) |
 | `redaccion.autochequeo` | `SecretValueCheck`: comprobación final de que ningún secreto sale |
+| `fuentes` | 1.8.0: qué estados son incompletos y su texto, cuándo una configuración está cerrada, qué escribe cada equipo cuando no hay registros (`VACIO`), familias de parsers y de qué familias depende cada verificación. No importa nada del paquete (§21.4 y §21.6) |
 | `modelo` | Estructuras por equipo: `DeviceData`, `Record`, `Block` y auxiliares |
 | `dominios` | Dominios de red: heurística, `DomainResolver`, dominios por interfaz |
 | `parsers.registro` | `PARSER_REGISTRY`, `@register`, `_p2` y `find_parser` |
 | `parsers.comunes` | Auxiliares compartidos por varias familias (reloj, vecinos, líneas de configuración) |
 | `parsers.clish` | FTD en CLISH |
 | `parsers.cisco` | Cisco IOS / IOS-XE / ASA / FTD diagnostic CLI y variantes NX-OS y Dell |
-| `parsers.edgeos` | Ubiquiti EdgeOS / VyOS |
+| `parsers.edgeos` | Ubiquiti EdgeOS / VyOS. Guarda el último nodo a la vista (`visto`), del que depende qué ausencias se pueden afirmar (§21.4) |
 | `parsers.routeros` | MikroTik RouterOS |
 | `parsers.pfsense` | pfSense |
 | `parsers.hios` | Hirschmann HiOS (prioridad 1) |
@@ -782,17 +785,17 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.enrutamiento` | Prioridad 2: OSPF, protocolos IP y BGP |
 | `parsers.vpn` | Prioridad 2: VPN (crypto, swanctl, WireGuard, IPsec) |
 | `parsers.sistema` | Prioridad 2: NTP, hostname, módulos, pila, redundancia, AireOS, ISE, VRF; los dos registros diferidos (§16.5) |
-| `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS y RouterOS adicionales |
+| `parsers.variantes` | Prioridad 2: FTD rutas estáticas, uptime, HiOS y RouterOS adicionales, y `show running-configuration` de Dell OS10 e ISE, que no escribe `end`: no por eso está cortada, pero un corte ya visto se conserva (§21.4) |
 | `parsers.complementarios` | Parsers añadidos en Netcap 1.2.0: failover, rutas, transceptores, errores, STP, OSPF y BGP ampliados, pf |
 | `parsers.fmc_csv` | Eventos de conexión del FMC (CSV): alias de columnas, puertos y protocolos |
-| `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support` |
+| `segmentacion` | Reconocer equipos, prompts y comandos dentro de un archivo (`FileProcessor`), incluido `show tech-support`. `_close_block` es el único lugar que asigna el estado de una salida (§21.4) |
 | `corrida` | Clase `Run`: estado de una corrida completa |
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense) y cobertura de ACE |
 | `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones |
 | `consolidacion` | Integridad y consolidación por equipo (`finalize_device`) |
 | `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL, modelo EdgeOS) |
-| `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0 |
-| `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings` |
+| `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0. Las que afirman que algo no está piden una fuente entera (§21.6) |
+| `verificaciones.motor` | `CheckEngine`, `flow_rows`, `evaluate_checks` y `group_findings`; `settle` aplica las dependencias declaradas (§21.6) |
 | `analisis` | Topología, matriz de segmentación, desfase de reloj, ciclo de vida y grafo OSPF |
 | `comandos_faltantes` | Catálogo de comandos y lista de comandos de solo lectura que faltan |
 | `perfil` | 161-H: perfil de estructura de un texto sin prompts (conteos y veredicto, nunca texto del archivo); lo aplica `pipeline`. 161-I: con el veredicto `script_without_prompts` y un nombre de equipo, relee el archivo en modo script (`ScriptProcessor`) |
@@ -882,7 +885,20 @@ eso se definen sin decorador y se registran con la forma de llamada `_p2(…)(fu
 - Si sus columnas de salida son texto libre (descripciones, nombres), su nombre va en `FREE_TEXT_PARSERS`
   (`redaccion/candidatos.py`). Una tabla nueva se declara en `TABLE_COLUMNS` (`esquema.py`), `TABLE_DESCRIPTIONS`
   (`salidas/reportes.py`) y `COLUMN_LABELS` (`salidas/xlsx.py`).
+- **Declara qué alimenta:** su nombre va en `FAMILIAS` (`fuentes.py`) si alguna verificación usa lo que lee, o en
+  `SIN_VERIFICACION` si no. Sin eso falla `tests/netcap/test_fuentes.py`.
+- Si de su familia se afirma un «no hay» (NTP, SA, vecinos, reglas), declara en `VACIO` lo que escribe el equipo
+  cuando no hay registros, con una muestra real. Sin eso, una tabla vacía sale `format not recognized` y se pierde el
+  hallazgo.
+- Lo que no entiende no desaparece ni se vuelve «any»: la fila queda con lo leído y la parte ilegible marcada.
 - Muestra sintética y prueba; la suite y el selftest en verde. La fachada no se toca: reexporta el módulo entero.
+
+**Una verificación.** Entrada en `CHECKS` y en `USA` (`fuentes.py`), con las familias que mira; o en `SIN_FUENTE`, con
+el motivo, si no depende de un comando. Con eso, una captura cortada la deja `partly evaluated` sin escribir nada más.
+Si afirma que algo **no está**: con la configuración, `afirma_ausencia` (§17.4); con un comando operativo,
+`prueba_ausencia(dev, familia)`, o `sin_prueba`, que da el motivo. Va además en `AFIRMAN` (`test_fuentes.py`): esa prueba
+daña cada salida de cada muestra y exige que lo que deja de salir se avise **y que no salga nada que la salida entera no
+daba**. Un par de verificación y familia sin muestra también la hace fallar.
 
 **Un módulo nuevo.**
 
@@ -969,9 +985,9 @@ nuevas van al final de su tabla; con una entrada que no ejercita un cambio, las 
 
 | Decisión | Módulo | Qué hace |
 |---|---|---|
-| D26 | `comandos` | `exclusiones(cmd)`: lee el filtro del eco del comando. Devuelve `None` (sin filtro), la lista de patrones (todas las etapas son `exclude`, `except`, `grep -v` o `egrep -v`; `no-more`/`nomore` son neutras) o `False` (otra etapa, o un patrón que no compila). Las etapas se separan por `|` con espacios; el `|` pegado es alternancia del patrón. `patron_exclusion(p)` lo compila (`_` de IOS = delimitador) |
+| D26 | `comandos` | `exclusiones(cmd)`: lee el filtro del eco del comando. Devuelve `None` (sin filtro), la lista de patrones (todas las etapas son `exclude`, `except`, `grep -v` o `egrep -v`; `no-more`, `nomore`, `cat`, `more` y `less` son neutras: solo evitan el paginador) o `False` (otra etapa, o un patrón que no compila). Las etapas se separan por `|` con espacios; el `|` pegado es alternancia del patrón. `patron_exclusion(p)` lo compila (`_` de IOS = delimitador) |
 | D26 | `parsers.cisco`, `parsers.variantes` | `config_exclusions(block, terminador)`: con terminador y sin argumentos extra, guarda los patrones en `config_blocks[i]['exclude']`, salvo que alguno quite el propio terminador (entonces parcial). El bloque sigue sin ser `complete` |
-| D26 | `modelo` | `Device.config_scope()` (`completa`, `filtrada`, `parcial` o vacío, calculado de `config_blocks`), `config_exclusions()` y `config_hides(*líneas)`. `latest_full_config` trata igual una completa y una filtrada; a igual «Last configuration change», gana la completa |
+| D26 | `modelo` | `Device.config_scope()` (`completa`, `filtrada`, `parcial` o vacío, calculado de `config_blocks`), `config_exclusions()` y `config_hides(*líneas)`. Desde la 1.8.0, un bloque puede ser `complete` (entero hasta donde se ve: sirve para comparar capturas) y además `closed` (se ve algo que su equipo escribe después de todo lo que se busca por ausencia, `fuentes.config_cerrada`, §21.4); **solo una `closed` da alcance `completa`**. NX-OS y Dell OS10 nunca lo son; ISE, solo si se ve su última línea. Un bloque que no declara `closed` cuenta como abierto. `latest_full_config` trata igual una completa y una filtrada; a igual «Last configuration change», gana la completa; si una son las primeras líneas de la otra, la larga |
 | D26 | `verificaciones.ayudas` | `LINEAS_EJEMPLO`, `afirma_ausencia(dev, clave)`, `excluida_por_filtro(dev, clave)` y los motivos fijos (`MOTIVO_FILTRO`) |
 | D26 | `comandos_faltantes` | `FILTER_RESOLVERS`: comando operativo que resuelve una verificación no evaluada por el filtro (MG-05 → `show ntp associations`; NX-OS `show ntp peer-status`) |
 | D26 | `verificaciones.motor`, `verificaciones.motor_v12` | MG-01 a MG-07, MG-10, FW-11 y FW-12 usan las dos ayudas de §17.4 |
@@ -1012,6 +1028,14 @@ LINEAS_EJEMPLO = {
 - Una verificación nueva que afirme ausencia agrega su entrada a `LINEAS_EJEMPLO` y usa estas dos ayudas; no lee
   `config_complete` ni el filtro directamente. El texto de un hallazgo en alcance filtrado no dice «configuración
   completa».
+
+**Ausencias con un comando operativo (1.8.0).** `prueba_ausencia(dev, familia)` es verdadera solo si hay una salida
+`parsed` y sin filtro de la familia, y ninguna otra a la que le falte una parte, sin su copia entera. La piden MG-05,
+ST-06, RT-01, L2-01 (si la base de VLAN no sale de la configuración) y FW-09 en pfSense. Un comando con error, sin una
+sola línea, cortado o filtrado nunca prueba que algo no está; un «no hay» dicho por el equipo (`%NTP is not enabled.`,
+una tabla de SA con encabezado y sin filas), sí. Ninguna verificación mira si **hubo** comando: mira si respondió. Dos
+casos no quitan lo que ya se sabe: un comando de más que respondió con error, y un par de IPsec que alguna salida muestra
+caído, que conserva su ST-06 aunque otra esté cortada.
 
 ### 17.5. Referencia de hora: fuentes y orden
 
@@ -1120,7 +1144,7 @@ Windows de 32 bits. Procedimientos: `docs/GUIA_CAMPO.md` (sitio) y `docs/CIFRADO
 | Código | Cuándo | Paquete | Cifrado | Cierre de sitio |
 |---|---|---|---|---|
 | 0 | Todo procesado | sí | sí, si hay destinatarios | sí |
-| 2 | Advertencias: archivos omitidos, comandos sin parser, ACP con validación ERROR, salidas derivadas no escritas | sí | sí, si hay destinatarios | sí |
+| 2 | Advertencias: archivos omitidos, comandos sin parser o cortados, ACP con validación ERROR, salidas derivadas no escritas | sí | sí, si hay destinatarios | sí |
 | 1 | Python viejo, `entrada/` vacía, `config/` inválida, verificación previa fallida, escritura fatal, error interno o interrupción | no (una interrupción durante el cifrado deja `export.zip` en claro, sin `.age`) | no | no |
 | 3 | El autochequeo encontró un secreto | no (`export/` se borra) | no | no: archivos implicados y qué hacer |
 | 4 | No se pudo cifrar o verificar `export.zip.age` | sí, en claro, sin `.age` | falló | sí |
@@ -1343,3 +1367,61 @@ que sale con ellos sin cambiar de versión. Tabla completa (1.6.0 → 1.6.1) en 
     diccionario) y las 15 definiciones de `EXCEPCIONES_CODIGO`, cada grupo con su motivo: la comparación de reportes y la
     línea de comandos de `fmc_acp.py`, `--help` y `--selftest` de Netcap y `LEGACY_PATTERNS`.
   Límite: una palabra en español que no estaba en la 1.6.0 no se reconoce; se agrega a la lista.
+
+## 21. Estado de cada captura y cobertura (ConfigParser 1.8.0)
+
+### 21.4. Estado de cada fuente
+
+`commands.status` lo asigna solo `segmentacion._close_block`, en este orden:
+
+| Estado | Cuándo | En la cobertura |
+|---|---|---|
+| `source_error` | forma de error conocida, o 4 líneas o menos que empiezan como un error | `answered with an error` |
+| `truncated` | tras la última marca de paginador la salida no siguió, `^C` al final, línea a medias, o menos de lo que la salida siempre trae (elementos declarados, las dos unidades de un failover activo, el origen de la última regla de `show nat detail`) | `cut` |
+| `empty` | sin líneas | `empty` |
+| `no_end` | el archivo termina tras una línea entera, sin prompt y sin el cierre propio de una configuración (`end`, `: end`, `</pfsense>`). Sin aviso | `the file ends without a prompt after it` |
+| `no_records` | hay parser, leyó 0 registros y alguna línea con cifras no es de las que ese parser declara en `VACIO` ni una leyenda | `format not recognized` |
+| `parser_error` | el parser falló | `could not be read` |
+| `parsed` | lo demás, incluido el «no hay» dicho por el equipo. **El único que prueba una ausencia** | — |
+
+`expected_empty`, `unparsed`, `control` y `tech_section` siguen igual, y los estados nuevos no cambian el código de
+salida: se dicen en la cobertura. Una respuesta con encabezado o totales en cero y sin filas es `parsed` con 0
+registros. `OTRA_COSA_RE` es la lista cerrada de formas que un parser acepta por su principio y traen otra cosa (`show
+interfaces history`).
+
+**Una pausa del paginador después de la última línea no corta nada.** Primero se mira el cierre: una configuración que
+trae el suyo está entera aunque detrás haya una marca (`trae_cierre`). Sin cierre, decide lo que siguió
+(`entradas.pager_mark`).
+
+**Un corte que no deja marca no se detecta.** Quien sale del paginador con `q` y copia el texto de la pantalla deja una
+lista más corta y el prompt detrás, igual que una entera. En el registro crudo de la sesión la marca sí queda. Un corte
+ya visto no lo borra ningún parser.
+
+**Cierre de una configuración.** Es algo que el equipo escribe **después** de lo que se busca. Una sección que solo
+suele ir al final no sirve, y **el prompt tampoco**: también sale tras un corte. Cada parser de configuración declara
+`closed`; sin ese dato, el bloque cuenta como abierto.
+
+| Equipo | Cierre |
+|---|---|
+| IOS; ASA y FTD; pfSense | `end`; `: end`; `</pfsense>` |
+| EdgeOS, VyOS | nodos en orden alfabético: algo no está si ya se ve un nodo posterior. `TRAS_EDGEOS` dice, por verificación, cuál es el que se busca (`interfaces`, `system ntp`, `system syslog`…). Las de NAT, tras `service nat`; si no, `the end of the configuration is not in the capture` |
+| ISE | su última línea, `icmp echo …`; sin ella, como NX-OS **[sin muestra real]** |
+| NX-OS, Dell OS10 | ninguno: nunca prueba una ausencia (`the configuration has no end mark on this platform: …`). Lo que está a la vista se evalúa igual |
+
+### 21.6. Dependencias declaradas
+
+`FAMILIAS` (familia → parsers) y `USA` (verificación → familias), en `fuentes`. Al final de `evaluate_checks`, `settle`
+pasa a `no` toda fila `yes` que use una fuente incompleta sin copia entera, con `partly evaluated: <comando>: <estado>`.
+`evaluated` solo vale `yes` o `no`: lo leen `--diff`, el HTML, la consola y las herramientas de la oficina. Los hallazgos
+se conservan. `tests/netcap/test_fuentes.py` falla si un parser o una verificación no se declara, y daña cada salida de
+las muestras para comprobar que lo que se pierde se avisa y que el daño no **crea** un hallazgo.
+
+**Las que afirman que algo no está** (`AFIRMAN`, en la prueba): con la configuración cerrada (`afirma_ausencia`), MG-01 a
+MG-06, MG-08 a MG-10, FW-11 y FW-12; con un comando operativo (`prueba_ausencia`), MG-05, ST-06, RT-01, L2-01 y FW-09.
+ST-03 deja en duda un puerto caído si lo que falta de la configuración podría traer su `shutdown` o su IP. RT-01 mira las
+rutas estáticas en uso; las de la configuración solo cuentan en una VRF cuya tabla no se capturó entera, y nunca por una
+interfaz apagada.
+
+**Presentación.** `coverage.md` agrupa por motivo, primero lo parcial, y lista cada salida incompleta con su estado.
+`missing_commands.txt` vuelve a pedir lo cortado y, si una verificación lo necesita, lo vacío o con error, salvo que haya
+otra captura entera. La consola y el HTML cuentan aparte lo parcial.

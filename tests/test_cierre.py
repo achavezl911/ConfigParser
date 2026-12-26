@@ -147,7 +147,8 @@ class TestA_Bloque(Base):
         archivos = [types.SimpleNamespace(name='f%02d.txt' % i, status='error') for i in range(32)]
         run = types.SimpleNamespace(
             tables={'devices': [{'device_id': d, 'platform': 'cisco_ios'} for d in ids],
-                    'checks_coverage': [{'evaluated': 'no'}, {'evaluated': 'yes'}, {'evaluated': 'no'}]},
+                    'checks_coverage': [{'evaluated': 'no', 'reason': 'partly evaluated: show ip arp: cut'},
+                                        {'evaluated': 'yes', 'reason': 'evaluated'}, {'evaluated': 'no', 'reason': 'no x'}]},
             devices=[], files=archivos, _missing_rows=[{'device_id': d} for d in ids for _ in range(2)])
         esperados = [('lab-x-%02d' % i, 'LAB-X-%02d' % i) for i in range(40)]
         out = io.StringIO()
@@ -157,7 +158,8 @@ class TestA_Bloque(Base):
         i = b.index(O.CIERRE_FALTAN % (70, 35, 'devices'))
         self.assertEqual(b[i + 1:i + 32], ['  lab-k-%02d: 2' % n for n in range(1, 31)] + ['  … and 5 more'])
         self.assertEqual(b[i + 32], O.CIERRE_NO_EVALUADAS % (2, 3))
-        self.assertEqual(b[i + 33:i + 65], [O.CIERRE_OMITIDOS % 32] + ['  - f%02d.txt' % n for n in range(30)] +
+        self.assertEqual(b[i + 33], O.CIERRE_EN_PARTE % 1)   # 1.8.0
+        self.assertEqual(b[i + 34:i + 66], [O.CIERRE_OMITIDOS % 32] + ['  - f%02d.txt' % n for n in range(30)] +
                          ['  … and 2 more'])
         todo = plano(b)
         self.assertIn(O.CIERRE_SIN_CAPTURA % (40, ', '.join('LAB-X-%02d' % n for n in range(30)) + ' … and 10 more'),

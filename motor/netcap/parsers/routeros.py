@@ -204,10 +204,10 @@ def parse_ros_export(block, dev, ctx):
             dev.iface(kv['name'])['refs'].append(r)
     base = ' '.join(block.cmd.split()).lower()
     full = bool(re.match(r'^/?export(?:\s+(?:verbose|compact|terse|hide-sensitive|show-sensitive))*$', base)) and \
-        not block.has_filter() and not block.truncated
+        not block.has_filter() and not block.truncated and not block.no_end
     dev.export_config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
                                      'cmd': block.cmd, 'omitted': list(block.omitted), 'family': 'routeros',
-                                     'lines': list(block.lines), 'complete': full})
+                                     'lines': list(block.lines), 'complete': full, 'closed': False})
     return n
 
 

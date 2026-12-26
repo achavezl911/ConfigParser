@@ -14,6 +14,7 @@ from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADE
 from .redaccion.redactor import Redactor
 from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
 from .redaccion.crudo import TECH_RAW_REASON, raw_block_secret_reason, raw_candidate_redact, tech_raw_safe
+from .fuentes import CONFIG, FINALES, estado_de_error, no_reconocida, trae_cierre
 from .modelo import Block, DeviceData
 from .parsers.registro import find_parser
 from .parsers.comunes import RANCID_HEADER_RE
@@ -638,18 +639,25 @@ class FileProcessor(object):
         # Truncado: último bloque, sin salto de línea final, última línea incompleta. En un respaldo
         # (RANCID o configuración sin prompt) o con el terminador de la configuración, la línea está completa.
         if at_eof and not eof_ended and b.nonblank and b.last_text.strip() and not b.control and \
-                not b.backup and b.last_text.strip() not in ('end', ': end'):
+                not b.backup and b.last_text.strip() not in FINALES.values():
             b.truncated = True
             if b.lines and b.lines[-1][1] == b.last_text:
                 b.lines.pop()
             b.nonblank -= 1
+        # 1.8.0 (M1): cortada en el paginador o con Ctrl-C, o el archivo acaba sin prompt. Primero manda su cierre propio
+        if not b.control and b.nonblank and not b.truncated and not trae_cierre(b.parser_name, b.lines):
+            parte = b.parser_name in CONFIG and (b.has_filter() or b.cmd.split()[:1] in (['grep'], ['egrep']))
+            if b.paged > (b.line_end or 0) or CTRL_C_RE.search(b.last_text) and not parte:
+                b.truncated = True
+            else:   # un respaldo es el archivo entero; una configuración pedida con filtro no prueba que algo falte
+                b.no_end = at_eof and not b.backup and not parte
         status = ''
         records = 0
         if b.control:
             status = 'control'
         elif b.tech and b.parser is None:
             status = 'tech_section'   # 1.6.0 (D22): sección de show tech-support sin parser (no es advertencia)
-        elif any(COMMAND_ERROR_RE.search(t) for t in b.head):
+        elif any(COMMAND_ERROR_RE.search(t) for t in b.head) or estado_de_error(b.head, b.nonblank):
             status = 'source_error'  # el equipo respondió con error (comando mal escrito o no soportado)
         elif b.parser is not None:
             ctx = ParseContext(self, b)
@@ -662,6 +670,10 @@ class FileProcessor(object):
                     status = 'truncated'
                 elif b.nonblank == 0:
                     status = 'empty'
+                elif b.no_end:
+                    status = 'no_end'
+                elif not records and no_reconocida(b.parser_name, b.cmd, b.lines):
+                    status = 'no_records'
                 else:
                     status = 'parsed'
             except Exception as exc:  # el bloque queda sin datos; nunca se registra su contenido
@@ -694,12 +706,12 @@ class FileProcessor(object):
         b.records = records
         rb = getattr(b, 'rebuilt', None)
         if rb is not None:
-            if status in ('parsed', 'truncated'):
+            if status in ('parsed', 'truncated', 'no_end', 'no_records'):
                 self.info.commands_rebuilt.append(rb)   # hubo salida válida: el eco perdió letras
             else:
                 b.parser, b.parser_name, b.validated = None, '', ''   # error de tipeo o sin salida: no se reconstruye
         self.last_clock_block = None
-        if b.parser_name == 'parse_show_clock' and status == 'parsed':
+        if b.parser_name == 'parse_show_clock' and status in ('parsed', 'no_end'):
             ci = dev.facts.get('clock_info') or {}
             mine = ci.get('ref', '').rsplit(':', 1)
             if len(mine) == 2 and mine[0] == b.file and mine[1].isdigit() and \
@@ -713,7 +725,7 @@ class FileProcessor(object):
                              'command': b.cmd, 'status': status, 'parser': b.parser_name if status != 'control' else '',
                              'records': records if (b.parser is not None and status != 'error') else '',
                              'validated': b.validated if b.parser is not None else '',
-                             'family': b.family})
+                             'family': b.family, 'filtered': b.has_filter()})
         if SESSION_END_RE.match(b.cmd.strip()):
             self.last_cmd_ended = True
 
@@ -752,4 +764,5 @@ class FileProcessor(object):
 # v1.2.0: INTEGRIDAD DE DATOS (sección 2)
 # =============================================================================
 
+CTRL_C_RE = re.compile(r'\^[CZ]\s*$|^\s*%\s*Interrupted')   # quien capturaba detuvo la salida
 EXPECTED_EMPTY_RE = re.compile(r'\breceived-routes\b', re.I)

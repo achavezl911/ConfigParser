@@ -5,6 +5,7 @@ import re
 
 from ..util import to_int
 from ..ipv4 import is_ipv4, make_net, mask_to_len
+from ..fuentes import config_cerrada
 from ..modelo import RouteRec
 from .registro import register
 
@@ -412,6 +413,8 @@ def _pf_xml_model(block, dev, ctx):
                                           'if': ''})
         elif len(p) == 3 and p[0] == 'interfaces':
             ifs.setdefault(p[1], {'_ref': r})[p[2]] = v
+    if block.truncated and objs and not any(ln > objs[-1]['_ln'] and t.strip() in ('</rule>', '</alias>') for ln, t in block.lines):
+        objs.pop()   # 1.8.0: el corte la dejó a medias, y lo que no se ve no es 'any'
     for name, d in ifs.items():
         phys = d.get('if')
         if not phys:
@@ -465,6 +468,8 @@ def parse_pf_config_xml(block, dev, ctx):
     """config.xml de pfSense (ya redactado): identidad, interfaces, gestión, NAT, reglas, alias y SNMP."""
     n = 0
     full = block.cmd.split()[0] == 'cat' and not block.has_filter()
+    if full and not config_cerrada('pfsense', block.lines):
+        full, block.truncated = False, True
     if any('<pfsense>' in t for _, t in block.lines[:40]):
         ctx.platform('pfsense')
         n += _pf_xml_model(block, dev, ctx)
@@ -489,5 +494,6 @@ def parse_pf_config_xml(block, dev, ctx):
     if full:
         dev.flags.add('config_complete')
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
-                              'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(block.lines), 'complete': full})
+                              'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(block.lines), 'complete': full,
+                              'closed': full})
     return n

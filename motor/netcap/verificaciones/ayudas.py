@@ -9,6 +9,7 @@ import re
 from ..constantes import EXTERNAL_LIKE, INFERRED_SOURCE, MAP_SOURCES, SEVERITIES, UNKNOWN_DOMAIN
 from ..util import ref
 from ..ipv4 import iface_net, is_ipv4
+from ..fuentes import SIN_FINAL, TRAS_EDGEOS, sin_final_edgeos
 from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..parsers.comunes import RANCID_HEADER_RE
@@ -22,6 +23,8 @@ from ..parsers.edgeos import _split_quoted
 
 # Motivo fijo de una verificación que no se evalúa porque el filtro de la captura pudo quitar sus líneas
 MOTIVO_FILTRO = 'line excluded by the capture filter'
+# 1.8.0 (M1): NX-OS, Dell OS10 y una configuración de ISE sin su última línea
+MOTIVO_SIN_CIERRE = 'the configuration has no end mark on this platform: a missing line cannot be told from a cut capture'
 # 1.5.0 (D27): MG-11 sin referencia de hora no mide el desfase (nunca contra la hora de la corrida)
 MOTIVO_SIN_REFERENCIA = 'no time reference with an explicit time zone in the capture'
 # 1.5.0 (D27, ajuste en D30): con '*' o '.' en show clock y sin referencia hay hallazgo, pero el desfase no se mide
@@ -94,16 +97,43 @@ LINEAS_EJEMPLO['logging_host'] = LINEAS_EJEMPLO['MG-06']
 
 def afirma_ausencia(dev, clave):
     """True si se puede afirmar que faltan las líneas que busca `clave` (verificación o fila de mgmt_plane):
-    configuración completa, o filtrada con un filtro que no quita sus líneas de ejemplo. En alcance parcial es
-    False: cada verificación decide como antes, con la evidencia presente."""
-    if 'config_complete' in dev.flags:
+    configuración completa, o filtrada con un filtro que no quita sus líneas de ejemplo; en EdgeOS y VyOS basta con que se
+    vea un nodo posterior al que se busca. En alcance parcial es False: cada verificación decide como antes, con la
+    evidencia presente."""
+    if 'config_complete' in dev.flags or clave in TRAS_EDGEOS and \
+            any(cb.get('visto', '') > TRAS_EDGEOS[clave] for cb in dev.config_blocks):
         return True
-    return dev.config_scope() == 'filtrada' and not dev.config_hides(*LINEAS_EJEMPLO[clave])
+    return dev.config_scope() == 'filtrada' and any(cb.get('closed') for cb in dev.config_blocks if cb.get('exclude') is not None) \
+        and not dev.config_hides(*LINEAS_EJEMPLO[clave])
 
 
 def excluida_por_filtro(dev, clave):
     """True si la configuración es filtrada y el filtro pudo quitar las líneas que busca `clave`."""
     return dev.config_scope() == 'filtrada' and dev.config_hides(*LINEAS_EJEMPLO[clave])
+
+
+def sin_cierre(dev):
+    """True si se pidió la configuración entera, pero su equipo no escribe una marca de cierre."""
+    enteras = [cb for cb in dev.config_blocks if cb.get('complete') or cb.get('exclude') is not None]
+    return any(cb.get('family') != 'edgeos' for cb in enteras) and not any(cb.get('closed') for cb in enteras)
+
+
+def motivo_sin_afirmar(dev, clave, otro):
+    """Por qué no se puede afirmar que faltan las líneas de `clave`; si no es por el filtro ni por el cierre, `otro`."""
+    if excluida_por_filtro(dev, clave):
+        return MOTIVO_FILTRO
+    return SIN_FINAL if sin_final_edgeos(dev, clave) else MOTIVO_SIN_CIERRE if sin_cierre(dev) else otro
+
+
+def seccion_entera(dev, ref_):
+    """True si la sección de la configuración que empieza en ref_ ('archivo:línea') se ve entera: detrás hay otra línea sin
+    sangría."""
+    f, _sep, n = ref_.rpartition(':')
+    if not n.isdigit():
+        return False
+    n = int(n)
+    return any(cb['file'] == f and cb['start'] <= n <= cb['end'] and
+               any(ln > n and t.strip() and not t[0].isspace() for ln, t in cb['lines']) for cb in dev.config_blocks)
 
 
 # =============================================================================
@@ -337,7 +367,7 @@ def _role_key(device_id):
 
 
 ADMIN_SNMP_PORT = 161
-ESTABLISHED_SA = re.compile(r'^(?:conectado|established|ready|up|up-active|active|qm_idle|mm_active|instalada|'
+ESTABLISHED_SA = re.compile(r'^(?:conectado|established|ready|up|ui?a|ui|un|up-active|active|qm_idle|mm_active|instalada|'
                             r'installed|connected)$', re.I)
 SA_PARSERS = ('parse_vpn_sessiondb_l2l', 'parse_crypto_ikev2_sa', 'parse_crypto_isakmp_sa', 'parse_crypto_session',
               'parse_crypto_ipsec_sa', 'parse_swanctl_sas', 'parse_edgeos_ipsec_sa', 'parse_ros_ipsec')

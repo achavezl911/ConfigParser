@@ -174,7 +174,7 @@ class TestRegla(_Ntp):
         cob, items = self.mg11(asoc(MALO) + reloj(), antes=ref)
         self.assertEqual((cob, [o for o, _t in items]), (('yes', 'evaluated'), ['clock offset', 'ntp']))
         self.assertNotIn('no NTP configured', items[0][1])
-        self.assertIn('no NTP configured', self.mg11(reloj(), antes=ref)[1][0][1])
+        self.assertIn('no NTP in the capture', self.mg11(reloj(), antes=ref)[1][0][1])
 
     def test_zona_desconocida(self):
         ref = ['Captura iniciada 2026-11-25T17:50:00Z']

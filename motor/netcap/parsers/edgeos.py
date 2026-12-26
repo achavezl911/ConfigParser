@@ -6,6 +6,7 @@ import re
 
 from ..util import norm_space, to_int
 from ..ipv4 import is_ipv4, make_net
+from ..fuentes import config_cerrada, visto_edgeos
 from ..modelo import RouteRec
 from .registro import command_tokens, register
 from .comunes import KV_COLON_RE
@@ -164,7 +165,7 @@ def _edgeos_braces_to_set(lines):
 @register(('edgeos',), ['show:2 configuration:2 commands:1 <REST>', 'show:2 configuration:2'])
 def parse_edgeos_config(block, dev, ctx):
     """show configuration [commands] (EdgeOS/VyOS): router-id, servicios, ntp, syslog, firewall, interfaces."""
-    complete = not block.has_filter() and not block.truncated and \
+    complete = not block.has_filter() and not block.truncated and not block.no_end and \
         len(command_tokens('edgeos', block.cmd)) <= 3
     lines = list(block.lines)
     head = [t for _, t in lines[:300] if t.strip()]
@@ -173,10 +174,12 @@ def parse_edgeos_config(block, dev, ctx):
     if not any(t.lstrip().startswith('set ') for _, t in lines):
         complete = False   # sin ninguna línea de configuración reconocible no se afirma nada por ausencia
     dev.flags.add('config')
-    if complete:
+    closed = complete and config_cerrada('edgeos', lines)
+    if closed:
         dev.flags.add('config_complete')
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
-                              'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(block.lines), 'complete': complete})
+                              'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(block.lines),
+                              'complete': complete, 'closed': closed, 'visto': visto_edgeos(lines) if complete else ''})
     ctx.platform('edgeos')
     n = 0
     edge_nat = collections.OrderedDict()

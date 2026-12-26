@@ -9,6 +9,7 @@ from ..constantes import PORT_NAMES
 from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version_zeros
 from ..ipv4 import classful_len, is_contiguous_mask, is_ipv4, make_net, mask_to_len
 from ..comandos import casa_palabra, exclusiones, patron_exclusion, resto_tras
+from ..fuentes import FINALES, ISE_RE, config_cerrada
 from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import command_tokens, register
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
@@ -346,6 +347,8 @@ def parse_asa_failover(block, dev, ctx):
             m = re.match(r'^Interface (\S+) \((\d+\.\d+\.\d+\.\d+)\)', s)
             if m:
                 fo[host]['ifaces'][m.group(1)] = m.group(2)
+    if fo['state'] == 'On' and not block.has_filter() and not any(t.strip().startswith('Other host:') for _, t in block.lines):
+        block.truncated = True   # 1.8.0: siempre muestra las dos unidades, también en activo/activo
     dev.facts['failover'] = fo
     if n:
         dev.flags.add('asa_signature')  # 'show failover' solo existe en ASA/FTD (también con '| include')
@@ -848,6 +851,10 @@ def parse_asa_nat_detail(block, dev, ctx):
         m = re.match(r'^Service - (.+)$', s)
         if m:
             cur['service'] = m.group(1).strip()
+    if cur is not None and not cur['original'] and not block.has_filter() and 'detail' in block.cmd.lower():
+        dev.nat.pop()   # 1.8.0: 'detail' escribe el origen de cada regla; a la última se le cortó
+        block.truncated = True
+        n -= 1
     return n
 
 
@@ -1094,16 +1101,19 @@ def parse_cisco_running_config(block, dev, ctx):
     nonblank = [t for _, t in lines if t.strip()]
     # El terminador puede ir seguido de basura de la captura (aviso de desconexión, anotaciones): se busca en las
     # últimas líneas con contenido, no solo en la última.
-    marker = ': end' if is_asa else 'end'
-    terminated = any(t.rstrip() == marker for t in nonblank[-10:])
+    marker = FINALES['asa' if is_asa else 'ios']
     nxos = any(t.startswith('!Command: show running-config') for t in nonblank[:10])
-    if nxos and not terminated:
-        terminated = True   # NX-OS no imprime 'end': la configuración empieza con '!Command: show running-config'
+    closed = not nxos and config_cerrada('asa' if is_asa else 'ios', lines)
+    corte = not closed and (block.truncated or block.no_end)   # visto por el segmentador
+    # 1.8.0: NX-OS e ISE no imprimen 'end'. Sin él, la configuración no está cortada, pero tampoco prueba que algo falte
+    ise = not closed and not nxos and not is_asa and any(ISE_RE.match(t) for t in nonblank)
+    terminated = closed or nxos or ise
+    closed = closed or ise and config_cerrada('ise', lines)
     if not terminated and not partial:
         block.truncated = True
-    complete = terminated and not partial
+    complete = terminated and not partial and not corte
     dev.flags.add('config')
-    if complete:
+    if complete and closed:
         dev.flags.add('config_complete')
     # D26: con un filtro de solo exclusión y el terminador a la vista, es la configuración completa menos las líneas
     # que quita el patrón. Si el patrón quita el propio terminador, queda parcial.
@@ -1112,7 +1122,7 @@ def parse_cisco_running_config(block, dev, ctx):
     exclude = config_exclusions(block, term) if terminated and not extra else None
     dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
                               'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(lines), 'complete': complete,
-                              'exclude': exclude, 'truncated': block.truncated,
+                              'closed': closed, 'exclude': exclude, 'truncated': block.truncated,
                               # 1.8.0 (R-10): show startup-config trae marcas viejas; no es la configuración en uso
                               'startup': len(tokens) > 1 and tokens[1].lower().startswith('st') or
                               any(re.match(r'^Using \d+ out of \d+ bytes', t) for t in nonblank[:3])})

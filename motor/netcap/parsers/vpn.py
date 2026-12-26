@@ -5,7 +5,7 @@ import datetime
 import re
 
 from ..util import to_int
-from ..ipv4 import IPV4_FULL_RE, make_net
+from ..ipv4 import IPV4_FULL_RE, is_ipv4, make_net
 from .registro import _p2
 from .routeros import _ros_rows
 from .enrutamiento import _vpn
@@ -81,11 +81,21 @@ def parse_crypto_isakmp_sa(block, dev, ctx):
 
 @_p2(('cisco',), ['show:2 crypto:2 session:1 brief:1 <REST>', 'show:2 crypto:2 session:1'])
 def parse_crypto_session(block, dev, ctx):
-    """show crypto session brief (IOS): par, interfaz, tiempo y estado."""
+    """show crypto session [brief] (IOS): par, interfaz, tiempo y estado. Sin 'brief', un párrafo por sesión."""
     n = 0
+    iface = status = ''
     for ln, t in block.lines:
         toks = t.split()
-        if len(toks) >= 3 and IPV4_FULL_RE.match(toks[0]) and re.match(r'^(UA|UIA|UN|UP\S*|DN|DA|ANS|ACTIVE|DOWN)', toks[-1]):
+        m = re.match(r'^(Interface|Session status|Peer): *(\S+)', t)
+        if m and m.group(1) == 'Interface':
+            iface, status = m.group(2), ''
+        elif m and m.group(1) == 'Session status':
+            status = m.group(2)
+        elif m and status and is_ipv4(m.group(2)):
+            _vpn(dev, block, ln, m.group(2), 'crypto session', status, iface=iface)
+            n += 1
+        elif len(toks) >= 3 and IPV4_FULL_RE.match(toks[0]) and \
+                re.match(r'^(UA|UIA|UN|UP\S*|DN|DA|D$|ANS|ACTIVE|DOWN)', toks[-1]):
             _vpn(dev, block, ln, toks[0], 'crypto session', toks[-1], iface=toks[1],
                  uptime=toks[-2] if len(toks) >= 4 else '')
             n += 1

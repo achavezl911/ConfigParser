@@ -391,7 +391,7 @@ class ScriptProcessor(FileProcessor):
         # EN-B3 (a): con el nombre del archivo, un documento con comandos sueltos no es un equipo
         s = self.session
         if s is not None and self.script_source == 'filename' and not any(
-                c['status'] == 'parsed' and c['records'] for c in s.dev.commands):
+                c['status'] in ('parsed', 'no_end') and c['records'] for c in s.dev.commands):
             self.session = None
             self.script_rejected = True
             return

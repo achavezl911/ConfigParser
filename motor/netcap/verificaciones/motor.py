@@ -8,15 +8,16 @@ from ..constantes import (CHECKS, CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED,
                           FIREWALL_PLATFORMS, INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS,
                           SEC01_EXCLUDED_TYPES, SEVERITIES, UNKNOWN_DOMAIN, WEAK_CREDENTIAL_STORAGE)
 from ..util import _unique, host_key, ref, si_no
+from .. import fuentes
 from ..ipv4 import is_ipv4
 from ..redaccion.reglas import CLASS_SECRET
 from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..politicas.acp import (ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, acp_check_reason, acp_ref,
                              build_rule_views, compute_shadowing)
-from .ayudas import (INFERRED_NOTE_RE, MOTIVO_FILTRO, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG, MOTIVOS_SYSLOG,
+from .ayudas import (INFERRED_NOTE_RE, MOTIVO_SIN_GUARDADO, MOTIVO_SIN_SYSLOG, MOTIVOS_SYSLOG,
                      NOTE_UNKNOWN_DOMAIN, _domain_note, _lower_severity, _pairs_cross, _unknown_involved, afirma_ausencia,
-                     excluida_por_filtro, is_external_iface)
+                     is_external_iface, motivo_sin_afirmar, seccion_entera, sin_cierre)
 from .motor_v12 import CheckEngineV12
 
 # Motivo de no evaluada de una verificación de ausencia con configuración parcial o filtrada
@@ -58,6 +59,22 @@ class CheckEngine(CheckEngineV12):
     def cover(self, device_id, check, evaluated, reason):
         self.coverage.append({'device_id': device_id, 'check': check, 'evaluated': si_no(evaluated),
                               'reason': reason})
+
+    def settle(self, devices):
+        """1.8.0 (M3): una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
+        que no se evaluó porque «no hay» algo nombra también la salida a la que le falta una parte."""
+        by = dict((d.device_id, d) for d in devices)
+        for c in self.coverage:
+            dev = by.get(c['device_id'])
+            si = c['evaluated'] == 'yes'
+            if dev is None or not si and not c['reason'].startswith('no '):
+                continue
+            malas = [x for x in fuentes.incompletas(dev, c['check']) if si or x['status'] != 'empty']
+            otros = ['%s: %s' % (cb['cmd'], fuentes.SIN_FINAL) for cb in fuentes.sin_final_edgeos(dev, c['check'])] \
+                if c['check'] in ('FW-07', 'FW-08') else []   # las demás ya lo deciden con afirma_ausencia
+            if malas or otros:
+                resto = c['reason'][len('evaluated'):] if c['reason'].startswith('evaluated') else '; ' + c['reason']
+                c['evaluated'], c['reason'] = 'no', fuentes.PARTE + fuentes.motivo(malas, otros) + resto
 
     # --- firewall ---
     def firewall(self, dev, views):
@@ -218,7 +235,7 @@ class CheckEngine(CheckEngineV12):
             self.cover(did, 'FW-09', True, 'evaluated')
             has_default = any(r['action'] == 'block' and not r['quick'] and r['src'] == 'any' and r['dst'] == 'any'
                               and not r['interface'] and r['direction'] in ('in', '') for r in dev.pf_rules)
-            if not has_default:
+            if not has_default and fuentes.prueba_ausencia(dev, 'pf'):   # en una lista cortada puede ir en lo que falta
                 self.add('FW-09', 'critical', did, 'default block', 'There is no inbound default block rule.',
                          dev.pf_rules[0]['ref'])
         else:
@@ -364,8 +381,8 @@ class CheckEngine(CheckEngineV12):
         partial = PARTIAL_NO_EVIDENCE
 
         def no_ev(clave, otro):
-            """Motivo de no evaluada: el fijo si el filtro de la captura pudo quitar las líneas (D26)."""
-            return MOTIVO_FILTRO if excluida_por_filtro(dev, clave) else otro
+            """Motivo de no evaluada: el fijo si el filtro (D26) o la falta de cierre pudo esconder las líneas."""
+            return motivo_sin_afirmar(dev, clave, otro)
 
         # MG-01
         if has_cfg and (cisco_fw or ios or edge):
@@ -408,12 +425,14 @@ class CheckEngine(CheckEngineV12):
                             'a THIRD-PARTY' if ext_why.startswith('THIRD-PARTY') else 'an EXTERNAL', ext_why)
                         self.add('MG-02', 'high', did, e['value'], '%s management %s: "%s".'
                                  % (kind.upper(), why, e['value']), e['ref'])
-        elif ios and afirma_ausencia(dev, 'MG-02'):
+        elif ios and (afirma_ausencia(dev, 'MG-02') or sin_cierre(dev) and any(
+                ln['vty'] and seccion_entera(dev, ln['ref']) for ln in cfg['lines'])):
             self.cover(did, 'MG-02', True, 'evaluated')
-            for ln in cfg['lines']:
-                if ln['vty'] and not ln['access_class'] and not (ln['transport'] == ['none']):
+            for ln in cfg['lines']:   # sin cierre, solo las que se ven enteras
+                if ln['vty'] and (not sin_cierre(dev) or seccion_entera(dev, ln['ref'])) and \
+                        not ln['access_class'] and not (ln['transport'] == ['none']):
                     self.add('MG-02', 'high', did, ln['name'], '%s without access-class.' % ln['name'], ln['ref'])
-        elif edge and full:
+        elif edge and afirma_ausencia(dev, 'MG-02'):
             self.cover(did, 'MG-02', True, 'evaluated')
             local_fw = bool(cfg['edgeos_fw_local'])
             for svc in ('ssh', 'gui'):
@@ -451,13 +470,14 @@ class CheckEngine(CheckEngineV12):
             # ASA en un chasis Firepower: la hora y el NTP se configuran en FXOS; la salida vacía es lo esperado
             self.cover(did, 'MG-05', False, 'the time comes from FXOS (show clock detail): NTP is configured on the '
                        'chassis; capture show ntp on FXOS')
-        elif absent or 'ntp_assoc' in dev.flags or (filtered and cfg['ntp_servers']):
-            self.cover(did, 'MG-05', True, 'evaluated')
+        elif absent or 'ntp_assoc' in dev.flags or cfg['ntp_servers']:
+            why = '' if absent or cfg['ntp_servers'] or dev.ntp_assoc else fuentes.sin_prueba(dev, 'ntp')
+            self.cover(did, 'MG-05', not why, why or 'evaluated')
             if absent and not cfg['ntp_servers']:
-                self.add('MG-05', 'medium', did, 'ntp', 'No NTP server in the full configuration.' if full else
+                self.add('MG-05', 'medium', did, 'ntp', 'No NTP server in the full configuration.' if not filtered else
                          'No NTP server in the configuration (captured with a filter that does not remove those lines).',
                          self._cfg_ref(dev))
-            elif 'ntp_assoc' in dev.flags and not dev.ntp_assoc:
+            elif 'ntp_assoc' in dev.flags and not dev.ntp_assoc and fuentes.prueba_ausencia(dev, 'ntp'):
                 # D30: también con el comando abreviado ('sh nt as'), por el parser que lo leyó
                 ref_ = next((ref(c['file'], c['line_start'], c['line_end']) for c in dev.commands
                              if c.get('parser') in ('parse_ntp', 'parse_ros_ntp', 'parse_aireos_time') or
@@ -465,14 +485,14 @@ class CheckEngine(CheckEngineV12):
                 self.add('MG-05', 'medium', did, 'ntp', 'No NTP associations (the NTP output shows no servers).',
                          ref_, conf=CONF_OUTPUT)
         else:
-            self.cover(did, 'MG-05', False, no_ev('MG-05', nofull))
+            self.cover(did, 'MG-05', False, fuentes.sin_prueba(dev, 'ntp') or no_ev('MG-05', nofull))
         # MG-06
         absent = afirma_ausencia(dev, 'MG-06')
-        if absent or (filtered and cfg['logging_hosts']):
+        if absent or cfg['logging_hosts']:
             self.cover(did, 'MG-06', True, 'evaluated')
             if absent and not cfg['logging_hosts']:
                 self.add('MG-06', 'medium', did, 'logging', 'No remote logging server in the full configuration.'
-                         if full else 'No remote logging server in the configuration (captured with a filter that '
+                         if not filtered else 'No remote logging server in the configuration (captured with a filter that '
                          'does not remove those lines).', self._cfg_ref(dev))
         else:
             self.cover(did, 'MG-06', False, no_ev('MG-06', nofull))
@@ -525,7 +545,7 @@ class CheckEngine(CheckEngineV12):
         self._mg10_scan(dev)
         ok = afirma_ausencia(dev, 'MG-10') or len(self.findings) > n0
         self.cover(did, 'MG-10', ok, 'evaluated' if ok else
-                   MOTIVO_FILTRO if excluida_por_filtro(dev, 'MG-10') else PARTIAL_NO_EVIDENCE)
+                   motivo_sin_afirmar(dev, 'MG-10', PARTIAL_NO_EVIDENCE))
 
     def _mg10_scan(self, dev):
         did = dev.device_id
@@ -545,6 +565,8 @@ class CheckEngine(CheckEngineV12):
                     ctx = 'archive path'
                 elif 'commit-archive' in st:
                     ctx = 'commit-archive'
+                elif top.startswith('repository ') and st.startswith('url '):   # ISE
+                    ctx = 'repository'
                 if ctx:
                     self.add('MG-10', 'high', did, '%s %s' % (ctx, m.group(1).lower()),
                              'Configuration backup over unencrypted %s (%s).' % (m.group(1).upper(), ctx),
@@ -640,8 +662,14 @@ class CheckEngine(CheckEngineV12):
         with_state = [r for r in dev.ifaces.values() if r['oper']]
         ha_sync = pfsync_degraded_iface(dev)
         if with_state:
-            self.cover(did, 'ST-03', True, 'evaluated')
+            # 1.8.0: con la configuración cortada, un puerto caído puede tener ahí su 'shutdown' o su IP
+            cortada = fuentes.incompletas(dev, 'ST-03', ('config',))
+            dudas = [r['interface'] for r in dev.ifaces.values() if cortada and r['oper'] in ('down', 'notconnect') and
+                     not r['admin'] and not any(seccion_entera(dev, x) for x in r['refs'])]
+            self.cover(did, 'ST-03', not dudas, fuentes.PARTE + fuentes.motivo(cortada) if dudas else 'evaluated')
             for r in dev.ifaces.values():
+                if r['interface'] in dudas:
+                    continue
                 if ha_sync and iface_key(r['interface']) == iface_key(ha_sync):
                     continue  # se reporta como HA-02 (alta disponibilidad degradada)
                 ref_ = r.get('status_ref') or (r['refs'][0] if r['refs'] else '')
@@ -736,6 +764,7 @@ def evaluate_checks(run, devices, flows):
         eng.clock(dev)
         eng.v12_checks(dev, devices_real)
     eng.cross_device(devices_real)
+    eng.settle(devices_real)
     for dev in acp_devs:
         done = set(c['check'] for c in eng.coverage if c['device_id'] == dev.device_id)
         for c in CHECKS:

@@ -8,6 +8,7 @@ from ..constantes import (CHECKS, CONF_CONFIG, CONF_INFERRED, CONF_NOT_CONCLUSIV
                           SEVERITIES, SEVERITY_LABEL, SHEET_DICTIONARY, SHEET_FINDINGS, SHEET_OCCURRENCES,
                           __version__)
 from ..util import _cell, dot_id, safe_name, si_no
+from ..fuentes import INCOMPLETAS, PARTE, partes
 from ..redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET
 from ..parsers.registro import PARSER_REGISTRY
 from ..inventario_ip import inventario_linea
@@ -108,12 +109,23 @@ def report_cobertura(run, tables, devices):
                   'Commands: ' + (', '.join('%s=%d' % (k, cnt[k]) for k in sorted(cnt)) or 'none'
                                   + (DESDE_ACP if dev.facts.get('platform_source') == ACP_PLATFORM_SOURCE else '')),
                   '']
-        for status, title in (('unparsed', 'No parser'), ('error', 'With error'), ('truncated', 'Truncated')):
-            rows = [c for c in cmds if c['status'] == status]
-            if rows:
-                lines += ['### %s' % title, '', md_table(['command', 'file', 'line_start'], rows,
-                                                         ['Command', 'File', 'Line']), '']
         nov = [c for c in tables['checks_coverage'] if c['device_id'] == did and c['evaluated'] == 'no']
+        # 1.8.0: primero lo que se arregla en el sitio, una fila por salida y no por verificación
+        medias = collections.defaultdict(list)
+        for c in nov:
+            if c['reason'].startswith(PARTE):
+                for x in partes(dev, c['check'], c['reason']):
+                    medias[x].append(c['check'])
+        if medias:
+            lines += ['### Partly evaluated - capture again or complete these first', '',
+                      md_table(['r', 'c'], [{'r': x, 'c': ', '.join(medias[x])} for x in sorted(medias)],
+                               ['Reason', 'Checks']), '']
+        nov = [c for c in nov if not c['reason'].startswith(PARTE)]
+        for title, estados in (('No parser', ('unparsed',)), ('Incomplete or not read', INCOMPLETAS)):
+            rows = [c for c in cmds if c['status'] in estados]
+            if rows:
+                lines += ['### %s' % title, '', md_table(['command', 'status', 'file', 'line_start'], rows,
+                                                         ['Command', 'Status', 'File', 'Line']), '']
         if nov:
             lines += ['### Checks not evaluated', '', md_table(['check', 'reason'], nov, ['Check', 'Reason']),
                       '']
@@ -144,8 +156,8 @@ def report_cobertura(run, tables, devices):
                        ['Parser', 'Prompt family', 'Validated with a sample']), '',
               '## Known limits', '',
               '- Pseudonymization: each /24 gets its own token prefix; a /16 network is not related to its /24s.',
-              '- Absence checks (MG-05, MG-06, MG-02 on IOS and EdgeOS) are only evaluated with the complete '
-              'configuration.',
+              '- Absence checks (MG-05, MG-06, MG-02 on IOS and EdgeOS) are only evaluated if the end of the '
+              'configuration is in the capture. NX-OS and Dell OS10 write no end mark.',
               '- The output of each command, with or without a parser, is copied already redacted to raw_sanitized/ '
               'because the tables do not keep every column.', '']
     return '\n'.join(lines) + '\n'
@@ -309,8 +321,8 @@ def report_device(run, dev, tables):
     fnd = rows('findings')
     lines += ['## Findings (%d)' % len(fnd), '']
     lines.append(md_table(['finding_id', 'check', 'severity', 'object', 'evidence_ref'], fnd) if fnd else 'No findings.')
-    unp = [c for c in rows('commands') if c['status'] in ('unparsed', 'error', 'truncated')]
-    lines += ['', '## Commands without a parser, with an error or truncated', '']
+    unp = [c for c in rows('commands') if c['status'] == 'unparsed' or c['status'] in INCOMPLETAS]
+    lines += ['', '## Commands without a parser, with an error or incomplete', '']
     lines.append(md_table(['command', 'status', 'file', 'line_start'], unp) if unp else 'None.')
     return '\n'.join(lines) + '\n'
 

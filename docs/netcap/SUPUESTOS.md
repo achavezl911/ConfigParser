@@ -286,7 +286,7 @@ En `neighbors.csv` se agregan los protocolos `eigrp`, `hsrp`, `vrrp`, `vpc`, `vl
 | NTP | `show ntp associations` (IOS/ASA), `show ntp peer-status` (NX-OS), `show ntp` (EdgeOS en formato ntpq; ISE), `/system ntp client print` (RouterOS), `show time` (AireOS) |
 | VPN (pares y estado, nunca llaves) | `show vpn-sessiondb [detail] l2l`, `show crypto ikev2 sa`, `show crypto isakmp sa`, `show crypto session brief`, `show crypto ipsec sa`; `show vpn ipsec sa` (EdgeOS: strongSwan o tabla clásica); `swanctl --list-sas|--list-conns`; `wg show all endpoints|latest-handshakes`; `/ip ipsec active-peers|policy print` |
 | LSDB de OSPF | `show [ip] ospf [pid] database router|external [self-originate]` (IOS, ASA/FTD, EdgeOS): LSA de router por enlace (tipo, link ID, link data, métrica) y LSA externas (prefijo, máscara, router anunciante, tipo de métrica, métrica, forward address, tag); `show ip ospf` y `show ip protocols` para el router-id |
-| Configuración | `show running-configuration` (Dell OS10, ISE), con sintaxis tipo IOS, `ip address A/len` y sin `end` obligatorio |
+| Configuración | `show running-configuration` (Dell OS10, ISE), con sintaxis tipo IOS, `ip address A/len` y sin `end` obligatorio. Solo cierra una configuración lo que el equipo escribe después de lo que se busca. ISE se da por completa si se ve su última línea, `icmp echo …` **[sin muestra real]**; el prompt no la cierra. EdgeOS y VyOS escriben los nodos en orden alfabético **[supuesto: lo cumplen las 5 muestras del repositorio]**: algo no está si ya se ve un nodo posterior. NX-OS y Dell OS10 no tienen marca de cierre y nunca prueban una ausencia |
 
 ### Supuestos de la fase 2
 

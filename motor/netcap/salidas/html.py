@@ -9,6 +9,7 @@ import re
 
 from ..constantes import (CHECKS, CONFIDENTIAL, IP_PSEUDONYMIZED, IP_REAL, REPORT_SUBTITLE, REPORT_TITLE, SEVERITIES,
                           SEVERITY_LABEL, SHEET_COVERAGE, SHEET_MISSING, __version__)
+from ..fuentes import PARTE
 from ..politicas.acp import ACP_EVALUATED_PREFIX
 from ..esquema import TABLE_COLUMNS
 from ..util import _cell, fs_path, safe_name
@@ -299,13 +300,14 @@ def build_html_report(run, tables, devices, leeme):
     # C-22: resumen por verificación; el detalle por equipo está en la hoja Cobertura del libro Excel
     summ = collections.OrderedDict()
     for c in tables['checks_coverage']:
-        e = summ.setdefault(c['check'], {'yes': 0, 'no': 0})
-        e['yes' if c['evaluated'] == 'yes' else 'no'] += 1
+        e = summ.setdefault(c['check'], {'yes': 0, 'part': 0, 'no': 0})
+        e['yes' if c['evaluated'] == 'yes' else 'part' if c['reason'].startswith(PARTE) else 'no'] += 1
     fcount = collections.Counter(f['check'] for f in tables['finding_items'])
     srows = [{'check': k, 'titulo': CHECKS[k][0] if k in CHECKS else '', 'estado': 'evaluated' if v['yes'] else
-              'not evaluated', 'ev': v['yes'], 'noev': v['no'], 'occ': fcount.get(k, 0)} for k, v in summ.items()]
-    cov += _html_table(['check', 'titulo', 'estado', 'ev', 'noev', 'occ'], srows,
-                       ['Check', 'Condition', 'Status', 'Devices evaluated', 'Devices not evaluated',
+              'partly evaluated' if v['part'] else 'not evaluated', 'ev': v['yes'], 'part': v['part'],
+              'noev': v['no'], 'occ': fcount.get(k, 0)} for k, v in summ.items()]
+    cov += _html_table(['check', 'titulo', 'estado', 'ev', 'part', 'noev', 'occ'], srows,
+                       ['Check', 'Condition', 'Status', 'Devices evaluated', 'Devices partly evaluated', 'Devices not evaluated',
                         'Occurrences'], cls='compact')
     cov += ('<p class="muted">The detail per device and the reason for each check not evaluated (%d rows) are in '
             'the %s sheet of the Excel workbook (checks_coverage.csv).</p>'
