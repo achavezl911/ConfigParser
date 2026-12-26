@@ -253,7 +253,8 @@ class TestNetcap(_Base):
 
     def test_comunidad_snmp_y_usuario(self):
         self.assertEqual([v for v in self.valores('mgmt_plane', 'value_sanitized', 'lab-ros-01') if 'SNMP' in v],
-                         ['v1/v2c: SNMP community (security=none)', 'v3: SNMP community (security=private)'])
+                         ['v1/v2c: SNMP community (security=none); capture /snmp print to confirm that SNMP is enabled',
+                          'v3: SNMP community (security=private)'])   # 1.8.0 (P-MK): la captura no trae /snmp print
         self.assertIn('user labadmin (user_password): type_0',
                       self.valores('mgmt_plane', 'value_sanitized', 'lab-ios-01'))
         self.assertTrue([v for v in self.valores('findings', 'description', 'lab-ios-01')
