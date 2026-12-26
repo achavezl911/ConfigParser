@@ -1190,6 +1190,7 @@ class ReportLayout(object):
         out = []
         path = ['', '', '']
         header = None
+        header_page = 0               # página del último encabezado de la tabla, repetido o no
         rows = []
 
         def flush():
@@ -1210,11 +1211,12 @@ class ReportLayout(object):
             if isinstance(it, Header):
                 # encabezado de tabla repetido al inicio de página (thead): se ignora
                 if (header is not None and it.text == header.text and rows
-                        and it.page > rows[-1].last_page()):
+                        and it.page > header_page and self._sobre_la_tabla(it, rows)):
                     it.lines[0].used = True
+                    header_page = it.page
                     continue
                 flush()
-                rows, header, cell = [], it, None
+                rows, header, cell, header_page = [], it, None, it.page
                 continue
             L = it
             if cell is not None:
@@ -1232,6 +1234,22 @@ class ReportLayout(object):
                 rows.append(Row(cell))
         flush()
         return out
+
+    @staticmethod
+    def _sobre_la_tabla(encabezado, rows):
+        """True si en la página del encabezado ninguna línea de la tabla queda más arriba que él (1.2.1).
+
+        htmldoc dibuja el encabezado repetido hasta arriba de la página, pero lo escribe en el PDF después del resto
+        de la celda partida: el orden de escritura no sirve para reconocerlo y la posición sí. Un encabezado por
+        debajo de esas líneas es el de otra tabla con el mismo título.
+        """
+        top = encabezado.lines[0].top
+        for r in reversed(rows):
+            if r.last_page() < encabezado.page:
+                break
+            if any(L.page == encabezado.page and L.top < top for L in r.all_lines()):
+                return False
+        return True
 
     def _merge_pages(self, rows):
         """Une filas partidas por un salto de página.
