@@ -14,7 +14,7 @@ from .redaccion.reglas import CLASS_PUBLIC_BLOCK, CLASS_SECRET, ROS_EXPORT_HEADE
 from .redaccion.redactor import Redactor
 from .redaccion.candidatos import FREE_TEXT_PARSERS, secret_candidates
 from .redaccion.crudo import TECH_RAW_REASON, raw_block_secret_reason, raw_candidate_redact, tech_raw_safe
-from .modelo import Block, DeviceData, PolicySession
+from .modelo import Block, DeviceData
 from .parsers.registro import find_parser
 from .parsers.comunes import RANCID_HEADER_RE
 
@@ -85,7 +85,6 @@ class Session(object):
         self.host = None
         self.host_display = ''
         self.dev = DeviceData()
-        self.policy = PolicySession(self.dev)   # 1.8.0 (R-08)
         self.is_ftd = family == 'clish'
 
 
@@ -656,9 +655,7 @@ class FileProcessor(object):
             ctx = ParseContext(self, b)
             ncfg = len(dev.config_blocks) + len(dev.export_config_blocks)
             try:
-                mark = s.policy.before(b)
                 res = b.parser(b, dev, ctx)
-                s.policy.after(b, mark)
                 b.is_config = len(dev.config_blocks) + len(dev.export_config_blocks) > ncfg
                 records = int(res or 0)
                 if b.truncated:
@@ -717,7 +714,6 @@ class FileProcessor(object):
                              'records': records if (b.parser is not None and status != 'error') else '',
                              'validated': b.validated if b.parser is not None else '',
                              'family': b.family})
-        s.policy.command(dev.commands[-1])
         if SESSION_END_RE.match(b.cmd.strip()):
             self.last_cmd_ended = True
 
@@ -745,7 +741,6 @@ class FileProcessor(object):
         self.info.devices.add(device_id)
         if dev.facts.get('uptime'):   # 1.8.0 (R-09): el de cada archivo; al unir equipos queda solo uno
             dev.cfg['uptimes'].append({'file': self.info.name, 'value': dev.facts['uptime']})
-        self.run.policy_captures[device_id] += s.policy.captures()
         self.run.registry_merge(device_id, dev, s.host_display)
 
 

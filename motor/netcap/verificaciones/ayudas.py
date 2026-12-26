@@ -119,9 +119,6 @@ def _unknown_involved(*sets):
 
 
 # Notas de dominio de un hallazgo; CheckEngine.add las lee de vuelta (INFERRED_NOTE_RE) para bajar la confianza
-# 1.8.0 (R-08): FW-13 y FW-14
-MOTIVO_REGLAS_DUDOSAS = 'the captures of the device disagree on the firewall rules'
-MOTIVO_ACL_CORTADA = 'a truncated show access-list hides the rules of the configuration'
 NOTE_UNKNOWN_DOMAIN = 'UNKNOWN domain: the lower severity was applied'
 NOTE_INFERRED_DOMAIN = 'domain INFERRED from the name'
 INFERRED_NOTE_RE = re.compile(r'\b(?:%s|%s)\b' % (UNKNOWN_DOMAIN, INFERRED_SOURCE))

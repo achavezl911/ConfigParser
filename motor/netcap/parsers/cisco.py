@@ -9,7 +9,7 @@ from ..constantes import PORT_NAMES
 from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version_zeros
 from ..ipv4 import classful_len, is_contiguous_mask, is_ipv4, make_net, mask_to_len
 from ..comandos import casa_palabra, exclusiones, patron_exclusion, resto_tras
-from ..modelo import RouteRec, es_config_asa, expand_iface, iface_key
+from ..modelo import RouteRec, expand_iface, iface_key
 from .registro import command_tokens, register
 from .comunes import (RANCID_HEADER_RE, _cmd_vrf, _config_nat, _config_route, _ios_config_route, _kv_dict,
                       _new_neighbor, _rancid_vlan_line, expand_vlan_list, iface_shown, port_state, ports_shown,
@@ -1084,7 +1084,8 @@ def parse_conn_count(block, dev, ctx):
 def parse_cisco_running_config(block, dev, ctx):
     """show running-config (ASA/FTD o IOS/IOS-XE, se distingue por el contenido)."""
     lines = block.lines
-    is_asa = es_config_asa(lines)
+    is_asa = any(t.startswith(('ASA Version', 'NGFW Version', ': Saved', ': Written by', ': Serial Number',
+                               ': Hardware:', ' nameif ')) for _, t in lines)
     if lines and RANCID_HEADER_RE.match(lines[0][1]):
         _parse_rancid_cisco_header(block, dev, ctx, is_asa)
     tokens = command_tokens('cisco', block.cmd)
@@ -1317,13 +1318,13 @@ def _parse_asa_config(block, dev, ctx):
                 ctxl = 'object'
                 kind = '%s %s' % (k, toks[1])
                 # 'object network X' aparece dos veces en la configuración del ASA (definición y bloque 'nat'):
-                # es el mismo objeto de este bloque de configuración (id(block) se repite: Python reusa la dirección)
+                # es el mismo objeto de este bloque de configuración
                 oidx = dev.__dict__.setdefault('_obj_index', {})
-                obj = oidx.get((block.line_start, kind, toks[2]))
+                obj = oidx.get((id(block), kind, toks[2]))
                 if obj is None:
                     obj = {'kind': kind, 'name': toks[2], 'members': [], 'ref': r,
                            'proto': toks[3] if len(toks) > 3 else ''}
-                    oidx[(block.line_start, kind, toks[2])] = obj
+                    oidx[(id(block), kind, toks[2])] = obj
                     dev.objects.append(obj)
                 n += 1
             elif k == ':' and s.startswith(': Hardware:'):

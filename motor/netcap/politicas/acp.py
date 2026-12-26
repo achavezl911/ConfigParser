@@ -27,8 +27,6 @@ ACP_DISABLED_NOTE = 'rule marked as disabled in its name'
 ACP_NA_REASON = 'not applicable: virtual device of an ACP policy (PDF); no platform data'
 ACP_NA_FLOWS = ('not applicable: virtual device of an ACP policy (PDF); events are evaluated on its target '
                 'devices')
-# 1.8.0 (R-08): condiciones con las que «cualquier puerto» no es cualquier servicio
-ACP_SERVICE_CONDITIONS = ('Applications', 'Application Filters', 'URLs', 'Time Range')
 # 1.4.0: estado de evaluación de cada PDF ACP (run.acp_status y la fila del archivo); cli.py y html.py cuentan por el
 # comienzo (ACP_EVALUATED_PREFIX, ACP_REPLACED_PREFIX)
 ACP_NOT_EVALUATED_ERROR = 'not evaluated: ERROR validation'
@@ -271,13 +269,6 @@ def build_acp_views(run, dev):
         sd, ss = _acp_side_domains(run, dev, r['zonas_origen'], r['redes_origen'])
         dd, ds = _acp_side_domains(run, dev, r['zonas_destino'], r['redes_destino'])
         v['src_domains'], v['dst_domains'], v['domain_sources'] = sd, dd, ss | ds
-        # 1.8.0 (R-08): any en zona y red incluye todos los dominios (solo para FW-13 y FW-14); lo no resuelto, ninguno
-        for side, doms, zonas, redes in (('src', sd, r['zonas_origen'], r['redes_origen']),
-                                         ('dst', dd, r['zonas_destino'], r['redes_destino'])):
-            if zonas.any and redes.any:
-                v['any_sides'].add(side)
-            elif UNKNOWN_DOMAIN in doms and any(c.unknown or not (c.any or c.elementos) for c in (zonas, redes)):
-                v['unread_sides'].add(side)
         svcs = []
         for p in ([] if r['puertos_destino'].any else r['puertos_destino'].elementos):
             if p[0] in ('tcp', 'udp') and (p[1], p[2]) != FULL_PORTS:
@@ -285,12 +276,6 @@ def build_acp_views(run, dev):
         v['services'] = sorted(set(svcs))
         v['any_any_ip'] = (v['is_permit'] and r['redes_origen'].es_any() and r['redes_destino'].es_any() and
                            r['puertos_origen'].es_any() and r['puertos_destino'].es_any() and not r['capa7'])
-        # 1.8.0 (R-08): una regla filtrada por aplicación, URL u horario no dice con el puerto qué deja pasar
-        dports, sports = r['puertos_destino'], r['puertos_origen']
-        tcp = sports.any or any(p[0] == 'tcp' for p in sports.elementos)
-        full = dports.any and tcp or any(p[0] == 'tcp' and (p[1], p[2]) == FULL_PORTS for p in dports.elementos)
-        v['any_service'] = bool(full and not sports.unknown and not set(r['capa7']) & set(ACP_SERVICE_CONDITIONS))
-        v['service_doubt'] = not v['any_service'] and bool(full or dports.unknown or sports.unknown)
         v['acp_cap'] = False
         if not r['disable']:
             szs = [z.lower() for z in r['zonas_origen'].elementos] if not r['zonas_origen'].any else ['']

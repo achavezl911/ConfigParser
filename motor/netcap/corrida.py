@@ -55,8 +55,6 @@ class Run(object):
         self.coverage = []
         self.tables = collections.OrderedDict()
         self.rule_views = {}
-        self.policy_captures = collections.defaultdict(list)   # 1.8.0 (R-08): equipo -> sus capturas, sin unir
-        self.policy_versions = {}    # 1.8.0 (R-08): equipo -> su política según cada captura que cuenta
         self.counter_notes = []
         self.topology = []
         self.secret_scan = {}
