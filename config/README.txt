@@ -50,8 +50,9 @@ console only warns.
                      Example: networks_map.example.csv
   lifecycle.csv      End of sale and end of support by model or version.
                      Columns: type,value,end_of_sale,end_of_support,note
-                     (type = model | version; dates YYYY-MM-DD). A 1.6.0
-                     file (columns tipo,valor,fin_venta,fin_soporte,nota) is
+                     (type = model | version; dates YYYY-MM-DD). Commas or
+                     semicolons. A date like 01/02/2031 is not used: write
+                     YYYY-MM-DD. A 1.6.0 file (columns tipo,valor,fin_venta,fin_soporte,nota) is
                      still read.
                      Example: lifecycle.example.csv (example dates: check them
                      with the vendor).
