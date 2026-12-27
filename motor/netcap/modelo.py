@@ -52,6 +52,26 @@ def iface_key(name):
     return re.sub(r'^management(?=\d)', 'mgmt', expand_iface(name).lower())
 
 
+# 1.8.0 (D-123): lo que quiere decir cada palabra con que un equipo da el estado de un puerto. NX-OS las corta en la novena
+# letra: 'notconnec', 'xcvrAbsen', 'linkFlapE'. 'monitoring' (destino de SPAN) e 'invalid' (RouterOS) no son ni arriba ni caído.
+_OPER_WORDS = {
+    'up': ('up', 'connected'),
+    'down': ('down', 'sfpabsent', 'xcvrabsent', 'xcvrinvalid', 'noopermembers', 'suspended', 'suspnd', 'faulty', 'inactive'),
+    'notconnect': ('notconnect', 'notconnected'),
+    'err-disabled': ('err-disabled', 'errdisabled', 'linkflaperrdisabled'),
+    'disabled': ('disabled', 'administratively down', 'admin down'),
+    'other': ('monitoring', 'invalid'),
+}
+_OPER_CUT = 7   # con menos letras, una palabra cortada no se distingue
+
+
+def oper_class(oper):
+    """La clave de _OPER_WORDS de un estado, entero o cortado; '' si no se reconoce, que no quiere decir que esté arriba."""
+    word = (oper or '').lower()
+    return next((k for k, full in _OPER_WORDS.items() for f in full
+                 if word == f or len(word) >= _OPER_CUT and f.startswith(word)), '')
+
+
 # En estas plataformas el nombre de una interfaz es libre: 'vlan 10' y 'vlan10' pueden ser dos (RouterOS)
 FREE_NAMES = frozenset(('routeros', 'edgeos', 'pfsense', 'hios'))
 _ADMIN_DOWN = 'administratively down'
@@ -93,7 +113,7 @@ def _capture_times(dev):
 
 def _oper_seen(rec, times):
     """Cómo vio una sesión la interfaz: [(horas de su configuración, estado, línea, oper, admin)], para compararla con otras."""
-    off = rec['admin'] == 'down' and rec['oper'] not in ('err-disabled', 'up', 'connected')
+    off = rec['admin'] == 'down' and oper_class(rec['oper']) not in ('err-disabled', 'up')
     if not rec['oper'] and not off:
         return []
     return [(times, _ADMIN_DOWN if off else rec['oper'], rec.get('status_ref') or (rec['refs'] or [''])[-1],
@@ -134,10 +154,10 @@ def _choose_oper(rec, seen):
     contradice un puerto arriba o apagado: 'down' y 'notconnect' lo cuentan con menos detalle. Vale el más reciente; si no se
     sabe cuál es, err-disabled, y oper_conflict lleva los dos para avisar. No depende del orden de los archivos."""
     rec['oper_conflict'] = ()
-    err = [x for x in seen if x[1] == 'err-disabled']
+    err = [x for x in seen if oper_class(x[1]) == 'err-disabled']
     if not err:
         return
-    clear = [x for x in seen if x[1] in ('up', 'connected', _ADMIN_DOWN)]
+    clear = [x for x in seen if oper_class(x[1]) in ('up', 'disabled')]
     live = [x for x in err if not any(_is_later(o, x) for o in clear)]
     against = [x for x in clear if not any(_is_later(o, x) for o in err)]
     last = [x for x in seen if x not in err and not any(_is_later(o, x) for o in seen)]
