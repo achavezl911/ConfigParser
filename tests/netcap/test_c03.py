@@ -96,11 +96,11 @@ class TestSnmp(_Base):
         for i in range(3):
             run = self.correr({'a.txt': config(*(lineas[:i] + ['no snmp-server enable'] + lineas[i:]))})
             self.assertEqual(self.hallazgos(run, FW, 'MG-04'), [])
-        # solo apaga las de su propia configuración, en cualquier orden
+        # con la configuración en uso apagada, las de la guardada tampoco cuentan (COR-5), en cualquier orden
         otra, esta = config(lineas[0], cmd='show startup-config')[:-1], config(lineas[1], 'no snmp-server enable')[:-1]
         for texto in (otra + esta, esta + otra):
             cfg = self.correr({'a.txt': texto + [FW + '# ']}).registry[FW].cfg
-            self.assertEqual([x['value'].split()[1] for x in cfg['snmp_v12']], ['host'])
+            self.assertEqual(cfg['snmp_v12'], [])
         for otra in ('snmp-server enable', 'no snmp-server enable traps', 'no snmp-server contact'):
             self.assertEqual(len(self.hallazgos(self.correr({'a.txt': config(otra, *lineas)}), FW, 'MG-04')), 1, otra)
 

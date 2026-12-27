@@ -481,6 +481,9 @@ def _unir_lineas(dev, despues):
         if 'transport' in campos and (nueva or not otra['transport']):
             otra['ref'] = rec['ref']   # donde se ve lo que se señala
         otra.update((k, rec[k]) for k in campos)
+        clases = rec.get('access_class_all') or []   # C-01: todas, con su sentido; de cada sentido manda la posterior
+        otra['access_class_all'] = clases + [x for x in otra.get('access_class_all') or [] if x not in clases and
+                                             not (nueva and x[1] in [sentido for _acl, sentido in clases])]
     dev.cfg['lines'] = out
 
 

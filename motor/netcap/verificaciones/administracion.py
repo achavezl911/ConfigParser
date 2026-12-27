@@ -285,6 +285,7 @@ def _acceso(dev, linea, leidas):
         return [('%s without access-class%s.' % (linea['name'], fuera), linea['ref'])], []
     piden = set(v for k, v in _PUERTOS_ADMIN.items() if k in (linea['transport'] or ())) or set(_PUERTOS_ADMIN.values())
     entera = propio is not None and propio.get('closed') and (propio.get('complete') or propio.get('exclude') is not None)
+    juntas = 'config_saved_rest' in dev.flags   # COR-5: la guardada trae solo lo que la otra no enseña; las dos son una
     malas, dudas = [], []
     # Sin ACL o sin entradas, en IOS entra cualquiera. En NX-OS y Dell no consta: se dice y no es un hallazgo
     consta = dev.platform in ('cisco_ios', 'cisco_iosxe', 'cisco_wlc9800')
@@ -293,7 +294,7 @@ def _acceso(dev, linea, leidas):
         oculta = dev.config_hides('ip access-list standard ' + nombre, 'ip access-list extended ' + nombre,
                                   'access-list %s permit any' % nombre)
         define = [cb for cb in bloques if nombre in leidas[id(cb)][0]]
-        if any(cb is propio for cb in define) or entera and not oculta:   # manda su misma configuración
+        if not juntas and (any(cb is propio for cb in define) or entera and not oculta):   # manda su misma configuración
             define = [cb for cb in define if cb is propio]
         if not define:
             if not afirma_ausencia(dev, 'MG-02') or oculta:

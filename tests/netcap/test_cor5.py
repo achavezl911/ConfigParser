@@ -714,7 +714,8 @@ class TestSuma(_Copias):
                         self.assertTrue([x for x in run.tables[m.tabla] if all(sin_linea(x[k]) == v for k, v in clave.items())],
                                         (nombre, como, clave))
                 self.assertEqual(sin_refs(run.tables[m.tabla]), sin_refs(corridas[0][1].tables[m.tabla]), (nombre, como))
-                self.assertEqual(self.cobertura(run), self.cobertura(corridas[0][1]), (nombre, como))
+                self.assertEqual(*[dict((c, (x[0], sin_linea(x[1]))) for c, x in self.cobertura(r).items()) for r in (run, corridas[0][1])],
+                                 msg=(nombre, como))
                 self.assertEqual(*[set((c, sin_linea(x)) for c, x in self.hallazgos(r)) for r in (run, corridas[0][1])], msg=(nombre, como))
                 for check, familias in F.USA.items():
                     if check in self.cobertura(run) and any(nombre in F.FAMILIAS[f] for f in familias):
@@ -851,7 +852,9 @@ class TestSuma(_Copias):
             self.assertEqual(self.salen(run, 'FW-01'), ['Uno'], como)
             self.assertEqual(self.cobertura(run)['FW-01'], ('yes', 'evaluated'), como)
         sola = self.corre(ftd(titulos))
-        self.assertEqual([x for x in self.hallazgos(sola) if x[0].startswith('FW-')], [])   # de un título no se sabe qué deja pasar
+        # de un título no se sabe qué deja pasar; sus contadores ('Rule Hits') sí se ven
+        self.assertEqual([x for x in self.hallazgos(sola) if x[0].startswith('FW-')], [('FW-02', 'Dos')])
+        self.parcial(sola, 'FW-02', 'show access-control-config: ' + F.FILTRADA)
         self.parcial(sola, 'FW-01', 'show access-control-config: ' + F.FILTRADA)
 
     def test_el_motivo_no_depende_del_orden(self):
@@ -1012,7 +1015,8 @@ class TestElegirConfiguracion(_Copias):
     def test_una_line_vty_vista_en_dos_configuraciones(self):
         """Lo que el filtro le quitó a una lo enseña la otra; y si no dicen lo mismo, vale la posterior."""
         def vty(modo, **kw):
-            return config_ios('line vty 0 4', ' access-class 9 in', ' transport input ' + modo, **kw)
+            return config_ios('access-list 9 permit 10.94.2.0 0.0.0.255', 'line vty 0 4', ' access-class 9 in',
+                              ' transport input ' + modo, **kw)
         for modo, sale in (('ssh', 0), ('telnet', 1)):
             visto = '\n'.join(x for x in vty(modo).split('\n') if 'transport' not in x)
             for como, run in self.en_cada_orden(self.equipo, (self.CMD + ' | exclude transport', visto),
@@ -1043,7 +1047,7 @@ class TestElegirConfiguracion(_Copias):
         def equipo(modo):
             return config_ios('interface Vlan20', ' description A', ' ip address 10.94.2.1 255.255.255.0', 'interface Vlan30',
                               ' description B', ' ip address 10.94.3.1 255.255.255.0', ' shutdown', 'line con 0', ' logging synchronous',
-                              'line vty 0 4', ' access-class 9 in', ' transport input ' + modo)
+                              'line vty 0 4', ' access-class 9 in', ' transport input ' + modo, 'access-list 9 permit 10.94.2.0 0.0.0.255')
         for modo, sale in (('ssh', 0), ('telnet', 1)):
             entera = equipo(modo)
             for quita in ('line', 'vty', '^line', 'line vty', 'interface', 'Vlan30', '^ ', 'end|transport', 'end|line'):
@@ -1077,7 +1081,7 @@ class TestElegirConfiguracion(_Copias):
         for quita in ('Ethernet0/2', 'interface', '^ '):
             for como, run in self.en_cada_orden(self.equipo, (self.CMD + ' | exclude ' + quita, self.filtrado(entera, quita)), saved):
                 self.assertEqual(sorted((r['interface'], r['vlan']) for r in run.tables['interfaces'] if r['vlan']),
-                                 [('GigabitEthernet0/1', '10'), ('GigabitEthernet0/2', '30')], (quita, como))
+                                 [('GigabitEthernet0/1', '10'), ('GigabitEthernet0/2', '30'), ('Vlan20', '20')], (quita, como))
                 hallazgo, = [f for f in run.tables['findings'] if f['check'] == 'MG-03']
                 self.assertNotIn(F.EN_GUARDADA.strip(), hallazgo['description'], (quita, como))
                 self.assertEqual(str(hallazgo['occurrences']), '1', (quita, como))
