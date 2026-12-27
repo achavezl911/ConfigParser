@@ -226,27 +226,35 @@ def _identidad(n, p):
 def reunir_nat(dev, de_config):
     """Junta en dev.nat las reglas de la configuración con las de un show nat detail que falta o no está entero.
 
-    `de_config` son las de dev.cfg['nat_config'], en su orden y con las direcciones resueltas. La regla que está en los dos
-    conserva sus contadores y toma de la configuración las direcciones que no llegaron. Las que solo están en el show se
-    quitan si la configuración está completa: ya no existen. Si no lo está, ninguna fuente quita nada a la otra.
+    `de_config` son las de dev.cfg['nat_config'], en su orden y con las direcciones resueltas. De la regla que está en los dos
+    valen los contadores del show; con la configuración completa manda lo que ella dice, y si no, lo que falta lo pone la otra.
+    Ninguna fuente quita nada a la otra: devuelve las que solo enseñó el show, para avisar (§21.5).
     """
-    propias = _del_show(dev)
+    solas = _del_show(dev)
     completa = 'config_complete' in dev.flags
     por = {}
-    for n in propias:
+    for n in solas:
         por.setdefault(_identidad(n, _partes(n['spec'].split())), []).append(n)
-    reglas = []
+    reglas, usadas = [], set()
     for e, c in zip(dev.cfg['nat_config'], de_config):
-        iguales = por.get(_identidad(e, e))
+        iguales = [n for n in por.get(_identidad(e, e), ()) if id(n) not in usadas]
         if iguales:
-            n = iguales.pop(0)
-            for k in LADOS:
-                n[k] = n[k] or c[k]
+            n = next((n for n in iguales if n['line'] == c['line']), iguales[0])
+            usadas.add(id(n))
             if completa:
-                reglas.append(n)
+                c['translate_hits'], c['untranslate_hits'] = n['translate_hits'], n['untranslate_hits']
+                reglas.append(c)
+            else:
+                for k in LADOS:
+                    n[k] = n[k] or c[k]
         else:
-            if not completa and propias:
+            if not completa and solas:
                 c['line'] = 'config %s' % c['line']   # su número en el equipo no se sabe
             reglas.append(c)
-    vistas = set(id(n) for n in propias)
-    dev.nat = [n for n in dev.nat if not completa or id(n) not in vistas] + reglas
+    solo_show = [n for n in solas if id(n) not in usadas]
+    if completa:   # primero las de la configuración, con su número
+        vistas = set(id(n) for n in solas)
+        dev.nat = [n for n in dev.nat if id(n) not in vistas] + reglas + solo_show
+    else:
+        dev.nat = dev.nat + reglas
+    return solo_show

@@ -182,7 +182,6 @@ class DeviceData(object):
         self.superseded_config_blocks = []   # configuraciones completas reemplazadas por una más reciente
         self.config_conflicts = []           # [{usada, reemplazada, criterio}]
         self.oper_seen = None                # al unir: {interfaz: cómo la vio cada sesión} (_oper_seen)
-        self.nat_vistas = []                 # 1.8.0: reglas de un show nat detail incompleto (copias)
         self.desgloses = []                  # 1.8.0: lo que enseñó una lista incompleta debajo de cada regla (copias)
 
     # --- hechos simples ---

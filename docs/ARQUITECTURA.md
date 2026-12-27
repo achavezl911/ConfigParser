@@ -824,7 +824,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `politicas.acc` | Campos de una regla de `show access-control-config`: `redes`, `servicios`, `condicion` y `filas` (las filas de ACE de la regla). Funciones puras: no usa `NAce` ni el equipo |
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense), objetos, dominios de cada regla y cobertura de ACE. Lo que no se resuelve queda `unknown`; `widest` da la lectura máxima (§21.7) |
 | `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones. Cada miembro que no se resuelve queda `unknown` y los demás cuentan (§21.7) |
-| `consolidacion` | Integridad y consolidación por equipo (`finalize_device`). `contadores_nat`: los que se vieron en un NAT incompleto (§21.5) |
+| `consolidacion` | Integridad y consolidación por equipo (`finalize_device`). `_avisar_nat`: las reglas que solo enseñó un `show nat detail` incompleto (§21.5) |
 | `verificaciones.edgeos_modelo` | EdgeOS: qué interfaz es WAN, qué puertos abre una regla y si su origen es público |
 | `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL) |
 | `verificaciones.usos_acl` | `nombres_y_usos`: dónde se usa una ACL (FW-11); `sin_acl_de_entrada`: qué interfaz de datos del ASA no tiene ninguna (FW-12) |
@@ -1832,8 +1832,8 @@ FW-12 cuenta toda interfaz de datos encendida con IPv4 fija o por `dhcp` o `pppo
   la misma regla dan su hallazgo. FW-08 nombra las reglas de `show nat detail` sin contadores.
 - **NAT, de dónde sale.** Manda un `show nat detail` entero. Si falta o no está entero (`nat_incompleto`: cortado, con filtro
   o con una regla a medias), `reunir_nat` lo junta con la configuración. La regla que está en los dos conserva sus contadores
-  y toma de la configuración las direcciones que falten. Solo una configuración completa quita las reglas que ella no tiene; con
-  una parcial o filtrada valen las de las dos fuentes, y la que solo está en la configuración se llama `manual config 1`,
+  y toma de la configuración las direcciones que falten. Ninguna fuente quita nada a la otra: la regla que solo enseñó el show se
+  conserva y se avisa (§21.5). Con una configuración parcial o filtrada, la que solo está en ella se llama `manual config 1`,
   porque su número en el equipo no se sabe. FW-07 y FW-08 dicen `partly evaluated: show nat detail: cut` (o `filtered`).
 - **NAT, costo.** `Lados` guarda por equipo las direcciones de cada texto y el dominio de cada red e interfaz: un grupo se
   resuelve una vez, no una por regla.

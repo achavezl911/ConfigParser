@@ -576,7 +576,7 @@ class TestPf(_Nat):
 
 
 class TestDosFuentes(_Nat):
-    """show nat detail y la configuración: ninguna quita lo que la otra sí muestra, salvo la configuración completa."""
+    """show nat detail y la configuración: ninguna quita lo que la otra sí muestra."""
 
     OBJETOS = tuple(objeto('H%d' % i, 'host 192.168.50.%d' % i) for i in range(1, 5))
     CORTES = (('truncated', 'show nat detail', 'cut'), ('parsed', 'show nat detail | begin H', 'filtered'))
@@ -621,11 +621,11 @@ class TestDosFuentes(_Nat):
                         self.assertEqual(len(set((n['section'], n['line']) for n in dev.nat)), len(dev.nat))
 
     def test_configuracion_completa(self):
-        """La completa manda sobre un show cortado: quita la que ya no tiene y conserva los contadores de las demás."""
+        """La completa manda sobre un show cortado, con los contadores que se vieron; la que ella no trae se conserva y se avisa (COR-5)."""
         for estado, comando, motivo in self.CORTES:
             with self.subTest(motivo=motivo):
                 vistas, sin_uso, cob = self.publicadas(self.juntar([1, 2, 4], [1, 2, 3], True, estado, comando))
-                self.assertEqual((vistas, sin_uso), ([1, 2, 3], 2))
+                self.assertEqual((vistas, sin_uso), ([1, 2, 3, 4], 3))
                 self.falta(cob, 'show nat detail: ' + motivo)
 
     def test_show_entero(self):
@@ -645,7 +645,7 @@ class TestDosFuentes(_Nat):
             for completa in (False, True):
                 with self.subTest(faltan=faltan, completa=completa):
                     vistas, _n, cob = self.publicadas(self.juntar([1, 2], [2], completa, faltan=faltan))
-                    self.assertEqual(vistas, [2] if completa else [1, 2])
+                    self.assertEqual(vistas, [1, 2])
                     self.assertTrue(cob['FW-07'][1].startswith('partly evaluated: show nat detail: cut'))
         vistas, _n, cob = self.publicadas(self.juntar([1, 2], [3], faltan=1))
         self.assertEqual(vistas, [1, 3])

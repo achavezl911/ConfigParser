@@ -109,11 +109,11 @@ def _resolve_nat_text(dev, name):
 
 
 def _config_nat_rules(dev):
-    """NAT de la configuración del ASA cuando no hay un show nat detail entero (sin contadores)."""
+    """NAT de la configuración del ASA cuando no hay un show nat detail entero. Devuelve las reglas que solo enseñó el show."""
     for n in dev.nat:
         n.setdefault('data_source', 'runtime')
     if not usar_config(dev):
-        return
+        return []
     textos = {}   # muchas reglas nombran el mismo grupo
 
     def texto(nombre):
@@ -130,7 +130,7 @@ def _config_nat_rules(dev):
                        'spec': e['value'], 'ref': e['ref'], 'dst_original': texto(e['dst_original']),
                        'dst_translated': texto(e['dst_translated']), 'service': e['service'],
                        'data_source': 'config', 'disabled': e['disabled'], 'one_way': e['one_way']})
-    reunir_nat(dev, reglas)
+    return reunir_nat(dev, reglas)
 
 
 HA_SUFFIX_ROLE = {'pri': 'Primary', 'sec': 'Secondary'}
@@ -243,33 +243,12 @@ def _route_summary_check(dev):
         rec['matches'] = si_no(expected == n) if expected is not None else ''
 
 
-def _nombres_nat(toks):
-    """Los nombres de una regla de NAT como los escribe el equipo: origen, traducido y, si los hay, los del destino."""
-    j = toks.index('destination') if 'destination' in toks else len(toks)
-    return tuple(toks[:min(2, j)] + toks[j + 2:j + 4])
-
-
-def contadores_nat(run, dev):
-    """1.8.0: las reglas salieron de la configuración porque show nat detail está cortado o filtrado (copias): las que sí se
-    vieron ahí conservan sus contadores, y las que la configuración no trae se conservan enteras y se avisa."""
-    escritas = {}
-    for e in dev.cfg.get('nat_config', ()) if dev.nat_vistas else ():
-        escritas[e['ref']] = tuple(x for x in (e['original'], e['translated'], e['dst_original'], e['dst_translated']) if x)
-    nuevas = []
-    for v in dev.nat_vistas:
-        suyas = [n for n in dev.nat if (n['type'], n['real_if'], n['mapped_if']) == (v['type'], v['real_if'], v['mapped_if']) and
-                 escritas.get(n['ref']) == _nombres_nat(v['spec'].split())]
-        if suyas:
-            n = next((n for n in suyas if (n['section'], n['line']) == (v['section'], v['line'])), suyas[0])
-            n['translate_hits'], n['untranslate_hits'] = v['translate_hits'], v['untranslate_hits']
-        else:
-            v.setdefault('data_source', 'runtime')
-            nuevas.append(v)
-    dev.nat += nuevas
-    for c in dev.commands:
-        if c['parser'] == 'parse_asa_nat_detail' and any(_ref_inside(v['ref'], c['file'], c['line_start'], c['line_end']) for v in nuevas):
-            avisar_de_mas(run, dev, c, ref(c['file'], c['line_start']), ref(dev.config_blocks[-1]['file'], dev.config_blocks[-1]['start']),
-                          'it is kept')
+def _avisar_nat(run, dev, solo_show):
+    """1.8.0: un show nat detail incompleto enseña reglas que la configuración no trae: se conservan y se avisa (§21.5)."""
+    for c in dev.commands if solo_show and dev.config_blocks else ():
+        if c['parser'] == 'parse_asa_nat_detail' and any(_ref_inside(n['ref'], c['file'], c['line_start'], c['line_end']) for n in solo_show):
+            cb = dev.config_blocks[-1]
+            avisar_de_mas(run, dev, c, ref(c['file'], c['line_start']), ref(cb['file'], cb['start']), 'it is kept')
 
 
 def finalize_v12(run, dev):
@@ -300,8 +279,7 @@ def finalize_v12(run, dev):
     _route_summary_check(dev)
     _merge_vlans(dev)
     _config_port_channels(dev)
-    _config_nat_rules(dev)
-    contadores_nat(run, dev)
+    _avisar_nat(run, dev, _config_nat_rules(dev))
     _drop_self_discovery(dev)
 
 
