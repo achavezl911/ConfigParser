@@ -29,6 +29,8 @@ class Administracion(object):
         ios = plat in ('cisco_ios', 'cisco_iosxe', 'cisco_nxos', 'cisco_wlc9800')
         edge = plat == 'edgeos'
         nocfg = 'no configuration captured (show running-config / show configuration commands)'
+        if has_cfg and plat == 'unknown':   # 1.8.0 (D-63): la configuración está; no se sabe de qué equipo es
+            nocfg = 'the platform could not be identified'
         nofull = 'no full configuration (show running-config without a filter and with its end marker)'
         noplat = 'not applicable or no parser for the platform'
         partial = PARTIAL_NO_EVIDENCE

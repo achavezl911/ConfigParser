@@ -358,6 +358,19 @@ De memoria, sin una captura real que lo confirme:
 - **P13-3. Qué fechas ordenan capturas.** `Last configuration change` y, en NX-OS, `!Time:`. La fecha de Dell OS9 y `NVRAM config last updated` no se usan: el puerto sale `err-disabled`, con aviso.
 - **P13-4. `notconnec` de NX-OS.** El equipo recorta así `notconnect`; un puerto con IP en ese estado no da ST-03 (igual que en la 1.6.1).
 
+## Qué equipo es (1.8.0)
+
+De memoria o de la documentación del fabricante, sin una captura real que lo confirme:
+
+- **C14-1. Señales de la sintaxis.** Que cada línea de `firmas._SENALES` solo la escriba su familia. Dell OS9 y OS10 y el WLC 9800 son los que menos muestras tienen.
+- **C14-2. Marcas que imitan a Cisco.** Las líneas de AlliedWare Plus, Ruijie, ADTRAN, Edge-Core, Lenovo, OcNOS y BDCOM son de memoria. Una marca que no esté en la tabla, sin una línea propia de Cisco, queda sin plataforma, con aviso.
+- **C14-3. Nombres de fábrica.** La lista (`firmas.DE_FABRICA`) es de memoria. Un nombre que falte se trata como puesto por el usuario: sin aviso si una captura no trae serie.
+- **C14-4. Series de un Nexus.** En uno de ranuras, `Processor Board ID` es la de la supervisora; en uno fijo, la de alguna fila de `show inventory`. Por eso dos supervisoras distintas no separan dos equipos.
+- **C14-5. Series de un ASA.** La de `show version` y la del chasis en `show inventory` pueden ser distintas: si cada captura trae una clase, es un equipo, con aviso.
+- **C14-6. Par de failover.** Las dos unidades comparten configuración, direcciones y sufijo del prompt; solo cambia `failover lan unit`. Con prueba de una sola unidad se leen como un par, con aviso.
+- **C14-7. Dell.** El número de serie y la etiqueta de servicio (7 caracteres) no se comparan entre sí.
+- **C14-8. Eventos del FMC en Word.** Una celda combinada a lo alto llega vacía en las filas de abajo. Un evento siempre trae origen, destino, acción y equipo: si falta uno, la fila no se lee y se avisa.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.

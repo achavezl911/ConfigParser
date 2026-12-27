@@ -7,6 +7,7 @@ import re
 
 from .util import _unique, host_key, ref, si_no
 from .ipv4 import is_ipv4, make_net
+from .firmas import familias_config, plataforma_config
 from .modelo import _ref_inside, determine_platform, iface_key
 from .copias import avisar_de_mas
 from .parsers.comunes import expand_vlan_list
@@ -251,15 +252,31 @@ def _avisar_nat(run, dev, solo_show):
             avisar_de_mas(run, dev, c, ref(c['file'], c['line_start']), ref(cb['file'], cb['start']), 'it is kept')
 
 
+def _plataforma_por_firma(dev):
+    """Plataforma cuando ninguna salida la dice: la de la sintaxis de la configuración, con prompt o sin él (1.8.0, D-63). Con un
+    prompt de Cisco basta una señal: un comando que solo existe en ASA, o la línea 'version' de IOS."""
+    lineas = [x for cb in dev.config_blocks for x in cb['lines']]
+    firma = plataforma_config(lineas)
+    if firma or 'cisco' not in dev.prompt_families or familias_config(lineas):   # con señales de dos equipos, no se adivina
+        return firma
+    if 'asa_signature' in dev.flags:
+        return 'cisco_asa'
+    if 'ios_signature' in dev.flags:
+        # 'version 16.x'/'17.x' en la configuración es IOS-XE; 15.x y anteriores, IOS
+        return 'cisco_iosxe' if (dev.facts.get('config_version_major') or 0) >= 16 else 'cisco_ios'
+    return ''
+
+
 def finalize_v12(run, dev):
     """Completa los datos de la v1.2.0: plataforma y hostname con su fuente, HA, VLAN, port-channels, NAT."""
     f = dev.facts
-    if dev.platform == 'unknown' and 'asa_signature' in dev.flags and 'cisco' in dev.prompt_families:
-        dev.platform = 'cisco_asa'
-        f['platform_source'], f['platform_validated'] = 'signature', 'no'
-    elif dev.platform == 'unknown' and 'ios_signature' in dev.flags and 'cisco' in dev.prompt_families:
-        # 'version 16.x'/'17.x' en la configuración es IOS-XE; 15.x y anteriores, IOS
-        dev.platform = 'cisco_iosxe' if (f.get('config_version_major') or 0) >= 16 else 'cisco_ios'
+    firma = _plataforma_por_firma(dev) if dev.platform == 'unknown' else ''
+    if dev.platform == 'unknown' and not firma and dev.config_blocks:
+        run.warn('Device %s: the platform could not be identified from its configuration (%s), so the checks that need it are not '
+                 'evaluated. Capture show version in the same session'
+                 % (dev.device_id, ', '.join(sorted(set(cb['file'] for cb in dev.config_blocks)))))
+    if firma:
+        dev.platform = firma
         f['platform_source'], f['platform_validated'] = 'signature', 'no'
     elif 'clish' in dev.prompt_families:
         f['platform_source'], f['platform_validated'] = 'prompt', 'yes'
@@ -358,6 +375,21 @@ def _quitar_ip_imposibles(run, dev):
                      % (dev.device_id, rec['interface'], malas, ref))
 
 
+def _unir_pila(units):
+    """1.8.0: 'show switch' (rol y estado) y 'show version' (modelo y serie) de una pila, en archivos distintos: cada miembro es
+    una fila, como si vinieran juntos. Si dos capturas no dicen lo mismo del mismo lugar, quedan las dos filas."""
+    filas = collections.OrderedDict()
+    for u in units:
+        filas.setdefault(u['unit'], []).append(u)
+    for unit, suyas in filas.items():
+        if len(suyas) > 1 and re.match(r'switch \d+$', unit) and \
+                all(len(set(u.get(k) for u in suyas) - {'', None}) < 2 for k in ('model', 'serial', 'ha_role', 'ha_state')):
+            for u in suyas[1:]:   # la que trae la serie va primero: la fuente y la referencia son las suyas
+                suyas[0].update((k, v) for k, v in u.items() if v and not suyas[0].get(k))
+            del suyas[1:]
+    return [u for suyas in filas.values() for u in suyas]
+
+
 def finalize_device(run, dev):
     """Calcula los campos de devices.csv/units.csv y completa interfaces."""
     if getattr(dev, 'acp', None) is not None:
@@ -388,9 +420,13 @@ def finalize_device(run, dev):
         serial = f.get('serial') or ''
         if not serial:
             for comp in dev.inventory:
-                if comp.get('sn'):
+                # La serie de una tarjeta de Catalyst (show module) no es la del chasis
+                if comp.get('sn') and not comp.get('card'):
                     serial = comp['sn']
                     break
+            if not serial and any(c.get('sn') for c in dev.inventory):
+                run.log('Device %s: serial number left empty: show module only gives the serial number of each module; '
+                        'capture show version or show inventory' % dev.device_id)
         if serial:
             dev.units.append({'unit': 'chassis', 'model': model, 'serial': serial, 'ha_role': '', 'ha_state': '',
                               'source': 'show version/inventory', 'ref': f.get('serial_ref', '')})
@@ -404,7 +440,7 @@ def finalize_device(run, dev):
             continue
         seen_serials.add(sn)
         units.append(u)
-    dev.units = units
+    dev.units = units = _unir_pila(units)
     for u in dev.units:
         if not u.get('model'):
             u['model'] = model
@@ -425,9 +461,11 @@ def finalize_device(run, dev):
     for rec in dev.ifaces.values():
         if rec['ipv4'] and rec['prefix_len'] in ('', None):
             ip = ipaddress.IPv4Address(rec['ipv4'])
-            for r in dev.routes:
-                if r['protocol'] == 'connected' and r['interface'] and \
-                        iface_key(r['interface']) in (iface_key(rec['interface']), (rec['nameif'] or '').lower()):
+            nameif = (rec['nameif'] or '').lower()
+            for r in dev.routes:   # un nameif como 'CE1' se compara como está escrito: no es una interfaz abreviada
+                if r['protocol'] == 'connected' and r['interface'] and (
+                        iface_key(r['interface']) == iface_key(rec['interface']) or
+                        nameif and nameif in (iface_key(r['interface']), r['interface'].lower())):
                     net = make_net(r['prefix'], r['prefix_len'])
                     if net is not None and ip in net and net.prefixlen < 32:
                         rec['prefix_len'] = net.prefixlen

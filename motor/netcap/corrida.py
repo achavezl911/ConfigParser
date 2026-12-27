@@ -14,8 +14,10 @@ from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATU
                          TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS, WARNING_PREFIX)
 from .copias import elegir_copias
 from .util import fs_path, host_key, observe, ref, sha256_file, to_int
+from .firmas import DE_FABRICA, LINEAS_IDENTIDAD_RE, Huella, agrupar, es_config_asa
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
+from .modelo import DeviceData, _is_later, _newest
 from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, filas_csv, parse_fmc_port, parse_fmc_protocol
 from .segmentacion import FileProcessor
 
@@ -25,12 +27,38 @@ PROGRESS_SECONDS = 5
 PROGRESS_LINE = 'Processing file %d of %d'
 # De qué hora salió que una configuración es más nueva; los demás motivos no son una hora
 RELOJES = ('Last configuration change', 'show clock', 'file order (no comparable Last configuration change)')
+# 1.8.0 (C-14): columnas de un evento que nunca vienen vacías; en Word, vacías son una celda combinada con la de arriba
+FMC_NEVER_EMPTY = ('src_ip', 'dst_ip', 'action', 'device')
+# 1.8.0 (C-14): qué hace dudar de que varias capturas con el mismo nombre sean de un equipo (firmas.Grupo.dudas)
+DUDAS = {'domain': 'the domain of its name changes between captures',
+         'factory': 'its name is the factory default and not every capture shows the serial number, so it cannot be known whether they '
+                    'are the same device',
+         'model': 'the model changes between captures',
+         'name': 'these files do not say the name of the device and are called the same',
+         'pair': 'two serial numbers were read as the two units of a failover pair, without a show failover that lists both',
+         'platform': 'the platform changes between captures',
+         'serial': 'its captures have different serial numbers that cannot be compared (system, chassis or module)'}
 CONFIG_KIND_TEXT = {'completa': 'full', 'filtrada': 'filtered'}   # tipo de la configuración reemplazada (texto)
 
 
 def _now():
     """Hora del avance (D47). Es un nombre de este módulo para que las pruebas simulen el reloj."""
     return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _quien_es(copia):
+    """Lo que dice de qué equipo es una configuración o un show failover que se leyó aparte. De la configuración solo se vuelven a
+    leer las líneas que lo dicen: una grande tarda."""
+    if copia.cb is None:
+        return copia.leer(DeviceData())
+    lineas = copia.cb['lines']
+    de_asa = next((ln for ln, t in lineas if es_config_asa([(ln, t)])), None)
+    antes, copia.leidas = copia.leidas, [(ln, t) for ln, t in lineas if ln == de_asa or LINEAS_IDENTIDAD_RE.match(t)]
+    vista = copia.leer(DeviceData())
+    copia.leidas = antes
+    for cb in vista.config_blocks:
+        cb['complete'] = copia.cb['complete']
+    return vista
 
 
 # =============================================================================
@@ -44,8 +72,11 @@ class Run(object):
         self.opts = opts
         self.include_raw = bool(opts.include_raw)
         self.raw_candidates_redacted = 0   # 1.2.5: candidatos redactados solo en raw_sanitized/
-        self.registry = collections.OrderedDict()
-        self.seen_sha256 = {}   # SHA-256 -> primer archivo con ese contenido
+        self.registry = collections.OrderedDict()   # los equipos: se llena con todos los archivos leídos (formar_equipos)
+        self.sesiones = collections.OrderedDict()   # 1.8.0 (C-14): nombre -> [(sesión, nombre como lo escribe el equipo)]
+        self.detalles = {}   # equipo -> {(interfaz, línea): el 'status:' que escribió pfSense ahí}
+        self.dudosos = set()   # equipos con nombre de fábrica que pueden ser dos
+        self.seen_sha256 = {}   # SHA-256 -> FileInfo del primero con ese contenido, o del que se leyó
         self.display_names = {}
         self.files = []
         self.flows = collections.OrderedDict()
@@ -121,6 +152,51 @@ class Run(object):
         self.warnings += 1
 
     def registry_merge(self, device_id, dev, display):
+        """Una sesión leída. Aquí solo se guarda: si dos con el mismo nombre son del mismo equipo se decide en formar_equipos, con
+        todas a la vista; si no, dependería de cuál se leyó antes."""
+        self.sesiones.setdefault(device_id, []).append((dev, display))
+
+    # --- capturas con el mismo nombre (1.8.0, C-14) ---
+    def formar_equipos(self):
+        """De las sesiones leídas, los equipos: uno por nombre o, si sus series dicen que son varios, uno por serie."""
+        for nombre in sorted(self.sesiones):
+            sesiones = self.sesiones[nombre]
+            # Las configuraciones y show failover se leen aparte (copias): si hay con qué comparar, se ve también qué dicen del equipo
+            vistas = [[dev] + ([_quien_es(c) for c in dev.copias if c.block.family in ('cisco', 'clish') and (
+                c.cb or c.block.parser_name == 'parse_asa_failover')] if len(sesiones) > 1 else []) for dev, _d in sesiones]
+            huellas = [Huella(v) for v in vistas]
+            grupos = agrupar(huellas)
+            ids = [nombre]
+            while len(ids) < len(grupos):
+                n = len(ids) + 1
+                while '%s (%d)' % (nombre, n) in self.sesiones or '%s (%d)' % (nombre, n) in ids:
+                    n += 1
+                ids.append('%s (%d)' % (nombre, n))
+            for device_id, g in zip(ids, grupos):
+                if nombre.startswith('unknown-') and len(g.huella.archivos) > 1 and not g.huella.series:
+                    g.dudas.add('name')   # 'unknown-<archivo>-N' no es un nombre: dos carpetas con un archivo igual llamado
+                elif nombre in DE_FABRICA and not g.suelto and len(g.huella.archivos) > 1 and not all(huellas[i].series for i in g.indices):
+                    g.dudas.add('factory')
+                    self.dudosos.add(device_id)
+                    # Sin depender del nombre de los archivos: primero la que trae serie, y luego por su contenido
+                    huella = dict((x.name, x.sha256) for x in self.files)
+                    g.indices.sort(key=lambda i: (not huellas[i].series, sorted(huella.get(a, a) for a in huellas[i].archivos)))
+            # Antes de sumar las sesiones: la primera de cada equipo se queda con los datos de todas
+            pares = [self._unidades_del_par([[v for i in u for v in vistas[i]] for u in g.unidades]) for g in grupos]
+            if len(grupos) > 1:
+                self._repartir_nombre(nombre, ids, [[v for i in g.indices for v in vistas[i]] for g in grupos])
+            for device_id, g, filas in zip(ids, grupos, pares):
+                for i in g.indices:
+                    self._sumar_sesion(device_id, *sesiones[i])
+                if filas:
+                    dev, series = self.registry[device_id], set(x['serial'] for x in filas) - {''}
+                    dev.units = [u for u in dev.units if (u.get('serial') or '').upper() not in series] + filas
+            self._avisar_nombre(nombre, ids, grupos)
+        self.sesiones.clear()
+
+    def _sumar_sesion(self, device_id, dev, display):
+        self.detalles.setdefault(device_id, {}).update(((k, rec.get('status_ref') or (rec['refs'] or [''])[-1]), rec['oper_detail'])
+                                                       for k, rec in dev.ifaces.items() if rec.get('oper_detail'))
         if device_id in self.registry:
             reg = self.registry[device_id]
             n0 = len(reg.config_conflicts)
@@ -133,6 +209,60 @@ class Run(object):
             self.registry[device_id] = dev
         if display:
             self.display_names.setdefault(device_id, display)
+
+    def _repartir_nombre(self, nombre, ids, vistas):
+        """Con varios equipos de un nombre: de cuáles es cada archivo, y a todos les tocan las filas de --zones de ese nombre."""
+        de = [set(f for v in vs for f in v.source_files) for vs in vistas]
+        for info in self.files:
+            suyos = set(i for i, archivos in zip(ids, de) if info.name in archivos)
+            if nombre in info.devices and suyos:   # un CSV del FMC solo da el nombre: queda con el primero
+                info.devices = (info.devices - {nombre}) | suyos
+        for device_id, vs in zip(ids[1:], vistas[1:]):
+            vrfs = set((rec['vrf'] or '').lower() for v in vs for rec in v.ifaces.values())
+            for filas, sirve in ((self.resolver.zones, lambda n: True), (self.resolver.vrfs, lambda n: n.lower() in vrfs)):
+                filas.extend([(device_id.lower(), n, dom) for d, n, dom in filas if d == nombre.lower() and sirve(n)])
+
+    @staticmethod
+    def _unidades_del_par(vistas):
+        """Las dos unidades de un par de failover capturadas por separado, sin un show failover que las nombre: la serie de cada
+        una con su rol. El estado, solo si los dos prompts cuadran: pueden ser de momentos distintos."""
+        if not vistas or any(u.get('ha_role') for vs in vistas for v in vs for u in v.units):
+            return []
+        filas = []
+        for vs in vistas:
+            h = Huella(vs)
+            ref_ = next((v.facts[k] for k in ('ha_prompt_ref', 'failover_lan_unit_ref', 'serial_ref') for v in vs if v.facts.get(k)), '')
+            filas.append((h, {'unit': '', 'model': next((v.facts['hw_model'] for v in vs if v.facts.get('hw_model')), ''),
+                              'serial': min(h.propias or h.chasis or {''}), 'ha_role': ''.join(h.rol).capitalize() if len(h.rol) == 1 else '',
+                              'ha_state': '', 'source': 'show version/inventory', 'ha_source': 'captures of each unit', 'ref': ref_}))
+        (a, fa), (b, fb) = filas
+        otro = {'Primary': 'Secondary', 'Secondary': 'Primary'}
+        fa['ha_role'], fb['ha_role'] = fa['ha_role'] or otro.get(fb['ha_role'], ''), fb['ha_role'] or otro.get(fa['ha_role'], '')
+        if sorted(a.estado | b.estado) == ['act', 'stby'] and len(a.estado) == len(b.estado) == 1:
+            for h, fila in filas:
+                fila['ha_state'] = 'Active' if h.estado == {'act'} else 'Standby'
+        filas = sorted((fa, fb), key=lambda x: (x['ha_role'], x['serial']))
+        for n, fila in enumerate(filas, 1):
+            fila['unit'] = 'unit %d' % n
+        return filas
+
+    def _avisar_nombre(self, nombre, ids, grupos):
+        """Lo que se decidió de un nombre que traen varias capturas, si no es seguro. Nombra archivos, nunca series."""
+        def en(archivos):
+            nombres = sorted(archivos)
+            return ', '.join(nombres[:5]) + (' and %d more' % (len(nombres) - 5) if len(nombres) > 5 else '')
+        propios = [(i, g) for i, g in zip(ids, grupos) if not g.suelto]
+        if len(propios) > 1:
+            self.warn('Device %s: %d devices with the same name and different serial numbers; each one is reported on its own: %s'
+                      % (nombre, len(propios), '; '.join('%s in %s' % (i, en(g.huella.archivos)) for i, g in propios)))
+        for device_id, g in zip(ids, grupos):
+            if g.suelto:
+                self.warn('Device %s: no serial number in %s, so it is not known which of the devices with the same name it is; it '
+                          'is reported on its own. Capture show version in the same session'
+                          % (device_id, en(g.huella.archivos)))
+            for duda in sorted(g.dudas):
+                self.warn('Device %s: %s; it was read as one device, but it may be two devices with the same name (%s)'
+                          % (device_id, DUDAS[duda], en(g.huella.archivos)))
 
     # --- copias (1.8.0, M2) ---
     def avisar_reemplazo(self, device_id, c):
@@ -152,9 +282,36 @@ class Run(object):
             self.warn(msg)
 
     def elegir_copias(self, hallazgos):
-        """Con todos los archivos leídos y antes de evaluar: qué captura vale de cada comando (copias.elegir_copias)."""
+        """Con todos los archivos leídos y antes de evaluar: qué equipos son (formar_equipos) y qué captura vale de cada comando de
+        cada uno (copias.elegir_copias)."""
+        self.formar_equipos()
         for device_id in sorted(self.registry):
             elegir_copias(self, self.registry[device_id], lambda dev, parte: hallazgos(self, dev, parte))
+            self._sin_enlace(self.registry[device_id])
+
+    def _sin_enlace(self, dev):
+        """Una interfaz que una captura vio caída y otra no: vale la posterior y, si no se sabe cuál es, la caída, con aviso, en
+        cualquier orden de los archivos. Si pueden ser dos equipos, la hora no desmiente nada: vale la caída."""
+        dudoso, detalles, avisos = dev.device_id in self.dudosos, self.detalles.get(dev.device_id, {}), []
+        for k, vistas in (dev.oper_seen or {}).items():
+            rec = dev.ifaces.get(k)
+            vistas = [x for x in vistas if (k, x[2]) in detalles] or vistas   # pfSense: 'status:' dice más que las banderas
+            caidas = [x for x in vistas if x[1] in ('down', 'notconnect')]   # apagada a mano no cuenta (_oper_seen)
+            if rec is None or rec['oper'] == 'err-disabled' or not caidas:
+                continue
+            otras = [x for x in vistas if x not in caidas]
+            vivas = [x for x in caidas if dudoso or not any(_is_later(o, x) for o in otras)]
+            contra = [x for x in otras if not any(_is_later(o, x) for o in caidas)]
+            ref_, oper, admin = max(vivas or contra or caidas, key=_newest)[2:]
+            admin = admin or ('' if rec['admin'] in ('down', 'disabled') else rec['admin'])
+            if (rec['oper'], rec['admin']) != (oper, admin):
+                rec.update({'status_ref': ref_, 'oper': oper, 'admin': admin, 'oper_detail': detalles.get((k, ref_), '')})
+            if vivas and contra and not dudoso and (rec['ipv4'] or rec['nameif']):
+                avisos.append('%s (%s)' % (rec['interface'], ', '.join('%s %s' % (x[2], x[1]) for x in (
+                    max(vivas, key=_newest), max(contra, key=_newest)))))
+        if avisos:
+            self.warn('Device %s: the captures disagree on the status of %s%s, and which one is newer is not known: down is used'
+                      % (dev.device_id, '; '.join(sorted(avisos)[:8]), ' and %d more' % (len(avisos) - 8) if len(avisos) > 8 else ''))
 
     # --- archivos ---
     def progress(self, i, n):
@@ -181,13 +338,14 @@ class Run(object):
             with open(fs_path(info.path), 'rb') as fh:
                 head = fh.read(8)
             first = self.seen_sha256.get(info.sha256)
-            if first is None:
-                self.seen_sha256[info.sha256] = info.name
+            if first is None or first.status != 'parsed' and not first.devices:
+                # 1.8.0 (D-72): de uno que no se leyó no hay nada que duplicar: la copia .txt de un .csv omitido se lee
+                self.seen_sha256[info.sha256], first = info, None
             handler = (getattr(self.opts, 'external_handlers', None) or {}).get(ext)
             if first is not None:
                 # Mismo contenido que otro archivo: procesarlo de nuevo duplicaría registros del mismo equipo
                 info.status = 'skipped_duplicate'
-                info.message = 'Same content as %s (same SHA-256): not processed twice.' % first
+                info.message = 'Same content as %s (same SHA-256): not processed twice.' % first.name
             elif handler is not None:
                 self.process_external(info, handler)
             elif head.startswith(b'{\\rtf'):
@@ -411,17 +569,22 @@ class Run(object):
         """Tablas de Word con encabezado de eventos de conexión del FMC: se agregan como flujos.
 
         Sus líneas se vacían del texto (conservando la numeración) para no tratarlas como salida de CLI.
-        No validado con un reporte real (no hay muestra): ver supuestos.
+        No validado con un reporte real (no hay muestra): ver supuestos. 1.8.0: una fila con celdas combinadas no se lee, y se
+        avisa: a lo ancho faltan columnas; a lo alto, la celda llega vacía donde un evento siempre trae un valor.
         """
-        total = 0
+        total = lost = 0
         for start, rows in getattr(info, 'docx_tables', []):
             numbered = [(start + i + 1, cells) for i, cells in enumerate(rows)]
             probe = [(n, c) for n, c in numbered[:20]]
             colmap, _cols, _r, _d = self.aggregate_fmc_rows_probe(probe)
             if colmap is None:
                 continue
-            _cm, _fc, n, devices = self.aggregate_fmc_rows(info, numbered)
+            merged = [n for n, c in numbered if len(c) > max(colmap.values()) and any(x.strip() for x in c) and
+                      any(f in colmap and not c[colmap[f]].strip() for f in FMC_NEVER_EMPTY)]
+            _cm, _fc, n, devices = self.aggregate_fmc_rows(info, [x for x in numbered if x[0] not in merged])
+            self.fmc_lost_rows += len(merged)
             total += n
+            lost += len(merged) + self.fmc_bad_rows
             info.devices |= set(d for d in devices if d)
             for i in range(len(rows)):
                 info.docx_lines[start + i] = ''
@@ -430,6 +593,10 @@ class Run(object):
             info.rows += total
             info.message = (info.message + ' ' if info.message else '') + \
                 'FMC connection event table(s): %d rows (validated=no).' % total
+        if lost:
+            info.message = (info.message + ' ' if info.message else '') + \
+                ('%d row(s) of the FMC event tables skipped because of merged or missing cells; export the events as CSV.' % lost)
+            self.warn('File %s: %d row(s) of an FMC event table skipped because of merged or missing cells' % (info.name, lost))
         return total
 
     @staticmethod
