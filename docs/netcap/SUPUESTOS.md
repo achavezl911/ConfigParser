@@ -411,6 +411,45 @@ De memoria o de la documentación del fabricante, sin una captura real que lo co
 - **C14-8. Dell.** El número de serie y la etiqueta de servicio (7 caracteres) no se comparan entre sí.
 - **C14-9. Eventos del FMC en Word.** Una celda combinada a lo alto llega vacía en las filas de abajo. Un evento siempre trae origen, destino, acción y equipo: si falta uno, la fila no se lee y se avisa.
 
+## Muestras reales que hay que pedir (1.8.0)
+
+Cada fila es un formato que se leyó con la documentación del fabricante o con una muestra hecha a mano. Al llegar la muestra, se
+corre, se compara a mano y se quita la fila.
+
+| Comando | Equipo | Qué se supuso mientras tanto |
+|---|---|---|
+| `show ntp` | FTD | Dice qué servidor está seleccionado y cuáles solo se alcanzan. Es la única prueba de la hora de un FTD (MG-A5) |
+| `show ntp` | ISE 3 | La tabla de `chronyc`: `^*` es el servidor seleccionado; sin ninguno, MG-11 lo reporta |
+| `show interface`, `show tech-support` | Nexus | En el primero, los estados y su motivo entre paréntesis, con el recorte de `show interface status` (P13-1). El segundo se separa por sus títulos entre acentos graves, y vale si al menos dos secciones tienen lector |
+| `show running-config` con un usuario SNMPv3 | Nexus | Las llaves se tapan por la palabra que las anuncia (`auth`, `priv`); el usuario no cuenta como SNMP v1/v2c |
+| Respaldo con filtro | RANCID (IOS) | El filtro quita líneas sin marca o las cambia por `<removed>`: lo tapado cuenta como configurado y nada se da por ausente |
+| `show line vty 0` | IOS-XE 17 | No se lee: sin `transport input`, MG-01 sale «inferido» y `medium` (Z-12, MG-A2). Diría el valor real |
+| `show ip bgp summary` | VyOS | Columnas de FRR, con `PfxSnt` y `Desc` al final: se leen por el encabezado, no por su posición |
+| `ifconfig` del par, con pfsync | pfSense | `syncdev` nombra la interfaz del par; si no trae `syncpeer`, no se afirma con quién sincroniza |
+| `/snmp print`, `/ip route print detail` | MikroTik 6 y 7 | El formato documentado. Con `enabled: no` no sale MG-04; una ruta con la bandera `X` no cuenta |
+
+También faltan: el título ancho y el final de `show access-control-config` (FTD), la regla Monitor en el CSV del FMC, la última
+línea de `show running-config` en ISE, el orden de los nodos de EdgeOS y la salida de Dell OS9.
+
+**Límites de detalle interno** (los que engañan a quien lee el reporte están en `docs/GUIA_CAMPO.md`, «Limits»):
+
+- Una IPv6 no se evalúa contra los mapas, que son IPv4, ni como par de un `crypto map`.
+- Las interfaces `gif` y `gre` de pfSense no se leen como túneles.
+- Las ACL de IOS se guardan, pero no se evalúan como reglas de un cortafuegos (FW-01 a FW-06).
+- **CSV del FMC.** Una comilla abierta en la última columna del encabezado y otra que la cierra más abajo, en la misma columna,
+  borran las filas intermedias sin aviso (20 eventos, 12 filas). Igual en la 1.6.1.
+- **ASA con `| exclude WAN`.** Si la línea quitada es el `access-group` y ninguna otra lo deja ver (WAN por DHCP o PPPoE, y una ACL sin
+  «WAN» en el nombre), la ACL parece sin aplicar: FW-11 la reporta y FW-01 no se evalúa.
+- **EdgeOS con `| match zone`.** Sumada a una configuración entera sin zonas, aporta el firewall local y MG-02 no sale, sin aviso.
+- **`nameif` de ASA que empieza con una IP** (`10.10.10.0_OT`) o se llama `reject`, `rejected`, `prohibit` o `unreachable`: en
+  `show route`, la ruta queda sin interfaz y sin aviso. La de la configuración sí la lleva.
+- **`no snmp-server`.** Las comunidades de esa configuración no salen: `mgmt_plane.csv` dice `snmp,(not configured)`.
+- **Dos capturas sin configuración** del mismo equipo con otra IP en la misma interfaz: sale una sola, la del primer archivo, sin aviso.
+- Un nombre que RouterOS 6 corta en una tabla no se une con el entero.
+- `--diff` contra un paquete de la 1.6.0: un equipo que ahora sale como `nombre (2)`, o un ISE, aparece quitado y agregado.
+- Un Ctrl+C justo entre el paquete y el cifrado, antes de que empiece a cifrar, deja `export.zip` sin cifrar, con código 1: no se
+  lleva nada. Durante el cifrado, el paquete se borra.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.

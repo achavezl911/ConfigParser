@@ -43,8 +43,8 @@ def _miembros(data):
 
 def _sin_fecha_ni_version(b):
     b = re.sub(rb'\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}Z?', b'FECHA', b)
-    return b.replace(b'v1.1.0', b'vX').replace(b'v1.2.0', b'vX').replace(b'excel 1.1.0', b'excel X') \
-        .replace(b'excel 1.2.0', b'excel X')
+    return b.replace(b'v1.1.0', b'vX').replace(b'v1.2.1', b'vX').replace(b'excel 1.1.0', b'excel X') \
+        .replace(b'excel 1.2.1', b'excel X')
 
 
 def _sin_textos(b):
@@ -94,7 +94,7 @@ class TestFixture(unittest.TestCase):
 
 class TestMotor120(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(fmc_acp.__version__, '1.2.0')
+        self.assertEqual(fmc_acp.__version__, '1.2.1')
 
     def test_to_bytes_igual_a_save_de_v110(self):
         """Sin transformar, el libro de la 1.2.0 tiene la misma estructura que el de la 1.1.0: mismos miembros, filas,
@@ -220,7 +220,7 @@ class TestManejador(unittest.TestCase):
         h = ManejadorACP()
         data = h.escribir(h.procesar(ACP, 'acp.pdf')['carga'], None)[0][1]
         self.assertIn(HERRAMIENTA, _cadenas(data))
-        self.assertEqual(HERRAMIENTA, 'ConfigParser 1.6.1 (ACP engine 1.2.0)')
+        self.assertEqual(HERRAMIENTA, 'ConfigParser 1.8.0 (ACP engine 1.2.1)')
         app = _miembros(data)['docProps/app.xml'].decode('utf-8')
         self.assertIn('<Application>%s</Application>' % HERRAMIENTA, app)
         self.assertNotIn('fmc_acp_pdf_a_excel', ' '.join(_cadenas(data)) + app)

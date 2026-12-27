@@ -84,7 +84,7 @@ EDGE_SET_RE = re.compile(r'^set (?:firewall|interfaces|load-balance|nat|policy|p
 # router.db de RANCID: "equipo;tipo;estado"
 ROUTER_DB_RE = re.compile(r'^(?:[\w.:-]+;[\w-]+;[A-Za-z][\w-]*\s*(?:;|$)|[\w.-]+:[\w-]+:[A-Za-z][\w-]*\s*(?::|$))')
 
-# 1.8.0 (D-65): en modo configuración IOS recorta a 20 letras el nombre del prompt [supuesto: docs/arq180/C-13.md]
+# 1.8.0 (D-65): en modo configuración IOS recorta a 20 letras el nombre del prompt [supuesto: docs/ARQUITECTURA.md §21.9]
 CONFIGURE_RE = re.compile(r'^conf(?:i\w*)?(?:\s+t\w*)?\s*$', re.I)
 DO_RE = re.compile(r'^do\s+(?=sh)', re.I)
 CONFIG_PROMPT_NAME = 20

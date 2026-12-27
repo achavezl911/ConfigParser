@@ -243,8 +243,8 @@ sys.exit(aplicar.main(['aplicar', '--kit', %r]))
 ''' % (os.path.join(kit, K.PARCHE, 'applier'), kit))
         codigo, salida = K.correr([envoltura])
         self.assertEqual(codigo, 1, salida)
-        self.assertIn('ERROR [PAR-16]: The patch tool stopped (ValueError). Run patch_history\\1.6.1\\'
-                      'CONTINUE.cmd', salida)
+        self.assertIn('ERROR [PAR-16]: The patch tool stopped (ValueError). Run patch_history\\%s\\'
+                      'CONTINUE.cmd' % K.DESTINO, salida)
         self.assertNotIn('Traceback', salida)
         self.assertNotIn('sembrado', salida)
         self.assertEqual(K.continuar(kit)[0], 0)

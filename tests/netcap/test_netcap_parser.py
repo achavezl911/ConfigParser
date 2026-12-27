@@ -1841,7 +1841,7 @@ class TestV12Products(unittest.TestCase):
                          [('neighbors', 'hsrp 10.1.1.1 group 10 active=10.1.1.2; standby=10.1.1.3', 'state=Standby')])
 
     def test_version(self):
-        self.assertEqual(N.__version__, '1.9.1')
+        self.assertEqual(N.__version__, '1.10.0')
 
     def test_huella_del_programa_en_manifiesto_y_portada(self):
         """script_sha256 del manifiesto y la celda «Script SHA-256» de la portada son program_sha256()."""

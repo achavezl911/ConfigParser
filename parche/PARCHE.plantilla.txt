@@ -5,20 +5,20 @@ This patch brings a ConfigParser <bases> copy to version <target>. It changes on
 it does not touch your configuration (config\), input\ or output\, or the kit Python (python\ and
 python38\).
 
-What 1.6.1 brings
+What <target> brings
+  - A check that could not see everything says "partly evaluated", with the reason. Before, a cut
+    or empty command counted as reviewed.
+  - Passwords are hidden by their context. Read the names and the free text before you send a
+    package: ConfigParser cannot recognize every password.
+  - New checks: remote access to OT, outbound access from OT, unencrypted tunnels, configuration
+    that was not saved, syslog without a path and mirror sessions.
+  - Two devices with the same name are no longer mixed, and a map in config\ with the wrong name
+    stops the run (PRE-06).
   - Everything you see is in English: console, report, Excel workbook, diagnostic and documents.
     <names>
   - diagnose.cmd: if something fails, it gathers in output\ what the project team needs to
-    understand the failure, without captures, passwords, device names or IP addresses. It works
-    even if the copy is damaged.
-  - Each error and each warning carries a code to read out by phone, for example ERROR [PRE-02].
-    The last error stays in output\last_error.txt.
-  - If the copy is damaged, ConfigParser no longer asks you to copy it over (you would lose your
-    configuration): it points to diagnose.cmd and to the field guide.
-  - It warns if the folder is in OneDrive, Google Drive, Dropbox, iCloud or in a network folder,
-    and it does not let two process runs work at the same time in the same folder.
-  - A .txt captured with a script without device prompts can be read in script mode.
-  - Later changes will arrive as patches like this one.
+    understand the failure, without captures, passwords, device names or IP addresses.
+  - ConfigParser runs only on Windows.
 
 Your options (config\options.ini)
   This patch never touches config\. In a folder that came from 1.6.0, rename the options file
@@ -59,7 +59,6 @@ Before you start: where the folder is
 
 4. Apply the patch
   Double-click <folder>\APPLY_PATCH.cmd, with the same Windows user that runs ConfigParser.
-  (Linux: sh <folder>/apply_patch.sh.)
   The patch checks the copy, changes the program and at the end runs check. It must end with
   "READY: this computer can process."
   If the copy does not fully match the expected version, it lists the different files and offers

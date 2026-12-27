@@ -1,4 +1,4 @@
-ConfigParser 1.6.1 - how to use it
+ConfigParser 1.8.0 - how to use it
 ==================================
 
 ConfigParser processes, on YOUR computer, the outputs of the commands the
@@ -17,17 +17,53 @@ it is sent.
 
 input\ is the input folder, output\ the output folder and config\ the
 settings folder; README.txt is this file and FIELD_GUIDE.txt the field
-guide. Some names inside config\ and output\ are still in Spanish; each
-one is explained where it appears.
+guide.
+
+
+WHAT CHANGES IN 1.8.0
+---------------------
+1.8.0 is a full kit. Install it from scratch in a new folder; do not copy it
+over 1.6.0. When it works, delete the 1.6.0 folder.
+
+1. Check the packages you already sent with 1.6.0. Version 1.6.0 could leave
+   passwords in the package and still say that its secret check was OK. Look
+   in those packages for passwords in descriptions, names, banners and notes.
+   Change every password that appears.
+2. "Partly evaluated" is new. It means that a check could not see everything:
+   a command was cut, empty or filtered, or a rule could not be read. What it
+   found is reported, but there may be more. It is not "no problem". The
+   reason is in export\reports\coverage.md. You will see more checks like
+   this than in 1.6.0: 1.6.0 did not say it.
+3. Read the free text before you send a package: names, descriptions, banners
+   and notes. ConfigParser cannot recognize every password (field guide,
+   section 5).
+4. Some results change although the network did not change:
+   - There are new findings: 1.8.0 reads more and has more checks. If the
+     project team compares a new run with an earlier one, a new finding is
+     not always a change in the network.
+   - Two devices with the same name and different serial numbers are no
+     longer mixed: the second one is called "name (2)".
+   - A map in config\ with almost the right name (zones_map.csv.csv) stops
+     the run with PRE-06. Before, it was ignored.
+   - A wide network in networks_map.csv (10.0.0.0/8,IT) no longer hides the
+     zone that zones_map.csv gives to an interface.
+   - A failure inside ConfigParser with one device no longer stops the report
+     of the others. The checks of that device say "internal error in the
+     program".
+5. ConfigParser runs only on Windows. Running it on Linux is no longer
+   supported (the .sh files in the folder are not maintained). The devices it
+   reads are the same as before.
+
+What ConfigParser cannot see is in the field guide, section "Limits".
 
 
 REQUIREMENTS
 ------------
-- Nothing to install. process.cmd (Windows) and process.sh (Linux) look for
-  Python 3.8 or later, in this order: the one set in the CONFIGPARSER_PYTHON
-  variable; on Windows, the one in the full kit (python folder, or python38
-  on Windows earlier than 10); the system one (py or python on Windows;
-  python3 or python on Linux).
+- 64-bit Windows 10 or 11. Earlier versions of Windows: best effort.
+- Nothing to install. process.cmd looks for Python 3.8 or later, in this
+  order: the one set in the CONFIGPARSER_PYTHON variable; the one in the full
+  kit (python folder, or python38 on Windows earlier than 10); the system one
+  (py or python).
 - If they find none, they say so and end with code 1: use the full kit
   (python\ folder) or set CONFIGPARSER_PYTHON to the path of the Python
   executable.
@@ -36,10 +72,8 @@ REQUIREMENTS
 BEFORE PROCESSING: CHECK
 ------------------------
 On the computer where you will process, before copying the captures, run
-check.cmd (the check; Windows, double-click) or, on Linux, from the
-folder:
-    sh check.sh
-(with Python 3.8 or later this also works: python check.py).
+check.cmd (the check; double-click). With Python 3.8 or later this also
+works: python check.py
 
 What it does: it checks that the ConfigParser copy is complete (against
 SHA256SUMS.txt), that output\ can be written and that there is free space,
@@ -91,7 +125,7 @@ package (see "ENCRYPTED OUTPUT").
 
 HOW TO USE IT
 -------------
-1. Extract ConfigParser_v1.6.1.zip (or the field kit) into a folder on a
+1. Extract ConfigParser_v1.8.0.zip (or the field kit) into a new folder on a
    local disk that is not synced with the cloud, for example C:\cp\ (if you
    cannot create it, %LOCALAPPDATA%\cp\). Not on the Desktop, in Documents or
    in another OneDrive, Google Drive, Dropbox or similar folder: while
@@ -102,7 +136,7 @@ HOW TO USE IT
    copy anything over it. Keep the path short (a kit path longer than about
    190 characters does not work on Windows) and do not use % in folder names.
    Then run check (see above).
-   To install 1.6.1 in place of an earlier folder (1.6.0, or a folder that
+   To install 1.8.0 in place of an earlier folder (1.6.0, or a folder that
    was not the kit), follow the field guide, section "Installing this
    version in place of an earlier folder".
 2. Copy your files to the input\ folder (subfolders are allowed):
@@ -116,9 +150,7 @@ HOW TO USE IT
      processing it; a command capture goes as .txt);
    - the "Access Control Policy Report" PDF exported from the FMC (without
      opening it or saving it again with another program).
-3. Windows: double-click process.cmd. Linux: in a terminal, from the
-   folder:
-       sh process.sh
+3. Double-click process.cmd.
    If you already have Python 3.8 or later, this also works:
        python process.py
    The first lines show the ConfigParser version and which Python it runs
@@ -145,7 +177,8 @@ or passwords) come out "not evaluated" with the reason "line excluded by the
 capture filter"; if there is a read-only command that resolves them (for
 example "show ntp associations"), missing_commands.txt asks for it.
 The check of unencrypted tunnels (RT-04) needs the configuration without a
-filter: one of the lines removed could be the encryption of the tunnel.
+filter: one of the lines removed could be the encryption of the tunnel. If
+the device has another IPsec tunnel, it also needs the whole "show ip route".
 A filter that selects lines (include, section, begin) leaves the
 configuration as partial.
 
@@ -178,7 +211,7 @@ Each run creates a new folder; an earlier one is never overwritten:
   output\<date_time>\export.zip         the package
   output\<date_time>\export.zip.sha256  its SHA-256
   output\<date_time>\local_only\        run log, run trace
-                                        (diagnostic.txt), pseudonym map
+                                        (trace.txt), pseudonym map
                                         and console.txt (what was shown on
                                         screen): NOT sent
   output\pseudonym_key.txt           only with pseudonyms (pseudonym
@@ -405,13 +438,15 @@ they need. Do not send the file.
 EXIT CODE (for automation)
 --------------------------
   0  everything processed
-  2  finished with warnings (skipped files, commands without a parser,
-     ACP report with validation errors, etc.): review the summary
+  2  finished with warnings (skipped files, commands without a parser, a
+     device whose brand is not known, two devices with the same name, ACP
+     report with validation errors, etc.): the package is created; review the
+     summary
   1  error: old Python, empty input\, invalid configuration, failed
-     pre-check (damaged copy, no write access, no space, encryption
-     recipients, another run in progress, a half-applied patch), internal
-     error or interruption (Ctrl+C). With code 1 nothing is taken, even if
-     there are files in output\.
+     pre-check (a map in config\ with the wrong name, damaged copy, no write
+     access, no space, encryption recipients, another run in progress, a
+     half-applied patch), internal error or interruption (Ctrl+C). With code
+     1 nothing is taken, even if there are files in output\.
      "Could not write to the output folder": free up space or check the
      permissions of output\
   3  the secret check found a secret: the package was not created
@@ -427,9 +462,9 @@ says "Internal ERROR", the reference [ref ...]: they are read out by phone.
 The last error stays in output\last_error.txt (code, program -process or
 check-, version, date and reference; never the error message).
 
-Then run diagnose.cmd (the diagnostic; double-click; on Linux:
-sh diagnose.sh). It works even if the copy is damaged or a patch is
-half-applied, does not connect to the network and only writes to output\. It
+Then run diagnose.cmd (the diagnostic; double-click). It works even if the
+copy is damaged or a patch is half-applied, does not connect to the network
+and only writes to output\. It
 leaves output\diagnose_<date_time>\ with diagnostic.txt (the summary;
 read it before sending it) and diagnostic.zip.age (or an unencrypted
 diagnostic.zip, if there is no config\age_recipients.txt). It carries no
@@ -440,14 +475,15 @@ Send diagnostic.txt and the zip to the project team.
 
 PATCHES
 -------
-ConfigParser changes may arrive as a patch:
+1.8.0 is a full kit, not a patch. Later changes may arrive as a patch:
 ConfigParser_patch_<version>_to_<version>.zip, with its PATCH.txt, which
 explains step by step how to check its SHA-256 and apply it. A patch
 changes only the program: never config\, input\, output\ or the python\
 folder.
 
-Each patch leaves in the patch_history\ folder its log and what is needed to go back (REVERT.cmd) or to finish it if it is cut
-off (CONTINUE.cmd). Do not delete patch_history\.
+Each patch leaves in the patch_history\ folder its log and what is needed to
+go back (REVERT.cmd) or to finish it if it is cut off (CONTINUE.cmd). Do not
+delete patch_history\.
 
 If a patch was left half-applied, process and check do not run
 (ERROR [PRE-07]) and say what to run; PATCH_INCOMPLETE_README.txt appears

@@ -3,6 +3,76 @@
 History of the unified product. Each engine's history is in `docs/netcap/CHANGELOG.md` and `docs/acp/CAMBIOS.md`.
 Entries before 1.6.1 are kept in Spanish, as they were delivered.
 
+## 1.8.0 (2026-12-28)
+
+A full kit for Windows: `ConfigParser_kit_v1.8.0.zip`. It replaces 1.6.0 and is installed from scratch; it is not a patch
+(1.6.1 and 1.7.0 were not delivered to the client: what they had is here). Netcap 1.10.0; ACP 1.2.1. Patches will come later,
+on top of this kit.
+
+**Read this first:**
+
+1. **Check the packages you already sent with 1.6.0.** Version 1.6.0 could leave passwords in the package and still say that
+   its secret check was OK. Look for passwords in descriptions, names, banners and notes, and change every password that
+   appears.
+2. **"Partly evaluated" is new.** The check could not see everything: a command was cut, empty or filtered, or a rule could
+   not be read. What it found is reported, but there may be more. The reason is in `reports\coverage.md`.
+3. **Read the free text before you send a package.** Names, descriptions, banners and notes: ConfigParser cannot recognize
+   every password. The field guide, section 5, says which ones stay.
+4. **`--diff` against an earlier run may show new findings that are not changes in the network.** 1.8.0 reads more and has
+   more checks. The findings of checks that the earlier version did not have are counted apart.
+
+**What gives another result although the network did not change:**
+
+- More checks say "partly evaluated". Before, a cut or empty command counted as reviewed.
+- Two devices with the same name and different serial numbers are no longer mixed: the second one is `name (2)`, with code
+  2 and a warning in `local_only\run.log`.
+- A map in `config\` with almost the right name (`zones_map.csv.csv`) stops the run with `PRE-06`. Before, it was ignored.
+- The most specific network gives the domain: a row such as `10.0.0.0/8,IT` in `networks_map.csv` no longer hides the zone
+  that `zones_map.csv` gives to an interface.
+- A capture that does not say its brand ends with code 2 and a warning in `local_only\run.log`.
+- An internal error with one device no longer stops the report of the others: the run ends with code 2, and
+  `summary.md` and `report.html` have a section "Internal errors".
+
+**Windows only.** Installing and running ConfigParser on Linux is no longer supported. The `.sh` files stay in the folder,
+unchanged and not maintained. The devices it reads are the same: pfSense, EdgeOS, VyOS and the others are still read.
+
+**New checks (53 in all; 44 before):**
+
+| Check | What it reports |
+|---|---|
+| FW-13, FL-06 | Remote access (RDP, SSH, VNC and others, by port) permitted directly to OT: in the rules and in the events |
+| FW-14, FL-07 | Direct outbound access from OT: in the rules and in the events |
+| RT-04 | Unencrypted tunnels (IOS, IOS-XE, EdgeOS, VyOS) that carry OT traffic over another domain. It needs the whole configuration, without a filter |
+| MG-12 | The configuration in use changed after it was saved |
+| MG-13 | The syslog server has no path |
+| L2-02, L2-03 | Mirror sessions: the source does not exist or is down; the destination receives much less than its source |
+
+MG-11 also reports that NTP is configured and not synchronized.
+
+**New data:**
+
+- `tunnels` table (49 tables in all).
+- New columns, always at the end: `last_config_saved` and `unsaved_changes` in `devices`; `in_rate_bps`, `out_rate_bps` and
+  `rate_interval` in `interfaces`; `span_kind`, `source_kind` and `vlan_filter` in `span_sessions`; `vendor` in `arp`,
+  `mac_table` and `ip_inventory` (only if you put `manuf.txt` in `config\`; it does not come in the kit).
+- Maps: domain `THIRD-PARTY` and rows `vrf:<name>` in `zones_map.csv`.
+
+**Corrections:**
+
+- **Secrets.** What follows a word such as password, key or secret is hidden by its context, also when it does not look like
+  a password. A doubtful value is `<REDACTED:candidate>`.
+- **Firewall rules.** Rules with objects, ports or conditions that cannot be resolved are no longer skipped in silence: they
+  are named in the coverage. ASA, FTD and pfSense rules, NAT and events are read in many more forms.
+- **Copies of the same command.** One rule decides which copy is used; a cut copy never replaces a whole one.
+- **Fewer false findings** in ST-03, ST-06, RT-01, RT-02, L2-01, MG-04 and FW-11, and findings that were lost in FW-07,
+  FW-09, ST-04 and ST-07.
+- **Files.** Word tables and text boxes are read. Images, embedded files and skipped folders give a warning. On Windows,
+  captures in folders with a very long path are read and counted too.
+- **Pseudonyms.** Real IP addresses written with dashes or underscores are replaced too.
+- **Package.** `export.zip` only appears when it is complete and checked.
+
+What ConfigParser cannot see is in the field guide, section "Limits".
+
 ## 1.6.1 (2026-12-14)
 
 A full kit (not a patch over 1.6.0): `ConfigParser_v1.6.1.zip` and the field kit. Netcap 1.9.1; ACP 1.2.0. Everything

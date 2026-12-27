@@ -27,7 +27,9 @@ Uso:
   python netcap_parser.py --selftest --samples DIR_SAMPLES
   python netcap_parser.py --version
 
-Versión 1.9.1 (ConfigParser 1.6.1, primer parche): observador opcional de la corrida (Options.observer,
+Versión 1.10.0 (ConfigParser 1.8.0): una verificación solo dice «evaluated» con su fuente entera a la vista; secretos por
+contexto; 53 verificaciones y tabla tunnels. Detalle: docs/ARQUITECTURA.md §21.
+1.9.1 (ConfigParser 1.6.1, primer parche): observador opcional de la corrida (Options.observer,
 util.OBSERVER_EVENTS) para la traza técnica, con el evento error_comando cuando falla un parser; «ERROR interno» lleva
 la referencia legible [ref …]. Sin observador, las tablas, los reportes y el paquete no cambian.
 1.9.0 (ConfigParser 1.6.0, «listo para sitio»): nombres derivados de más de 120 caracteres acotados (D39);

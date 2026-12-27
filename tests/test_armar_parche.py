@@ -249,15 +249,13 @@ class TestArmarParche(unittest.TestCase):
 
     def test_e_parche_txt_final(self):
         """161-G: PATCH.txt final (DISENO_PARCHES_161.md §2, §4 y D74; D85), en UTF-8 sin BOM como README.txt y
-        FIELD_GUIDE.txt. Habla de la versión del árbol y lo que dice de los lanzadores es cierto para cada base."""
+        FIELD_GUIDE.txt. El título lleva la versión del parche (<target>) y lo que dice de los lanzadores es cierto para cada base."""
         plantilla = leer(os.path.join(K.RAIZ, *AP.PLANTILLA.split('/')))
         for datos in (plantilla, leer(os.path.join(K.RAIZ, 'README.txt')), self.entrega['FIELD_GUIDE.txt']):
             self.assertFalse(datos.startswith(b'\xef\xbb\xbf'))
             datos.decode('utf-8')
         texto = plantilla.decode('utf-8').replace('\r\n', '\n')   # checkout con CRLF en Windows
-        with open(os.path.join(K.RAIZ, 'motor', '__init__.py'), encoding='utf-8') as fh:
-            version = re.search(r"__version__ = '([^']+)'", fh.read()).group(1)
-        self.assertIn('What %s brings\n' % version, texto)   # EN-H: en inglés
+        self.assertIn('What <target> brings\n', texto)   # EN-H: en inglés; COR-16: la versión sale del hueco
         self.assertNotIn('provisional', texto)
         self.assertEqual([ln for ln in texto.splitlines() if len(ln) > 100], [])
         pasos = ('1. Check the SHA-256', 'certutil -hashfile <zip> SHA256', '64 characters in a row',

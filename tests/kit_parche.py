@@ -8,7 +8,7 @@
   simulado (sintético, rangos de documentación).
 - SHA256SUMS.txt como lo arma la entrega (CRLF, en orden), con las líneas de Python como el kit completo.
 - La carpeta del parche se arma como la armará 161-F (ap_secuencia.py describe su forma).
-- 161-E2: una versión destino+1 sintética (SIGUIENTE: el destino con __version__ = '1.6.2') y su parche, para las
+- 161-E2: una versión destino+1 sintética (SIGUIENTE: el destino con __version__ = '1.8.1') y su parche, para las
   guardas de versión más nueva (EP16, EP17); kits instalados completos (sin patch_history/) de cualquier versión.
 - 161-F: zips de Python sintéticos con su terceros.json (zips_python) y copias de la rama con una versión sintética
   (copiar_rama), para tools/armar_kit.py y tools/armar_parche.py.
@@ -41,7 +41,7 @@ import diagnose_templates as DP   # noqa: E402
 import aplicar as ap_aplicar   # noqa: E402
 
 COMMIT_BASE = 'b714045'
-BASE, DESTINO, SIGUIENTE = '1.6.0', '1.6.1', '1.6.2'
+BASE, DESTINO, SIGUIENTE = '1.6.0', '1.8.0', '1.8.1'
 PARCHE = 'ConfigParser_patch_%s_to_%s' % (BASE, DESTINO)
 PARCHE_SIGUIENTE = 'ConfigParser_patch_%s_to_%s' % (DESTINO, SIGUIENTE)
 SUMAS = 'SHA256SUMS.txt'
@@ -221,7 +221,7 @@ class Plantilla(object):
         return kit
 
     def parche_siguiente(self, kit):
-        """La carpeta del parche sintético 1.6.1 -> 1.6.2 dentro del kit."""
+        """La carpeta del parche sintético 1.8.0 -> 1.8.1 dentro del kit."""
         return armar_parche(kit, {DESTINO: self.lista_destino, SIGUIENTE: self.lista_siguiente}, self.siguiente,
                             PARCHE_SIGUIENTE)
 

@@ -11,8 +11,8 @@
      lista (SHA256SUMS.txt) byte a byte, que es también lists/<destino>.txt del parche.
      EP15: 1.6.0 → 1.6.5 → 1.6.9 (dos parches) da el mismo árbol que 1.6.0 → 1.6.9 con el parche que acepta las
      dos bases (y que el kit completo 1.6.9).
-  5. 161-G, armado real: con la versión del árbol (1.6.1), armar_parche.py arma 1.6.0_to_1.6.1 de una copia de la rama
-     (lista base del kit 1.6.0 de git, con los zips sintéticos); aplicado, el kit queda igual al kit completo 1.6.1.
+  5. 161-G, armado real: con la versión del árbol (1.8.0), armar_parche.py arma 1.6.0_to_1.8.0 de una copia de la rama
+     (lista base del kit 1.6.0 de git, con los zips sintéticos); aplicado, el kit queda igual al kit completo 1.8.0.
 Sin la historia de git se omite con su motivo; con CONFIGPARSER_CI_LOCAL=1 (tools/ci_local.py) falla en lugar de
 omitirse. Corre con el Python de la suite (3.13 y 3.8, EP14); en Linux comprueba el bit de ejecución de los .sh.
 """

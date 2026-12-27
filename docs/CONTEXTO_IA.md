@@ -1,10 +1,10 @@
 # ConfigParser: contexto completo para un agente de IA
 
 > Documento de contexto para que un agente de IA entienda **para qué sirve** ConfigParser y **cómo está
-> construido**, antes de usarlo, analizar su salida o modificar su código. Estado al 21 de diciembre de 2026:
-> versión **1.6.1** (Netcap 1.9.1, ACP 1.2.0), entregada como kit completo: todo lo visible en inglés, códigos de
-> motivo, `diagnose.cmd`, mecanismo de parches, capturas sin prompt y arreglos de Windows. Lo construido en la
-> 1.6.1 está en `ARQUITECTURA.md` §20 y sus decisiones en §19.
+> construido**, antes de usarlo, analizar su salida o modificar su código. Estado al 28 de diciembre de 2026:
+> versión **1.8.0** (Netcap 1.10.0, ACP 1.2.1), que se entrega como kit completo, se instala desde cero y reemplaza a la
+> 1.6.0 del cliente: la 1.6.1 y la 1.7.0 no se entregaron. Solo Windows. Lo construido en la 1.8.0 está en
+> `ARQUITECTURA.md` §21; lo de la 1.6.1, en §20 y sus decisiones en §19.
 > Repositorio: `github.com/achavezl911/ConfigParser` (**público**). El diseño formal (contrato y decisiones) está en
 > [`ARQUITECTURA.md`](ARQUITECTURA.md); este documento lo resume y lo conecta con el código.
 
@@ -15,11 +15,11 @@
 1. ConfigParser es una herramienta de Python (solo biblioteca estándar, Python ≥ 3.8) que una consultora de
    ciberseguridad entrega a sus clientes.
 2. Se ejecuta **en el equipo del cliente** (desde la 1.6.0, normalmente el consultor con el kit de campo) con una
-   sola instrucción sin banderas: `process.cmd` (Windows), `sh process.sh` (Linux) o `python process.py`; antes,
+   sola instrucción sin banderas: `process.cmd` o `python process.py` (solo Windows desde la 1.8.0); antes,
    `check` dice si ese equipo puede procesar, y `diagnose.cmd` junta lo necesario para entender una falla.
 3. Procesa salidas de comandos de solo lectura de equipos de red y seguridad, los eventos de conexión del Cisco
    FMC (CSV) y el reporte PDF "Access Control Policy Report" del FMC.
-4. Produce un paquete (`export.zip`) **sin secretos**, con inventario normalizado, un **inventario de IP**, 44
+4. Produce un paquete (`export.zip`) **sin secretos**, con inventario normalizado, un **inventario de IP**, 53
    verificaciones de seguridad con evidencia rastreable, un libro Excel, un informe HTML y la política del firewall
    convertida a Excel.
 5. El cliente revisa el paquete; desde la 1.6.0 sale cifrado (`export.zip.age`, formato age, llave pública) si
@@ -103,7 +103,7 @@ output\<fecha_hora>\
                              "IP inventory"), Data dictionary
     acp\<pdf>.xlsx           un Excel por cada PDF de ACP (Summary, ACP rules, Rules (detail), Objects,
                              Group members, Variable Sets, Configuration, Validation)
-    tables\*.csv             48 tablas normalizadas, entre ellas ip_inventory.csv
+    tables\*.csv             49 tablas normalizadas, entre ellas ip_inventory.csv
     reports\*.md             summary, findings, coverage, segmentation, flows
     devices\*.md             ficha por equipo (incluye los equipos virtuales acp-<política>)
     configs_sanitized\       configuración redactada; la línea N es la línea N de la fuente (+ .meta.json)
@@ -159,7 +159,7 @@ confianza) → Occurrences (cada caso con su evidencia) → tablas → `ip_inven
 ```
 ConfigParser/
 ├── process.py               punto de entrada: valida Python ≥ 3.8 y llama al orquestador
-├── process.cmd, .sh         1.6.0 (D43): lanzadores (Windows ASCII + CRLF; Linux POSIX); buscan Python 3.8+;
+├── process.cmd, .sh         1.6.0 (D43): lanzadores (Windows ASCII + CRLF; los .sh, sin soporte desde la 1.8.0); buscan Python 3.8+;
 │                            1.6.1: comprueban su guion (PRE-01) y avisan si CONFIGPARSER_PYTHON no sirve
 ├── check.py, .cmd, .sh      1.6.0 (D44): verificación previa y corrida sintética
 ├── diagnose.py, .cmd, .sh   1.6.1 (D79–D81): diagnóstico autónomo; diagnose_templates.py (validador)
@@ -469,8 +469,8 @@ Una fila de `checks_coverage` con `partly evaluated: …` conserva los hallazgos
 
 ### 6.11 Tablas
 
-Son 48 tablas desde la 1.2.0 (las 47 de la 1.1.0 más `ip_inventory`; la 1.3.0, la 1.4.0 y la 1.5.0 no agregan
-tablas), por ejemplo: `files`, `commands`, `devices`,
+Son 49 tablas desde la 1.8.0, que agrega `tunnels` (48 desde la 1.2.0: las 47 de la 1.1.0 más `ip_inventory`), por
+ejemplo: `files`, `commands`, `devices`,
 `units`, `interfaces`, `vrfs`, `routes`, `neighbors`, `acl_entries`, `policy_rules`, `nat_rules`, `objects`,
 `vpn_peers`, `mgmt_plane`, `vlans`, `arp`, `mac_table`, `stp`, `ospf_*`, `bgp_*`, `flows`, `segmentation_matrix`,
 `topology_edges`, `findings`, `finding_items`, `checks_coverage`, `redactions`, `rancid_inventory` e
@@ -539,10 +539,10 @@ seudonimizadas.
 
 ### 6.13 Paquete `motor/netcap/` (Netcap 1.7.0): convenciones y dónde buscar
 
-Netcap vive en el paquete `motor/netcap/` (56 módulos) y `motor/netcap_parser.py` es la **fachada**: carga cada
+Netcap vive en el paquete `motor/netcap/` (83 módulos en la 1.8.0) y `motor/netcap_parser.py` es la **fachada**: carga cada
 módulo y reexporta todos sus nombres (también los privados), así que `netcap_parser.<nombre>` sigue existiendo para
 el orquestador, el manejador ACP y las pruebas, y la línea de comandos es la misma. Diseño completo y tabla de los
-56 módulos: `ARQUITECTURA.md` §16.
+83 módulos: `ARQUITECTURA.md` §16 y §21.
 
 - **Capas.** El orden del bloque de fachada es el orden de capas: un módulo importa (de forma relativa y con nombres
   explícitos, `from .util import fs_path`) solo módulos anteriores. Ese orden es también el orden en que se
@@ -704,9 +704,11 @@ guía de campo §14.
 | D48 | (1.6.0) Kit de campo: comandos de captura, guía, constancia de cifrado y Python embebibles verificados |
 | D66–D76 | (1.6.1) Parches: versión destino completa, paso 1 sin cambiar nada, compuerta, reversión, diario y registro (`ARQUITECTURA.md` §19) |
 | D77–D85 | (1.6.1) Traza técnica, `last_error.txt`, referencia legible, `diagnose.cmd`, validador de plantillas, aviso de carpeta sincronizada o de red (`ARQUITECTURA.md` §19) |
+| D88–D107 | (1.8.0) Dominio `THIRD-PARTY`, filas `vrf:`, secretos por contexto, estado de cada fuente, qué copia vale y `partly evaluated` (`ARQUITECTURA.md` §20.10 y §21) |
+
 
 Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin prompt, pruebas) está en
-`ARQUITECTURA.md` §20.
+`ARQUITECTURA.md` §20; lo de la 1.8.0, en §21.
 
 ---
 
@@ -751,7 +753,7 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   `tests/test_nombres_ingles.py` (nombres del kit, del parche, del historial y del diagnóstico)
   y `tests/test_documentos_161.py` (los textos citados en `README.txt` y la guía existen en el código; §7 igual a
   `ARQUITECTURA.md` §3).
-- **Suite actual:** 1020 pruebas (1.6.1; en Linux se omiten 12) y selftest 608/608:
+- **Suite:** 1020 pruebas en la 1.6.1 (en Linux se omiten 12); la 1.8.0 agrega las de cada tarea y la corre completa GitHub:
   `python3 -m unittest discover -s tests -t .`. CI: la matriz Linux y Windows con Python 3.8 y 3.x corre
   `tools/ci_local.py`; el trabajo `kit` arma el kit en Windows y corre `check.cmd` y `process.cmd` con cifrado
   con `python\` y `python38\`, buscando «Encryption: export.zip.age».
@@ -823,8 +825,8 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   prompt inicial no coincide con el nombre de `show version` (p. ej. un nombre recortado), ese prompt queda como
   salida de la última sección. Cada sección sin parser deja un archivo de dos líneas en `raw_sanitized/`.
 - Probado con Python 3.8 (3.8.20 en Linux, 3.8.10 portátil en Windows), 3.13 y 3.15.2 portátil. El kit trae
-  Python solo para Windows de 64 bits; en Linux se usa el `python3` del sistema (sin Python portátil). Windows de 32
-  bits no se soporta.
+  Python solo para Windows de 64 bits. Windows de 32 bits no se soporta y, desde la 1.8.0, correr en Linux tampoco: el CI lo
+  sigue probando, pero nada de eso se promete al cliente.
 - **Cifrado (1.6.0):** solo destinatarios X25519 (sin llaves post-cuánticas, frase de paso, llaves SSH ni
   complementos de age). Con una sola llave, si se pierde su llave privada nadie puede abrir la salida (la consola lo
   avisa). `export/` y `export.zip` quedan en claro en el equipo del cliente para su revisión. Cifrado en Python
@@ -841,6 +843,8 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
   filtro (`| include …`); un valor con forma de nombre donde se espera un nombre o tras una palabra compuesta como
   `CLAVE_WIFI`; ni un número donde va un número de llave. Tapa de más la palabra que sigue, en un comentario o en una
   salida, a un nombre escrito igual que una clave (`LLAVE`).
+- **1.8.0:** lo que puede engañar a quien lee el reporte está en `docs/GUIA_CAMPO.md`, «Limits», ordenado por gravedad; el
+  detalle interno y las muestras reales que faltan, en `docs/netcap/SUPUESTOS.md`; el resto, en `ARQUITECTURA.md` §21.19.
 - **Código 3 (1.6.0):** una coincidencia en tablas, reportes, Excel, HTML, manifiesto o en un nombre de archivo no
   se atribuye a un archivo de entrada: entonces no hay «What to do» y la consola pide avisar al equipo del proyecto.
 
@@ -854,8 +858,9 @@ Lo construido en la 1.6.1 (inglés, corrida cortada, Windows, capturas sin promp
 | 1.3.0 | Netcap 1.6.0 + ACP 1.2.0: **`show tech-support` por secciones** (D22–D24, estado `tech_section`) y motivo de cada archivo omitido en la consola (D25) | Reemplazada por la 1.4.0 |
 | 1.4.0 | Netcap 1.7.0 + ACP 1.2.0: Netcap en el **paquete `motor/netcap/`** (51 módulos por capas; `netcap_parser.py` queda como fachada), sin cambios de comportamiento; huella del programa sobre fachada y paquete | Reemplazada por la 1.5.0 |
 | 1.5.0 | Netcap 1.8.0 + ACP 1.2.0: **configuración filtrada** (D26), **referencia de hora de la captura** (D27), CSV no reconocido omitido (D28), **LSDB de OSPF sin duplicados** (D29), comandos abreviados (D30) | Reemplazada por la 1.6.0 |
-| 1.6.0 | Netcap 1.9.0 + ACP 1.2.0, **listo para sitio**: nombres acotados (D39), fallas de escritura (D40), entradas dañadas (D41), CI (D42), **lanzadores y Python del kit** (D43), **verificación previa y `check`** (D44), **salida cifrada en formato age** y código 4 (D45), código 3 con qué hacer (D46), **cierre de sitio** (D47), **kit de campo** (D48) | Reemplazada por la 1.6.1 (entregada al cliente; base del primer parche) |
-| 1.6.1 | Netcap 1.9.1 + ACP 1.2.0 (14-12-2026): **todo lo visible en inglés**, también los nombres de archivos y carpetas, mecanismo de parches (`parche/`, `tools/armar_parche.py`, garantía 12), **`diagnose.cmd`**, 50 códigos de motivo `PRE`, `CFG`, `COR` y `PAR`, traza técnica y `last_error.txt`, marca de corrida en curso y corrida cortada (`PRE-12`), aviso de carpeta sincronizada o de red, capturas sin prompt (161-H, 161-I), arreglos de Windows (EN-L) | Actual; entregada como **kit completo** (`ConfigParser_v1.6.1.zip` con `tools/armar_entrega.py` y kit de campo con `tools/armar_kit.py`); los cambios siguientes llegarán como parche |
+| 1.6.0 | Netcap 1.9.0 + ACP 1.2.0, **listo para sitio**: nombres acotados (D39), fallas de escritura (D40), entradas dañadas (D41), CI (D42), **lanzadores y Python del kit** (D43), **verificación previa y `check`** (D44), **salida cifrada en formato age** y código 4 (D45), código 3 con qué hacer (D46), **cierre de sitio** (D47), **kit de campo** (D48) | Entregada al cliente; la reemplaza la 1.8.0, desde cero |
+| 1.6.1 | Netcap 1.9.1 + ACP 1.2.0 (14-12-2026): **todo lo visible en inglés**, también los nombres de archivos y carpetas, mecanismo de parches (`parche/`, `tools/armar_parche.py`, garantía 12), **`diagnose.cmd`**, 50 códigos de motivo `PRE`, `CFG`, `COR` y `PAR`, traza técnica y `last_error.txt`, marca de corrida en curso y corrida cortada (`PRE-12`), aviso de carpeta sincronizada o de red, capturas sin prompt (161-H, 161-I), arreglos de Windows (EN-L) | Reemplazada por la 1.8.0; no se entregó al cliente |
+| 1.8.0 | Netcap 1.10.0 + ACP 1.2.1 (28-12-2026), **kit completo que reemplaza a la 1.6.0 del cliente**: `partly evaluated` cuando la fuente no está entera, secretos por contexto, equipos con el mismo nombre por separado, 53 verificaciones (R-06 a R-12), tabla `tunnels`, dominio `THIRD-PARTY`, solo Windows | Actual |
 
 ## 16. Glosario
 

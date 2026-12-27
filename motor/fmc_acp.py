@@ -61,7 +61,7 @@ import zipfile
 import zlib
 from collections import Counter, OrderedDict
 
-__version__ = '1.2.0'
+__version__ = '1.2.1'
 
 if sys.version_info < (3, 6):
     sys.stderr.write('Este script requiere Python 3.6 o superior (versión actual: %s).\n' % sys.version.split()[0])

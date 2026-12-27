@@ -1,4 +1,19 @@
-# netcap_parser: últimos cambios (1.2.4 y 1.2.5)
+# netcap_parser: últimos cambios (1.10.0, 1.2.5 y 1.2.4)
+
+## 1.10.0 (28 de diciembre de 2026): motor de ConfigParser 1.8.0
+
+- **«Evaluated» solo con la fuente entera a la vista.** Una salida cortada, vacía, con filtro o sin lector deja sus
+  verificaciones en `partly evaluated: …`, y `missing_commands.txt` la vuelve a pedir.
+- **Secretos por contexto:** lo que sigue a una palabra clave se tapa por su lugar, no por su forma.
+- **Nueve verificaciones nuevas (53):** FW-13, FW-14, FL-06, FL-07, RT-04, MG-12, MG-13, L2-02 y L2-03.
+- **Datos nuevos:** tabla `tunnels` (49 tablas) y columnas al final de `devices`, `interfaces`, `arp`, `mac_table`,
+  `span_sessions` e `ip_inventory`.
+- **Dos equipos con el mismo nombre** y distinta serie ya no se mezclan.
+- **Una sola regla** decide qué copia de un comando vale.
+
+El diseño está en `docs/ARQUITECTURA.md` §21; las muestras que faltan, en `SUPUESTOS.md`.
+
+## Versiones 1.2.4 y 1.2.5
 
 El detalle completo está en `CHANGELOG.md`, `INFORME_CORRECCIONES_v1.2.4.md` e `INFORME_PRUEBAS_v1.2.5.md`.
 

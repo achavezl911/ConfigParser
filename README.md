@@ -6,17 +6,19 @@ of their network and security devices and the FMC Access Control Policy PDF into
 `pseudonymize = yes` in `config/options.ini`, every IPv4 address in the package is pseudonymized).
 
 ```
-process.cmd          (Windows; double-click)
-sh process.sh        (Linux)
+process.cmd          (double-click)
 python process.py    (with Python 3.8 or later)
 ```
+
+**Version 1.8.0. Windows only:** installing and running it on Linux is no longer supported since 1.8.0 (the `.sh` files stay in
+the tree, unchanged and not maintained). The devices it reads do not change: pfSense, EdgeOS, VyOS and the rest are still read.
 
 Everything the operator, the client and the package reader see is in English (since 1.6.1); the names in the kit
 root, in `config/`, in `output/`, in the package and in the patches are English too (`process`, `check`, `diagnose`,
 `README.txt`, `FIELD_GUIDE.txt`, `input/`, `output/`, `config/options.ini`). A folder that keeps a 1.6.0 name stops
 with `CFG-11`, which names the new one (table in the field guide, §10); `--diff` still reads a 1.6.0 package.
 
-First, on the new computer: `check.cmd` / `sh check.sh` (`python check.py`) checks the copy, write access,
+First, on the new computer: `check.cmd` (`python check.py`) checks the copy, write access,
 free space and, if present, the encryption recipients, and processes a synthetic capture; "READY" = it can process
 (1.6.0, D44). On site, before "READY" there must be "Encryption: export.zip.age (N recipient…)"; if it says
 "Encryption: no", `config/age_recipients.txt` is missing: nothing is processed or taken. The folder goes on a local
@@ -24,7 +26,7 @@ disk that is not synced with the cloud (not the Desktop or Documents of OneDrive
 [`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md); keys and decryption (the private key, outside the ConfigParser folder and
 outside synced folders): [`docs/CIFRADO.md`](docs/CIFRADO.md).
 
-If something fails, `diagnose.cmd` / `sh diagnose.sh` (`diagnose.py`) leaves in `output/diagnose_<date_time>/`
+If something fails, `diagnose.cmd` (`diagnose.py`) leaves in `output/diagnose_<date_time>/`
 a summary with reason codes (`PRE-…`, `CFG-…`, `COR-…`, `PAR-…`) and no captures, passwords, device names or IP
 addresses. Product changes after 1.6.1 arrive as patches built from `parche/` (`APPLY_PATCH.cmd`, with
 `REVERT.cmd` and `CONTINUE.cmd` in `patch_history/`, the patch history).
@@ -37,8 +39,8 @@ both are kept in Spanish.
 
 | Engine | File | Version | What it does |
 |---|---|---|---|
-| Netcap | `motor/netcap_parser.py` (facade) and `motor/netcap/` | 1.9.1 | Text captures, Word, RTF, FMC event CSV and RANCID → secret redaction, tables, findings, Excel, HTML, `export.zip`, secret check; since 1.4.0 it also evaluates the ACP PDF policies; since 1.5.0, IP inventory; since 1.6.0, `show tech-support` by sections; since 1.8.0, filtered configuration, capture time reference and OSPF LSDB without duplicates; since 1.9.0, bounded names, write failures and damaged documents without bringing down the package; since 1.9.1, structure profile and script mode for captures without prompts |
-| ACP | `motor/fmc_acp.py` | 1.2.0 | FMC "Access Control Policy Report" PDF → Excel workbook of rules, objects, Variable Sets and configuration, with validation |
+| Netcap | `motor/netcap_parser.py` (facade) and `motor/netcap/` | 1.10.0 | Text captures, Word, RTF, FMC event CSV and RANCID → secret redaction, tables, findings, Excel, HTML, `export.zip`, secret check; since 1.4.0 it also evaluates the ACP PDF policies; since 1.5.0, IP inventory; since 1.6.0, `show tech-support` by sections; since 1.8.0, filtered configuration, capture time reference and OSPF LSDB without duplicates; since 1.9.0, bounded names, write failures and damaged documents without bringing down the package; since 1.9.1, structure profile and script mode for captures without prompts; since 1.10.0, the state of each captured command ("partly evaluated"), secrets by context and 53 checks |
+| ACP | `motor/fmc_acp.py` | 1.2.1 | FMC "Access Control Policy Report" PDF → Excel workbook of rules, objects, Variable Sets and configuration, with validation |
 
 `motor/orquestador.py` builds the run without flags and `motor/manejador_acp.py` connects the PDFs to Netcap's
 extension point: the Excel workbook of each ACP goes in `export/acp/`, covered by pseudonymization, the secret
@@ -89,7 +91,7 @@ Since ConfigParser 1.5.0 (design: `docs/ARQUITECTURA.md` §17), with Netcap 1.8.
 Since ConfigParser 1.6.0, "ready for site" (design: `docs/ARQUITECTURA.md` §18), with Netcap 1.9.0. No new checks or
 tables:
 
-- **Start without installing anything (D43).** `process.cmd` and `process.sh` launchers that use the kit Python or
+- **Start without installing anything (D43).** The `process.cmd` launcher uses the kit Python or
   the system one; the console says which Python it runs with.
 - **Pre-check and `check` (D44).** Before processing: intact copy against `SHA256SUMS.txt`, write access to
   `output/` and free space; if something fails, code 1 and nothing processed.
@@ -105,13 +107,24 @@ tables:
 ConfigParser 1.6.1 is a full kit (see [`CHANGELOG.md`](CHANGELOG.md)): everything visible in English, reason codes,
 `diagnose`, patches (`parche/`), the fixes of the 1.6.0 audit and script captures without prompts (161-H, 161-I).
 
+ConfigParser 1.8.0 (design: `docs/ARQUITECTURA.md` §21), with Netcap 1.10.0 and ACP 1.2.1, is also a full kit: it is installed
+from scratch and replaces 1.6.0. What the client has to know is in `README.txt`, "WHAT CHANGES IN 1.8.0"; the limits, in the
+field guide, "Limits"; the whole list, in [`CHANGELOG.md`](CHANGELOG.md):
+
+- **"Evaluated" is only said with the whole source in sight.** A command that was cut, filtered, empty or not read leaves its
+  checks `partly evaluated`, with the reason.
+- **Secrets by context:** what follows a word such as password or key is hidden, whatever it looks like.
+- **New checks:** remote access to OT and outbound access from OT (FW-13, FW-14, FL-06, FL-07), unencrypted tunnels (RT-04),
+  unsaved configuration (MG-12), syslog server without a path (MG-13) and mirror sessions (L2-02, L2-03): 53 in all.
+- **New data:** `tunnels` table, vendor by MAC, domain by VRF and the `THIRD-PARTY` domain.
+
 ## Layout
 
 ```
 process.py            entry point (checks Python >= 3.8 and calls the orchestrator)
-process.cmd, .sh      Windows and Linux launchers (they look for Python 3.8 or later)
-check.py/.cmd/.sh      pre-check and synthetic run
-diagnose.py/.cmd/.sh, diagnose_templates.py
+process.cmd           Windows launcher (it looks for Python 3.8 or later); the .sh files are not supported
+check.py/.cmd          pre-check and synthetic run
+diagnose.py/.cmd, diagnose_templates.py
                        diagnostic package (reason codes, no captures or names) and its templates
 motor/                 orchestrator, pre-check (previa.py), encryption (cifrado.py, cifrado_primitivas.py), reason
                        codes (motivos.py), trace (traza.py), ACP handler, ACP -> policy (acp_politica.py), engines
@@ -238,6 +251,8 @@ licenses in `LICENSES/` and a single `SHA256SUMS.txt` of the whole kit, which th
 
 ## Known limitations
 
+What can mislead the reader of a report is in the field guide, [`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md), "Limits". The others:
+
 - **Truncation in the ACP Excel workbook:** the warning for cells over the Excel limit (32,767 characters) is measured
   before pseudonymizing and redacting; if that makes a cell that was right at the limit longer, it is truncated without
   appearing in the Validation sheet (the cell does show the `[... TEXT TRUNCATED: exceeds the Excel limit ...]` mark).
@@ -246,7 +261,7 @@ licenses in `LICENSES/` and a single `SHA256SUMS.txt` of the whole kit, which th
 - **Encryption:** only age X25519 keys (no post-quantum keys, passphrase or SSH keys); with a single key, if its
   private key is lost nobody can open the output. `export/` and `export.zip` stay unencrypted on the client's computer
   for their review.
-- **Kit:** embeddable Python only for 64-bit Windows; on Linux the system `python3` is used.
+- **Kit:** only for 64-bit Windows. Running on Linux is not supported.
 - **Ctrl+C after the package is written:** if the interruption comes after verifying and writing `export.zip` (while
   copying the key or printing the summary), the run exits with code 1 even though the package is complete and
   verified.

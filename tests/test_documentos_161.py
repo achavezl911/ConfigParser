@@ -175,7 +175,7 @@ class TestGuia(unittest.TestCase):
             self.assertIn(parte, si_falla)
         ultimo = seccion(self.guia, '10. Reinstall without losing data')
         for parte in ('**new folder**', '**Move** (cut and paste) from the old folder',
-                      'if the old folder is 1.6.1: `config\\`, `input\\` and `output\\`',
+                      'if the old folder is 1.8.0: `config\\`, `input\\` and `output\\`',
                       'if the old folder is 1.6.0: only `config\\`. Do not move `entrada\\`',
                       'latest patch', 'until `check` says "READY"', 'accept replacing them',
                       'the new\n   folder keeps the factory configuration and the old one is not lost', 'follow §11'):

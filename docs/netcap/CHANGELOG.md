@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 1.10.0 (2026-12-28) — motor de ConfigParser 1.8.0
+
+Diseño: `docs/ARQUITECTURA.md` §21. Lo que ve el cliente, en el `CHANGELOG.md` de la raíz. Selftest: cambia la versión esperada.
+
+- **Estado de cada fuente** (§21.4): `truncated`, `empty`, `no_end`, `no_records`, `source_error` y `parser_error` dejan sus
+  verificaciones en `partly evaluated: …`; `fuentes` declara de qué depende cada una (§21.6).
+- **Copias del mismo comando** (§21.5) y equipos con el mismo nombre: una regla para un archivo y para varios.
+- **Reglas:** lectura mínima y máxima de lo que no se resuelve (§21.7).
+- **Secretos por contexto** (§20.10).
+- **Verificaciones nuevas (53):** FW-13, FW-14, FL-06, FL-07, RT-04, MG-12, MG-13, L2-02 y L2-03.
+- **Tabla nueva:** `tunnels` (49). **Columnas nuevas, al final:** `devices` (`last_config_saved`, `unsaved_changes`),
+  `interfaces` (`in_rate_bps`, `out_rate_bps`, `rate_interval`), `span_sessions` (`span_kind`, `source_kind`, `vlan_filter`) y
+  `vendor` en `arp`, `mac_table` e `ip_inventory`.
+- **Dominios:** `THIRD-PARTY` y filas `vrf:<nombre>`; manda la red más específica.
+
 ## 1.9.1 (2026-12-08) — motor de ConfigParser 1.6.1
 
 Primer parche. Sin verificaciones, tablas ni columnas nuevas: sin observador, las tablas, los reportes y el paquete

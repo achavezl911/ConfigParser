@@ -2,7 +2,8 @@
 
 | Versión | Estado | SHA-256 del script |
 |---|---|---|
-| 1.2.0 | Actual (`motor/fmc_acp.py` de ConfigParser 1.0.0) | Ver `SHA256SUMS.txt` de cada entrega |
+| 1.2.1 | Actual (`motor/fmc_acp.py` de ConfigParser 1.8.0): una regla partida entre dos páginas ya no invalida la política, y dos grupos de distinto tipo con el mismo nombre ya no se confunden (`docs/ARQUITECTURA.md` §7.2) | Ver `SHA256SUMS.txt` de cada entrega |
+| 1.2.0 | Reemplazada por la 1.2.1 (ConfigParser 1.0.0 a 1.6.1) | Ver `SHA256SUMS.txt` de cada entrega |
 | 1.1.0 | Reemplazada por la 1.2.0 | `ce53e709973386a4356341fad23457b80423e1dc324698a3f6fd757a185a54ac` (histórico) |
 | 1.0.1 | Reemplazada por la 1.1.0 | |
 | 1.0.0 | Versión inicial | `c0b6286c…ca90e37` |
