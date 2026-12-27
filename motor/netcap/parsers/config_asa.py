@@ -1,11 +1,84 @@
 # -*- coding: utf-8 -*-
 """Configuración de ASA y FTD"""
 
+from ..comandos import patron_exclusion
 from ..ipv4 import is_ipv4, mask_to_len
 from .acl_cisco import sin_alias, tabla_names
 from .comunes import _config_route, nombre_iface
 from .config_cisco import _config_acl_row, _snmp_host_version
 from .nat_cisco import config_nat, config_static
+
+LOGGING_ON, TRAP, ASA = 'logging enable', 'logging trap', 'ASA Version'
+LEVELS = ('emergencies', 'alerts', 'critical', 'errors', 'warnings', 'notifications', 'informational', 'debugging') + tuple('01234567')
+LOG_CLASSES = ('auth', 'bridge', 'ca', 'config', 'eigrp', 'email', 'ha', 'ids', 'ip', 'np', 'ospf', 'rip', 'session', 'snmp', 'sys',
+               'vpdn', 'vpn', 'vpnc', 'vpnfo', 'vpnlb', 'webvpn')
+# Las líneas que encienden el envío: un filtro que quite alguna deja en duda si falta
+TRAP_LINES = tuple('%s %s' % (x, n) for x in (TRAP,) + tuple('logging class %s trap' % c for c in LOG_CLASSES) for n in LEVELS)
+# 1.8.0 (D-55): 'table' de una ruta por defecto 'tunneled'. Solo lleva lo que sale de los túneles: no es la salida del equipo
+TUNNELED = 'tunneled'
+
+
+def _aplicar_acl(dev, toks):
+    """access-group NOMBRE global | in|out interface IF [control-plane | per-user-override]. meta['cp_only']: las aplicaciones
+    que solo filtran el tráfico hacia el equipo; meta['control_plane']: todas lo son."""
+    ifname = toks[4] if len(toks) > 4 and toks[3] == 'interface' else toks[-1]
+    applied = 'global' if toks[2] == 'global' else '%s:%s' % (toks[2], ifname)
+    meta = dev.acl_meta.setdefault(toks[1], {'applied': []})
+    todas, control = meta.setdefault('applied', []), meta.setdefault('cp_only', set())
+    if toks[-1] != 'control-plane':
+        control.discard(applied)
+    elif applied not in todas:
+        control.add(applied)
+    if applied not in todas:
+        todas.append(applied)
+    meta['control_plane'] = control == set(todas)
+
+
+def _ruta(dev, toks, s, r):
+    """route IF RED MÁSCARA SALTO [AD] [tunneled | track N], o la de descarte, sin salto: route Null0 RED MÁSCARA [AD]."""
+    dev.cfg['static_routes'].append({'value': s, 'ref': r})
+    nh, resto = toks[4] if len(toks) > 4 else '', toks[5:]
+    ifname = toks[1]
+    if ifname.lower() == 'null0':
+        nh, resto = '', toks[4:]
+    elif nh.lower() == 'null0':
+        ifname, nh = nh, ''
+    ad = resto[0] if resto and resto[0].isdigit() else ''
+    if TUNNELED in resto:
+        _config_route(dev, ifname, toks[2], toks[3], nh, ad or '255', r, TUNNELED)   # 255: la que escribe 'show route'
+    else:
+        _config_route(dev, ifname, toks[2], toks[3], nh, ad or '1', r, 'static_config')
+
+
+def _se_veria(block, dev, lineas):
+    """True si cualquiera de esas líneas se vería en esta configuración: es la que está en uso, entera, con su cierre a la vista y
+    sin un filtro que las quite. None si un filtro pudo quitarlas; False si no está entera por otra causa."""
+    cb = next((x for x in reversed(dev.config_blocks) if x['file'] == block.file and x['start'] == block.line_start), None)
+    if cb is None or cb.get('truncated') or cb.get('startup'):
+        return False
+    if cb.get('exclude') is None:
+        return bool(cb.get('complete')) or (None if block.has_filter() else False)   # 'complete': con su ': end'
+    patrones = [patron_exclusion(p) for p in cb['exclude']]
+    return None if any(p is None or p.search(x) for p in patrones for x in lineas) else True
+
+
+def _apagados(block, dev, vistas, hosts, antes):
+    """1.8.0 (D-104): lo que está escrito pero apagado, en cualquier orden. Los 'logging host' se conservan y logging_off dice
+    que no envían nada; logging_unseen, que un filtro pudo quitar la línea que los enciende. A un servidor solo le llega lo que
+    diga 'logging trap' o 'logging class X trap'; en un FTD los eventos de las reglas salen por otro camino, y no se exige. Con
+    'no snmp-server enable', las comunidades de esta configuración no se cargan."""
+    faltan = [] if LOGGING_ON in vistas else [(LOGGING_ON,)]
+    ftd = any(t.startswith('access-group CSM_FW_ACL_') for _ln, t in block.lines)   # la ACL que solo escribe un FTD
+    if ASA in vistas and TRAP not in vistas and not ftd:
+        faltan.append(TRAP_LINES)
+    ven = [_se_veria(block, dev, lineas) for lineas in faltan] if hosts else []
+    apagado = vistas.get('no ' + LOGGING_ON) or True in ven and hosts[0]
+    if apagado:
+        dev.cfg['logging_off'].append(dict(apagado))
+    elif None in ven:
+        dev.cfg['logging_unseen'].append(dict(hosts[0]))
+    if 'no snmp-server enable' in vistas:
+        del dev.cfg['snmp_v12'][antes:]
 
 
 def _parse_asa_config(block, dev, ctx):
@@ -14,6 +87,7 @@ def _parse_asa_config(block, dev, ctx):
     ctxl = None
     cur_if = None
     obj = None
+    vistas, hosts, antes = {}, [], len(dev.cfg['snmp_v12'])   # para _apagados
     for ln, t in block.lines:
         if not t.strip():
             continue
@@ -27,7 +101,12 @@ def _parse_asa_config(block, dev, ctx):
             toks = s.split()
             ctxl = None
             k = toks[0]
+            if len(toks) <= 3 and toks[-1] == 'enable':
+                vistas[' '.join(toks)] = {'value': s, 'ref': r}
+            elif k == 'logging' and (toks[1:2] == ['trap'] and len(toks) > 2 or toks[1:2] == ['class'] and 'trap' in toks[3:]):
+                vistas[TRAP] = {'value': s, 'ref': r}
             if k in ('ASA', 'NGFW') and len(toks) >= 3 and toks[1] == 'Version':
+                vistas['%s Version' % k] = {'value': s, 'ref': r}
                 dev.set_fact('ngfw_version' if k == 'NGFW' else 'asa_config_version', toks[2])
                 ctx.platform('cisco_ftd' if k == 'NGFW' else 'cisco_asa')
             elif k == 'hostname' and len(toks) > 1:
@@ -68,31 +147,24 @@ def _parse_asa_config(block, dev, ctx):
                 if row is not None:
                     dev.cfg['acl_config_rows'].append(row)
             elif k == 'access-group' and len(toks) >= 3:
-                # access-group NOMBRE global | in|out interface IF [control-plane]
-                cp = toks[-1] == 'control-plane'
-                ifname = toks[4] if len(toks) > 4 and toks[3] == 'interface' else toks[-1]
-                applied = 'global' if toks[2] == 'global' else '%s:%s' % (toks[2], ifname)
-                meta = dev.acl_meta.setdefault(toks[1], {'applied': []})
-                meta.setdefault('applied', [])
-                if applied not in meta['applied']:
-                    meta['applied'].append(applied)
-                if cp:
-                    meta['control_plane'] = True
+                _aplicar_acl(dev, toks)
             elif k == 'router' and len(toks) >= 3 and toks[1] == 'ospf':
                 ctxl = 'ospf'
             elif k == 'router' and len(toks) >= 3 and toks[1] == 'bgp':
                 ctxl = 'bgp'
                 dev.set_fact('bgp_local_as_cfg', toks[2])
             elif k == 'logging' and len(toks) >= 4 and toks[1] == 'host':
-                dev.cfg['logging_hosts'].append({'value': s, 'ref': r})
+                hosts.append({'value': s, 'ref': r})
+                dev.cfg['logging_hosts'].append(hosts[-1])
             elif k == 'ntp' and len(toks) >= 3 and toks[1] in ('server', 'peer'):
                 dev.cfg['ntp_servers'].append({'value': s, 'ref': r})
             elif k == 'snmp-server' and len(toks) >= 2:
                 if toks[1] == 'community':
                     dev.cfg['snmp_v12'].append({'value': s, 'ref': r})
-                elif toks[1] == 'host':
-                    ver = _snmp_host_version(toks)
-                    if ver in ('1', '2c') and 'community' in toks:
+                elif toks[1] in ('host', 'host-group') and len(toks) > 3:
+                    # host|host-group IF EQUIPO|GRUPO [trap|poll] [community X] [version 1|2c|3 USUARIO] [udp-port N]
+                    ver = _snmp_host_version(toks[4:])
+                    if ver in ('1', '2c') and 'community' in toks[4:]:
                         dev.cfg['snmp_v12'].append({'value': s, 'ref': r})
                     elif ver == '3':
                         dev.cfg['snmp_v3'].append({'value': s, 'ref': r})
@@ -113,10 +185,8 @@ def _parse_asa_config(block, dev, ctx):
                 dev.cfg['summer_time'].append({'value': ' '.join(toks[2:]), 'ref': r})   # 1.5.0 (D27)
             elif k == 'tunnel-group' and len(toks) >= 4 and toks[2] == 'type':
                 dev.cfg['vpn_peers'].append({'value': toks[1], 'type': toks[3], 'ref': r})
-            elif k == 'route' and len(toks) >= 5:
-                dev.cfg['static_routes'].append({'value': s, 'ref': r})
-                _config_route(dev, toks[1], toks[2], toks[3], toks[4], toks[5] if len(toks) > 5 and
-                              toks[5].isdigit() else '1', r, 'static_config')
+            elif k == 'route' and (len(toks) >= 5 or len(toks) == 4 and toks[1].lower() == 'null0'):
+                _ruta(dev, toks, s, r)
             elif k == 'nat' and len(toks) >= 4 and toks[1].startswith('('):
                 config_nat(dev, s, toks, r, None)
             elif k == 'static' and len(toks) >= 2 and toks[1].startswith('('):
@@ -164,4 +234,5 @@ def _parse_asa_config(block, dev, ctx):
             dev.cfg['ospf_router_id'].append({'value': toks[1], 'ref': r})
         elif ctxl == 'bgp' and toks[:2] == ['bgp', 'router-id'] and len(toks) > 2:
             dev.cfg['bgp_router_id'].append({'value': toks[2], 'ref': r})
+    _apagados(block, dev, vistas, hosts, antes)
     return n

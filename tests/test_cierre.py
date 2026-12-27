@@ -128,7 +128,10 @@ class TestA_Bloque(Base):
         cobertura = tabla(sal, 'checks_coverage')
         self.assertEqual(b[7], O.CIERRE_NO_EVALUADAS % (sum(1 for c in cobertura if c['evaluated'] == 'no'),
                                                         len(cobertura)))
-        self.assertEqual(b[8:], [O.CIERRE_OMITIDOS % 1, '  - danado.docx', O.CIERRE_ANTES])
+        # 1.8.0 (D-135): sin mapa, el destino de esa regla no tiene dominio; da su hallazgo, y la cobertura lo dice
+        self.assertEqual([(c['device_id'], c['check'], c['reason']) for c in cobertura if c['reason'].startswith('partly')],
+                         [('lab-pf-01', 'FW-04', 'partly evaluated: 1 rule without a domain: USER_RULE: Legacy telnet')])
+        self.assertEqual(b[8:], [O.CIERRE_EN_PARTE % 1, O.CIERRE_OMITIDOS % 1, '  - danado.docx', O.CIERRE_ANTES])
         self.assertEqual(out.replace('\r\n', '\n').splitlines()[-len(b) - 1:], [''] + b)   # al final
         self.assertNotIn('Expected devices', out)
 

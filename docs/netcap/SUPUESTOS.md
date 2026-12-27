@@ -371,6 +371,13 @@ De la documentación de los fabricantes, sin una captura real que lo confirme:
 - **MG-A7. Valores enmascarados del ASA.** `password ***** encrypted` es el hash MD5 de siempre, y `pbkdf2`, uno fuerte.
 - **MG-A8. Qué archivo es la configuración (MG-10).** Lo dice el nombre: `conf`, `cfg`, `running`, `startup` o `backup`. Con otro nombre no se afirma nada.
 
+## Reglas del cortafuegos y ASA (1.8.0)
+
+- **C03-1. Rutas `tunneled` de ASA.** Si la configuración no escribe la distancia, se anota 255, la que muestra `show route`. Las formas `route Null0 …` y `route IF … Null0` se leen igual.
+- **C03-2. Registro remoto de ASA.** Sin `logging enable`, los `logging host` no envían nada. En un ASA tampoco sin `logging trap`, salvo que haya `logging class X trap NIVEL`; en un FTD no se exige, porque los eventos de sus reglas salen por otro camino.
+- **C03-3. Reglas de pfSense en varias líneas.** Para FW-02, las líneas seguidas de `pfctl -vvsr` con la misma etiqueta `USER_RULE: …` son una sola regla. Dos reglas distintas, seguidas y con la misma descripción, se juntan: solo sale el hallazgo si ninguna tiene paquetes.
+- **C03-4. Prefiltro de FTD.** Una regla `trust` de la ACL no pasa por el IPS, esté o no en `show access-control-config`.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.

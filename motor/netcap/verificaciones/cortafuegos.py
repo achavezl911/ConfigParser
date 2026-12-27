@@ -4,7 +4,7 @@
 import re
 
 from .. import fuentes
-from ..constantes import (CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, EXTERNAL_LIKE, FIREWALL_PLATFORMS,
+from ..constantes import (CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, EXTERNAL_LIKE, FIREWALL_PLATFORMS,
                           INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS,
                           UNKNOWN_DOMAIN)
 from ..politicas.acp import ACP_PLATFORM, acp_check_reason, acp_ref, compute_shadowing
@@ -16,6 +16,16 @@ UNRESOLVED = 'with a condition or object that could not be resolved'
 
 
 TOO_MANY = 'with more than %d combinations' % ACE_EXPANSION_CAP
+
+
+# 1.8.0: FW-05 y FW-06 en FTD solo se leen de show access-control-config
+NO_ACC = 'no show access-control-config captured'
+NO_ACC_RULES = 'no rules in the captured show access-control-config'
+NO_LOGGING = 'whose action or logging is not in show access-control-config'
+NO_IPS = 'whose intrusion policy is not in show access-control-config'
+LOG_KEYS = ('dc', 'begin', 'end')
+NO_COUNTERS = 'no hit counters'
+NAMED = 8   # cuántas ACL o reglas nombra un motivo
 
 
 def insecure_services(v):
@@ -36,6 +46,11 @@ def _fires_fw04(v):
                 insecure_services(v))
 
 
+def _fires_fw04_known(v):
+    """FW-04 sin contar lo UNKNOWN: una regla que solo cruza porque un lado no tiene dominio da su hallazgo, pero no se evaluó."""
+    return _fires_fw04(_with_domains(v, _without_unknown))
+
+
 def _fires_fw06(v):
     return bool(v['is_permit'] and _pairs_cross(v['src_domains'], v['dst_domains']) and not v['ips_policy'] and
                 not v['ips_unread'])
@@ -47,7 +62,7 @@ def _fires_fw10(v):
 
 
 # Cuándo da su hallazgo una regla; cover_rules hace la misma pregunta a la lectura máxima
-RULE_FIRES = {'FW-01': lambda v: v['is_permit'] and v['any_any_ip'], 'FW-04': _fires_fw04, 'FW-06': _fires_fw06,
+RULE_FIRES = {'FW-01': lambda v: v['is_permit'] and v['any_any_ip'], 'FW-04': _fires_fw04_known, 'FW-06': _fires_fw06,
               'FW-10': _fires_fw10}
 
 
@@ -55,11 +70,62 @@ def _with_domains(v, change):
     return dict(v, src_domains=change(v['src_domains']), dst_domains=change(v['dst_domains']))
 
 
+def _without_unknown(doms):
+    return doms - {UNKNOWN_DOMAIN}
+
+
 def _known_domains(v, check):
     """La vista sin los extremos UNKNOWN, si la regla da el hallazgo sin ellos: entonces no bajan la severidad ni la
     confianza."""
-    known = _with_domains(v, lambda doms: doms - {UNKNOWN_DOMAIN})
+    known = _with_domains(v, _without_unknown)
     return known if RULE_FIRES[check](known) else v
+
+
+def _unseen_action(v):
+    """La vista para la cobertura: una regla cortada sin su acción pudo permitir. Si tampoco se vio nada más de ella, pudo
+    permitirlo todo."""
+    if v['action'] or v['category'] != 'user':
+        return v
+    wide = dict(v['wide'] or v, is_permit=True)
+    if not v['aces']:
+        wide.update(any_any_ip=True, src_domains=set(DOMAINS), dst_domains=set(DOMAINS),
+                    services=[('tcp', 0, 65535), ('udp', 0, 65535)])
+    return dict(v, wide=wide)
+
+
+def _inactive(v):
+    aces = [r for r in v['acl_rows'] if r.get('row_type') == 'ace']
+    return bool(aces) and all(r.get('inactive') for r in aces)
+
+
+def _counters(v):
+    """Los contadores de una regla: los de su ACL, el 'Rule Hits' de show access-control-config y los de pfctl -v."""
+    hits = (v['hits_acl'] if v['has_counters'] else None, v['hits_policy'], (v.get('pf') or {}).get('hits'))
+    return [n for n in hits if n is not None]
+
+
+def _same_rule(views):
+    """Las vistas de cada regla: pfSense escribe una de su pantalla en varias líneas seguidas, con la misma etiqueta. 'USER_RULE'
+    a secas es una regla sin descripción: no dice cuál."""
+    out = []
+    for v in views:
+        if v.get('pf') and v['name'].strip(': ') not in ('', 'USER_RULE') and out and out[-1][0]['name'] == v['name']:
+            out[-1].append(v)
+        else:
+            out.append([v])
+    return out
+
+
+def _without_counters(dev, rules):
+    """Lo que no trae contadores: en ASA, sus ACL, también la aplicada de la que no se capturó ninguna regla; en los demás, las
+    reglas."""
+    out = [v.get('acl') or str(v['name'] or v['object']) for r in rules for v in r if not _counters(v)]
+    if dev.platform == 'cisco_asa':
+        seen = set(r['acl'] for r in dev.acl_rows)
+        out += [acl for acl, meta in dev.acl_meta.items() if meta.get('applied') and not meta.get('control_plane') and
+                acl not in seen]
+        out.sort()
+    return list(dict.fromkeys(out))
 
 
 class Cortafuegos(object):
@@ -71,6 +137,7 @@ class Cortafuegos(object):
         is_fw = dev.platform in FIREWALL_PLATFORMS
         has_policy = bool(views)
         user_views = [v for v in views if v['category'] == 'user']
+        to_cover = [_unseen_action(v) for v in views]
         noapl = 'not applicable: the platform is not a firewall (ASA, FTD or pfSense)'
         nopol = 'no policy captured (show access-list, show access-control-config or pfctl -s rules)'
         def vconf(v):
@@ -82,7 +149,7 @@ class Cortafuegos(object):
         # FW-01
         acp = dev.platform == ACP_PLATFORM
         if is_fw and has_policy:
-            self.cover_rules(did, 'FW-01', views, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluated')
+            self.cover_rules(did, 'FW-01', to_cover, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluated')
             for v in user_views:
                 if v['is_permit'] and v['any_any_ip']:
                     crit = (v['src_domains'] & {'IT', *EXTERNAL_LIKE}) and ('OT' in v['dst_domains'])
@@ -106,26 +173,30 @@ class Cortafuegos(object):
         else:
             self.cover(did, 'FW-01', False, noapl if not is_fw else nopol)
         # FW-02
-        counters = [v for v in user_views if v['has_counters'] and not (
-            v.get('acl_rows') and all(r.get('inactive') for r in v['acl_rows'] if r.get('row_type') == 'ace'))]
+        rules = _same_rule(v for v in user_views if not _inactive(v))
+        counters = [r for r in rules if any(_counters(v) for v in r)]
         if dev.platform == ACP_PLATFORM:
             self.cover(did, 'FW-02', False, 'cannot be evaluated from the ACP PDF (it has no hit counters); '
                        'see FL-05')
         elif is_fw and counters:
-            # 1.8.0: sin saber si la lista está aplicada (vistas.build_asa_views), que nada coincida no dice que la regla sobre
-            known = [v for v in counters if not v.get('acl') or v['applied'] or 'config' not in dev.flags]
-            self.cover(did, 'FW-02', len(known) == len(counters), 'evaluated' if len(known) == len(counters) else
-                       'no access-group in the captured configuration')
-            for v in known:
-                if v['hits_acl'] == 0 and (v['hits_policy'] in (None, 0)):
+            # Sin saber si la lista está aplicada (vistas.build_asa_views), que nada coincida no dice que la regla sobre
+            known = [r for r in counters if not any(v.get('acl') and not v['applied'] and 'config' in dev.flags for v in r)]
+            missing = _without_counters(dev, rules)
+            more = ' and %d more' % (len(missing) - NAMED) if len(missing) > NAMED else ''
+            why = ['%s for %s%s' % (NO_COUNTERS, ', '.join(missing[:NAMED]), more)] if missing else []
+            why += ['no access-group in the captured configuration'] if len(known) < len(counters) else []
+            self.cover(did, 'FW-02', not why, fuentes.PARTE + '; '.join(why) if why else 'evaluated')
+            for r in known:
+                v = r[0]
+                if all(_counters(x) and not any(_counters(x)) for x in r):
                     self.add('FW-02', 'low', did, v['object'], 'User rule "%s" with zero hits.'
                              % (v['name'] or v['object']), v['ref'])
         else:
-            self.cover(did, 'FW-02', False, noapl if not is_fw else ('no hit counters' if has_policy
-                                                                      else nopol))
+            self.cover(did, 'FW-02', False, noapl if not is_fw else (NO_COUNTERS if has_policy else nopol))
         # FW-03
         def cover_shadowing(base='evaluated'):
-            self.cover_partly(did, 'FW-03', base, ([v for v in user_views if v['shadow_doubt'] and not v['capped']], UNRESOLVED),
+            self.cover_partly(did, 'FW-03', base, ([v for v in user_views if (v['shadow_doubt'] or not v['action']) and
+                                                    not v['capped']], UNRESOLVED),
                               ([v for v in user_views if v['capped'] and (acp or v['acl_rows'])], TOO_MANY))
         if acp and has_policy:
             # 1.4.0: ACE del PDF (las reglas "(disable)" no tienen ACE)
@@ -150,8 +221,10 @@ class Cortafuegos(object):
             self.cover(did, 'FW-03', False, 'only evaluated on ASA/FTD ACLs' if is_fw or not has_policy else noapl)
         # FW-04 y FW-10
         if is_fw and has_policy:
-            self.cover_rules(did, 'FW-04', views, acp_check_reason(dev, views, 'FW-04') if acp else 'evaluated')
-            self.cover_rules(did, 'FW-10', views, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluated')
+            # la que ya da su hallazgo con UNKNOWN es una regla sin dominio, también si es por algo que no se pudo leer
+            self.cover_rules(did, 'FW-04', [dict(v, wide=None) if _fires_fw04(v) else v for v in to_cover],
+                             acp_check_reason(dev, views, 'FW-04') if acp else 'evaluated')
+            self.cover_rules(did, 'FW-10', to_cover, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluated')
             for v in user_views:
                 if _fires_fw04(v):
                     known = _known_domains(v, 'FW-04')
@@ -168,28 +241,51 @@ class Cortafuegos(object):
             self.cover(did, 'FW-04', False, noapl if not is_fw else nopol)
             self.cover(did, 'FW-10', False, noapl if not is_fw else nopol)
         # FW-05 y FW-06 (FTD)
+        acc = dev.acc if dev.platform == 'cisco_ftd' else None
+        no_acc = 'only FTD with show access-control-config' if is_fw else noapl
+        if dev.platform == 'cisco_ftd':
+            no_acc = NO_ACC_RULES if acc else NO_ACC
+            acc = acc if user_views else None
         logged = [v for v in user_views if v['logging'] is not None]
-        if dev.platform in ('cisco_ftd', ACP_PLATFORM) and logged:
-            self.cover(did, 'FW-05', True, acp_check_reason(dev, views, 'FW-05') if acp else 'evaluated')
-            for v in logged:
-                lg = dict((k, (val or '').lower()) for k, val in v['logging'].items())
-                on = any(lg.get(k, '').startswith(('enabled', 'yes', 'true', 'on')) for k in ('dc', 'begin', 'end'))
-                if v['is_permit'] and not on:
-                    self.add('FW-05', 'medium', did, v['object'], 'Permit rule "%s" without logging (DC, Beginning '
-                             'and End disabled).' % (v['name'] or v['object']), v.get('acc_ref', v['ref']))
-        else:
-            self.cover(did, 'FW-05', False, 'only FTD with show access-control-config' if is_fw else noapl)
-        if (dev.platform == 'cisco_ftd' and dev.acc) or (acp and has_policy):
-            self.cover_rules(did, 'FW-06', views, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated')
+        if acc or acp and logged:
+            cut = set(r['ref'] for r in list(acc['rules']) + [acc.get('cut_rule') or {}] if r.get('cut')) if acc else ()
+            off, unseen = [], []
             for v in user_views:
-                if _fires_fw06(v):
+                lg = dict((k, (val or '').lower()) for k, val in (v['logging'] or {}).items())
+                if any(lg.get(k, '').startswith(('enabled', 'yes', 'true', 'on')) for k in LOG_KEYS) or \
+                        v['action'] and not v['is_permit']:
+                    continue
+                whole = v['logging'] is not None and (v.get('acc_ref') not in cut or all(k in lg for k in LOG_KEYS))
+                (off if whole and v['action'] else unseen).append(v)
+            if acp:
+                self.cover(did, 'FW-05', True, acp_check_reason(dev, views, 'FW-05'))
+            else:
+                self.cover_partly(did, 'FW-05', 'evaluated', (unseen, NO_LOGGING))
+            for v in off:
+                self.add('FW-05', 'medium', did, v['object'], 'Permit rule "%s" without logging (DC, Beginning '
+                         'and End disabled).' % (v['name'] or v['object']), v.get('acc_ref', v['ref']))
+        else:
+            self.cover(did, 'FW-05', False, no_acc)
+        if acc or acp and has_policy:
+            # sin su regla de access-control-config no se sabe si tiene política; 'trust' (también el prefiltro) nunca la tiene
+            unseen = [v for v in user_views if acc and not v.get('acc_ref') and v['acl_action'] != 'trust']
+            out = set(id(v) for v in unseen)
+            seen = [c for v, c in zip(views, to_cover) if id(v) not in out]
+            self.cover_rules(did, 'FW-06', seen, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated')
+            unseen = [v for v in unseen if v['is_permit'] or not v['action']]
+            if unseen:   # un solo motivo con los dos grupos
+                base = self.coverage.pop()['reason']
+                self.cover_partly(did, 'FW-06', base[len(fuentes.PARTE):] if base.startswith(fuentes.PARTE) else base,
+                                  (unseen, NO_IPS))
+            for v in seen:
+                if v['category'] == 'user' and _fires_fw06(v):
                     self.add('FW-06', 'medium', did, v['object'], 'Rule "%s" permits traffic between domains (%s -> %s) '
                              'without an intrusion policy.' % (v['name'] or v['object'],
                                                              '/'.join(sorted(v['src_domains'])),
                                                              '/'.join(sorted(v['dst_domains']))),
                              v.get('acc_ref', v['ref']), _domain_note(_known_domains(v, 'FW-06')))
         else:
-            self.cover(did, 'FW-06', False, 'only FTD with show access-control-config' if is_fw else noapl)
+            self.cover(did, 'FW-06', False, no_acc)
         # FW-09
         if dev.platform == 'cisco_ftd' and dev.acc and dev.acc.get('default_action'):
             self.cover(did, 'FW-09', True, 'evaluated')
