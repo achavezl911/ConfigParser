@@ -409,6 +409,15 @@ def _status_column(tt, header):
     return ([None] + [i for i in found if tt[i - 1:i].isspace()])[-1]
 
 
+def _dell_trunk(toks):
+    """1.8.0 (R06-6): lo que va en 'vlan' de una troncal de Dell OS10, por sus columnas Mode, Vlan y Tagged-Vlans; '' si no lo
+    es. Vlan es la que va sin etiqueta: con ella sola, la troncal pasaría por un puerto de acceso."""
+    if toks[:1] != ['T']:
+        return ''
+    tagged = toks[-1] if len(toks) == 3 or len(toks) == 2 and not toks[1].isdigit() else ''   # Vlan puede venir vacía
+    return 'trunk (allowed %s)' % tagged if re.match(r'^\d[\d,-]*$', tagged) else 'trunk'
+
+
 @register(('cisco',), 'show:2 interfaces:3 status:2')
 def parse_ios_int_status(block, dev, ctx):
     """show interfaces status: nombre truncado, connected/notconnect/err-disabled, VLAN/trunk. Una fila sin un estado que se
@@ -424,12 +433,15 @@ def parse_ios_int_status(block, dev, ctx):
             elif re.match(r'^Port\s+Description\s+Status\b', tt) and 'Vlan' in tt:
                 # Dell OS9/OS10 (validado=no): Port Description Status Speed Duplex [Mode] Vlan
                 header = {'name': tt.index('Description'), 'status': tt.index('Status'), 'vlan': tt.index('Vlan'),
-                          'dell': True}
+                          'dell': True, 'mode': tt.index(' Mode') + 1 if ' Mode' in tt else None}
                 dev.flags.add('estado_dell')
             if header:   # los campos de una fila entera: hasta Vlan en Dell; en las demás, sin Type, que puede faltar
                 header['fields'] = len(tt[header['status']:header['vlan']].split()) + 1 if header.get('dell') else 4
             continue
         if not tt.strip() or re.match(r'^\s*-{5,}\s*$', tt):
+            continue
+        if header.get('dell') and re.match(r'^\s+\d[\d,-]*\s*$', tt):
+            block.truncated = True   # la lista de VLAN de una troncal, en dos líneas: no sé cómo la parte Dell
             continue
         m = IFACE_NAME_RE.match(tt.strip())   # puede quedar un espacio delante, del paginador
         port = m.group(0) if m else tt.split()[0]
@@ -460,6 +472,8 @@ def parse_ios_int_status(block, dev, ctx):
                      'speed': rest[3] if len(rest) > 3 else '', 'media_type': ' '.join(rest[4:])}
         if header.get('dell'):
             vlan = (tt[header['vlan'] + at - header['status']:].split() or [''])[0]
+            if header['mode'] is not None:
+                vlan = _dell_trunk(tt[header['mode'] + at - header['status']:].split()) or vlan
             status = {'up': 'connected', 'down': 'notconnect'}.get(status, status)
         if m:
             shown.append((ln, port, port_state(status)))
@@ -482,6 +496,7 @@ def parse_ios_int_status(block, dev, ctx):
                 rec['admin'] = rec['admin'] or 'up'
         if vlan:
             rec['vlan'] = vlan
+            block.truncated = block.truncated or vlan[-2:] in (',)', '-)')
         rec['refs'].append(block.ref(ln))
         n += 1
     ports_shown(dev, block, shown, 'show:2 interfaces:3 status:2', clean, shown[-1][0] if shown else 0)
@@ -762,7 +777,7 @@ def ospf_established(state):
 
 
 OSPF_NBR_RE = re.compile(r'^\s*(?P<id>\d+\.\d+\.\d+\.\d+|N/A)\s+(?P<pri>\d+)\s+(?P<state>[A-Za-z0-9-]+(?:/\s*[A-Za-z-]+)?)\s+'
-                         r'(?P<t>\S+)\s+(?P<addr>\d+\.\d+\.\d+\.\d+)\s+(?P<if>\S+)')
+                         r'(?P<t>\S+)\s+(?P<addr>\d+\.\d+\.\d+\.\d+)\s+(?P<if>[A-Za-z][A-Za-z-]* \d[\d/.:]*|\S+)')   # Dell: 'Te 1/5'
 
 
 @register(('cisco', 'edgeos'), ['show:2 ospf:1 neighbor:1', 'show:2 ip:2 ospf:1 neighbor:1'])
@@ -800,7 +815,7 @@ def _bgp_row(cols, text):
     if len(vals) <= last:
         return None
     state = _BGP_STATE_RE.match(vals[last])
-    if not state or any(not re.match(r'^(?:never|\d[\dywdhms:]*)$' if c == 'Up/Down' else r'^\d[\d.]*$', v)
+    if not state or any(not re.match(r'^(?:never|\d[\dywdhms:.]*)$' if c == 'Up/Down' else r'^\d[\d.]*$', v)
                         for c, v in list(zip(cols, vals))[1:last]):
         return {}
     return dict(zip(cols, vals[:last] + [state.group(1)]))
@@ -842,8 +857,8 @@ def parse_bgp_summary(block, dev, ctx):
             dev.set_fact('bgp_router_id', m.group(1))
             dev.set_fact('bgp_local_as', m.group(2))
             continue
-        if s.startswith('Neighbor') and 'State/PfxRcd' in s.split():
-            cols = s.split()
+        if s.startswith('Neighbor') and re.search(r'\sState/Pfx(?:Rcd)?(?=\s|$)', s):   # 'State/Pfx': Dell
+            cols = ['State/PfxRcd' if c == 'State/Pfx' else c for c in s.split()]
             continue
         if cols is None:
             continue
@@ -1390,6 +1405,43 @@ def _generic_route_rows(block, dev, table='global'):
 # --- Dell OS9 / OS10 ------------------------------------------------------------
 
 
+# Dell no usa vocales en sus etiquetas: siete letras sin cifras son una, salvo que formen una palabra ('UNKNOWN')
+_SVC_TAG_RE = re.compile(r'^(?=.*\d|[^AEIOU]+$)[A-Z0-9]{7}$')
+
+
+def _dell_units(block, dev):
+    """1.8.0 (R06-2): la tabla 'Unit Type ... Svc Tag' de show inventory (Dell OS9/OS10): la etiqueta de servicio de cada unidad
+    o, si no trae, su número de serie (OS9). La del equipo es la de la marcada con '*'; una pila guarda además cada miembro. Una
+    etiqueta que está y no se entiende deja la salida como cortada."""
+    head, col, units, main = '', 0, collections.OrderedDict(), None
+    for ln, t in block.lines:
+        t = t.expandtabs()
+        if re.match(r'^\s*Unit\s+Type\s.*\bSvc Tag\b', t):
+            head, col = t, t.index('Svc Tag')
+            continue
+        m = re.match(r'^\s*(\*?)\s*(\d+)\s+([A-Za-z][\w/-]*)\s+(\S.*)$', t) if head else None
+        if not m or m.group(2) in units or re.search(r'-(?:PWR|PSU|FAN)', m.group(3), re.I):
+            continue   # las fuentes y los ventiladores repiten el número de su unidad
+        toks = m.group(4).split()
+        serial = [x for x in toks if _SVC_TAG_RE.match(x)]
+        if not serial and 'Serial Number' in head and re.match(r'^(?=.*\d)[A-Z0-9]{10,}$', toks[0]):
+            serial = toks[:1]
+        shown = [x.group(0) for x in re.finditer(r'\S+', t) if x.start() < col + 7 and x.end() > col]
+        if len(serial) != 1:
+            block.truncated = block.truncated or bool(serial) or any(re.search(r'\w', x) and x.upper() not in ('N/A', 'NA') for x in shown)
+            serial = ['']
+        unit = {'unit': 'switch ' + m.group(2), 'model': m.group(3), 'serial': serial[0], 'ha_role': '', 'ha_state': '',
+                'source': 'show inventory', 'ref': block.ref(ln)}
+        units[m.group(2)] = unit
+        main = unit if main is None or m.group(1) else main
+    if main and main['serial'] and 'serial' not in dev.facts:
+        dev.set_fact('serial', main['serial'])
+        dev.set_fact('serial_ref', main['ref'])
+    if len(units) > 1:
+        dev.units.extend(units.values())
+    return len(units)
+
+
 def _dell_kv_identity(block, dev, ctx):
     """Datos de identidad en formato 'Clave : valor' (Dell OS9/OS10 show inventory, show version)."""
     d = _kv_dict(block)
@@ -1413,4 +1465,8 @@ def _dell_kv_identity(block, dev, ctx):
             break
     if 'up time' in d:
         dev.set_fact('uptime', d['up time'][0])
-    return n
+    for _ln, t in block.lines:   # OS9: 'Dell Networking OS uptime is 3 day(s), 4 hour(s), 5 minute(s)'
+        m = re.match(r'^Dell .*\bOS uptime is (\d.*)$', t.strip())
+        if m:
+            dev.set_fact('uptime', m.group(1))
+    return n + _dell_units(block, dev)

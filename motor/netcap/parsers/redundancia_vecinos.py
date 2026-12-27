@@ -81,17 +81,32 @@ def _vrrp3_rows(block):
     return rows
 
 
+# 1.8.0 (R06-4): Dell OS9 escribe el puerto con espacio, 'Vl 10', y algunas versiones ponen 'IPv4' delante del grupo. Detrás del
+# estado van la IP del maestro y la virtual
+_VRRP_DELL_RE = re.compile(r'^([A-Za-z][A-Za-z-]* ?\d[\d/.:]*)\s+(?:IPv[46]\s+)?(\d+)\s+\d+\s+[YN]\s+(Master|Backup|Init)\s+' +
+                           _IP_TOKEN + r'\s+(' + _IP_TOKEN + r')(,|\s+' + _IP_TOKEN + r')?(?=\s|$)', re.I)
+_VRRP_SPACED_RE = re.compile(r'^[A-Za-z][A-Za-z-]* \d[\d/.:]*\s.*\s(?:Master|Backup|Init)(?=\s|$)', re.I)
+
+
 @_p2(('cisco', 'edgeos'), ['show:2 vrrp:3 brief:1', 'show:2 vrrp:3', 'show:2 vrrp:3 <REST>'])
 def parse_vrrp(block, dev, ctx):
-    """show vrrp brief (IOS) / show vrrp (NX-OS, EdgeOS)."""
+    """show vrrp brief (IOS, Dell OS9) / show vrrp (NX-OS, EdgeOS)."""
     n = 0
     v3 = _vrrp3_rows(block)
+    dell = None
     for ln, t in block.lines:
         s = t.strip()
         m = re.match(r'^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(?:(Y)\s+)?(?:(Y)\s+)?(Master|Backup|Init)\s+(\S+)\s+'
                      r'(\d+\.\d+\.\d+\.\d+)', s, re.I)  # IOS
+        last_dell, dell = dell, _VRRP_DELL_RE.match(s)
         if ln in v3:
             iface, grp, state, vip = v3[ln]
+        elif dell:
+            iface, grp, state, vip = dell.groups()[:4]
+            block.truncated = block.truncated or bool(dell.group(5))   # más de una IP virtual: aquí solo cabe la primera
+        elif _VRRP_SPACED_RE.match(s) or last_dell and re.match('^' + _IP_TOKEN + r'(?=[\s,]|$)', s):
+            block.truncated = True   # una fila de Dell que no se entiende: no se adivina con las formas de los demás
+            continue
         elif m:
             iface, grp, state, vip = m.group(1), m.group(2), m.group(7), m.group(9)
         else:

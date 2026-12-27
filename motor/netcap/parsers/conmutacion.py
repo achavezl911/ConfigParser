@@ -100,6 +100,7 @@ def parse_vlan_brief(block, dev, ctx):
 
 
 _PORT_NAME_RE = re.compile(r'^[A-Za-z][A-Za-z-]*\d[\w/.:-]*$')
+_LISTA_SIGUE_RE = re.compile(r'\d[,-]$')
 
 
 @_p2(('cisco',), ['show:2 interfaces:3 trunk:1 <REST>'])
@@ -107,6 +108,7 @@ def parse_interfaces_trunk(block, dev, ctx):
     """show interfaces trunk (IOS) / show interface trunk (NX-OS): puertos troncales y VLAN permitidas."""
     section = None
     n = 0
+    cur, lista = None, ''   # 1.8.0 (R06-5): el puerto cuya lista puede seguir en la línea de abajo
     for ln, t in block.lines:
         tt = t.expandtabs()
         low = tt.lower()
@@ -120,8 +122,17 @@ def parse_interfaces_trunk(block, dev, ctx):
                 section = 'other'
             elif 'mode' in low or 'native' in low or 'status' in low:
                 section = 'status'
+            block.truncated = block.truncated or bool(_LISTA_SIGUE_RE.search(lista))   # la lista quedó a medias
+            cur, lista = None, ''
             continue
         parts = tt.split()
+        if section == 'allowed' and re.match(r'^\s+[\d,-]+\s*$', tt):
+            if cur is not None and (_LISTA_SIGUE_RE.search(lista) or parts[0][0] in ',-'):
+                lista += parts[0]
+                cur['vlan'] = 'trunk (allowed %s)' % lista
+            else:
+                block.truncated = True
+            continue
         if len(parts) < 2 or section is None or section == 'other' or not _PORT_NAME_RE.match(parts[0]):
             continue   # sin número no es un puerto: NX-OS escribe el encabezado en dos líneas ('Vlan', 'Channel')
         rec = dev.iface(parts[0])
@@ -130,7 +141,10 @@ def parse_interfaces_trunk(block, dev, ctx):
             rec['refs'].append(block.ref(ln))
             n += 1
         elif section == 'allowed':
-            rec['vlan'] = 'trunk (allowed %s)' % parts[1]
+            block.truncated = block.truncated or bool(_LISTA_SIGUE_RE.search(lista))
+            cur, lista = rec, parts[1]
+            rec['vlan'] = 'trunk (allowed %s)' % lista
+    block.truncated = block.truncated or bool(_LISTA_SIGUE_RE.search(lista))
     return n
 
 

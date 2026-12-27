@@ -290,7 +290,7 @@ class Enganchado(_P13):
 
     def test_cada_prefijo_con_y_sin_espacio(self):
         """La configuración, el estado y la salida larga de un puerto son la misma interfaz."""
-        cortos = [p for p in PREFIJOS if p != MODELO.IFACE_ABBREV_MAP[p].lower()]
+        cortos = [p for p in PREFIJOS if len(p) < len(MODELO.IFACE_ABBREV_MAP[p])]   # 'ManagementEthernet' es otro nombre largo (rc6)
         for a, b in (('', ' '), (' ', ''), (' ', ' ')):
             conf, st, name = [], [], []
             for i, p in enumerate(cortos):

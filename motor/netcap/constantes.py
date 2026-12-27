@@ -367,7 +367,10 @@ PROTOCOL_NUMBERS = {'1': 'icmp', '6': 'tcp', '17': 'udp', '47': 'gre', '50': 'es
 IFACE_ABBREVIATIONS = [
     ('hundredgige', 'HundredGigE'), ('hu', 'HundredGigE'), ('hun', 'HundredGigE'),
     ('fortygigabitethernet', 'FortyGigabitEthernet'), ('fo', 'FortyGigabitEthernet'), ('for', 'FortyGigabitEthernet'),
-    ('twentyfivegige', 'TwentyFiveGigE'), ('twe', 'TwentyFiveGigE'),
+    # 1.8.0 (R06-1): 'fortyGigE' y 'Tf' son de Dell OS9; 'Fi' de OS9 (50 Gb) se queda fuera: en un Catalyst es FiveGigabit
+    ('fortygige', 'FortyGigabitEthernet'), ('fiftygige', 'FiftyGigE'), ('fif', 'FiftyGigE'),
+    ('fourhundredgige', 'FourHundredGigE'), ('fou', 'FourHundredGigE'),
+    ('twentyfivegige', 'TwentyFiveGigE'), ('twe', 'TwentyFiveGigE'), ('tf', 'TwentyFiveGigE'),
     ('tengigabitethernet', 'TenGigabitEthernet'), ('te', 'TenGigabitEthernet'), ('ten', 'TenGigabitEthernet'),
     ('twogigabitethernet', 'TwoGigabitEthernet'), ('tw', 'TwoGigabitEthernet'), ('two', 'TwoGigabitEthernet'),
     ('fivegigabitethernet', 'FiveGigabitEthernet'), ('fi', 'FiveGigabitEthernet'), ('fiv', 'FiveGigabitEthernet'),
@@ -379,7 +382,7 @@ IFACE_ABBREVIATIONS = [
     ('vlan', 'Vlan'), ('vl', 'Vlan'),
     ('loopback', 'Loopback'), ('lo', 'Loopback'),
     ('tunnel', 'Tunnel'), ('tu', 'Tunnel'),
-    ('management', 'Management'), ('mgmt', 'mgmt'), ('ma', 'Management'),
+    ('management', 'Management'), ('mgmt', 'mgmt'), ('ma', 'Management'), ('managementethernet', 'Management'),
     # 1.8.0 (D-75): las de WAN y las lógicas, con dos letras (show interfaces description) y con tres (CDP). Sin ellas la IP
     # queda en una interfaz y el estado en otra.
     ('serial', 'Serial'), ('se', 'Serial'), ('ser', 'Serial'),

@@ -151,7 +151,7 @@ class TestOrigen(_Espejo):
 
     def test_puerto_que_la_salida_no_lista(self):
         """show interfaces status no trae Vlan1 ni sup-eth0: no se dice que no existan."""
-        for p in ('Vl1', 'sup-eth0', 'Gi1/0/1.10', 'Fif1/0/1'):
+        for p in ('Vl1', 'sup-eth0', 'Gi1/0/1.10', 'Xyz1/0/1'):
             self.no_evaluada(PUERTO, span(una(p)) + estado(Gi1_0_1='connected'))
 
     def test_misma_posicion_otra_velocidad(self):
