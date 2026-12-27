@@ -46,6 +46,16 @@ try:
 except Exception:   # copia dañada: sin plantillas no hay paquete; nunca una traza
     if __name__ != '__main__':
         raise
+    diario = J(RAIZ, HISTORIAL, 'IN_PROGRESS.json')
+    if os.path.lexists(diario):   # AUD-06: con un parche a medias, primero se termina (= motor/diario_parches.py)
+        try:
+            with open(diario, 'rb') as fh:
+                destino = json.loads(fh.read(65536).decode('utf-8-sig'))['destino']
+            carpeta = '%s\\%s\\CONTINUE.cmd' % (HISTORIAL, V3.match(destino).group())
+        except Exception:
+            carpeta = 'CONTINUE.cmd in the patch folder inside ' + HISTORIAL
+        print('Diagnostic [PRE-07]: A patch is half-applied or half-reverted. First run %s. Until it finishes, do not copy '
+              'anything over the folder or delete it.' % carpeta)
     print('Diagnostic [PRE-01]: diagnose_templates.py is missing or damaged; follow the field guide, section '
           '"Reinstall without losing data".')
     try:

@@ -413,6 +413,22 @@ class TestEG4_Alterado(_ConKit):
                     'section "Reinstall without losing data".']))
                 self.assertFalse(os.path.exists(self.ruta('output')))
 
+    def test_sin_plantillas_y_con_un_parche_a_medias(self):
+        """AUD-06: antes de mandar a reinstalar dice que hay un parche a medias y qué CONTINUE.cmd lo termina."""
+        os.remove(self.ruta('diagnose_templates.py'))
+        sin_version = 'CONTINUE.cmd in the patch folder inside patch_history'
+        for datos, donde in ((b'{"destino": "1.6.1"}', 'patch_history\\1.6.1\\CONTINUE.cmd'), (b'{}', sin_version), (b'[1]', sin_version),
+                             (b'\xff{', sin_version), (b'{"destino": "../x"}', sin_version), (b'{"destino": 7}', sin_version)):
+            with self.subTest(datos=datos):
+                _escribir(self.ruta('patch_history/IN_PROGRESS.json'), datos)
+                codigo, salida = self.diag()
+                lineas = salida.splitlines()
+                self.assertEqual((codigo, len(lineas)), (1, 2), salida)
+                self.assertEqual(lineas[0], 'Diagnostic [PRE-07]: A patch is half-applied or half-reverted. First run %s. Until it '
+                                 'finishes, do not copy anything over the folder or delete it.' % donde)
+                self.assertTrue(lineas[1].startswith('Diagnostic [PRE-01]: '), salida)
+                self.assertFalse(os.path.exists(self.ruta('output')))
+
 
 class TestEG7_Lanzadores(_ConKit):
 
