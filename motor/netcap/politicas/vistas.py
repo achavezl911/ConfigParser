@@ -11,7 +11,7 @@ from ..ipv4 import RANGE_RE, make_net, make_net6, range_nets
 from ..dominios import all_domains, iface_domain
 from ..parsers.acl_cisco import IDENTITY
 from ..parsers.cisco import PORT_OPS, _take_port, port_number
-from .acc import condicion, filas
+from .acc import APPLICATION_RE, TIME_RE, condicion, filas
 from .pf_redes import PROPIO, TOPE_COMBINACIONES, Extremos, combinaciones, protocolos
 
 
@@ -37,13 +37,19 @@ KNOWN_PROTOCOLS = frozenset(PROTOCOL_NUMBERS.values()) | {
     'pptp', 'rsvp', 'snp', 'udplite'}
 # Condiciones de una regla de FTD (§21.7). Las de servicio deciden también el puerto: sin él, la regla puede dejar pasar
 # cualquiera. Las de identidad dicen quién pasa: Users, VLAN Tags, ISE Metadata, Security Group Tags y todo lo de un lado
-# ('Source …', 'Destination …') que no sea su zona, su red ni su puerto
+# ('Source …', 'Destination …') que no sea su zona, su red ni su puerto; también el cliente original (detrás de un proxy)
 BY_SERVICE = 'application or URL'   # la que da acc.condicion
-IDENTITY_FIELD_RE = re.compile(r'^(?:source|destination) (?!(?:zone|network|port)s?$)|'
+IDENTITY_FIELD_RE = re.compile(r'^(?:source|destination) (?!(?:zone|network|port)s?$)|^original client|'
                                r'\b(?:users?|vlans?|ise|sgts?|security groups?|tunnels?|device types?|locations?|realms?)\b')
-# Acciones que se conocen, por como empiezan; de otra no se sabe si permite
-ACTIONS = ('allow', 'permit', 'trust', 'fastpath', 'analyze', 'pass', 'monitor', 'match', 'block', 'interactive block', 'deny',
-           'reject', 'drop')
+# Los que no dicen a qué tráfico toca la regla. Otro que no se conozca y traiga algo podría limitarla: nunca es any
+PLAIN_FIELD_RE = re.compile(r'^(?:(?:source|destination) (?:zone|network|port)s?|action|comments?|(?:file|intrusion) policy|'
+                            r'logging configuration|dc|beginning|end|files|rule hits|safe search|variable set|youtube edu)$')
+NO_VALUE = ('', 'any', 'none')
+NOT_SET = NO_VALUE + ('no', 'disabled', 'n/a', '-')   # en un campo que no se conoce
+# Acciones que permiten ('Fast-path' es como escribe FTD una regla Trust) y, por como empiezan, las que no; de otra no se sabe
+PERMITS = ('allow', 'permit', 'trust', 'fastpath', 'fast-path', 'fast path', 'pass')
+NOT_PERMITS = ('analyze', 'monitor', 'match', 'block', 'interactive block', 'deny', 'reject', 'drop')
+UNKNOWN_ACTION = 'whose action is not recognized'   # motivo de la cobertura
 INCLUDE_RE = re.compile(r'\s*(?:i|inc|incl|inclu|includ|include|grep)\s+(?!-)(.*\S)\s*$')   # | include PATRÓN
 PORT_OP_RE = re.compile(r'^(neq|!=|<=|>=|<|>|lt|gt)\s*(\S+)$')
 PORT_PAIR_RE = re.compile(r'^(?:(\d+)\s*-\s*(\d+)|([^\s:<>]+)\s*(:|><|<>)\s*([^\s:<>]+))$')
@@ -324,6 +330,8 @@ def _new_view(dev, obj, name, category, action, ref_):
             'hits_acl': None, 'hits_policy': None, 'has_counters': False, 'src_domains': set(),
             'dst_domains': set(), 'domain_sources': set(), 'services': [], 'ref': ref_, 'shadowed_by': [],
             'shadow_kind': '', 'any_any_ip': False, 'acl_action': '',
+            # una regla cuya acción no se conoce: podría ser un permiso
+            'strange': False,
             # 1.8.0: la misma vista con la lectura máxima (None si se leyó todo); pasó de ACE_EXPANSION_CAP; no se sabe si otra
             # regla la tapa o si tapa a otra; no se vio su política de intrusión; no se vieron todos los access-group
             # que su ACL podría tener
@@ -400,19 +408,30 @@ def _read_view(run, dev, v):
 
 def _finish_view_domains(run, dev, v):
     """Dominios y servicios de una vista con lo que se leyó y, si algo no se pudo leer, con la lectura máxima (v['wide'])."""
-    action = v['action'].lower()
-    strange = v['category'] == 'user' and bool(action) and not action.startswith(ACTIONS)   # podría ser un permiso
+    action = v['action'].strip().lower()
+    strange = v['category'] == 'user' and bool(action) and action not in PERMITS and not action.startswith(NOT_PERMITS)
+    v['strange'] = strange
     if v['ips_unread'] or strange or any(a.unread() or a.condition or _is_net6(a.src) or _is_net6(a.dst) for a in v['aces']):
         v['wide'] = dict(v, aces=[widest(a) for a in v['aces']], ips_unread=False, is_permit=v['is_permit'] or strange)
         _read_view(run, dev, v['wide'])
     _read_view(run, dev, v)
 
 
+def _given(ar, nothing):
+    return [k for k, vals in ar['fields'].items() if any(x.strip().lower() not in nothing for x in vals)]
+
+
+def _unknown_fields(ar):
+    """Campos con algún valor que no se conocen: no se sabe si limitan a la regla."""
+    return [k for k in _given(ar, NOT_SET) if not any(rx.search(k) for rx in (
+        PLAIN_FIELD_RE, IDENTITY_FIELD_RE, APPLICATION_RE, TIME_RE))]
+
+
 def _limits(ar):
     """Condición de una regla de show access-control-config además de sus zonas, redes y puertos; '' si no tiene. Manda la de
-    servicio, porque impide afirmar más cosas que la de identidad."""
-    given = [k for k, vals in ar['fields'].items() if any(x.strip().lower() not in ('', 'any', 'none') for x in vals)]
-    return condicion(ar) or (IDENTITY if any(IDENTITY_FIELD_RE.search(k) for k in given) else '')
+    servicio, porque impide afirmar más cosas que la de identidad; un campo que no se conoce cuenta como ella."""
+    return condicion(ar) or (BY_SERVICE if _unknown_fields(ar) else
+                             IDENTITY if any(IDENTITY_FIELD_RE.search(k) for k in _given(ar, NO_VALUE)) else '')
 
 
 def _may_be(v, ar):
@@ -523,8 +542,10 @@ def build_ftd_views(run, dev):
         views.append(v)
     for v in views:
         v['policy'] = v['policy'] or acc.get('policy', '')
-        v['is_permit'] = v['action'].lower() in ('allow', 'trust', 'permit', 'fastpath')
+        v['is_permit'] = v['action'].strip().lower() in PERMITS
         _finish_view_domains(run, dev, v)
+        for a in v['aces'] if v['strange'] else ():
+            a.conditional = True   # no se sabe si decide: no tapa a otra regla
         if v['action'].lower() == 'monitor':   # solo registra: no permite, no bloquea y no tapa a otra regla
             v['aces'] = []
             v['src_networks'], v['dst_networks'] = v['src_networks'] or [ANY], v['dst_networks'] or [ANY]
@@ -541,7 +562,7 @@ def build_ftd_views(run, dev):
 
 def _add_acc_aces(dev, v, ar):
     """ACE de una regla de show access-control-config; lo que no se pudo leer nunca es any."""
-    for row in filas(ar, 'permit' if v['action'].lower() in ('allow', 'trust') else 'deny'):
+    for row in filas(ar, 'permit' if v['action'].strip().lower() in PERMITS else 'deny'):
         add_row(dev, v, dict(row, condition=_limits(ar)), 10 ** 6 + v['order'])
         v['capped'] = v['capped'] or row.get('capped', False)
 
@@ -554,6 +575,7 @@ def _apply_acc_rule(v, ar):
         if limits and (limits != IDENTITY or not a.condition):
             a.condition = limits
             a.conditional = True
+    v['shadow_doubt'] = bool(_unknown_fields(ar))
     v['action'] = _first(_acc_field(ar, 'action')) or v['acl_action']   # si la regla perdió su acción, vale la de la ACL
     v['section'] = v['section'] or ar.get('section', '')
     v['src_zones'] = _split_zone_list(_acc_field(ar, 'source zones', 'source zone'))

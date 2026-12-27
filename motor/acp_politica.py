@@ -25,12 +25,18 @@ PROTOCOLOS = {'1': 'icmp', '6': 'tcp', '17': 'udp', '47': 'gre', '50': 'esp', '5
 
 # Criterios que hacen que una regla no sea "any-any" ni pueda cubrir a otra (capa 7 / identidad / condición).
 CAMPOS_CAPA7 = ('Applications', 'Application Filters', 'Users', 'URLs', 'VLAN Tags', 'Source ISE Metadata',
-                'Destination ISE Metadata', 'Security Group Tag', 'Time Range', 'Source Tunnels')
+                'Destination ISE Metadata', 'Security Group Tag', 'Time Range', 'Source Tunnels', 'Original Client Networks')
+# Los que no dicen a qué tráfico toca la regla, además de los de registro ('Log …', 'Send …'). Otro campo que no se conozca
+# y traiga algo podría limitarla: cuenta como condición, nunca como "any"
+CAMPOS_SIN_CONDICION = ('Action', 'Source Zones', 'Destination Zones', 'Source Networks', 'Destination Networks', 'Source Ports',
+                        'Destination Ports', 'Safe Search', 'Youtube EDU', 'Intrusion Policy', 'Variable Set', 'File Policy',
+                        'Comments')
+SIN_VALOR = ('', ANY, 'none', 'no', 'disabled', 'n/a', '-')   # en un campo que no se conoce
 
 CAMPOS_MOSTRAR = ('Action', 'Source Zones', 'Destination Zones', 'Source Networks', 'Destination Networks',
                   'Source Ports', 'Destination Ports', 'Intrusion Policy') + CAMPOS_CAPA7
 
-ACCIONES_PERMISO = ('allow', 'trust')
+ACCIONES_PERMISO = ('allow', 'trust', 'fastpath', 'fast-path', 'fast path')
 
 _DISABLE = re.compile(r'[\s_-]*[\(\[]\s*disabled?\s*[\)\]]\s*$|[\s_-]+disabled?\s*$', re.I)
 _IPV4 = r'(?:\d{1,3}\.){3}\d{1,3}'
@@ -489,7 +495,13 @@ def _capa7(campos):
         vals = [norm(v) for v in campos.get(f, []) if norm(v) and norm(v).lower() != ANY]
         if vals:
             out.append(f)
-    return out
+    return out + _desconocidos(campos)
+
+
+def _desconocidos(campos):
+    """Campos con algún valor que este lector no conoce."""
+    return [f for f, vals in campos.items() if f not in CAMPOS_CAPA7 + CAMPOS_SIN_CONDICION and
+            not f.startswith(('Log ', 'Send ')) and any(norm(v).lower() not in SIN_VALOR for v in vals)]
 
 
 def convertir_regla(indice, r, archivo):
@@ -518,6 +530,7 @@ def convertir_regla(indice, r, archivo):
                                                        'Send Events to Defense Center')),
         'politica_intrusion': ips,
         'capa7': _capa7(campos),
+        'desconocidos': _desconocidos(campos),
         'originales': collections.OrderedDict((f, '; '.join(norm(v) for v in campos.get(f, []) if norm(v)))
                                               for f in CAMPOS_MOSTRAR if f in campos),
         'pagina': r.page,

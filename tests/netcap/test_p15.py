@@ -8,6 +8,7 @@ import csv
 import io
 import itertools
 import os
+import re
 import shutil
 import tempfile
 import types
@@ -54,6 +55,11 @@ con_dos_lecturas = unittest.skipUnless(DOS_LECTURAS, 'the two readings of a rule
 
 def parcial(*reglas, por=A.SIN_RESOLVER):
     return ('no', 'partly evaluated: %d %s %s: %s' % (len(reglas), 'rule' if len(reglas) == 1 else 'rules', por, ', '.join(reglas)))
+
+
+def sin_abiertas(cobertura):
+    """La cobertura sin la nota de las reglas abiertas (rc2), que se prueba en test_rc2."""
+    return cobertura and (cobertura[0], re.split(r'; \d+ rules? permits? every port ', cobertura[1])[0])
 
 
 def _con_enganche(mod_motor, acceso):
@@ -119,7 +125,7 @@ class _Unidad(unittest.TestCase):
         eng.ot_access(dev or equipo(), list(views))
         self.assertEqual([c['check'] for c in eng.coverage], ['FW-13', 'FW-14'])
         self.hallazgos = eng.findings
-        return (dict((c['check'], (c['evaluated'], c['reason'])) for c in eng.coverage),
+        return (dict((c['check'], sin_abiertas((c['evaluated'], c['reason']))) for c in eng.coverage),
                 [(f['check'], f['severity'], f['description']) for f in eng.findings])
 
     def eventos(self, *rows, captured=True, perdidas=0):
@@ -170,19 +176,20 @@ class TestCondiciones(_Unidad):
         self.assertEqual(cobertura['FW-14'], parcial('R1', por='without a domain'))
 
     def test_cualquier_servicio(self):
-        """ip o TCP con todos los puertos de destino; con un horario, una aplicación o algo sin leer, no se afirma."""
+        """ip, TCP o UDP con todos los puertos de destino; con un horario, una aplicación o algo sin leer, no se afirma."""
         desconocido = 'unknown'
         for a, extra, sale in (
                 (ace(), {}, 'si'), (ace('tcp'), {}, 'si'), (ace('tcp', sport=(1024, 65535)), {}, 'si'),
                 (ace(condition='user or security group'), {}, 'si'),   # dice quién, no qué servicio
-                (ace('udp'), {}, 'no'), (ace('icmp'), {}, 'no'), (ace('gre'), {}, 'no'), (ace('tcp', dport=(443, 443)), {}, 'no'),
-                (ace('tcp', dport=(443, 443), sport=desconocido), {}, 'no'), (ace('udp', dport=desconocido), {}, 'no'),
+                (ace('udp'), {}, 'udp'), (ace('icmp'), {}, 'no'), (ace('gre'), {}, 'no'), (ace('tcp', dport=(443, 443)), {}, 'no'),
+                (ace('tcp', dport=(443, 443), sport=desconocido), {}, 'no'), (ace('udp', dport=desconocido), {}, 'duda'),
                 (ace(desconocido), {}, 'duda'), (ace('tcp', dport=desconocido), {}, 'duda'), (ace('tcp', sport=desconocido), {}, 'duda'),
                 (ace(condition='time range'), {}, 'duda'), (ace('tcp', condition='application or URL'), {}, 'duda'),
                 (ace(), {'service_condition': 'application or URL'}, 'duda')):
             with self.subTest(a=vars(a), extra=extra):
                 cobertura, items = self.reglas(vista(a, **extra))
-                self.assertEqual([x[2] for x in items], ['Rule "R1" ' + CUALQUIERA % 'IT'] if sale == 'si' else [])
+                self.assertEqual([x[2] for x in items], ['Rule "R1" ' + CUALQUIERA % 'IT'] if sale == 'si' else [
+                    'Rule "R1" permits any UDP service from IT to OT, including industrial ports.'] if sale == 'udp' else [])
                 self.assertEqual(cobertura['FW-13'], parcial('R1') if sale == 'duda' else SI)
         # miembro por miembro: lo que se sabe se afirma, en cualquier orden
         for dos in itertools.permutations((ace('tcp'), ace('tcp', dport=desconocido))):
@@ -420,7 +427,8 @@ class _OT(_Mapas):
         """(cobertura, [(regla, severidad, texto)]) con un solo archivo."""
         self.run_ = self.correr({'a.txt': archivo}, zonas, redes)
         self.items = self.hallazgos(self.run_, did, check)
-        return self.cobertura(self.run_, did, check), sorted((f['object'], f['severity'], f['description']) for f in self.items)
+        return (sin_abiertas(self.cobertura(self.run_, did, check)),
+                sorted((f['object'], f['severity'], f['description']) for f in self.items))
 
     def reglas(self, *lineas, check='FW-13', aplicadas=APLICADAS):
         return self.ver(config(*lineas, aplicadas=aplicadas), check)
@@ -469,7 +477,7 @@ class TestFW13(_OT):
         for linea in ('IT_IN deny tcp %s %s eq ssh' % (IT, PLC), 'IT_IN deny ip %s %s' % (IT, OT),
                       'IT_IN permit tcp %s %s eq ssh inactive' % (IT, PLC), 'IT_IN permit ip %s %s inactive' % (IT, OT),
                       'IT_IN permit tcp %s host 10.3.0.10 eq ssh' % IT, 'IT_IN permit ip %s host 10.3.0.10' % IT,   # OT-DMZ
-                      'DMZ_IN permit ip any %s' % OT, 'IT_IN permit icmp %s %s' % (IT, OT), 'IT_IN permit udp %s %s' % (IT, OT)):
+                      'DMZ_IN permit ip any %s' % OT, 'IT_IN permit icmp %s %s' % (IT, OT)):
             lineas.append(linea)
         self.assertEqual(self.textos(*lineas), [])
 
@@ -903,7 +911,8 @@ class TestPoliticaPDF(unittest.TestCase):
         self.assertEqual(self.regla(Users=['User:LAB/operador1'])[1], self.TODO)   # quién, no qué servicio
         self.assertEqual(self.regla(Destination_Ports=['TCP (6)'])[1], self.TODO)
         self.assertEqual(self.regla(Source_Ports=['TCP (6):1024-65535'])[1], self.TODO)
-        self.assertEqual(self.regla(Source_Ports=['UDP (17):53'])[1], [])
+        self.assertEqual([x[2] for x in self.regla(Source_Ports=['UDP (17):53'])[1]], [
+            'Rule "Historiador-FQDN" permits any UDP service from IT to OT, including industrial ports.'])
         # lo que se sabe se afirma: el otro puerto de origen solo agrega
         self.assertEqual(self.regla(Source_Ports=['TCP (6):1024-65535', 'PUERTO-QUE-FALTA'])[1], self.TODO)
         self.assertEqual([x[:2] for x in self.regla('Historiador (disable)')[1]], [('FW-13', 'informational')])

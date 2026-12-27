@@ -221,7 +221,7 @@ class TestNoDeciden(_Ftd):
         for accion, nombradas in (('Inspect', {'Ancha'}), ('Monitor', set()), ('Block with reset', set()),
                                   ('Interactive Block', set())):
             self.par(accion=accion)
-            self.assertEqual((self.nombradas('FW-01'), self.objetos('FW-01')), (nombradas, []))
+            self.assertEqual((self.nombradas('FW-01', V.UNKNOWN_ACTION), self.objetos('FW-01')), (nombradas, []))
 
     def test_prefiltro_que_pasa_el_trafico(self):
         """Analyze (permit en la ACL) no decide: después se evalúan las reglas de acceso. Fastpath (trust) y Block, sí."""
@@ -287,8 +287,8 @@ class TestPdf(C._Reglas):
         pdf = C.PLATAFORMAS[3]
         for accion, espera in (('Monitor', ['nada', 'nada']), ('Inspect', ['nombra', 'nada']), ('Block', ['nada', 'nada'])):
             self.evaluar(pdf, [Regla(campos={'Action': [accion]}, **self.ANCHA), Regla([IT], [OT], [HTTPS])])
-            self.comprobar('FW-01', espera)
-            self.comprobar('FW-03', ['nada', 'da' if accion == 'Block' else 'nada'])
+            self.comprobar('FW-01', espera, V.UNKNOWN_ACTION)
+            self.comprobar('FW-03', [espera[0], 'da' if accion == 'Block' else 'nada'], V.UNKNOWN_ACTION)
             vista = self.run_.rule_views[pdf.did][0]
             self.assertEqual(bool(vista['aces']), accion != 'Monitor')
 

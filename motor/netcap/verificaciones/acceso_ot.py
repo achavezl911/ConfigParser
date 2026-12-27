@@ -2,12 +2,13 @@
 """Acceso remoto a OT y salida desde OT (FW-13, FW-14, FL-06 y FL-07)."""
 
 import collections
+import re
 
 from ..constantes import (CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, EXTERNAL_LIKE,
                           FIREWALL_PLATFORMS, INSECURE_PORTS, REMOTE_ACCESS_PORTS, UNKNOWN_DOMAIN)
 from ..dominios import iface_domain
-from ..politicas.vistas import ANY, FULL_PORTS, addr_domains
-from ..politicas.acp import ACP_PLATFORM, acp_check_reason
+from ..politicas.vistas import ANY, FULL_PORTS, UNKNOWN_ACTION, addr_domains
+from ..politicas.acp import ACP_PLATFORM, acp_check_reason, acp_unknown_service
 from .ayudas import INFERRED_NOTE_RE, NOTE_INFERRED_DOMAIN, _domain_note
 from .eventos import PARTE, SIN_ACCION, SIN_PUERTO, SinEvaluar, _servicio, _sin_dominio, flow_action
 
@@ -20,6 +21,11 @@ HACIA_OT = ('IT',) + EXTERNAL_LIKE   # orígenes de FW-13 y FL-06
 TOPE_NOMBRES = 8                     # puertos de un hallazgo de salida y nombres de un motivo de cobertura
 SIN_RESOLVER = 'with a condition or object that could not be resolved'
 SIN_DOMINIO = 'without a domain'
+# Reglas abiertas: ip, tcp o udp con todos los puertos, desde Internet, un tercero o la DMZ, o hacia OT. Las verificaciones que
+# buscan un puerto no las nombran una por una: si no dan su hallazgo, su cobertura las nombra y dice dónde verlas
+ORIGEN_ABIERTO = EXTERNAL_LIKE + ('OT-DMZ',)
+CHECKS_ABIERTAS = ('FW-01', 'FW-04', 'FW-10', 'FW-13')
+ABIERTAS = '%d %s every port (ip, tcp or udp) between domains without a %s finding: %s (see the Segmentation and Policies sheets)'
 UNREAD = 'unknown'                   # lo que no se pudo leer de una regla (politicas.vistas)
 CUALQUIERA = (ANY, 'any6')            # destinos que son todas las redes
 PROPIO = 'self'                      # una dirección del propio cortafuegos (politicas.pf_redes)
@@ -52,7 +58,7 @@ def _servicios(v):
     """[(protocolo, puertos de origen, puertos de destino, tiene una condición de servicio)] de una regla."""
     if v.get('acp'):   # el PDF: una regla marcada "(disable)" no tiene ACE
         r = v['acp']
-        cond = bool(set(r['capa7']) & set(ACP_SERVICE_CONDITIONS))
+        cond = bool(set(r['capa7']) & set(ACP_SERVICE_CONDITIONS)) or acp_unknown_service(r)
         src, dst = [[(None,) + FULL_PORTS] if c.any else list(c.elementos) + ([(UNREAD, 0, 0)] if c.unknown else [])
                     for c in (r['puertos_origen'], r['puertos_destino'])]
         return [_del_pdf(s, d) + (cond,) for s in src for d in dst if s[0] in (None, UNREAD, d[0]) or d[0] in (None, UNREAD)]
@@ -61,14 +67,14 @@ def _servicios(v):
             for a in v['aces']]
 
 
-def cualquier_servicio(v):
-    """(la regla permite cualquier servicio, podría permitirlo y no se sabe). Es ip, o TCP con todos los puertos de
-    destino; con un horario, una aplicación o algo sin leer no se afirma."""
+def cualquier_servicio(v, protocolos=('tcp', 'udp')):
+    """(la regla permite cualquier servicio, podría permitirlo y no se sabe). Es ip, o uno de esos protocolos con todos los
+    puertos de destino; con un horario, una aplicación o algo sin leer no se afirma."""
     si = duda = False
     for proto, sport, dport, cond in _servicios(v):
-        if proto == UNREAD or proto == 'tcp' and (dport == UNREAD or dport == FULL_PORTS and sport == UNREAD):
+        if proto == UNREAD or proto in protocolos and (dport == UNREAD or dport == FULL_PORTS and sport == UNREAD):
             duda = True
-        elif proto is None or proto == 'tcp' and dport == FULL_PORTS:
+        elif proto is None or proto in protocolos and dport == FULL_PORTS:
             si, duda = si or not cond, duda or bool(cond)
     return si, duda and not si
 
@@ -155,16 +161,24 @@ class _Regla(object):
         self.src, self.src_amplia = [dominios_de_origen(run, dev, x) for x in (v, self.amplia)]
         self.dst, self.fuentes = dominios_de_destino(run, dev, v, propias)
         self.dst_amplia = dominios_de_destino(run, dev, self.amplia, propias)[0]
-        self.todo, self.duda = cualquier_servicio(v)
+        self.abierta, duda = cualquier_servicio(v)
+        self.todo, self.duda = cualquier_servicio(v, ('tcp',))   # abierta y no todo: solo UDP, y los puertos de TCP se nombran
+        self.duda = self.duda or duda
+
+    def entre_dominios(self):
+        """True si permite todos los puertos desde Internet, un tercero o la DMZ, o hacia OT."""
+        return self.abierta and any(s != d and (s in ORIGEN_ABIERTO or d == 'OT') for s in self.src for d in self.dst or ())
 
     def fw13(self):
         """(severidad, texto, orígenes, destinos) del hallazgo de lo leído, o None."""
         src, dst = self.src & set(HACIA_OT), (self.dst or set()) & {'OT'}
         puertos = puertos_remotos(self.v)
-        if not src or not dst or not (self.todo or puertos):
+        if not src or not dst or not (self.abierta or puertos):
             return None
         origen = '/'.join(sorted(src))
         texto = 'any service from %s to OT, including remote access and industrial ports.' % origen if self.todo else \
+            'any UDP service%s from %s to OT, including industrial ports.' % (
+                ' and remote access port ' + ', '.join(puertos) if puertos else '', origen) if self.abierta else \
             'remote access port %s from %s to OT.' % (', '.join(puertos), origen)
         return 'high' if src & set(EXTERNAL_LIKE) else 'medium', texto, src, dst
 
@@ -172,7 +186,8 @@ class _Regla(object):
         src, dst = self.src & {'OT'}, (self.dst or set()) & set(EXTERNAL_LIKE)
         if not src or not dst:
             return None
-        puertos = ['%s/%s' % (p, lo if lo == hi else '%d-%d' % (lo, hi)) for p, lo, hi in self.v['services']]
+        puertos = ['any UDP service'] * (self.abierta and not self.todo) + [
+            '%s/%s' % (p, lo if lo == hi else '%d-%d' % (lo, hi)) for p, lo, hi in self.v['services']]
         que = 'any service' if self.todo else not self.duda and _nombres(puertos) or 'traffic'
         return 'medium', '%s from OT to %s.' % (que, '/'.join(sorted(dst))), src, dst
 
@@ -214,6 +229,7 @@ class AccesoOT(object):
         propias = direcciones_propias(dev)
         reglas = [_Regla(self.run, dev, v, propias) for v in views
                   if v['category'] == 'user' and v['is_permit'] and not v['any_any_ip'] and (v['aces'] or v.get('acp'))]
+        raras = [_Regla(self.run, dev, v, propias) for v in views if v.get('strange')]
         for check, da in (('FW-13', _Regla.fw13), ('FW-14', _Regla.fw14)):
             hallazgos, sin_leer, sin_dominio = [], [], []
             for regla in reglas:
@@ -225,11 +241,25 @@ class AccesoOT(object):
                 elif regla.podria(check, _todos_si_no_se_sabe):
                     sin_dominio.append(v)
             self._cover_ot(did, check, acp_check_reason(dev, views, check) if dev.platform == ACP_PLATFORM else 'evaluated',
-                           (sin_leer, SIN_RESOLVER), (sin_dominio, SIN_DOMINIO))
+                           (sin_leer, SIN_RESOLVER), (sin_dominio, SIN_DOMINIO),
+                           ([r.v for r in raras if da(r) or r.podria(check, _todos_si_no_se_sabe)], UNKNOWN_ACTION))
             for v, (severidad, texto, src, dst) in hallazgos:
                 nota = _domain_note(dict(v, src_domains=src, dst_domains=dst))   # un UNKNOWN de más no baja la confianza
                 self.add(check, severidad, did, v['object'], 'Rule "%s" permits %s' % (v['name'] or v['object'], texto),
                          v['ref'], nota, conf=_confianza(v, nota))
+        self._cover_abiertas(did, [r.v for r in reglas if r.entre_dominios()])
+
+    def _cover_abiertas(self, did, vistas):
+        """La cobertura de cada verificación que mira servicios nombra las reglas abiertas que no dieron su hallazgo y que su
+        motivo no nombra ya."""
+        for c in self.coverage if vistas else ():
+            if c['device_id'] == did and c['check'] in CHECKS_ABIERTAS and (c['evaluated'] == 'yes' or c['reason'].startswith(PARTE)):
+                ya = set(f['object'] for f in self.findings if f['device_id'] == did and f['check'] == c['check'])
+                faltan = [n for n in dict.fromkeys(str(v['name'] or v['object']) for v in vistas if str(v['object']) not in ya)
+                          if not re.search('[:,] %s(?:[,;]| and |$)' % re.escape(n), c['reason'])]
+                if faltan:
+                    c['reason'] += '; ' + ABIERTAS % (len(faltan), 'rule permits' if len(faltan) == 1 else 'rules permit', c['check'],
+                                                      _nombres(faltan))
 
     def _cover_ot(self, did, check, base, *grupos):
         partes = ['%d %s %s: %s' % (len(vs), 'rule' if len(vs) == 1 else 'rules', por, _nombres(

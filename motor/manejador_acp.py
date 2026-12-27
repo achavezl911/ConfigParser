@@ -9,11 +9,12 @@ Una instancia por corrida: lleva los nombres de salida ya usados (sufijos _2, _3
 """
 
 import os
+import re
 
 from . import __version__
 from . import acp_politica
 from . import fmc_acp
-from .netcap_parser import safe_name
+from .netcap_parser import partes_depurables, safe_name, tapar_con_lector, tapar_nombre, ver
 
 # Estado de validación de fmc_acp.status_of -> carga['estado'] (EN-F1: el valor interno es el mismo que se muestra
 # en la consola, files.csv y el reporte)
@@ -26,8 +27,102 @@ NO_ES_ACP = ('The PDF is not an FMC "Access Control Policy Report"; only that re
 HERRAMIENTA = 'ConfigParser %s (ACP engine %s)' % (__version__, fmc_acp.__version__)   # hoja Resumen
 
 
+TEXTO = 'description '   # así empieza un texto libre en una captura
+TITULO = '[ Rule: '       # y así, el nombre de una regla (redaccion.crudo.tapar_nombre)
+URL_CON_CLAVE_RE = re.compile(r'://[^/\s:@]*:[^/\s@]+@')
+CAMPOS_NOMBRE = ('name', 'domain')   # de la configuración del reporte; lo demás es texto libre
+
+
+class _Tapador(object):
+    """1.8.0 (rc2): los textos de un reporte ya analizado, tapados antes de usarlos por el mismo lector que las capturas. Un texto
+    libre (descripción, comentario) se lee como una descripción; un nombre (regla, objeto, zona), como el nombre de una regla:
+    igual en todos los lugares donde sale, porque las salidas se unen por él."""
+
+    def __init__(self):
+        self.claves = {}    # valor con forma de clave -> primera página
+        self.cambios = {}   # texto -> cómo quedó, para los avisos del lector que lo citan
+
+    def _anota(self, linea, pagina):
+        uno, otro = ver(linea)
+        for v in [linea[a:b] for a, b, _t in uno] + [v for _k, v in otro]:
+            for x in partes_depurables(v):
+                self.claves.setdefault(x, pagina or 0)
+
+    def _cambia(self, texto, tapado, linea, pagina):
+        if tapado != texto:
+            self._anota(linea, pagina)
+            self.cambios[texto] = tapado
+        return tapado
+
+    def nombre(self, texto, pagina=None):
+        if URL_CON_CLAVE_RE.search(texto):
+            return self.libre(texto, pagina)
+        return self._cambia(texto, tapar_nombre(texto), TITULO + texto, pagina)
+
+    def nombres(self, textos, pagina=None):
+        return [self.nombre(x, pagina) for x in textos]
+
+    def _texto(self, texto, cabeza, pagina):
+        linea = cabeza + texto
+        tapado = tapar_con_lector(linea)[0]
+        if tapado.startswith(cabeza):
+            tapado = tapado[len(cabeza):]
+        else:   # lo tapado empieza en el nombre del campo, que se queda como está
+            tapado = texto if tapado.endswith(texto) else '<REDACTED' + tapado.rsplit('<REDACTED', 1)[-1]
+        return self._cambia(texto, tapado, linea, pagina)
+
+    def libre(self, texto, pagina=None, campo=''):
+        """Un texto libre, renglón por renglón; cada uno también con el anterior, porque el PDF pudo pasar la clave al renglón
+        siguiente al de su palabra."""
+        cabeza = TEXTO + (campo + ': ' if campo else '')
+        lineas, out = texto.split('\n'), []
+        for i, x in enumerate(lineas):
+            antes = lineas[i - 1] + '\n' if i else ''
+            par = self._texto(antes + x, cabeza, pagina)
+            nueva = self._texto(par[len(antes):] if par.startswith(antes) else x, cabeza, pagina)
+            out.append(nueva)
+            if nueva != x:
+                self.cambios[x] = nueva
+        return '\n'.join(out)
+
+    def campo(self, nombre, valor, pagina=None):
+        """El valor de un campo de la configuración del reporte."""
+        if fmc_acp.norm(nombre).lower() in CAMPOS_NOMBRE:
+            return '\n'.join(self.nombres(valor.split('\n'), pagina))
+        return self.libre(valor, pagina, nombre)
+
+    def aviso(self, i):
+        """El detalle de un aviso del lector, que cita textos del PDF."""
+        texto = i.detail
+        for x in sorted(self.cambios, key=lambda x: (-len(x), x)):
+            texto = texto.replace(x, self.cambios[x])
+        return self.libre(texto, i.page) if i.check in (fmc_acp.CHECK_UNASSIGNED, 'Page breaks') else self.nombre(texto, i.page)
+
+    def reporte(self, rep):
+        for r in rep.rules:
+            r.name, r.header_text, r.category = self.nombres((r.name, r.header_text, r.category), r.page)
+            for f, vals in r.fields.items():
+                r.fields[f] = [self.libre(v, r.page) for v in vals] if f == 'Comments' else self.nombres(vals, r.page)
+        for o in rep.objects:
+            o.name, o.otype, o.subtype = self.nombres((o.name, o.otype, o.subtype), o.page)
+            # con atributos ('Community: X') cada valor trae su campo
+            o.values = [self.libre(v, o.page) for v in o.values] if o.attrs else self.nombres(o.values, o.page)
+            o.groups, o.var_refs = self.nombres(o.groups, o.page), self.nombres(o.var_refs, o.page)
+        rep.by_name = {}
+        for o in rep.objects:
+            rep.by_name.setdefault(o.name, []).append(o)
+        rep.variables = [tuple(self.nombres(v[:4], v[4])) + v[4:] for v in rep.variables]
+        rep.config = [tuple(self.nombres(c[:4], c[5])) + (self.campo(c[3], c[4], c[5]), c[5]) for c in rep.config]
+        for f in rep.policy:
+            rep.policy[f] = self.campo(f, rep.policy[f])
+        rep.devices = ['\n'.join(self.nombres(x.split('\n'))) for x in rep.devices]
+        rep.cover = self.nombres(rep.cover)
+        for i in rep.issues:
+            i.detail = self.aviso(i)
+
+
 class ManejadorACP(object):
-    """Manejador de Netcap para .pdf: procesar(), escribir(), politicas(), describir() y linea_consola()."""
+    """Manejador de Netcap para .pdf: procesar(), escribir(), politicas(), claves(), describir() y linea_consola()."""
 
     def __init__(self):
         self._usados = set()
@@ -39,6 +134,8 @@ class ManejadorACP(object):
             if not es_acp(rep):
                 return {'status': 'skipped_unsupported', 'message': NO_ES_ACP, 'kind': 'acp'}
             fmc_acp.analyze(rep)
+            tapador = _Tapador()
+            tapador.reporte(rep)
             # La ruta absoluta del equipo del cliente nunca va a las salidas (hoja Resumen: "Ruta del PDF").
             rep.source = nombre
             # Arma el libro una vez (sin escribirlo) para que el estado incluya las celdas que se truncarían.
@@ -53,7 +150,7 @@ class ManejadorACP(object):
         except Exception as exc:   # se registra el tipo, nunca el contenido
             return {'status': 'error', 'kind': 'acp',
                     'message': 'ACP engine error while reading the PDF (exception type: %s).' % type(exc).__name__}
-        carga = {'nombre': nombre, 'rep': rep, 'estado': _estado(rep)}
+        carga = {'nombre': nombre, 'rep': rep, 'estado': _estado(rep), 'claves': sorted(tapador.claves.items())}
         msg = ('Access Control Policy Report: %d rules, %d objects, %d variables; validation %s (see the %s '
                'sheet of the Excel file in acp/).' % (len(rep.rules), len(rep.objects), len(rep.variables),
                                                 carga['estado'], fmc_acp.SHEET_VALIDATION))
@@ -81,6 +178,11 @@ class ManejadorACP(object):
         if carga['estado'] == 'ERROR':
             return None
         return acp_politica.politica(carga['rep'], carga['nombre'])
+
+    def claves(self, carga):
+        """[(valor, página)] de lo tapado que no puede ser un nombre: Netcap lo tapa en todo el paquete y lo busca al final.
+        Solo en memoria."""
+        return carga.get('claves', ())
 
     def describir(self, carga):
         """Pares (encabezado, valor) para summary.md, report.html y 00_README_REVIEW.md (pasan por Netcap)."""

@@ -8,7 +8,7 @@ from ..constantes import (CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, EXTE
                           INDUSTRIAL_PORTS, INSECURE_HTTP, INSECURE_HTTP_TARGET_DOMAINS, INSECURE_PORTS,
                           UNKNOWN_DOMAIN)
 from ..politicas.acp import ACP_PLATFORM, acp_check_reason, acp_ref, compute_shadowing
-from ..politicas.vistas import ACE_EXPANSION_CAP
+from ..politicas.vistas import ACE_EXPANSION_CAP, UNKNOWN_ACTION
 from .ayudas import INFERRED_NOTE_RE, _domain_note, _lower_severity, _pairs_cross
 
 
@@ -26,6 +26,9 @@ NO_IPS = 'whose intrusion policy is not in show access-control-config'
 LOG_KEYS = ('dc', 'begin', 'end')
 NO_COUNTERS = 'no hit counters'
 NAMED = 8   # cuántas ACL o reglas nombra un motivo
+# FW-09: la acción por defecto deja pasar, o bloquea; otra (la que se hereda de otra política) no se sabe qué hace
+DEFAULT_PERMITS_RE = re.compile(r'allow|trust|fast[ -]?path|permit|monitor|intrusion prevention|network discovery', re.I)
+DEFAULT_BLOCKS_RE = re.compile(r'\W*(?:access control\s*:\s*)?(?:(?:interactive )?block|deny|drop|reject)', re.I)
 
 
 def insecure_services(v):
@@ -152,7 +155,7 @@ class Cortafuegos(object):
         # FW-01
         acp = dev.platform == ACP_PLATFORM
         if is_fw and has_policy:
-            self.cover_rules(did, 'FW-01', to_cover, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluated')
+            self.cover_actions(did, 'FW-01', to_cover, acp_check_reason(dev, views, 'FW-01') if acp else 'evaluated')
             for v in user_views:
                 if v['is_permit'] and v['any_any_ip']:
                     crit = (v['src_domains'] & {'IT', *EXTERNAL_LIKE}) and ('OT' in v['dst_domains'])
@@ -199,7 +202,8 @@ class Cortafuegos(object):
         def cover_shadowing(base='evaluated'):
             self.cover_partly(did, 'FW-03', base, ([v for v in user_views if (v['shadow_doubt'] or not v['action']) and
                                                     not v['capped']], UNRESOLVED),
-                              ([v for v in user_views if v['capped'] and (acp or v['acl_rows'])], TOO_MANY))
+                              ([v for v in user_views if v['capped'] and (acp or v['acl_rows'])], TOO_MANY),
+                              ([v for v in user_views if v['strange']], UNKNOWN_ACTION))
         if acp and has_policy:
             # 1.4.0: ACE del PDF (las reglas "(disable)" no tienen ACE)
             compute_shadowing([v for v in views if v['aces']])
@@ -224,9 +228,9 @@ class Cortafuegos(object):
         # FW-04 y FW-10
         if is_fw and has_policy:
             # la que ya da su hallazgo con UNKNOWN es una regla sin dominio, también si es por algo que no se pudo leer
-            self.cover_rules(did, 'FW-04', [dict(v, wide=None) if _fires_fw04(v) else v for v in to_cover],
-                             acp_check_reason(dev, views, 'FW-04') if acp else 'evaluated')
-            self.cover_rules(did, 'FW-10', to_cover, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluated')
+            self.cover_actions(did, 'FW-04', [dict(v, wide=None) if _fires_fw04(v) else v for v in to_cover],
+                               acp_check_reason(dev, views, 'FW-04') if acp else 'evaluated')
+            self.cover_actions(did, 'FW-10', to_cover, acp_check_reason(dev, views, 'FW-10') if acp else 'evaluated')
             for v in user_views:
                 if _fires_fw04(v):
                     known = _known_domains(v, 'FW-04')
@@ -251,18 +255,21 @@ class Cortafuegos(object):
         logged = [v for v in user_views if v['logging'] is not None]
         if acc or acp and logged:
             cut = set(r['ref'] for r in list(acc['rules']) + [acc.get('cut_rule') or {}] if r.get('cut')) if acc else ()
-            off, unseen = [], []
+            off, unseen, strange = [], [], []
             for v in user_views:
                 lg = dict((k, (val or '').lower()) for k, val in (v['logging'] or {}).items())
                 if any(lg.get(k, '').startswith(('enabled', 'yes', 'true', 'on')) for k in LOG_KEYS) or \
-                        v['action'] and not v['is_permit']:
+                        v['action'] and not v['is_permit'] and not v['strange']:
+                    continue
+                if v['strange']:
+                    strange.append(v)
                     continue
                 whole = v['logging'] is not None and (v.get('acc_ref') not in cut or all(k in lg for k in LOG_KEYS))
                 (off if whole and v['action'] else unseen).append(v)
             if acp:
-                self.cover(did, 'FW-05', True, acp_check_reason(dev, views, 'FW-05'))
+                self.cover_partly(did, 'FW-05', acp_check_reason(dev, views, 'FW-05'), (strange, UNKNOWN_ACTION))
             else:
-                self.cover_partly(did, 'FW-05', 'evaluated', (unseen, NO_LOGGING))
+                self.cover_partly(did, 'FW-05', 'evaluated', (unseen, NO_LOGGING), (strange, UNKNOWN_ACTION))
             for v in off:
                 self.add('FW-05', 'medium', did, v['object'], 'Permit rule "%s" without logging (DC, Beginning '
                          'and End disabled).' % (v['name'] or v['object']), v.get('acc_ref', v['ref']))
@@ -273,12 +280,8 @@ class Cortafuegos(object):
             unseen = [v for v in user_views if acc and not v.get('acc_ref') and v['acl_action'] != 'trust']
             out = set(id(v) for v in unseen)
             seen = [c for v, c in zip(views, to_cover) if id(v) not in out]
-            self.cover_rules(did, 'FW-06', seen, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated')
-            unseen = [v for v in unseen if v['is_permit'] or not v['action']]
-            if unseen:   # un solo motivo con los dos grupos
-                base = self.coverage.pop()['reason']
-                self.cover_partly(did, 'FW-06', base[len(fuentes.PARTE):] if base.startswith(fuentes.PARTE) else base,
-                                  (unseen, NO_IPS))
+            self.cover_actions(did, 'FW-06', seen, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated')
+            self.cover_also(did, 'FW-06', [v for v in unseen if v['is_permit'] or not v['action']], NO_IPS)
             for v in seen:
                 if v['category'] == 'user' and _fires_fw06(v):
                     self.add('FW-06', 'medium', did, v['object'], 'Rule "%s" permits traffic between domains (%s -> %s) '
@@ -290,15 +293,15 @@ class Cortafuegos(object):
             self.cover(did, 'FW-06', False, no_acc)
         # FW-09
         if dev.platform == 'cisco_ftd' and dev.acc and dev.acc.get('default_action'):
-            self.cover(did, 'FW-09', True, 'evaluated')
             da = dev.acc['default_action']
-            if re.search(r'allow|trust|monitor|intrusion prevention|network discovery', da, re.I):
+            self.cover_default(did, da, 'evaluated')
+            if DEFAULT_PERMITS_RE.search(da):
                 self.add('FW-09', 'critical', did, 'default action', 'Default action of policy "%s": %s.'
                          % (dev.acc.get('policy', ''), da), dev.acc.get('default_action_ref') or dev.acc['ref'])
         elif acp and dev.acp.get('accion_por_defecto'):
-            self.cover(did, 'FW-09', True, 'evaluated from the PDF (Default Action)')
             da = dev.acp['accion_por_defecto']
-            if re.search(r'allow|trust|monitor|intrusion prevention|network discovery', da, re.I):
+            self.cover_default(did, da, 'evaluated from the PDF (Default Action)')
+            if DEFAULT_PERMITS_RE.search(da):
                 self.add('FW-09', 'critical', did, 'default action', 'Default action of policy "%s": %s.'
                          % (dev.acp['politica'], da), acp_ref(dev.acp['referencia_defecto']))
         elif dev.platform == 'pfsense' and dev.pf_rules and 'pf_rules_full' not in dev.flags:
@@ -316,6 +319,27 @@ class Cortafuegos(object):
             self.cover(did, 'FW-09', False, noapl if not is_fw else 'no default action captured')
         self.unapplied_acls(dev, views)
 
+    def cover_also(self, did, check, rules, why):
+        """Suma un grupo de reglas al motivo de la cobertura que se acaba de escribir."""
+        if rules:
+            base = self.coverage.pop()['reason']
+            self.cover_partly(did, check, base[len(fuentes.PARTE):] if base.startswith(fuentes.PARTE) else base, (rules, why))
+
+    def cover_actions(self, did, check, views, base):
+        """cover_rules; y las reglas con una acción que no se conoce, si darían el hallazgo siendo un permiso, con ese motivo."""
+        strange = []
+        for v in views:
+            if v['strange']:
+                self.cover_rules(did, check, [v])
+                strange += [v] * (self.coverage.pop()['evaluated'] != 'yes')
+        self.cover_rules(did, check, [v for v in views if not v['strange']], base)
+        self.cover_also(did, check, strange, UNKNOWN_ACTION)
+
+    def cover_default(self, did, action, base):
+        """FW-09: evaluada solo si se sabe qué hace la acción por defecto."""
+        known = DEFAULT_PERMITS_RE.search(action) or DEFAULT_BLOCKS_RE.match(action)
+        self.cover(did, 'FW-09', bool(known), base if known else 'the default action "%s" is not recognized' % action)
+
     def unapplied_acls(self, dev, views):
         """1.8.0 (D-12): con una configuración parcial no se sabe si esas ACL están aplicadas, o si solo donde se vio: lo que se
         miró regla por regla queda en parte. Va después de cada método que mira las reglas; no repite el aviso."""
@@ -327,4 +351,5 @@ class Cortafuegos(object):
             if c['device_id'] == dev.device_id and c['check'] in RULE_CHECKS and (c['evaluated'] == 'yes' or partly) and \
                     why not in c['reason']:
                 before = c['reason'][len(fuentes.PARTE):] + '; ' if partly else ''
-                c['evaluated'], c['reason'] = 'no', fuentes.PARTE + before + why
+                after = c['reason'][len('evaluated'):] if c['reason'].startswith('evaluated; ') else ''   # lo que sumó acceso_ot
+                c['evaluated'], c['reason'] = 'no', fuentes.PARTE + before + why + after

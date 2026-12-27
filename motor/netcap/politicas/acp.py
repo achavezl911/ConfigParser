@@ -95,6 +95,9 @@ def register_acp_policies(run):
     evaluada. Se llama después de procesar todos los archivos y antes de finalize_device."""
     run.acp_status = []
     cands = []
+    for e in run.external:   # lo que el manejador tapó por su lugar se busca también en el resto del paquete, como en una captura
+        for valor, pagina in getattr(e['handler'], 'claves', lambda carga: ())(e['carga']):
+            run.note_secret(valor, 'candidate', e['info'].name, pagina, strict=True)
     for e in run.external:
         fn = getattr(e['handler'], 'politicas', None)
         if fn is None:
@@ -225,12 +228,18 @@ def _acp_services(dports, sports):
     return join_services(ports(dports), ports(sports))
 
 
+def acp_unknown_service(r):
+    """True si la regla trae un campo que no se conoce y que podría decir qué servicio pasa; uno de un lado ('Source …') dice
+    quién."""
+    return any(not f.startswith(('Source ', 'Destination ')) for f in r.get('desconocidos', ()))
+
+
 def _acp_wide_services(r, services):
     """Servicios de una regla en la lectura máxima: todos los puertos si alguno no se resolvió, o si una aplicación o una URL
     decide el puerto y la regla no lo nombra."""
     dports, sports = r['puertos_destino'], r['puertos_origen']
     protos = set(('tcp', 'udp')) if dports.unknown else set()
-    if ACP_SERVICE_FIELDS & set(r['capa7']):
+    if ACP_SERVICE_FIELDS & set(r['capa7']) or acp_unknown_service(r):
         if not dports.any:
             protos |= set(p[0] for p in dports.elementos if (p[1], p[2]) == FULL_PORTS)
         elif sports.any or sports.unknown:
@@ -271,6 +280,7 @@ def build_acp_views(run, dev):
         v['any_any_ip'] = (v['is_permit'] and all(_acp_any(c) for c in nets) and all(c.es_any() for c in ports) and
                            not r['capa7'])
         strange = bool(r['accion']) and r['tipo_accion'] not in ('permit', 'deny', 'monitor')   # podría ser un permiso
+        v['strange'], v['shadow_doubt'] = strange, bool(r.get('desconocidos'))
         if r['capa7'] or strange or any(c.unknown for c in nets + ports + (r['zonas_origen'], r['zonas_destino'])):
             # 1.8.0: la lectura máxima, con lo no resuelto como cualquier cosa y sin condiciones
             v['wide'] = dict(
