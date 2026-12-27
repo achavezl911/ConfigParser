@@ -187,6 +187,8 @@ class CheckEngineV12(Estado, Borde, Vpn, Capa2, Rutas):
         elif dev.platform == 'cisco_asa' and any(cb.get('family') in ('cisco', None) for cb in dev.config_blocks):
             self.cover(did, 'FW-12', True, 'evaluated')
             for rec in sin_acl_de_entrada(self.run, dev):
+                if dev.config_hides('access-group x in interface ' + rec['nameif']):
+                    continue   # 1.8.0: el filtro de la captura quitaría esa línea
                 self.add('FW-12', 'medium', did, rec['nameif'], 'Interface %s (%s, security-level %s) without '
                          'an inbound ACL: filtering relies on the security levels.'
                          % (rec['nameif'], rec['interface'], rec['security_level'] or '?'),
