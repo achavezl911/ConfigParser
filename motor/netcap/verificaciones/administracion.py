@@ -458,7 +458,10 @@ class Administracion(object):
         nocfg = 'no configuration captured (show running-config / show configuration commands)'
         if has_cfg and plat == 'unknown':   # 1.8.0 (D-63): la configuración está; no se sabe de qué equipo es
             nocfg = 'the platform could not be identified'
-        nofull = 'no full configuration (show running-config without a filter and with its end marker)'
+        # R10-4: sin saber la marca no se sabe cómo escribe su NTP ni su registro. La de ISE se conoce por su cierre
+        sin_marca = plat == 'unknown' and not any(fuentes.config_cerrada('ise', cb['lines']) for cb in dev.config_blocks)
+        nofull = nocfg if has_cfg and sin_marca else \
+            'no full configuration (show running-config without a filter and with its end marker)'
         noplat = 'not applicable or no parser for the platform'
         partial = PARTIAL_NO_EVIDENCE
 
@@ -594,7 +597,7 @@ class Administracion(object):
         # MG-05
         fxos_time = (dev.facts.get('time_source') or {}).get('value', '').upper() == 'FXOS'
         filtered = dev.config_scope() == 'filtrada'
-        absent = afirma_ausencia(dev, 'MG-05') and plat != 'cisco_ftd'
+        absent = afirma_ausencia(dev, 'MG-05') and plat != 'cisco_ftd' and not sin_marca
         otra_hora = lineas and any(_OTRA_HORA_RE.match(s) for s, _r in ordenes)
         # D-105: la hora va en otro lado y una configuración sin NTP es lo esperado. En un FTD, 'show ntp' es de la plataforma
         ajena = '' if cfg['ntp_servers'] or dev.ntp_assoc else NTP_FXOS if fxos_time else \
@@ -622,7 +625,7 @@ class Administracion(object):
         else:
             self.cover(did, 'MG-05', False, fuentes.sin_prueba(dev, 'ntp') or no_ev('MG-05', nofull))
         # MG-06
-        absent = afirma_ausencia(dev, 'MG-06')
+        absent = afirma_ausencia(dev, 'MG-06') and not sin_marca
         if absent or cfg['logging_hosts']:
             duda = '' if cfg['logging_off'] or not cfg['logging_hosts'] else \
                 'the capture filter may hide "logging enable" or "logging trap"' if cfg.get('logging_unseen') else \

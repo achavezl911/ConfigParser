@@ -28,7 +28,16 @@ def is_public_ipv4(ip):
 
 
 EDGE_IF_TYPES = ('ethernet', 'bonding', 'switch', 'wireguard', 'vti', 'openvpn', 'tunnel', 'pseudo-ethernet',
-                 'l2tpv3', 'bridge', 'loopback')
+                 'l2tpv3', 'bridge', 'loopback', 'pppoe')
+_SIN_RED = ('dummy', 'input')   # tipos que no se leen y por los que no entra nada de fuera
+
+
+def _da_ipv6(rest):
+    """True si esa línea de una interfaz le da una dirección IPv6 más allá de su enlace."""
+    if rest[:1] == ['address']:
+        return rest[1:2] == ['dhcpv6'] or ':' in ''.join(rest[1:2]) and not rest[1].lower().startswith('fe80:')
+    return rest[:1] in (['dhcpv6-pd'], ['dhcpv6-options']) or \
+        rest[:2] in (['ipv6', 'address'], ['ipv6', 'enable']) and rest[2:3] != ['no-default-link-local']
 
 
 def edgeos_model(dev):
@@ -36,7 +45,7 @@ def edgeos_model(dev):
     y direcciones donde escuchan)."""
     m = {'ifaces': collections.OrderedDict(), 'firewalls': collections.OrderedDict(), 'ssh_port': 22,
          'gui_ports': set([443]), 'snmp': False, 'telnet_port': None, 'puertos_leidos': set(), 'refs': {},
-         'listen': {'ssh': [], 'gui': [], 'telnet': [], 'snmp': []},
+         'sin_leer': collections.OrderedDict(), 'listen': {'ssh': [], 'gui': [], 'telnet': [], 'snmp': []},
          'groups': {'address-group': collections.OrderedDict(), 'network-group': collections.OrderedDict(),
                     'port-group': collections.OrderedDict()}}
     for cb in dev.config_blocks:
@@ -56,7 +65,11 @@ def edgeos_model(dev):
                 if rest[:1] == ['pppoe'] and len(rest) >= 2:
                     name, rest, sobre = 'pppoe%s' % rest[1], rest[2:], name
                 e = m['ifaces'].setdefault(name, {'type': toks[2], 'addresses': [], 'fw': {}, 'ref': r,
-                                                  'description': '', 'disabled': False, 'sobre': sobre})
+                                                  'description': '', 'disabled': False, 'sobre': sobre, 'ipv6': False,
+                                                  'lleva_pppoe': False})
+                e['ipv6'] = e['ipv6'] or _da_ipv6(rest)
+                if toks[2] == 'pppoe' and rest[:1] in (['source-interface'], ['link']) and len(rest) > 1:
+                    e['sobre'] = rest[1]   # VyOS 1.3: 'interfaces pppoe pppoe0'
                 if rest[:1] == ['address'] and len(rest) > 1:
                     e['addresses'].append(rest[1])
                 elif rest[:1] == ['description'] and len(rest) > 1:
@@ -66,6 +79,10 @@ def edgeos_model(dev):
                 elif rest[:1] == ['firewall'] and len(rest) >= 4 and rest[1] in ('in', 'out', 'local') and \
                         rest[2] == 'name':
                     e['fw'][rest[1]] = rest[3]
+            elif toks[1] == 'interfaces' and len(toks) >= 4:
+                m['sin_leer'].setdefault(toks[3], toks[2])
+                if 'firewall' in toks:
+                    m['refs'][toks[-1]] = r   # el firewall está en uso, aunque su interfaz no se lea
             elif toks[1] == 'firewall' and len(toks) >= 5 and toks[2] == 'group' and toks[3] in m['groups']:
                 miembros = m['groups'][toks[3]].setdefault(toks[4], [])   # definido, aunque no tenga miembros
                 if len(toks) > 6 and toks[5] in ('address', 'network', 'port'):
@@ -137,6 +154,9 @@ def edgeos_model(dev):
         # una VLAN o un PPPoE no funcionan si la interfaz de la que cuelgan está apagada (PPPoE sobre VLAN: dos niveles)
         for e in m['ifaces'].values():
             e['disabled'] = e['disabled'] or m['ifaces'].get(e['sobre'], {}).get('disabled', False)
+    for name, e in m['ifaces'].items():
+        if name.startswith('pppoe') and e['sobre'] in m['ifaces']:
+            m['ifaces'][e['sobre']]['lleva_pppoe'] = True
     return m
 
 
@@ -176,14 +196,27 @@ def _edge_is_lan_or_tunnel(name, e):
 def _edge_is_wan(name, e, dev):
     """WAN de un EdgeOS: encendida, y con IP pública, PPPoE, DHCP o descripción WAN/Internet/ISP.
 
-    No se usa la ruta por defecto: en un router interno apunta hacia el núcleo, no hacia Internet.
+    No se usa la ruta por defecto: en un router interno apunta hacia el núcleo, no hacia Internet. La descripción solo cuenta si
+    la interfaz tiene dirección y no lleva un PPPoE: la que lo lleva es el cable, y la WAN es la PPPoE.
     """
     if e.get('disabled'):
         return False
     if name.startswith('pppoe') or any(is_public_ipv4(a) for a in e['addresses'] if '.' in a) or \
             any(a == 'dhcp' for a in e['addresses']):
         return True
-    return bool(re.search(r'\b(?:wan|internet|isp|inet)\b', e.get('description') or '', re.I))
+    return bool(e['addresses'] and not e.get('lleva_pppoe') and
+                re.search(r'\b(?:wan|internet|isp|inet)\b', e.get('description') or '', re.I))
+
+
+SIN_WAN = 'no interface identified as WAN'
+
+
+def wan_sin_ver(m, dev):
+    """Lo que falta para saber si por una WAN se llega al equipo: ninguna reconocida, un tipo de interfaz que no se lee o IPv6."""
+    wan = [n for n, e in m['ifaces'].items() if _edge_is_wan(n, dict(e, disabled=False), dev)]
+    out = ['interface %s (%s) not read' % (n, tipo) for n, tipo in m['sin_leer'].items() if tipo not in _SIN_RED]
+    out += ['IPv6 of WAN %s not read' % n for n in wan if m['ifaces'][n]['ipv6'] and not m['ifaces'][n]['disabled']]
+    return out if wan else [SIN_WAN] + out
 
 
 def _solo_en_lan(m, svc, dev):

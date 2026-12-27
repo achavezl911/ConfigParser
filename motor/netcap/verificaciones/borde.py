@@ -8,12 +8,12 @@ import re
 from .. import fuentes
 from ..constantes import CONF_CONFIG, CONF_OUTPUT
 from ..modelo import _ref_inside
-from ..parsers.pf_lectura import recorrer_xml
+from ..parsers.pf_lectura import PF_TUNEL_RE, grupos_y_salidas, recorrer_xml
 from ..politicas.pf_redes import ANY, PROPIO, Extremos, protocolos
 from .ayudas import (ADMIN_SNMP_PORT, _default_next_hops, _edge_is_lan_or_tunnel, _edge_is_wan, _role_key, afirma_ausencia,
                      edgeos_model, is_public_ipv4, motivo_sin_afirmar)
-from .edgeos_modelo import (EDGE_SIN_CERRAR, SINTAXIS_NUEVA, Servicio, _sources_public, diferencias_local, nombres_admin,
-                            regla_expuesta, servicios_admin, sin_lector, zona_local, zonas_sin_ver)
+from .edgeos_modelo import (EDGE_SIN_CERRAR, SIN_WAN, SINTAXIS_NUEVA, Servicio, _sources_public, diferencias_local, nombres_admin,
+                            regla_expuesta, servicios_admin, sin_lector, wan_sin_ver, zona_local, zonas_sin_ver)
 
 
 EDGE_PARCIAL = 'partial or filtered configuration (show configuration commands | ...)'
@@ -53,6 +53,7 @@ class _BordePf(object):
     def __init__(self, dev):
         self.dev, self.ext, self.admin = dev, Extremos(dev), _servicios_pf(dev)
         self.wan = collections.OrderedDict()   # nombre físico en minúsculas -> como se escribe
+        self.grupos = {}   # grupo de interfaces en minúsculas -> sus miembros
         for rec in dev.ifaces.values():
             if (rec['ipv4'] and is_public_ipv4(rec['ipv4'])) or (rec['description'] or '').upper() == 'WAN' or \
                     (rec['nameif'] or '').lower() == 'wan' and not rec['ipv4']:
@@ -60,9 +61,15 @@ class _BordePf(object):
         for _nh, via in _default_next_hops(dev):
             self._es_wan(via)
         for r in dev.pf_rules:
-            if r.get('reply_to_gw') and is_public_ipv4(r['reply_to_gw']):
-                self._es_wan(r['interface'])   # C-11: regla con reply-to a un gateway público
-        self.sin_wan = not self.wan and 'wan' not in self.ext.ifaces   # no se sabe cuál es
+            if r.get('reply_to_gw') and (is_public_ipv4(r['reply_to_gw']) or not PF_TUNEL_RE.match(r['interface'])):
+                self._es_wan(r['interface'])   # C-11: pfSense solo pone reply-to en una interfaz con su puerta de enlace
+        for cb in dev.config_blocks:
+            grupos, salidas = grupos_y_salidas(cb['lines']) if cb.get('family') == 'pfsense' else ({}, [])
+            for x in salidas:
+                self._es_wan(x)
+            for g, miembros in grupos.items():
+                self.grupos.setdefault(g, []).extend(x for x in miembros if x)
+        self.sin_wan = not self.wan   # no se sabe cuál es
         if 'wan' not in self.ext.ifaces:
             self._es_wan('wan')   # una regla de config.xml sin sus interfaces a la vista
 
@@ -75,11 +82,22 @@ class _BordePf(object):
         if nombre:
             self.wan.setdefault(self._fisica(nombre).lower(), self._fisica(nombre))
 
+    def _nombradas(self, texto):
+        """(las interfaces de una regla, las que excluye con '!'), en minúsculas; un grupo son sus miembros."""
+        out = (set(), set())
+        for x in re.split(r'[\s,{}]+', texto):
+            suelto = x.lstrip('!')
+            if suelto:
+                out[x.startswith('!')].update(self._fisica(y).lower() for y in self.grupos.get(suelto.lower()) or [suelto])
+        return out
+
+    def desconocida(self, texto):
+        """True si la regla nombra una interfaz o un grupo que la captura no trae: puede ser una WAN."""
+        return any(x not in self.ext.ifaces and x not in self.wan and not PF_TUNEL_RE.match(x) for x in self._nombradas(texto)[0])
+
     def interfaces(self, texto):
         """Las WAN en las que vale una regla: la suya, varias o todas (regla flotante), o todas menos una ('!em1')."""
-        nombres = [x for x in re.split(r'[\s,{}]+', texto) if x]
-        suyas = set(self._fisica(x).lower() for x in nombres if not x.startswith('!'))
-        menos = set(self._fisica(x.lstrip('!')).lower() for x in nombres if x.startswith('!'))
+        suyas, menos = self._nombradas(texto)
         return [v for k, v in self.wan.items() if (k in suyas if suyas else k not in menos) and (k != 'wan' or k in suyas)]
 
     def _origen(self, texto):
@@ -186,7 +204,7 @@ class Borde(object):
                              'default-action accept: device %s exposed to public sources except what its rules '
                              'block.' % (fwname, name, nombres), fwd.get('ref', e['ref']), conf=CONF_CONFIG)
             # C-10: grupos resueltos; una ocurrencia por regla con todas sus interfaces WAN y todos sus orígenes
-            faltan = [EDGE_SIN_CERRAR] if cortada else []
+            faltan = ([EDGE_SIN_CERRAR] if cortada else []) + (wan_sin_ver(m, dev) if admin else [])
             for fwname, ifnames in wan_by_fw.items():
                 fw = m['firewalls'].get(fwname, {'rules': {}})
                 for rid, rule in fw['rules'].items():
@@ -212,11 +230,13 @@ class Borde(object):
         for r in dev.pf_rules:
             wan = borde.interfaces(r['interface'])
             label = r.get('label') or ''
-            if r['action'] != 'pass' or r['direction'] not in ('in', '') or 'USER_RULE' not in label or not (wan or borde.sin_wan):
+            if r['action'] != 'pass' or r['direction'] not in ('in', '') or 'USER_RULE' not in label or \
+                    not (wan or borde.sin_wan or borde.desconocida(r['interface'])):
                 continue
             hit, nota, motivos = borde.regla(r, wan)
             if not wan:
-                hit, motivos = [], ['no interface identified as WAN'] if hit or motivos else []
+                porque = SIN_WAN if borde.sin_wan else 'interface %s of a rule not identified' % r['interface']
+                hit, motivos = [], [porque] if hit or motivos else []
             faltan += [x for x in motivos if x not in faltan]
             if hit:
                 de_config = any(_ref_inside(r['ref'], cb['file'], cb['start'], cb['end']) for cb in dev.config_blocks)
@@ -236,6 +256,8 @@ class Borde(object):
 
     def _mg08_roles(self, devices):
         for d in devices:
+            if d.platform == 'pfsense':
+                self._ipsec_pf(d)
             if d.platform == 'edgeos' and sin_lector(d):
                 self._sin_lector(d)
                 d.cfg.pop('_edge_model', None)

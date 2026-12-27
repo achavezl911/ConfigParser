@@ -440,6 +440,31 @@ def modelo_xml(block):
     return out
 
 
+# Interfaces de túnel, y los nombres con que pfSense junta las de cada servidor de VPN: ninguna es una salida a Internet
+PF_TUNEL_RE = re.compile(r'^(?:openvpn|wireguard|l2tp|pptp|pppoe|lo0|(?:enc|ovpn[sc]|gre|gif|ipsec|tun_wg|wg)\d+)$', re.I)
+_IP_DE_WAN = ('dhcp', 'pppoe', 'pptp', 'l2tp', 'ppp', 'dhcp6', 'slaac', '6rd', '6to4')
+
+
+def grupos_y_salidas(lines):
+    """({grupo de interfaces en minúsculas: [miembros]}, [identificador de cada WAN]) de config.xml. Es WAN la que pfSense trata
+    así: encendida, con su puerta de enlace en la propia interfaz o con una dirección que le da el proveedor."""
+    grupos, ifs, cur = {}, {}, {}
+    for _ln, path, v in recorrer_xml(lines):
+        p = path[1:]
+        if p[:2] == ('ifgroups', 'ifgroupentry'):
+            if len(p) == 2 and v is None:
+                cur = {}
+            elif len(p) == 2 and v is CIERRE and cur.get('ifname'):
+                grupos.setdefault(cur['ifname'].lower(), []).extend(re.split(r'[\s,]+', cur.get('members', '')))
+            elif len(p) == 3 and isinstance(v, str):
+                cur[p[2]] = v.strip()
+        elif p[:1] == ('interfaces',) and len(p) == 3 and isinstance(v, str):
+            ifs.setdefault(p[1], {}).setdefault(p[2], v.strip().lower())
+    return grupos, [k for k, d in ifs.items() if 'enable' in d and not PF_TUNEL_RE.match(d.get('if', '')) and (
+        any(d.get(x) in _IP_DE_WAN for x in ('ipaddr', 'ipaddrv6')) or
+        any(d.get(x, 'none') not in ('', 'none') for x in ('gateway', 'gatewayv6')))]
+
+
 SYSLOG_XML = ('remoteserver', 'remoteserver2', 'remoteserver3')
 SNMP_XML = ('rocommunity', 'rwcommunity')
 

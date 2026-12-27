@@ -371,6 +371,22 @@ class Vpn(object):
         else:
             self.cover(did, 'ST-06', not sin_sa, sin_sa or 'evaluated')
 
+    # --- ST-06 y ST-09 en pfSense ---
+    def _ipsec_pf(self, dev):
+        """Los pares de config.xml no se leen: los que se conocen salen de swanctl, que no trae los apagados. Con <phase1> a la
+        vista no se dice que no hay pares (R10-3)."""
+        if not any(t.strip() == '<phase1>' for cb in dev.config_blocks if cb.get('family') == 'pfsense' for _ln, t in cb['lines']):
+            return
+        did = dev.device_id
+        sin_pares = [c for c in self.coverage if c['device_id'] == did and (
+            c['check'] == 'ST-09' or c['check'] == 'ST-06' and c['reason'] == 'no configured IPsec peers')]
+        self.coverage = [c for c in self.coverage if not any(c is x for x in sin_pares)]
+        hay_sa = any(c.get('parser') in SA_PARSERS and not c.get('rejected') for c in dev.commands)
+        for c in sin_pares:
+            self.cover(did, c['check'], False, 'the IPsec tunnels of config.xml are not read' if c['check'] == 'ST-09' else
+                       'the IPsec peers of config.xml are not read: capture swanctl --list-conns' +
+                       ('' if hay_sa else ' and swanctl --list-sas'))
+
     # --- ST-07 ---
     def _st07(self, dev):
         did = dev.device_id

@@ -364,6 +364,10 @@ def parse_edgeos_config(block, dev, ctx):
             if rest[:1] == ['vif'] and len(rest) > 1:
                 name = '%s.%s' % (name, rest[1])
                 rest = rest[2:]
+            if rest[:1] == ['pppoe'] and len(rest) > 1:
+                dev.iface(name)['refs'].append(r)   # la que lo lleva también es una interfaz
+                name = 'pppoe' + rest[1]
+                rest = rest[2:]
             if rest[:1] == ['peer']:
                 continue
             rec = dev.iface(name)
