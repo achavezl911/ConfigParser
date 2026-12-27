@@ -245,8 +245,43 @@ class TestOspfNxos(_Corrida):
                     'nx-10# show ip ospf interface ' + orden, ' OSPF Process ID 10 VRF default',
                     ' Total number of interface: 4', self.CAB] + self.FILAS + ['nx-10# ']}, nombre + orden[-3:])
                 self.assertEqual([f['object'] for f in self.hallazgos(run, 'nx-10', 'ST-04')], quiere, (nombre, orden))
-                self.assertEqual(self.cobertura(run, 'nx-10', 'ST-04')[0], 'yes')
+                # 'default' sin la sección de la interfaz no prueba nada: ahí va 'no ip ospf passive-interface'
+                self.assertEqual(self.cobertura(run, 'nx-10', 'ST-04'), ('yes', 'evaluated') if quiere else (
+                    'no', 'partly evaluated: passive-interface default is configured, but the configuration of the interface '
+                          'was not captured: Vlan51'), (nombre, orden))
 
+    def test_st04_con_todas_las_capturas(self):
+        """Una corrida entera con lo que da config_ios.py (C-01) puesto a mano: cada fila es algo que se vio en alguna captura."""
+        def fila(iface, on, vrf='', proceso='10'):
+            return {'iface': iface if iface == '*' else N.iface_key(iface), 'on': on, 'vrf': vrf, 'process': proceso, 'ref': 'a.txt:9'}
+        def st04(filas, vrf, sub):
+            def con_filas(motor, dev):
+                dev.cfg['ospf_passive'] = list(filas)
+                return original(motor, dev)
+            original = N.CheckEngine._st04
+            with mock.patch.object(N.CheckEngine, '_st04', con_filas):
+                run = self.corrida({'a.txt': ['nx-10# show version', 'Cisco Nexus Operating System (NX-OS) Software', '  NXOS: version 9.3(9)'] +
+                                             (['nx-10# show ip interface brief vrf all', 'IP Interface Status for VRF "%s"(1)' % vrf,
+                                               'Vlan51               10.80.51.1      protocol-up/link-up/admin-up'] if vrf else []) +
+                                             ['nx-10# show ip ospf interface brief', ' OSPF Process ID 10 VRF default', self.CAB,
+                                              self.FILAS[1], 'nx-10# ']}, sub)
+            motivo = self.cobertura(run, 'nx-10', 'ST-04')[1]
+            return [f['object'] for f in self.hallazgos(run, 'nx-10', 'ST-04')], \
+                'seccion' if 'was not captured: Vlan51' in motivo else 'vrf' if 'is not known: Vlan51' in motivo else motivo
+        si, calla = (['Vlan51'], 'evaluated'), ([], 'evaluated')
+        todo, planta = fila('*', True), fila('*', True, 'PLANTA')
+        seccion, sin_vrf = fila('Vlan51', None), fila('Vlan51', None, None)
+        casos = (([fila('Vlan51', True)], '', calla), ([fila('Vlan51', True, None, '')], '', calla),
+                 ([fila('Vlan51', True, '', '20')], '', si), ([todo, seccion, fila('Vlan51', False)], '', si),
+                 ([todo, seccion], '', calla), ([todo, fila('*', False), seccion], '', si), ([fila('*', True, '', '20'), seccion], '', si),
+                 ([todo], '', ([], 'seccion')), ([todo], 'PLANTA', si), ([planta], 'PLANTA', ([], 'seccion')),
+                 # el 'default' de una VRF es solo de esa VRF, y la VRF puede venir de otra captura
+                 ([todo, fila('Vlan51', None, 'PLANTA')], '', si), ([planta, fila('Vlan51', None, 'PLANTA')], '', calla),
+                 ([planta, sin_vrf], 'PLANTA', calla), ([planta, seccion], '', si), ([todo, sin_vrf], 'default', calla),
+                 ([planta, sin_vrf], '', ([], 'vrf')), ([todo, sin_vrf], '', ([], 'vrf')), ([todo, planta, sin_vrf], '', ([], 'vrf')),
+                 ([sin_vrf], '', si), ([], '', si))
+        for k, (filas, vrf, quiere) in enumerate(casos):
+            self.assertEqual(st04(filas, vrf, 'c%d' % k), quiere, (k, filas, vrf))
 
     def test_st04_pasiva_en_la_interfaz(self):
         """Lo que la configuración de NX-OS dice dentro de la interfaz, con la forma que da config_ios.py (C-01)."""
