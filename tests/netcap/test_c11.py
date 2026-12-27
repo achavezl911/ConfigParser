@@ -641,7 +641,7 @@ class TestL201(_Motor):
     def test_lista_a_medias(self):
         """D-130: 'show vlan id 20' no dice que no haya otras. La marca puede faltar: el comando también lo dice."""
         pedida = PARTE + '%s lists only the VLANs that were asked for'
-        for marcas in ((), ('vlans_parcial',)):
+        for marcas in ((), ('vlans_pedidas',)):
             for texto in ('show vlan id 20', 'show vlan name DATOS', 'sh vlan id 20,30'):
                 self.assertEqual(self.l201(texto, vlans=('20',), marcas=marcas), ([], pedida % texto))
                 for estado in ('source_error', 'empty'):   # rechazado o vacío no es otra lista
@@ -656,6 +656,9 @@ class TestL201(_Motor):
                 self.assertEqual(len(self.l201('show vlan id 20', otra, marcas=marcas)[0]), 1)
         rancid = dict(vlans=('20',), fuente='rancid_header', marcas=('vlans_parcial',), vlans_rancid=[{'vlan': '20'}])
         self.assertEqual(self.l201(**rancid), ([], PARTE + 'some VLANs of the RANCID list could not be read'))
+        # las dos causas juntas: la lista de RANCID tampoco está entera
+        self.assertEqual(self.l201('show vlan id 20', **dict(rancid, marcas=('vlans_parcial', 'vlans_pedidas'))),
+                         ([], pedida % 'show vlan id 20'))
         self.assertEqual(len(self.l201(**dict(rancid, marcas=()))[0]), 2)
         self.assertEqual(len(self.l201(**dict(rancid, vlans_cfg=[{'vlan': '20'}]))[0]), 2)
         # si la otra lista está cortada, tampoco

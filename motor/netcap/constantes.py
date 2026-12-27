@@ -144,7 +144,7 @@ CHECKS = collections.OrderedDict([
                'review the stability of the link and the peer', 'presence')),
     ('HA-01', ('Firewall pair with the secondary unit active or whose last failover was manual',
                'validate the expected state of the pair', 'presence')),
-    ('HA-02', ('CARP in MASTER on all VIPs with pfsync without carrier or without a peer',
+    ('HA-02', ('CARP in MASTER on all VIPs with the pfsync interface without carrier',
                'restore the high-availability pair', 'presence')),
     ('RT-01', ('Static route whose next-hop has no ARP entry on the same device', 'review the next-hop', 'presence')),
     ('RT-02', ('Overlapping connected prefixes on different interfaces of the same device', 'fix the addressing',

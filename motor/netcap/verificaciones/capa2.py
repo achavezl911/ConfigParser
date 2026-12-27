@@ -63,14 +63,14 @@ class Capa2(object):
     @staticmethod
     def _vlans_a_medias(dev):
         """1.8.0 (D-130): el motivo si de las VLAN solo se vio una parte y no hay otra lista: las de la configuración, un show vlan sin
-        número o la de RANCID. La marca 'vlans_parcial' la pone un 'show vlan id' o una línea de RANCID que no se entendió."""
+        número o la de RANCID. 'vlans_parcial': una línea de RANCID que no se entendió."""
         cmds = [c for c in dev.commands if c.get('parser') == 'parse_vlan_brief' and not c.get('superseded') and
                 c['status'] not in fuentes.SIN_CONTENIDO]   # uno rechazado o vacío no es otra lista
         pedidas = [c for c in cmds if _VLAN_PEDIDA_RE.search(c['command'] + ' ')]
         if dev.cfg.get('vlans_cfg') or len(cmds) > len(pedidas) or not (pedidas or 'vlans_parcial' in dev.flags):
             return ''
         if pedidas:
-            return '' if dev.cfg.get('vlans_rancid') else \
+            return '' if dev.cfg.get('vlans_rancid') and 'vlans_parcial' not in dev.flags else \
                 fuentes.PARTE + '%s lists only the VLANs that were asked for' % fuentes.sin_filtro(pedidas[0])[:60]
         return fuentes.PARTE + 'some VLANs of the RANCID list could not be read'
 

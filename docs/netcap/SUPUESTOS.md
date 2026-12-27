@@ -356,7 +356,11 @@ De memoria, sin una captura real que lo confirme:
 - **P13-1. `errDisabl` en NX-OS.** Se toma por `err-disabled`: `show interface status` recorta la columna. No hay muestra real.
 - **P13-2. Dos capturas que no coinciden.** `down` y `notconnect` no contradicen a `err-disabled`; un puerto arriba o apagado, sí. Entonces vale la captura más reciente, con su estado administrativo y operativo. Ante cualquier duda sobre cuál es, queda `err-disabled` y `run.log` lo avisa (código 2).
 - **P13-3. Qué fechas ordenan capturas.** `Last configuration change` y, en NX-OS, `!Time:`. La fecha de Dell OS9 y `NVRAM config last updated` no se usan: el puerto sale `err-disabled`, con aviso.
-- **P13-4. `notconnec` de NX-OS.** El equipo recorta así `notconnect`; un puerto con IP en ese estado no da ST-03 (igual que en la 1.6.1).
+- **P13-4. Estados recortados de NX-OS.** El equipo corta la palabra en la novena letra (`notconnec`, `xcvrAbsen`, `linkFlapE`). `modelo.oper_class` reconoce una palabra de su tabla entera o cortada desde la séptima; con otra, ST-03 queda `partly evaluated: interface state not recognized`.
+- **C08-1. Marcas de VLAN de Dell.** Solo se vio `*` en una muestra; `@`, `M`, `R`, `P`, `C`, `I`, `G`, `O` y `Vx` salen de la leyenda.
+- **C08-2. pfsync sin `syncpeer`** usa multicast, el valor de fábrica: HA-02 solo mira la portadora de su interfaz.
+- **C08-3. `Virtual-Template`, `Virtual-Access` y `NVI`** están abajo sin que sea una falla: no dan ST-03.
+- **C08-4. Failover del ASA.** Un enlace `Failed` da ST-02. Cualquier otro estado que no sea `up`, y una interfaz vigilada que no esté `Normal`, `Failed` ni `No Link`, deja ST-02 en parte.
 
 ## Plano de administración (1.8.0)
 
