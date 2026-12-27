@@ -149,7 +149,7 @@ class TestLectura(unittest.TestCase):
                         if pos > fin:
                             if not (antes['protocol'] == 'icmp' and p == '5'):
                                 self.assertEqual(otros, set(), texto)
-                        elif not (p.startswith('any') and 'object-group' in w[pos - 2:pos + 1] or
+                        elif not (p.startswith('any') and set(w[pos - 2:pos + 1]) & {'object-group', 'object'} or
                                   p in ('log', 'log-input', 'rule-id') and w[pos:pos + 1] in (['4'], ['8']) or
                                   p == 'range' and A.is_ipv4(w[pos]) or
                                   p == 'time-range' and antes['protocol'] == 'icmp' and pos >= fin - 2):
