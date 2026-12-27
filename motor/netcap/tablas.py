@@ -14,6 +14,7 @@ from .comparacion import diff_rows
 from .fabricantes import fill_vendors
 from .inventario_ip import inventario_ip_rows
 from .verificaciones.ayudas import afirma_ausencia
+from .verificaciones.edgeos_modelo import sin_lector
 
 
 # (tabla, atributo de DeviceData) de las tablas de la fase 2
@@ -314,7 +315,7 @@ def mgmt_plane_rows(dev):
             elif filtered:
                 ev = afirma_ausencia(dev, item)   # D26: la misma regla que las verificaciones
             else:
-                ev = full if item in ('ntp', 'logging_host') else has_cfg
+                ev = full and not sin_lector(dev) if item in ('ntp', 'logging_host') else has_cfg   # VyOS 1.4 (D-112)
             rows.append({'device_id': dev.device_id, 'item': item,
                          'value_sanitized': TEXTOS_VALOR['not_configured' if ev else 'no_evidence'], 'evaluated': si_no(ev),
                          'evidence': ''})

@@ -12,7 +12,7 @@ from ..comandos import exclusiones, patron_exclusion
 from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..parsers.cisco import config_iface_vrf
-from ..parsers.edgeos import _edgeos_braces_to_set, _split_quoted
+from ..parsers.edgeos import _edgeos_braces_to_set, _split_quoted, forma_edgeos
 from ..consolidacion import route_is_artifact
 from .ayudas import MOTIVO_FILTRO, NOTE_INFERRED_DOMAIN, NOTE_UNKNOWN_DOMAIN
 
@@ -288,9 +288,9 @@ def _pares_a_la_vista(cb):
 def _leer_edgeos(cb):
     """interfaces tunnel y vpn ipsec de EdgeOS y VyOS, en líneas set o en llaves."""
     out = _leido(cb)
-    lineas = cb['lines']
-    if any(x.lstrip().startswith('set ') for _, x in lineas):
-        bien = all(x.startswith('set ') for _, x in lineas if x.strip())
+    lineas = cb.get('source_lines') or cb['lines']   # en llaves se ve dónde cierra cada nodo
+    if forma_edgeos(lineas) != 'llaves':   # 'set {' es un nodo
+        bien = all(x.lstrip().startswith('set ') for _, x in lineas if x.strip())
     else:
         bien = _llaves_en_orden(lineas)
         lineas = _edgeos_braces_to_set(lineas)
