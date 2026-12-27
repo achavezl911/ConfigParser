@@ -12,6 +12,154 @@ from ..util import ref
 from .ayudas import ESTABLISHED_SA, SA_PARSERS, _opt, _parse_handshake
 
 
+ASA = ('cisco_asa', 'cisco_ftd')
+_VERSION_RE = re.compile(r'\bset (?:(ikev2-profile|ikev2 ipsec-proposal)|(isakmp-profile|(?:ikev1 )?transform-set)) ')
+
+_POR_LINEA_RE = re.compile(r'^[^|]*\|\s*(?!\s|sec|beg|no-more)', re.I)   # un filtro que deja líneas sueltas, sin su sección
+
+
+def _config_ipsec(dev):
+    """Lo que la configuración de Cisco dice de sus túneles. Devuelve (entradas, túneles):
+    entradas, {nombre y número del crypto map: {'peers': {par: ref}, 'v': versiones de IKE que declara}};
+    túneles con 'tunnel protection ipsec', {interfaz: {'dst': {par: ref}, 'otro': destino que no es una IPv4, 'v', 'shut', 'ref'}}.
+    En IOS, 'set transform-set' vale para las dos versiones. Un crypto map sin perfil de IKEv2 es IKEv1 si se declara ISAKMP; si
+    no, 'v' queda vacío. Un túnel es de la versión de su perfil, y de IKEv1 si el perfil se ve y no trae el de IKEv2. Si el perfil
+    no se ve, no se sabe: 'v' trae las dos y hacen falta las dos salidas."""
+    entradas, tuneles, perfiles = collections.OrderedDict(), collections.OrderedDict(), {}
+    isakmp = any(re.match(r'^crypto isakmp (?:policy|key|profile)\b', t) for cb in dev.config_blocks for _, t in cb['lines'])
+    flexvpn = any(re.match(r'^crypto ikev2 profile default\s*$', t) for cb in dev.config_blocks for _, t in cb['lines'])
+    vistos = set()   # los perfiles de IPsec con alguna de sus líneas a la vista
+
+    def version(texto, out):
+        m = _VERSION_RE.search(texto + ' ')
+        if m and (m.group(1) or dev.platform in ASA or m.group(2) == 'isakmp-profile'):
+            out.add(2 if m.group(1) else 1)
+
+    for cb in dev.config_blocks:
+        cur = None    # la entrada, el perfil o el túnel de las líneas que siguen
+        aqui = collections.OrderedDict()
+        for ln, text in cb['lines']:
+            s = text.strip()
+            if text and not text[0].isspace():
+                m = re.match(r'^crypto map (\S+ \d+)\s+(.*)$', s)
+                p = re.match(r'^crypto ipsec profile (\S+)', s)
+                if m:
+                    cur = entradas.setdefault(m.group(1), {'peers': collections.OrderedDict(), 'v': set()})
+                    s = m.group(2)   # en ASA, 'set ...' va en la misma línea
+                elif p:
+                    cur = {'peers': {}, 'v': perfiles.setdefault(p.group(1), set()), 'name': p.group(1)}
+                elif re.match(r'^interface \S', s):
+                    cur = aqui.setdefault(nombre_iface(s.split()), {'dst': collections.OrderedDict(), 'otro': '', 'multi': False,
+                                                                    'prot': None, 'shut': False, 'ref': ref(cb['file'], ln)})
+                elif not re.match(r'^(?:set|match|description|reverse-route)\b', s):   # sin sangría siguen siendo de su entrada
+                    cur = None
+            e = cur
+            if s.startswith('set peer ') and (cur is None or 'peers' not in cur):
+                # Sin su encabezado (una captura filtrada) no se sabe de qué entrada es: cada línea va por su cuenta
+                e = entradas.setdefault('? ' + s, {'peers': collections.OrderedDict(), 'v': set()})
+            if e is None:
+                continue
+            if 'peers' in e:
+                version(s, e['v'])
+                if s.startswith('set ') and 'name' in e and not _POR_LINEA_RE.search(cb.get('cmd') or ''):
+                    vistos.add(e['name'])
+                if s.startswith('set peer '):
+                    for ip in s.split()[2:]:
+                        if is_ipv4(ip):
+                            e['peers'].setdefault(ip, ref(cb['file'], ln))
+                continue
+            if not text[:1].isspace():
+                continue
+            m = re.match(r'^tunnel destination (\S+)', s)
+            if m and is_ipv4(m.group(1)):
+                cur['dst'].setdefault(m.group(1), ref(cb['file'], ln))
+            elif m:
+                cur['otro'] = m.group(1)
+            elif re.match(r'^tunnel protection ipsec\b', s):
+                cur['prot'] = s
+            elif s.startswith('tunnel mode gre multipoint'):
+                cur['multi'] = True
+            elif s == 'shutdown':
+                cur['shut'] = True
+        for name, t in aqui.items():
+            if t['prot'] is None:
+                continue
+            if t['multi']:
+                t['dst'] = {}
+            a = tuneles.setdefault(name, dict(t, dst=collections.OrderedDict()))
+            for ip, r in t['dst'].items():
+                a['dst'].setdefault(ip, r)
+            a['shut'] = a['shut'] and t['shut']   # con dos copias, basta que en una esté encendido
+    for t in tuneles.values():
+        m = re.search(r' profile (\S+)', t['prot'])
+        perfil = m.group(1) if m else ''
+        t['v'] = set(perfiles.get(perfil, ()))
+        for v, palabra in ((2, ' ikev2-profile '), (1, ' isakmp-profile ')):
+            if palabra in t['prot']:
+                t['v'].add(v)
+        if not t['v'] and perfil == 'default' and perfil not in vistos and flexvpn:
+            t['v'].add(2)   # el perfil de IPsec 'default' de IOS no sale en la configuración y usa el de IKEv2 del mismo nombre
+        t['v'] = t['v'] or set([1] if perfil in vistos and dev.platform not in ASA else [1, 2])
+    if isakmp and dev.platform not in ASA:
+        for e in entradas.values():
+            e['v'] = e['v'] or set([1])
+    return entradas, tuneles
+
+
+def _pares_isakmp(dev):
+    """'show crypto isakmp sa' de IOS da destino y origen: si el túnel lo inició el otro extremo, el destino es este equipo.
+    Deja en 'peer' la dirección que no es suya. Devuelve los id de las filas en que ninguna lo es: ahí valen las dos."""
+    propias = set()
+    for rec in dev.ifaces.values():
+        propias.update(x.split('/')[0] for x in [rec['ipv4'], rec['standby_ip']] + list(rec['secondary']) + list(rec['vip']))
+    propias.update(v['local_address'] for v in dev.vpn if v['kind'] in ('ipsec sa', 'ikev2'))
+    propias.discard('')
+    dudosas = set()
+    for v in dev.vpn:
+        if v['kind'] != 'ikev1' or not v['local_address'] or v['local_address'] in propias:
+            continue
+        if v['peer'] in propias:
+            v['peer'], v['local_address'] = v['local_address'], v['peer']
+        else:
+            dudosas.add(id(v))
+    return dudosas
+
+
+def _versiones(dev, c):
+    """Las versiones de IKE de las que habla una salida de SA."""
+    if c['parser'] == 'parse_crypto_ikev2_sa':
+        return (2,)
+    if c['parser'] == 'parse_crypto_isakmp_sa' and (dev.platform not in ASA or re.search(r'\bikev1\b', c['command'], re.I)):
+        return (1,)
+    return (1, 2)
+
+
+def _estado_pares(dev):
+    """(arriba, caídos, sin ver, versiones): los pares con una SA establecida, los que una salida muestra sin ella, los que salen
+    sin que se vea su estado, y las versiones de IKE de las que hay una salida entera, que prueba lo que no trae."""
+    dudosas = _pares_isakmp(dev)
+    cmds = [c for c in dev.commands if c.get('parser') in SA_PARSERS and not c.get('superseded') and not c.get('rejected')]
+    arriba, caidos, sesion, sin_ver, a_medias = set(), set(), set(), set(), set()
+    for v in dev.vpn:
+        if v['kind'] == 'wireguard' or v['state'] == 'configured' or not v['peer']:
+            continue
+        pares = [v['peer'], v['peer'].split(':')[0]] + ([v['local_address']] if id(v) in dudosas else [])
+        f, _sep, ln = v['ref'].rpartition(':')
+        c = next((c for c in cmds if c['file'] == f and ln.isdigit() and c['line_start'] <= int(ln) <= c['line_end']), None)
+        ike = v['kind'] in ('ikev1', 'ikev2', 'ipsec sa')
+        if ESTABLISHED_SA.search(v['state']):
+            arriba.update(pares)
+        elif not v['state'] and ike:
+            sin_ver.update(pares)
+            a_medias.add(id(c))   # la salida se cortó ahí, o su filtro quitó el estado
+        elif v['state'] and not ike:
+            sesion.update(pares)
+        elif v['state'] and (c is None or c['status'] == 'parsed'):
+            caidos.update(pares)   # en una salida cortada, otra SA del mismo par puede estar en lo que falta
+    enteras = [c for c in cmds if c['status'] == 'parsed' and not c.get('filtered') and id(c) not in a_medias]
+    return arriba, sesion | (caidos - sin_ver), sin_ver, set(x for c in enteras for x in _versiones(dev, c))
+
+
 class Vpn(object):
     """Métodos de CheckEngine: Túneles y vecinos caídos: ST-05, ST-06 y ST-07."""
 
@@ -22,46 +170,61 @@ class Vpn(object):
         if not wg:
             self.cover(did, 'ST-05', False, 'no wg show')
             return
-        self.cover(did, 'ST-05', True, 'evaluated')
         times = [_parse_handshake(v['state']) for v in wg]
-        ref_time = dev.facts.get('clock_dt_utc') or max([x for x in times if x] or [None])
+        # 1.8.0 (D-128): sin la hora del equipo, el saludo más reciente es solo una cota: los pares que quedan muy atrás de
+        # él se reportan, pero de los demás no se sabe, y con un solo par la referencia sería él mismo
+        clock = dev.facts.get('clock_dt_utc')
+        ref_time = clock or max([x for x in times if x] or [None])
+        faltan = []
+        if any(v['state'] == '' for v in wg):   # el par sale en 'endpoints', que no dice nada del saludo
+            faltan.append('capture wg show all latest-handshakes')
+        if ref_time and not clock:
+            tz = (dev.facts.get('clock_info') or {}).get('tz')
+            faltan.append('time zone %s not recognized: the last handshake is not dated' % tz if tz else
+                          'capture date to date the last handshake')
+        self.cover(did, 'ST-05', not faltan, fuentes.PARTE + '; '.join(faltan) if faltan else 'evaluated')
         days = _opt(self.run.opts, 'stale_days', 7)
         for v, ts in zip(wg, times):
             obj = '%s %s' % (v.get('interface', ''), v['peer'] or '')
-            if v['state'] == 'no handshake' or (ts is None and v['state'] == ''):
+            if v['state'] == 'no handshake':
                 self.add('ST-05', 'medium', did, obj.strip(), 'WireGuard peer %s with no handshake.' % obj.strip(), v['ref'])
             elif ts is not None and ref_time is not None and (ref_time - ts).days >= days:
-                self.add('ST-05', 'medium', did, obj.strip(), 'WireGuard peer %s with last handshake %s (%d days before '
-                         'the capture).' % (obj.strip(), ts.strftime('%Y-%m-%d'), (ref_time - ts).days), v['ref'])
+                self.add('ST-05', 'medium', did, obj.strip(), 'WireGuard peer %s with last handshake %s (%s%d days before '
+                         'the capture).' % (obj.strip(), ts.strftime('%Y-%m-%d'), '' if clock else 'at least ',
+                                            (ref_time - ts).days), v['ref'])
 
     # --- ST-06 ---
     def _st06(self, dev):
         did = dev.device_id
+        es_asa = dev.platform in ASA
         sa_captured = any(c.get('parser') in SA_PARSERS and not c.get('rejected') for c in dev.commands)
         configured = collections.OrderedDict()
         tunnel_groups = collections.OrderedDict()
         for e in dev.cfg.get('vpn_peers', []):
             if e.get('type') in ('ipsec-l2l', None, ''):
                 tunnel_groups.setdefault(e['value'], e['ref'])
+        entradas, tuneles = _config_ipsec(dev)
+        vivos = collections.OrderedDict((k, t) for k, t in tuneles.items() if not t['shut'])
+        crypto_peers = collections.OrderedDict()   # los que usa un crypto map o un túnel, también apagado
+        for e in entradas.values():
+            for ip, r in e['peers'].items():
+                crypto_peers.setdefault(ip, r)
+                configured.setdefault(ip, r)
+        for t in tuneles.values():
+            for ip, r in t['dst'].items():
+                crypto_peers.setdefault(ip, r)
+                if not t['shut']:
+                    configured.setdefault(ip, r)
+        usos = collections.defaultdict(list)   # par -> [(los pares de esa entrada, versiones de IKE)]
+        for e in entradas.values():
+            for ip in e['peers']:
+                usos[ip].append((list(e['peers']), e['v']))
+        for t in vivos.values():
+            for ip in t['dst']:
+                usos[ip].append(([ip], t['v']))
         disabled_vti = set()
         peer_vti = {}
-        crypto_peers = collections.OrderedDict()
-        peer_groups = collections.OrderedDict()
         for cb in dev.config_blocks:
-            cur_if = None
-            vti = {}
-            for ln, text in cb['lines']:
-                if text and not text[0].isspace():
-                    cur_if = nombre_iface(text.split()) if text.startswith('interface ') else None
-                elif cur_if:
-                    md = re.match(r'^\s+tunnel destination (\d+\.\d+\.\d+\.\d+)', text)
-                    if md:
-                        vti.setdefault(cur_if, {})['dst'] = (md.group(1), ref(cb['file'], ln))
-                    if re.match(r'^\s+tunnel protection ipsec\b', text):
-                        vti.setdefault(cur_if, {})['prot'] = True
-            for e in vti.values():
-                if e.get('prot') and e.get('dst'):
-                    crypto_peers.setdefault(e['dst'][0], e['dst'][1])   # VTI: el par del túnel usa el tunnel-group
             for ln, text in cb['lines']:
                 m = re.match(r'^set vpn ipsec site-to-site peer (\S+)', text)
                 if m:
@@ -72,30 +235,20 @@ class Vpn(object):
                 m = re.match(r'^set interfaces vti (\S+) disable\s*$', text)
                 if m:
                     disabled_vti.add(m.group(1))
-                m = re.match(r'^\s*set peer (\d+\.\d+\.\d+\.\d+)', text)
-                if m:
-                    configured.setdefault(m.group(1), ref(cb['file'], ln))
-                m = re.match(r'^crypto map (\S+ \d+) set peer (.+)$', text.strip())
-                if m:
-                    ips = [ip for ip in m.group(2).split() if is_ipv4(ip)]
-                    for ip in ips:
-                        crypto_peers.setdefault(ip, ref(cb['file'], ln))
-                    peer_groups.setdefault(m.group(1), []).extend(ips)   # par primario y de respaldo
         # C-08: en el ASA, ST-06 evalúa los pares de un crypto map; un tunnel-group L2L sin crypto map es huérfano
-        if dev.platform in ('cisco_asa', 'cisco_ftd') and (crypto_peers or tunnel_groups):
-            for ip, r in crypto_peers.items():
-                configured.setdefault(ip, r)
+        self._orphans = []
+        if es_asa and (crypto_peers or tunnel_groups):
             self._orphans = [(tg, r) for tg, r in tunnel_groups.items() if tg not in crypto_peers]
         else:
             for tg, r in tunnel_groups.items():
                 configured.setdefault(tg, r)
-            self._orphans = []
         for v in dev.vpn:
             if v['state'] == 'configured' and v['peer']:
                 configured.setdefault(v['peer'], v['ref'])
-        # C-09: túnel deshabilitado administrativamente (EdgeOS: vti con 'disable' ligado al par)
+        # C-09: túnel deshabilitado administrativamente (EdgeOS: vti con 'disable' ligado al par; Cisco: 'shutdown')
         disabled = [(p, peer_vti[p], configured[p]) for p in list(configured) if peer_vti.get(p) in disabled_vti]
-        if configured or disabled:
+        apagados = [(k, t) for k, t in tuneles.items() if t['shut']]
+        if configured or disabled or tuneles:
             self.cover(did, 'ST-09', True, 'evaluated')
         else:
             self.cover(did, 'ST-09', False, 'no configured IPsec peers')
@@ -104,51 +257,73 @@ class Vpn(object):
             self.add('ST-09', 'informational', did, p, 'IPsec peer %s with tunnel %s administratively disabled '
                      '(set interfaces vti %s disable): not evaluated as "no SA".' % (p, vti, vti), r,
                      conf=CONF_CONFIG)
-        up_any = set()
-        caidos = set()
-        for v in dev.vpn:
-            st = v['state'] or ''
-            if st != 'configured' and (ESTABLISHED_SA.match(st.split()[0] if st else '') or
-                                        re.search(r'\b(?:up|established|conectado|instalada|ready|qm_idle|mm_active|'
-                                                  r'connected|installed)\b', st, re.I)):
-                up_any.add((v['peer'] or '').split(':')[0])
-            elif st and st != 'configured' and v['peer']:
-                caidos.add(v['peer'].split(':')[0])   # una salida lo muestra, sin SA establecida
+        for name, t in apagados:
+            for p, r in list(t['dst'].items()) or [('', t['ref'])]:
+                self.add('ST-09', 'informational', did, p or name, 'IPsec tunnel %s%s administratively disabled (shutdown): not '
+                         'evaluated as "no SA".' % (name, ' to peer ' + p if p else ''), r, conf=CONF_CONFIG)
+        up, caidos, sin_ver, versiones = _estado_pares(dev)
         # 1.8.0 (M3): un par que no se ve en una salida de SA cortada, filtrada o ilegible puede estar en lo que falta
         sin_sa = fuentes.sin_prueba(dev, 'sa')
-        if dev.platform in ('cisco_asa', 'cisco_ftd') and (crypto_peers or tunnel_groups):
+        if es_asa and (crypto_peers or tunnel_groups):
             self.cover(did, 'ST-08', True, 'evaluated')
             for tg, r in self._orphans:
-                if tg in up_any:
+                if tg in up:
                     continue  # tiene SA activa (mapa dinámico): no es huérfano
                 self.add('ST-08', 'low', did, tg, 'tunnel-group %s (ipsec-l2l) with no crypto map using it%s.'
                          % (tg, '' if sa_captured and not sin_sa else '; no SA output to confirm whether it is in use'), r,
                          conf=CONF_CONFIG)
         else:
             self.cover(did, 'ST-08', False, 'only ASA/FTD with an L2L tunnel-group')
-        if not configured or not sa_captured:
-            self.cover(did, 'ST-06', False, 'no configured IPsec peers' if not configured else
-                       'no SA output (show vpn-sessiondb l2l, show crypto ikev2 sa, show vpn ipsec sa, '
+        sin_par = [t for t in vivos.values() if not t['dst']]
+        ipv6 = sum(1 for t in sin_par if ':' in t['otro'] and not t['multi'])
+        if not configured and not sin_par:
+            self.cover(did, 'ST-06', False, 'no IPsec peer to evaluate: administratively disabled (ST-09)' if disabled or apagados
+                       else 'no configured IPsec peers')
+            return
+        if not sa_captured:
+            self.cover(did, 'ST-06', False, 'no SA output (show vpn-sessiondb l2l, show crypto ikev2 sa, show vpn ipsec sa, '
                        'swanctl --list-sas)')
             return
-        self.cover(did, 'ST-06', not sin_sa, sin_sa or 'evaluated')
-        up = set()
-        for v in dev.vpn:
-            st = v['state'] or ''
-            if st != 'configured' and (ESTABLISHED_SA.match(st.split()[0] if st else '') or
-                                        re.search(r'\b(?:up|established|conectado|instalada|ready|qm_idle|mm_active|'
-                                                  r'connected|installed)\b', st, re.I)):
-                up.add(v['peer'])
-                up.add((v['peer'] or '').split(':')[0])
+        dudas = collections.Counter()
+
+        def duda(p, v):
+            """Por qué no se sabe si el par, que no se vio arriba, está caído; None si una salida lo muestra o prueba que no está."""
+            if p in caidos:
+                return None
+            if sin_sa:
+                return 'output'   # ya la nombra sin_sa
+            if p.split('/')[0] in sin_ver or not versiones:
+                return 'state'
+            return (min(v - versiones), len(v)) if v - versiones else None
+
         for peer, r in configured.items():
-            if peer in up or peer.split('/')[0] in up:
+            corto = peer.split('/')[0]
+            # Basta un par de cada entrada (primario o de respaldo); el mismo par en otra entrada se mira aparte
+            caidas = [(pares, v) for pares, v in usos.get(peer) or [([peer], set())] if not any(x in up for x in pares)]
+            if peer in up or corto in up or not caidas:
                 continue
-            if any(peer in g and any(x in up for x in g) for g in peer_groups.values()):
-                continue   # par de respaldo de una entrada cuyo par primario tiene SA
-            if sin_sa and peer not in caidos:
+            v = set.union(*[x for _, x in caidas]) if all(x for _, x in caidas) else set()
+            porque = duda(peer, v)
+            # Con respaldo, la entrada está caída si lo están todos sus pares
+            if porque is None and all(any(duda(x, v) for x in pares) for pares, _ in caidas):
+                porque = 'backup'
+            if porque is not None:
+                dudas[porque] += 1
                 continue
             self.add('ST-06', 'medium', did, peer, 'IPsec peer %s configured with no established SA in the captured output.'
                      % peer, r)
+        ike1 = 'show crypto %s sa' % ('ikev1' if es_asa else 'isakmp')
+        otros = [texto % (n, '' if n == 1 else 's') for n, texto in (
+            (len(sin_par) - ipv6, '%d tunnel%s without a fixed peer'), (ipv6, '%d tunnel%s with an IPv6 peer, not read'),
+            (dudas['state'], '%d peer%s without the state of its SA in the output'),
+            (dudas['backup'], '%d peer%s with no SA whose backup peer was not seen'),
+            (dudas[1, 1], '%d IKEv1 peer%s: capture ' + ike1), (dudas[2, 1], '%d IKEv2 peer%s: capture show crypto ikev2 sa'),
+            (dudas[1, 2], '%d peer%s that may use IKEv1: capture ' + ike1),
+            (dudas[2, 2], '%d peer%s that may use IKEv2: capture show crypto ikev2 sa')) if n]
+        if otros:
+            self.cover(did, 'ST-06', False, fuentes.PARTE + '; '.join(otros))   # settle suma las salidas cortadas o filtradas
+        else:
+            self.cover(did, 'ST-06', not sin_sa, sin_sa or 'evaluated')
 
     # --- ST-07 ---
     def _st07(self, dev):

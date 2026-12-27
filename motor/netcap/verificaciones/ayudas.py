@@ -172,9 +172,12 @@ def _lower_severity(sev):
 
 
 def _default_next_hops(dev):
+    """[(siguiente salto, interfaz)] de las rutas por defecto. La 'tunneled' de ASA solo lleva lo que sale de los túneles, casi
+    siempre hacia adentro: no es la salida del equipo."""
     out = []
     for r in dev.routes:
-        if r['prefix'] == '0.0.0.0' and str(r['prefix_len']) == '0' and is_ipv4(r['next_hop'] or ''):
+        if r['prefix'] == '0.0.0.0' and str(r['prefix_len']) == '0' and is_ipv4(r['next_hop'] or '') and \
+                r.get('table') != 'tunneled':
             out.append((r['next_hop'], r['interface']))
     return out
 
@@ -206,8 +209,9 @@ def is_external_iface(run, dev, name):
 # --- EdgeOS: interfaces, firewall y servicios desde 'show configuration commands' -----------
 
 ADMIN_SNMP_PORT = 161
-ESTABLISHED_SA = re.compile(r'^(?:conectado|established|ready|up|ui?a|ui|un|up-active|active|qm_idle|mm_active|instalada|'
-                            r'installed|connected)$', re.I)
+# 'u' con otras letras: 'show crypto session brief' de IOS (U - Up; A - Active, I - Idle, K - No IKE...). AM_ACTIVE: modo agresivo
+ESTABLISHED_SA = re.compile(r'^\s*(?:u[aikns]{0,2}|active)(?:\s|$)|'
+                            r'\b(?:up|established|conectado|instalada|ready|qm_idle|[ma]m_active|connected|installed)\b', re.I)
 SA_PARSERS = ('parse_vpn_sessiondb_l2l', 'parse_crypto_ikev2_sa', 'parse_crypto_isakmp_sa', 'parse_crypto_session',
               'parse_crypto_ipsec_sa', 'parse_swanctl_sas', 'parse_edgeos_ipsec_sa', 'parse_ros_ipsec')
 

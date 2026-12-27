@@ -29,6 +29,15 @@ ROUTEROS = '''[admin@lab-mt-94] > /system resource print
  0 * name="publica" addresses=::/0 security=none read-access=yes
 [admin@lab-mt-94] > /quit
 '''
+# Un par de WireGuard viejo, con la hora del equipo: sin ella, ST-05 queda en parte (D-128)
+EDGEOS = '''admin@lab-er-95:~$ show date
+Tue Dec  1 15:20:11 UTC 2026
+admin@lab-er-95:~$ sudo wg show all endpoints
+wg0\tQ1w2E3r4T5y6U7i8O9p0A1s2D3f4G5h6J7k8L9z0X1c=\t198.51.100.41:51820
+admin@lab-er-95:~$ sudo wg show all latest-handshakes
+wg0\tQ1w2E3r4T5y6U7i8O9p0A1s2D3f4G5h6J7k8L9z0X1c=\t1738368000
+admin@lab-er-95:~$ exit
+'''
 MUESTRAS = ('samples/inputs/01_ftd_lab-ftd-01.txt', 'samples/inputs/02_asa_lab-asa-01.txt',
             'samples/inputs/03_iosxe_lab-core-01.txt', 'samples/inputs/04_edgeos_lab-wan-r1.txt',
             'samples/inputs/05_routeros_lab-hub-01.txt', 'samples/inputs/07_pfsense_lab-pf-01.txt',
@@ -493,7 +502,7 @@ class TestDanos(_Corridas):
 
     def test_cada_salida_con_cada_dano(self):
         vistos, fallas = set(), []
-        muestras = [('IOS', IOS), ('PFSENSE', PFSENSE), ('ASA', ASA), ('ROUTEROS', ROUTEROS)]
+        muestras = [('IOS', IOS), ('PFSENSE', PFSENSE), ('ASA', ASA), ('ROUTEROS', ROUTEROS), ('EDGEOS', EDGEOS)]
         for nombre in MUESTRAS:
             with open(os.path.join(HERE, nombre), encoding='utf-8') as fh:
                 muestras.append((nombre, fh.read()))

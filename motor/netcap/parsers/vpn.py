@@ -57,7 +57,8 @@ def parse_crypto_ikev2_sa(block, dev, ctx):
 
 @_p2(('cisco',), ['show:2 crypto:2 isakmp:2 sa:1 <REST>', 'show:2 crypto:2 ikev1 sa <REST>'])
 def parse_crypto_isakmp_sa(block, dev, ctx):
-    """show crypto isakmp sa (IOS tabla; ASA 'IKE Peer:', o la tabla de 'show crypto ikev1 sa detail')."""
+    """show crypto isakmp sa (IOS tabla; ASA 'IKE Peer:', o la tabla de 'show crypto ikev1 sa detail'). En ASA trae también las
+    SA de IKEv2. La tabla de IOS da destino y origen, no quién es el par: lo decide verificaciones.vpn con las interfaces."""
     n = 0
     asa = None
     for ln, t in block.lines:
@@ -82,7 +83,7 @@ def parse_crypto_isakmp_sa(block, dev, ctx):
         if m:
             _vpn(dev, block, ln, m.group(1), 'ikev1', '%s %s' % (m.group(3), m.group(4)), local=m.group(2))
             n += 1
-    return n
+    return n + parse_crypto_ikev2_sa(block, dev, ctx)
 
 
 @_p2(('cisco',), ['show:2 crypto:2 session:1 brief:1 <REST>', 'show:2 crypto:2 session:1'])
@@ -101,22 +102,43 @@ def parse_crypto_session(block, dev, ctx):
             _vpn(dev, block, ln, m.group(2), 'crypto session', status, iface=iface)
             n += 1
         elif len(toks) >= 3 and IPV4_FULL_RE.match(toks[0]) and \
-                re.match(r'^(UA|UIA|UN|UP\S*|DN|DA|D$|ANS|ACTIVE|DOWN)', toks[-1]):
+                re.match(r'^([UD][AIKNS]{0,2}$|UP\S*|ANS|ACTIVE|DOWN)', toks[-1]):
             _vpn(dev, block, ln, toks[0], 'crypto session', toks[-1], iface=toks[1],
                  uptime=toks[-2] if len(toks) >= 4 else '')
             n += 1
     return n
 
 
+# Un SPI en cero: '0x0(0)' en IOS, ocho ceros en ASA. Un '0' suelto puede ser un SPI cortado: no dice nada
+_SPI_CERO_RE = re.compile(r'^(?:0x0|0{8})')
+_SPI_RE = re.compile(r'^(?:0x)?0*[1-9A-Fa-f]')
+
+
 @_p2(('cisco',), ['show:2 crypto:2 ipsec:2 sa:1 <REST>'])
 def parse_crypto_ipsec_sa(block, dev, ctx):
-    """show crypto ipsec sa [| include ...] (IOS, ASA/FTD): par, interfaz y redes remotas protegidas."""
+    """show crypto ipsec sa [| include ...] (IOS, ASA/FTD): par, interfaz y redes remotas protegidas. IOS lista también los
+    pares caídos: 'installed' solo si se ve el SPI de una SA, 'no SA' si el de salida es cero, y vacío (no se sabe) si la
+    salida no llega hasta ahí."""
+    cur = None        # el par del que hablan las líneas siguientes
+    entrada = False   # dentro de 'inbound esp sas:' o 'inbound ah sas:'
     iface = ''
     remote = ''
     local = ''
     n = 0
     for ln, t in block.lines:
         s = t.strip()
+        if re.match(r'^(?:interface:|protected vrf:|local\s+ident |remote\s+ident |current_peer)', s):
+            cur, entrada = None, False   # empieza otro par, aunque no se lea (IPv6)
+        m = re.match(r'^(current outbound )?spi\s*:\s*(\S+)', s)
+        if m and cur is not None:
+            if _SPI_RE.match(m.group(2)) and (m.group(1) or entrada):
+                cur['state'] = 'installed'
+            elif m.group(1) and _SPI_CERO_RE.match(m.group(2)):
+                cur['state'] = 'no SA'
+            continue
+        if re.match(r'^(?:in|out)bound\s+\w+\s+sas:', s):
+            entrada = bool(re.match(r'^inbound\s+(?:esp|ah)\b', s))
+            continue
         m = re.match(r'^interface:\s*(\S+)', s)
         if m:
             iface = m.group(1)
@@ -131,7 +153,8 @@ def parse_crypto_ipsec_sa(block, dev, ctx):
             continue
         m = re.match(r'^current_peer:?\s*(\d+\.\d+\.\d+\.\d+)', s)
         if m:
-            _vpn(dev, block, ln, m.group(1), 'ipsec sa', 'installed', local=local, iface=iface, remote=remote)
+            _vpn(dev, block, ln, m.group(1), 'ipsec sa', '', local=local, iface=iface, remote=remote)
+            cur = dev.vpn[-1]
             remote = ''
             n += 1
     return n
