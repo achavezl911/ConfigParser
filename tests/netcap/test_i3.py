@@ -139,6 +139,15 @@ class TestLoQueNoSeEvalua(test_c14._Equipos):
         self.assertEqual(self.cubre(ros(placa, reglas), 'MG-09'), ([], [('no', motivo + '; captured but not read: ' + reglas[0])]))
         self.assertEqual(self.cubre(test_c14.sw(test_c14.A), 'MG-09'), ([], [('no', 'only EdgeOS, VyOS or pfSense with captured rules')]))
 
+    def test_fw09_con_el_bloqueo_solo_de_ipv6(self):
+        """pfSense escribe un bloqueo por familia: el de IPv6 no hace las veces del de IPv4. Sin familia, vale para las dos."""
+        v4, v6, sin = ['block drop in log %sall label "Default deny rule"' % x for x in ('inet ', 'inet6 ', '')]
+        pasa = 'pass in quick on igb1 inet proto tcp from 172.17.1.0/24 to 192.0.2.17 port = https flags S/SA keep state label "USER_RULE: Web"'
+        p = '[2.7.2-RELEASE][admin@lab-pf.example]/root: '
+        for reglas, hay in (((v4, v6), 0), ((v6, v4), 0), ((v4,), 0), ((sin,), 0), ((v6,), 1), ((), 1)):
+            texto = '\n'.join([p + 'pfctl -s rules'] + list(reglas) + [pasa, p])
+            self.assertEqual(self.cubre(texto, 'FW-09'), (['default block'] * hay, [('yes', 'evaluated')]), reglas)
+
 
 class TestMapasDeZonas(unittest.TestCase):
     """C-15 con COR-5: para elegir entre dos configuraciones que se contradicen, las filas de zones_map ya cuentan."""

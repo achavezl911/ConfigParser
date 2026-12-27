@@ -307,7 +307,8 @@ class Cortafuegos(object):
         elif dev.platform == 'pfsense' and dev.pf_rules:
             self.cover(did, 'FW-09', True, 'evaluated')
             has_default = any(r['action'] == 'block' and not r['quick'] and r['src'] == 'any' and r['dst'] == 'any'
-                              and not r['interface'] and r['direction'] in ('in', '') for r in dev.pf_rules)
+                              and not r['interface'] and r['direction'] in ('in', '')
+                              and r.get('af') != 'inet6' for r in dev.pf_rules)   # el de IPv6 no bloquea nada de IPv4
             if not has_default and fuentes.prueba_ausencia(dev, 'pf'):   # en una lista cortada puede ir en lo que falta
                 self.add('FW-09', 'critical', did, 'default block', 'There is no inbound default block rule.',
                          dev.pf_rules[0]['ref'])
