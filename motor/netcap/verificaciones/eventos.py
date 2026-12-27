@@ -5,7 +5,6 @@ import collections
 import re
 
 from ..constantes import CLEAR_ADMIN_PORTS, EXTERNAL_LIKE, INDUSTRIAL_PORTS, INFERRED_SOURCE, UNKNOWN_DOMAIN
-from ..util import host_key
 from ..fuentes import PARTE
 from ..ipv4 import is_ipv4
 from ..redaccion.contexto import tiene_raiz
@@ -126,7 +125,7 @@ def flow_rows(run, reglas=()):
     conocidas = ReglasConocidas(tapar_nombre(x or '') for x in reglas)
     for key, acc in run.flows.items():
         device, sz, dz, sip, dip, proto, port, action, rule = key
-        did = host_key(device)
+        did = run.equipo_de(device)
 
         def dom(zone, ip):
             if zone:
@@ -320,7 +319,7 @@ class Eventos(object):
         """FL-05: regla de la política del PDF sin conexiones en los eventos exportados del FMC de sus
         equipos destino. Solo reglas con registro activo (Beginning o End = Yes y Defense Center = Yes)."""
         did = dev.device_id
-        dests = sorted(set(host_key(d) for d in dev.acp['destinos'] if d))
+        dests = sorted(set(self.run.equipo_de(d) for d in dev.acp['destinos'] if d))
         rows = [r for r in flows if r['device_id'] in dests]
         if not rows:
             self._sin_eventos(did, 'FL-05', 'no FMC connection events from the target devices (%s)'

@@ -574,6 +574,7 @@ class Block(object):
         self.parser_name = ''
         self.validated = ''
         self.buffer = False
+        self.cut = False     # 1.8.0: el eco de su comando no cabía en la línea y le falta una parte
         self.truncated = False
         self.no_end = False  # 1.8.0: el archivo termina tras una línea entera, sin prompt ni cierre propio (fuentes)
         self.paged = 0       # 1.8.0 (R-09): desde qué línea sigue la salida tras la última marca del paginador

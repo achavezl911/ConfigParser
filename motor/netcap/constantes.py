@@ -306,6 +306,7 @@ FILE_STATUS_REASONS = {
     'skipped_duplicate': 'Same content as another input file (same SHA-256): not processed twice.',
     'error': 'Error while processing the file.',
 }
+FILE_IN_USE_MESSAGE = 'The file could not be opened: close the program that has it open (or check its permissions) and run again.'
 FILE_STATUS_REASON_DEFAULT = 'File not processed.'
 WARNING_PREFIX = 'WARNING: '   # advertencias de run.log (run.warn y el aviso de pipeline)
 # Fallas de escritura. Textos fijos: tipo de excepción y errno, nunca str(exc) (puede citar una ruta).

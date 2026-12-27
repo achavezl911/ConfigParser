@@ -5,7 +5,7 @@ son del mismo equipo (docs/ARQUITECTURA.md §16.2)"""
 import collections
 import re
 
-from .util import FAILOVER_PROMPT_SEGMENTS
+from .util import FAILOVER_PROMPT_SEGMENTS, host_key
 
 # Encabezado de una configuración completa de ASA o FTD
 ENCABEZADOS_ASA = ('ASA Version', 'NGFW Version', ': Saved', ': Written by', ': Serial Number', ': Hardware:')
@@ -278,8 +278,8 @@ class Huella(object):
                                if fo['this']['state'].lower().startswith(largo))
         for fuente, nombre in dev.hostnames:
             partes = nombre.lower().split('/')
-            if '.' in partes[0]:
-                self.dominios.add(('host', partes[0].split('.', 1)[1]))
+            if len(host_key(partes[0])) < len(partes[0]):
+                self.dominios.add(('host', partes[0][len(host_key(partes[0])) + 1:]))
             if fuente == 'prompt':
                 roles = set(_ROLES[p] for p in partes[1:] if p in _ROLES)
                 estados = set(p for p in partes[1:] if p in ('act', 'stby'))

@@ -194,7 +194,7 @@ class TestMapasDeZonas(unittest.TestCase):
         dudosa = [('ftd1.planta.local', 'celda', 'OT'), ('ftd1.corp.local', 'celda', 'IT')]
         for zonas, quiere in ((dudosa, ('UNKNOWN', 'IT')), ([], ('OT', 'IT')), ([('*', 'celda', 'IT')], ('IT', 'IT'))):
             redes = [(make_net('10.120.0.0/16'), 'OT'), (make_net('10.110.0.0/16'), 'IT')]
-            fila, = flow_rows(types.SimpleNamespace(flows={clave: acc}, resolver=DomainResolver(zonas, redes)))
+            fila, = flow_rows(types.SimpleNamespace(flows={clave: acc}, resolver=DomainResolver(zonas, redes), equipo_de=str))
             self.assertEqual((fila['src_domain'], fila['dst_domain']), quiere, zonas)
 
 

@@ -95,7 +95,7 @@ def _parse_ios_version(block, dev, ctx):
         ctx.platform('cisco_wlc9800')
     version = None
     current_switch = None
-    first_serial = None
+    first_serial = board = None   # board: la de esta salida; en facts queda la primera
     serial_by_switch = {}
     stack_rows = []
     in_table = False
@@ -144,7 +144,8 @@ def _parse_ios_version(block, dev, ctx):
             continue
         m = re.match(r'^Processor board ID (\S+)', s)
         if m:
-            dev.set_fact('board_id', m.group(1))
+            board = m.group(1)
+            dev.set_fact('board_id', board)
             continue
         m = re.match(r'^(BOOTLDR|ROM):\s*(.+)$', s)
         if m:
@@ -218,7 +219,7 @@ def _parse_ios_version(block, dev, ctx):
             dev.set_fact('ha_mode', 'stack (%d)' % len(stack_rows))
     elif first_serial or dev.facts.get('board_id'):
         dev.units.append({'unit': 'chassis', 'model': dev.facts.get('model', ''),
-                          'serial': first_serial or dev.facts.get('board_id', ''), 'ha_role': '', 'ha_state': '',
+                          'serial': first_serial or board or dev.facts.get('board_id', ''), 'ha_role': '', 'ha_state': '',
                           'source': 'show version', 'ref': block.ref()})
     if lic:
         dev.set_fact('license', '; '.join(_unique(lic)))
@@ -242,7 +243,7 @@ def _stack_unit(dev, unit, model, serial, ref_):
 def _parse_nxos_version(block, dev, ctx):
     """NX-OS show version (prioridad 2, validado=no)."""
     ctx.platform('cisco_nxos')
-    n = 0
+    n, board = 0, None
     after_reset = False
     for ln, t in block.lines:
         s = t.strip()
@@ -263,7 +264,8 @@ def _parse_nxos_version(block, dev, ctx):
             dev.set_fact('model', m.group(1))
         m = re.match(r'^Processor Board ID (\S+)', s)
         if m:
-            dev.set_fact('board_id', m.group(1))
+            board = m.group(1)
+            dev.set_fact('board_id', board)
         m = re.match(r'^Device name:\s*(\S+)', s)
         if m:
             ctx.set_hostname(m.group(1), 'show version')
@@ -273,8 +275,9 @@ def _parse_nxos_version(block, dev, ctx):
         m = re.match(r'^Last reset.*Reason:\s*(.+)$', s)
         if m:
             dev.set_fact('last_reload_reason', m.group(1))
-    if dev.facts.get('board_id') and not any(u.get('unit') == 'chassis' for u in dev.units):
-        dev.units.append({'unit': 'chassis', 'model': dev.facts.get('model', ''), 'serial': dev.facts['board_id'],
+    chassis = [u.get('serial') for u in dev.units if u.get('unit') == 'chassis']
+    if board and board not in chassis or dev.facts.get('board_id') and not chassis:
+        dev.units.append({'unit': 'chassis', 'model': dev.facts.get('model', ''), 'serial': board or dev.facts['board_id'],
                           'ha_role': '', 'ha_state': '', 'source': 'show version', 'ref': block.ref()})
     return n
 

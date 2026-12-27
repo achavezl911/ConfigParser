@@ -5,7 +5,7 @@ import collections
 import re
 
 from ..constantes import INFERRED_SOURCE, UNKNOWN_DOMAIN
-from ..util import _unique, host_key
+from ..util import _unique, host_name, same_host
 from ..seudonimizacion import Pseudonymizer
 from ..modelo import DeviceData, determine_platform
 from ..dominios import domain_heuristic
@@ -72,7 +72,7 @@ def _acp_device_id(run, politica, taken):
 def _acp_cli_device(run, pol):
     """D13: FTD capturado (cisco_ftd) cuyo hostname coincide con un destino de la política y que trae show
     access-control-config de la misma política. Devuelve su device_id o ''."""
-    dests = set(host_key(d) for d in pol['destinos'] if d)
+    dests = set(run.equipo_de(d) for d in pol['destinos'] if d)
     name = (pol['politica'] or '').strip().lower()
     if not name or not dests:
         return ''
@@ -84,8 +84,7 @@ def _acp_cli_device(run, pol):
             continue
         if (dev.acc.get('policy') or '').strip().lower() != name:
             continue
-        names = set([did, host_key(run.display_names.get(did, '')), host_key(dev.facts.get('config_hostname', ''))])
-        if names & dests:
+        if did in dests:
             return did
     return ''
 
@@ -171,8 +170,10 @@ def _acp_zone_domains(run, dev, zone):
     for dom_dev, nm, dom in rows:
         if dom_dev == dev.device_id and nm == z:
             return {dom}, 'zones_map'
-    dests = [host_key(d) for d in dev.acp['destinos']]
-    found = set(dom for dom_dev, nm, dom in rows if dom_dev in dests and nm == z)
+    dests = [host_name(d) for d in dev.acp['destinos'] if d]
+    mine = set(short for _full, short, _name, _dom, raw in run.resolver.rows
+               if short != '*' and any(same_host(host_name(raw), n) for n in dests))
+    found = set(dom for dom_dev, nm, dom in rows if dom_dev in mine and nm == z)
     if found:
         return found, 'zones_map'
     for dom_dev, nm, dom in rows:

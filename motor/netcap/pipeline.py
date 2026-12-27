@@ -12,7 +12,7 @@ import xml.parsers.expat
 from .constantes import (IP_PSEUDONYMIZED, IP_REAL, NOT_WRITTEN_MESSAGE, SECRET_FILES_HEAD, SECRET_NOTIFY, SECRET_UNATTRIBUTED,
                          SECRET_WHAT_TO_DO, UNKNOWN_DOMAIN, WARNING_PREFIX, FatalError, __version__)
 from .esquema import TABLE_COLUMNS
-from .util import fs_path, host_key, observe, program_sha256, safe_name, sha256_file, with_retries
+from .util import fs_path, observe, program_sha256, safe_name, sha256_file, with_retries
 from .entradas import FileInfo, discover_inputs
 from .seudonimizacion import Pseudonymizer
 from .redaccion.contexto import NUMEROS, tapar_archivo
@@ -265,7 +265,7 @@ def _flows(run, devices):
     except resguardo.DETIENEN:
         raise
     except Exception as exc:
-        with_events = set(host_key(key[0]) for key in run.flows) | set(
+        with_events = set(run.equipo_de(key[0]) for key in run.flows) | set(
             dev.device_id for dev in devices if getattr(dev, 'acp', None) is not None)
         resguardo.anotar(run, resguardo.FLUJOS, sorted(with_events), exc)
         return []

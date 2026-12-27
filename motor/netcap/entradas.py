@@ -33,6 +33,7 @@ class FileInfo(object):
         self.message_cites_input = False   # 1.6.0 (D25): el mensaje cita la entrada (no va a la consola)
         self.status = ''
         self.devices = set()
+        self.fmc_devices = set()   # los nombres de los equipos de sus eventos del FMC; Run.equipo_de dice cuáles son
         self.images_ignored = 0
         self.message = ''
         self.kind = ''          # text, docx, fmc_csv, ...

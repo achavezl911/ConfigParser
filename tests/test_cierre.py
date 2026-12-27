@@ -205,6 +205,29 @@ class TestB_Esperados(Base):
         self.assertIn(O.CIERRE_SIN_CAPTURA % (0, O.CIERRE_NINGUNO), todo)
         self.assertIn(O.CIERRE_NO_ESPERADOS % (0, O.CIERRE_NINGUNO), todo)
 
+    def test_b_nombres_con_puntos(self):
+        """'GDL.SW.CORE' y 'GDL.SW.ACCESO' son dos; con dominio o sin él, el mismo."""
+        self.esperados('GDL.SW.CORE\nGDL.SW.ACCESO\ncore.oficina.hotel\nsw1.uno.example\nsw1.dos.example\n')
+        esperados = O.leer_esperados(os.path.join(self.raiz, 'config'))
+        self.assertEqual([n for _k, n in esperados], ['GDL.SW.CORE', 'GDL.SW.ACCESO', 'core.oficina.hotel', 'sw1.uno.example', 'sw1.dos.example'])
+        self.poner(*DOS)
+        self.escribir('x.txt', ''.join('%s#show clock\n10:43:03.120 UTC Fri Dec 4 2026\n%s#exit\n' % (n, n) for n in ('GDL.SW.CORE', 'core')))
+        _c, out, _e = self.correr()
+        todo = plano(bloque(out))
+        self.assertIn(O.CIERRE_SIN_CAPTURA % (3, 'GDL.SW.ACCESO, sw1.dos.example, sw1.uno.example'), todo)
+        self.assertNotIn('gdl.sw.core', todo.split(O.CIERRE_NO_ESPERADOS.split('%')[0])[1])
+
+    def test_b_el_principio_de_otro(self):
+        """Capturar 'MTY' no es capturar 'MTY.SW03'; un nombre con cifras en el dominio es el mismo con él y sin él."""
+        self.esperados('MTY\nMTY.SW03\nSW1\nsw2.planta2.local\n')
+        self.assertEqual(len(O.leer_esperados(os.path.join(self.raiz, 'config'))), 4)
+        self.poner(*DOS)
+        self.escribir('x.txt', ''.join('%s#show clock\n10:43:03.120 UTC Fri Dec 4 2026\n%s#exit\n' % (n, n) for n in ('MTY', 'sw1.planta2.local', 'SW2')))
+        _c, out, _e = self.correr()
+        todo = plano(bloque(out))
+        self.assertIn(O.CIERRE_SIN_CAPTURA % (1, 'MTY.SW03'), todo)
+        self.assertIn(O.CIERRE_NO_ESPERADOS % (2, ''), todo)
+
     def test_b_lectura(self):
         self.esperados('﻿LAB-SW-01\nlab-sw-01.example.com\n# lab-sw-02\n\n   \nlab-sw-03.lab.example # x\n')
         self.assertEqual(O.leer_esperados(os.path.join(self.raiz, 'config')),

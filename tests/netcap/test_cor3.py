@@ -603,7 +603,7 @@ class TestPromptSinNombre(_Corrida):
                  (self.FTD + self.ftd('lab-ftd-02') + self.FTD, {'lab-ftd-01': [red, red], 'lab-ftd-02': [red]}),
                  (self.FTD + ['> exit'] + self.ACP + self.ftd('lab-ftd-02'), {'lab-ftd-01': [red, 'exit'], 'lab-ftd-02': [acp, red]}),
                  (self.FTD + ['> exit'] + self.ACP, {'lab-ftd-01': [red, 'exit'], 'sin nombre': [acp]}),
-                 (self.FTD + self.ftd('lab-ftd-01.planta') + self.ACP, {'lab-ftd-01': [red, red, acp]}),   # es el mismo
+                 (self.FTD + self.ftd('lab-ftd-01.planta.local') + self.ACP, {'lab-ftd-01': [red, red, acp]}),   # es el mismo
                  (self.WLC + wlc2, {'lab-wlc-01': ['show sysinfo', 'show time'], 'lab-wlc-02': ['show sysinfo', 'show time']})]
         self.revisa(casos)
 

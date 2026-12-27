@@ -117,7 +117,8 @@ def to_int(value, default=None):
 
 
 FAILOVER_PROMPT_SEGMENTS = ('pri', 'sec', 'act', 'stby', 'primary', 'secondary', 'active', 'standby')
-DOMAIN_SUFFIXES = ('local', 'lan', 'com', 'net', 'org', 'corp', 'int', 'internal', 'intra', 'home', 'mx', 'edu',
+# Nunca una palabra que también se use en el nombre de un equipo (sw, core, backup, site): same_host los juntaría
+DOMAIN_SUFFIXES = ('local', 'lan', 'lab', 'com', 'net', 'org', 'corp', 'int', 'internal', 'intra', 'intranet', 'home', 'mx', 'edu',
                    'gov', 'gob', 'io', 'co', 'us', 'es', 'ar', 'cl', 'br', 'pe', 'example', 'test', 'localdomain')
 
 
@@ -130,6 +131,54 @@ def is_mac_name(name):
     return bool(MAC_NAME_RE.match((name or '').strip()))
 
 
+def _without_domain(parts):
+    """Las partes de un nombre con puntos sin las de su dominio. El nombre llega hasta su última parte con cifras
+    ('MX.GDL.SW01.empresa.com'); lo que sigue es un dominio si son dos partes o más, o si termina como uno. Sin cifras, solo es
+    seguro si termina como un dominio y delante hay una o dos partes ('core.empresa.com'); 'GDL.SW.CORE' es un nombre entero."""
+    end = len(parts)
+    while end > 1 and parts[end - 1].lower() in DOMAIN_SUFFIXES:
+        end -= 1
+    digits = [i for i, p in enumerate(parts) if re.search(r'\d', p)]
+    if digits:
+        return parts[:digits[-1] + 1] if end < len(parts) or len(parts) - digits[-1] > 2 else parts
+    return parts[:1] if end < len(parts) and end <= 2 else parts
+
+
+def host_name(name):
+    """El nombre de un equipo como host_key, pero con su dominio: lo que compara same_host."""
+    n = (name or '').strip().strip('"\'').rstrip('.')
+    return host_key(n) if '/' in n else n.lower()
+
+
+def _with_domain(whole, name):
+    """True si whole es name con un dominio: lo que sigue trae otro punto y su última parte, letras ('ftd1.planta.site01'), o es
+    un sufijo conocido. Con una sola palabra desconocida es otro equipo: 'sw1' y 'sw1.2', 'mty' y 'mty.sw03'."""
+    tail = whole[len(name) + 1:] if whole.startswith(name + '.') else ''
+    return tail in DOMAIN_SUFFIXES or '.' in tail and re.search('[a-z]', tail.rpartition('.')[2]) is not None
+
+
+def same_host(a, b):
+    """True si dos nombres enteros (host_name) son del mismo equipo: iguales, o uno es el otro con un dominio ('sw1' y
+    'sw1.empresa.com'). 'gdl.sw.core' y 'gdl.sw.acceso' son dos. host_key puede traer el dominio a medias: no sirve aquí."""
+    return a == b or _with_domain(a, b) or _with_domain(b, a)
+
+
+def names_of(name, names):
+    """Los de la lista que pueden ser ese nombre (same_host). Uno con dominio es del más largo de los cortos: con 'mty' y 'mty.sw03',
+    'mty.sw03.empresa.com' es el segundo."""
+    out = [n for n in names if same_host(n, name)]
+    return [n for n in out if not any(x.startswith(n + '.') and _with_domain(name, x) and not _with_domain(x, n) for x in out)]
+
+
+def longest_names(names):
+    """{nombre: los más largos de la lista que pueden ser él (same_host)}. Con varios no se sabe cuál es."""
+    out = {}
+    for n in names:
+        longer = [m for m in names if m == n or _with_domain(m, n) and n in names_of(m, names)]
+        out[n] = sorted(m for m in longer if not any(_with_domain(x, m) for x in longer))
+    return out
+
+
 def host_key(name):
     """device_id: hostname en minúsculas, sin dominio ni sufijo de failover. El contexto de un ASA multicontexto
     ('fw/CLIENTE-A') es parte del equipo: cada contexto es un firewall distinto ('fw_cliente-a')."""
@@ -137,16 +186,12 @@ def host_key(name):
         return ''
     n = name.strip().strip('"\'')
     parts = n.split('/')
-    n = parts[0]
+    n = parts[0].rstrip('.')
     ctx = [p for p in parts[1:] if p and p.lower() not in FAILOVER_PROMPT_SEGMENTS]
     if is_mac_name(n):   # 1.8.0 (D-145): 0011.aabb.cc01 no es un nombre con dominio
         return n.lower()
     if not re.match(r'^\d+\.\d+\.\d+\.\d+$', n) and '.' in n:
-        head, _, dom = n.partition('.')
-        # Se quita el dominio solo si lo que sigue tiene forma de dominio ('sw1.lab.example', 'sw1.local'). 1.8.0 (rc1): ninguno
-        # termina en una parte con cifras; 'MX.GDL.SW01' es un nombre entero
-        if ('.' in dom or dom.lower() in DOMAIN_SUFFIXES) and not re.search(r'\d', dom.rpartition('.')[2]):
-            n = head
+        n = '.'.join(_without_domain(n.split('.')))
     key = n.lower()
     if ctx:
         key += '_' + ctx[0].lower()

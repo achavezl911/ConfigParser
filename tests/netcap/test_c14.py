@@ -472,9 +472,9 @@ class TestMismoNombre(_Equipos):
         self.en_todos_los_ordenes({'A': asa('JAD2101AAAA', '10.94.1'), 'B': asa('JAD2101BBBB', '10.94.2')}, {'fw1': ['A'], 'fw1 (2)': ['B']}, None, ('same name',))
 
     def test_modelo_dominio_y_plataforma(self):
-        """Un equipo, pero se avisa de lo que en un equipo no cambia."""
+        """Un equipo, pero se avisa de lo que en un equipo no cambia. Con dos dominios en el prompt son dos."""
         self.en_todos_los_ordenes({'A': sw(A, prompt='SW1.uno.example'), 'S': sw('', rc('10.94.1.2', *NTP), prompt='SW1.dos.example')},
-                                  {'sw1': ['A', 'S']}, None, ('the domain of its name changes', 'may be two devices'))
+                                  {'sw1': ['S'], 'sw1 (2)': ['A']}, None, ('2 devices with that name in different domains',))   # dos, desde la regla de nombres
         self.en_todos_los_ordenes({'S': sw('', rc('10.94.1.2', *(('ip domain name uno.example',) + NTP))), 'T': sw('', ('show running-config | include domain', 'ip domain name dos.example'))},
                                   {'sw1': ['S', 'T']}, None, ('the domain of its name changes',))
         self.en_todos_los_ordenes({'A': sw(A), 'B': sw('', ('show version', version_ios(A, 'WS-C3560CX-8PT-S')))}, {'sw1': ['A', 'B']}, None,
@@ -510,14 +510,14 @@ class TestMismoNombre(_Equipos):
                                   {'core1': ['A'], 'sw1': ['A'], 'sw1 (2)': ['A'], 'sw1 (3)': ['A']}, None, ('2 devices', 'sw1 (3): no serial'))
 
     def test_dominios_y_eventos(self):
-        """Las filas de --zones del nombre valen para los dos; un CSV del FMC, que solo da el nombre, queda con el primero."""
+        """Las filas de --zones del nombre valen para los dos; un CSV del FMC, que solo da el nombre, queda aparte."""
         zonas = 'device,interface_or_zone,domain\nsw1,vlan10,OT\nsw1,vrf:PLANTA,IT\n'
         con_vrf = ('interface Vlan20', ' vrf forwarding PLANTA', ' ip address 10.94.7.1 255.255.255.0') + NTP
         csv = 'Device,Initiator IP,Responder IP,Destination Port / ICMP Code,Action\nSW1,10.94.1.2,10.94.1.9,443 (https) / tcp,Allow\n'
         run = self.corre_archivos({'a.txt': sw(A, rc('10.94.1.2', *con_vrf)), 'b.txt': sw(B, rc('10.94.1.3', *con_vrf)), 'e.csv': csv}, zonas)
         self.assertEqual(sorted((i['device_id'], i['interface'], i['domain']) for i in run.tables['interfaces']),
                          [('sw1', 'Vlan10', 'OT'), ('sw1', 'Vlan20', 'IT'), ('sw1 (2)', 'Vlan10', 'OT'), ('sw1 (2)', 'Vlan20', 'IT')])
-        self.assertEqual(dict((f['file'], f['devices']) for f in run.tables['files']), {'a.txt': 'sw1', 'b.txt': 'sw1 (2)', 'e.csv': 'sw1'})
+        self.assertEqual(dict((f['file'], f['devices']) for f in run.tables['files']), {'a.txt': 'sw1', 'b.txt': 'sw1 (2)', 'e.csv': 'sw1 (3)'})
         self.assertFalse([x for x in run.logs if 'did not match' in x])
         run = self.corre_archivos({'a.txt': sw(A, rc('10.94.1.2', *con_vrf)), 'b.txt': sw(B, rc('10.94.1.3', *NTP))}, zonas)
         self.assertFalse([x for x in run.logs if 'did not match' in x])

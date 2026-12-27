@@ -9,11 +9,11 @@ import os
 import re
 import sys
 
-from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT,
+from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_IN_USE_MESSAGE, FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT,
                          FatalError, CSV_UNRECOGNIZED_MESSAGE, OLE_SIGNATURE, PROTECTED_MESSAGE,
                          TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS, WARNING_PREFIX)
 from .copias import elegir_copias
-from .util import fs_path, host_key, observe, ref, sha256_file, to_int
+from .util import fs_path, host_key, host_name, longest_names, names_of, observe, ref, same_host, sha256_file, to_int
 from .firmas import DAN_IDENTIDAD, DE_FABRICA, LINEAS_IDENTIDAD_RE, Grupo, Huella, agrupar, es_config_asa
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
@@ -81,6 +81,7 @@ class Run(object):
         self.registry = collections.OrderedDict()   # los equipos: se llena con todos los archivos leídos (formar_equipos)
         self.sesiones = collections.OrderedDict()   # 1.8.0 (C-14): nombre -> [(sesión, nombre como lo escribe el equipo)]
         self.detalles = {}   # equipo -> {(interfaz, línea): el 'status:' que escribió pfSense ahí}
+        self.nombrados = {}    # nombre que usa el FMC (host_name) -> device_id (equipo_de)
         self.dudosos = set()   # equipos con nombre de fábrica que pueden ser dos
         self.seen_sha256 = {}   # SHA-256 -> FileInfo del primero con ese contenido, o del que se leyó
         self.display_names = {}
@@ -167,6 +168,7 @@ class Run(object):
         """De las sesiones leídas, los equipos: uno por nombre o, si sus series dicen que son varios, uno por serie. Si falla al
         decidirlo, nada se ha sumado todavía y cada sesión queda como su propio equipo, con aviso (C-18). Si falla al sumarlas,
         detiene: un equipo a medio sumar mezcla dos capturas y ya no se puede separar."""
+        por_equipo(self, EQUIPOS, sorted(self.sesiones), self._juntar_nombres)
         for nombre in sorted(self.sesiones):
             sesiones = self.sesiones[nombre]
             bien, decidido = por_equipo(self, EQUIPOS, nombre, self._decidir_equipos, nombre)
@@ -187,6 +189,60 @@ class Run(object):
             if bien:
                 self._avisar_nombre(nombre, ids, grupos)
         self.sesiones.clear()
+
+    def _juntar_nombres(self):
+        """Qué nombres son del mismo equipo (util.same_host), con todas las sesiones a la vista: 'sw1' y 'sw1.empresa.com' lo son. El
+        que puede ser de varios es del que tiene su serie y, si no se sabe, queda aparte con aviso. Los que se llaman igual en
+        dominios distintos también son equipos distintos, salvo que tengan la misma serie."""
+        claves = collections.defaultdict(set)   # nombre entero -> los cortos con los que salió
+        vistos = set()   # todos los nombres, también el corto de una sesión que trae los dos
+
+        def entero(nombre, dev):
+            propios = [host_name(n) for _s, n in dev.hostnames]
+            if not propios or host_key(dev.hostnames[0][1]) != nombre:
+                propios = [nombre]
+            propios = [n for n in propios if same_host(n, propios[0])]
+            largo = max(propios, key=len)
+            vistos.update(propios)
+            claves[largo].update([nombre] + [host_key(n) for n in propios])
+            return largo
+        sesiones = [(entero(nombre, dev), nombre, dev, display) for nombre in sorted(self.sesiones) for dev, display in self.sesiones[nombre]]
+        series = collections.defaultdict(set)
+        for n, _nombre, dev, _d in sesiones:
+            series[n].update(str(x).upper() for x in [u.get('serial') for u in dev.units] + [dev.facts.get(k) for k in ('serial', 'board_id')] if x)
+        largos, dueno = longest_names(sorted(vistos)), {}
+        largos = dict((n, [m for m in largos[n] if m in series] or [n]) for n in series)
+        for n in sorted(series):
+            suyos = [m for m in largos[n] if len(largos[n]) == 1 or series[m] & series[n]]
+            dueno[n] = suyos[0] if len(suyos) == 1 else n
+        for n in sorted(series):
+            otro = next((m for m in sorted(series) if m < n and host_key(m) == host_key(n) and series[m] & series[n]), None)
+            if otro is not None:
+                dueno = dict((k, dueno[otro] if v == dueno[n] else v) for k, v in dueno.items())
+        cortos, ids, nuevas = {}, {}, {}
+        for d in sorted(set(dueno.values())):
+            cortos[d] = min((k for n in dueno if dueno[n] == d for k in claves[n]), key=lambda x: (len(x), x))
+            ids[d], i = cortos[d], 2
+            while ids[d] in list(ids.values())[:-1]:
+                ids[d], i = '%s (%d)' % (cortos[d], i), i + 1
+        cambian = collections.defaultdict(set)   # (archivo, nombre anterior) -> los de ahora
+        for n, nombre, dev, display in sesiones:
+            nuevas.setdefault(ids[dueno[n]], []).append((dev, display))
+            for archivo in dev.source_files:
+                cambian[archivo, nombre].add(ids[dueno[n]])
+        for info in self.files:
+            info.devices = set(x for d in info.devices for x in cambian.get((info.name, d), (d,)))
+        self.sesiones = nuevas
+        self.resolver.same_name.update((ids[d], cortos[d]) for d in ids if ids[d] != cortos[d])
+        for n in sorted(dueno):
+            if dueno[n] == n and len(largos[n]) > 1:
+                self.warn('Device %s: this name can be %s, and nothing says which one it is; it is reported on its own. Capture show '
+                          'version in the same session' % (ids[n], ' or '.join(largos[n])))
+        for corto in sorted(set(cortos.values())):
+            varios = [d for d in sorted(ids) if cortos[d] == corto]
+            if len(varios) > 1:
+                self.warn('Device %s: %d devices with that name in different domains; each one is reported on its own: %s'
+                          % (corto, len(varios), '; '.join('%s is %s' % (ids[d], d) for d in varios)))
 
     def _nombres(self, nombre, cuantos):
         """Los nombres de los equipos que traen el mismo: 'x', 'x (2)'…, sin repetir uno que ya sea de otra captura."""
@@ -244,7 +300,7 @@ class Run(object):
         de = [set(f for v in vs for f in v.source_files) for vs in vistas]
         for info in self.files:
             suyos = set(i for i, archivos in zip(ids, de) if info.name in archivos)
-            if nombre in info.devices and suyos:   # un CSV del FMC solo da el nombre: queda con el primero
+            if nombre in info.devices and suyos:   # los que nombra un evento del FMC se deciden después (equipo_de)
                 info.devices = (info.devices - {nombre}) | suyos
         self.resolver.same_name.update((device_id, nombre) for device_id in ids[1:])
 
@@ -315,6 +371,48 @@ class Run(object):
             por_equipo(self, COPIAS, device_id, elegir_copias, self, self.registry[device_id],
                        lambda dev, parte: contar(self, hallazgos, dev, parte))
             por_equipo(self, COPIAS, device_id, self._sin_enlace, self.registry[device_id])
+        for info in self.files:
+            if info.fmc_devices:
+                info.devices = set(d for d, dev in self.registry.items() if info.name in dev.source_files) | set(
+                    self.equipo_de(n) for n in sorted(info.fmc_devices))
+
+    def equipo_de(self, nombre):
+        """El device_id del equipo que nombran los eventos o un PDF del FMC: el capturado que puede llamarse así (same_host) o, si
+        ninguno, el que lo dice en su configuración. Si puede ser de varios no se elige: queda aparte, con aviso."""
+        n = host_name(nombre)
+        if n and n not in self.nombrados:
+            suyos = self._capturados(n, True) or self._capturados(n, False)
+            did = corto = host_key(nombre)
+            i = 1
+            if len(suyos) == 1:
+                did = suyos[0]
+            elif did in self.registry:   # ese device_id es de un equipo capturado que no es él, o que no se sabe si es él
+                did = n
+                while did in self.registry:
+                    i += 1
+                    did = '%s (%d)' % (n, i)
+                self.resolver.same_name[did] = corto   # sus filas de --zones siguen siendo las de ese nombre
+            if len(suyos) > 1:
+                self.warn('Device %s: the FMC uses this name and it can be %s, and nothing says which one it is; its events and '
+                          'policies are reported on their own, as %s' % (n, ' or '.join(suyos), did))
+            self.nombrados[n] = did
+        return self.nombrados.get(n, '')
+
+    def _capturados(self, n, propio):
+        """Los equipos capturados que pueden llamarse n. propio: solo cuentan los nombres que son el del equipo, no otro que diga
+        su configuración. El que se llama justo así gana si ninguno trae un nombre más largo."""
+        suyos = {}
+        for did, dev in self.registry.items():
+            if getattr(dev, 'acp', None) is None:
+                own = self.resolver.same_name.get(did, did)
+                nombres = set(host_name(x) for x in [own, dev.facts.get('config_hostname')] + [h for _s, h in dev.hostnames] if x)
+                nombres = sorted(x for x in nombres if not propio or same_host(x, own))
+                suyos[did] = set(x for largos in longest_names(nombres).values() for x in largos)
+        valen = names_of(n, set(x for nombres in suyos.values() for x in nombres))
+        suyos = dict((d, x.intersection(valen)) for d, x in suyos.items())
+        if not any(len(x) > len(n) for nombres in suyos.values() for x in nombres):
+            suyos = dict((d, x) for d, x in suyos.items() if n in x) or suyos
+        return sorted(d for d in suyos if suyos[d])
 
     def _sin_enlace(self, dev):
         """Una interfaz que una captura vio caída y otra no: vale la posterior y, si no se sabe cuál es, la caída, con aviso, en
@@ -467,7 +565,8 @@ class Run(object):
             info.status, info.message = 'skipped_corrupted', DAMAGED_DOCUMENT_MESSAGE
         except Exception as exc:  # se registra el tipo, nunca el contenido
             info.status = 'error'
-            info.message = 'Error while processing the file (exception type: %s).' % type(exc).__name__
+            info.message = FILE_IN_USE_MESSAGE if isinstance(exc, PermissionError) else \
+                'Error while processing the file (exception type: %s).' % type(exc).__name__
             referencia = observe(self.opts, 'error_archivo', numero=numero, excepcion=exc)   # 161-C: solo consola
             if referencia:
                 self.file_refs[numero] = referencia
@@ -576,6 +675,7 @@ class Run(object):
             conns = to_int(get('connections'), 1) if 'connections' in colmap else 1
             device = get('device')
             devices.add(host_key(device))
+            info.fmc_devices.update([device] if device else [])
             key = (device, get('src_zone'), get('dst_zone'), get('src_ip'), get('dst_ip'), proto,
                    port, get('action'), get('rule'))
             acc = self.flows.get(key)

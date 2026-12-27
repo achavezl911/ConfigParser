@@ -33,7 +33,7 @@ columna 0; con contenido de FTD, la familia de CLISH; la traza lleva el estado f
 import re
 
 from .constantes import TEXT_WITHOUT_PROMPTS_MESSAGE
-from .util import host_key, observe
+from .util import host_key, host_name, longest_names, observe
 from .entradas import clean_line, iter_file_lines
 from .parsers.registro import PARSER_REGISTRY, find_parser
 from .comandos import casa_palabra
@@ -337,8 +337,8 @@ def _script_scan(info):
                 found[key].append(m.group(1))
         if not ftd and FTD_CONTENT_RE.search(text):
             ftd = True
-    names = found['config'] + found['version']
-    if len(set(host_key(n) for n in names)) > 1:
+    names = sorted(set(host_name(n) for n in found['config'] + found['version']))
+    if len(set(n for largos in longest_names(names).values() for n in largos)) > 1:
         return None, 'conflict', ftd
     for key, _rx in SCRIPT_NAME_RES:
         if found[key]:
@@ -350,7 +350,7 @@ def _script_scan(info):
 def script_device_name(info):
     """Nombre del equipo de una captura de script: (nombre, clave de SCRIPT_SOURCES) por la primera vía que lo trae
     (configuración, show version, nombre del archivo), o (None, 'conflict') si las vías 1 y 2 traen dos nombres
-    distintos (comparados con host_key), o (None, 'none') si no hay ninguno."""
+    distintos (comparados con same_host), o (None, 'none') si no hay ninguno."""
     return _script_scan(info)[:2]
 
 

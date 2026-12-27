@@ -4,7 +4,7 @@
 import collections
 
 from .esquema import TABLE_COLUMNS
-from .util import _unique, host_key, si_no
+from .util import _unique, host_name, same_host, si_no
 from .redaccion.depuracion import build_scrubber, scrub_text
 from .politicas.vistas import ANY
 from .politicas.acp import acp_policy_row
@@ -205,12 +205,11 @@ def rancid_inventory_rows(run, devices):
     """
     if not run.rancid_inventory:
         return []
-    idx = {}
+    idx, names = {}, collections.OrderedDict()
     for dev in devices:
         for name in [dev.device_id, dev.hostname] + [h for _s, h in dev.hostnames]:
             if name:
-                idx.setdefault(host_key(name), dev.device_id)
-                idx.setdefault(host_key(name).split('.')[0], dev.device_id)
+                names.setdefault(host_name(name), dev.device_id)
         for rec in dev.ifaces.values():
             for ip in [rec['ipv4'], rec['standby_ip']] + [x.split('/')[0] for x in rec['secondary']]:
                 if ip:
@@ -221,8 +220,9 @@ def rancid_inventory_rows(run, devices):
     rows = []
     seen = set()
     for r in run.rancid_inventory:
-        k = host_key(r['host'])
-        did = idx.get(r['host']) or idx.get(k) or idx.get(k.split('.')[0], '')
+        k = host_name(r['host'])
+        same = set(did for n, did in names.items() if same_host(n, k))
+        did = names.get(k) or idx.get(r['host']) or (same.pop() if len(same) == 1 else '')
         row = dict(r)
         row['captured'] = si_no(bool(did))
         row['device_id'] = did

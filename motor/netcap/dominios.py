@@ -7,7 +7,7 @@ import os
 import re
 
 from .constantes import DOMAINS, INFERRED_SOURCE, VRF_SOURCE, FatalError, UNKNOWN_DOMAIN
-from .util import _cell, fs_path, host_key
+from .util import _cell, fs_path, host_key, host_name, same_host
 from .ipv4 import iface_net, ip_to_int, is_private, make_net
 from .modelo import FREE_NAMES, expand_iface, iface_key
 
@@ -85,10 +85,6 @@ class DomainResolver(object):
     def __init__(self, zones_rows, network_rows):
         self.rows = [(_full_name(dev), _device(dev), name, dom, dev) for dev, name, dom in zones_rows]
         self._keys = [iface_key(r[2]) for r in self.rows]
-        self._full = {}    # nombre corto -> nombres completos de sus filas
-        for r in self.rows:
-            if r[0]:
-                self._full.setdefault(r[1], set()).add(r[0])
         self.same_name = {}   # C-14: equipo separado de otro con su mismo nombre ('sw1 (2)') -> ese nombre, el de sus filas
         self._names = {}   # device_id -> nombres completos con los que se capturó
         self._free = set()   # equipos donde el nombre de una interfaz es libre
@@ -107,7 +103,7 @@ class DomainResolver(object):
     def learn(self, dev):
         """Lo que hay que saber de un equipo capturado para leer sus filas: sus nombres completos y si nombra libremente."""
         own = self.same_name.get(dev.device_id, dev.device_id)
-        self._names[dev.device_id] = set(_full_name(h) for _s, h in dev.hostnames if _device(h) == own) - {''}
+        self._names[dev.device_id] = set(_full_name(h) for _s, h in dev.hostnames if same_host(host_name(h), own)) - {''}
         if dev.platform in FREE_NAMES:
             self._free.add(dev.device_id)
 
@@ -161,18 +157,22 @@ class DomainResolver(object):
         trae en otra forma y None si es otro. Gana la fila con el nombre completo del equipo, luego la que trae el corto y luego
         la de '*'. Si el corto puede ser de dos equipos o las filas se contradicen, no se aplica ninguna: UNKNOWN."""
         d = self.same_name.get(device, _device(device))
-        hits = {}   # nombre completo, '' (el corto) o '*' -> [(rank, posición)]
+        names = self._names.get(device if device in self.same_name else d) or {_full_name(device)} - {''}
+        mine = names | {d}
+        hits, own = {}, set()   # nombre completo, '' (el corto) o '*' -> [(rank, posición)]; los completos de sus filas
         for i, (full, short, _name, _dom, _dev) in enumerate(self.rows):
-            if short in (d, '*') and rank(i) is not None:
+            if short not in ('*', d) and not any(same_host(full or short, n) for n in mine):
+                continue
+            own.add(full)
+            if rank(i) is not None:
                 hits.setdefault('*' if short == '*' else full, []).append((rank(i), i))
         if not hits:
             return None
-        names = self._names.get(device if device in self.same_name else d) or {_full_name(device)} - {''}
         if names:
             groups = set(next((k for k in (n, '', '*') if k in hits), None) for n in names)
             shared = len(names) > 1 and '' in groups
         else:   # solo se sabe el corto
-            groups, full = set(hits) - {'*'} or {'*'}, self._full.get(d, set())
+            groups, full = set(hits) - {'*'} or {'*'}, own - {''}
             shared = len(full) > 1 and '*' not in groups and groups != full
         found, doms = [], set()
         for k in groups:

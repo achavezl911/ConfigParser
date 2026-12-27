@@ -12,7 +12,7 @@ from ..modelo import _ref_inside, determine_platform
 from ..politicas.acp import ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, build_rule_views
 from ..redaccion.reglas import CLASS_CANDIDATE, CLASS_SECRET
 from ..resguardo import arrastrar, enteros, entre_equipos, por_equipo, revisar, sin_apoyo
-from ..util import _unique, host_key, ref, si_no
+from ..util import _unique, ref, si_no
 from .acceso_ot import AccesoOT
 from .administracion import Administracion, capturados_sin_lector
 from .ayudas import INFERRED_NOTE_RE, MOTIVO_FILTRO
@@ -273,7 +273,7 @@ def evaluate_checks(run, devices, flows):
         if bien:
             run.rule_views[did] = views
         # D18: las reglas FW-01 del PDF cuentan para FL-03 en cada equipo destino de la política
-        targets = [did] + ([host_key(d) for d in dev.acp['destinos'] if d] if dev.platform == ACP_PLATFORM else [])
+        targets = [did] + ([run.equipo_de(d) for d in dev.acp['destinos'] if d] if dev.platform == ACP_PLATFORM else [])
         bien = revisar(run, eng, resguardo.G_REGLAS, did, eng.firewall, dev, run.rule_views[did]) and bien
         revisar(run, eng, resguardo.G_REGLAS_OT, did, eng.ot_access, dev, run.rule_views[did])
         # D-12: FW-13 y FW-14 también miran regla por regla

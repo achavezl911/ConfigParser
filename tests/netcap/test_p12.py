@@ -277,7 +277,7 @@ class TestHallazgos(unittest.TestCase):
 class TestFL05(unittest.TestCase):
 
     def corre(self, rows, nombres=('Todo  abierto', 'Web'), perdidas=0):
-        eng = Motor(types.SimpleNamespace(fmc_lost_rows=perdidas))
+        eng = Motor(types.SimpleNamespace(fmc_lost_rows=perdidas, equipo_de=N.host_key))
         log = {'dc': 'Yes', 'begin': 'No', 'end': 'Yes'}
         views = [{'name': n, 'object': str(i), 'category': 'user', 'logging': log, 'ref': 'a.pdf:p%d' % i}
                  for i, n in enumerate(nombres, 1)]
@@ -499,7 +499,7 @@ class TestDePuntaAPunta(_Corrida):
             with open(zonas, 'w', encoding='utf-8') as fh:
                 fh.write('device,interface_or_zone,domain\n*,Z-IT,IT\n*,Z-OT,OT\n')
             run = types.SimpleNamespace(resolver=N.DomainResolver(N.DomainResolver.load_zones(zonas),
-                                                                  N.DomainResolver.load_networks(redes)), flows={})
+                                                                  N.DomainResolver.load_networks(redes)), flows={}, equipo_de=N.host_key)
             run.flows[(FW, zi, ze, '192.0.2.1', '198.51.100.7', 'tcp', 502, 'Allow', 'Todo')] = {
                 'connections': 1, 'initiator_bytes': 0, 'responder_bytes': 0, 'first_seen': None, 'last_seen': None,
                 'apps': set(), 'ref': 'ev.csv:2'}

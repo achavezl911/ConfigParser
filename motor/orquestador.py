@@ -401,13 +401,15 @@ def _cierre(run, esperados):
     for linea in _acotar(['  - %s' % n for n in omitidos], '  '):
         print(linea)
     if esperados is not None:
-        capturados = {}
-        for d in t['devices']:
-            if d['platform'] != netcap.ACP_PLATFORM:   # una política del PDF ACP no es un equipo capturado
-                capturados.setdefault(netcap.host_key(d['device_id']) or d['device_id'], d['device_id'])
-        claves = set(k for k, _n in esperados)
-        sin_captura = [n for k, n in sorted(esperados) if k not in capturados]
-        no_esperados = [capturados[k] for k in sorted(capturados) if k not in claves]
+        # una política del PDF ACP no es un equipo capturado; device_id puede traer el dominio a medias y hostname lo trae entero
+        capturados = dict((d['device_id'], set(netcap.host_name(d[c]) for c in ('device_id', 'hostname') if d.get(c)))
+                          for d in t['devices'] if d['platform'] != netcap.ACP_PLATFORM)
+        claves = set(netcap.host_name(n) for _k, n in esperados)
+
+        def es_uno(n, otros):
+            return any(netcap.same_host(n, x) for x in otros)
+        sin_captura = [n for _k, n in sorted(esperados) if not any(es_uno(netcap.host_name(n), c) for c in capturados.values())]
+        no_esperados = [d for d in sorted(capturados) if not any(es_uno(n, claves) for n in capturados[d])]
         for texto, nombres in ((CIERRE_SIN_CAPTURA, sin_captura), (CIERRE_NO_ESPERADOS, no_esperados)):
             lista = ', '.join(nombres[:CIERRE_MAX]) or CIERRE_NINGUNO
             if len(nombres) > CIERRE_MAX:
@@ -536,6 +538,19 @@ def validar_mapa(carpeta, nombre):
         raise ErrorConfig('CFG-06', 'config/%s could not be read (%s). %s' % (nombre, type(exc).__name__, UTF8))
 
 
+def _mal_escrita(exc):
+    """(qué línea de options.ini no se puede leer, qué hacer). Nunca cita la línea: solo la opción, si es una de las conocidas."""
+    if isinstance(exc, configparser.DuplicateOptionError):
+        opcion = '"%s"' % exc.option if exc.option in OPCIONES else 'an option'
+        return 'line %d: %s is there twice' % (exc.lineno, opcion), 'Leave only one.'
+    if isinstance(exc, configparser.DuplicateSectionError):
+        return 'line %d: a [section] is there twice' % exc.lineno, 'Leave only one [general].'
+    if isinstance(exc, configparser.MissingSectionHeaderError):
+        return 'line %d: there is text before [general]' % exc.lineno, 'Put [general] in the first line.'
+    linea = exc.errors[0][0] if getattr(exc, 'errors', None) else 0
+    return 'line %d: it is not "option = value"' % linea, 'Write it that way, or put ; at the start of the line.'
+
+
 def leer_opciones(ini):
     """config/options.ini: (argumentos para Netcap, seudonimizar). ErrorConfig CFG-01 a CFG-04. 161-D2: fuera de
     leer_config para diagnostico."""
@@ -544,7 +559,9 @@ def leer_opciones(ini):
     try:
         with open(ini, 'r', encoding='utf-8-sig') as fh:
             cp.read_file(fh)
-    except (configparser.Error, UnicodeDecodeError, OSError) as exc:
+    except configparser.Error as exc:
+        raise ErrorConfig('CFG-01', 'config/options.ini is not valid (%s). %s' % _mal_escrita(exc))
+    except (UnicodeDecodeError, OSError) as exc:
         raise ErrorConfig('CFG-01', 'config/options.ini is not valid (%s). %s' % (type(exc).__name__, UTF8))
     otras = [s for s in cp.sections() if s != 'general']
     if otras:
@@ -556,7 +573,7 @@ def leer_opciones(ini):
                 ayuda = ('it is now ' + CLAVES_VIEJAS[clave]) if clave in CLAVES_VIEJAS else \
                     'valid options: ' + ', '.join(sorted(OPCIONES))
                 raise ErrorConfig('CFG-03', 'config/options.ini: unknown option %s: %s.' % (clave, ayuda))
-            if '\n' in valor:   # rc1: configparser toma una línea con sangría como parte del valor de arriba
+            if '\n' in valor:   # configparser toma una línea con sangría como parte del valor de arriba
                 raise ErrorConfig('CFG-01', 'config/options.ini is not valid (%s). %s' % (
                     'a line after "%s" starts with a space' % clave, 'Remove the spaces at the start of that line.'))
             valor = valor.strip()
@@ -585,12 +602,13 @@ def leer_esperados(carpeta):
         texto = datos.decode('utf-8-sig')
     except (OSError, UnicodeDecodeError) as exc:
         raise ErrorConfig('CFG-05', ESPERADOS_ERROR % type(exc).__name__)
-    out, vistas = [], set()
+    out, vistos = [], []
     for linea in texto.splitlines():
         nombre = linea.split('#', 1)[0].strip()
         clave = netcap.host_key(nombre)
-        if clave and clave not in vistas:
-            vistas.add(clave)
+        entero = netcap.host_name(nombre)
+        if clave and not any(netcap.same_host(entero, x) for x in vistos):
+            vistos.append(entero)
             out.append((clave, nombre))
     return out
 

@@ -5,7 +5,7 @@ import collections
 import ipaddress
 import re
 
-from .util import _unique, host_key, ref, si_no
+from .util import _unique, host_name, ref, same_host, si_no
 from .ipv4 import is_ipv4, make_net
 from .firmas import familias_config, plataforma_config
 from .fuentes import con_salida, version_capturada
@@ -194,8 +194,7 @@ def _derive_ha(dev):
 
 def _drop_self_discovery(dev):
     """show ubnt discover lista al propio equipo: se descarta por hostname o por IP de una interfaz local."""
-    names = set(host_key(x) for x in [dev.device_id, dev.hostname] + [h for _s, h in dev.hostnames] if x)
-    names |= set(n.split('.')[0] for n in list(names))
+    names = set(host_name(x) for x in [dev.device_id, dev.hostname] + [h for _s, h in dev.hostnames] if x)
     ips = set()
     for rec in dev.ifaces.values():
         if rec['ipv4']:
@@ -204,7 +203,7 @@ def _drop_self_discovery(dev):
             ips.add(sec.split('/')[0])
     keep = []
     for nb in dev.neighbors:
-        if nb['protocol'] == 'ubnt' and (host_key(nb.get('remote_name') or '') in names or
+        if nb['protocol'] == 'ubnt' and (any(same_host(host_name(nb.get('remote_name')), n) for n in names) or
                                          nb.get('neighbor_ip') in ips):
             continue
         keep.append(nb)

@@ -29,6 +29,20 @@ class TestOpcionesConSangria(unittest.TestCase):
                 self.assertEqual(cm.exception.codigo, 'CFG-01')
                 self.assertIn('starts with a space', str(cm.exception))
 
+    def test_dice_que_linea_esta_mal(self):
+        """El archivo ya es UTF-8: se dice la línea y qué hacer, sin citar su texto."""
+        for texto, linea, dice in (('[general]\nproject = X\nproject = Y\n', 3, '"project" is there twice'), ('[general]\n\n[general]\n', 3, 'section'),
+                                   ('[general]\nproject = X\nHotel Uno\nHotel Dos\n', 3, 'option = value'), ('; nota\nproject = Hotel Uno\n', 2, 'before [general]'),
+                                   ('[general]\nHotel Uno = X\nhotel uno = Y\n', 3, 'an option is there twice')):
+            with self.subTest(texto=texto):
+                with self.assertRaises(O.ErrorConfig) as cm:
+                    self.leer(texto)
+                self.assertEqual(cm.exception.codigo, 'CFG-01')
+                self.assertIn('line %d: ' % linea, str(cm.exception))
+                self.assertIn(dice, str(cm.exception))
+                self.assertNotIn('UTF-8', str(cm.exception))
+                self.assertNotIn('Hotel', str(cm.exception))
+
     def test_lo_que_ya_se_leia(self):
         for texto in ('organization = Hotel Uno\npseudonymize = yes\n', ' organization = Hotel Uno\n pseudonymize = yes\n',
                       ' organization = Hotel Uno\npseudonymize = yes\n', 'organization = Hotel Uno\n\n; nota\n\npseudonymize = yes\n\n'):

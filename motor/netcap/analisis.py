@@ -9,7 +9,8 @@ import os
 import re
 
 from .constantes import INFERRED_SOURCE, UNKNOWN_DOMAIN, FatalError
-from .util import dot_id, fs_path, host_key, is_mac_name, norm_space, normalize_cisco_timestamp, ref, si_no, to_int
+from .util import (dot_id, fs_path, host_key, host_name, is_mac_name, longest_names, names_of, norm_space, normalize_cisco_timestamp, ref, same_host,
+                   si_no, to_int)
 from .ipv4 import is_ipv4, make_net
 from .comandos import patron_exclusion
 from .modelo import expand_iface, iface_key
@@ -60,18 +61,19 @@ def _said_name(nb):
 
 
 def _device_names(dev):
-    """Los nombres de un equipo capturado, como llaves; de un contexto de ASA, también el del equipo."""
+    """Los nombres de un equipo capturado, con su dominio; de un contexto de ASA, también el del equipo. De dos que son el mismo
+    (same_host) vale el largo: con él ya no puede ser uno de otro dominio."""
     out = set()
     for _src, name in dev.hostnames:
-        out.update((host_key(name), host_key(name.split('/')[0])))
-    return out - {''}
+        out.update((host_name(name), host_name(name.split('/')[0])))
+    return set(n for longest in longest_names(sorted(out - {''})).values() for n in longest)
 
 
 def _may_be(said, names):
     """True si el nombre que dijo el vecino puede ser de un equipo con esos nombres: igual, con un dominio de más o de menos,
-    o solo su primera palabra (la tabla de RouterOS). Un equipo sin nombre conocido no lo contradice."""
-    return not names or any(n == said or said.startswith(n + '.') or n.startswith((said + '.', said + ' '))
-                            for n in names)
+    o solo su primera palabra (la tabla de RouterOS). Un equipo sin nombre conocido no lo contradice. Aquí vale cualquier cola tras
+    el punto, no solo la de same_host: la IP o los puertos ya dicen cuál es."""
+    return not names or any(n == said or said.startswith(n + '.') or n.startswith((said + '.', said + ' ')) for n in names)
 
 
 class _Neighbors(object):
@@ -83,17 +85,45 @@ class _Neighbors(object):
         self.names = dict((d.device_id, _device_names(d)) for d in devices)
         self.by_name = collections.defaultdict(set)
         for did, names in self.names.items():
-            for n in names | {did}:
+            for n in names if any(same_host(did, x) for x in names) else names | {did}:
                 self.by_name[n].add(did)
+        self.first = collections.defaultdict(set)        # primera parte -> nombres que empiezan con ella
+        for n in self.by_name:
+            self.first[n.split('.')[0]].add(n)
         self.said = dict((d.device_id, [nb for nb in d.neighbors if nb['protocol'] in NAMED_NEIGHBORS]) for d in devices)
+        self.doubts = {}                                 # nombre que puede ser de varios equipos capturados -> cuáles
         self.heard = set()                               # nombres enteros que dijo algún vecino
         self.heard_at = collections.defaultdict(set)     # los mismos, por equipo y puerto que los oyó
         for d in devices:
             for nb in d.neighbors:
                 said = _said_name(nb) if nb['protocol'] in NAMED_NEIGHBORS else ''
                 if said and not self.is_cut(nb, said) and host_key(said) not in FACTORY_NAMES:
-                    self.heard.add(host_key(said))
-                    self.heard_at[d.device_id, iface_key(nb['local_interface'] or '')].add(host_key(said))
+                    self.heard.add(host_name(said))
+                    self.heard_at[d.device_id, iface_key(nb['local_interface'] or '')].add(host_name(said))
+        self.idents = self._idents()
+        self.shared = set(d for d, names in self.names.items() for n in names if self._is_shared(n))
+
+    def _is_shared(self, name):
+        """True si los vecinos dan ese nombre con dominios distintos: no se sabe cuál es el del equipo."""
+        longer = [n for n in self.heard if n.startswith(name + '.')]
+        return len(longer) > 1 and len(longest_names(longer + [name])[name]) > 1
+
+    def _idents(self):
+        """Con qué nombre sale cada vecino que no se capturó: el corto, o el entero si el corto es de varios."""
+        first = collections.defaultdict(list)
+        for n in sorted(self.heard):
+            first[n.split('.')[0]].append(n)
+        groups = collections.defaultdict(list)
+        for names in first.values():
+            for n, longest in longest_names(names).items():
+                groups[longest[0] if len(longest) == 1 else n].append(n)
+        short = dict((g, min((host_key(n) for n in names), key=lambda x: (len(x), x))) for g, names in groups.items())
+        times = collections.Counter(short.values())
+        return dict((n, short[g] if times[short[g]] == 1 else g) for g, names in groups.items() for n in names)
+
+    def owners(self, said):
+        """Los equipos capturados que pueden llamarse así (same_host)."""
+        return set().union(*(self.by_name[n] for n in names_of(said, self.first.get(said.split('.')[0], ()))))
 
     @staticmethod
     def is_cut(nb, said):
@@ -107,19 +137,18 @@ class _Neighbors(object):
         """Los nombres que pueden ser el entero de uno cortado, también si se cortó dentro del dominio; uno que solo agrega
         el dominio a otro no es otro candidato."""
         cut = said.lower()
-        head = cut.partition('.')[0] if '.' in cut else cut
-        out = set(n for n in names if n.startswith(cut) or n == head)
+        out = set(n for n in names if n.startswith(cut) or cut.startswith(n + '.'))
         return set(n for n in out if not any(n.startswith(m + '.') for m in out))
 
     def sees(self, other, did):
         """True si algún vecino LLDP de other puede ser did, con el nombre entero o cortado."""
         own = self.names[did] | {did}
-        return any(self.fits(said, own) if self.is_cut(x, said) else said and _may_be(host_key(said), own)
+        return any(self.fits(said, own) if self.is_cut(x, said) else said and _may_be(host_name(said), own)
                    for x, said in ((x, _said_name(x)) for x in self.said[other] if x['protocol'] == 'lldp'))
 
     def names_whole(self, other, did, nb):
         """True si other vio a did con su nombre entero, por los mismos dos puertos por los que did vio a nb."""
-        return any(said and not self.is_cut(x, said) and _may_be(host_key(said), self.names[did] | {did}) and
+        return any(said and not self.is_cut(x, said) and _may_be(host_name(said), self.names[did] | {did}) and
                    all(nb[p] and iface_key(nb[p]) == iface_key(x[q] or '') for p, q in (
                        ('local_interface', 'remote_interface'), ('remote_interface', 'local_interface')))
                    for x, said in ((x, _said_name(x)) for x in self.said[other]))
@@ -135,12 +164,12 @@ class _Neighbors(object):
             return here.pop() if len(here) == 1 else None
         found = self.fits(said, set(self.by_name) | self.heard) - own
         if self.fits(said, own):
-            found = set(n for n in found if any(self.names_whole(d, did, nb) for d in self.by_name.get(n, ())))
+            found = set(n for n in found if any(self.names_whole(d, did, nb) for d in self.owners(n)))
         if len(found) != 1:
             return None
         name = found.pop()
         unseen = any(any(x['protocol'] == 'lldp' for x in self.said[d]) and not self.sees(d, did)
-                     for d in self.by_name.get(name, ()))
+                     for d in self.owners(name))
         return name if name == said.lower() or not unseen else None
 
     def resolve(self, did, nb):
@@ -156,18 +185,22 @@ class _Neighbors(object):
         if is_ipv4(said):
             found = self.index.get(said, set())
             return next(iter(found)) if len(found) == 1 and did not in found else next(iter(by_ip), None), said
-        key = host_key(said)
+        key = host_name(said)
         same = set(d for d in by_ip if _may_be(key, self.names[d]))
-        if key in FACTORY_NAMES:
+        if host_key(said) in FACTORY_NAMES:
             return next(iter(same), None), ''
         if self.is_cut(nb, said):
             key = self.whole(did, nb, said)
             if key is None:
                 return None, ''   # puede ser de varios: no identifica
-        found = self.by_name.get(key, set()) - {did}
-        if len(found) == 1 and len(self.by_name[key]) == 1:
-            return next(iter(found)), key
-        return next(iter(same), None), key
+        found, ident = self.owners(key), self.idents.get(key, key)
+        if len(found) == 1 and did not in found:
+            if same or not found & self.shared or any(n.startswith(key) for d in found for n in self.names[d]):
+                return next(iter(found)), ident
+            self.doubts[ident] = sorted(found)
+        if not same and len(set(max(self.names[d] or {d}, key=lambda n: (len(n), n)) for d in found - {did})) > 1:
+            self.doubts[ident] = sorted(found - {did})   # con el mismo nombre entero ya avisó Run.formar_equipos
+        return next(iter(same), None), ident
 
 
 def _join_ports(a, b):
@@ -315,6 +348,9 @@ def build_topology(run, devices):
             rows.append({'a_device': a, 'a_interface': ';'.join(sorted(ports_a)), 'b_device': b,
                          'b_interface': ';'.join(sorted(ports_b)), 'via': ';'.join(sorted(via)),
                          'resolved': 'yes', 'source_ref': ';'.join(sorted(set(refs))[:6])})
+    for ident, owners in sorted(named.doubts.items()):
+        run.warn('Neighbor %s: this name can be %s, and nothing says which one it is; it is shown apart, as not resolved'
+                 % (ident, ' or '.join(owners)))
     on_port = collections.Counter(key[:4] for key in unresolved)
     for key, u in unresolved.items():
         node = 'UNRESOLVED:%s:%s' % key[:2]

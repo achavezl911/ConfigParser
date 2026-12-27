@@ -310,6 +310,55 @@ class TestTextoSinComando(_Leer):
                   '  MTU 1500 bytes', 'GigabitEthernet1/0/2 is up, line protocol is up', '  MTU 1500 bytes', 'sw-a#'])
         self.assertEqual((len(self.filas['interfaces']), self.corrida.exit_code), (2, 2))
 
+    # equipo: (prompt, líneas de su sesión)
+    SIN_ALMOHADILLA = {
+        'edge-b': ('admin@edge-b:~$', ['show version', 'Version:      v2.0.9', 'HW model:     EdgeRouter 4', 'HW S/N:       AABBCCDDEEFF']),
+        'vyos-b': ('vyos@vyos-b:~$', ['show version', 'Version:          VyOS 1.3.2', 'Built on:         Mon 05 Dec 2022 10:20 UTC']),
+        'pf-b': ('[2.7.0-RELEASE][admin@pf-b]/root:', ['ifconfig -a', 'igb0: flags=8863<UP,BROADCAST,RUNNING> metric 0 mtu 1500',
+                 '\tether 00:11:22:33:44:55', '\tinet 10.20.9.1 netmask 0xffffff00 broadcast 10.20.9.255', '\tstatus: active'])}
+
+    def test_edgeos_vyos_y_pfsense(self):
+        """Su prompt no trae '#' ni '>': antes del primer prompt, tras uno vacío, tras 'exit' y en medio de otro equipo."""
+        reloj = ['sw-a#show clock', '10:43:03.120 UTC Fri Dec 4 2026', 'sw-a#']
+        uno = ['sw-a#show ip interface brief'] + BREVE
+        for host, (prompt, salida) in self.SIN_ALMOHADILLA.items():
+            sesion = [prompt + ' ' + salida[0]] + salida[1:] + [prompt + ' ']
+            for pre in ('[10:43:01] ', '  '):
+                for lugar, antes in (('antes', []), ('prompt', uno + ['sw-a#']), ('exit', uno + ['sw-a#exit']), ('en medio', uno)):
+                    with self.subTest(host=host, pre=pre, lugar=lugar):
+                        salen, avisos, codigo = self.mira(antes + [pre + x for x in sesion] + (uno if lugar == 'antes' else []) + reloj)
+                        self.assertEqual((list(salen), len(avisos), codigo), (['sw-a'], 1, 2), avisos)
+                        self.assertIn('lines %d-%d not read' % (len(antes) + 1, len(antes + sesion)), avisos[0])
+                        self.assertEqual(len(self.filas['interfaces']), 2)
+
+    def test_sellos(self):
+        """Los que ponen los programas de captura, con un equipo de cada forma de prompt en medio de otro."""
+        for sello in ('2026-12-04T10:43:01.123Z ', '2026-12-04T10:43:01+01:00 ', '2026-12-04 10:43:01,123 ', '20261204 10:43:01 ',
+                      '04/12/2026 10:43:01 ', '12/4/2026 9:43:01 PM ', '10:43:01 AM ', '10:43:01am ', 'Dec  4 10:43:01 ', 'Dec 04 10:43:01 ',
+                      'Fri Dec  4 10:43:01 ', 'Dec  4 2026 10:43:01 ', '[Fri Dec  4 10:43:01.123 2026] ', '[04/12/2026 10:43:01 AM] '):
+            for sesion in (self.SEGUNDO, ['[admin@RB] > /system resource print', '  version: 7.16.1 (stable)', '[admin@RB] > '],
+                           ['admin@edge-b:~$ show version', 'Version:      v2.0.9', 'admin@edge-b:~$ ']):
+                with self.subTest(sello=sello, prompt=sesion[0]):
+                    salen, avisos, codigo = self.mira(['sw-a#show ip interface brief'] + BREVE + [sello + x for x in sesion] + ['sw-a#'])
+                    self.assertEqual((list(salen), len(avisos), codigo), (['sw-a'], 1, 2), avisos)
+                    self.assertIn('lines 5-%d not read' % (4 + len(sesion)), avisos[0])
+
+    def test_salidas_con_arroba_dos_puntos_y_pesos(self):
+        """IPv6, MAC, horas, URL, correos y config.xml: nada de eso es un prompt."""
+        raros = ['2001:db8::1', '00:11:22:33:44:55', '10:43:01', 'https://noc@10.1.1.1:8443/$x', 'noc@sede.example: ext. 4410', 'soporte@sede:$5 show',
+                 'Dec  4 10:43:01 noc@sede.example']
+        lineas = ['sw-a#show version'] + version('sw-a') + ['sw-a#show interfaces']
+        for i, x in enumerate(raros):
+            lineas += ['GigabitEthernet1/0/%d is up, line protocol is up' % i, '  Description: ' + x, '  ' + x, '  MTU 1500 bytes']
+        salen, avisos, codigo = self.mira(lineas + ['Dec  4 10:43:01 %s' % x for x in raros] + ['sw-a#'])
+        self.assertEqual((avisos, codigo, len(self.filas['interfaces'])), ([], 0, len(raros)))
+        p = '[2.7.0-RELEASE][admin@pf-a]/root: '
+        xml = ['<?xml version="1.0"?>', '<pfsense>', '  <system>', '    <hostname>pf-a</hostname>', '    <domain>lab.example</domain>', '  </system>', '  <interfaces>',
+               '    <wan>', '      <if>igb0</if>', '      <descr><![CDATA[admin@pf-b: ifconfig]]></descr>', '      <ipaddr>192.0.2.5</ipaddr>', '      <subnet>24</subnet>',
+               '      <ipaddrv6>2001:db8::5</ipaddrv6>', '      <spoofmac>00:11:22:33:44:55</spoofmac>', '    </wan>', '  </interfaces>', '</pfsense>']
+        salen, avisos, _c = self.mira([p + 'cat /conf/config.xml'] + xml + [p])
+        self.assertEqual((list(salen), avisos, len(self.filas['interfaces'])), (['pf-a'], [], 1))
+
     def test_banner_con_puertos_o_con_un_prompt(self):
         """Antes del primer prompt y tras 'exit': los puertos de un aviso de entrada no son la salida de un comando."""
         for banner in (['*' * 40, '*  Uplink: Gi1/0/48 a CORE            *', '*  Backup: Gi1/0/47   VLAN 10         *', '*' * 40],
@@ -349,8 +398,7 @@ class TestNombresConPuntos(_Leer):
             lineas += [n + '#show running-config'] + config(n) + [n + '#exit']
         salen, avisos, _c = self.mira(lineas)
         self.assertEqual((sorted(salen), avisos), (['mx.gdl.sw01', 'mx.gdl.sw02'], []))
-        self.assertNotEqual(N._first_label('pl1.sw01'), N._first_label('pl1.sw02'))
-        self.assertEqual(N._first_label('ftd-a.lab'), 'ftd-a')
+        self.assertEqual((N.same_host('pl1.sw01', 'pl1.sw02'), N.same_host('ftd-a.lab', 'ftd-a')), (False, True))
 
 
 class TestDoShow(_Leer):
