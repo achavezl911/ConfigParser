@@ -266,7 +266,7 @@ python process.py
                  4. register_acp_policies   (equipos virtuales acp-<política>; D12 y D13)
                  5. finalize_device; ciclo de vida; desfase de reloj
                  6. flow_rows   (CSV del FMC → flujos con dominios)
-                 7. evaluate_checks   (vistas de reglas por plataforma + CheckEngine: 44 verificaciones)
+                 7. evaluate_checks   (vistas de reglas por plataforma + CheckEngine: 53 verificaciones)
                  8. build_topology; build_segmentation; build_tables
                       └─ al final: inventario_ip_rows(run, tablas)  (solo lee las tablas ya construidas, §6.12)
                  9. write_outputs
@@ -451,18 +451,18 @@ El inventario de IP solo lee valores ya redactados: una IPv4 que formaba parte d
   entre corridas); la llave y el mapa nunca se envían.
 - **Las verificaciones y el inventario se calculan siempre con las IP reales**; el seudónimo se aplica al escribir.
 
-### 6.10 Catálogo de verificaciones (44)
+### 6.10 Catálogo de verificaciones (53)
 
 | Grupo | IDs | Tema |
 |---|---|---|
-| Política de firewall | FW-01 a FW-12 | any-any, cero aciertos, sombreado, protocolo inseguro entre dominios, permiso sin registro, sin IPS entre dominios, NAT que expone hacia EXTERNAL, NAT sin uso, acción por defecto permisiva, puerto industrial IT/EXTERNAL→OT, ACL sin uso, interfaz ASA sin ACL |
-| Flujos (CSV del FMC) | FL-01 a FL-05 | puerto industrial hacia OT, administración en claro, flujo por regla any-any, bloqueados con OT, regla sin conexiones (FL-05, PDF) |
-| Plano de gestión | MG-01 a MG-11 | Telnet, administración desde cualquier origen, HTTP sin cifrar, SNMP v1/v2c, sin NTP, sin syslog, credenciales débiles, firewall local EdgeOS, administración desde orígenes públicos, respaldos sin cifrar, desfase de reloj |
+| Política de firewall | FW-01 a FW-14 | any-any, cero aciertos, sombreado, protocolo inseguro entre dominios, permiso sin registro, sin IPS entre dominios, NAT que expone hacia EXTERNAL, NAT sin uso, acción por defecto permisiva, puerto industrial IT/EXTERNAL→OT, ACL sin uso, interfaz ASA sin ACL, acceso remoto permitido directo a OT (FW-13), salida directa desde OT (FW-14) |
+| Flujos (CSV del FMC) | FL-01 a FL-07 | puerto industrial hacia OT, administración en claro, flujo por regla any-any, bloqueados con OT, regla sin conexiones (FL-05, PDF), acceso remoto permitido directo a OT (FL-06), salida desde OT (FL-07) |
+| Plano de gestión | MG-01 a MG-13 | Telnet, administración desde cualquier origen, HTTP sin cifrar, SNMP v1/v2c, sin NTP, sin syslog, credenciales débiles, firewall local EdgeOS, administración desde orígenes públicos, respaldos sin cifrar, desfase de reloj, cambios sin guardar (MG-12), servidor de registro sin ruta (MG-13) |
 | Estado | ST-01 a ST-09 | vecinos caídos, failover degradado, interfaces err-disabled, OSPF sin vecino, WireGuard, IPsec, BGP inestable, configuración IPsec huérfana o deshabilitada |
 | Secretos | SEC-01 | secretos en claro en la fuente entregada |
 | Alta disponibilidad | HA-01, HA-02 | secundaria activa o failover manual, CARP inconsistente |
-| Enrutamiento | RT-01 a RT-03 | next-hop sin ARP, prefijos traslapados, prefijo enrutado a dominios distintos |
-| Capa 2 | L2-01 | VLAN referenciada inexistente |
+| Enrutamiento | RT-01 a RT-04 | next-hop sin ARP, prefijos traslapados, prefijo enrutado a dominios distintos, túnel sin cifrar con tráfico de OT (RT-04; necesita la configuración sin filtrar) |
+| Capa 2 | L2-01 a L2-03 | VLAN referenciada inexistente, origen de un espejo ausente o caído, destino de un espejo con mucho menos tráfico que sus orígenes |
 
 Una fila de `checks_coverage` con `partly evaluated: …` conserva los hallazgos encontrados y dice qué fuente faltó.
 **No es un “no hay problema”.**

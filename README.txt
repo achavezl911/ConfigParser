@@ -144,6 +144,8 @@ checks that look for lines the filter removes (for example, SNMP communities
 or passwords) come out "not evaluated" with the reason "line excluded by the
 capture filter"; if there is a read-only command that resolves them (for
 example "show ntp associations"), missing_commands.txt asks for it.
+The check of unencrypted tunnels (RT-04) needs the configuration without a
+filter: one of the lines removed could be the encryption of the tunnel.
 A filter that selects lines (include, section, begin) leaves the
 configuration as partial.
 
