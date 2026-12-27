@@ -8,6 +8,7 @@ from ..constantes import CONF_INFERRED, CONF_OUTPUT
 from ..modelo import iface_key, oper_class
 from ..parsers.asa_estado import unidades_degradadas
 from ..util import _unique
+from .administracion import resumen_bgp_sin_lector
 from .ayudas import _first_ref, seccion_entera
 
 
@@ -78,7 +79,8 @@ class Estado(object):
         did = dev.device_id
         routing = [n for n in dev.neighbors if n['protocol'] in ('ospf', 'bgp')]
         if routing:
-            self.cover(did, 'ST-01', True, 'evaluated')
+            resto = resumen_bgp_sin_lector(dev)   # cuál, lo nombra say_unread
+            self.cover(did, 'ST-01', not resto, fuentes.PARTE + 'not every BGP summary was read' if resto else 'evaluated')
             for n in routing:
                 if n['protocol'] == 'ospf':
                     full = n['state'].upper().replace('-', '')

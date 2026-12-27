@@ -391,6 +391,7 @@ def _envios(orden, escritos, asa=False):
 
 # --- comandos capturados que ningún lector leyó -----------------------------------------------------------------------------
 
+RESUMEN_BGP = 'show:2 * bgp:2 * summary:2'
 # Por verificación, las palabras (con su abreviatura más corta) de los comandos que traen su dato y no tienen lector, o tienen una
 # forma que el lector no conoce. '*' son palabras cualesquiera; '$', el final del comando. Lo que siga a lo escrito no importa.
 SIN_LECTOR = {
@@ -401,7 +402,7 @@ SIN_LECTOR = {
     'MG-05': ('show:2 ntp:2', 'show:2 sntp:2'),
     'MG-06': ('show:2 logging:3 $', 'show:2 logging:3 server:4', 'show:2 logging:3 setting:3', 'system logging'),
     'MG-09': ('ip service print', 'ip firewall filter print'),
-    'ST-01': ('show:2 * bgp:2 * summary:2', 'show:2 * bgp:2 * neighbors:1', 'show:2 * ospf:2 * neighbors:1'),
+    'ST-01': (RESUMEN_BGP, 'show:2 * bgp:2 * neighbors:1', 'show:2 * ospf:2 * neighbors:1'),
     'ST-03': ('show:2 interfaces:3 $', 'show:2 interfaces:3 * status:4', 'show:2 interfaces:3 * brief:2',
               'show:2 interfaces:3 * description:3', 'show:2 ip:2 interface:1 brief:2'),
     'ST-04': ('show:2 * ospf:2 * interface:1', 'show:2 * ospf:2 * neighbors:1'),
@@ -430,6 +431,12 @@ def capturados_sin_lector(dev, check):
             if any(_trata_de(toks, spec.split()) for spec in SIN_LECTOR.get(check, ())):
                 out.add(' '.join(c['command'].split()))
     return sorted(out)
+
+
+def resumen_bgp_sin_lector(dev):
+    """True si se capturó un resumen de BGP (VPNv6, EVPN, el de una VRF) que ningún lector lee: puede traer otros vecinos."""
+    return any(not c.get('parser') and c['status'] in ('unparsed', 'truncated', 'no_end') and
+               _trata_de(command_tokens('cisco', c['command']), RESUMEN_BGP.split()) for c in dev.commands)
 
 
 class Administracion(object):

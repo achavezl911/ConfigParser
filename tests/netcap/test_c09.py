@@ -489,6 +489,25 @@ class TestVerificaciones(_EnMemoria):
                 self.assertEqual([f['object'] for f in run.tables['finding_items'] if f['check'] == 'ST-01'], ['10.90.1.77'], cmd)
                 self.assertEqual([c['status'] for c in run.tables['commands']], ['parsed'] * (1 + len(salidas)), cmd)
 
+    def test_st01_con_un_resumen_sin_lector(self):
+        """El vecino caído de un resumen que nadie lee no sale: ST-01 queda en parte y nombra el comando."""
+        leido = ['show ip bgp summary', RID, '', '  '.join(COLS), '  '.join(fila('10.90.1.2')), '  '.join(fila('10.90.1.3', estado='Idle'))]
+
+        def st01(*salidas):
+            run = self.sesion(IOS, *salidas)
+            return [f['object'] for f in run.tables['finding_items'] if f['check'] == 'ST-01'], \
+                [(c['evaluated'], c['reason']) for c in run.tables['checks_coverage'] if c['check'] == 'ST-01']
+        for cmd in ('show ip bgp vpnv4 vrf PLANTA summary', 'show bgp vpnv6 unicast all summary', 'sh bgp l2vpn evpn sum'):
+            otro = [cmd, RID, '', '  '.join(COLS), '  '.join(fila('10.90.1.77', estado='Idle'))]
+            for salidas in ((leido, otro), (otro, leido)):
+                self.assertEqual(st01(*salidas), (['10.90.1.3'], [('no', 'partly evaluated: not every BGP summary was read; captured but not '
+                                                                   'read: ' + cmd)]))
+            self.assertEqual(st01(otro), ([], [('no', 'no OSPF/BGP neighbors captured; captured but not read: ' + cmd)]))
+        for otro in (['show ip bgp vpnv4 all summary', RID, '', '  '.join(COLS), '  '.join(fila('10.90.1.2'))],
+                     ['show bgp l2vpn evpn summary', '              ^', "% Invalid input detected at '^' marker."],
+                     ['show bgp l2vpn evpn summary'], ['show ip route summary', 'x y z']):
+            self.assertEqual(st01(leido, otro), (['10.90.1.3'], [('yes', 'evaluated')]), otro)
+
     def test_st01_ospf(self):
         filas = [' 10.90.0.%d        1 %s 3w1d     10.90.9.%d      Vlan90 ' % (i, e, i) for i, e in enumerate(
             ('FULL/DR', 'TWOWAY/DROTHER', 'TWOWAY/DR', 'INIT/DROTHER'), 2)] + \
