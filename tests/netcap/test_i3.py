@@ -5,13 +5,15 @@ import itertools
 import types
 import unittest
 
-from tests.netcap import test_c15, test_c17, test_cor5
+from tests.netcap import test_c08, test_c14, test_c15, test_c17, test_cor5
 from tests.netcap.test_cor5 import config_ios
 from netcap.dominios import DomainResolver  # noqa: E402
 from netcap.ipv4 import make_net  # noqa: E402
 from netcap.verificaciones.eventos import flow_rows  # noqa: E402
 
 comparacion, comando = test_c17.C, test_c17.comando
+DELL_OS9 = ('Dell Real Time Operating System Software\nDell Operating System Version:  2.0\n'
+            'Dell Application Software Version:  9.14(2.4)\nSystem Type: S4048-ON')
 REGLA = ('<rule><type>pass</type><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><any></any></source>'
          '<destination><address>%s</address><port>23</port></destination></rule>')
 
@@ -78,6 +80,12 @@ class TestVlanDeUnaSvi(test_cor5._Copias):
         self.assertEqual([(r['name'], r['ports']) for r in run.tables['vlans'] if r['vlan'] == '44'], [('CELDA', 'GigabitEthernet1/0/5')])
         self.assertEqual(sorted((r['interface'], r['vlan']) for r in run.tables['interfaces'] if r['vlan'] == '44'),
                          [('GigabitEthernet1/0/5', '44'), ('GigabitEthernet1/0/9.44', '44'), ('Vlan44', '44')])
+
+    def test_nombre_de_una_vlan_de_dell(self):
+        """C-08 con consolidacion: 'show vlan' de Dell no da el nombre, solo la descripción."""
+        filas = test_c08.DELL + [test_c08.fila_dell('', n, 'Active', d, 'T Te 1/2') for n, d in (('45', 'SALA 2'), ('46', ''))]
+        run = self.corre(test_c14.cap('D9', ('show version', DELL_OS9), ('show vlan', '\n'.join(filas))))
+        self.assertEqual([(r['vlan'], r['name']) for r in run.tables['vlans']], [('45', 'SALA 2'), ('46', '')])
 
 
 class TestMapasDeZonas(unittest.TestCase):

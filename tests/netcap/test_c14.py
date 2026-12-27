@@ -478,6 +478,14 @@ class TestMismoNombre(_Equipos):
         run = self.corre_archivos({'a.txt': sw(A, rc('10.94.1.2', *con_vrf)), 'b.txt': sw(B, rc('10.94.1.3', *NTP))}, zonas)
         self.assertFalse([x for x in run.logs if 'did not match' in x])
 
+    def test_dominios_por_nombre_completo(self):
+        """Con C-15: si cada uno dice su nombre completo, cada fila de --zones es del suyo."""
+        zonas = 'device,interface_or_zone,domain\nsw1.norte.example,vlan10,OT\nsw1.sur.example,vlan10,IT\n'
+        run = self.corre_archivos(dict((f, sw(s, rc(ip, 'ip domain name %s.example' % z)).replace('SW1#', 'SW1.%s.example#' % z))
+                                       for f, s, ip, z in (('a.txt', A, '10.94.1.2', 'norte'), ('b.txt', B, '10.94.1.3', 'sur'))), zonas)
+        self.assertEqual(sorted((i['device_id'], i['interface'], i['domain']) for i in run.tables['interfaces']),
+                         [('sw1', 'Vlan10', 'OT'), ('sw1 (2)', 'Vlan10', 'IT')])
+
 
 INV = 'show inventory'
 VER = 'show version'

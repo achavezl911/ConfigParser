@@ -217,10 +217,7 @@ class Run(object):
             suyos = set(i for i, archivos in zip(ids, de) if info.name in archivos)
             if nombre in info.devices and suyos:   # un CSV del FMC solo da el nombre: queda con el primero
                 info.devices = (info.devices - {nombre}) | suyos
-        for device_id, vs in zip(ids[1:], vistas[1:]):
-            vrfs = set((rec['vrf'] or '').lower() for v in vs for rec in v.ifaces.values())
-            for filas, sirve in ((self.resolver.zones, lambda n: True), (self.resolver.vrfs, lambda n: n.lower() in vrfs)):
-                filas.extend([(device_id.lower(), n, dom) for d, n, dom in filas if d == nombre.lower() and sirve(n)])
+        self.resolver.same_name.update((device_id, nombre) for device_id in ids[1:])
 
     @staticmethod
     def _unidades_del_par(vistas):

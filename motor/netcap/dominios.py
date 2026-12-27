@@ -89,6 +89,7 @@ class DomainResolver(object):
         for r in self.rows:
             if r[0]:
                 self._full.setdefault(r[1], set()).add(r[0])
+        self.same_name = {}   # C-14: equipo separado de otro con su mismo nombre ('sw1 (2)') -> ese nombre, el de sus filas
         self._names = {}   # device_id -> nombres completos con los que se capturó
         self._free = set()   # equipos donde el nombre de una interfaz es libre
         self.used = set()   # posición en rows y redes de nets que coincidieron con algo
@@ -105,7 +106,8 @@ class DomainResolver(object):
 
     def learn(self, dev):
         """Lo que hay que saber de un equipo capturado para leer sus filas: sus nombres completos y si nombra libremente."""
-        self._names[dev.device_id] = set(_full_name(h) for _s, h in dev.hostnames if _device(h) == dev.device_id) - {''}
+        own = self.same_name.get(dev.device_id, dev.device_id)
+        self._names[dev.device_id] = set(_full_name(h) for _s, h in dev.hostnames if _device(h) == own) - {''}
         if dev.platform in FREE_NAMES:
             self._free.add(dev.device_id)
 
@@ -158,14 +160,14 @@ class DomainResolver(object):
         """Dominio de las filas que coinciden, sin que cuente su orden; rank(i) es 0 si la fila i trae el nombre igual, 1 si lo
         trae en otra forma y None si es otro. Gana la fila con el nombre completo del equipo, luego la que trae el corto y luego
         la de '*'. Si el corto puede ser de dos equipos o las filas se contradicen, no se aplica ninguna: UNKNOWN."""
-        d = _device(device)
+        d = self.same_name.get(device, _device(device))
         hits = {}   # nombre completo, '' (el corto) o '*' -> [(rank, posición)]
         for i, (full, short, _name, _dom, _dev) in enumerate(self.rows):
             if short in (d, '*') and rank(i) is not None:
                 hits.setdefault('*' if short == '*' else full, []).append((rank(i), i))
         if not hits:
             return None
-        names = self._names.get(d) or {_full_name(device)} - {''}
+        names = self._names.get(device if device in self.same_name else d) or {_full_name(device)} - {''}
         if names:
             groups = set(next((k for k in (n, '', '*') if k in hits), None) for n in names)
             shared = len(names) > 1 and '' in groups

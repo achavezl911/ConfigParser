@@ -70,6 +70,7 @@ def _merge_vlans(dev):
                'ref': recs[0].get('ref', '')}
         for k in ('name', 'status', 'ports'):
             row[k] = next((r.get(k) for r in recs if r.get(k)), '')
+        row['name'] = row['name'] or next((r['description'] for r in recs if r.get('description')), '')   # Dell: no da el nombre
         out.append(row)
     dev.vlans = out
 
