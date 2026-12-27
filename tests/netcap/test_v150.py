@@ -297,6 +297,8 @@ ANTES_HALLAZGOS = [
      'filtering relies on the security levels.', _CFG),
     ('lab-fw-81', 'MG-01', 'Telnet management permitted: "telnet 0.0.0.0 0.0.0.0 outside".', _CFG),
     ('lab-fw-81', 'MG-05', 'No NTP server in the full configuration.', _CFG),
+    # C-03 con C-12: el ASA tiene 'logging host' sin 'logging enable': no envía nada
+    ('lab-fw-81', 'MG-06', 'Remote logging is configured but logging is off.', _CFG),
     ('lab-sw-80', 'MG-03', 'Unencrypted HTTP server enabled.', _CFG),
     ('lab-sw-80', 'MG-05', 'No NTP server in the full configuration.', _CFG),
     ('lab-sw-80', 'MG-06', 'No remote logging server in the full configuration.', _CFG)]

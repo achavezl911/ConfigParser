@@ -804,7 +804,7 @@
     ]
   },
   "findings": {
-    "total": 61,
+    "total": 62,
     "by_device": {
       "lab-ftd-01": {
         "FW-01": 1,
@@ -864,7 +864,9 @@
       },
       "lab-er-22": {},
       "lab-er-23": {},
-      "lab-fw-24": {},
+      "lab-fw-24": {
+        "MG-06": 1
+      },
       "lab-pf-25": {
         "FW-01": 1
       },
