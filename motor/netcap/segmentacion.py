@@ -1257,8 +1257,11 @@ class FileProcessor(object):
         """1.6.1: una descripción en una salida de estado puede traer una clave: se cambia por asteriscos del mismo largo,
         porque estos lectores cortan por columna."""
         dev = self.session.dev
-        for a, b, t in valores(text, False, libre='table'):
-            self._nota_nombre(text[a:b], t, lineno)
+        for a, b, t in valores(text, False, libre='table', lejos=True):
+            if t == 'nearby':   # lejos de la palabra clave puede ser un vecino o un modelo: no se busca en el resto
+                t = 'candidate'
+            else:
+                self._nota_nombre(text[a:b], t, lineno)
             dev.redactions.append((self.info.name, lineno, t, CLASS_CANDIDATE))
             text = text[:a] + '*' * (b - a) + text[b:]
         return text

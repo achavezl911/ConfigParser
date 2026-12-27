@@ -194,6 +194,8 @@ Password: {v}
 Password {v}
 curl -H "Authorization: Bearer {v}" https://172.17.1.95/
 wss://relay.example.com/tunnel+{v}
+https://api.telegram.org/bot778899001:{v}/getMe
+https://hooks.slack.com/services/T000/B000/{v}
 ## nxos | config
 feature ospf
 = feature password encryption aes

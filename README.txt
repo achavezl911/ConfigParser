@@ -354,9 +354,13 @@ line and write
 
   pseudonymize = yes
 
-With pseudonyms, each IPv4 address is replaced by a pseudonym (for example
-N3fa21c.15) across the whole package, also in the IP inventory and inside
-the Excel workbooks. The first run saves output\pseudonym_key.txt (the
+With pseudonyms, each IPv4 address written as four numbers (10.1.2.3) is
+replaced by a pseudonym (for example N3fa21c.15) across the whole package,
+also in the IP inventory and inside the Excel workbooks. An address written
+in another way stays as it is: in hexadecimal (DHCP option 43, the SNMP
+engine ID), inside an IPv6 address, or with only three numbers (10.1.2.x in
+a description, a VLAN named LAN_10.1.2). Look for these before you send the
+package. The first run saves output\pseudonym_key.txt (the
 pseudonym key) and later runs reuse it, so the same IP address gets the same
 pseudonym in every run.
 

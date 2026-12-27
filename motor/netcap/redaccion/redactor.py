@@ -3,6 +3,7 @@
 
 import html
 import html.parser
+import os
 import re
 
 from . import contexto
@@ -37,6 +38,13 @@ NOTA_RE = re.compile(r'\s+(?:<-|!|#|//|\*[*/]|--|;).*$')   # lo que el operador 
 KEY_RE = re.compile(r'^\s+key(?:\s+\d)?\s*$', re.I)   # 'tacacs server T' y ' key', con el valor en la línea siguiente
 # Lo que sigue al valor de una orden partida ('snmp-server community' y 'norte RO')
 SIGUE_RE = re.compile(r'^\s*\S+\s+(?:r[ow]|view|encrypted|pbkdf2|role|privilege|address|priv)\b', re.I)
+# El resto de un valor que partió el ancho de la terminal: una palabra, sola o antes de lo que cierra la orden; el de uno entre
+# comillas llega hasta la que lo cierra
+RESTO_RE = {k: re.compile(r'^\s*["\']?(?P<v>%s)(?=["\']?\s*$|\s+(?:r[ow]|view|encrypted|pbkdf2|role|privilege|address|priv)\b)' % v)
+            for k, v in (('hash', r'(?=\S*[0-9A-Z./$])[A-Za-z0-9./$=+]{6,}'),
+                         ('cut', r'(?=\S*[0-9A-Z])[A-Za-z0-9./$=+_!@#%&*-]{2,}'))}
+ORDEN_RE = re.compile(r'(\S+)(?:\s+\d)?(?:\s+["\'])?\s*$')   # la orden que espera la clave, con la comilla que la abre
+RESTO_RE.update((q, re.compile(r'^(?P<v>[^%s]+(?=%s)|\S{78,}$)' % (q, q))) for q in '"\'')
 SECCION_RE = re.compile(r'(?:aaa-server|tacacs|radius|line|interface|hsrp|key\s+chain)\s', re.I)   # encabeza a las que siguen
 SANGRIA = '    '   # la más honda que pide una regla ('authentication X' en el HSRP de NX-OS)
 
@@ -66,7 +74,7 @@ class Redactor(object):
         self.xml_ruta = []       # etiquetas abiertas de config.xml, desde <pfsense>
         self.xml_avisadas = set()   # secciones no publicadas que ya dejaron su evento
         self.cont_secret = False  # RouterOS: el valor secreto continúa en la línea siguiente ('\' al final)
-        self.hash_line = None    # línea donde terminó un hash redactado (puede continuar en la siguiente)
+        self.hash_line = self.cola = None    # línea donde terminó un valor tapado, o una palabra, que puede seguir en la siguiente
         self.events = []      # (line, type, storage, cred_kind, label, clasificacion)
         self.cert_events = []  # line
         self.values = []      # (valor, tipo, línea): solo en memoria, para el autochequeo por valor
@@ -80,6 +88,11 @@ class Redactor(object):
         marker = '<REDACTED:script>'
         out = line
         pos = 0
+        if self.ros_script and not out.strip():
+            return out
+        if self.ros_script == 'next':   # tras 'on-event=\', el valor empieza en esta línea, con comillas o sin ellas
+            self.ros_script, ind = False, len(out) - len(out.lstrip())
+            return out[:ind] + self._ros_script('source=' + out[ind:], lineno)[len('source='):]
         if self.ros_script:
             ind = len(out) - len(out.lstrip())
             end = _ros_quote_end(out, ind)
@@ -115,8 +128,12 @@ class Redactor(object):
                 if '<REDACTED' in mm.group(0):
                     pos = st + mm.end()
                     continue
+                cont = '\\' if out[st:].rstrip() == mm.group(0) and mm.group(0).endswith('\\') else ''
+                self.ros_script = 'next' if cont else False
+                if mm.group(0) == cont:
+                    return out
                 self.events.append((lineno, 'script', '', None, '', CLASS_SECRET))
-                out = out[:st] + marker + out[st + mm.end():]
+                out = out[:st] + marker + cont + out[st + mm.end():]
                 pos = st + len(marker)
 
     def start_block(self, family, cmd):
@@ -133,7 +150,7 @@ class Redactor(object):
         self.xml_ruta = []
         self.xml_avisadas = set()
         self.cont_secret = False
-        self.hash_line = None
+        self.hash_line = self.cola = None
         self.espera = False
         self.banner = None
 
@@ -304,7 +321,7 @@ class Redactor(object):
             cuerpo = self._segundo(red, original, lineno, True)[len(SANGRIA):]
         return cuerpo
 
-    def _linea(self, line, lineno):
+    def _linea(self, line, lineno, pegado=0):
         s = line.strip()
         # Bloques PEM: los públicos (certificados, llaves públicas, solicitudes, CRL) se conservan desde la 1.2.5;
         # cualquier otro tipo (llaves privadas, llaves de OpenVPN, tipos desconocidos) se omite.
@@ -363,11 +380,11 @@ class Redactor(object):
             return self._xml_continuation(line, lineno)
         # RouterOS parte las líneas largas con '\' y continúa con 4 espacios, también a mitad de un valor
         if self.cont_secret:
-            self.cont_secret = False
-            mc = re.match(r'^(\s+)(\S+)', line)
+            cita, self.cont_secret = self.cont_secret == 'quoted', False   # entre comillas puede llevar espacios
+            mc = re.match(r'^(\s+)(%s(?:[^"\\]|\\.)*(?:"|\\?$)|\S+)' % ('' if cita else '"'), line)
             if mc and '<REDACTED' not in mc.group(2):
                 value = mc.group(2)
-                self.cont_secret = value.endswith('\\')
+                self.cont_secret = value.endswith('\\') and ('quoted' if cita or value[0] == '"' else True)
                 self._register(value, 'secret', lineno, 'key', 'cleartext', 'secret')
                 line = mc.group(1) + '<REDACTED:secret>' + line[mc.end(2):]
                 self.current_line = line
@@ -375,22 +392,35 @@ class Redactor(object):
         if self.family == 'routeros' and (self.ros_script or _ROS_SCRIPT_RE.search(line)):
             line = self._ros_script(line, lineno)
             self.current_line = line
-        # Hash partido por el ancho de la terminal: la línea siguiente es solo la continuación del hash
+        # Partido por el ancho de la terminal: una palabra clave ('p' y 'assword X') o el valor, cuyo resto empieza esta línea
+        cola, self.cola, primera = self.cola, None, line.split(' ')[0]
+        if cola and cola[0] == lineno - 1 and s:
+            antes = cola[1] if primera and not contexto.es_clave(primera) and \
+                contexto.es_clave(re.split('[-_]', cola[1] + primera)[-1]) else ''
+            if cola[2][-1:] in ('"', "'") or cola[2] and s[0] in '"\'':   # cortada antes o después de la comilla que abre
+                antes = cola[2] if cola[2][-1] in '"\'' else cola[2].rstrip() + ' '
+            if antes:
+                self.hash_line = None
+                junta = self._linea(antes + line, lineno, len(antes))
+                return junta[len(os.path.commonprefix([junta, antes])):]
         if self.hash_line is not None:
             (prev, cut_kind, cut_type), self.hash_line = self.hash_line, None
-            if lineno == prev + 1 and (
-                    (cut_kind == 'hash' and re.match(r'^[A-Za-z0-9./$=+]{6,}$', s) and re.search(r'[0-9A-Z./$]', s)) or
-                    (cut_kind == 'cut' and re.match(r'^[A-Za-z0-9./$=+_!@#%&*-]{2,}$', s) and
-                     re.search(r'[0-9A-Z]', s))):
-                rt = 'password_hash' if cut_kind == 'hash' else cut_type
-                self._register(s, rt, lineno, 'login' if cut_kind == 'hash' else 'key', 'hash' if cut_kind == 'hash'
-                               else 'cleartext', rt)
-                return line[:len(line) - len(line.lstrip())] + '<REDACTED:%s>' % rt
+            # ' pbkdf2' y, en RouterOS, el menú que sigue ('/ipv6 address') no son el resto de la clave
+            m = RESTO_RE[cut_kind].match(line) if lineno == prev + 1 and (self.family, line[:1]) != ('routeros', '/') else None
+            if m and (cut_kind in ('"', "'") or m.group('v') not in contexto.SINTAXIS):
+                v, rt = m.group('v'), 'password_hash' if cut_kind == 'hash' else cut_type
+                self._dudoso(v, lineno) if rt == 'candidate' else self._register(
+                    v, rt, lineno, *(('login', 'hash') if cut_kind == 'hash' else ('key', 'cleartext')), rt)
+                self.hash_line = (lineno, cut_kind, cut_type) if len(v) >= 78 else None
+                line = self.current_line = line[:m.start('v')] + contexto.marca(rt, v) + line[m.end('v'):]
         if not s:
             return line
         if self.espera:
             line = self._valor_partido(line, lineno)
         self.espera = self.in_config and self._pide(line)
+        larga = self.in_config and len(line.rstrip()) - pegado >= 78
+        abierta = re.search(r'\s(["\'])(?:(?!\1).)*$', line) if self.family == 'edgeos' and self.in_config else None
+        line += abierta.group(1) if abierta else ''   # su comilla de cierre quedó en la línea siguiente
         original = line
         if _redact_trigger(line) or self.family == 'routeros' and _ctx_routeros_snmp(self):
             line = self._apply_rules(line, lineno)
@@ -400,6 +430,13 @@ class Redactor(object):
             line = self._contexto(line, lineno, True)
         if self.in_config or line != original:
             line = self._segundo(line, original, lineno, self.in_config)
+        line = line[:-1] if abierta else line
+        m, ultima = re.search(r'<REDACTED:(\w+?)\d*>\s*$', line), line.split()[-1]
+        if m and (larga or abierta) or larga and contexto.es_clave(ultima):
+            self.hash_line = self.hash_line or (lineno, abierta.group(1) if abierta else 'cut', m.group(1) if m else 'password')
+        m = ORDEN_RE.search(line[-60:]) if self.in_config else None
+        orden = m.group(0) if m and contexto.es_clave(m.group(1)) else ''
+        self.cola = (lineno, ultima if larga else '', orden) if larga or orden else None
         return line
 
     def _pide(self, line):
@@ -432,8 +469,8 @@ class Redactor(object):
                 self.banner = m.group(1)
         marcas = line if len(line) <= 4096 else ''   # 'encrypted' o 'pbkdf2' van junto al valor
         for v, t, tipo in hallados:
-            if t == 'candidate':
-                self._dudoso(v, lineno)
+            if t in ('candidate', 'nearby'):
+                self._dudoso(v if t == 'candidate' else '', lineno)
                 continue
             for x in ([y for y in re.split(r'[\s"\',;()]+', v) if contexto.nombre_no(y)] if ' ' in v else []) or [v]:
                 self.values.append((x, t, lineno))
@@ -452,8 +489,8 @@ class Redactor(object):
     def _segundo(self, line, original, lineno, config, tecleado=False):
         """El segundo reconocedor, independiente del primero: lo que él ve en la línea original y sigue a la vista también
         se tapa. Aquí no cuenta una palabra común ('priv context'): en la configuración es sintaxis."""
-        if self.banner is not None and not tecleado:
-            return line
+        if self.banner is not None and not tecleado:   # se mira como una descripción
+            original = 'description ' + original
         nuevos = [('candidate', v) for _k, v in vistos(original, config, tecleado) if not contexto.palabra_comun(v)]
         if line != original:   # lo que el contexto ve en la original y una regla con nombre le escondió al cambiarla
             nuevos += [(t, original[a:b]) for a, b, t in contexto.valores(original, config, self.top_line, tecleado)
@@ -644,7 +681,7 @@ class Redactor(object):
                 pos = inner_start + len(marker)
                 if not rest.strip():
                     if value.endswith('\\') and self.family == 'routeros':
-                        self.cont_secret = True
+                        self.cont_secret = 'quoted' if value[0] == '"' else True
                     if value.startswith('$') or storage in ('type_5', 'type_8', 'type_9', 'sha256', 'sha512',
                                                             'pbkdf2', 'bcrypt'):
                         self.hash_line = (lineno, 'hash', rtype)

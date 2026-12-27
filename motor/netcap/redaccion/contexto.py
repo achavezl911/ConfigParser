@@ -199,6 +199,7 @@ def marca(t, v):
     """La marca que sustituye al valor 'v'. Una palabra dudosa ('Girasol2031', 'Xk29fj3') o con forma de clave lleva un número,
     para que dos nombres distintos no queden iguales: el mismo texto, el mismo número en toda la corrida. Sale del orden, no dice
     nada del texto."""
+    t = 'candidate' if t == 'nearby' else t
     if t == 'candidate' and (DUDOSO_RE.match(v) or seguro(v)):
         t += str(NUMEROS.setdefault(v, len(NUMEROS) + 1))
     return '<REDACTED:%s>' % t
@@ -758,6 +759,10 @@ PROPIAS = [(p, re.compile(x, re.I)) for p, x in (
     (' -c', r'\bsnmp(?:walk|bulkwalk|get|getnext|bulkget|table|set)\s.{0,300}?-c\s*(?P<v>[^\s<-]\S*)'),
     ('sshpass', r'\bsshpass\s+-p\s*(?P<v>[^\s<]\S*)'),
     ('authorization', r'\bAuthorization:\s*(?:Bearer|Basic|Digest)\s+(?P<v>[^\s<]\S*)'),
+    # el token es parte de la dirección: Telegram; Slack, Discord y Teams
+    ('/bot', r'(?<!/)/bot\d+:(?P<v>[^\s/"\'\\<]+)'),
+    ('hook', r'(?:hooks\.slack\.com/[a-z]+|discord(?:app)?\.com/api/webhooks|webhook\.office\.com/webhookb2)/'
+     r'(?P<v>[^\s"\'\\<]+)'),
     ('ws', r'\bwss?://[^\s+]+\+(?P<v>[^\s+\'"<]+)'))]
 SNMP3_RE = re.compile(r'(?<![\w-])(?:auth|priv)\s+(?:md5|sha(?:-?\d+)?|des|3des|aes(?:[- ]?\d+)?)\s+'
      r'(?P<v>(?!localized|encrypted|priv\b|<|\d{1,3}\s)\S+)', re.I)
@@ -774,7 +779,7 @@ _PISTAS = RAICES | frozenset('contrase plain auth priv action snmp radius tacacs
                              'login admin root acceso cuenta octet'.split())
 PISTAS = tuple(sorted(x for x in _PISTAS if not any(o != x and o in x for o in _PISTAS))) + (
     ' -u', ' aaa ', 'aaa-server', 'mail server', 'mail-server', 'wss://', 'mobility', 'simple-text', 'type simple',
-    ' spi ')
+    ' spi ', '/bot', 'hook')
 
 
 def _limpio(t):
@@ -845,8 +850,14 @@ def _parametro(line, tok):
     return tok[2].endswith('=') and bool(line[tok[1]:tok[1] + 1].strip())
 
 
+def _anuncia_texto(w):
+    """True si la palabra anuncia una clave en un texto, también en plural ('credenciales'). 'SRV_KEY' es un nombre."""
+    return es_clave(w) and es_sintaxis(w, True) or re.sub(r'e?s$', '', w.lower()) in RAICES
+
+
 def _en_texto(line, completa, desde, tabla):
-    """Valores dentro de un texto libre. Lo que podría ser un nombre es un candidato: se tapa solo en su línea."""
+    """Valores dentro de un texto libre. Lo que podría ser un nombre es un candidato: se tapa solo en su línea. 'nearby' es lo
+    que tiene forma de clave sin estar junto a la palabra: puede ser un equipo o un modelo, y no se busca en ningún otro lugar."""
     out, regla = [], REGLA_RE.search(line)
     partes = [(max(a, desde), b) for a, b in campos(line) if b > desde]
     for rx in TABLA_RES if tabla else TEXTO_RES + (TEXTO_PAR_RE,):
@@ -863,14 +874,26 @@ def _en_texto(line, completa, desde, tabla):
                 continue
             a = m.start('v')   # 'clave Zx7kQm41pT del radio': solo la palabra que no puede ser otra cosa
             out += [(a + x.start(), a + x.end(), 'candidate') for x in fuerte] or [(a, a + len(v), 'candidate')]
+    # 'PSK sucursal Norte: Zx7kQm41pT': la palabra que sigue no siempre es la clave. Si sí lo es, no se busca más
+    ya = {i: seguro(line[p:q]) for p, q, _t in out for i in range(p, q)}
+    anuncian = [(x, y) for x, y in con_raiz(line) if x >= desde and _anuncia_texto(line[x:y]) and not depurable(line[x:y])]
+    for (x, k), (fin, _y) in zip(anuncian, anuncian[1:] + [(len(line), 0)]):
+        fin = min(fin, campos(line)[campo_de(line, x)][1])
+        corte = re.search(r'\s{2}', line[k:fin]) if tabla else None
+        fin = k + corte.start() if corte else fin
+        if not any(ya.get(i) for i in range(k, fin)):
+            out += [w.span() + ('nearby',) for w in SUELTA_RE.finditer(line, k, fin) if depurable(w.group(0)) and
+                    '<REDACTED' not in w.group(0) and not any(i in ya for i in range(*w.span()))]
     return sorted(set(out))
 
 
-def valores(line, config, top='', tecleado=False, libre=False):
-    """[(inicio, fin, tipo)] de los valores en posición de secreto de una línea (_valores)."""
+def valores(line, config, top='', tecleado=False, libre=False, lejos=False):
+    """[(inicio, fin, tipo)] de los valores en posición de secreto de una línea (_valores). Con 'lejos', también los
+    'nearby': se tapan en su línea y no se registran."""
     fuera, suyos = aparte(line)
     otros = [recortar(line, a, b, config) + (t,) for a, b, t in _valores(fuera, config, top, tecleado, libre)]
-    return otros + [x for x in suyos if not any(a < x[1] and x[0] < b for a, b, _t in otros)]
+    out = otros + [x for x in suyos if not any(a < x[1] and x[0] < b for a, b, _t in otros)]
+    return out if lejos else [x for x in out if x[2] != 'nearby']
 
 
 # Dónde escribe un equipo el nombre de una regla, una política, una zona, un objeto o un grupo, que puede llevar espacios: FTD,
@@ -1010,7 +1033,7 @@ def _valores(line, config, top, tecleado, libre):
     if libre != 'table':
         line, citados = textos_citados(line)
         for a, b in citados:   # el espacio hace que la primera palabra no sea el inicio de una orden
-            out += [(a + x - 1, a + y - 1, t) for x, y, t in valores(' ' + original[a:b], config, '', tecleado, True)]
+            out += [(a + x - 1, a + y - 1, t) for x, y, t in valores(' ' + original[a:b], config, '', tecleado, True, True)]
     texto = inicio_texto(line, libre)
     raiz = MIRA_RE.search(low) is not None
     completa, line = line, sin_nombres(line, config, texto, tecleado)
@@ -1052,7 +1075,8 @@ def _valores(line, config, top, tecleado, libre):
         t = _limpio(raw.rstrip('=').lstrip('([{'))
         if raw[:1] in '"\'' and ' ' in raw.strip():   # puede citar un comando ('%ASA-5-111008: ... executed the ...')
             a = toks[i - 1][0] + 1
-            out += [(a + x, a + y, tp if orden else 'candidate') for x, y, tp in valores(raw[1:-1], config, top)]
+            out += [(a + x, a + y, tp if orden or tp == 'nearby' else 'candidate')
+                    for x, y, tp in valores(raw[1:-1], config, top, lejos=True)]
             continue
         citada = raw[:1] in '"\'' and i < n and toks[i][2][:1] in (':', '=')   # JSON: "psk": "X"
         if raw[:1] == '<' or raw[:1] in '"\'' and not citada:
@@ -1128,7 +1152,7 @@ def _valores(line, config, top, tecleado, libre):
 def tapar(line, config, top='', tecleado=False, libre=False):
     """(línea tapada, [(valor, tipo, cifrado)]) según el primer reconocedor. 'cifrado' es la cifra que precede al valor
     ('7' en 'key 7 0822...'), o None."""
-    vs = sorted(set(valores(line, config, top, tecleado, libre)), key=lambda x: (x[0], -x[1], x[2]))
+    vs = sorted(set(valores(line, config, top, tecleado, libre, True)), key=lambda x: (x[0], -x[1], x[2]))
     out, pos, hallados = [], 0, []
     for a, b, t in vs:
         if a < pos or '<REDACTED' in line[a:b]:

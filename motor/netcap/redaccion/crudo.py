@@ -63,7 +63,8 @@ RAW_SECRET_CMD_RE = re.compile(
     r'\bkeys?\b|key-?chain|keyring|key-string|private-key|community|passw|secret|\bpsk\b|pre-?shared|credential|'
     r'\bsnmp\b|\b(?:standby|vrrp|glbp|hsrp)\b(?!.*\bbrief\b)|wireguard|hotspot|e-mail|\bemail\b|\bscripts?\b|scheduler|'
     r'archive|\bcat\b|\bmore\b|\btype\b|\btech(?:-support)?\b|backup|\bwlan\b(?!.*\bsummary\b)|security-profile|'
-    r'\bwifi\s+security|\bwireless\s+security|ldap|ipsec\s+(?:identity|peer|installed-sa)|\bradius\s+print',
+    r'\bwifi\s+security|\bwireless\s+security|ldap|ipsec\s+(?:identity|peer|installed-sa)|'
+    r'\bradius\s+pr(?:i|in|int)?\b|\buser-manager\b|\bsmb\s+users?\b|\bcontainer\s+envs\b|\bev\w*\s+man\w*\s+env',
     re.I)
 
 
@@ -79,15 +80,15 @@ def ver(text):
 def tramos(text, visto=None):
     """[(inicio, fin, tipo)] de lo que ven los dos reconocedores en una línea que no es configuración, sin traslapes: lo que
     uno olvide lo tapa el otro. 'visto' es ver(text), si ya se tiene."""
-    uno, otro = visto or ver(text)
-    low, out = minusculas(text), list(uno)
+    otro = (visto or ver(text))[1]
+    low, out = minusculas(text), valores(text, False, lejos=True)
     es = ()
     if 'clave' in low or 'contrase' in low:
         fuera = aparte(text)[0]   # 'remark rule-id 5: L7 RULE: Clave Bancaria' es un nombre
         # dentro de unas comillas, hasta que se cierran: 'label "USER_RULE: Clave Norte" label "id:17"'
         es = [m.group('v').split('"')[0] if fuera.count('"', 0, m.start('v')) % 2 else m.group('v')
               for a, b in campos(fuera) for m in RAW_EXTRA_ES_RE.finditer(fuera, a, b)]
-    if not (uno or otro or es):
+    if not (out or otro or es):
         return []
     # el mismo valor, repetido en la línea, se tapa todas las veces
     enteros = {text[a:b]: t for a, b, t in out if b - a >= 4 and (t != 'candidate' or depurable(text[a:b]))}
@@ -182,7 +183,7 @@ def raw_block_secret_reason(cmd):
     for rx, why in RAW_BLOCKED_RES:
         if rx.search(low):
             return 'the command shows secrets (%s)' % why
-    if RAW_SECRET_CMD_RE.search(low.split('|')[0]):
+    if RAW_SECRET_CMD_RE.search(low.split('|')[0].replace('/', ' ')):   # RouterOS 7: '/radius/print'
         return 'the command may show secrets'
     return ''
 

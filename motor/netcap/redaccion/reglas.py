@@ -247,8 +247,8 @@ REDACTION_RULES = [
     RedactionRule('storage_key', r'^\s*storage-key\s+' + _V, CISCO, cred='key', shape=_shape_fixed, flags=_I),
     RedactionRule('eigrp_key', r'^\s*authentication\s+key\s+eigrp\s+\d+\s+' + _T + _V, CISCO, cred='key', flags=_I),
     # 'test aaa' en EXEC: la contraseña es un argumento posicional
-    RedactionRule('password', r'^\s*test\s+aaa\s+group\s+\S+\s+(?:server\s+\S+\s+)?\S+\s+' + _V, CISCO, cred='key',
-                  flags=_I),
+    RedactionRule('password', r'^\s*test\s+aaa\s+(?:group\s+\S+\s+(?:server\s+\S+\s+)?|server\s+\S+\s+\S+\s+)'
+                  r'(?:vrf\s+\S+\s+)?\S+\s+' + _V, CISCO, cred='key', flags=_I),
     RedactionRule('password', r'^\s*test\s+aaa-server\s+.*?\bpassword\s+' + _V, CISCO, cred='key', flags=_I),
     # authentication-key genérico (OSPF de interfaz, IS-IS, NTP sin algoritmo, etc.)
     RedactionRule('authentication_key', r'(?<![\w-])authentication-key\s+(?:\d+\s+(?=\S+\s+\S))?'
@@ -282,7 +282,8 @@ REDACTION_RULES = [
                   r'passphrase|wpa-pre-shared-key|wpa2-pre-shared-key|pre-shared-key|preshared-key|ipsec-secret|'
                   r'authentication-key|trap-community|tcp-md5-key|mschapv2-password|static-key-\d|auth-key|enc-key|psk)='
                   # 1.2.5: un valor cortado ('valor\' o 'valor\n' y el resto tras espacios, sin '=') es un solo valor
-                  r'(?P<v>(?!"?<REDACTED)"[^"]*"|[^\s]*\\n?\s+[^\s=]+(?=\s|$)|[^\s]+)', ('routeros',), cred='key'),
+                  # y uno entre comillas llega hasta el corte
+                  r'(?P<v>(?!"?<REDACTED)"[^"]*(?:"|\\$)|[^\s]*\\n?\s+[^\s=]+(?=\s|$)|[^\s]+)', ('routeros',), cred='key'),
     RedactionRule('snmp_community', r'^\s*trap-community:\s*' + _V, ('routeros',), cred='snmp'),
     RedactionRule('snmp_community', r'(?<![\w-])name=(?P<v>(?!"?<REDACTED)"[^"]*"|[^\s]+)', ('routeros',),
                   context=_ctx_routeros_snmp, cred='snmp'),
