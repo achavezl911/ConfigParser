@@ -361,7 +361,7 @@ De memoria, sin una captura real que lo confirme:
 - **C08-1. Marcas de VLAN de Dell.** Solo se vio `*` en una muestra; `@`, `M`, `R`, `P`, `C`, `I`, `G`, `O` y `Vx` salen de la leyenda.
 - **C08-2. pfsync sin `syncpeer`** usa multicast, el valor de fábrica: HA-02 solo mira la portadora de su interfaz.
 - **C08-3. `Virtual-Template`, `Virtual-Access` y `NVI`** están abajo sin que sea una falla: no dan ST-03.
-- **C08-4. Failover del ASA.** Un enlace `Failed` da ST-02. Cualquier otro estado que no sea `up`, y una interfaz vigilada que no esté `Normal`, `Failed` ni `No Link`, deja ST-02 en parte.
+- **C08-4. Failover del ASA.** Un enlace `Failed` da ST-02. Cualquier otro estado que no sea `up`, y una interfaz vigilada que no esté `Normal`, `Failed` ni `No Link`, deja ST-02 en parte. `Failover Off` da ST-02 si la salida trae el enlace de failover configurado: es un par en el que nadie toma el relevo. Sin enlace es un equipo solo.
 
 ## Plano de administración (1.8.0)
 

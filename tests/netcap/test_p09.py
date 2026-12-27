@@ -545,6 +545,16 @@ class TestEnganche(_Corrida):
             self.assertEqual(h, [('failover', 'Degraded failover: Secondary %s.' % estado)])
             self.assertEqual(self.gravedad(), ['high'], estado)
 
+    def test_st02_apagado(self):
+        """Apagado en un par (con su enlace configurado) nadie toma el relevo; en un equipo solo es lo normal."""
+        texto = 'Degraded failover: it is turned off, with the failover link FOLINK configured.'
+        for apagado in ('Failover Off ', 'Failover Off (pseudo-Standby)'):
+            for lan, malo in (('FOLINK GigabitEthernet0/3 (up)', True), ('FOLINK GigabitEthernet0/3 (Failed - No Switchover)', True),
+                              ('not Configured', False)):
+                h = self.failover([apagado, 'Failover unit Primary', 'Failover LAN Interface: ' + lan], 'ST-02')
+                self.assertEqual(h, [('failover', texto)] if malo else [], (apagado, lan))
+                self.assertEqual(self.gravedad(), ['high'] if malo else [], (apagado, lan))
+
     def test_st02_interfaz_caida(self):
         for estado, malo in (('Failed (Monitored)', True), ('No Link (Waiting)', True), ('Failed', True),
                              ('No Link (Not-Monitored)', False), ('Normal (Monitored)', False)):

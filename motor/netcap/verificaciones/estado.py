@@ -118,6 +118,10 @@ class Estado(object):
                 if not bad:   # con una unidad caída, sus interfaces salen 'Unknown'
                     dudas += ['%s interface %s: %s' % (h['role'], x, estado) for h in hosts for x, estado in h['estados'].items()
                               if x not in h['caidas'] and not _FAILOVER_BIEN_RE.search(estado)]
+            else:   # apagado: con su enlace configurado es un par en el que nadie toma el relevo; sin él, un equipo solo
+                for nombre in [x[1] for x in fo.get('enlaces') or () if x[0] == 'failover']:
+                    self.add('ST-02', 'high', did, 'failover', 'Degraded failover: it is turned off, with the failover link %s '
+                             'configured.' % nombre, fo['ref'])
             self.cover(did, 'ST-02', not dudas, fuentes.PARTE + 'not confirmed by the device: ' + '; '.join(dudas[:3]) +
                        ('; and %d more' % (len(dudas) - 3) if len(dudas) > 3 else '') if dudas else 'evaluated')
         else:
