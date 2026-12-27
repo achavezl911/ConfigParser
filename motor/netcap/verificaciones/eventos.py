@@ -8,6 +8,7 @@ from ..constantes import CLEAR_ADMIN_PORTS, EXTERNAL_LIKE, INDUSTRIAL_PORTS, INF
 from ..util import host_key
 from ..fuentes import PARTE
 from ..ipv4 import is_ipv4
+from ..redaccion.contexto import tiene_raiz
 from ..redaccion.crudo import tapar_nombre
 from .ayudas import NOTE_INFERRED_DOMAIN
 
@@ -69,18 +70,41 @@ class ReglasConocidas(object):
         entero = norm_rule(tapar_nombre(texto or ''))
         if entero in self.nombres:
             return [entero], False
-        partes = (texto or '').split(',')
-        out, ajena, i = collections.OrderedDict(), False, 0
-        while i < len(partes):
-            uno = norm_rule(tapar_nombre(partes[i]))
-            juntos = ((n, norm_rule(tapar_nombre(','.join(partes[i:i + n])))) for n in self.tramos.get(uno, ()))
-            n, nombre = next((x for x in juntos if x[1] in self.nombres), (1, uno))
+        out, ajena = collections.OrderedDict(), False
+        for _i, _n, nombre in self._trozos((texto or '').split(',')):
             if nombre in self.nombres:
                 out[nombre] = True
             elif nombre not in ('', ACCION_POR_DEFECTO):
                 ajena = True
-            i += n
         return list(out), ajena
+
+    def _trozos(self, partes):
+        """[(primera parte, cuántas, nombre)] de cada regla de la lista."""
+        out, i = [], 0
+        while i < len(partes):
+            uno = norm_rule(tapar_nombre(partes[i]))
+            juntos = ((n, norm_rule(tapar_nombre(','.join(partes[i:i + n])))) for n in self.tramos.get(uno, ()))
+            n, nombre = next((x for x in juntos if x[1] in self.nombres), (1, uno))
+            out.append((i, n, nombre))
+            i += n
+        return out
+
+    def tapa(self, texto):
+        """1.8.0 (C-05): la columna de la regla, tapada. Una regla conocida, como en la política; lo demás se mira junto, porque la
+        coma puede ser de su nombre ('Clave SAT, Xk29fj3')."""
+        entero, partes = tapar_nombre(texto), texto.split(',')
+        if norm_rule(entero) in self.nombres:
+            return entero
+        out, antes = [], 0   # antes: dónde empieza lo que no es una regla conocida
+        for i, n, nombre in self._trozos(partes) + [(len(partes), 0, '')]:
+            if nombre in self.nombres or not n:
+                if antes < i:   # tras una regla conocida con una palabra clave, también
+                    previa = ','.join(partes[:antes] + [''])
+                    out.append(tapar_nombre(','.join(partes[antes:i])) if not tiene_raiz(previa) else
+                               tapar_nombre('clave ' + ','.join(partes[antes:i]))[6:])
+                out += [tapar_nombre(','.join(partes[i:i + n]))] * bool(n)
+                antes = i + n
+        return ','.join(out)
 
 
 def event_rules(texto, conocidas):
@@ -88,9 +112,23 @@ def event_rules(texto, conocidas):
     return ReglasConocidas(conocidas).lee(texto)[0]
 
 
-def flow_rows(run):
-    """Filas de flows.csv con dominios resueltos por zona (o por IP). `domain_inferred`: alguno salió del nombre."""
+def nombres_de_reglas(equipos):
+    """Los nombres de las reglas de las políticas de esos equipos."""
+    for dev in equipos:
+        for meta in dev.acl_meta.values():
+            for x in meta.get('rule_names', {}).values():
+                yield x
+        for r in (dev.acc or {}).get('rules', []):
+            yield r['name']
+        for r in (getattr(dev, 'acp', None) or {}).get('reglas', []):   # la del PDF
+            yield r['nombre']
+
+
+def flow_rows(run, reglas=()):
+    """Filas de flows.csv con dominios resueltos por zona (o por IP). `domain_inferred`: alguno salió del nombre. reglas: los
+    nombres de las políticas capturadas; el evento que no nombra ninguna se tapa mirando entera su columna."""
     out = []
+    conocidas = ReglasConocidas(tapar_nombre(x or '') for x in reglas)
     for key, acc in run.flows.items():
         device, sz, dz, sip, dip, proto, port, action, rule = key
         did = host_key(device)
@@ -107,7 +145,7 @@ def flow_rows(run):
         out.append({'device': device, 'src_zone': sz, 'dst_zone': dz, 'src_domain': src, 'dst_domain': dst,
                     'src_ip': sip, 'dst_ip': dip, 'protocol': proto,
                     'dst_port': port, 'app': ';'.join(sorted(acc['apps'])), 'action': action,
-                    'rule': ','.join(tapar_nombre(x) for x in rule.split(',')),
+                    'rule': conocidas.tapa(rule),
                     'connections': acc['connections'], 'initiator_bytes': acc['initiator_bytes'],
                     'responder_bytes': acc['responder_bytes'], 'first_seen': acc['first_seen'] or '',
                     'last_seen': acc['last_seen'] or '', 'ref': acc['ref'], 'device_id': did,

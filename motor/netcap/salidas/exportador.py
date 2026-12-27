@@ -5,11 +5,12 @@ import collections
 import csv
 import io
 import os
+import re
 import shutil
 import zipfile
 
 from ..constantes import WRITE_FATAL_TEXT, FatalError
-from ..util import _cell, _is_link_or_junction, fs_path
+from ..util import _cell, _is_link_or_junction, fs_path, safe_name
 from ..consolidacion import _one_line
 
 
@@ -17,6 +18,14 @@ from ..consolidacion import _one_line
 # (p. ej. acp/) se agregan en Exporter.external_dirs. Todas las demás son comunes.
 DERIVED_DIRS = ('raw_sanitized', 'configs_sanitized', 'devices')
 MAX_DERIVED_FAILURES = 20
+
+# 1.8.0 (D-153): el paquete se escribe con este nombre y solo al final, comprobado, toma el suyo
+ZIP_TMP = '.tmp'
+ZIP_BAD = 5   # errno (EIO) de un paquete que no se lee igual que se escribió
+
+# 1.8.0 (D-150): lo que una hoja de cálculo toma por fórmula, salvo que sea un número. Los apóstrofos del principio
+# cuentan para que csv_restore devuelva siempre el texto original.
+_CSV_FORMULA_RE = re.compile(r"'*(?![+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z)[=+\-@]")
 
 
 def is_disk_full(exc):
@@ -29,6 +38,56 @@ def write_fatal(exc):
     return FatalError(WRITE_FATAL_TEXT % (type(exc).__name__, exc.errno if exc.errno is not None else '-'))
 
 
+def csv_protect(cell):
+    """1.8.0 (D-150): la celda con un apóstrofo delante si una hoja de cálculo la tomaría por fórmula."""
+    return "'" + cell if _CSV_FORMULA_RE.match(cell) else cell
+
+
+def csv_restore(cell):
+    """Inversa de csv_protect. Una celda de un paquete anterior a la 1.8.0, sin apóstrofo, queda igual."""
+    return cell[1:] if cell[:1] == "'" and _CSV_FORMULA_RE.match(cell) else cell
+
+
+class SafeNames(object):
+    """1.8.0 (D-151, D-152): nombres de los archivos y carpetas de export/ que salen de la captura (equipo, archivo de
+    entrada). Pasan por el mismo tapado de secretos y el mismo seudónimo que el contenido, en ese orden, y dentro de
+    una carpeta no se repiten: el segundo lleva _2. Todo nombre que venga de la captura se pide aquí."""
+
+    def __init__(self, pseudo=None, scrub=None):
+        self.pseudo = pseudo
+        self.scrub = scrub
+        self._used = {}    # carpeta -> claves tomadas
+
+    def clean(self, original):
+        """Nombre seguro de original, sin secretos conocidos y, con seudónimos, sin IPv4. Puede repetirse."""
+        name = original
+        if self.scrub is not None:
+            name = self.scrub(name, False)
+        if self.pseudo is not None:
+            name = self.pseudo.name(name)
+        return self.path(safe_name(name))
+
+    def path(self, rel):
+        """rel como lo citan el contenido y el índice del paquete, que pasan por el seudónimo: un número agregado al
+        nombre (sw_1_2_3 y la línea 40) puede formar una dirección. Se usa en toda ruta que se arma con piezas."""
+        return rel if self.pseudo is None else self.pseudo.apply(rel)
+
+    def unique(self, folder, original, keep_ext=False):
+        """clean(original), o con _2, _3... si ya se dio ese nombre en folder; con keep_ext, antes de la extensión."""
+        used = self._used.setdefault(folder, set())
+        name, n = self.clean(original), 1
+        base, ext = os.path.splitext(name) if keep_ext else (name, '')
+        while name.lower().rstrip('.') in used:   # Windows no distingue mayúsculas ni el punto final
+            n += 1
+            name = self.path('%s_%d%s' % (base, n, ext))
+        used.add(name.lower().rstrip('.'))
+        return name
+
+    def assign(self, folder, originals):
+        """{original: nombre único en folder}. Se reparten en orden alfabético: el de llegada no cambia nada."""
+        return collections.OrderedDict((o, self.unique(folder, o)) for o in sorted(set(originals)))
+
+
 class Exporter(object):
     """Escribe solo dentro de --output; aplica la seudonimización a todo lo que va a export/."""
 
@@ -38,6 +97,7 @@ class Exporter(object):
         self.local_dir = os.path.join(outdir, 'local_only')
         self.pseudo = pseudo
         self.scrub = scrub   # callable(texto, xml) -> texto con los valores secretos conocidos redactados
+        self.names = SafeNames(pseudo, scrub)   # 1.8.0 (D-151, D-152)
         self.written = []
         self.external_dirs = set()   # 1.6.0 (D40): carpetas de los manejadores externos (derivadas)
         self.not_written = []        # 1.6.0 (D40): [{'path', 'type', 'errno', 'source'}]
@@ -88,7 +148,8 @@ class Exporter(object):
         return True
 
     def csv(self, rel, columns, rows):
-        """CSV UTF-8 con BOM, escrito por tramos de filas (sin armar el archivo completo en memoria)."""
+        """CSV UTF-8 con BOM, escrito por tramos de filas (sin armar el archivo completo en memoria). Cada celda pasa
+        por csv_protect; quien lea estas tablas de vuelta usa read_back."""
         def write(path):
             with open(path, 'w', encoding='utf-8-sig', newline='') as fh:
                 buf = io.StringIO()
@@ -96,7 +157,7 @@ class Exporter(object):
                 w.writerow(columns)
                 n = 0
                 for r in rows:
-                    w.writerow([_one_line(_cell(r.get(c))) for c in columns])
+                    w.writerow([csv_protect(_one_line(_cell(r.get(c)))) for c in columns])
                     n += 1
                     if n >= 2000:
                         fh.write(self._csv_chunk(buf.getvalue()))
@@ -106,6 +167,13 @@ class Exporter(object):
                 fh.write(self._csv_chunk(buf.getvalue()))
         if self._guarded(self.export_dir, rel, write):
             self.written.append(rel)
+
+    @staticmethod
+    def read_back(tables):
+        """1.8.0 (D-150): {tabla: filas} leídas de los CSV de un paquete, con las celdas como eran antes de
+        csv_protect."""
+        return dict((name, [dict((k, csv_restore(v) if isinstance(v, str) else v) for k, v in row.items())
+                            for row in rows]) for name, rows in tables.items())
 
     def _csv_chunk(self, text):
         if self.scrub is not None:
@@ -138,7 +206,25 @@ class Exporter(object):
 
 
 def write_zip(src_dir, zip_path):
-    """ZIP determinista: orden fijo y fecha fija."""
+    """ZIP determinista: orden fijo y fecha fija.
+
+    1.8.0 (D-153): se escribe en zip_path + ZIP_TMP, se cierra, se vuelve a abrir para comprobarlo y solo entonces toma
+    su nombre: si el proceso muere a la mitad, no hay un zip_path que parezca entero. Ante un error o una interrupción,
+    el temporal se borra."""
+    tmp = fs_path(zip_path + ZIP_TMP)
+    try:
+        _write_zip(src_dir, tmp)
+        os.replace(tmp, fs_path(zip_path))
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass   # no se llegó a crear, o está tomado: con este nombre no pasa por el paquete
+        raise
+
+
+def _write_zip(src_dir, tmp):
+    """Escribe el ZIP en tmp, lo lleva al disco y comprueba que se lee entero."""
     entries = []
     for root, _dirs, files in os.walk(fs_path(src_dir)):
         for f in files:
@@ -146,13 +232,24 @@ def write_zip(src_dir, zip_path):
             rel = os.path.relpath(full, fs_path(src_dir)).replace(os.sep, '/')
             entries.append((rel, full))
     entries.sort()
-    with zipfile.ZipFile(fs_path(zip_path), 'w', zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zf:
         for rel, full in entries:
             zi = zipfile.ZipInfo('export/' + rel, date_time=(1980, 1, 1, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
             with open(fs_path(full), 'rb') as fh:
                 zf.writestr(zi, fh.read())
+    with open(tmp, 'r+b') as fh:   # el nombre definitivo no puede llegar al disco antes que el contenido
+        os.fsync(fh.fileno())
+    try:
+        with zipfile.ZipFile(tmp) as zf:
+            whole = zf.testzip() is None and zf.namelist() == ['export/' + rel for rel, _full in entries]
+    except OSError:
+        raise
+    except Exception:   # BadZipFile, zlib.error...: el disco no devolvió lo que se escribió
+        whole = False
+    if not whole:
+        raise OSError(ZIP_BAD, 'zip')
 
 
 def prepare_output(outdir, overwrite):
@@ -170,7 +267,7 @@ def prepare_output(outdir, overwrite):
                     raise FatalError('--output has a link or junction at %s/; use another output folder.' % name)
                 if os.path.isdir(fs_path(p)):
                     shutil.rmtree(fs_path(p))
-            for name in ('export.zip', 'export.zip.sha256'):
+            for name in ('export.zip', 'export.zip.sha256', 'export.zip' + ZIP_TMP):
                 p = os.path.join(outdir, name)
                 if os.path.isfile(fs_path(p)):
                     os.remove(fs_path(p))

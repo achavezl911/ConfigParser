@@ -187,7 +187,7 @@ def depurable(v):
 # Una palabra con cifras que no es una dirección (IPv4, IPv6, MAC, 6/443)
 DUDOSO_RE = re.compile(r'^(?=\S*\d)(?!(?:\d{1,3}\.){3}\d{1,3}(?:[/-][\d./]+)?$|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}$|\d+/\d+$|'
                        r'[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,}(?:/\d+)?$)[^\s<]\S{3,}$')
-NUMEROS = {}   # texto dudoso tapado -> su número, por orden de aparición en la corrida (pipeline la empieza vacía)
+NUMEROS = {}   # texto tapado como 'candidate' -> su número, por orden de aparición en la corrida (pipeline la empieza vacía)
 
 
 def seguro(v):
@@ -196,11 +196,18 @@ def seguro(v):
 
 
 def marca(t, v):
-    """La marca que sustituye al valor 'v'. Una palabra dudosa ('Girasol2031', 'Xk29fj3') lleva un número, para que dos nombres
-    distintos no queden iguales: el mismo texto, el mismo número en toda la corrida. Sale del orden, no dice nada del texto."""
-    if t == 'candidate' and DUDOSO_RE.match(v) and not seguro(v):
+    """La marca que sustituye al valor 'v'. Una palabra dudosa ('Girasol2031', 'Xk29fj3') o con forma de clave lleva un número,
+    para que dos nombres distintos no queden iguales: el mismo texto, el mismo número en toda la corrida. Sale del orden, no dice
+    nada del texto."""
+    if t == 'candidate' and (DUDOSO_RE.match(v) or seguro(v)):
         t += str(NUMEROS.setdefault(v, len(NUMEROS) + 1))
     return '<REDACTED:%s>' % t
+
+
+def numerar(numeros):
+    """Vuelve a esa numeración: se miró una línea sin escribir el resultado."""
+    NUMEROS.clear()
+    NUMEROS.update(numeros)
 
 
 def partes_depurables(v):
@@ -327,6 +334,84 @@ PISTAS_TEXTO = ('descr', 'name', 'remark', 'comment', 'note', 'alias', 'label', 
 
 
 DE_LA_CLAVE_RE = re.compile(r'(?i)(?:wifi|wlan|ssid|vpn)$')
+# 1.8.0 (C-05): tras una palabra que anuncia una clave, 'x=V' solo es otro campo si x es uno de estos, los que escriben
+# RouterOS ('print', /export) y FortiGate; si no, es parte de la contraseña ('comment=clave de wifi bomba=V type=ether').
+# Un campo que falte aquí se tapa solo ahí, tras la palabra.
+CAMPOS_DE_TEXTO = frozenset("""
+comment name msg message description descr label alias detail reason logdesc note remark location contact ssid title banner
+motd log-prefix
+""".split())
+CAMPOS_CONOCIDOS = CAMPOS_DE_TEXTO | frozenset("""
+default-name type mtu actual-mtu l2mtu max-l2mtu mac-address orig-mac-address address addresses network netmask broadcast
+interface actual-interface interfaces interface-list in-interface out-interface in-interface-list out-interface-list
+disabled running slave dynamic invalid inactive active enabled status state arp arp-timeout loop-protect
+loop-protect-status loop-protect-send-interval loop-protect-disable-time last-link-up-time last-link-down-time link-downs
+rx-byte tx-byte rx-packet tx-packet rx-drop tx-drop rx-error tx-error tx-queue-drop fp-rx-byte fp-tx-byte fp-rx-packet
+fp-tx-packet rate speed full-duplex auto-negotiation advertise bandwidth switch cable-settings poe-out poe-priority
+poe-voltage sfp-rate-select sfp-shutdown-temperature rx-flow-control tx-flow-control
+vlan-id vlan-ids vlan-filtering vlan-mode vlan-header use-service-tag tagged untagged current-tagged current-untagged bridge
+pvid frame-types ingress-filtering hw hw-offload horizon edge point-to-point path-cost internal-path-cost priority
+protocol-mode ageing-time auto-mac admin-mac max-message-age forward-delay transmit-hold-count igmp-snooping dhcp-snooping
+trusted learn role port ports designated-bridge root-path-cost bonding slaves primary mode transmit-hash-policy lacp-rate
+link-monitoring mii-interval master
+dst-address src-address dst-port src-port any-port dst-address-list src-address-list address-list list protocol chain
+action jump-target reject-with connection-state connection-nat-state connection-mark new-connection-mark packet-mark
+new-packet-mark routing-mark new-routing-mark passthrough to-addresses to-ports in-bridge-port out-bridge-port icmp-options
+tcp-flags tcp-mss new-mss limit dst-limit log bytes packets hits timeout creation-time place-before ipsec-policy layer7-protocol
+gateway gateway-status immediate-gw check-gateway distance scope target-scope pref-src routing-table table vrf suppress-hw-offload
+router-id area area-id instance networks cost dead-interval hello-interval retransmit-interval transmit-delay
+authentication auth authentication-protocol encryption-protocol auth-method auth-algorithms enc-algorithms enc-algorithm
+hash-algorithm dh-group pfs-group lifetime lifebytes proposal proposal-check peer peers profile policy-template-group
+generate-policy exchange-mode send-initial-contact nat-traversal dpd-interval dpd-maximum-failures my-id remote-id match-by
+sa-src-address sa-dst-address tunnel level ipsec-protocols template group remote-address local-address remote-as local-as
+remote-port local-port remote.address local.address remote.as local.role as update-source multihop ttl hold-time keepalive-time
+keepalive keepalive-timeout nexthop-choice route-reflect default-originate redistribute-connected redistribute-static
+redistribute-ospf redistribute-other-ospf redistribute-bgp redistribute-rip distribute-default metric-default
+metric-connected metric-static metric-rip metric-bgp metric-other-ospf in-filter out-filter output.network
+adjacency dr-address backup-dr-address state-changes ls-retransmits ls-requests db-summaries
+listen-port endpoint endpoint-address endpoint-port current-endpoint-address current-endpoint-port allowed-address
+persistent-keepalive last-handshake rx tx connect-to user users service services caller-id default-profile use-encryption
+only-one change-tcp-mss use-compression max-mru mrru max-mtu add-default-route default-route-distance use-peer-dns use-peer-ntp
+dial-on-demand service-name ac-name encoding uptime idle-time last-logged-in last-logged-out session-timeout
+policy permissions read-access write-access security trap-version trap-target engine-id
+band channel channel-width frequency country installation wireless-protocol wps-mode radio-name antenna-gain tx-power
+security-profile authentication-types unicast-ciphers group-ciphers management-protection hide-ssid default-authentication
+default-forwarding max-station-count distance-mode multicast-helper signal-strength tx-rate rx-rate
+address-pool pool ranges next-pool lease-time server dhcp-option boot-file-name dns-server wins-server ntp-server domain
+host-name client-id active-address active-mac-address active-client-id active-server expires-after last-seen always-broadcast
+servers allow-remote-requests cache-size cache-max-ttl cname text time date start-date start-time interval next-run run-count
+on-event source owner dont-require-permissions last-started topics prefix remote bsd-syslog syslog-facility syslog-severity
+from flags options secondary vlan model serial-number routerboard revision firmware-type factory-firmware current-firmware
+upgrade-firmware
+version platform board identity board-name architecture-name factory-software software-id unpack interface-name discovered-by
+system-caps system-caps-enabled system-description age mac tls-version certificate max-sessions
+target parent queue max-limit limit-at burst-limit burst-threshold burst-time packet-marks total-queue kind size
+url src-path dst-path file file-name buffers primary-ntp secondary-ntp time-zone-name time-zone-autodetect contents
+devname devid logid subtype eventtime tz vd logtime itime srcip srcport srcintf srcintfrole srccountry srcname srcmac srcuuid
+srcserver srcfamily srchwvendor srchwversion srcswversion mastersrcmac dstip dstport dstintf dstintfrole dstcountry dstname
+dstmac dstuuid dstserver dstfamily dsthwvendor dstosname masterdstmac osname osversion devtype devcategory
+sessionid proto policyid policyname policytype poluuid trandisp transip transport tranip tranport duration sentbyte rcvdbyte
+sentpkt rcvdpkt sentdelta rcvddelta app appid appcat apprisk applist appact countapp countweb countips utmaction utmref
+crscore craction crlevel direction eventtype hostname agent referralurl method cat catdesc reqtype ref attack attackid severity
+incidentserialno virus dtype filename filehash filesize quarskip analyticscksum ui sn cfgtid cfgpath cfgobj cfgattr
+remip locip remport locport outintf cookies xauthuser xauthgroup assignip vpntunnel tunnelip tunnelid tunneltype
+stage dir init result exch nextstat rcvdbytes sentbytes interface-id ip ip6 cpu mem totalsession disk setuprate disklograte
+fazlograte fctemsname fctemssn unauthuser unauthusersource authserver profiletype
+""".split())
+CITADO_RE = re.compile(r'"(?:[^"\\]|\\.)*"|(?<==)\'[^\']*\'')
+
+
+def _anuncia(line, a, b, inicio):
+    """True si lo escrito entre 'a' y 'b' anuncia una clave, sin contar lo citado, que ya terminó. En un campo que no es de texto
+    su valor no la anuncia ('authentication-types=wpa2-psk'). 'inicio': en 'a' empieza el campo."""
+    texto = CITADO_RE.sub(' ', line[a:b])
+    if inicio:
+        nombre, igual, valor = texto.partition('=')
+        if igual and nombre.lower() in CAMPOS_CONOCIDOS:
+            if nombre.lower() not in CAMPOS_DE_TEXTO:
+                return False
+            texto = valor
+    return con_raiz(texto) != [] and any(es_clave(x) for x in re.split(r'[\s=:,;|]+', texto))
 
 
 def _es_campo(line, m, nombre):
@@ -340,17 +425,42 @@ def _es_campo(line, m, nombre):
 
 
 @recordar(16)
-def campos(line):
-    """[(inicio, fin)] de los campos de una línea con al menos dos: un texto termina donde empieza el campo siguiente, y ahí se
-    vuelve a mirar. Toda la línea si no tiene ese formato."""
-    cortes = []
+def _partir(line):
+    """(campos, parte): los campos de la línea (campos) y [(inicio, fin)] de cada V de un 'x=V' que no es otro campo, porque
+    sigue a una palabra que anuncia una clave."""
+    cortes, parte = [], []
     if '=' in line or ': ' in line:
         for grupo in 'cd':
-            suyos = [m.start(grupo) for m in CAMPO_RE.finditer(line) if m.group(grupo) and _es_campo(line, m, m.group(grupo))]
+            suyos, desde, anunciada = [], 0, False
+            for m in CAMPO_RE.finditer(line):
+                nombre = m.group(grupo)
+                if not nombre or not _es_campo(line, m, nombre):
+                    continue
+                a = m.start(grupo)
+                if grupo == 'c':
+                    anunciada = anunciada or _anuncia(line, desde, a, desde == (suyos[-1] if suyos else 0))
+                    desde = a
+                    if anunciada and line[m.end()] not in '"\'<' and not (nombre in CAMPOS_CONOCIDOS or es_clave(nombre)):
+                        parte.append((m.end(), m.end() + len(line[m.end():].split(None, 1)[0].rstrip(').,;"\''))))
+                        continue
+                    anunciada = False
+                suyos.append(a)
             if len(suyos) > 1:
                 cortes += suyos
     cortes = sorted({0, *cortes})
-    return list(zip(cortes, cortes[1:] + [len(line)]))
+    return list(zip(cortes, cortes[1:] + [len(line)])), parte
+
+
+def campos(line):
+    """[(inicio, fin)] de los campos de una línea con al menos dos: un texto termina donde empieza el campo siguiente, y ahí se
+    vuelve a mirar. Toda la línea si no tiene ese formato."""
+    return _partir(line)[0]
+
+
+def partes_de_clave(line):
+    """[(inicio, fin)] de cada V de un 'x=V' que es parte de una contraseña (_partir), también dentro de un texto citado."""
+    trozos = [(0, line)] + [(m.start() + 1, m.group(0)[1:-1]) for m in CITADO_RE.finditer(line) if '=' in m.group(0)]
+    return [(x + a, x + b) for x, t in trozos for a, b in _partir(t)[1] if b - a >= 4]
 
 
 def campo_de(line, a):
@@ -557,7 +667,7 @@ ALGORITMO_RE = re.compile(r'^(?:hmac-)?(?:md5|sha)(?:-?\d+)?(?:-\d+)*$|^hmac\S*$
 CLAVES = RAICES | frozenset('key-string pre-shared-key pre-shared-secret shared-secret plain'.split())
 # Lo que va entre la clave y su valor
 CALIFICA_RE = re.compile(
-    r'^(?:\d|\d-\S+|is|was|value|changed|to|=|:|--?|[-=]?>|ascii|hex|plain|text|encrypted|unencrypted|cleartext|clear|'
+    r'^(?:\d|\d-\S+|is|was|value|changed|to|=|:|--?|[-=]?>|ascii(?:-text)?|hex|plain|text|encrypted|unencrypted|cleartext|clear|'
     r'cipher|string|hash|des|3des|aes(?:-?\d+)?|aes-(?:cbc|gcm|cfb)-?\d*|128|192|256|local|remote|key-string|'
     r'set-key|add|create|snmp|(?:hmac-?)?(?:md5|sha)(?:-?\d+)*|ro|rw|hmacsha|hmacmd5|aescfb128)$', re.I)
 # Después de una clave significa que no hay valor; dentro del valor, que terminó
@@ -687,7 +797,27 @@ def _anunciado(toks, j):
     return None
 
 
-PALABRAS_RE = re.compile(r'"[^"]*"|\'[^\']*\'|[^\s=]+(?:=+(?=\s|$)|=)?|=')
+# 1.8.0 (C-05): dónde termina un valor entre comillas: en la comilla sin '\\' que lo cierra, no en un espacio ni en '\\"'
+CITA_RE = re.compile(r'"(?:[^"\\]|\\.)*"|(?<!\w)\'[^\']*\'')
+
+
+@recordar(16)
+def citas(line):
+    """La línea, del mismo largo, con cada texto entre comillas como una sola palabra."""
+    if '"' not in line and "'" not in line:
+        return line
+    return CITA_RE.sub(lambda m: m.group(0)[0] + re.sub(r'\s', '\ue000', re.sub('["\']', '\ue001', m.group(0)[1:-1])) +
+                       m.group(0)[-1], line)
+
+
+def buscar(rx, line, pos=0):
+    """rx.search(line, pos); si su valor ('v') empieza con una comilla, llega hasta la que lo cierra. Valen las posiciones."""
+    m, junta = rx.search(line, pos), citas(line)
+    n = rx.search(junta, pos) if junta != line else None
+    return n if n and n.group('v')[:1] in ('"', "'") and (m is None or n.start('v') <= m.start('v')) else m
+
+
+PALABRAS_RE = re.compile(r'"(?:[^"\\]|\\.)*"|"[^"]*"|\'[^\']*\'|[^\s=]+(?:=+(?=\s|$)|=)?|=')
 CON_NUMERO_RE = re.compile(r'\W*\d+:')
 AUTH_RE = re.compile(r'\bauth')
 
@@ -751,6 +881,7 @@ NOMBRES_RE = re.compile(
     r'^\s*(?:edit|set\s+(?:name|(?:src|dst)(?:intf|addr|zone)|groups?|member))\s+(?=["\']))(.*)')
 # Una palabra, sin la puntuación de los extremos, salvo el '=' con que termina un base64
 SUELTA_RE = re.compile(r'[^\s"\',;:()\[\]=-](?:\S*[^\s"\',;:()\[\]=-])?(?:(?<=[\w+/]{7})={1,2}(?![^\s"\',;:()\[\]]))?')
+CON_CLAVE_RE = re.compile(r'(?P<k>[^\W\d_]+)[-_/:.](?P<v>(?=\S*[a-z])(?=\S*[A-Z])(?=\S*\d[A-Za-z])[\w+/=.-]{6,})$')
 PUERTO_RE = re.compile(r'(?i)\(protocol\b[^()]*\)')   # el contenido de un objeto: 'HTTPS (protocol 6, port 443)'
 
 
@@ -768,16 +899,39 @@ def aparte(line):
         texto = PUERTO_RE.sub(lambda x: ' ' * len(x.group(0)), line[a:b])
         hay = False
         for n in re.finditer(r'[^"]+' if texto[:1] == '"' else r'.+', texto):   # FortiGate: "uno" "otro"
-            clave = next((y for x, y in con_raiz(n.group(0)) if es_clave(n.group(0)[x:y], True) or
-                          es_candidata(n.group(0)[x:y])), None)
-            if clave is not None:
-                hay = True
+            suya = next(((x, y) for x, y in con_raiz(n.group(0)) if es_clave(n.group(0)[x:y], True) or
+                         es_candidata(n.group(0)[x:y])), None)
+            if suya is not None:
+                hay, clave = True, suya[1]
+                pegada = CON_CLAVE_RE.match(n.group(0), suya[0], clave)   # 'Clave-Xk29fj3'; 'KEY-VPN2' es un nombre
+                if pegada and es_clave(pegada.group('k')):
+                    clave = pegada.start('v')
                 suyos += [(a + n.start() + x.start(), a + n.start() + x.end(), 'candidate')
                           for x in SUELTA_RE.finditer(n.group(0), clave)
                           if '<REDACTED' not in x.group(0) and (seguro(x.group(0)) or DUDOSO_RE.match(x.group(0)))]
         if hay:
             line = line[:a] + 'x' * (b - a)
     return line, suyos
+
+
+ARCHIVO_RE = re.compile(r'(?P<s>=\s*)?(?P<v>(?!REDACTED)[^\s_,;()\[\]{}&=:.-](?:[^\s_,;()\[\]{}&=:]*[^\s_,;()\[\]{}&=:.-])?)')
+
+
+def tapar_archivo(ruta):
+    """1.8.0 (C-05): el nombre de un archivo de entrada, sin la clave que lleve ('community=Hj7kWm2pXc sw.log'). Se tapa una vez, al
+    leer la entrada, para que salga igual en todo el paquete y en la consola. Tras una palabra clave: lo que sigue a '=', lo que
+    tiene forma de clave o, si nada la tiene, las palabras con letras y cifras y los números que no son una fecha."""
+    out = []
+    for parte in ruta.split('/'):
+        fin = len(re.sub(r'\.\w{1,5}$', '', parte))
+        clave = next((m.end() for m in re.finditer(r'[^\W\d_]+', parte[:fin]) if es_clave(m.group(0))), None)
+        suyas = list(ARCHIVO_RE.finditer(parte, clave, fin)) if clave is not None else []
+        firmes = [m for m in suyas if m.group('s') and len(m.group('v')) >= 4 or seguro(m.group('v'))]
+        for m in reversed(firmes or [m for m in suyas if DUDOSO_RE.match(m.group('v')) and (
+                re.search(r'[^\W\d_]', m.group('v')) or re.match(r'(?!(?:19|20)\d\d)\d+$', m.group('v')))]):
+            parte = parte[:m.start('v')] + 'REDACTED' + parte[m.end('v'):]
+        out.append(parte)
+    return '/'.join(out)
 
 
 def apariciones(text, valores, entera=False):
@@ -833,7 +987,7 @@ def recortar(line, a, b, config=False):
 
 def olvidar():
     """Vacía lo recordado de las últimas líneas: solo hace falta si una prueba cambia una lista."""
-    for f in (minusculas, es_clave, es_candidata, es_sintaxis, campos, excepcion, sin_nombres, aparte, _valores):
+    for f in (minusculas, es_clave, es_candidata, es_sintaxis, _partir, excepcion, sin_nombres, aparte, citas, _valores):
         f.cache_clear()
 
 
@@ -851,6 +1005,8 @@ def _valores(line, config, top, tecleado, libre):
         if not (tecleado and ('|' in line or ' where ' in low)) and not ('0x' in low and HEX_LARGO_RE.search(line)):
             return []
     out, orden = [], not config and not tecleado
+    if '=' in line and not excepcion(line):   # 'clave de wifi bomba=V': V es parte de la contraseña, aunque parezca un nombre
+        out += [(a, b, 'candidate') for a, b in partes_de_clave(line)]
     if libre != 'table':
         line, citados = textos_citados(line)
         for a, b in citados:   # el espacio hace que la primera palabra no sea el inicio de una orden
@@ -859,15 +1015,15 @@ def _valores(line, config, top, tecleado, libre):
     raiz = MIRA_RE.search(low) is not None
     completa, line = line, sin_nombres(line, config, texto, tecleado)
     for p, rx in PROPIAS:
-        m = rx.search(completa) if p in low else None
+        m = buscar(rx, completa) if p in low else None
         if m and not re.match(r'\d\s+<REDACTED', completa[m.start('v'):m.start('v') + 20]):   # la cifra del cifrado
             out.append((m.start('v'), m.end('v'), 'secret'))
-    if top == 'hsrp' or line[:4].isspace() and top.startswith('interface'):
-        m = HSRP_RE.match(completa)
-        if m:
+    if top.startswith('hsrp') or line[:4].isspace() and top.startswith('interface'):
+        m = buscar(HSRP_RE, completa)
+        if m and m.group('v') != '{':   # 'authentication {' bajo 'interfaces {' (EdgeOS) abre un nodo
             out.append((m.start('v'), m.end('v'), 'password'))
     if 'auth ' in low or 'priv ' in low:
-        out += [m.span('v') + ('snmp_user_auth',) for m in SNMP3_RE.finditer(line)]
+        out += [m.span('v') + ('snmp_user_auth',) for x in {line, citas(line)} for m in SNMP3_RE.finditer(x)]
     for p, rx, t in (('0x', HEX_LARGO_RE, 'key'), ('-u', CURL_RE, 'password'), ('action', EEM_RE, 'script')):
         if p in low:
             out += [m.span('v') + (t,) for m in rx.finditer(line)]

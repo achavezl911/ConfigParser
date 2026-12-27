@@ -156,7 +156,7 @@ def _emergency_cleanup(opts):
     export = os.path.join(out, 'export')
     shutil.rmtree(fs_path(export), ignore_errors=True)
     left = [export] if os.path.lexists(fs_path(export)) else []
-    for name in ('export.zip', 'export.zip.sha256'):
+    for name in ('export.zip', 'export.zip.sha256', 'export.zip.tmp'):
         p = os.path.join(out, name)
         try:
             if os.path.isfile(fs_path(p)):

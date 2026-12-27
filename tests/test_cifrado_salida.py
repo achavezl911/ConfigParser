@@ -418,7 +418,7 @@ class TestG_FallaDelCifrado(_Arbol):
         self.assertEqual(codigo, 1, out + err)
         self.assertEqual(tmps, [True])
         carpeta, nombres = self.corrida()
-        self.assertEqual(nombres, ['export', 'export.zip', 'export.zip.sha256', 'local_only'])
+        self.assertEqual(nombres, ['local_only'])   # 1.8.0 (D-153): no queda un paquete en claro
         self.assertEqual(err, 'Interrupted.\n')
 
 

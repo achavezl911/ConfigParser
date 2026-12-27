@@ -28,11 +28,18 @@ def _VR(stops=''):
             + tail + r'))' + end)
 
 
+# Prefijos de hash que storage_type reconoce y que no son MD5 ('$1$')
+HASH_PREFIXES = ('$5$', '$6$', '$8$', '$9$', '$sha512$', '$2y$', '$2a$', '$2b$')
+
+
 def storage_type(t, value, line):
-    """Clasifica el almacenamiento de una credencial antes de redactarla (para MG-07)."""
-    if t is not None:
-        return 'type_%s' % t
+    """Clasifica el almacenamiento de una credencial antes de redactarla (para MG-07).
+
+    1.8.0 (D-26): NX-OS escribe 'password 5' delante de cualquier hash; el que manda es el prefijo del hash. Con otro
+    tipo manda el número: en 'password 0 $5$x' el texto es la contraseña."""
     v = (value or '').strip('\'"')
+    if t is not None and not (t == '5' and v.startswith(HASH_PREFIXES)):
+        return 'type_%s' % t
     if v.startswith('$1$'):
         return 'type_5'
     if v.startswith('$5$'):
@@ -159,12 +166,16 @@ _STOP_AAA = (r'authentication|accounting|timeout|retransmit|port|auth-port|acct-
 # Valor de autenticación FHRP: hasta el fin de línea, sin tomar 'md5'/'text'/'key-chain' como valor.
 _VFHRP = (r'(?P<v>(?![\'"]?<REDACTED)(?!\d+\s+<REDACTED)(?!(?:md5|text|key-chain|key-string)(?:\s|$))'
           r'\S+(?:[ \t]+(?!(?:timeout|compatibility)\b)\S+)*)(?=[ \t]*$|[ \t]+(?:timeout|compatibility)\b)')
+# 1.8.0 (D-106) [sup.]: en NX-OS, 'password 5 !' o 'password 5 *' es un usuario sin contraseña utilizable (p. ej. el que
+# crea SNMPv3): no hay hash que tapar ni credencial que evaluar. Solo el signo suelto; con algo más, es un valor.
+_NO_PASSWORD = r'(?!5\s+[!*](?:[ \t]*$|[ \t]+(?:%s)\b))' % _STOP_USER
 REDACTION_RULES = [
     # --- Cisco IOS / IOS-XE / NX-OS / ASA / FTD (sin distinguir mayúsculas: plantillas y comandos tecleados) ---
     RedactionRule('enable_secret', r'^\s*enable\s+(?:algorithm-type\s+\S+\s+)?(?:secret|password)\s+'
                   r'(?:level\s+\d+\s+)?' + _T + _VR(r'encrypted|pbkdf2|level'), CISCO, cred='login', flags=_I),
     RedactionRule('user_password', r'^\s*username\s+\S+(?:\s+\S+)*?\s+(?:secret|password)\s+'
-                  r'(?:(?:hash|plain|encrypted)\s+)?' + _T + _VR(_STOP_USER), CISCO, cred='login', flags=_I),
+                  r'(?:(?:hash|plain|encrypted)\s+)?' + _NO_PASSWORD + _T + _VR(_STOP_USER), CISCO, cred='login',
+                  flags=_I),
     # ASA 8.x-9.6: contraseña de acceso por telnet/ssh ('passwd <hash> encrypted')
     RedactionRule('line_password', r'^\s*passwd\s+' + _V, CISCO, cred='login', flags=_I),
     RedactionRule('key_string', r'(?<![\w-])key-string\s+' + _T +
@@ -201,8 +212,10 @@ REDACTION_RULES = [
                   CISCO, cred='key', flags=_I),
     RedactionRule('snmp_user_priv', r'^\s*snmp-server\s+user\s+.*?\spriv\s+(?:(?:des|3des|aes(?:[- ]?\d+)?)\s+)?'
                   r'(?P<v>(?!<REDACTED)(?!\d+\s+<REDACTED)(?!localizedkey\b)[^\s]+)', CISCO, cred='key', flags=_I),
+    # Junos: 'pre-shared-key ascii-text "X"; ## SECRET-DATA'
+    RedactionRule('pre_shared_key', r'(?<![\w-])ascii-text\s+(?P<v>(?!"?<REDACTED)(?:"[^"]*"|[^\s;"][^\s;]*))', None, cred='key', flags=_I),
     RedactionRule('isakmp_key', r'^\s*crypto\s+isakmp\s+key\s+' + _T + _V, CISCO, cred='key', flags=_I),
-    RedactionRule('pre_shared_key', r'(?<![<\w-])pre-shared-key\s+(?:(?:local|remote|hex)\s+)?'
+    RedactionRule('pre_shared_key', r'(?<![<\w-])pre-shared-key\s+(?:(?:local|remote|hex|ascii-text)\s+)?'
                   r'(?:address\s+\S+(?:\s+\d+\.\d+\.\d+\.\d+)?\s+key\s+)?' + _T + _V, CISCO, cred='key', flags=_I),
     RedactionRule('ospf_key', r'\bmessage-digest-key\s+\d+\s+md5\s+' + _T + _V, CISCO, cred='key', flags=_I),
     RedactionRule('ospf_key', r'\bospf\s+authentication-key\s+' + _T + _V, CISCO, cred='key', flags=_I),

@@ -153,11 +153,12 @@ def _walk_folder(top, output_dir, found, omitted):
                 omitted.append((name_of(plain), plain, HIDDEN_FILE_MESSAGE))
 
 
-def discover_inputs(paths, output_dir, omitted=None):
+def discover_inputs(paths, output_dir, omitted=None, tapar=str):
     """Recorre archivos y directorios (recursivo). Devuelve [(nombre, ruta)] ordenado, sin lo que no se lee: archivos y
     carpetas ocultos, enlaces a carpetas y carpetas que no se dejan abrir.
 
-    1.8.0 (D-70): si se pasa la lista omitted, le agrega un FileInfo por cada uno, con su estado y su motivo."""
+    1.8.0 (D-70): si se pasa la lista omitted, le agrega un FileInfo por cada uno, con su estado y su motivo. tapar quita
+    del nombre la clave que lleve (C-05): de aquí sale el único nombre que se escribe, también el de lo omitido."""
     found = []
     not_read = []
     for p in paths:
@@ -173,11 +174,11 @@ def discover_inputs(paths, output_dir, omitted=None):
                 raise FatalError('An input file is inside --output; use another output folder.')
             found.append((os.path.basename(ap), ap))
         else:
-            raise FatalError('The given input does not exist (%s).' % os.path.basename(ap))
+            raise FatalError('The given input does not exist (%s).' % tapar(os.path.basename(ap)))
     seen = {}
 
     def unique_name(name):
-        name = name.replace(';', '_')   # ';' separa referencias archivo:línea en las tablas
+        name = tapar(name).replace(';', '_')   # ';' separa referencias archivo:línea en las tablas
         key = name.lower()
         seen[key] = seen.get(key, 0) + 1
         if seen[key] == 1:

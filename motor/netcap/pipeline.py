@@ -15,7 +15,7 @@ from .esquema import TABLE_COLUMNS
 from .util import fs_path, observe, program_sha256, safe_name, sha256_file, with_retries
 from .entradas import FileInfo, discover_inputs
 from .seudonimizacion import Pseudonymizer
-from .redaccion.contexto import NUMEROS
+from .redaccion.contexto import NUMEROS, tapar_archivo
 from .redaccion.crudo import raw_block_secret_reason
 from .redaccion.depuracion import SECRET_MIN_LEN, _weak_secret_shape, build_scrubber, scrub_text
 from .redaccion.autochequeo import SecretValueCheck
@@ -24,7 +24,7 @@ from .fabricantes import load_manuf
 from .corrida import Run
 from .politicas.acp import register_acp_policies
 from .consolidacion import finalize_device
-from .verificaciones.eventos import flow_rows
+from .verificaciones.eventos import flow_rows, nombres_de_reglas
 from .verificaciones.motor import evaluate_checks, hallazgos_de
 from .analisis import (annotate_lifecycle, build_segmentation, build_topology, clock_offsets, config_saves,
                        diagram_ospf, diagram_ospf_areas, interface_rates, interface_vrfs, load_lifecycle,
@@ -118,9 +118,9 @@ def run_pipeline(opts):
     run.pseudo_key = key   # 1.4.0: device_id de los equipos virtuales ACP sin IPv4 reales
     run.lifecycle = load_lifecycle(opts.lifecycle)
     run.vendors = load_manuf(opts.manuf)
-    run.prev_tables = _read_previous_tables(opts.diff) if opts.diff else None
+    run.prev_tables = Exporter.read_back(_read_previous_tables(opts.diff)) if opts.diff else None   # D-150
     omitted = []   # 1.8.0 (D-70): ocultos, enlaces y carpetas que no se dejan abrir
-    inputs = discover_inputs(opts.inputs, opts.output, omitted)
+    inputs = discover_inputs(opts.inputs, opts.output, omitted, tapar_archivo)
     prepare_output(opts.output, opts.overwrite)
     opts.output_prepared = True
     run.observer_file = observe(opts, 'carpeta', carpeta=opts.output)   # 161-C
@@ -151,7 +151,7 @@ def run_pipeline(opts):
     interface_rates(run, devices)   # 1.8.0 (R-11)
     mirror_sessions(run, devices)   # 1.8.0 (R-11)
     annotate_lifecycle(run, devices)
-    flows = flow_rows(run)
+    flows = flow_rows(run, nombres_de_reglas(run.registry.values()))
     findings, finding_items, coverage = evaluate_checks(run, devices, flows)
     run.finding_items = finding_items
     topology = build_topology(run, devices)
@@ -287,10 +287,14 @@ def candidates_warning(run):
 
 def write_outputs(run, opts, key, devices, tables):
     pseudo = Pseudonymizer(key) if key is not None else None
+    if pseudo is not None:   # 1.8.0 (D-152): antes de escribir nada
+        pseudo.learn(tables, [f.name for f in run.files] + [d.device_id for d in devices])
     build_scrubber(run)
     observe(opts, 'depuracion', depurar=_observer_scrub(run))   # 161-C
     ex = Exporter(opts.output, pseudo, scrub=lambda t, xml: scrub_text(run, t, xml))
     write_external(run, ex, pseudo)   # 1.3.0: primero, para que los reportes citen sus archivos de salida
+    # 1.8.0 (D-151, D-152): un nombre por equipo, el mismo en devices/, configs_sanitized/, raw_sanitized/ y report.html
+    run.file_names = ex.names.assign('devices', [d.device_id for d in devices])
     ex.text('reports/summary.md', report_resumen(run, tables, devices))
     ex.text('reports/findings.md', report_hallazgos(tables))
     ex.text('reports/coverage.md', report_cobertura(run, tables, devices))
@@ -313,23 +317,26 @@ def write_outputs(run, opts, key, devices, tables):
         ex.text('missing_commands.txt', missing)
     for dev in devices:
         dev_src = next(iter(dev.source_files)) if len(dev.source_files) == 1 else None
-        ex.text('devices/%s.md' % safe_name(dev.device_id), report_device(run, dev, tables), source=dev_src)
+        dev_name = run.file_names[dev.device_id]
+        ex.text('devices/%s.md' % dev_name, report_device(run, dev, tables), source=dev_src)
         metas = []
         for name, text, meta in config_sanitized_files(dev):
+            name = dev_name + name[len(safe_name(dev.device_id)):]   # conserva el __2 de la segunda configuración
+            meta['sanitized_file'] = 'configs_sanitized/%s.txt' % name
             ex.text('configs_sanitized/%s.txt' % name, text, source=meta['source_file'])
             run.line_maps['configs_sanitized/%s.txt' % name] = (meta['source_file'], None)
             metas.append(meta)
         if metas:
             run.config_metas.extend(dict(m, device_id=dev.device_id) for m in metas)
-            ex.text('configs_sanitized/%s.meta.json' % safe_name(dev.device_id),
+            ex.text('configs_sanitized/%s.meta.json' % dev_name,
                     json.dumps({'device_id': dev.device_id, 'files': metas}, indent=2, ensure_ascii=False,
                                sort_keys=True) + '\n', source=dev_src)
         if opts.include_raw:
+            raw_names = ex.names.assign('raw_sanitized/' + dev_name, [b[0] for b in dev.raw_blocks])
             for file_name, start, end, cmd, lines, tech_why in dev.raw_blocks:
                 body = ['# %s - %s, lines %s-%s - command: %s' % (dev.device_id, file_name, start, end, cmd)]
-                # 1.6.1: el nombre del archivo de entrada puede traer una clave
-                rel = 'raw_sanitized/%s/%s_%s.txt' % (safe_name(dev.device_id), safe_name(scrub_text(run, file_name)),
-                                                      start)
+                # 1.6.1: el nombre del archivo de entrada puede traer una clave (SafeNames la tapa)
+                rel = ex.names.path('raw_sanitized/%s/%s_%s.txt' % (dev_name, raw_names[file_name], start))
                 why = tech_why or raw_block_secret_reason(cmd)   # 1.6.0 (D23): motivo fijo de la sección
                 if why:
                     # S-08: el comando muestra secretos en formas que ninguna regla reconoce de forma segura
@@ -413,7 +420,7 @@ def write_outputs(run, opts, key, devices, tables):
         return
     run.zip_path = os.path.join(opts.output, 'export.zip')
     try:   # 1.6.0 (D40): el zip y su .sha256 son comunes: una falla es fatal (texto fijo)
-        write_zip(ex.export_dir, run.zip_path)
+        with_retries(opts, write_zip, ex.export_dir, run.zip_path)   # W-07: también al renombrarlo
         run.zip_sha256 = with_retries(opts, sha256_file, run.zip_path)   # W-07: un antivirus lo abre al crearse
         with open(fs_path(run.zip_path + '.sha256'), 'w', encoding='utf-8', newline='\n') as fh:
             fh.write('%s  export.zip\n' % run.zip_sha256)
@@ -466,10 +473,7 @@ def write_external(run, ex, pseudo):
         kind = safe_name(e['info'].kind or 'externo')
         ex.external_dirs.add(kind)   # 1.6.0 (D40): salidas derivadas
         for rel, data in e['handler'].escribir(e['carga'], transformar):
-            rel = '%s/%s' % (kind, safe_name(rel))
-            if rel in ex.written:
-                run.warn('Output %s repeated: the second one was skipped.' % rel)
-                continue
+            rel = '%s/%s' % (kind, ex.names.unique(kind, rel, keep_ext=True))   # 1.8.0 (D-151, D-152)
             if ex.binary(rel, data, source=e['info'].name):
                 e['outputs'].append(rel)
 

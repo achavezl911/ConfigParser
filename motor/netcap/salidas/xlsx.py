@@ -480,7 +480,7 @@ class XlsxWriter(object):
                 w('<hyperlinks>')
                 for (ri, c), loc in sorted(links.items()):
                     w('<hyperlink ref="%s%d" location="%s" display="%s"/>'
-                      % (_col_letter(columns.index(c)), ri + 2, _x(loc), _x(_cell(rows[ri].get(c)))))
+                      % (_col_letter(columns.index(c)), ri + 2, _x(loc), _x(self._text(_cell(rows[ri].get(c))))))
                 w('</hyperlinks>')
             w('<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
               '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>')

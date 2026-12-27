@@ -8,7 +8,7 @@ import re
 from . import contexto
 from .candidatos import _candidate_shape, vistos
 from .reglas import (CLASS_CANDIDATE, CLASS_SECRET, CLASS_UNLISTED, PEM_PUBLIC_KINDS, REDACTION_RULES, _CERT_HEX_RE,
-                     _PEM_BODY_RE, _ROS_SCRIPT_RE, _ctx_routeros_snmp, _ros_quote_end, _shape_fixed,
+                     _PEM_BODY_RE, _ROS_SCRIPT_RE, _ctx_aaa_server, _ctx_routeros_snmp, _ros_quote_end, _shape_fixed,
                      expand_typed_keywords, storage_type)
 
 BANNER_START_RE = re.compile(r'^\s*banner\s+(?:motd|login|exec|incoming|prompt-timeout|slip-ppp|config-save)\s+'
@@ -17,6 +17,28 @@ CONFIG_CMD_RE = re.compile(r'running-config|startup-config|running-configuration
                            r'/export|config\.xml|show\s+run|more\s+system:running')
 # Formas abreviadas de los comandos que muestran la configuración: 'sh ru', 'do sho run', 'sh star', 'wr t'
 CONFIG_ABREVIADA_RE = re.compile(r'^\s*(?:do\s+)?(?:sh(?:ow?)?\s+(?:ru|star?t?\b|startup)|wr(?:i(?:te?)?)?\s+t(?:e|\b))')
+
+# 1.8.0 (C-05): una orden que el operador dejó comentada. MARCA_RE dice qué línea es un comentario: en la configuración, la que
+# empieza con un signo que ninguna orden lleva ahí; en otra salida, solo '!', '#' y '//'
+MARCA_RE = re.compile(r'^\s*(?:[!#]+|//)')
+MARCA_CONFIG_RE = re.compile(r'^\s*(?:[!#]+|//|/\*+|<!--+|(?:rem|inactive:|deactivate|delete)(?=\s)|'
+                             r'(?!-----(?:BEGIN|END) )[^\w\s/<$}{\[\]()])', re.I)
+# Lo que adorna la marca ('!--- ', '! ! ', '!* '), hasta una letra, una cifra o lo que puede empezar un valor
+ADORNO_RE = re.compile(r'(?:(?!-----(?:BEGIN|END) )[^\w$/<]|_|//|/(?![a-z]))*', re.I)
+NO_RE = re.compile(r'(?:no|do|default)\s+(?=\S)', re.I)
+# Dónde puede empezar la orden dentro del comentario ('OLD: key X', 'quitar snmp-server host ...')
+INICIO_RE = re.compile(
+    r'(?i)(?:(?<=[:>#])\s*|(?<=[|*;)\]])\s+|(?<=\s-)\s+)(?=[a-z/]\S*\s)|(?<![\w/.-])'
+    r'(?=(?:snmp-server|snmp|username|enable\s+(?:algorithm-type|secret|password)|'
+    r'(?:tacacs|radius)(?:-server|-common-pw|\s)|aaa-server|server-private|key-string|key\s+[0-9]\s|key\s+config-key|neighbor|'
+    r'standby|vrrp|glbp|ip\s+(?:nhrp|ospf|msdp|ftp|http|scp)|nhrp|ntp\s+auth|crypto|set\s|config\s|users\s|mgmtuser|netuser|'
+    r'ldap-login|passwd\s|failover\s+key|storage-key|authentication\s+(?:text|md5|key)|event\s+manager|/[a-z]+\s)\S*\s*\S)')
+NOTA_RE = re.compile(r'\s+(?:<-|!|#|//|\*[*/]|--|;).*$')   # lo que el operador anotó detrás de la orden
+KEY_RE = re.compile(r'^\s+key(?:\s+\d)?\s*$', re.I)   # 'tacacs server T' y ' key', con el valor en la línea siguiente
+# Lo que sigue al valor de una orden partida ('snmp-server community' y 'norte RO')
+SIGUE_RE = re.compile(r'^\s*\S+\s+(?:r[ow]|view|encrypted|pbkdf2|role|privilege|address|priv)\b', re.I)
+SECCION_RE = re.compile(r'(?:aaa-server|tacacs|radius|line|interface|hsrp|key\s+chain)\s', re.I)   # encabeza a las que siguen
+SANGRIA = '    '   # la más honda que pide una regla ('authentication X' en el HSRP de NX-OS)
 
 
 def es_config(cmd):
@@ -33,6 +55,7 @@ class Redactor(object):
         self.cmd_lower = ''
         self.in_config = False
         self.top_line = ''
+        self.sombra = None       # otro Redactor, con el contexto de las líneas comentadas que van seguidas
         self.current_line = ''
         self.ros_section = ''
         self.in_chain = False
@@ -102,6 +125,7 @@ class Redactor(object):
         self.cmd_lower = (cmd or '').lower()
         self.in_config = es_config(cmd)
         self.top_line = ''
+        self.sombra = None
         self.ros_section = ''
         self.ros_script = False
         self.in_chain = self.in_cert = self.in_pem = False
@@ -131,8 +155,12 @@ class Redactor(object):
         else:
             self.top_line = ''
         # 'no snmp-server host ... <comunidad>' tecleado en modo configuración: las reglas se aplican a lo que sigue
-        m = re.match(r'^(\s*no\s+)(\S.*)$', cmd, re.I)
-        head, escrito = (m.group(1), m.group(2)) if m else ('', cmd)
+        # y a una orden comentada
+        m = MARCA_CONFIG_RE.match(cmd) if m_mode else MARCA_RE.match(cmd)
+        head = cmd[:ADORNO_RE.match(cmd, m.end()).end() if m else len(cmd) - len(cmd.lstrip())]
+        m = NO_RE.match(cmd, len(head))
+        head = cmd[:m.end()] if m else head if head.strip() else ''
+        escrito = cmd[len(head):]
         body = expand_typed_keywords(escrito) if m_mode else escrito   # IOS acepta abreviaturas ('snmp-s comm X RO')
         if sub:
             self.current_line = ' ' + body
@@ -148,11 +176,135 @@ class Redactor(object):
         else:
             red = self._contexto(red, lineno, bool(m_mode), True)
         red = self._segundo(red, escrito, lineno, bool(m_mode), True)
+        if head.strip():
+            otro = self._aparte()
+            red = otro._ordenes(red, [self.top_line], lineno)
+            for v in sorted({x[0] for x in otro.values}):
+                self._dudoso(v, lineno)
         self.in_config, self.top_line = saved
         return head + red
 
     def process(self, line, lineno):
-        """Devuelve el texto redactado, o None si la línea forma parte de una llave privada PEM omitida."""
+        """Devuelve el texto redactado, o None si la línea forma parte de una llave privada PEM omitida.
+        1.8.0 (C-05): una línea comentada ('!snmp-server host 10.0.0.5 version 2c X') se tapa como la misma sin comentar. No está
+        en uso: lo que solo se ve así no cuenta en SEC-01 ni como credencial, ni cambia el contexto de lo que sí está."""
+        # si sigue otra cosa, un signo al principio es suyo
+        if self.banner is not None or self.in_cert or self.ros_script or self.xml_open is not None or \
+                self.cont_secret and self.sombra is None or self.in_pem and _PEM_BODY_RE.match(line.strip()):
+            return self._linea(line, lineno)
+        m = (MARCA_CONFIG_RE if self.in_config else MARCA_RE).match(line)
+        if m is None and self.sombra is None or m and not self.sombra and not line.strip('!# \t'):
+            return self._linea(line, lineno)
+        tapada, hallados = self._comentada(line, m, lineno) if m else self._sigue(line, lineno)
+        igual = tapada == line
+        if tapada is not None and not igual:   # y lo que se tapa en un texto libre, como siempre
+            tapada = self._aparte()._linea(tapada, lineno)
+        despues = dict(contexto.NUMEROS)
+        visto = self._linea(line, lineno)   # lo que se cuenta y el contexto que queda, también como siempre
+        if igual:
+            return visto
+        contexto.numerar(despues)   # sin los números de lo que no sale
+        for v in sorted({v for v in hallados if v in (visto or '')}):
+            self._dudoso(v, lineno)
+        return tapada
+
+    def _estado(self):
+        """Copia del contexto, con las listas de hallazgos vacías."""
+        copia = {k: type(v)(v) if isinstance(v, (list, set)) else v for k, v in self.__dict__.items()}
+        copia.update(events=[], cert_events=[], values=[], sombra=None)
+        return copia
+
+    def _aparte(self):
+        otro = Redactor()
+        otro.__dict__.update(self._estado())
+        return otro
+
+    def _comentada(self, line, m, lineno):
+        """(línea, [valores]) de una línea comentada, leída sin su marca en el contexto de las comentadas que la preceden: una llave
+        privada, un valor partido o una sección ('!tacacs server T' y '! key X') siguen de una a otra."""
+        otra = self.sombra
+        if otra is None:
+            otra = self.sombra = self._aparte()
+            otra.in_pem = otra.in_chain = otra.espera = otra.cont_secret = False
+            otra.hash_line = otra.xml_open = None
+            otra.adorno, otra.niveles, otra.seccion, otra.fuera = '', [], '', self.top_line
+        otra.values, otra.banner = [], None
+        a = m.end()
+        sigue = otra.in_pem or otra.espera or otra.cont_secret or otra.hash_line
+        if sigue:   # solo se quita la misma marca
+            a += len(otra.adorno) if line.startswith(otra.adorno, a) else 0
+        else:
+            b = ADORNO_RE.match(line, a).end()
+            otra.adorno = line[a:b].rstrip()
+            a += len(otra.adorno)
+        cuerpo = line[a:]
+        if not cuerpo.strip():
+            return (None if otra.in_pem == 'private' else line), []
+        sangria = len(cuerpo) - len(cuerpo.lstrip())
+        a += sangria
+        no = None if sigue else NO_RE.match(line, a)
+        a = no.end() if no else a
+        cabeza, cuerpo = line[:a], line[a:]
+        if not sigue:   # bajo qué líneas está: las de menos sangría y, sin contarla, la última que abre una sección
+            otra.niveles = [x for x in otra.niveles if x[0] < sangria]
+            otra.top_line = otra.niveles[-1][1] if otra.niveles else ''
+        tops = {otra.fuera, otra.seccion} | {x[1] for x in otra.niveles}
+        if not sigue:
+            otra.niveles.append((sangria, cuerpo))
+            otra.seccion = cuerpo if SECCION_RE.match(cuerpo) else otra.seccion
+        sangrado = ' ' * bool(otra.top_line or otra.cont_secret)
+        red = otra._linea(sangrado + cuerpo, lineno)
+        if red is None:
+            return None, []
+        red = red[len(sangrado):]
+        if not sigue and not otra.in_pem:
+            orden = otra._ordenes(cuerpo, sorted(tops), lineno)
+            red = red if orden == cuerpo else orden
+        return cabeza + red, [x[0] for x in otra.values]
+
+    def _sigue(self, line, lineno):
+        """(línea, [valores]) de la línea sin marca que sigue a una comentada: el terminal pudo partir ahí su valor."""
+        otra = self.sombra
+        if not line.strip():
+            return line, []
+        self.sombra = None
+        otra.values = []
+        palabras = line.split()
+        if otra.cont_secret or otra.hash_line and len(palabras) == 1 or otra.espera and contexto.parece_clave(palabras[0]):
+            return otra._linea(line, lineno), [x[0] for x in otra.values]
+        return line, []
+
+    def _ordenes(self, cuerpo, tops, lineno):
+        """El texto de un comentario, tapado como una orden bajo cada una de esas secciones, empiece donde empiece la orden."""
+        seccion = self.top_line
+        for a in sorted({0} | {m.end() for m in INICIO_RE.finditer(cuerpo)}, reverse=True):   # la de adentro es la orden
+            for top in tops:
+                cuerpo = cuerpo[:a] + self._como_orden(cuerpo[a:], top, lineno)
+        self.top_line = seccion
+        return cuerpo
+
+    def _como_orden(self, cuerpo, top, lineno):
+        tapado, nota = self._en_seccion(cuerpo, top, lineno), NOTA_RE.search(cuerpo)
+        if nota and tapado.startswith(cuerpo[:nota.start()]):   # no se tapó nada de la orden: la regla pide el fin de línea
+            tapado = self._en_seccion(cuerpo[:nota.start()], top, lineno) + nota.group(0)
+        return tapado
+
+    def _en_seccion(self, cuerpo, top, lineno):
+        original = SANGRIA + cuerpo
+        self.top_line, self.current_line = top, original
+        if self.in_config:
+            self.espera = self.espera or self._pide(self.current_line)
+        if self.family == 'routeros' and cuerpo.startswith('/'):
+            self.ros_section = cuerpo.lower()
+        if _redact_trigger(cuerpo) or self.family == 'routeros' and _ctx_routeros_snmp(self):
+            cuerpo = self._apply_rules(self.current_line, lineno)[len(SANGRIA):]
+        if self.in_config:
+            red, hallados = contexto.tapar(SANGRIA + cuerpo, True, top)
+            self.values += [(v, t, lineno) for v, t, _c in hallados]
+            cuerpo = self._segundo(red, original, lineno, True)[len(SANGRIA):]
+        return cuerpo
+
+    def _linea(self, line, lineno):
         s = line.strip()
         # Bloques PEM: los públicos (certificados, llaves públicas, solicitudes, CRL) se conservan desde la 1.2.5;
         # cualquier otro tipo (llaves privadas, llaves de OpenVPN, tipos desconocidos) se omite.
@@ -238,7 +390,7 @@ class Redactor(object):
             return line
         if self.espera:
             line = self._valor_partido(line, lineno)
-        self.espera = self.in_config and bool(contexto.ESPERA_RE.match(line))
+        self.espera = self.in_config and self._pide(line)
         original = line
         if _redact_trigger(line) or self.family == 'routeros' and _ctx_routeros_snmp(self):
             line = self._apply_rules(line, lineno)
@@ -250,11 +402,16 @@ class Redactor(object):
             line = self._segundo(line, original, lineno, self.in_config)
         return line
 
+    def _pide(self, line):
+        """True si la línea termina en la palabra que pide un valor."""
+        return bool(contexto.ESPERA_RE.match(line) or KEY_RE.match(line) and _ctx_aaa_server(self))
+
     def _valor_partido(self, line, lineno):
         """El terminal pasó el valor a la línea siguiente a su palabra clave: la primera palabra es el valor, salvo que la
         línea sea sintaxis conocida."""
         m = re.match(r'^(\s*)(\S+)\s*(\S?)', line)
-        sola = not m.group(3) and m.group(2).lower() not in contexto.SINTAXIS and m.group(2) != '!'
+        sola = (not m.group(3) or bool(SIGUE_RE.match(line))) and m.group(2).lower() not in contexto.SINTAXIS and \
+            m.group(2) not in ('!', 'exit', 'end', 'quit')
         if '<REDACTED' in line or not (sola or contexto.parece_clave(m.group(2))):
             return line
         self._register(m.group(2), 'password', lineno, 'key', 'cleartext', 'password')
@@ -438,10 +595,10 @@ class Redactor(object):
                 hits += 1
                 if hits > 20000:
                     break   # línea patológica: el resto lo vigila el autochequeo por valor (falla cerrado)
-                m = rule.regex.search(out, pos)
+                m = contexto.buscar(rule.regex, out, pos)
                 if not m:
                     break
-                value = m.group('v')
+                value = out[m.start('v'):m.end('v')]
                 if not value or set(value.strip('\'"')) <= set('*') or value in ('=', ':') or \
                         contexto.es_marcador(out, m.start('v')) or '<REDACTED' in value:
                     pos = m.end()

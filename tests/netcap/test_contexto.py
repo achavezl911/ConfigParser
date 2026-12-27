@@ -909,8 +909,7 @@ class TestNombresPropios(Base):
     def test_un_nombre_se_escribe_igual_en_todas_partes(self):
         malas = []
         C.NUMEROS.clear()
-        marcas = dict([(v, '<REDACTED:candidate>') for v in self.SEGURAS] +
-                      [(v, '<REDACTED:candidate%d>' % i) for i, v in enumerate(self.DUDOSAS, 1)])   # el orden en que aparecen
+        marcas = dict((v, '<REDACTED:candidate%d>' % i) for i, v in enumerate(self.SEGURAS + self.DUDOSAS, 1))   # al aparecer
         for equipo, lugares in self.LUGARES.items():
             for lugar in lugares:
                 for n, v in [(n, '') for n in self.NOMBRES] + self.CON_CLAVE:
