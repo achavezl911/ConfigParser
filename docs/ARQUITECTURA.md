@@ -1469,6 +1469,11 @@ un equipo en `Failed` gana a uno en `Standby Ready`. Luego, la de más registros
    de su sección (`copias._resto`), con aviso. Los hallazgos que salen de ella lo dicen, y también las verificaciones:
    `configuration taken from show startup-config`, o `what the running configuration does not show is taken from show
    startup-config`. Si no, `run.log` dice que no se evaluó. Una `line vty` vista en las dos es una (`copias._unir_lineas`).
+   **Un filtro que quita el título de una sección** (`| exclude line`, `| exclude object`) deja sus líneas debajo de otra. Con
+   una entera al lado (la guardada, o la anterior sin filtro) se sabe qué títulos quita: la sección sale completa de la entera, y
+   de la filtrada no se leen las líneas que pueden ser de una sección sin título (`copias._ubicar`); el bloque se guarda como se
+   capturó. Lo que excluye un filtro se toma del comando, aunque quite también el cierre. En un patrón, `_` es un separador o el
+   propio carácter (`comandos._ios_regex`): `| exclude CORP_in` quita la lista `CORP_in`.
 3. **Listas de acceso:** la copia se elige por nombre, entre `show access-list` y `show access-list NOMBRE`. De una captura
    cortada valen las listas que están enteras: traen los elementos que declaran, o tienen otra detrás, sin contar una última
    regla a la que no se le ve el contador.
