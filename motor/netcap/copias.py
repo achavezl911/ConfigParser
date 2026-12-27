@@ -8,7 +8,7 @@ from .util import MONTHS, ref
 from .comandos import exclusiones, patron_exclusion
 from .fuentes import CONFIG, FAMILIAS, UNA_COPIA
 from .modelo import CONFIG_VOLATILE_RE, Block, DeviceData, _ref_inside
-from .piezas import contadores, contenido, de_mas, id_ace, limpio, piezas, por_valor, sumar
+from .piezas import contadores, contenido, de_mas, en_orden, id_ace, limpio, piezas, por_valor, sumar
 from .parsers.registro import identidad
 from .parsers.edgeos import _edgeos_braces_to_set, _split_quoted
 
@@ -579,7 +579,7 @@ def _mejor(run, dev, copias, medidas, hallazgos):
     if distintas:
         quedan = [i for i in quedan if not any(_posterior(o, copias[i]) for o in copias)] or quedan
     cuantos = dict((i, hallazgos(dev, medidas[i][3]) if len(set(limpios[j] for j in quedan)) > 1 else ()) for i in quedan)
-    gana = max(quedan, key=lambda i: (cuantos[i],) + medidas[i][:2] + (limpios[i], contadores(medidas[i][2]), _estado(copias[i])))
+    gana = max(quedan, key=lambda i: (cuantos[i],) + medidas[i][:2] + (en_orden(medidas[i][2]), contadores(medidas[i][2]), _estado(copias[i])))
     if distintas:
         run.avisar_copias('Device %s: %d complete captures of "%s" differ (%s); the one at %s is used' % (
             dev.device_id, len(copias), copias[gana].block.base_cmd()[:60], ', '.join(sorted(c.lugar() for c in copias)),
@@ -595,7 +595,7 @@ def _estado(c):
 def _en_orden(partes):
     """Las capturas incompletas de un comando, en un orden que no depende del de los archivos: sin filtro y con más datos."""
     return sorted(partes, key=lambda x: (x[0].sin_filtro, len(piezas(x[1])), x[0].block.nonblank, contadores(contenido(x[1])),
-                                         limpio(contenido(x[1])), _estado(x[0])), reverse=True)
+                                         en_orden(contenido(x[1])), _estado(x[0])), reverse=True)
 
 
 def _elegir_salida(run, dev, copias, hallazgos):
@@ -730,7 +730,7 @@ def _elegir_acl(run, dev, copias, hallazgos):
             tienen = [(vale, parte, filas)]
         else:
             cortadas.add(nombre)
-            tienen.sort(key=lambda x: (x[0].sin_filtro, len(x[2]), contadores(x[2]), limpio(x[2]), _estado(x[0])), reverse=True)
+            tienen.sort(key=lambda x: (x[0].sin_filtro, len(x[2]), contadores(x[2]), en_orden(x[2]), _estado(x[0])), reverse=True)
             filas, suman = _sumar_acl(tienen)
             usadas += suman
             for c in suman if calla else ():
@@ -800,7 +800,7 @@ def _listas_en_config(dev, config, cortes):
         bloques.setdefault(r['acl'], {}).setdefault(r['cfg_block'], []).append(r)
     for nombre, suyos in bloques.items():
         orden = sorted(suyos.values(), key=lambda x: (
-            not (config and config.dentro(x[0]['ref'])), -len(x), str(limpio(x)), x[0]['cfg_block']))
+            not (config and config.dentro(x[0]['ref'])), -len(x), en_orden(x), x[0]['cfg_block']))
         listas[nombre] = orden[0]
         for otras in orden[1:]:
             listas[nombre], extra = _intercalar(listas[nombre], otras, lambda r: r['ref'] in cortes and any(

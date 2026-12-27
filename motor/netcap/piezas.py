@@ -38,6 +38,12 @@ def limpio(x):
     return por_valor(str(x))
 
 
+def en_orden(x):
+    """Lo mismo, para escoger siempre una entre varias. Es texto: en `limpio`, lo que una captura no enseña es 'None' y lo que otra
+    sí, una tupla, y Python no los ordena."""
+    return str(limpio(x))
+
+
 def _cuentas(x):
     """Sus contadores, en el orden en que están."""
     if isinstance(x, dict):
@@ -47,7 +53,7 @@ def _cuentas(x):
 
 def _numero(v):
     v = v[0] if isinstance(v, list) and v else v
-    return int(v) if str(v).isdigit() else 0
+    return int(v) if str(v).isdecimal() else 0
 
 
 def contadores(x):

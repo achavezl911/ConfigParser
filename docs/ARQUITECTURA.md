@@ -1838,7 +1838,7 @@ FW-12 cuenta toda interfaz de datos encendida con IPv4 fija o por `dhcp` o `pppo
   la misma regla dan su hallazgo. FW-08 nombra las reglas de `show nat detail` sin contadores.
 - **NAT, de dónde sale.** Manda un `show nat detail` entero. Si falta o no está entero (`nat_incompleto`: cortado, con filtro
   o con una regla a medias), `reunir_nat` lo junta con la configuración. La regla que está en los dos conserva sus contadores
-  y toma de la configuración las direcciones que falten. Ninguna fuente quita nada a la otra: la regla que solo enseñó el show se
+  y toma de la configuración las direcciones que falten; si un filtro quitó el título de la sección, se empareja sin ella. Ninguna fuente quita nada a la otra: la regla que solo enseñó el show se
   conserva y se avisa (§21.5). Si la configuración está completa, esa regla se llama `manual show 1`, porque puede haber otra con
   ese número. Con una configuración parcial o filtrada, la que solo está en ella se llama `manual config 1`, porque su número en
   el equipo no se sabe. FW-07 y FW-08 dicen `partly evaluated: show nat detail: cut` (o `filtered`).

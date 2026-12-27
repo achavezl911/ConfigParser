@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """ConfigParser 1.8.0 (I-1 e I-2): lo que solo se puede probar con varias tareas juntas. Solo muestras sintéticas."""
 
+import itertools
 import re
 import unittest
 
@@ -150,6 +151,38 @@ class TestNatConElMismoNumero(test_cor5._Copias):
             self.assertEqual(self.salen(run, 'FW-07'), ['manual 1', 'manual 2', 'manual show 1'])
             self.assertEqual([(c['object'], c['change']) for c in diff_rows({'nat_rules': antes.tables['nat_rules']}, run.tables)
                               if c['category'] == 'nat'], [('manual show 1', 'added')])
+
+    def test_un_filtro_que_quita_la_seccion_no_repite_reglas(self):
+        conf, entera = test_cor5.TestNat.RUN, test_cor5.NAT % (5, 9)
+        for filtro in ('| exclude Section', '| include source', '| grep INSIDE', '| exclude Section|Origin', '| include source|hits'):
+            verbo, _sep, patron = filtro[2:].partition(' ')
+            salida = '\n'.join(x for x in entera.split('\n') if bool(re.search(patron, x)) == (verbo != 'exclude'))
+            for como, run in self.en_cada_orden(test_cor5.TestNat.equipo, conf, ('show nat detail ' + filtro, salida)):
+                self.assertEqual([(n['section'], n['line'], n['data_source'], n['translate_hits']) for n in run.tables['nat_rules']],
+                                 [('manual', i, 'config', h if 'hits' in salida else '') for i, h in ((1, 5), (2, 3))], (filtro, como))
+                self.assertEqual(self.salen(run, 'FW-07'), ['manual 1', 'manual 2'], (filtro, como))
+                self.assertEqual(self.avisos(run, 'shows something'), [], (filtro, como))
+                self.parcial(run, 'FW-07', 'show nat detail: ' + F.FILTRADA)
+
+
+class TestCapturasQueEmpatan(test_cor5._Copias):
+    """Dos capturas incompletas con las mismas piezas, líneas y contadores: lo que una enseña y a la otra le falta no detiene la corrida."""
+
+    def test_dos_filtros_de_failover(self):
+        lineas, equipo = (test_cor5.FAILOVER % (1, 1, 'Failed')).split('\n'), test_cor5.MUESTRAS['parse_asa_failover'].equipo
+        filtros = ('Failover On|This host', 'host', 'This host|Other host', 'Serial|This host', 'unit|This', 'Failover On|Other', 'Other host')
+        for a, b in itertools.combinations(filtros, 2):
+            salidas = [('show failover | include ' + p, '\n'.join(x for x in lineas if re.search(p, x))) for p in (a, b)]
+            corridas = list(self.en_cada_orden(equipo, *salidas))
+            for como, run in corridas:
+                self.assertEqual(self.salen(run, 'ST-02'), ['failover'] if 'ther' in a + b or 'host' in (a, b) else [], (a, b, como))
+                self.assertEqual(self.cobertura(run), self.cobertura(corridas[0][1]), (a, b, como))
+
+    def test_se_pueden_ordenar_datos_de_cualquier_tipo(self):
+        datos = [None, '', 'x', 7, [], ['x'], (1, None), {}, {'this': None}, {'this': {'role': 'Primary'}}, {'this': 'x'}, {'this': ['x']}]
+        self.assertEqual(len(sorted(datos, key=piezas.en_orden)), len(datos))
+        with self.assertRaises(TypeError):
+            sorted([{'this': None}, {'this': {'role': 'Primary'}}], key=piezas.limpio)
 
 
 if __name__ == '__main__':

@@ -237,7 +237,8 @@ def reunir_nat(dev, de_config):
         por.setdefault(_identidad(n, _partes(n['spec'].split())), []).append(n)
     reglas, usadas = [], set()
     for e, c in zip(dev.cfg['nat_config'], de_config):
-        iguales = [n for n in por.get(_identidad(e, e), ()) if id(n) not in usadas]
+        # un filtro que quita los títulos ('| exclude Section') deja las reglas del show sin su sección
+        iguales = [n for k in (e['section'], '') for n in por.get(_identidad(dict(e, section=k), e), ()) if id(n) not in usadas]
         if iguales:
             n = next((n for n in iguales if n['line'] == c['line']), iguales[0])
             usadas.add(id(n))
