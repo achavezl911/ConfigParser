@@ -96,12 +96,12 @@ class TestIkeSinIpsecEnStrongswan(_Corrida):
             did = run.tables['devices'][0]['device_id']
             self.assertEqual((self.hallazgos(run, did, 'ST-06'), self.cobertura(run, did, 'ST-06')), ([], cob))
 
-    def edge(self, sub, sa, *mas):
+    def edge(self, sub, sa, *mas, redes=('10.21.0.0/16', '10.23.0.0/16')):
         p = 'ubnt@er1:~$ '
         base = 'set vpn ipsec site-to-site peer %s ' % self.P
         conf = ['set interfaces ethernet eth0 address 198.51.100.2/24', 'set system host-name er1', base + 'local-address 198.51.100.2',
-                base + 'tunnel 1 local prefix 10.20.0.0/16', base + 'tunnel 1 remote prefix 10.21.0.0/16',
-                base + 'tunnel 2 local prefix 10.22.0.0/16', base + 'tunnel 2 remote prefix 10.23.0.0/16'] + [base + x for x in mas]
+                base + 'tunnel 1 local prefix 10.20.0.0/16', base + 'tunnel 1 remote prefix ' + redes[0],
+                base + 'tunnel 2 local prefix 10.22.0.0/16', base + 'tunnel 2 remote prefix ' + redes[1]] + [base + x for x in mas]
         run = self.corrida({'e.txt': [p + 'show version'] + EDGE + [p + 'show configuration commands'] + conf + [p + 'show vpn ipsec sa'] +
                             sa + [p]}, sub)
         did = run.tables['devices'][0]['device_id']
@@ -114,6 +114,9 @@ class TestIkeSinIpsecEnStrongswan(_Corrida):
         self.assertEqual(self.edge('b', cab + una), ([], parte('1 configured tunnel with no IPsec SA seen, on a peer that is up')))
         self.assertEqual(self.edge('c', cab + una + dos), ([], SI))
         self.assertEqual(self.edge('d', cab + una, 'tunnel 2 disable'), ([], SI))
+
+        # la configuración puede traer la dirección de un equipo de la red, y la SA, la red
+        self.assertEqual(self.edge('e', cab + una + dos, redes=('10.21.0.1/16', '10.23.4.5/16')), ([], SI))
 
     def test_edgeos_1(self):
         def tabla(*estados):

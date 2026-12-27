@@ -244,6 +244,9 @@ block that ends each run that leaves a package. It says:
   - "Missing read-only commands: N on M devices", with one "<device>: n"
     line per device (up to 30; the rest, "… and N more"). The commands, with
     their reason, are in export\missing_commands.txt;
+  - "Missing configuration exports: N" (only if some are missing): the
+    configuration of those devices was not captured; see "Exports" in
+    export\missing_commands.txt;
   - "Checks not evaluated: N of T";
   - "Files skipped or with errors: N" (the reason is further up);
   - with config\expected_devices.txt (expected devices; see

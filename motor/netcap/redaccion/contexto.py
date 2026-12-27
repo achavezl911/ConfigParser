@@ -698,7 +698,7 @@ def _texto(sep):
     return (re.compile(r'(?i)(?<![\w.-])(?P<k>clave|contrase(?:ñ|n)a|llave|secreto)s?(?![\w-]|\.\w)' + sep + r'[:=]?' +
                        sep + r'(?:<REDACTED:\w+>\s*)?(?P<v>[^\s<][^<]*?)\s*(?:\]\]>|"|<|\s{2}|$)'),
             re.compile(r'(?i)(?<![\w.-])(?P<k>[\w-]*(?:%s))s?\d?(?![\w-]|\.\w)' % raices + sep +
-                       r'(?:(?:es|is|ascii|hex|\d)\s+|[-=]?>|[:=])?' + sep + r'(?P<v>[^\s<](?:(?!\]\]>)[^\s<])*)'),
+                       r'(?:string:|(?:es|is|ascii|hex|\d)\s+|[-=]?>|[:=])?' + sep + r'(?P<v>[^\s<](?:(?!\]\]>)[^\s<])*)'),
             re.compile(r'(?i)(?<![\w.-])(?P<k>[\w.-]{0,40}(?:%s)(?:[\w.-]{0,40}[\w-])?)(?![\w-])' % raices + sep +
                        r'(?P<s>[-=]?>|[:=])?' + sep + r'(?P<v>[^\s<](?:(?!\]\]>)[^\s<])*)'))
 

@@ -6,7 +6,7 @@ import re
 
 from .. import fuentes
 from ..constantes import CONF_CONFIG
-from ..ipv4 import is_ipv4
+from ..ipv4 import is_ipv4, make_net
 from ..parsers.comunes import nombre_iface
 from ..util import ref
 from .ayudas import ESTABLISHED_SA, SA_PARSERS, _opt, _parse_handshake
@@ -261,7 +261,7 @@ class Vpn(object):
                         peer_vti[m.group(1).strip("'")] = mv.group(1)
                 m = re.match(r"^set vpn ipsec site-to-site peer '?([^\s']+)'? tunnel (\S+) (?:remote (?:prefix|subnet) )?'?([^\s']+)'?\s*$", text)
                 if m and ('/' in m.group(3) or m.group(3) == 'disable'):
-                    redes[m.group(1), m.group(2)].add(m.group(3))
+                    redes[m.group(1), m.group(2)].add(str(make_net(m.group(3)) or m.group(3)))   # la SA trae la red, no '10.21.0.1/16'
                 m = re.match(r'^set interfaces vti (\S+) disable\s*$', text)
                 if m:
                     disabled_vti.add(m.group(1))

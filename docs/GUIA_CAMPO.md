@@ -69,8 +69,9 @@ over 1.6.0. If the computer has a 1.6.0 folder, follow §11. Running ConfigParse
    on the list. The ones marked "if the device runs …" only if the device has that feature. Save in `input\` (the
    input folder; a `.zip` is skipped: extract it first).
 4. `process.cmd`. Read the "SITE WRAP-UP" block at the end: "Missing read-only commands"
-   (`export\missing_commands.txt`, the missing commands), "Expected devices without a capture", "Files skipped or
-   with errors". Before the block there must be "Encryption: export.zip.age (1 recipient)" or "(2 recipients)". If it
+   (`export\missing_commands.txt`, the missing commands), "Missing configuration exports: N" (only if some are missing:
+   the configuration of those devices was not captured; see "Exports" in `export\missing_commands.txt`), "Expected
+   devices without a capture", "Files skipped or with errors". Before the block there must be "Encryption: export.zip.age (1 recipient)" or "(2 recipients)". If it
    says "Encryption: no (there is no config/age_recipients.txt)" instead, `config\age_recipients.txt` is missing
    or has another name. **Stop:** do not process any more and do not take anything; tell the lead consultant.
 5. Capture again what is missing, copy it to `input\` next to the earlier files and run again. Repeat until only
@@ -169,6 +170,10 @@ Descriptions, banners and pasted notes are only checked next to a word such as p
 its own, or typed by mistake as a command, is not recognized. Neither are other words for a password (`access: X`,
 `phrase: X`), nor a plain word, or a word with a year, after a name such as `WIFI_KEY` (`WIFI_KEY Beehive2031`) or
 typed after a filter (`show running-config | include orangeriver`): search for the user name, never for the password.
+After a word such as password or key, if the next word is not clearly a password, every word of the same text that mixes
+capital letters, small letters and digits, or ends in two or more digits, is hidden in that line only: a model or a site
+name can appear there as `<REDACTED:candidate>`, and it stays in the other files.
+Of a password of two or more plain words in a description or in the policy PDF (`Secret: word word`), only the first is hidden.
 In `show interfaces description`, `Password for vpn: V` is hidden only if the configuration of the device is captured too.
 A plain word used as a password (`beehive`, `Plant4`) is hidden where it is announced; if a description or a note
 repeats it without that word, it stays there. With two or more digits at the end (`Beehive2031`) it is hidden
@@ -189,7 +194,8 @@ lists in the original capture.
 4. To compare with an earlier run, use the engine with `--diff` (`process` does not have it):
    `python motor/netcap_parser.py --input <captures> --output <new folder> --diff <export folder of the earlier run>`.
    Against a 1.6.0 package, a new finding is not always a change in the network: 1.8.0 reads more. It does not compare
-   rules, objects, the management plane or VLANs, and says so.
+   rules, objects, the management plane or VLANs, and says so. A command captured in only one of the two runs gives
+   changes that are not real (routes or interfaces that "disappear"): compare runs with the same commands.
 
 ## 7. Applying a patch
 
@@ -345,7 +351,9 @@ command, as it appears on the console:
     device# show running-config
     (output)
 
-On the FTD the line is `> show version`. On switches, run `terminal length 0` before capturing.
+On the FTD the line is `> show version`. On switches, run `terminal length 0` before capturing and, on IOS and
+NX-OS, `terminal width 511`: a command that does not fit in the line is saved cut, with a `$`. Do not send it on ASA:
+there it is a configuration command.
 
 If the client captures with a script, it is enough that the script writes the line `device# command` before each
 output (in Python, for example: `f.write(f"{device}# {command}\n")` and then the output). The files do not need to be
@@ -355,6 +363,9 @@ sent to the project team: run the program again with the new captures.
 the lines of the second device are not read (code 2; `local_only\run.log` says "nothing says which command or device they
 are from") or, if
 the first configuration has no `end`, they can be taken as part of the first device.
+
+Do not mix `>` of PowerShell with `>>` of `cmd` in the same file: what was added later is lost (code 2, "Truncated block").
+Lines that start with the time alone (`[10:43:03]`) are not read: turn that option off in the terminal program.
 
 What the program does today with a `.txt` without prompts:
 
@@ -371,8 +382,9 @@ What the program does today with a `.txt` without prompts:
 ## 13. Run options (`options.ini`)
 
 `config\options.ini` has the section `[general]` with three options, all optional: `organization` and `project` (for
-the cover of the report) and `pseudonymize = yes | no` (default `no`: the package carries the real IP addresses). Remove
-the `;` at the start of a line to turn it on. An unknown option or an invalid value stops the run (code 1, `CFG-02` to
+the cover of the report) and `pseudonymize = yes | no` (default `no`: the package carries the real IP addresses). With
+"yes", only addresses written as four numbers are replaced (`README.txt`). Remove
+the `;` at the start of a line to turn it on, and leave no space before the option. An unknown option or an invalid value stops the run (code 1, `CFG-02` to
 `CFG-04`). Details in `config\README.txt`.
 
 A map (`zones_map.csv`, `networks_map.csv`, `lifecycle.csv`) with almost the right name, such as `zones_map.csv.csv`, also
@@ -447,14 +459,14 @@ column is the description of each code in the program.
 - **What to capture:** `/system identity print`, `/system resource print`, `/system clock print`, `/interface print`,
   `/ip address print`, `/ip route print`, `/ip arp print`, `/snmp print`, `/snmp community print detail`,
   `/system ntp client print`, `/routing ospf neighbor print` (if it runs OSPF) and `/export hide-sensitive` (in RouterOS 7,
-  `/export`: it already hides the passwords).
+  `/export`: it hides the passwords, but not the text of the scripts: ConfigParser hides that text).
 - **What is read:** name, model, version, interfaces, addresses, routes, VLANs, ARP and OSPF neighbors. The checks are:
   SNMP community (MG-04), NTP (MG-05), OSPF neighbor down (ST-01), interface without link (ST-03), next hop without ARP
   (RT-01) and repeated networks (RT-02). Most of them need their own `print` command: `/export` alone is not enough.
 - **What is not read:** the firewall rules and NAT (`/ip firewall filter`, `/ip firewall nat`) and the services
   (`/ip service print`): a rule that permits everything, or Telnet turned on, gives **no finding**. Coverage says
   "this version does not evaluate the firewall rules of MikroTik" and "captured but not read: /ip service print".
-  Read the rules and the services by hand in `/export`.
+  Read the rules and the services by hand in `/export`. The VLANs of `/interface bridge vlan` are not in the tables either.
 - GRE tunnels are listed (`tunnels.csv`), but never reported as unencrypted: the export hides the IPsec secret.
 
 ## 16. Limits
@@ -464,12 +476,26 @@ text in quotes is what `reports\coverage.md` or `local_only\run.log` says. The c
 **after every run, look for `WARNING` and `did not match` in `local_only\run.log`**.
 
 **A password can stay in the package.** See §5: passwords inside a name (also the name of a device, in small letters), typed as a
-command, or written on their own. Nothing warns about them. Read the names and the descriptions before sending.
+command, or written on their own. Nothing warns about them. Read the names and the descriptions before sending. These
+commands are not covered either; if the client uses them, search for them in `configs_sanitized\`:
+
+- NX-OS: `ip msdp password`, `ip pim hello-authentication`, `snmp-server mib community-map` and `crypto ca import … pkcs12`.
+- ASA: `logging ftp-server`, only if the configuration was captured with `more system:running-config`.
+- MikroTik: `cak=` of MACsec and `value=` of `/container envs`. EdgeOS and VyOS: `mka cak`, `environment … value` and a
+  `user:password` in the arguments of a scheduled task. pfSense: `<pkcs11pin>`.
+- A password without a word that announces it, in a description that the terminal cut: a piece of it can stay.
 
 **A finding can be missing and nothing says so.** Coverage says "evaluated":
 
 - **A listing that was left with `q`** and copied from the screen (§4). Check that the last lines are the ones on the device.
-- **Two devices in one file, without prompts** (§12). Use one file per device.
+- **Two devices in one file, without prompts** (§12). The configuration of the second one is reported as part of the first:
+  its findings carry the wrong name. Use one file per device.
+- **An old configuration with new outputs.** If `show running-config` is from June and the other commands are from December,
+  the tables keep the address of the configuration and nothing warns. Capture everything on the same day.
+- **ASA 8.2 or earlier.** Its access lists use the translated address: FW-13 can miss a server that is published. FW-07 names it.
+- **pfSense, `config.xml`.** Outbound NAT, IPsec, OpenVPN, GRE tunnels and static routes are not read from it, and their
+  tables come out empty. For IPsec, capture `swanctl --list-conns` and `swanctl --list-sas`; check disabled tunnels by hand.
+- **Trunks (L2-01).** A native VLAN that does not exist is not reported, and a trunk with more than 100 VLANs is not compared.
 - **FTD.** Paste `show access-control-config` as it comes out, with its indentation. Without it, a zone or an object called
   `Users`, `URLs` or `Applications` can cut a rule short. Start every session with `show version`. Without it, the second
   session of a pair can be added to the active unit or, if it has no configuration, comes out as `unknown-…`.
@@ -493,6 +519,11 @@ command, or written on their own. Nothing warns about them. Read the names and t
 | Unused access lists of a Catalyst 9800 (FW-11) | "no ASA/FTD/IOS configuration" | Review them by hand: `show version` does not change it |
 | NX-OS, Dell OS10 and ISE: a missing line | "the configuration has no end mark on this platform: …" | Check NTP and syslog with their own commands |
 | Unencrypted tunnels (RT-04) | "partial or filtered configuration: …" or "1 tunnel whose protection could not be determined: …" | Capture the configuration without a filter and, if there is another IPsec tunnel, the whole `show ip route` |
+| Rules that permit every port | "… rules permit every port (ip, tcp or udp) between domains without a FW-04 finding: …" (the check does say "evaluated"). FW-04 and FW-10 only look for ports that the rule names | Review those rules in the `Segmentation` and `Policies` sheets |
+| IPv6 firewall of EdgeOS and VyOS (`ipv6-name`) | "partly evaluated: IPv6 of WAN eth0 not read" (MG-09) | Check those rules by hand |
+| Text with no command | `run.log`: "not read" (code 2). A banner or a description that has `device# show …` in it gives a similar warning | Capture it again with the prompt at the start of each line. If it is a banner or a description, check that output in the original capture |
+| FTD without `show access-list` (FW-03) | "only evaluated on ASA/FTD ACLs" | Capture the command: `missing_commands.txt` asks for it |
+| Dell OS9: a route with two next hops | "cut", also if you capture `show ip route` again | Read the route in `raw_sanitized\` |
 | BGP of a VRF (`show ip bgp vpnv4 vrf X summary`) | "partly evaluated: not every BGP summary was read; captured but not read: …" | Read its neighbors in `raw_sanitized\` |
 | Another command without a reader | "captured but not read: …" or "format not recognized" | Read its output in `raw_sanitized\` |
 | A failure of ConfigParser with one device | "internal error in the program (see run.log)" (code 2; the other devices are reported; `summary.md` has a section "Internal errors") | It is not your capture: §9. Review that device by hand |
@@ -506,6 +537,13 @@ command, or written on their own. Nothing warns about them. Read the names and t
   change time of the configuration or by a `show clock` in the same file. Without a time, the one with **more findings** is
   used, **even if it is the older one**: a problem that was already solved can still be reported. Remove the old one from
   `input\` and run again.
+- **EdgeOS and VyOS, order of the rules (MG-09).** A port that an earlier `drop` rule already closes can still be reported.
+- **EdgeOS, a tunnel turned off** (`tunnel 1 disable`) can come out as down (ST-06).
+- **pfSense, internal firewall (MG-09).** An interface with its own gateway or a dynamic address counts as WAN, also a private
+  link; the finding says so.
+- **FMC PDF.** A rule with "(disable)" anywhere in its name is taken as turned off.
+- **Names with dots.** A name whose last part has a digit is kept whole: `sw1.lab.site01` is not the same device as `sw1`.
+  Its neighbor comes out as `UNRESOLVED`, and in `expected_devices.txt` it has to be written as in the capture.
 - **One device can come out as two**, `name` and `name (2)` (code 2): two devices with the same name, a device that was
   replaced, or a capture whose `show version` could not be read. On **ISE**, a second user (`ise/oper#`) in a file without
   `show version` also comes out as another device.
@@ -516,6 +554,9 @@ command, or written on their own. Nothing warns about them. Read the names and t
 
 **Less tested: MikroTik, Nexus and ISE.** They were tested without real captures of many of their commands. Compare two or
 three values of the report (version, interfaces, neighbors) with the device before you trust the rest.
+
+**Not validated with real devices: Dell OS9 and OS10.** The formats were written without a real capture. Compare ports, VRRP,
+port-channels and BGP with `raw_sanitized\`. `missing_commands.txt` does not ask for the commands of Dell or ISE. The 50 Gb port of OS9 (`Fi`) comes out in two rows, one of them as five-gigabit.
 
 **Size.** With 40 capture files or more, or very long tables, a run may take several minutes: wait for "SITE WRAP-UP". Count
 on 500 MB of free memory.

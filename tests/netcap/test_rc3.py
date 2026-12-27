@@ -54,6 +54,11 @@ class TestPppoe(_Borde):
 
     def test_descripcion_sin_pppoe(self):
         eth0 = 'set interfaces ethernet eth0 '
+        # un PPPoE viejo y apagado no quita al cable de ser la WAN
+        viejo = [eth0 + 'address 192.168.1.2/24', eth0 + 'description WAN', eth0 + 'firewall local name WAN_LOCAL',
+                 'set firewall name WAN_LOCAL default-action accept', eth0 + 'pppoe 0 default-route auto']
+        self.assertEqual(self.edge(eth0 + 'pppoe 0 disable', *viejo)['MG-09'], (['WAN_LOCAL default-action'], SI))
+        self.assertEqual(self.edge(*viejo)['MG-09'][0], ['pppoe0'])
         self.assertEqual(self.edge(eth0 + 'address 192.168.9.2/24', eth0 + 'description WAN')['MG-09'], (['eth0'], SI))
         self.assertEqual(self.edge(eth0 + 'description WAN')['MG-09'], ([], parte('no interface identified as WAN')))
 
@@ -135,6 +140,10 @@ class TestPfsense(_Borde):
             with self.subTest(args):
                 self.assertEqual(self.mg09({'interfaz': 'opt3', 'dst': 'opt3ip'}, ifs=interfaz('opt3', *args)),
                                  (['USER_RULE: r (%s)' % args[0]] if sale else [], SI))
+                porque = args[0] + ' counts as WAN: it has its own gateway or a dynamic address in config.xml'
+                self.assertEqual([porque in f['description'] for f in self.run_.tables['finding_items'] if f['check'] == 'MG-09'], [True] * sale)
+        self.mg09({}, ip='198.51.100.66')   # la WAN de siempre no necesita explicación
+        self.assertEqual([f['description'].count('counts as WAN') for f in self.run_.tables['finding_items'] if f['check'] == 'MG-09'], [0])
 
     def test_pfctl(self):
         regla = 'pass in quick on %s inet proto tcp from any to (self) port = https flags S/SA keep state label "USER_RULE: r"'

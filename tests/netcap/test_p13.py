@@ -19,7 +19,7 @@ ANALISIS = sys.modules['netcap.analisis']
 ERR = sorted(set(f(a + b + c) for a in ('err', 'error') for b in ('', '-', ' ') for c in ('disabl', 'disable', 'disabled')
                  for f in (str, str.capitalize, str.upper))) + ['errDisabl', 'errDisable', 'errDisabled']
 PREFIJOS = sorted(MODELO.IFACE_ABBREV_MAP)
-# Nombres que el mapa de abreviaturas no trae: el espacio tampoco los distingue
+# Nombres largos, estén o no en el mapa de abreviaturas: el espacio tampoco los distingue
 SIN_ABREVIAR = ['fortyGigE', 'twentyFiveGigE', 'hundredGigE', 'ManagementEthernet', 'Virtual-network', 'fibrechannel',
                 'Xy', 'Abc-Def-ghi']
 

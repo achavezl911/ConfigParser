@@ -81,7 +81,10 @@ console only warns.
                      Expected devices in the site capture, one name per line
                      (# and empty lines are ignored; case does not matter
                      and the domain is dropped: lab-sw-01.example.com
-                     = LAB-SW-01). The "SITE WRAP-UP" block says which ones
+                     = LAB-SW-01). A name whose last part has a digit is
+                     kept whole: MX.GDL.SW01, and also sw1.lab.site01,
+                     which is not the same device as sw1. Write it as it
+                     is in the capture. The "SITE WRAP-UP" block says which ones
                      have no capture and which captured devices were not on
                      the list. It does not go into export\. UTF-8 text: if
                      it cannot be read, the run stops with a message

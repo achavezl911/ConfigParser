@@ -175,6 +175,8 @@ class TestExports(_Faltan):
                 self.assertEqual(pedidos, pide)
                 self.assertEqual((orquestador.CIERRE_EXPORTS % 1 + '\n  lab-mk-91\n') in pantalla, bool(pide))
                 self.assertEqual('exports' in pantalla, bool(pide))
+        # termina en una línea entera, pero sin prompt: pudo quedar incompleto
+        self.assertEqual(self.exporta((MK % (EXPORT % ('/export', ''))).rsplit('[admin@', 1)[0])[0], equipo)
 
     def test_pfsense(self):
         version = PF % ('cat /etc/version', '2.7.2-RELEASE')

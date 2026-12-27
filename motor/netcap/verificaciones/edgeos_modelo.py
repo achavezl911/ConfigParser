@@ -155,7 +155,7 @@ def edgeos_model(dev):
         for e in m['ifaces'].values():
             e['disabled'] = e['disabled'] or m['ifaces'].get(e['sobre'], {}).get('disabled', False)
     for name, e in m['ifaces'].items():
-        if name.startswith('pppoe') and e['sobre'] in m['ifaces']:
+        if name.startswith('pppoe') and not e['disabled'] and e['sobre'] in m['ifaces']:   # apagado, la WAN puede ser el cable
             m['ifaces'][e['sobre']]['lleva_pppoe'] = True
     return m
 

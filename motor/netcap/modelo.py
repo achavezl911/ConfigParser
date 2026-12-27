@@ -31,7 +31,7 @@ _SPACED_IFACE_RE = re.compile(r'^([A-Za-z][A-Za-z-]*) (\d[\d/.:]*)$')
 
 def expand_iface(name):
     """Expande abreviaturas Cisco: Gi1/0/1 -> GigabitEthernet1/0/1, Vl30 -> Vlan30. El espacio de Dell y Cisco ISE no
-    cuenta, tampoco con un nombre que no se abrevia: Te 1/5 -> TenGigabitEthernet1/5, fortyGigE 1/49 -> fortyGigE1/49."""
+    cuenta, tampoco con un nombre que no se abrevia: Te 1/5 -> TenGigabitEthernet1/5, fibrechannel 1/1 -> fibrechannel1/1."""
     name = name and _SPACED_IFACE_RE.sub(r'\1\2', name)
     m = re.match(r'^([A-Za-z][A-Za-z-]*?)(\d.*)$', name or '')
     if not m:

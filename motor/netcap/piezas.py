@@ -177,7 +177,7 @@ def _unidos(manda, otros):
 
 
 def _permite(r):
-    return [x.lower() for x in r.get('fields', {}).get('action', [])[:1]] in (['allow'], ['trust'], ['fastpath'])
+    return [x.lower() for x in r.get('fields', {}).get('action', [])[:1]] in (['allow'], ['trust'], ['fastpath'], ['fast-path'])
 
 
 def _sumar_reglas(partes):

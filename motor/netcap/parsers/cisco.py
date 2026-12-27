@@ -806,11 +806,16 @@ _BGP_PEER_RE = re.compile(r'^\*?(?:\d+\.\d+\.\d+\.\d+|[0-9a-fA-F:]*::[0-9a-fA-F:
 _BGP_NAME_RE = re.compile(r'^\*?(?:[A-Za-z][^\s:()]*|[^\s()]+\([^\s()]+\))$')
 _BGP_STATE_RE = re.compile(r'^(\d+|[A-Za-z][^\s(]*(?:\s*\([^)]*\))?|\([^)]*\))(?=\s|$)')
 
+_BGP_LARGO_RE = re.compile(r'(?<=\s)(?:\d+\s+(?:year|week|day|hour|minute|second)s?\b,?\s*)+', re.I)   # Dell: '2 weeks 3 days'
+
 
 def _bgp_row(cols, text):
     """Una fila del resumen de BGP, por las columnas del encabezado: {columna: valor}. None si le faltan columnas (la fila sigue
     en otra línea) y {} si lo que trae no es de esas columnas. Lo que va detrás de State/PfxRcd (PfxSnt, Desc) no se usa."""
     last = cols.index('State/PfxRcd')
+    # un tiempo en palabras es una sola columna: '1 day 05:24:39' -> '1d05:24:39'
+    text = _BGP_LARGO_RE.sub(lambda m: ''.join(a + b.lower() for a, b in re.findall(r'(\d+)\s+([A-Za-z])', m.group(0))) + (
+        '' if re.match(r'\d+:\d\d:\d\d', text[m.end():]) else ' '), text, count=1)
     vals = text.split(None, last)
     if len(vals) <= last:
         return None
@@ -1424,7 +1429,7 @@ def _dell_units(block, dev):
         if not m or m.group(2) in units or re.search(r'-(?:PWR|PSU|FAN)', m.group(3), re.I):
             continue   # las fuentes y los ventiladores repiten el número de su unidad
         toks = m.group(4).split()
-        serial = [x for x in toks if _SVC_TAG_RE.match(x)]
+        serial = sorted(set(x for x in toks if _SVC_TAG_RE.match(x)))
         if not serial and 'Serial Number' in head and re.match(r'^(?=.*\d)[A-Z0-9]{10,}$', toks[0]):
             serial = toks[:1]
         shown = [x.group(0) for x in re.finditer(r'\S+', t) if x.start() < col + 7 and x.end() > col]

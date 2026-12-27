@@ -459,7 +459,7 @@ El inventario de IP solo lee valores ya redactados: una IPv4 que formaba parte d
 | Flujos (CSV del FMC) | FL-01 a FL-07 | puerto industrial hacia OT, administración en claro, flujo por regla any-any, bloqueados con OT, regla sin conexiones (FL-05, PDF), acceso remoto permitido directo a OT (FL-06), salida desde OT (FL-07) |
 | Plano de gestión | MG-01 a MG-13 | Telnet, administración desde cualquier origen, HTTP sin cifrar, SNMP v1/v2c, sin NTP, sin syslog, credenciales débiles, firewall local EdgeOS, administración desde orígenes públicos, respaldos sin cifrar, desfase de reloj, cambios sin guardar (MG-12), servidor de registro sin ruta (MG-13) |
 | Estado | ST-01 a ST-09 | vecinos caídos, failover degradado, interfaces err-disabled, OSPF sin vecino, WireGuard, IPsec, BGP inestable, configuración IPsec huérfana o deshabilitada |
-| Secretos | SEC-01 | secretos en claro en la fuente entregada |
+| Secretos | SEC-01 | secretos sin quitar en la fuente entregada (en claro o con hash) |
 | Alta disponibilidad | HA-01, HA-02 | secundaria activa o failover manual, CARP inconsistente |
 | Enrutamiento | RT-01 a RT-04 | next-hop sin ARP, prefijos traslapados, prefijo enrutado a dominios distintos, túnel sin cifrar con tráfico de OT (RT-04; necesita la configuración sin filtrar) |
 | Capa 2 | L2-01 a L2-03 | VLAN referenciada inexistente, origen de un espejo ausente o caído, destino de un espejo con mucho menos tráfico que sus orígenes |

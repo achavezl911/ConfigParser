@@ -82,8 +82,9 @@ class SerieDell(_Rc6):
         """Sin etiqueta vale el número de serie; una etiqueta que no se entiende no se inventa y la salida queda a medias."""
         for fila, serie, estado in ((os9('*', 1, 'CN0ABCD9282985100001', 'N/A'), 'CN0ABCD9282985100001', 'parsed'),
                                     (os10('*', 1, 'N/A'), '', 'parsed'), (os10('*', 1, 'AB?1'), '', 'truncated'),
-                                    (os10('*', 1, 'BCDFGHJ'), 'BCDFGHJ', 'parsed')):
-            equipos, run = self.equipos(DELL if 'CN0ABCD9282' in fila else OS10, self.inv(OS9_INV if 'CN0ABCD9282' in fila else OS10_INV, fila))
+                                    (os10('*', 1, 'BCDFGHJ'), 'BCDFGHJ', 'parsed'),
+                                    (os9('*', 1, 'AAA1111', 'AAA1111'), 'AAA1111', 'parsed')):
+            equipos, run = self.equipos(DELL if 'FE-52T' in fila else OS10, self.inv(OS9_INV if 'FE-52T' in fila else OS10_INV, fila))
             self.assertEqual((equipos, self.estado_de(run, 'show inventory')), ([('sw1', serie)], [estado]), fila)
 
     def test_tiempo_encendido_de_os9(self):
@@ -140,6 +141,16 @@ class VecinosDell(_Rc6):
                              [('10.50.0.2', 'Established', '12'), ('10.50.0.6', 'Active', '')])
             self.assertEqual([f['object'] for f in self.check(run, 'ST-01')], ['10.50.0.6'])
             self.assertEqual(self.estado_de(run, 'show ip bgp summary'), ['parsed'])
+
+    def test_bgp_con_el_tiempo_en_palabras(self):
+        """Más de un día, como lo escribe OS10: el tiempo es una columna y nunca pasa a ser el estado."""
+        cabeza = ('show ip bgp summary', 'BGP router identifier 10.255.0.50, local AS number 65050', 'Neighbor        AS       MsgRcvd  MsgSent  Up/Down   State/Pfx')
+        for tiempo, corto in (('2 weeks 3 days', '2w3d'), ('1 day 05:24:39', '1d05:24:39'), ('12 weeks 3 days 04:05:06', '12w3d04:05:06'), ('1 year 2 weeks', '1y2w')):
+            for estado, espera in (('12', ('Established', '12')), ('Active', ('Active', ''))):
+                run = self.equipo(captura(OS10, cabeza + ('10.40.0.2       65001    1000     1001     %s %s' % (tiempo, estado),)))
+                self.assertEqual([(r['state'], str(r['prefixes_received']), r['uptime']) for r in run.tables['neighbors']], [espera + (corto,)])
+                self.assertEqual(len(self.check(run, 'ST-01')), int(estado == 'Active'))
+                self.assertEqual(self.estado_de(run, 'show ip bgp summary'), ['parsed'])
 
     def test_bgp_fila_que_no_cuadra(self):
         run = self.equipo(captura(DELL, ('show ip bgp summary', 'BGP router identifier 10.255.0.50, local AS number 65050',

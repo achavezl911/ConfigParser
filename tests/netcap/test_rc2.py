@@ -203,6 +203,16 @@ class TestAcciones(_Rc2):
         for check in ('FW-01', 'FW-13'):
             self.assertEqual(self.cob(check), ('no', parcial(SIN_ACCION, 'Rara')), check)
 
+    def test_dos_capturas_que_se_contradicen(self):
+        """Gana la que deja pasar, también con Fast-path, aunque la otra captura traiga más reglas y en cualquier orden."""
+        def captura(accion, mas):
+            lineas = ftd(*[regla('RDP-OT', accion, puertos=RDP)] + [regla('Larga-%d' % i, 'Block', src='dmz') for i in range(mas)])
+            return lineas[:next(i for i, x in enumerate(lineas) if 'Rule Set: root' in x)]
+        for accion in ('Fast-path', 'Trust'):
+            for a, b in (('a.txt', 'b.txt'), ('b.txt', 'a.txt')):
+                self.run_ = self.correr({a: captura('Block', 4), b: captura(accion, 1)}, ZONAS, REDES)
+                self.assertEqual([x[0] for x in self.items('FW-13')], ['FW-13'], (accion, a))
+
     def test_no_tapa_a_otra(self):
         """De una regla cuya acción no se conoce no se afirma que tape a la de abajo."""
         for accion, en_acl, tapa in (('Desviar', 'permit', False), ('Fast-path', 'trust', True), ('Allow', 'permit', True)):
@@ -399,6 +409,28 @@ class TestTextosLibres(_Pdf):
         # la regla sigue unida a su objeto, aunque los dos nombres cambiaron
         red = [v['acp']['redes_destino'] for vistas in self.run_.rule_views.values() for v in vistas if v['name'] == 'Una'][0]
         self.assertEqual(([str(x) for x in red.elementos], red.unknown), (['10.20.30.9/32'], []))
+
+    def test_clave_de_una_palabra(self):
+        """El valor de un objeto, con y sin atributos, y un campo que no se conoce se leen como un texto; un miembro, por su nombre."""
+        palabras = ('relampago', 'cascada', 'tortuga', 'aguacate', 'orquidea', 'pelicano', 'rinoceronte', 'mandarina', 'durazno')
+        valores = ('Password: %s', 'Key: %s', 'Shared Secret: %s', 'Community: %s', 'username admin password %s privilege 15',
+                   'snmp-server community %s RO', 'enable password %s', 'Community String: %s')
+
+        def cambia(rep):
+            o = fmc_acp.ObjectRec('SNMP', 'Sonda', ['Community String: ' + CLAVE, 'Community: ' + OTRA], 6)
+            o.attrs = [('Community String', CLAVE), ('Community', OTRA)]
+            rep.objects.append(o)
+        self.correr([('Una', permiso(Destination_Networks=['Grupo'], Campo_Raro=['password durazno']))],
+                    [('Network', 'Objeto-%d' % i, [v % p]) for i, (v, p) in enumerate(zip(valores, palabras))] +
+                    [('Network', 'password del SCADA', ['10.20.30.9']), ('Object Groups', 'Grupo', ['password del SCADA']),
+                     ('URL', 'Portal', ['https://portal.example.com/password/reset'])], cambia=cambia)
+        for clave in palabras + (CLAVE, OTRA):
+            self.assertEqual(self.donde(clave), [], clave)
+        self.assertTrue(self.donde('https://portal.example.com/password/reset'))
+        red = [v['acp']['redes_destino'] for vistas in self.run_.rule_views.values() for v in vistas if v['name'] == 'Una'][0]
+        self.assertEqual(([str(x) for x in red.elementos], red.unknown), (['10.20.30.9/32'], []))
+        self.assertEqual(manejador_acp.tapar_con_lector(' description Community String: mandarina hacia CORE')[0],
+                         ' description Community String: <REDACTED:candidate> hacia CORE')
 
     def test_tambien_en_el_resto_del_paquete(self):
         """La clave del comentario, suelta en otro archivo de la misma corrida, tampoco sale."""

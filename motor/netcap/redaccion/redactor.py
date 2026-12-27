@@ -468,9 +468,12 @@ class Redactor(object):
             if m and m.group(1) not in line[m.end():]:
                 self.banner = m.group(1)
         marcas = line if len(line) <= 4096 else ''   # 'encrypted' o 'pbkdf2' van junto al valor
+        # 'secret key: X': junto a 'key:' es una clave, aunque la primera palabra la vea lejos; la registra el segundo reconocedor
+        mira = ('description ' if self.banner is not None and not tecleado else '') + line
+        otro = [x for _k, x in vistos(mira, config, tecleado)] if any(t == 'nearby' for _v, t, _c in hallados) else []
         for v, t, tipo in hallados:
             if t in ('candidate', 'nearby'):
-                self._dudoso(v if t == 'candidate' else '', lineno)
+                self._dudoso(v if t == 'candidate' or any(v in x for x in otro) else '', lineno)
                 continue
             for x in ([y for y in re.split(r'[\s"\',;()]+', v) if contexto.nombre_no(y)] if ' ' in v else []) or [v]:
                 self.values.append((x, t, lineno))

@@ -262,6 +262,20 @@ class TestUnNombreNoSePierde(_Corrida):
         self.assertIn('description respaldo <REDACTED:', todo)
         self.assertEqual([v for v in claves if v in todo], [])
 
+    def test_dos_palabras_clave_seguidas(self):
+        """'secret key: X': la clave se registra y se tapa también en otro equipo, donde nada la anuncia."""
+        textos = (('secret key: ', V), ('wifi key password: ', 'Qn8vLk52wR'), ('token key: ', 'Girasol2031'), ('PSK pin para root es ', 'Hd3mTz96bK'))
+        uno, dos = 'SW-UNO#', 'SW-DOS#'
+        todo = self.correr({
+            'a.txt': [uno + 'show running-config', 'version 17.9', 'hostname SW-UNO', '!'] + [
+                x for i, (t, v) in enumerate(textos[:3]) for x in ('interface Vlan%d' % (i + 5), ' description ' + t + v)] + ['end', uno],
+            'rb.txt': ['[admin@RB-UNO] > /export', '# model = RB4011iGS+', '/interface bridge', 'add name=b comment="%s%s"' % textos[3],
+                       '/system identity', 'set name=RB-UNO', '[admin@RB-UNO] > '],
+            'z.txt': [dos + 'show running-config', 'version 17.9', 'hostname SW-DOS', '!'] + [
+                x for i, (_t, v) in enumerate(textos) for x in ('interface Vlan%d' % (i + 5), ' description respaldo %s fin' % v)] + ['end', dos]})
+        self.assertIn('description respaldo <REDACTED:', todo)
+        self.assertEqual([v for _t, v in textos if v in todo], [])
+
     def test_clave_cortada_antes_del_espacio(self):
         er, frase = 'ubnt@ER-UNO:~$ ', 'Casa Verde 2031 Lobo'
         orden = 'set system login user administrador.de.redes authentication plaintext-password'

@@ -300,9 +300,9 @@ def missing_command_rows(run, devices, tables):
 
 def export_requests(run, devices):
     """Equipos cuya configuración se pide como export del repositorio (sección «Exports» de comandos_faltantes). Un /export entero
-    de MikroTik no va a config_blocks: el que ya se leyó no se pide; el cortado o el de una sola sección, sí."""
+    de MikroTik no va a config_blocks: el que ya se leyó no se pide; el cortado, el que acaba sin prompt o el de una sola sección, sí."""
     return [dev for dev in devices if dev.platform in EXPORT_ONLY_PLATFORMS and not dev.config_blocks and not any(
-        c.get('parser') == 'parse_ros_export' and c['status'] in ('parsed', 'no_end') and
+        c.get('parser') == 'parse_ros_export' and c['status'] == 'parsed' and
         _ROS_EXPORT_RE.match(' '.join(c['command'].lower().split())) for c in dev.commands)]
 
 

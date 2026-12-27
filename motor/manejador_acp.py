@@ -101,12 +101,14 @@ class _Tapador(object):
     def reporte(self, rep):
         for r in rep.rules:
             r.name, r.header_text, r.category = self.nombres((r.name, r.header_text, r.category), r.page)
+            raros = acp_politica._desconocidos(r.fields)
             for f, vals in r.fields.items():
-                r.fields[f] = [self.libre(v, r.page) for v in vals] if f == 'Comments' else self.nombres(vals, r.page)
+                r.fields[f] = [self.libre(v, r.page) for v in vals] if f == 'Comments' or f in raros else self.nombres(vals, r.page)
+        nombres = set(o.name for o in rep.objects)
         for o in rep.objects:
             o.name, o.otype, o.subtype = self.nombres((o.name, o.otype, o.subtype), o.page)
-            # con atributos ('Community: X') cada valor trae su campo
-            o.values = [self.libre(v, o.page) for v in o.values] if o.attrs else self.nombres(o.values, o.page)
+            # un valor puede traer su campo ('Community: X'); un miembro de un grupo se queda como el nombre de su objeto
+            o.values = [self.nombre(v if v in nombres or ' ' not in v else self.libre(v, o.page), o.page) for v in o.values]
             o.groups, o.var_refs = self.nombres(o.groups, o.page), self.nombres(o.var_refs, o.page)
         rep.by_name = {}
         for o in rep.objects:

@@ -61,14 +61,62 @@ MG-11 also reports that NTP is configured and not synchronized.
 
 - **Secrets.** What follows a word such as password, key or secret is hidden by its context, also when it does not look like
   a password. A doubtful value is `<REDACTED:candidate>`.
+- **Passwords that stayed in the package are now hidden:** a MikroTik script that starts on the line after `on-event=\` or
+  `source=\`; a password after other words in a description or a banner (`Password of the modem X`); the rest of a password
+  that the terminal cut at 80 columns; the password of `test aaa server` (NX-OS); a Telegram, Slack, Discord or Teams token
+  inside a URL. The output of `/radius/print`, `/user-manager`, `/ip smb users`, `/container envs` and
+  `show event manager environment` is no longer copied to `raw_sanitized/`.
+- **Access Control Policy PDF.** Passwords in comments, descriptions, objects and names are hidden in the `acp\` workbook and
+  in `objects.csv`, as in the captures. A rule condition that ConfigParser does not know no longer makes the rule "any".
+- **Long commands.** When a command does not fit in the terminal, the device shows only its end after a `$`. The two filters
+  of `CAPTURE_COMMANDS.txt` are recognized in that form. Any other cut command gives a warning and code 2, and a
+  configuration under it is never taken as whole.
+- **Text without a command.** Output before the first prompt, or from a second device whose lines start with a time stamp or
+  spaces, is no longer dropped in silence: code 2 and a warning with the file and the lines.
+- **Names with dots.** `MX.GDL.SW01` and `MX.GDL.SW02` are two devices: a name whose last part has a digit is kept whole, so
+  `sw1.lab.site01` is not the same device as `sw1`. `do show running-config` counts as the whole configuration. The MikroTik
+  safe mode prompt (`<SAFE>`) is recognized.
+- **`options.ini`.** A line that starts with a space stops the run with `CFG-01`. Before, that option could be ignored.
 - **Firewall rules.** Rules with objects, ports or conditions that cannot be resolved are no longer skipped in silence: they
   are named in the coverage. ASA, FTD and pfSense rules, NAT and events are read in many more forms.
+- **Open rules.** A rule that permits UDP without a port to OT gives FW-13. FW-04 and FW-10 still look for named ports, but
+  the coverage of FW-01, FW-04, FW-10 and FW-13 names the rules that permit every port between domains and gave no finding.
+- **FTD `Fast-path` is read as Trust**, in the rules and in the default action. A rule action or a default action that is not
+  recognized (for example, inherited from the base policy) is "partly evaluated" or "not evaluated", never "evaluated".
+- **ASA.** FW-12 also reviews the interfaces of a transparent firewall, of a bridge group, and with IPv6 only. Object groups
+  captured with `show running-config object-group` are read.
+- **EdgeOS and VyOS.** A PPPoE connection is read as the WAN, with its own local firewall. Before, the physical port could be
+  reported as exposed (MG-02, MG-09), and `interfaces pppoe` of VyOS 1.3 was not read.
+- **pfSense.** MG-09 covers rules on interface groups and on a second WAN (an interface with its own gateway, DHCP or PPPoE).
+  With IPsec tunnels in `config.xml`, ST-06 and ST-09 no longer say there are no peers: they say these are not read.
+- **MG-09** says "partly evaluated" and why when no WAN is identified, a rule uses an unknown interface or the WAN has IPv6.
+- **MG-05 and MG-06** no longer report a missing server on a device whose platform is unknown.
+- **VPN (ST-06).** A tunnel with IKE up and no IPsec SA is reported, also when more commands are captured. If the capture only
+  shows IKE, the check says "partly evaluated" and asks for `show crypto ipsec sa`. In EdgeOS 1.x, one tunnel down is reported
+  although another tunnel of the same peer is up; in 2.x the check says "partly evaluated".
+- **SEC-01** has a new title, "Secrets not removed from the delivered source": it also counts hashes.
+- **Dell OS9 and OS10** (written without a real capture). The Service Tag is read from the table of `show inventory`, so two
+  switches with the same name and different tags are two devices. VRRP and OSPF neighbors keep the whole port name (`Vl 100`),
+  the VRRP group and the virtual address are the right ones, and the neighbors of `show ip bgp summary` are read. A trunk of
+  OS10 is shown as a trunk with its VLANs, not as a port of VLAN 1.
+- **Switch ports.** Ports of 40, 50 and 400 Gb (`Fo 1/49`, `Fif1/0/1`, `Fou1/0/3`) are one row with their address and state:
+  a link that is down is reported in ST-03. In `show interfaces trunk`, a VLAN list that continues on the next line is read
+  whole. NX-OS: a BGP neighbor that is down with `0.000000` in Up/Down is reported in ST-01.
+- **Missing commands.** The list no longer asks an FTD for `show version` when it was already captured, and asks for
+  `show access-control-config`, `show arp`, `show interface ip brief`, `show ospf neighbor`, `show vpn-sessiondb l2l` and
+  `show crypto ikev2 sa`. Nexus: `show ip arp vrf all`. pfSense with IPsec in
+  `config.xml`: the two `swanctl` commands. The members of ASA and FTD object groups are requested with
+  `show running-config object-group`.
+- **Missing exports.** A configuration export that is missing (EdgeOS, pfSense, MikroTik) is also shown on the screen, in
+  `report.html` and in the Excel workbook. A complete MikroTik `/export` is not requested again.
+- **`reports\coverage.md`** includes the devices that are only in the FMC connection events.
 - **Copies of the same command.** One rule decides which copy is used; a cut copy never replaces a whole one.
 - **Fewer false findings** in ST-03, ST-06, RT-01, RT-02, L2-01, MG-04 and FW-11, and findings that were lost in FW-07,
   FW-09, ST-04 and ST-07.
 - **Files.** Word tables and text boxes are read. Images, embedded files and skipped folders give a warning. On Windows,
   captures in folders with a very long path are read and counted too.
-- **Pseudonyms.** Real IP addresses written with dashes or underscores are replaced too.
+- **Pseudonyms.** Real IP addresses written with dashes or underscores are replaced too. `README.txt` says which addresses
+  are not replaced: in hexadecimal, inside an IPv6 address, or with only three numbers.
 - **Package.** `export.zip` only appears when it is complete and checked.
 
 What ConfigParser cannot see is in the field guide, section "Limits".

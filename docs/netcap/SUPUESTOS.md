@@ -142,7 +142,9 @@ El libro Excel y el autochequeo se leen en flujo. La memoria crece con los regis
   - tiene IPv4 pública;
   - su descripción es «WAN»;
   - por ella sale la ruta por defecto;
-  - una regla sobre ella trae `reply-to` a un gateway público.
+  - una regla sobre ella trae `reply-to`, salvo en un túnel con gateway privado;
+  - en `config.xml` está encendida, no es un túnel y tiene puerta de enlace propia o dirección por DHCP, PPPoE u otro enlace del
+    proveedor.
 
   Una regla de usuario (`USER_RULE`) `pass in ... to (self)` en una WAN es administración desde Internet cuando cumple dos condiciones:
   - su origen es `any`, una red pública o una tabla `<...>`;
@@ -192,7 +194,7 @@ El libro Excel y el autochequeo se leen en flujo. La memoria crece con los regis
 - **AireOS.** El prompt de fábrica `(Cisco Controller) >` no trae el nombre: desde la 1.8.0 abre sesión nueva tras cualquier otro equipo, y no toma el nombre del siguiente. Dos controladores seguidos se separan cuando `show sysinfo` da otro `System Name`; sin él se leen como uno.
 - **Abreviaturas.** Se reconocen las abreviaturas habituales de Cisco (`sh run`, `sh ip int br`) y la sintaxis de RouterOS 7 (`/ip/route/print`).
 - **Errores de comando.** Los textos de error se buscan solo en las primeras 6 líneas no vacías de la salida, para no confundir un `syntax error` dentro de un log con un error del comando.
-- **Texto antes del primer prompt.** Si parece una configuración (`hostname`, `ASA Version`, líneas `set ...` o `<pfsense>`), se procesa como tal. Si no, es ruido de la sesión (banner, login): no se cuenta como comando y solo se registra el número de líneas en `local_only/run.log`.
+- **Texto antes del primer prompt.** Si parece una configuración (`hostname`, `ASA Version`, líneas `set ...` o `<pfsense>`), se procesa como tal. Si no, es ruido de la sesión (banner, login): no se cuenta como comando y se registra el número de líneas en `local_only/run.log`. Desde la 1.8.0, si trae líneas de salida de un equipo, también se avisa (código 2).
 - **Equipos sin hostname.** Si nunca se conoce el hostname, se intenta tomarlo del nombre del archivo (ver «Formatos agregados»). Si tampoco se puede, el `device_id` es `unknown-<archivo>-<n>`.
 
 ## Redacción
@@ -224,7 +226,7 @@ El libro Excel y el autochequeo se leen en flujo. La memoria crece con los regis
 - **FW-04 y FW-10.** «Permiso explícito» significa que la regla nombra el puerto; `ip` o `any` no cuentan. En FW-13 sí cuentan (1.8.0).
 - **FW-05 y FW-06.** Solo FTD con `show access-control-config`. `Trust` cuenta como permiso.
 - **FW-07.** Cuentan los NAT estáticos, `rdr`, `binat`, 1:1 y port-forward cuyo lado traducido está en una interfaz EXTERNAL o THIRD-PARTY, según el mapa o, sin él, por su IP pública o por la ruta por defecto. No cuentan la identidad (con o sin `/32`), las reglas apagadas ni las `unidirectional` escritas desde dentro. `destination static` desde la interfaz externa sí cuenta aunque sea `unidirectional`: esa opción solo impide que el destino inicie la conexión, y se sigue pudiendo entrar. Si no se sabe si la interfaz es externa, la regla no se evalúa y se cuenta.
-- **FW-09.** Se consideran permisivas las acciones por defecto `Allow`, `Trust`, `Monitor`, «Intrusion Prevention» y «Network Discovery». En pfSense se busca una regla `block` sin `quick`, de any a any y sin interfaz.
+- **FW-09.** Se consideran permisivas las acciones por defecto `Allow`, `Trust`, `Fast-path`, `Monitor`, «Intrusion Prevention» y «Network Discovery». En pfSense se busca una regla `block` sin `quick`, de any a any y sin interfaz.
 - **FL.** «Permitido» es toda acción que no contenga block/deny/drop/reset/reject. FL-04 exige dominios distintos.
 - **Fechas de flujos.** `first_seen` y `last_seen` toman el mínimo y el máximo lexicográfico del texto tal como viene, sin convertir zona horaria.
 - **Topología.** Una IP o router-id que aparece en dos equipos no se usa para resolver vecinos; tampoco las direcciones de loopback.

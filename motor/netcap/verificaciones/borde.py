@@ -53,6 +53,7 @@ class _BordePf(object):
     def __init__(self, dev):
         self.dev, self.ext, self.admin = dev, Extremos(dev), _servicios_pf(dev)
         self.wan = collections.OrderedDict()   # nombre físico en minúsculas -> como se escribe
+        self.por_enlace = set()   # las que solo lo son por lo que dice config.xml de ellas
         self.grupos = {}   # grupo de interfaces en minúsculas -> sus miembros
         for rec in dev.ifaces.values():
             if (rec['ipv4'] and is_public_ipv4(rec['ipv4'])) or (rec['description'] or '').upper() == 'WAN' or \
@@ -66,6 +67,8 @@ class _BordePf(object):
         for cb in dev.config_blocks:
             grupos, salidas = grupos_y_salidas(cb['lines']) if cb.get('family') == 'pfsense' else ({}, [])
             for x in salidas:
+                if self._fisica(x).lower() not in self.wan:
+                    self.por_enlace.add(self._fisica(x))
                 self._es_wan(x)
             for g, miembros in grupos.items():
                 self.grupos.setdefault(g, []).extend(x for x in miembros if x)
@@ -239,6 +242,8 @@ class Borde(object):
                 hit, motivos = [], [porque] if hit or motivos else []
             faltan += [x for x in motivos if x not in faltan]
             if hit:
+                nota = '; '.join([nota] * bool(nota) + ['%s counts as WAN: it has its own gateway or a dynamic address in config.xml' % x
+                                                        for x in wan if x in borde.por_enlace])
                 de_config = any(_ref_inside(r['ref'], cb['file'], cb['start'], cb['end']) for cb in dev.config_blocks)
                 self.add('MG-09', 'high', dev.device_id, '%s (%s)' % (label or ', '.join(wan), ', '.join(wan)),
                          'Rule on WAN %s permits %s (port %s) to the firewall itself from %s%s.'

@@ -3,7 +3,7 @@
 A product the client runs on **their own** computer, with a single command and no flags, to turn the command outputs
 of their network and security devices and the FMC Access Control Policy PDF into a single reviewable package
 (`export.zip`), with no secrets, with an IP inventory and, by default, with the real IP addresses (with
-`pseudonymize = yes` in `config/options.ini`, every IPv4 address in the package is pseudonymized).
+`pseudonymize = yes` in `config/options.ini`, every IPv4 address written as four numbers is pseudonymized in the package).
 
 ```
 process.cmd          (double-click)

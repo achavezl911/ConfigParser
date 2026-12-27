@@ -349,6 +349,9 @@ Cambios mínimos; **no se toca** el lector PDF, la reconstrucción del diseño, 
   Report (por ejemplo un NAT Policy Report), devuelve `skipped_unsupported` con el mensaje del motor ACP.
 - `escribir(carga, transformar)`: un `.xlsx` por PDF, nombre `acp/<safe_name(nombre sin extensión)>.xlsx`;
   si dos PDF dan el mismo nombre, sufijo `_2`, `_3` determinista (por orden de nombre de archivo).
+- Después de `analyze`, `_Tapador` pasa los textos por el lector de textos libres de las capturas; `claves(carga)` da a Netcap
+  los valores tapados, solo en memoria. Los nombres se tapan igual en todos lados, porque las salidas se unen por ellos; el valor
+  de un objeto que no es el nombre de otro, y un campo de regla que no se conoce, se leen como texto libre.
 - Los nombres de archivo de salida también pasan por la seudonimización (un PDF llamado con una IP no la filtra).
 
 ## 8. Seudonimización
@@ -804,7 +807,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `parsers.nat_cisco` | NAT del ASA y de IOS: `leer_nat_detail` (`show nat detail`), `config_nat` y `config_static` (`nat` y `static` de la configuración), `marcas` (regla apagada o de un solo sentido) y `reunir_nat` (el NAT del show y el de la configuración). `config_nat_ios`: `ip nat inside source` de IOS. El registro (`@register`) está en `parsers.cisco` |
 | `parsers.asa_estado` | Estado del ASA: `leer_failover` (también por grupos), `anotar_failover` y `unidades_degradadas` y `leer_modulos` (`show module` por columnas). El registro (`@register`, `_p2`) está en `parsers.cisco` y `parsers.sistema` |
 | `parsers.reglas_ftd` | Lector de `show access-control-config` (FTD): `leer_acc`. Título `[ Rule: … ]` con guiones opcionales, listas por columna, regla sin título y regla cortada (`acc['cut_rule']`). El registro (`@register`) está en `parsers.clish` |
-| `parsers.pf_lectura` | pfSense: formas de `pfctl` (`es_pfctl`, `es_tabla`, `reglas_enteras`), reglas, NAT, contadores y tablas (`leer_reglas`, `leer_nat`, `leer_tabla`) y `config.xml` (`modelo_xml`, `servicios_xml`). El registro (`@register`) está en `parsers.pfsense` |
+| `parsers.pf_lectura` | pfSense: formas de `pfctl` (`es_pfctl`, `es_tabla`, `reglas_enteras`), reglas, NAT, contadores y tablas (`leer_reglas`, `leer_nat`, `leer_tabla`) y `config.xml` (`modelo_xml`, `servicios_xml`; `grupos_y_salidas`: grupos de interfaces y WAN). El registro (`@register`) está en `parsers.pfsense` |
 | `parsers.nat_edgeos` | NAT de EdgeOS y VyOS: `es_nat` y `reglas_nat` (`port-forward`, `service nat`, `nat source`, `nat destination`, `nat static` y reglas apagadas). Lo llama `parsers.edgeos` |
 | `parsers.config_cisco` | Configuración de Cisco: lo que comparten ASA e IOS (filas de ACL y comentarios) |
 | `parsers.config_asa` | Configuración de ASA y FTD: `_aplicar_acl` (`access-group`), `_ruta` (`route`) y `_apagados` (lo escrito que está apagado) |
@@ -833,7 +836,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `politicas.vistas` | Vistas de reglas (FTD, ASA, pfSense), objetos, dominios de cada regla y cobertura de ACE. Lo que no se resuelve queda `unknown`; `widest` da la lectura máxima (§21.7) |
 | `politicas.acp` | Políticas ACP del FMC (PDF) dentro de las verificaciones. Cada miembro que no se resuelve queda `unknown` y los demás cuentan (§21.7) |
 | `consolidacion` | Integridad y consolidación por equipo (`finalize_device`). `_plataforma_por_firma`: la plataforma que ninguna salida dice. `_unir_pila`: `show switch` y `show version` en archivos distintos. `_avisar_nat`: las reglas que solo enseñó un `show nat detail` incompleto (§21.5) |
-| `verificaciones.edgeos_modelo` | EdgeOS: qué interfaz es WAN, qué puertos abre una regla y si su origen es público |
+| `verificaciones.edgeos_modelo` | EdgeOS: qué interfaz es WAN, qué puertos abre una regla, si su origen es público y qué falta para afirmarlo (`wan_sin_ver`) |
 | `verificaciones.ayudas` | Auxiliares de las verificaciones (redes públicas, bordes, ACL) |
 | `verificaciones.usos_acl` | `nombres_y_usos`: dónde se usa una ACL (FW-11); `sin_acl_de_entrada`: qué interfaz de datos del ASA no tiene ninguna (FW-12) |
 | `verificaciones.nat` | Clase `Nat`, base de `CheckEngine`: publicaciones y NAT sin uso (FW-07 y FW-08). `Lados`: direcciones y dominios de los lados de una regla. `lado_externo`: si un lado de la regla da a la red externa |
@@ -1501,6 +1504,16 @@ la copia en minúsculas (`minusculas`), sin `re.I`, y lo que se vio al registrar
 - en una línea de campos sin comillas, una contraseña con espacios que trae dentro uno de `CAMPOS_CONOCIDOS` (`clave de
   wifi user=norte type=ether`): lo que sigue al espacio se lee como otro campo.
 
+**Un texto se mira hasta el final (rc7).** Si junto a la palabra que anuncia una clave no hay un valor `seguro`, se tapa toda
+palabra `depurable` del mismo texto; en una tabla, hasta la columna siguiente. Es dudosa (`nearby`): se tapa solo en su línea y no
+se busca en el resto del paquete, porque puede ser un vecino, un modelo o un archivo. Un banner se mira como una descripción.
+En `Community String: X`, `String:` es parte de la palabra clave.
+
+**Línea partida (rc7).** En RouterOS, `campo=\` deja abierto el valor. Una línea de configuración de 78 columnas o más, o en
+EdgeOS/VyOS una comilla sin cerrar, puede seguir en la siguiente: se tapa el resto del valor, o se junta la palabra clave partida.
+Si la línea acaba en la palabra clave o en la comilla que abre el valor, se lee junto con la siguiente. Un resto en minúsculas, sin
+cifras ni comillas, no se reconoce.
+
 Y tapa de más cuando un nombre se escribe igual que una clave (`LLAVE`) y le sigue otra palabra en un comentario o en
 una salida, y cuando un objeto se llama exactamente `secret` o `pre-shared-key`: ahí decide la regla con nombre, como
 antes. El README del paquete lo dice y pide leer el texto libre antes de enviar.
@@ -1569,6 +1582,11 @@ cómo se tecleó (`Ambiguous`, `Incomplete`: `mistyped`), en modo usuario (`equi
 configuración), ni el de una función que la configuración declara (`FUNCIONES`: `router bgp`…) o que no se puede descartar
 porque no hay configuración. Este último sí es una lectura
 fallida si ninguna otra salida de su familia respondió: ST-01 queda en parte. Un error de permisos o de conexión, también.
+
+**Qué se pide.** `_ya_leido` compara cada comando con el lector de la familia del equipo y con el del prompt donde se capturó.
+`export_requests` alimenta `missing_commands.txt`, el cierre, `report.html` y el Excel: un `/export` cuenta solo si está `parsed`;
+cortado o sin prompt final, se pide. `OBJECT_COMMANDS` son las dos únicas partes de la configuración de ASA y FTD que se piden sin
+el filtro: `_bloqueado` las admite por texto exacto.
 
 **Ctrl-C en el prompt no corta nada:** la salida anterior ya había terminado, y un comando que acaba en `^C` no llegó a
 ejecutarse (`control`). Dentro de una salida sí la corta.
@@ -1739,7 +1757,8 @@ otra captura entera. La consola y el HTML cuentan aparte lo parcial.
 
 #### Acceso remoto a OT y salida desde OT
 
-- **Cualquier servicio** es `ip`, o TCP con todos los puertos. Con horario, aplicación, URL o un servicio sin leer, la regla queda en
+- **Cualquier servicio** es `ip`, o TCP o UDP con todos los puertos (el de origen no cuenta). Las reglas abiertas sin hallazgo se
+  nombran al final del motivo (`_cover_abiertas`), sin bajar `evaluated`. Con horario, aplicación, URL o un servicio sin leer, la regla queda en
   duda y se nombra. Una condición de usuario no es duda.
 - **El propio cortafuegos no es la planta (D-94).** Una ACE hacia una dirección suya no cuenta, aunque esa interfaz esté en OT. Se
   mira ACE por ACE.
@@ -1831,13 +1850,17 @@ cada valor una vez, con los `any` primero, y marca las filas con `capped`: FW-03
   acción. La que sobra tiene su propia vista. Sin ACL no hay `rule-id`: la segunda del mismo nombre es `Acceso (rule 5)`.
 - **Prefiltro** (`_passes_on`). Con `permit` (Analyze) deja el tráfico a las de acceso y no las tapa; con `trust` o `deny`, sí.
 - De una regla cortada, la política de intrusión y el registro que no se ven no se dan por ausentes.
+- **Acciones.** `Fast-path` y `Fastpath` son Trust. Una acción que no se conoce (`v['strange']`) no tapa y se nombra aparte: `whose
+  action is not recognized`. Una acción por defecto que no se conoce no se evalúa (FW-09).
+- **Condiciones.** Un campo que no se conoce, con valor, es una condición; si no es de un lado (`Source …`), también decide el servicio.
 
 #### Reconocer un ASA
 
 `es_config_asa` da True con **una** línea del encabezado (`ASA Version`, `: Saved`…) o de las que solo escribe un ASA:
 `nameif`, `security-level`, `access-list X extended|standard|advanced|ethertype|webtype permit|deny|trust`,
 `access-group X in|out interface Y` o `global`, `nat (a,b)`, `static (a,b)`, `global (a) N`, `ssh|telnet|http IP MÁSCARA IF`,
-`route IF RED MÁSCARA SALTO` y `object network|service`. Por eso una configuración pedida por secciones se lee como la
+`route IF RED MÁSCARA SALTO`, `object network|service`, `network-object`, `port-object`, `service-object`, `protocol-object`,
+`icmp-object`, `object-group service X tcp|udp|tcp-udp` y `object-group protocol|icmp-type`. Por eso una configuración pedida por secciones se lee como la
 completa. Como basta una línea, un patrón nuevo exige la forma entera del comando y que ningún otro equipo de la familia
 la escriba. `access-list N remark …` y `access-list N permit|deny …` son normales en IOS y no identifican a nadie: con
 ellas, un router con una nota en su ACL pasaría por ASA y perdería MG-01 y MG-03.
@@ -1875,7 +1898,8 @@ En IOS el texto de un aviso (`banner motd ^C`, `menu X title ^C`…) se salta ha
 antes se abre otro, no se sabe dónde termina: se salta solo la línea que lo abre, y FW-11 queda `partly evaluated`. En un ASA
 cada línea del aviso lleva su `banner motd` y `^C` no delimita nada.
 
-FW-12 cuenta toda interfaz de datos encendida con IPv4 fija o por `dhcp` o `pppoe` (`ip_dynamic`). No la protegen una ACL
+FW-12 cuenta toda interfaz de datos encendida con IPv4 fija o dinámica (`ip_dynamic`), con IPv6 (`ipv6_on`) o en un puente
+(`bridge_group`); en un ASA transparente sin `bridge-group` (hasta la 8.3), todas. La ACL del BVI vale para las de su puente. No la protegen una ACL
 `ethertype` o `webtype` (`acl_kind`) ni una aplicación `control-plane` (`acl_meta[X]['cp_only']`).
 
 #### pfSense, EdgeOS y VyOS
@@ -1975,7 +1999,7 @@ FW-12 cuenta toda interfaz de datos encendida con IPv4 fija o por `dhcp` o `pppo
   parte de él. `interface breakout 1/1/25 map …` (OS10) divide un puerto: no da nombre, y no crea interfaz. Todo lector de
   `interface X N` usa `nombre_iface`: la configuración, las VRF y el syslog de cada captura (`analisis`) y los túneles de ST-06.
 - **Clave de una interfaz.** `expand_iface` e `iface_key` no distinguen el espacio, se abrevie o no el nombre: `Te 1/5`, `Te1/5` y
-  `TenGigabitEthernet 1/5` son la misma, igual que `fortyGigE 1/49` y `fortyGigE1/49`. `mgmt1/1/1` y `Management 1/1/1` (OS10)
+  `TenGigabitEthernet 1/5` son la misma, igual que `Fo 1/49` y `fortyGigE 1/49` (rc6). `Fi` es siempre FiveGigabit: el de 50 Gb de OS9 queda en dos filas. `mgmt1/1/1` y `Management 1/1/1` (OS10)
   tienen la misma clave. En la tabla queda el nombre largo como lo escribe el equipo. Donde el nombre es libre
   (`FREE_NAMES`: RouterOS, EdgeOS, pfSense, HiOS), el espacio sí cuenta: `vlan 10` y `vlan10` son dos (`DeviceData.iface_id`).
 - **`err-disabled`.** Todo lector de estado pasa el texto por `norm_oper` (`errDisabl`, `errDisable`, `errDisabled`,
@@ -2029,13 +2053,16 @@ datos no pasan a la siguiente.
   las palabras cortadas de NX-OS; con una desconocida, ST-03 queda en parte y la nombra. ST-03 no mira `Virtual-Template`,
   `Virtual-Access` ni `NVI`. `show interfaces status` se alinea contando bytes, por los acentos.
 - **BGP y OSPF.** El resumen se lee por las columnas del encabezado y une las filas partidas. `TWOWAY` es `2WAY`; un vecino `N/A`
-  está configurado y nunca respondió. Si se capturó un resumen que ningún lector lee, ST-01 queda en parte (`resumen_bgp_sin_lector`).
+  está configurado y nunca respondió. Un tiempo en palabras (`2 weeks 3 days`, Dell OS10) es una sola columna. Si se capturó un resumen que ningún lector lee, ST-01 queda en parte (`resumen_bgp_sin_lector`).
 - **VRF del siguiente salto.** `via <ip>%<vrf>` de NX-OS queda en `dev.cfg['next_hop_vrf']`; `routes.csv` no tiene columna para ella.
 - **Pila y módulos.** `show version`, `show switch` y `show module` completan la misma fila de `units`; con otra serie es otro equipo.
-  Los módulos de un chasis son inventario: su serie no es la del equipo.
+  Los módulos de un chasis son inventario: su serie no es la del equipo. En Dell, la serie es la etiqueta de servicio de la unidad
+  marcada con `*` en `show inventory`; sin etiqueta, su número de serie (OS9). Una pila guarda cada miembro como `switch N`.
 - **NTP.** En ISE 3, `^*` es el servidor elegido: con filas y ninguno, MG-11 da el hallazgo; con un candidato sin elegido no se sabe. En
   FTD es `Being Used`. Una lista sola deja `synced` vacío, no `no`.
-- **HSRP y VRRP.** `neighbor_ip` es la IP virtual, IPv4 o IPv6; si no se ve, queda vacía.
+- **HSRP y VRRP.** `neighbor_ip` es la IP virtual, IPv4 o IPv6; si no se ve, queda vacía. En Dell OS9 el puerto va con espacio y el
+  grupo puede llevar `IPv4` delante; una fila con espacio que no cuadra no se prueba con las formas de los demás: la salida queda
+  `truncated`.
 - **ST-02 y HA-02.** Un enlace de failover en `Failed` es un hallazgo; en otro estado que no sea `up`, ST-02 queda en parte. HA-02 queda en
   parte si la interfaz de pfsync no está en la captura.
 
@@ -2053,7 +2080,9 @@ datos no pasan a la siguiente.
 #### VPN (ST-05, ST-06 y ST-07)
 
 - **SA establecida:** `ESTABLISHED_SA` es la única lista. En `show crypto ipsec sa`, un par está arriba solo si se ve un SPI; con la salida
-  cortada, no se sabe.
+  cortada, no se sabe. IKE arriba no basta: `_solo_ike` aparta las filas que solo prueban IKE. Si una salida entera de IPsec no trae
+  la SA, sale ST-06; si no hay ninguna, la cobertura dice `N peers with IKE up and no IPsec SA seen`.
+- **IPsec de `config.xml` (pfSense).** No se lee: `_ipsec_pf` cambia el motivo de ST-06 y ST-09 al final, donde diría que no hay pares.
 - **Par caído (ST-06):** una salida lo muestra sin SA, o no está en una salida entera de su versión de IKE. `show crypto isakmp sa` prueba
   IKEv1 en IOS; en ASA, también IKEv2.
 - **Par de respaldo.** Basta un par arriba por entrada de `crypto map`. `tunnel protection ipsec` con destino es un par; sin destino fijo,
@@ -2137,6 +2166,13 @@ El de la serie menor conserva el nombre; los demás son `nombre (2)`, `nombre (3
   nunca queda en el equipo equivocado. Los trozos sin `hostname` se leen juntos, en parte.
 - **Nombre recortado [supuesto].** En modo configuración IOS deja 20 letras del nombre en el prompt. Uno de 20 letras justas se
   completa si el nombre entero ya se vio y ningún otro del archivo empieza así (`_is_cut`). En la duda son dos equipos.
+- **Eco cortado** (`_cut_echo`, `_read_cut`). Si tras el prompt hay `$`, el comando se completa solo si lo visible es de un filtro del
+  catálogo, y su salida lo confirma (encabezado y `hostname`). Si no, una configuración se lee como parte y lo demás no se lee;
+  siempre con aviso. El trozo visto no se publica: puede ser el de una clave.
+- **Texto sin comando** (`_lost_from`). Un prompt con otro texto delante y un comando siempre avisa; la salida se corta ahí solo si ese
+  texto se repite en las líneas que siguen, como lo pone un programa de captura. Dos líneas de salida de un equipo sin su comando no
+  se atribuyen a nadie y se avisan. Banners, saludos y syslog no avisan.
+- **Dominio** (`host_key`). No es dominio si su última parte tiene cifras.
 - **Usuario en el prompt.** En ISE, `equipo/usuario#` es el mismo equipo si bajo ese prompt hay una línea que solo escribe ADE-OS.
 - **Equipo que no se conoce.** `UNREAD_PROMPTS` reconoce el prompt de FortiGate, Junos y Huawei: desde ahí nada se lee ni se copia
   hasta el siguiente prompt conocido, y se avisa.
@@ -2274,3 +2310,22 @@ muestras reales que faltan y el detalle de cada formato, en `docs/netcap/SUPUEST
 - Si el archivo acaba sin el prompt siguiente, lo que lee la última lista o tabla queda sin evaluar.
 - `raw_sanitized/` y el texto libre dependen de una palabra clave (§20.10).
 - Una IPv6 no se evalúa contra los mapas, que son IPv4: queda en la tabla y no cuenta como «any».
+
+### 21.20. Revisión a ciegas
+
+Con la 1.8.0 lista para entregar, quince revisores que no conocían el código la probaron con capturas sintéticas y siete verificadores
+intentaron refutar cada hallazgo. Se corrigieron 33 puntos antes de la entrega; las marcas `rc1` a `rc7` y los `R<nn>-<n>` del código
+vienen de ahí, y cada uno tiene su prueba en `test_rc1` a `test_rc7`:
+
+| Rama | Área | Dónde se explica |
+|---|---|---|
+| rc1 | Lectura de entradas | §21.9 |
+| rc2 | Reglas de cortafuegos y PDF del FMC | §7.3, §21.7 |
+| rc3 | Borde: EdgeOS, VyOS y pfSense | §21.7; `SUPUESTOS.md`, W-08 |
+| rc4 | VPN, ASA y título de SEC-01 | §21.7 |
+| rc5 | Lo que falta por capturar | §21.4 |
+| rc6 | Cisco y Dell | §21.7 |
+| rc7 | Secretos | §20.10 |
+
+Lo que no se corrigió y puede engañar a quien lee el reporte está en la guía de campo, «Limits». La sintaxis de los equipos se comparó
+de memoria: Dell, FTD y MikroTik siguen sin una captura real.
