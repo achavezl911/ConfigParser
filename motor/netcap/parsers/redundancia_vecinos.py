@@ -5,39 +5,94 @@ import re
 
 from ..comandos import resto_tras
 from .registro import _p2
-from .comunes import _kv_dict, _new_neighbor
+from .comunes import _kv_dict, _new_neighbor, nombre_iface
 from .conmutacion import IP_IN_TEXT_RE, MAC_RE
 
 
 # --- Vecinos: HSRP, VRRP, EIGRP, vPC, VLT, descubrimiento -------------------------
 
+_HSRP_STATE = r'(?:Active|Standby|Listen|Speak|Init|Learn|Initial)'
+_IP_TOKEN = r'(?:\d+\.\d+\.\d+\.\d+|(?=[^\s:]*:[^\s:]*:)[0-9A-Fa-f:.]+)'
+_IFACE_TOKEN = r'(?![^\s:]*:[^\s:]*:)[A-Za-z][\w./:-]*\d'   # no una IPv6, que también empieza con letra
+# NX-OS pone delante '*' (grupo IPv6) y '#' (grupo de un bundle), solas o juntas. 'unknown': el grupo todavía no tiene
+# IP virtual
+_HSRP_ROW_RE = re.compile(r'^[*#]{0,2}(' + _IFACE_TOKEN + r')\s+(\d+)\s+(\d+)\s+(?:P\s+)?(' + _HSRP_STATE + r')\s+(\S+)\s+(\S+)\s+(' +
+                          _IP_TOKEN + r'|unknown)(?=\s|$)', re.I)
+# El principio de una fila que sigue en la línea de abajo
+_HSRP_PART_RE = re.compile(r'^[*#]{0,2}' + _IFACE_TOKEN + r'(?:\s+\d+(?:\s+\d+(?:\s+P)?(?:\s+' + _HSRP_STATE +
+                           r'(?:\s+(?:local|unknown|' + _IP_TOKEN + r')){0,2})?)?)?$', re.I)
+# Una fila de grupo por su forma, aunque no se entienda entera: grupo, prioridad y estado
+_HSRP_SHAPE_RE = re.compile(r'(?:^|\s)\d+\s+\d+\s+(?:P\s+)?' + _HSRP_STATE + r'(?=\s|$)', re.I)
+
+
 @_p2(('cisco',), ['show:2 standby:4 brief:1', 'show:2 hsrp:2 brief:1'])
 def parse_hsrp_brief(block, dev, ctx):
-    """show standby brief (IOS) / show hsrp brief (NX-OS)."""
+    """show standby brief (IOS) / show hsrp brief (NX-OS). Una fila puede seguir en la línea de abajo; la que queda a
+    medias o no se entiende marca la salida como cortada."""
     n = 0
+    pending = None
     for ln, t in block.lines:
-        m = re.match(r'^\s*(\S+)\s+(\d+)\s+(\d+)\s+(?:P\s+)?(Active|Standby|Listen|Speak|Init|Learn|Initial)\s+(\S+)\s+'
-                     r'(\S+)\s+(\d+\.\d+\.\d+\.\d+)', t, re.I)
+        s = t.strip()
+        if not s:
+            continue
+        m = _HSRP_ROW_RE.match(s)
+        if m or _HSRP_PART_RE.match(s):
+            block.truncated = block.truncated or pending is not None
+            pending = None if m else (ln, s)
+        elif pending:
+            ln, s = pending[0], pending[1] + ' ' + s
+            m = _HSRP_ROW_RE.match(s)
+            block.truncated = block.truncated or not (m or _HSRP_PART_RE.match(s))
+            pending = (ln, s) if not m and _HSRP_PART_RE.match(s) else None
+        elif _HSRP_SHAPE_RE.search(s):
+            block.truncated = True
         if not m:
             continue
         state = m.group(4).capitalize()
+        vip = '' if m.group(7).lower() == 'unknown' else m.group(7)
         dev.neighbors.append(_new_neighbor('hsrp', block, ln, neighbor_id='group %s' % m.group(2),
-                                           neighbor_ip=m.group(7), local_interface=m.group(1), state=state,
+                                           neighbor_ip=vip, local_interface=m.group(1), state=state,
                                            remote_name='active=%s; standby=%s' % (m.group(5), m.group(6)),
                                            established=state in ('Active', 'Standby')))
         n += 1
+    block.truncated = block.truncated or pending is not None
     return n
+
+
+# VRRPv3 de IOS ('A-F', 'Own' y 'Pre'): detrás del estado van la IP del maestro y la virtual
+_VRRP3_RE = re.compile(r'^(\S+)\s+(\d+)\s+IPv[46]\s+\d+\s+\d+\s+[YN]\s+[YN]\s+(Master|Backup|Init)\s+(\S.*)$', re.I)
+
+
+def _vrrp3_rows(block):
+    """Filas de show vrrp brief de VRRPv3 por número de línea: (interfaz, grupo, estado, IP virtual). La virtual es la
+    última columna, y con IPv6 puede ir en la línea de abajo; si no está, la salida cuenta como cortada."""
+    rows = {}
+    lines = [(ln, t.strip()) for ln, t in block.lines if t.strip()]
+    for i, (ln, s) in enumerate(lines):
+        m = _VRRP3_RE.match(s)
+        if not m:
+            continue
+        addrs = m.group(4).split()
+        if len(addrs) < 2 and i + 1 < len(lines) and re.match('^' + _IP_TOKEN + '$', lines[i + 1][1]):
+            addrs.append(lines[i + 1][1])
+        vip = addrs[-1] if len(addrs) > 1 and re.match('^' + _IP_TOKEN + '$', addrs[-1]) else ''
+        block.truncated = block.truncated or len(addrs) < 2
+        rows[ln] = (m.group(1), m.group(2), m.group(3), vip)
+    return rows
 
 
 @_p2(('cisco', 'edgeos'), ['show:2 vrrp:3 brief:1', 'show:2 vrrp:3', 'show:2 vrrp:3 <REST>'])
 def parse_vrrp(block, dev, ctx):
     """show vrrp brief (IOS) / show vrrp (NX-OS, EdgeOS)."""
     n = 0
+    v3 = _vrrp3_rows(block)
     for ln, t in block.lines:
         s = t.strip()
         m = re.match(r'^(\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(?:(Y)\s+)?(?:(Y)\s+)?(Master|Backup|Init)\s+(\S+)\s+'
                      r'(\d+\.\d+\.\d+\.\d+)', s, re.I)  # IOS
-        if m:
+        if ln in v3:
+            iface, grp, state, vip = v3[ln]
+        elif m:
             iface, grp, state, vip = m.group(1), m.group(2), m.group(7), m.group(9)
         else:
             m = re.match(r'^(\S+)\s+(\d+)\s+IPV4\s+\d+\s+.*?\b(Master|Backup|Init)\s+(\d+\.\d+\.\d+\.\d+)', s, re.I)
@@ -239,6 +294,50 @@ def _ios_neighbor_table(block, dev, proto):
     return n
 
 
+_NXOS_CDP = r'([A-Za-z][\w-]*\d[\w/.:-]*)\s+(\d+)\s+((?:[A-Za-z]\s+)*)(\S.*)$'   # interfaz, tiempo, capacidades, resto
+_NXOS_CDP_RE = re.compile('^()' + _NXOS_CDP)
+_NXOS_CDP_NAME_RE = re.compile(r'^(\S.*?)\s+' + _NXOS_CDP)
+
+
+def _nxos_cdp_table(block, dev):
+    """show cdp neighbors de NX-OS ('Device-ID'). Las filas van corridas respecto al encabezado, así que se leen por su
+    contenido; un Device-ID largo va en su línea. Una fila que no se entiende marca la salida como cortada."""
+    port_col = None
+    pending = None
+    n = 0
+    for ln, t in block.lines:
+        tt = t.expandtabs().rstrip()
+        if port_col is None:
+            if re.match(r'^Device-ID\s+Local Intrfce', tt):
+                port_col = tt.index('Port ID') if 'Port ID' in tt else len(tt)
+            continue
+        if not tt or tt.startswith('Total entries'):
+            continue
+        if tt[0].isspace():   # segunda línea: los datos del nombre de arriba
+            m = _NXOS_CDP_RE.match(tt.strip())
+            who, pending = pending, None
+            if not m or not who:
+                block.truncated = True
+                continue
+        else:
+            m = _NXOS_CDP_NAME_RE.match(tt)
+            block.truncated = block.truncated or pending is not None   # el nombre de arriba se quedó sin datos
+            who, pending = (ln, m.group(1)) if m else None, None if m else (ln, tt)
+            if not m:
+                continue
+        # Plataforma y puerto pueden llevar espacios: el puerto empieza en la palabra más cercana a su columna
+        start = len(tt) - len(m.group(5))
+        cut = min([start + w.start() for w in re.finditer(r'\S+', m.group(5))] + [len(tt)], key=lambda c: abs(c - port_col))
+        name = re.sub(r'\(.*\)$', '', who[1])   # la serie entre paréntesis, como en el detalle
+        dev.neighbors.append(_new_neighbor('cdp', block, who[0], neighbor_id=name, local_interface=m.group(2),
+                                           remote_interface=' '.join(tt[cut:].split()), remote_name=name,
+                                           remote_platform=' '.join(tt[start:cut].split()),
+                                           capabilities=' '.join(m.group(4).split()), established=True))
+        n += 1
+    block.truncated = block.truncated or pending is not None
+    return n
+
+
 @_p2(('cisco',), ['show:2 lldp:1 neighbors:1'])
 def parse_lldp_brief_dell(block, dev, ctx):
     """show lldp neighbors (Dell OS9/OS10, tabla con 'Rem Host Name'; IOS 'Device ID  Local Intf')."""
@@ -254,9 +353,9 @@ def parse_lldp_brief_dell(block, dev, ctx):
             continue
         if not tt.strip() or tt.strip().startswith('-'):
             continue
-        local = tt.split()[0]
+        local = nombre_iface([''] + tt.split())   # OS9: 'Te 1/5'
         host = tt[pos[0]:pos[1]].strip() if pos[1] else tt[pos[0]:].split()[0]
-        rport = tt[pos[1]:].split()[0] if pos[1] and len(tt) > pos[1] and tt[pos[1]:].split() else ''
+        rport = nombre_iface([''] + tt[pos[1]:].split()) if pos[1] else ''
         if not host:
             continue
         dev.neighbors.append(_new_neighbor('lldp', block, ln, neighbor_id=host, local_interface=local,
@@ -267,7 +366,9 @@ def parse_lldp_brief_dell(block, dev, ctx):
 
 @_p2(('cisco',), ['show:2 cdp:2 neighbors:1'])
 def parse_cdp_kv_ise(block, dev, ctx):
-    """show cdp neighbors (ISE: registros 'CDP Neighbor : X'; IOS: tabla 'Device ID  Local Intrfce')."""
+    """show cdp neighbors (ISE: registros 'CDP Neighbor : X'; IOS: tabla 'Device ID  Local Intrfce'; NX-OS: 'Device-ID')."""
+    if any(re.match(r'^Device-ID\s+Local Intrfce', t) for _, t in block.lines[:15]):
+        return _nxos_cdp_table(block, dev)
     if any(re.match(r'^Device ID\s+Local Intrfce', t) for _, t in block.lines[:15]):
         return _ios_neighbor_table(block, dev, 'cdp')
     recs = []

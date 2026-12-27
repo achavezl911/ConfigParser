@@ -185,14 +185,22 @@ def _num(tok):
         return ''
 
 
+_XCVR_COLS = ('temperature_c', 'voltage_v', 'current_ma', 'tx_dbm', 'rx_dbm')
+_XCVR_UNITS = {('celsius', 'volts', 'dbm', 'dbm'): ('temperature_c', 'voltage_v', 'tx_dbm', 'rx_dbm')}   # Catalyst 4500
+
+
 @_p2(('cisco',), ['show:2 interfaces:3 transceiver:3', 'show:2 interfaces:3 transceiver:3 detail',
                   'show:2 interfaces:3 <ARG> transceiver:3'])
 def parse_transceivers(block, dev, ctx):
     """show interfaces transceiver (IOS/IOS-XE): temperatura, voltaje, corriente, Tx/Rx dBm y alarmas."""
     n = 0
     started = False
+    names = _XCVR_COLS
     for ln, t in block.lines:
         s = t.strip()
+        if re.match(r'^Port\s+\(', s):   # las unidades dicen qué columnas hay
+            names = _XCVR_UNITS.get(tuple(u.lower() for u in re.findall(r'\((\w+)\)', s)), _XCVR_COLS)
+            continue
         if re.match(r'^-{5,}', s):
             started = True
             continue
@@ -203,14 +211,14 @@ def parse_transceivers(block, dev, ctx):
             continue
         vals = []
         alarms = []
-        names = ('temperature_c', 'voltage_v', 'current_ma', 'tx_dbm', 'rx_dbm')
         for tok in toks[1:]:
             if tok in ('++', '+', '-', '--') and vals:
                 alarms.append('%s %s' % (names[len(vals) - 1] if len(vals) <= len(names) else '?', tok))
             else:
                 vals.append(tok)
         rec = {'port': toks[0], 'alarms': '; '.join(alarms), 'ref': block.ref(ln)}
-        for i, k in enumerate(names):
+        for k in _XCVR_COLS:
+            i = names.index(k) if k in names else len(vals)
             rec[k] = _num(vals[i]) if i < len(vals) and vals[i] not in ('N/A', 'NA') else ''
         dev.transceivers.append(rec)
         n += 1
@@ -290,7 +298,9 @@ def parse_stp(block, dev, ctx):
         if m and section == 'root':
             cur['root_port'] = m.group(1)
             continue
-        m = re.match(r'^(\S+)\s+(Root|Desg|Altn|Back|Mstr|Disb|Bkup)\s+(\S+)\s+(\d+)\s+(\S+)\s*(.*)$', s)
+        # 'BKN*19': el estado de un puerto bloqueado por inconsistencia va pegado al costo
+        m = re.match(r'^(\S+)\s+(Root|Desg|Altn|Back|Mstr|Disb|Bkup)\s+([A-Za-z]+\*|\S+(?=\s))\s*(\d+)\s+(\S+)\s*(.*)$',
+                     s)
         if m:
             row = dict(cur)
             row.update({'interface': m.group(1), 'role': m.group(2), 'state': m.group(3), 'cost': int(m.group(4)),
@@ -325,9 +335,44 @@ def parse_http_server_status(block, dev, ctx):
 
 # --- OSPF (EdgeOS / IOS) ---------------------------------------------------------
 
-@_p2(('edgeos', 'cisco'), ['show:2 ip:2 ospf:1 interface:1', 'show:2 ip:2 ospf:1 interface:1 <ARG>'])
+_NXOS_OSPF_HDR_RE = re.compile(r'^Interface\s+ID\s+Area\s+Cost\s+State\s+Neighbors\s+Status')
+
+
+def _nxos_ospf_brief(block, dev):
+    """show ip ospf interface brief de NX-OS: una tabla por proceso y VRF. No dice si la interfaz es pasiva (vacío), así que
+    cada fila lleva 'process' para buscarlo en la configuración. Una fila que no se entiende: salida cortada."""
+    process = ''
+    table = False
+    n = 0
+    for ln, t in block.lines:
+        s = t.strip()
+        m = re.match(r'^OSPF Process ID (\S+) VRF \S+', s)
+        if m:
+            process, table = m.group(1), False
+            continue
+        if _NXOS_OSPF_HDR_RE.match(s):
+            table = True
+            continue
+        if not table or not s:
+            continue
+        m = re.match(r'^(\S+)\s+\d+\s+(\S+)\s+(\d+)\s+(\S+)\s+(\d+)\s+(\S+)$', s)
+        if not m:
+            block.truncated = True
+            continue
+        dev.ospf_interfaces.append({'interface': m.group(1), 'process': process, 'address': '', 'status': m.group(6).lower(),
+                                    'area': m.group(2), 'area_type': '', 'network_type': '', 'cost': int(m.group(3)),
+                                    'ospf_state': m.group(4), 'passive': '', 'neighbors': int(m.group(5)), 'adjacent': '',
+                                    'router_id': '', 'auth': '', 'enabled': 'yes', 'ref': block.ref(ln)})
+        n += 1
+    return n
+
+
+@_p2(('edgeos', 'cisco'), ['show:2 ip:2 ospf:1 interface:1', 'show:2 ip:2 ospf:1 interface:1 <ARG>',
+                           'show:2 ip:2 ospf:1 interface:1 brief:1 <REST>'])
 def parse_ospf_interfaces(block, dev, ctx):
-    """show ip ospf interface [brief] (EdgeOS/Quagga e IOS): área, costo, tipo, estado, vecinos, pasiva."""
+    """show ip ospf interface [brief] (EdgeOS/Quagga, IOS y NX-OS): área, costo, tipo, estado, vecinos, pasiva."""
+    if any(_NXOS_OSPF_HDR_RE.match(t.strip()) for _, t in block.lines):
+        return _nxos_ospf_brief(block, dev)
     cur = None
     n = 0
     if any(re.match(r'^\s*Interface\s+PID\s+Area\s+IP Address/Mask', t) for _, t in block.lines[:10]):
@@ -346,7 +391,7 @@ def parse_ospf_interfaces(block, dev, ctx):
         return n
     for ln, t in block.lines:
         s = t.strip()
-        m = re.match(r'^(\S+) is (up|down|administratively down), line protocol is (up|down)', t)
+        m = re.match(r'^(\S+(?: \d\S*)?) is (up|down|administratively down), line protocol is (up|down)', t)
         if m:
             cur = {'interface': m.group(1), 'status': '%s/%s' % (m.group(2), m.group(3)), 'address': '',
                    'area': '', 'area_type': '', 'network_type': '', 'cost': '', 'ospf_state': '', 'passive': 'no',
@@ -490,8 +535,9 @@ def _bgp_table_rows(block, query=''):
             total = int(m.group(1))
             continue
         net_col = hdr.get('Network', 4)
-        # Códigos de estado en las columnas anteriores a Network (pueden ir pegados a la red: '*>i10.40.0.0/16')
-        if not t.strip() or not re.match(r'^[*sdhrSi>=mbfxac ]*$', t[:net_col]):
+        # Códigos de estado en las columnas anteriores a Network (pueden ir pegados a la red: '*>i10.40.0.0/16'). Con RPKI
+        # llevan delante V, I o N; NX-OS agrega el tipo de camino (e, l) y '|' o '&'
+        if not t.strip() or not re.match(r'^[*sdhrSi>=mbfxactLVINel|& ]*$', t[:net_col]):
             continue
         status = t[:net_col].strip()
         body = t[net_col:]
@@ -513,7 +559,10 @@ def _bgp_table_rows(block, query=''):
             continue
         pending_status = ''
         nh = toks[0][1]
-        rest = toks[1:]
+        # IOS actual escribe la fila corrida respecto al encabezado (la marca de RPKI): lo que se corrió el Next Hop
+        shift = toks[0][0] - hdr.get('Next Hop', toks[0][0])
+        shift = shift if abs(shift) <= 3 else 0
+        rest = [(c - shift, v) for c, v in toks[1:]]
         path_col = hdr.get('Path', 999)
         nums = [(c, v) for c, v in rest if c < path_col - 1]
         path = [v for c, v in rest if c >= path_col - 1]

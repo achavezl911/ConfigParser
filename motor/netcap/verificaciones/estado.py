@@ -22,12 +22,37 @@ def pfsync_degraded_iface(dev):
     return pf['syncdev'] if rec is not None and rec['oper'] == 'down' else ''
 
 
+TOPE = 5   # interfaces que nombra un motivo
+SIN_SECCION = 'passive-interface default is configured, but the configuration of the interface was not captured'
+SIN_VRF = 'passive-interface default is set for each VRF, and the VRF of the interface is not known'
+
+
 def _ospf_passive_cfg(dev, oi):
-    """True si la configuración declara pasiva esa interfaz en su proceso; lo que dice de ella gana a 'default'."""
-    rows = [x for x in dev.cfg['ospf_passive'] if x['process'] == oi.get('process')]
-    said = set(x['on'] for x in rows if x['iface'] == iface_key(oi['interface'])) or \
-        set(x['on'] for x in rows if x['iface'] == '*')
-    return said == {True}
+    """(True, False o None, motivo): si la configuración, con todas sus capturas, declara pasiva esa interfaz en su proceso.
+
+    Lo que se dice de ella gana a 'default'. En NX-OS se dice dentro de la interfaz, y cada VRF tiene su 'default': sin su sección
+    a la vista, o sin saber su VRF, 'default' no prueba nada (None, con su motivo). En IOS todo va en 'router ospf'.
+    """
+    rows = [x for x in dev.cfg['ospf_passive'] if x['process'] in ('', oi.get('process'))]   # '': no se vio el proceso
+    key = iface_key(oi['interface'])
+    own = [x for x in rows if x['iface'] == key]
+    said = set(x['on'] for x in own if x['on'] is not None)
+    if said:
+        return said == {True}, ''
+    default = [x for x in rows if x['iface'] == '*']
+    if oi['address']:   # solo la tabla de NX-OS viene sin dirección
+        return set(x['on'] for x in default) == {True}, ''
+    vrfs = [x.get('vrf') for x in own] + [x['vrf'] for x in dev.vrf_shown if x['iface'] == key] + \
+        [(dev.ifaces.get(key) or {}).get('vrf') or None]   # ahí '' no dice nada
+    vrfs = set('' if v == 'default' else v for v in vrfs if v is not None)
+    if len(vrfs) != 1:   # no se sabe cuál es: puede ser una con 'default' u otra (None)
+        vrfs = {None} | set(x.get('vrf') for x in default)
+    passive = set(set(x['on'] for x in default if x.get('vrf') in (None, v)) == {True} for v in vrfs)
+    if True not in passive:
+        return False, ''
+    if not own:
+        return None, SIN_SECCION
+    return (None, SIN_VRF) if False in passive else (True, '')
 
 
 class Estado(object):
@@ -100,7 +125,7 @@ class Estado(object):
         if not dev.ospf_interfaces:
             self.cover(did, 'ST-04', False, 'no show ip ospf interface')
             return
-        self.cover(did, 'ST-04', True, 'evaluated')
+        dudas = {}
         with_nbr = set(iface_key(n['local_interface']) for n in dev.neighbors
                        if n['protocol'] == 'ospf' and n.get('local_interface'))
         known = set(iface_key(oi['interface']) for oi in dev.ospf_interfaces if oi['passive'])
@@ -114,11 +139,18 @@ class Estado(object):
             if oi['passive']:
                 self.add('ST-04', 'medium', did, oi['interface'], 'Interface %s with OSPF (area %s, not passive) with no '
                          'neighbors.' % (oi['interface'], oi['area']), oi['ref'])
-            elif iface_key(oi['interface']) not in known and not _ospf_passive_cfg(dev, oi):
-                # La forma breve no lo dice, ni la forma larga (known) ni la configuración
+            elif iface_key(oi['interface']) not in known:   # la forma breve no lo dice, ni la forma larga: queda la configuración
+                pasiva, motivo = _ospf_passive_cfg(dev, oi)
+                if pasiva is None:
+                    dudas.setdefault(motivo, set()).add(oi['interface'])
+                if pasiva is not False:
+                    continue
                 self.add('ST-04', 'medium', did, oi['interface'], 'Interface %s with OSPF (area %s; the brief output does '
                          'not say whether it is passive) with no neighbors.' % (oi['interface'], oi['area']), oi['ref'],
                          conf=CONF_INFERRED)
+        partes = ['%s: %s%s' % (motivo, ', '.join(sorted(x)[:TOPE]), ' and %d more' % (len(x) - TOPE) if len(x) > TOPE else '')
+                  for motivo, x in sorted(dudas.items())]
+        self.cover(did, 'ST-04', not partes, fuentes.PARTE + '; '.join(partes) if partes else 'evaluated')
 
     # --- HA-01 / HA-02 ---
     def _ha(self, dev):

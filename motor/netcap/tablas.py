@@ -293,7 +293,7 @@ def mgmt_plane_rows(dev):
     for e in cfg['ntp_servers']:
         items['ntp'].append((e['value'], e['ref']))
     for a in dev.ntp_assoc:
-        items['ntp'].append((TEXTOS_VALOR['ntp_association'] % (a['server'], si_no(a['synced'])), a['ref']))
+        items['ntp'].append((TEXTOS_VALOR['ntp_association'] % (a['server'], si_no(a['synced']) or 'unknown'), a['ref']))
     for e in cfg['logging_hosts']:
         items['logging_host'].append((e['value'], e['ref']))
     for e in cfg['aaa']:

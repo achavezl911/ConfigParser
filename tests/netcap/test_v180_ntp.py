@@ -263,10 +263,16 @@ class TestOtrasPlataformas(_Ntp):
         leyenda = ['* Current time source, + Candidate , x False ticker']
         ise = ['%s#show ntp' % DID] + lista + ['unsynchronised', '  polling server every 64 s']
         self.assertEqual(self.mg11(ise + tabla + leyenda)[1], [('ntp', TEXTO)])
-        # formato nuevo de ISE, que la tabla no lee: no evaluada, como en la 1.6.1
+        # ISE 3: la tabla de fuentes manda sobre la lista; con el servidor caído hay hallazgo
         self.assertEqual(self.mg11(['%s#show ntp' % DID] + lista +
                                    ['^? 10.95.0.5                     0   6     0     -     +0ns[   +0ns] +/-    0ns'] +
-                                   leyenda), (('no', SIN_RELOJ), []))
+                                   leyenda), (('yes', SOLO_NTP), [(
+                                       'ntp', TEXTO.replace('stratum 16', 'stratum 0'))]))
+        # y con uno elegido, no; la lista sola sigue sin evaluarse
+        self.assertEqual(self.mg11(['%s#show ntp' % DID] + lista +
+                                   ['^* 10.95.0.5                     3   6   377    12   +12us[  +15us] +/-   25ms'] +
+                                   leyenda), (('yes', SOLO_NTP), []))
+        self.assertEqual(self.mg11(['%s#show ntp' % DID] + lista + leyenda), (('no', SIN_RELOJ), []))
 
 
 class TestCatalogo(unittest.TestCase):
