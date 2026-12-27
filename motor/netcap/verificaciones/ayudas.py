@@ -216,9 +216,6 @@ SA_PARSERS = ('parse_vpn_sessiondb_l2l', 'parse_crypto_ikev2_sa', 'parse_crypto_
               'parse_crypto_ipsec_sa', 'parse_swanctl_sas', 'parse_edgeos_ipsec_sa', 'parse_ros_ipsec')
 
 
-P2P_IFACE_RE = re.compile(r'^(?:vti|tun|tunnel|wg|ppp|pppoe|gre|l2tp|ipsec|openvpn|ovpn|vtun|dialer|virtual-ppp)',
-                          re.I)
-
 
 def _parse_handshake(state):
     m = re.search(r'(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})', state or '')
