@@ -125,7 +125,7 @@ LINEAS = {
     'ios': ('boot-start-marker', 'version 15.2', 'platform punt-keepalive disable-kernel-core', 'license boot level network-advantage',
             'service timestamps log datetime msec', 'Current configuration : 4312 bytes', '! Last configuration change at 10:00:00 UTC Mon Jan 5 2026',
             'line con 0', 'line vty 0 4', 'aaa new-model', 'ip forward-protocol nd', 'no ip http server', 'ip cef',
-            'spanning-tree extend system-id', 'crypto pki trustpoint TP-self-signed-100'),
+            'spanning-tree extend system-id', 'crypto pki trustpoint TP-self-signed-100', ' standby 1 ip 10.94.1.1', 'Building configuration...'),
     'dell_os10': ('! Version 10.5.3.4', 'system-user linuxadmin password x', 'interface mgmt1/1/1', 'interface ethernet1/1/1',
                   'interface breakout 1/1/1 map 40g-1x', 'username ops password x role sysadmin', 'vlt-domain 1', '! OS10 Enterprise'),
     'dell_os9': ('! Version 9.14(2.4)', 'boot system stack-unit 1 primary system: A:', 'redundancy auto-synchronize full',
@@ -199,6 +199,8 @@ class TestSintaxis(unittest.TestCase):
                 (('version 15.2', 'license boot level ipservices'), 'cisco_ios'),   # un 3750-X
                 (('version 15.2', 'platform punt-keepalive disable-kernel-core'), 'cisco_iosxe'),   # un 3850 con 3.x
                 (('license boot level network-advantage', 'line con 0'), 'cisco_iosxe'),
+                (('Building configuration...', ' standby 1 authentication x'), 'cisco_ios'), (('Building configuration...', 'line con 0'), ''),
+                ((' ip address 10.94.1.2 255.255.255.0 standby 10.94.1.3', 'Building configuration...'), ''),   # el standby de un ASA
                 (('wireless tag site default-site-tag',), 'cisco_wlc9800'),
                 (('version 17.9', 'line con 0', 'wireless tag policy P'), 'cisco_wlc9800'),
                 (('ap dot11 5ghz shutdown', 'wireless profile policy P'), 'cisco_wlc9800'),
