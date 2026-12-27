@@ -3,7 +3,7 @@
 
 import re
 
-from .contexto import (_CAND_KEYWORDS, _CAND_SUFFIXES, FILTRO_RE, SOBRE, es_candidata, es_clave, es_sintaxis,
+from .contexto import (_CAND_KEYWORDS, _CAND_SUFFIXES, FILTRO_RE, SOBRE, aparte, es_candidata, es_clave, es_sintaxis,
                        excepcion, inicio_texto, minusculas, otro_campo, recordar, sin_nombres, textos_citados,
                        tramos_con)
 
@@ -225,6 +225,8 @@ def vistos(line, config=False, tecleado=False):
 
 @recordar(16)
 def _vistos(line, config, tecleado):
+    entera = line
+    line, suyos = aparte(line)   # el nombre de una regla o de una política
     resto, textos = textos_citados(line)
-    return secret_candidates(resto, config, tecleado) + [
+    return [('candidate', entera[a:b]) for a, b, _t in suyos] + secret_candidates(resto, config, tecleado) + [
         ('candidate', v) for x in [resto] + [' ' + line[a:b] for a, b in textos] for v in separados(x, config, tecleado)]

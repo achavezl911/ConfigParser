@@ -15,6 +15,7 @@ from .esquema import TABLE_COLUMNS
 from .util import fs_path, observe, program_sha256, safe_name, sha256_file, with_retries
 from .entradas import FileInfo, discover_inputs
 from .seudonimizacion import Pseudonymizer
+from .redaccion.contexto import NUMEROS
 from .redaccion.crudo import raw_block_secret_reason
 from .redaccion.depuracion import SECRET_MIN_LEN, _weak_secret_shape, build_scrubber, scrub_text
 from .redaccion.autochequeo import SecretValueCheck
@@ -98,6 +99,7 @@ def _load_pseudo_key(opts):
 def run_pipeline(opts):
     """Ejecuta la corrida completa y devuelve el objeto Run (con exit_code)."""
     run = Run(opts)
+    NUMEROS.clear()
     if not opts.inputs:
         raise FatalError('--input is missing.')
     if not opts.output:

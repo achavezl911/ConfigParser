@@ -13,7 +13,7 @@ import xml.parsers.expat
 
 from ..constantes import SECRET_SCAN_PATTERNS
 from ..util import fs_path
-from .contexto import palabra_comun as _weak_secret_shape   # no se depura en las salidas; fuera de su posición se informa
+from .contexto import marca, palabra_comun as _weak_secret_shape   # no se depura en las salidas; fuera de su posición se informa
 
 
 def scan_secrets(paths_root):
@@ -288,7 +288,7 @@ def scrub_text(run, text, xml=False):
     def marker(v):
         if v not in sv:
             run.candidates_used.add(v)
-        t = '<REDACTED:%s>' % (sv[v]['type'] if v in sv else 'candidate')
+        t = marca(sv[v]['type'] if v in sv else 'candidate', v)
         return t.replace('<', '&lt;').replace('>', '&gt;') if xml else t
     out, n = m.replace(text, marker)
     run.scrubbed += n

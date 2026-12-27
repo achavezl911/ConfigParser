@@ -16,6 +16,7 @@ fixtures_cor1/referencia.json. Para rehacerlo, con esa versión en una carpeta:
 import collections
 import contextlib
 import io
+import itertools
 import json
 import os
 import re
@@ -35,6 +36,7 @@ if MOTOR not in sys.path:
     sys.path.insert(0, MOTOR)
 
 import netcap_parser as N  # noqa: E402
+from netcap import comparacion  # noqa: E402
 from netcap.redaccion import candidatos as D  # noqa: E402
 from netcap.redaccion import contexto as C  # noqa: E402
 from netcap.redaccion import crudo as K  # noqa: E402
@@ -874,6 +876,175 @@ set name=lab-ros9
         self.assertNotIn('SRV-WEB', '\n'.join(salidas.values()))
         self.assertEqual({r['class'] if 'class' in r else r['classification'] for r in run.tables['redactions']}, {'candidate'})
         self.assertEqual([c['evaluated'] for c in run.tables['checks_coverage'] if c['check'] == 'SEC-01'], ['no'])
+
+
+class TestNombresPropios(Base):
+    """El nombre de una regla, una política, una zona, un objeto o un grupo se escribe igual en todas las salidas del equipo: tras
+    una palabra clave se tapa lo que tiene forma de clave y, con un número, la palabra con cifras; sin ellas queda a la vista."""
+
+    CLAVES = ('Clave', 'clave', 'CLAVE', 'Llave', 'Contraseña', 'Password', 'Token')
+    NOMBRES = [f.replace('{k}', k) for k in CLAVES for f in ('{k} Bancaria', '{k} WiFi', '{k}: WiFi', 'Portal {k} Azul',
+                                                           'cambio de {k} AD', '{k}', '{k}-WiFi', '{k} red 10.1.1.1')]
+    SEGURAS = (FUERTE, 'CANARYwgPrivKey' + 'B' * 28 + '=', 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'A1B2C3D4E5F60718293A4B5C6D7E8F90')
+    DUDOSAS = ('Girasol2031', 'Girasol2032', 'Admin123', 'Xk29fj3', 'WiFi2', '48213377', '2026')
+    CON_CLAVE = [(f.replace('{k}', k), v) for k, f, v in itertools.product(
+        CLAVES, ('{k} {v}', '{k}: {v}', 'Portal {k} {v} Azul'), SEGURAS + DUDOSAS)]
+    # remark, encabezado y desglose
+    LUGARES = {
+        'ftd': ('access-list CSM_FW_ACL_ remark rule-id 268435457: L7 RULE: {n}',
+                'access-list CSM_FW_ACL_ line 9 remark rule-id 268435457: L4 RULE: {n}',
+                'access-list CSM_FW_ACL_ line 8 remark rule-id 268435457: ACCESS POLICY: {n} - Mandatory',
+                '-----------------[ Rule: {n} ]------------------', '[ Rule: {n}]-', '[ Rule: {n}',
+                '====================[ {n} ]====================',
+                '    Source Zones          : {n}', '    Destination Networks  : {n} (10.1.1.0/24)'),
+        'fortigate': ('    edit "{n}"', '        set name "{n}"', '        set srcintf "{n}"', '        set dstaddr "{n}" "SRV-WEB"',
+                      '        set member "SRV-WEB" "{n}"'),
+    }
+
+    @staticmethod
+    def vistas(x):
+        """La línea en la salida cruda y en la de un comando con lector."""
+        return cruda(N, x), K.tapar_con_lector(x)[0]
+
+    def test_un_nombre_se_escribe_igual_en_todas_partes(self):
+        malas = []
+        C.NUMEROS.clear()
+        marcas = dict([(v, '<REDACTED:candidate>') for v in self.SEGURAS] +
+                      [(v, '<REDACTED:candidate%d>' % i) for i, v in enumerate(self.DUDOSAS, 1)])   # el orden en que aparecen
+        for equipo, lugares in self.LUGARES.items():
+            for lugar in lugares:
+                for n, v in [(n, '') for n in self.NOMBRES] + self.CON_CLAVE:
+                    x, y = (lugar.replace('{n}', n.replace('{v}', z)) for z in (v, marcas.get(v, '')))
+                    malas += [(equipo, x, z) for z in self.vistas(x) + self.vistas(y) if z != y]   # y lo ya tapado no cambia
+        self.assertEqual(malas, [])
+
+    def test_la_marca_con_numero_se_reconoce_como_marca(self):
+        """Quien busca una marca trata '<REDACTED:candidate2>' como a '<REDACTED:candidate>'."""
+        def ve(lugar, n):
+            x = lugar.replace('{n}', n)
+            ys = [y for c in (False, True) for y in (C.tapar(x, c), D.vistos(x, c))] + [conf(N, x)] + list(self.vistas(x))
+            return [re.sub('candidate2?>', '@', str(y)) for y in ys]
+        malas = []
+        for lugar in [x for xs in self.LUGARES.values() for x in xs] + [
+                x.replace('{t}', '{n}') for _f, x in TestTextoLibre.ESCRITOS] + [' password {n}', 'snmp-server community {n} RO']:
+            for k in ('Clave ', 'Password: ', 'token ', 'key ', ''):
+                x = lugar.replace('{n}', k + '{n}')
+                if ve(x, '<REDACTED:candidate2>') != ve(x, '<REDACTED:candidate>'):
+                    malas.append((x, ve(x, '<REDACTED:candidate2>')))
+        self.assertEqual(malas, [])
+
+    def test_el_comentario_de_una_regla_se_escribe_igual_en_sus_dos_salidas(self):
+        """ASA y pfSense: el comentario es un texto libre; lo que se tapa en una salida se tapa en la otra."""
+        malas = []
+        for uno, otro in (('access-list X remark {n}', 'access-list X line 1 remark {n}'),
+                          ('<descr>{n}', '@5 pass in quick on em1 label "USER_RULE: {n}" label "id:17"')):
+            for n, v in [(n, '-') for n in self.NOMBRES] + [x for x in self.CON_CLAVE if x[1] != '2026']:
+                n = n.replace('{v}', v)
+                a, b = ([z[len(p.split('{n}')[0]):].split('"')[0] for z in self.vistas(p.replace('{n}', n))] for p in (uno, otro))
+                if a != b or v != '-' and v in ''.join(a):
+                    malas.append((n, a, b))
+        self.assertEqual(malas, [])
+
+    def test_una_regla_de_ftd_sale_una_sola_vez(self):
+        """El desglose y la lista de acceso se unen por el nombre: con otro nombre, los mismos hallazgos y las mismas filas."""
+        with open(os.path.join(SAMPLES, '01_ftd_lab-ftd-01.txt'), encoding='utf-8') as fh:
+            texto = fh.read()
+
+        def resumen(cambios, valores=()):
+            t = texto
+            for viejo, n in cambios:
+                self.assertIn(viejo, t)
+                t = t.replace(viejo, n)
+            run, salidas = self.correr({'a.txt': t})
+            todo = '\n'.join(salidas.values())
+            self.assertEqual([v for v in valores if v in todo], [])
+            reglas = run.tables['policy_rules']
+            return (run.exit_code, sorted(f['check'] for f in run.tables['findings']), len(reglas),
+                    len({r['rule_name'] for r in reglas}), sorted((c['check'], c['evaluated']) for c in run.tables['checks_coverage']))
+        # dos reglas a la vez, la política, la zona y la red del desglose
+        for lugar in (('IT-to-OT-SCADA-ANY', 'Legacy-Telnet-OT'), ('LAB-ACP',), (': IT_USERS',), (': NG_IT_USERS',)):
+            def nombres(*vs):
+                return [(x, x[:2] * (x[0] == ':') + v) for x, v in zip(lugar, vs)]
+            igual = resumen(nombres('Zona Norte', 'Zona Sur'))
+            for uno, otro in (('Clave Bancaria', 'Clave: WiFi'), ('Clave Sucursal2025', 'Clave Sucursal2026'),
+                              ('Clave Xk29fj3', 'Clave ' + FUERTE), ('Clave ' + self.SEGURAS[1], 'Clave: ' + self.SEGURAS[2])):
+                tapados = [x.split()[1] for x in (uno, otro) if x != 'Clave: WiFi' and x != 'Clave Bancaria']
+                self.assertEqual(resumen(nombres(uno, otro), tapados), igual, (lugar, uno, otro))
+
+
+    def test_los_eventos_del_fmc_nombran_la_misma_regla(self):
+        """El CSV trae el nombre sin tapar y la política lo trae tapado: FL-03 sale igual que con otro nombre."""
+        textos = {}
+        for f in ('01_ftd_lab-ftd-01.txt', '08_fmc_connection_events_lab-ftd-01.csv'):
+            with open(os.path.join(SAMPLES, f), encoding='utf-8', newline='') as fh:
+                textos[f] = fh.read()
+
+        def eventos(uno, otro):
+            run, salidas = self.correr({f: t.replace('IT-to-OT-SCADA-ANY', uno).replace('Legacy-Telnet-OT', otro)
+                                        for f, t in textos.items()})
+            return collections.Counter(x['check'] for x in run.tables['finding_items']), '\n'.join(salidas.values())
+        igual = eventos('Zona Norte', 'Zona Sur')[0]
+        self.assertTrue(igual['FL-03'])
+        for uno, otro in (('Sucursal2025', 'Sucursal2026'), (FUERTE, 'Admin123'), ('Xk29fj3', '48213377')):
+            items, todo = eventos('Clave ' + uno, 'Clave ' + otro)
+            self.assertEqual((items, [x for x in (uno, otro) if x in todo]), (igual, []))
+
+
+class TestComparacion(Base):
+    """--diff: el número de una marca sale del orden de lectura y no es un cambio."""
+
+    ROS = """[admin@lab-ros] > /export
+# 2026-06-01 10:00:00 by RouterOS 7.11.2
+/interface ethernet
+set [ find default-name=ether1 ] {nota}disabled=no
+/interface gre
+add name="{a}" remote-address=198.51.100.9 local-address=203.0.113.1
+add name="{b}" remote-address=198.51.100.10 local-address=203.0.113.1
+/ip address
+add address=10.54.7.1/30 interface="{a}"
+add address=10.54.8.1/30 interface="{b}"
+/system identity
+set name=lab-ros
+[admin@lab-ros] > /interface print detail
+Flags: D - dynamic, X - disabled, R - running, S - slave
+ 0  R  name="{a}" type="gre-tunnel" mtu=1476
+ 1     name="{b}" type="gre-tunnel" mtu=1476
+[admin@lab-ros] > /ip address print
+Flags: X - disabled, I - invalid, D - dynamic
+ #   ADDRESS            NETWORK         INTERFACE
+ 0   10.54.7.1/30       10.54.7.0       {a}
+ 1   10.54.8.1/30       10.54.8.0       {b}
+[admin@lab-ros] >
+"""
+
+    def test_una_linea_antes_no_cambia_los_nombres(self):
+        for a, b in (('PSK ORIENTE7', 'PSK PONIENTE8'), ('Clave Norte2031', 'Clave Norte2032')):
+            t = self.ROS.replace('{a}', a).replace('{b}', b)
+            uno, _s = self.correr({'a.txt': t.replace('{nota}', '')})
+            self.assertIn('10.54.8.1', [i['ipv4'] for i in uno.tables['interfaces']])
+            for nota in ('', 'comment="Clave Nuevo2050" '):
+                dos, _s = self.correr({'a.txt': t.replace('{nota}', nota)}, diff=os.path.join(uno.opts.output, 'export'))
+                self.assertEqual(dos.tables['changes'], [], (a, nota))
+
+    def test_dos_filas_iguales_sin_el_numero(self):
+        """No se pierde ninguna ni se inventa un cambio, en cualquier orden y con cualquier número."""
+        def fila(n, estado, marca='<REDACTED:candidate%s>'):
+            return {'device_id': 'd', 'interface': 'PSK ' + marca % n, 'oper_status': estado}
+
+        def cambia(antes, despues):
+            return [(c['change'], c['object'], c['before'], c['after'])
+                    for c in comparacion.diff_rows({'interfaces': antes}, {'interfaces': despues})]
+        nombre, sube = 'PSK <REDACTED:candidate>', ('oper_status=down', 'oper_status=up')
+        filas = [fila(1, 'up'), fila(2, 'down'), fila(3, 'down')]
+        for orden in itertools.permutations(range(3)):
+            for numeros in ((1, 2, 3), (3, 1, 2), (7, 8, 9), ('', '', '')):   # '': un paquete anterior, sin números
+                otras = [fila(n, filas[i]['oper_status']) for n, i in zip(numeros, orden)]
+                self.assertEqual((cambia(filas, otras), cambia(otras, filas)), ([], []))
+                self.assertEqual(cambia(otras, filas + [fila(4, 'up')]), [('added', nombre, '', '')])
+                self.assertEqual(cambia(filas + [fila(4, 'up')], otras), [('removed', nombre, '', '')])
+                self.assertEqual(cambia(otras, [fila(5, 'up'), fila(6, 'up'), fila(4, 'down')]), [('modified', nombre) + sube])
+        # sin marca, dos filas con la misma clave son la misma: cuenta la última
+        self.assertEqual(cambia([fila('', 'up', 'ether1%s')], [fila('', 'down', 'ether1%s'), fila('', 'up', 'ether1%s')]), [])
 
 
 class TestEntradas(Base):

@@ -132,11 +132,48 @@ def _new_checks(prev, items):
     return set(r['check'] for r in items) - known if known else set()
 
 
+# El número de una marca ('Clave <REDACTED:candidate2>') sale del orden de lectura: entre dos corridas no dice nada
+MARCA = '<REDACTED:candidate'
+MARCA_RE = re.compile('(' + MARCA + r')\d+(?=>)')
+
+
+def _por_clave(rows, clave):
+    """{clave: [filas]}. Dos filas con la misma clave son la misma y queda la última, salvo que la clave lleve una marca: ahí
+    pueden ser dos nombres distintos y quedan todas."""
+    out = collections.OrderedDict()
+    for r in rows:
+        k = clave(r)
+        if any(MARCA in x for x in k):
+            out.setdefault(k, []).append(r)
+        else:
+            out[k] = [r]
+    return out
+
+
+def _parejas(viejas, nuevas, cambios):
+    """[(vieja o None, nueva o None)] de las filas de una misma clave, sin las que están iguales en los dos lados."""
+    viejas, resto = list(viejas), []
+    for r in nuevas:
+        i = next((i for i, v in enumerate(viejas) if not cambios(v, r)), None)
+        if i is None:
+            resto.append(r)
+        else:
+            del viejas[i]
+    n = max(len(viejas), len(resto))
+    return zip(viejas + [None] * (n - len(viejas)), resto + [None] * (n - len(resto)))
+
+
 def diff_rows(prev, tables, norm=None):
     """changes.csv: agregado / eliminado / modificado por categoría, con antes y después. norm normaliza el valor
     actual como quedó escrito (depurado) para compararlo con el de la exportación previa."""
     rows = []
-    norm = norm or (lambda v: v)
+    depura = norm or (lambda v: v)
+
+    def cell(v):
+        return MARCA_RE.sub(r'\1', _cell(v))
+
+    def norm(v):
+        return MARCA_RE.sub(r'\1', depura(_cell(v)))
     for cat, table, key, fields in DIFF_KEYS:
         old = prev.get(table)
         if old is None:
@@ -147,39 +184,28 @@ def diff_rows(prev, tables, norm=None):
             new = [r for r in new if r.get('data_source') != 'config']
             old = [r for r in old if r.get('data_source', 'runtime') != 'config']
 
-        def k(r):
-            return tuple(_cell(r.get(c, '')) for c in key)
-        om = collections.OrderedDict((k(r), r) for r in old)
-        nm = collections.OrderedDict((tuple(norm(x) for x in k(r)), r) for r in new)   # también el nombre va depurado
+        def cambios(v, r):
+            return [(f, cell(v[f]), norm(r.get(f, ''))) for f in fields if f in v and cell(v[f]) != norm(r.get(f, ''))]
+        om = _por_clave(old, lambda r: tuple(cell(r.get(c, '')) for c in key))
+        nm = _por_clave(new, lambda r: tuple(norm(r.get(c, '')) for c in key))   # también el nombre va depurado
         nuevas = _new_checks(prev, new) if table == 'finding_items' else set()
-        omitidos = [kk for kk in nm if nuevas and nm[kk]['check'] in nuevas]
-        for kk in omitidos:
+        omitidos = [r for kk in nm for r in nm[kk] if r.get('check') in nuevas]
+        for kk in [kk for kk in nm if nuevas and nm[kk][0]['check'] in nuevas]:
             del nm[kk]
         n = 0
 
         def push(row):
             rows.append(row)
-        for kk in nm:
-            if kk not in om:
+        for kk in list(nm) + [kk for kk in om if kk not in nm]:
+            for vieja, nueva in _parejas(om.get(kk, ()), nm.get(kk, ()), cambios):
                 n += 1
-                if n <= DIFF_CAP:
-                    push({'category': cat, 'device_id': kk[0], 'object': ' '.join(x for x in kk[1:] if x),
-                          'change': 'added', 'before': '', 'after': ''})
-            elif fields:
-                diffs = [(f, _cell(om[kk].get(f, '')), norm(_cell(nm[kk].get(f, '')))) for f in fields
-                         if f in om[kk] and _cell(om[kk].get(f, '')) != norm(_cell(nm[kk].get(f, '')))]
-                if diffs:
-                    n += 1
-                    if n <= DIFF_CAP:
-                        push({'category': cat, 'device_id': kk[0], 'object': ' '.join(x for x in kk[1:] if x),
-                              'change': 'modified', 'before': '; '.join('%s=%s' % (f, a) for f, a, _b in diffs),
-                              'after': '; '.join('%s=%s' % (f, b) for f, _a, b in diffs)})
-        for kk in om:
-            if kk not in nm:
-                n += 1
-                if n <= DIFF_CAP:
-                    push({'category': cat, 'device_id': kk[0], 'object': ' '.join(x for x in kk[1:] if x),
-                          'change': 'removed', 'before': '', 'after': ''})
+                if n > DIFF_CAP:
+                    continue
+                diffs = cambios(vieja, nueva) if vieja is not None and nueva is not None else ()
+                push({'category': cat, 'device_id': kk[0], 'object': ' '.join(x for x in kk[1:] if x),
+                      'change': 'modified' if diffs else 'added' if vieja is None else 'removed',
+                      'before': '; '.join('%s=%s' % (f, a) for f, a, _b in diffs),
+                      'after': '; '.join('%s=%s' % (f, b) for f, _a, b in diffs)})
         if n > DIFF_CAP:
             push({'category': cat, 'device_id': '', 'object': '(%d more changes not listed)' % (n - DIFF_CAP),
                   'change': 'summary', 'before': '', 'after': ''})

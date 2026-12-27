@@ -445,7 +445,8 @@ def leeme_revision(run, tables, outputs_info):
              'position or their shape were replaced by `<REDACTED:type>`. A recognized value was never written to any '
              'file.',
              '- A value that could also be a name was replaced by `<REDACTED:candidate>` only on its own line: %d in '
-             'configurations, commands and tables.' % sum(1 for r in tables['redactions']
+             'configurations, commands and tables. With a number (`<REDACTED:candidate2>`), it is a word with digits: the '
+             'same value has the same number in the whole package.' % sum(1 for r in tables['redactions']
                                                           if r['classification'] == CLASS_CANDIDATE),
              '- **Not everything can be recognized.** Before approving, read the free text (descriptions, banners, '
              'remarks, comments) and `raw_sanitized/`: a password written there without a keyword next to it is still '

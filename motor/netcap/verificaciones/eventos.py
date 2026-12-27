@@ -8,6 +8,7 @@ from ..constantes import CLEAR_ADMIN_PORTS, EXTERNAL_LIKE, INDUSTRIAL_PORTS, INF
 from ..util import host_key
 from ..fuentes import PARTE
 from ..ipv4 import is_ipv4
+from ..redaccion.crudo import tapar_nombre
 from .ayudas import NOTE_INFERRED_DOMAIN
 
 EVENT_CHECKS = ('FL-01', 'FL-02', 'FL-03', 'FL-04')
@@ -64,15 +65,15 @@ class ReglasConocidas(object):
     def lee(self, texto):
         """(reglas conocidas, True si el evento nombra además algo que no es de la política). El nombre entero o, si no es
         una regla conocida, los de una lista separada por comas (`Regla, Monitor`). Un nombre conocido que lleva comas se
-        reconoce también dentro de la lista."""
-        entero = norm_rule(texto)
+        reconoce también dentro de la lista. El de la política ya viene tapado: el del evento se tapa igual para compararlo."""
+        entero = norm_rule(tapar_nombre(texto or ''))
         if entero in self.nombres:
             return [entero], False
         partes = (texto or '').split(',')
         out, ajena, i = collections.OrderedDict(), False, 0
         while i < len(partes):
-            uno = norm_rule(partes[i])
-            juntos = ((n, norm_rule(','.join(partes[i:i + n]))) for n in self.tramos.get(uno, ()))
+            uno = norm_rule(tapar_nombre(partes[i]))
+            juntos = ((n, norm_rule(tapar_nombre(','.join(partes[i:i + n])))) for n in self.tramos.get(uno, ()))
             n, nombre = next((x for x in juntos if x[1] in self.nombres), (1, uno))
             if nombre in self.nombres:
                 out[nombre] = True
@@ -105,7 +106,8 @@ def flow_rows(run):
         dst, dst_inferred = dom(dz, dip)
         out.append({'device': device, 'src_zone': sz, 'dst_zone': dz, 'src_domain': src, 'dst_domain': dst,
                     'src_ip': sip, 'dst_ip': dip, 'protocol': proto,
-                    'dst_port': port, 'app': ';'.join(sorted(acc['apps'])), 'action': action, 'rule': rule,
+                    'dst_port': port, 'app': ';'.join(sorted(acc['apps'])), 'action': action,
+                    'rule': ','.join(tapar_nombre(x) for x in rule.split(',')),
                     'connections': acc['connections'], 'initiator_bytes': acc['initiator_bytes'],
                     'responder_bytes': acc['responder_bytes'], 'first_seen': acc['first_seen'] or '',
                     'last_seen': acc['last_seen'] or '', 'ref': acc['ref'], 'device_id': did,

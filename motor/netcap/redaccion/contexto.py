@@ -181,7 +181,26 @@ CON_ANIO_RE = re.compile(r'^(?=.{8})[^\W\d_]{4,}\d{2,}$')
 def depurable(v):
     """True si un valor reconocido solo por parecido se busca también en el resto del paquete: no puede ser un nombre, o es una
     palabra con cifras al final ('Colmena2031'). Si la fuente lo usa de nombre, SecretValueCheck.nombres lo protege."""
-    return nombre_no(v) or bool(HEX_RE.match(v)) or bool(CON_ANIO_RE.match(v)) and not INTERFAZ_RE.match(v)
+    return seguro(v) or bool(CON_ANIO_RE.match(v)) and not INTERFAZ_RE.match(v)
+
+
+# Una palabra con cifras que no es una dirección (IPv4, IPv6, MAC, 6/443)
+DUDOSO_RE = re.compile(r'^(?=\S*\d)(?!(?:\d{1,3}\.){3}\d{1,3}(?:[/-][\d./]+)?$|(?:[0-9A-Fa-f]{4}\.){2}[0-9A-Fa-f]{4}$|\d+/\d+$|'
+                       r'[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,}(?:/\d+)?$)[^\s<]\S{3,}$')
+NUMEROS = {}   # texto dudoso tapado -> su número, por orden de aparición en la corrida (pipeline la empieza vacía)
+
+
+def seguro(v):
+    """True si tiene forma inconfundible de clave."""
+    return nombre_no(v) or bool(HEX_RE.match(v))
+
+
+def marca(t, v):
+    """La marca que sustituye al valor 'v'. Una palabra dudosa ('Girasol2031', 'Xk29fj3') lleva un número, para que dos nombres
+    distintos no queden iguales: el mismo texto, el mismo número en toda la corrida. Sale del orden, no dice nada del texto."""
+    if t == 'candidate' and DUDOSO_RE.match(v) and not seguro(v):
+        t += str(NUMEROS.setdefault(v, len(NUMEROS) + 1))
+    return '<REDACTED:%s>' % t
 
 
 def partes_depurables(v):
@@ -719,7 +738,46 @@ def _en_texto(line, completa, desde, tabla):
 
 def valores(line, config, top='', tecleado=False, libre=False):
     """[(inicio, fin, tipo)] de los valores en posición de secreto de una línea (_valores)."""
-    return [recortar(line, a, b, config) + (t,) for a, b, t in _valores(line, config, top, tecleado, libre)]
+    fuera, suyos = aparte(line)
+    otros = [recortar(line, a, b, config) + (t,) for a, b, t in _valores(fuera, config, top, tecleado, libre)]
+    return otros + [x for x in suyos if not any(a < x[1] and x[0] < b for a, b, _t in otros)]
+
+
+# Dónde escribe un equipo el nombre de una regla, una política, una zona, un objeto o un grupo, que puede llevar espacios: FTD,
+# el comentario de la lista, el título y el campo del desglose; FortiGate, 'edit' y 'set name'
+NOMBRES_RE = re.compile(
+    r'(?i)(?:\bremark\s+rule-id\s+\d+:(?:[^:]*\b(?:rule|policy):)?|^\s*[-=]+\[|^\s*\[(?=\s*rule\b)|'
+    r'^\W*(?:(?:source|destination)(?: [a-z]+)+|(?:[a-z]+ )*policy|variable set)\s*:(?=\s)|'
+    r'^\s*(?:edit|set\s+(?:name|(?:src|dst)(?:intf|addr|zone)|groups?|member))\s+(?=["\']))(.*)')
+# Una palabra, sin la puntuación de los extremos, salvo el '=' con que termina un base64
+SUELTA_RE = re.compile(r'[^\s"\',;:()\[\]=-](?:\S*[^\s"\',;:()\[\]=-])?(?:(?<=[\w+/]{7})={1,2}(?![^\s"\',;:()\[\]]))?')
+PUERTO_RE = re.compile(r'(?i)\(protocol\b[^()]*\)')   # el contenido de un objeto: 'HTTPS (protocol 6, port 443)'
+
+
+@recordar(16)
+def aparte(line):
+    """(la línea con el nombre propio cambiado por equis, [(inicio, fin, 'candidate')] de lo que se tapa en él).
+
+    El mismo nombre sale en varias salidas y los lectores las unen por él: se decide mirando solo el nombre, para que quede
+    igual en todas. Tras una palabra clave se tapa lo que tiene forma de clave ('Clave Zx7kQm41pT') y, con un número, toda
+    palabra con cifras ('Clave Girasol2031', marca); una palabra sin ellas queda a la vista ('Clave Bancaria', 'Clave: WiFi')."""
+    suyos = []
+    if tiene_raiz(line):
+        m = NOMBRES_RE.search(line)
+        a, b = m.span(1) if m else (0, 0)
+        texto = PUERTO_RE.sub(lambda x: ' ' * len(x.group(0)), line[a:b])
+        hay = False
+        for n in re.finditer(r'[^"]+' if texto[:1] == '"' else r'.+', texto):   # FortiGate: "uno" "otro"
+            clave = next((y for x, y in con_raiz(n.group(0)) if es_clave(n.group(0)[x:y], True) or
+                          es_candidata(n.group(0)[x:y])), None)
+            if clave is not None:
+                hay = True
+                suyos += [(a + n.start() + x.start(), a + n.start() + x.end(), 'candidate')
+                          for x in SUELTA_RE.finditer(n.group(0), clave)
+                          if '<REDACTED' not in x.group(0) and (seguro(x.group(0)) or DUDOSO_RE.match(x.group(0)))]
+        if hay:
+            line = line[:a] + 'x' * (b - a)
+    return line, suyos
 
 
 def apariciones(text, valores, entera=False):
@@ -775,7 +833,7 @@ def recortar(line, a, b, config=False):
 
 def olvidar():
     """Vacía lo recordado de las últimas líneas: solo hace falta si una prueba cambia una lista."""
-    for f in (minusculas, es_clave, es_candidata, es_sintaxis, campos, excepcion, sin_nombres, _valores):
+    for f in (minusculas, es_clave, es_candidata, es_sintaxis, campos, excepcion, sin_nombres, aparte, _valores):
         f.cache_clear()
 
 
@@ -919,7 +977,7 @@ def tapar(line, config, top='', tecleado=False, libre=False):
     for a, b, t in vs:
         if a < pos or '<REDACTED' in line[a:b]:
             continue
-        out.append(line[pos:a] + '<REDACTED:%s>' % t)
+        out.append(line[pos:a] + marca(t, line[a:b]))
         cifra = re.search(r'\s([05-9])\s+$', line[max(0, a - 20):a])
         hallados.append((line[a:b], t, cifra.group(1) if cifra else None))
         pos = b
