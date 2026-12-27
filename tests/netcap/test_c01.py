@@ -387,6 +387,54 @@ class TestNat(_Corrida):
         self.assertIn('10.80.60.15', vistos[0])
 
 
+class TestOspfPasivaNxos(unittest.TestCase):
+    """Cada fila de `ospf_passive` es lo que se vio en una captura, sin decidir: ST-04 las junta."""
+    PASIVA, ACTIVA, AREA = '  ip ospf passive-interface', '  no ip ospf passive-interface', '  ip router ospf 10 area 0.0.0.0'
+
+    @staticmethod
+    def filas(*lineas, **kw):
+        dev, _n, ctx, block = P(N.parse_cisco_running_config, 'cisco', kw.get('cmd', 'show running-config'))
+        block.lines = list(enumerate((('!Command: show running-config',) if kw.get('nxos', True) else ()) + lineas, 2))
+        block.no_end, block.truncated = False, kw.get('cortada', False)
+        N.parse_cisco_running_config(block, dev, ctx)
+        return [(r['process'], r['iface'], r['vrf'], r['on']) for r in dev.cfg['ospf_passive']]
+
+    def test_dentro_de_la_interfaz(self):
+        for lineas, on in (((self.PASIVA,), True), ((self.ACTIVA,), False), ((), None)):
+            for orden in itertools.permutations(lineas + (self.AREA, '  vrf member PLANTA')):
+                self.assertEqual(self.filas('interface Vlan50', *orden), [('10', 'vlan50', 'PLANTA', on)], orden)
+        self.assertEqual(self.filas('interface Vlan50', '  vrf member default', self.AREA), [('10', 'vlan50', '', None)])
+        self.assertEqual(self.filas('interface Vlan50', self.PASIVA, 'interface Vlan51', self.AREA, 'interface Vlan52'),
+                         [('', 'vlan50', '', True), ('10', 'vlan51', '', None)])
+
+    def test_default_de_cada_vrf(self):
+        conf = ('router ospf 10', '  vrf PLANTA', '    passive-interface default', '  vrf OFI', '    no passive-interface default',
+                '  passive-interface default', 'router ospf RED-B', '  passive-interface default')
+        self.assertEqual(self.filas(*conf), [('10', '*', 'PLANTA', True), ('10', '*', 'OFI', False), ('10', '*', '', True),
+                                             ('RED-B', '*', '', True)])
+        self.assertEqual(self.filas('router ospf 8 vrf CTRL', ' passive-interface default', ' no passive-interface Vlan50', 'end', nxos=False),   # IOS
+                         [('8', '*', 'CTRL', True), ('8', 'vlan50', 'CTRL', False)])
+
+    def test_lo_que_la_captura_pudo_no_mostrar(self):
+        """Sin 'vrf member' a la vista no se sabe la VRF si el comando no lo muestra; y un filtro pudo quitar el 'no'."""
+        for cola, sin_decir, dicho in (('', '', ''), (' interface Vlan50', '', ''), (' | section "interface"', '', ''), (' | no-more', '', ''),
+                                       (' | exclude password', '', ''), (' ospf', None, None), (' ospf | no-more', None, None),
+                                       (' | include ospf', 0, None), (' | exclude passive', 0, None)):
+            cmd = 'show running-config' + cola
+            self.assertEqual(self.filas('interface Vlan50', self.AREA, cmd=cmd), [] if sin_decir == 0 else [('10', 'vlan50', sin_decir, None)], cmd)
+            self.assertEqual(self.filas('interface Vlan50', self.AREA, self.ACTIVA, cmd=cmd), [('10', 'vlan50', dicho, False)], cmd)
+
+    def test_cortada(self):
+        """De la última sección de una captura cortada solo cuenta lo que se ve; 'default' de NX-OS sigue valiendo."""
+        def filas(*lineas, **kw):
+            return [x[1:] for x in self.filas(*lineas, cortada=True, **kw)]
+        dos = ('interface Vlan50', self.AREA, 'interface Vlan51', self.AREA)
+        self.assertEqual(filas(*dos), [('vlan50', '', None)])
+        self.assertEqual(filas(*(dos + (self.ACTIVA,))), [('vlan50', '', None), ('vlan51', None, False)])
+        self.assertEqual(filas('router ospf 10', '  passive-interface default'), [('*', '', True)])
+        self.assertEqual(filas('router ospf 10', ' passive-interface default', nxos=False), [])   # IOS: pudo faltar 'no passive-interface X'
+
+
 class TestReloj(unittest.TestCase):
 
     def test_advertencia_antes_de_la_hora(self):

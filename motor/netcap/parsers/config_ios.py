@@ -3,6 +3,7 @@
 
 import re
 
+from ..comandos import exclusiones, patron_exclusion
 from ..ipv4 import is_ipv4, mask_to_len
 from ..modelo import iface_key
 from ..util import _unique, normalize_cisco_timestamp, strip_version_zeros
@@ -208,6 +209,25 @@ def _sin_sangria(block, dev):
     return True
 
 
+def _nxos_ospf_ifaces(block, secciones, cortada):
+    """Filas de dev.cfg['ospf_passive'] de las interfaces de NX-OS: lo que se vio en su sección, sin decidir si son pasivas (lo
+    hace ST-04, con todas las capturas). `on` es None si la sección no dice nada; `vrf`, None si pudo no mostrarse, y '' es la
+    VRF por omisión. De una sección cortada o de un '| include' solo cuenta lo que se ve.
+    secciones: las que tienen una línea de OSPF; cortada: la última del bloque si no se le ve el final, o None."""
+    orden, _barra, filtro = block.cmd.lower().partition('|')
+    quita = exclusiones(block.cmd)   # False: el filtro no es de exclusión
+    con_ospf = re.match(r'\s*sec', filtro) is not None or quita is not False and not any(
+        patron_exclusion(x).search(t) for x in quita or () for t in ('  no ip ospf passive-interface', '  vrf member X'))
+    entera = con_ospf and re.search(r'\sos', orden) is None   # 'show running-config ospf' no trae 'vrf member'
+    rows = []
+    for e in secciones:
+        if e['vrf'] is None and entera and e is not cortada:
+            e['vrf'] = ''
+        if e['on'] is not None or con_ospf and e is not cortada:
+            rows.append(e)
+    return rows
+
+
 def _parse_ios_config(block, dev, ctx):
     n = 0
     flat = _sin_sangria(block, dev)
@@ -222,7 +242,10 @@ def _parse_ios_config(block, dev, ctx):
     cur_line = None
     cur_vrf = None
     cur_ospf = ''
+    ospf_vrf, sub_vrf, sub_indent = '', '', 0
     passive = []
+    if_ospf = {}
+    ospf_ifaces = []
     cur_vlans = []
     for ln, t in block.lines:
         s = t.strip()
@@ -272,6 +295,7 @@ def _parse_ios_config(block, dev, ctx):
                 cur_if = dev.iface(nombre_iface(toks))
                 cur_if['refs'].append(r)
                 cur_if['in_config'] = True
+                if_ospf = {'iface': iface_key(cur_if['interface']), 'on': None, 'process': '', 'vrf': None, 'ref': r}
                 m = re.match(r'^vlan ?(\d+)$', cur_if['interface'], re.I)
                 if m:
                     cur_if['vlan'] = m.group(1)
@@ -282,6 +306,7 @@ def _parse_ios_config(block, dev, ctx):
             elif k == 'router' and len(toks) >= 3 and toks[1] == 'ospf':
                 ctxl = 'ospf'
                 cur_ospf = toks[2]
+                ospf_vrf, sub_vrf = ''.join(toks[4:5]) if toks[3:4] == ['vrf'] else '', ''   # IOS la dice aquí
             elif k == 'router' and len(toks) >= 3 and toks[1] == 'bgp':
                 ctxl = 'bgp'
                 dev.set_fact('bgp_local_as_cfg', toks[2])
@@ -352,6 +377,14 @@ def _parse_ios_config(block, dev, ctx):
                 else:
                     cur_if['ipv4'] = toks[2]
                     cur_if['prefix_len'] = plen if plen is not None else ''
+            elif toks[:3] == ['ip', 'router', 'ospf'] and len(toks) > 3 or \
+                    toks[toks[0] == 'no':] == ['ip', 'ospf', 'passive-interface']:   # NX-OS, en cualquier orden
+                if if_ospf not in ospf_ifaces[-1:]:
+                    ospf_ifaces.append(if_ospf)
+                if toks[1] == 'router':
+                    if_ospf['process'] = toks[3]
+                else:
+                    if_ospf.update(on=toks[0] != 'no', ref=r)
             elif toks[:2] == ['ip', 'nat'] and toks[2:] in (['inside'], ['outside']):
                 nat_ifaces[toks[2]].append(cur_if)
             elif _virtual_ip(toks):
@@ -366,6 +399,7 @@ def _parse_ios_config(block, dev, ctx):
                 cur_if['cfg_shutdown'] = True
             elif toks[:2] == ['vrf', 'member'] and len(toks) > 2:   # NX-OS (1.8.0, R-06)
                 cur_if['vrf'] = config_iface_vrf(toks)
+                if_ospf['vrf'] = cur_if['vrf']
                 dev.flags.add('vrf_member')
             elif config_iface_vrf(toks) is not None:
                 vname = config_iface_vrf(toks)
@@ -402,10 +436,13 @@ def _parse_ios_config(block, dev, ctx):
             _ios_config_route(dev, toks, r, cur_ctx)
         elif ctxl == 'vrf' and cur_vrf is not None and toks[0] == 'rd' and len(toks) > 1:
             cur_vrf['rd'] = toks[1]
+        elif ctxl == 'ospf' and toks[0] == 'vrf' and len(toks) == 2:   # NX-OS: lo que sigue, con más sangría, es de esa VRF
+            sub_vrf, sub_indent = toks[1], len(t) - len(t.lstrip())
         elif ctxl == 'ospf' and 'passive-interface' in toks[:2] and toks[-1] != 'passive-interface':
             name = nombre_iface(toks[toks.index('passive-interface'):])
+            vrf = sub_vrf if sub_vrf and len(t) - len(t.lstrip()) > sub_indent else ospf_vrf
             passive.append({'iface': '*' if name == 'default' else iface_key(name), 'on': toks[0] != 'no',
-                            'process': cur_ospf, 'ref': r})
+                            'process': cur_ospf, 'vrf': vrf, 'ref': r})
         elif ctxl == 'ospf' and toks[0] == 'router-id' and len(toks) > 1:
             dev.cfg['ospf_router_id'].append({'value': toks[1], 'ref': r})
         elif ctxl == 'bgp' and toks[:2] == ['bgp', 'router-id'] and len(toks) > 2:
@@ -420,7 +457,10 @@ def _parse_ios_config(block, dev, ctx):
             elif toks[:2] == ['transport', 'input']:
                 cur_line['transport'] = [x.lower() for x in toks[2:]]
     config_nat_ios(dev, nat, nat_ifaces['inside'], nat_ifaces['outside'])
-    # Cortada dentro de 'router ospf', un 'no passive-interface' pudo quedar fuera: 'default' no prueba nada
-    cut = cur_ospf if ctxl == 'ospf' and block.sin_final() else None
+    # Cortada dentro de 'router ospf', un 'no passive-interface' pudo quedar fuera: 'default' no prueba nada. En NX-OS va en la
+    # interfaz, y ST-04 no se fía de 'default' sin ver su sección
+    nxos = bool(ospf_ifaces) or any(t.startswith('!Command:') for _ln, t in block.lines)
+    cut = cur_ospf if ctxl == 'ospf' and block.sin_final() and not nxos else None
     dev.cfg['ospf_passive'].extend(x for x in passive if x['iface'] != '*' or x['process'] != cut)
+    dev.cfg['ospf_passive'].extend(_nxos_ospf_ifaces(block, ospf_ifaces, if_ospf if ctxl == 'interface' and block.sin_final() else None))
     return n
