@@ -21,6 +21,8 @@ PIPELINE = sys.modules['netcap.pipeline']
 MOTOR = sys.modules['netcap.verificaciones.motor']
 CORRIDA = sys.modules['netcap.corrida']
 COPIAS = sys.modules['netcap.copias']
+EDGEOS = sys.modules['netcap.parsers.edgeos']
+SEGMENTACION = sys.modules['netcap.segmentacion']
 REPORTES = sys.modules['netcap.salidas.reportes']
 TABLAS = sys.modules['netcap.tablas']
 R = sys.modules['netcap.resguardo']
@@ -450,6 +452,39 @@ class TestCopias(Base):
         self.nada_se_ve()
 
 
+def asa(serie, red, comando='show running-config'):
+    """Un ASA que solo dice su serie en su configuración, o en show failover, y su tabla ARP."""
+    p = 'fw-gem# '
+    salida = [': Saved', '', ': Serial Number: ' + serie, ': Hardware:   ASA5516', ':', 'ASA Version 9.12(4)', '!',
+              'hostname fw-gem', '!', 'interface GigabitEthernet1/1', ' nameif inside', ' security-level 100',
+              ' ip address 10.%d.0.1 255.255.255.0' % red, '!', 'ntp server 10.%d.0.9' % red, 'Cryptochecksum:0', ': end']
+    if comando == 'show failover':
+        salida = ['Failover On', 'Failover unit Primary', 'Failover LAN Interface: fo GigabitEthernet1/8 (up)',
+                  'Version: Ours 9.12(4), Mate 9.12(4)', 'Serial Number: Ours %s, Mate Unknown' % serie,
+                  '\tThis host: Primary - Active', '\tOther host: Secondary - Failed']
+    return '\n'.join([p + comando] + salida + [p + 'show arp', '\tinside 10.%d.0.7 0200.0a14.000%d 30' % (red, red), p, ''])
+
+
+@contextlib.contextmanager
+def primera_lectura(archivo, comando):
+    """El lector de esa salida falla desde la primera vez."""
+    real = SEGMENTACION.find_parser
+
+    def lector(func):
+        def doble(block, dev, ctx):
+            if (block.file, block.cmd) == (archivo, comando):
+                raise TypeError(EXCEPCION)
+            return func(block, dev, ctx)
+        doble.__name__ = func.__name__
+        return doble
+
+    def buscar(*args):
+        func, validado = real(*args)
+        return func and lector(func), validado
+    with mock.patch.object(SEGMENTACION, 'find_parser', buscar):
+        yield
+
+
 @contextlib.contextmanager
 def segunda_lectura(archivo, comando, exc=None):
     """El lector de esa salida falla cuando copias la lee otra vez; la primera lectura fue bien."""
@@ -503,6 +538,45 @@ class TestSegundaLectura(Base):
                                   cortada=False, leidas=None, secretos=([], 0), cmd={'status': status}, fallas=[])
             copia.leer(sys.modules['netcap.modelo'].DeviceData())
             self.assertEqual(len(copia.fallas), cuantas, status)
+
+    def test_a_medio_leer_nada_se_da_por_ausente(self):
+        """El lector ya dijo que la configuración está completa cuando falla, en la segunda lectura o en las dos."""
+        real, leer = EDGEOS._split_quoted, COPIAS.Copia.leer
+        ruta = os.path.join(MUESTRAS, '04_edgeos_lab-wan-r1.txt')
+        with open(ruta, encoding='utf-8') as fh:
+            self.assertIn('set system ntp server', fh.read())
+        ausente = 'in the full configuration'
+        for siempre in (False, True):
+            falla_ya = [siempre]
+
+            def partir(texto):
+                if falla_ya[0] and texto.startswith('set system ntp'):
+                    raise TypeError(EXCEPCION)
+                return real(texto)
+
+            def otra_vez(copia, dev):
+                falla_ya[0] = True
+                try:
+                    return leer(copia, dev)
+                finally:
+                    falla_ya[0] = siempre
+            with self.subTest(siempre), mock.patch.object(EDGEOS, '_split_quoted', partir), \
+                    mock.patch.object(COPIAS.Copia, 'leer', otra_vez):
+                run = self.correr([ruta])
+                self.assertEqual(run.exit_code, 2)
+                self.assertEqual([f['description'] for f in run.findings if ausente in f['description']], [])
+                self.assertEqual([self.cobertura(run, 'lab-wan-r1')[c][0] for c in ('MG-05', 'MG-06')], ['no', 'no'])
+        copia = COPIAS.Copia.__new__(COPIAS.Copia)
+        for status in ('parser_error', 'parsed'):
+            def lector(_b, dev, _ctx):
+                dev.flags.add('config_complete')
+                dev.config_blocks.append({'complete': True, 'closed': True, 'visto': 'system', 'lines': []})
+                raise TypeError()
+            copia.__dict__.update(block=mock.Mock(truncated=False, lines=[], parser=lector), cortada=False, leidas=None,
+                                  secretos=([], 0), cmd={'status': status}, fallas=[])
+            dev = copia.leer(sys.modules['netcap.modelo'].DeviceData())
+            self.assertNotIn('config_complete', dev.flags)
+            self.assertEqual(dev.config_blocks, [{'complete': False, 'closed': False, 'visto': '', 'lines': []}])
 
 
 class TestUnEquipoDependeDeOtro(Base):
@@ -647,6 +721,38 @@ class TestFormarEquipos(Base):
                 self.assertEqual(sorted(f['devices'] for f in self.tabla('files')),
                                  sorted(['sw-uno-1', 'sw-dos-2'] + list(malos)))
                 self.nada_se_ve()
+
+    def test_si_no_se_lee_de_quien_es(self):
+        """Dos ASA con el mismo nombre y distinta serie no salen como uno porque falle el lector de la salida que la dice."""
+        dos = ['fw-gem', 'fw-gem (2)']
+        for comando in ('show running-config', 'show failover'):
+            textos = collections.OrderedDict((
+                ('a.txt', asa('JAD00000001', 1, comando)), ('b.txt', asa('JAD00000002', 2, comando))))
+            run = self.correr(textos)
+            self.assertEqual(([d.device_id for d in run.devices], self.avisos(run)), (dos, []))
+            for rompe, tipo in ((segunda_lectura, 'TypeError'), (primera_lectura, 'UnreadIdentity')):
+                for archivo in textos:
+                    with self.subTest('%s %s %s' % (comando, tipo, archivo)), rompe(archivo, comando):
+                        run = self.correr(textos)
+                        self.assertEqual((run.exit_code, [d.device_id for d in run.devices]), (2, dos))
+                        self.assertEqual([x.split(' (exception type: ')[1].split(')')[0] for x in self.avisos(run)
+                                          if R.EQUIPOS.nombre in x], [tipo])
+                        for did in dos:
+                            self.assertNotIn('yes', [e for e, _m in self.completa(run, did).values()])
+                        self.nada_se_ve()
+
+    def test_si_otra_salida_dice_de_quien_es(self):
+        """Sin leer una de las salidas que dan la serie, la otra basta para saber que son del mismo equipo."""
+        ver = 'fw-gem# show inventory\nName: "Chassis", DESCR: "ASA 5516-X"\nPID: ASA5516  , VID: V01  , SN: JAD00000001\n'
+        textos = collections.OrderedDict((k, ver + asa('JAD00000001', 1)) for k in ('a.txt', 'b.txt'))
+        textos['b.txt'] = textos['b.txt'].replace('10.1.0.7', '10.1.0.8')
+        with primera_lectura('b.txt', 'show running-config'):
+            run = self.correr(textos)
+        self.assertEqual(([d.device_id for d in run.devices], self.avisos(run)), (['fw-gem'], []))
+
+    def test_los_lectores_que_dan_la_serie(self):
+        nombres = set(f.__name__ for _fam, _pat, f, _v in sys.modules['netcap.parsers.registro'].PARSER_REGISTRY)
+        self.assertEqual(sys.modules['netcap.firmas'].DAN_IDENTIDAD - nombres, set())
 
     def test_si_falla_al_sumarlas_se_detiene(self):
         """Un equipo a medio sumar mezcla dos capturas. Con una sola no hay mezcla, y falla ese equipo nada más."""

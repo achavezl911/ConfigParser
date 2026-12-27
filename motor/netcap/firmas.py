@@ -179,6 +179,12 @@ _CHASIS_RE = re.compile(r'\bchassis\b|\bappliance\b|^switch system$|^switch \d+$
 _RANURA_RE = re.compile(r'^(?:switch \d+ )?(?:module|slot)\b|supervisor|line ?card|engine|\bWS-(?:X|SUP|F)\d?|\bVS-', re.I)
 # De una configuración, las líneas que usa Huella: encabezados, nombre, failover, dominio y las interfaces con su IP y su VRF
 LINEAS_IDENTIDAD_RE = re.compile(r'[!:]|hostname |failover|(?:ip )?domain[- ]name |interface |\s+(?:ip address|(?:ip )?vrf) ')
+# 1.8.0 (C-18): los lectores que dan una serie o un UUID. Si uno falló y la captura no dice la suya en otra salida, no se sabe de
+# qué equipo es
+DAN_IDENTIDAD = frozenset((
+    'parse_cisco_running_config', 'parse_running_configuration', 'parse_ros_export', 'parse_cisco_show_version',
+    'parse_mate_show_version', 'parse_ftd_clish_version', 'parse_edgeos_version', 'parse_hios_system_info', 'parse_ise_udi',
+    'parse_ros_routerboard', 'parse_inventory', 'parse_show_module', 'parse_show_switch', 'parse_asa_failover'))
 # El nombre con el que sale de fábrica un equipo: que dos capturas lo lleven no dice que sean del mismo
 DE_FABRICA = frozenset(('switch', 'router', 'ciscoasa', 'pixfirewall', 'firewall', 'firepower', 'wlc', 'mikrotik', 'ubnt', 'vyos',
                         'pfsense', 'os10', 'dell', 'dellemc', 'force10', 'ftos', 'localhost'))

@@ -14,12 +14,12 @@ from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATU
                          TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS, WARNING_PREFIX)
 from .copias import elegir_copias
 from .util import fs_path, host_key, observe, ref, sha256_file, to_int
-from .firmas import DE_FABRICA, LINEAS_IDENTIDAD_RE, Grupo, Huella, agrupar, es_config_asa
+from .firmas import DAN_IDENTIDAD, DE_FABRICA, LINEAS_IDENTIDAD_RE, Grupo, Huella, agrupar, es_config_asa
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
 from .modelo import _ADMIN_DOWN, DeviceData, _is_later, _newest, oper_class
 from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, filas_csv, parse_fmc_port, parse_fmc_protocol
-from .resguardo import COPIAS, EQUIPOS, arrastrar, contar, por_equipo
+from .resguardo import COPIAS, EQUIPOS, UnreadIdentity, arrastrar, contar, por_equipo
 from .segmentacion import FileProcessor
 
 
@@ -49,14 +49,19 @@ def _now():
 
 def _quien_es(copia):
     """Lo que dice de qué equipo es una configuración o un show failover que se leyó aparte. De la configuración solo se vuelven a
-    leer las líneas que lo dicen: una grande tarda."""
+    leer las líneas que lo dicen: una grande tarda. Si el lector falla, no se sabe de quién es: falla decidirlo (C-18)."""
     if copia.cb is None:
-        return copia.leer(DeviceData())
+        vista = copia.leer(DeviceData())
+        if copia.fallas:
+            raise copia.fallas[0]
+        return vista
     lineas = copia.cb['lines']
     de_asa = next((ln for ln, t in lineas if es_config_asa([(ln, t)])), None)
     antes, copia.leidas = copia.leidas, [(ln, t) for ln, t in lineas if ln == de_asa or LINEAS_IDENTIDAD_RE.match(t)]
     vista = copia.leer(DeviceData())
     copia.leidas = antes
+    if copia.fallas:
+        raise copia.fallas[0]
     for cb in vista.config_blocks:
         cb['complete'] = copia.cb['complete']
     return vista
@@ -200,6 +205,9 @@ class Run(object):
         vistas = [[dev] + ([_quien_es(c) for c in dev.copias if c.block.family in ('cisco', 'clish') and (
             c.cb or c.block.parser_name == 'parse_asa_failover')] if len(sesiones) > 1 else []) for dev, _d in sesiones]
         huellas = [Huella(v) for v in vistas]
+        for (dev, _d), h in zip(sesiones, huellas) if len(sesiones) > 1 else ():
+            if not h.series and any(n[0] == 'parser_error' and n[2] in DAN_IDENTIDAD for n in dev.notes):
+                raise UnreadIdentity()
         grupos = agrupar(huellas)
         ids = self._nombres(nombre, len(grupos))
         for device_id, g in zip(ids, grupos):

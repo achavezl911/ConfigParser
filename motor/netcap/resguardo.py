@@ -20,6 +20,11 @@ MOTIVO_INTERNO = ERROR_INTERNO + ' (see run.log)'
 NO_APLICA = 'not applicable: virtual device'   # el de una política en PDF no la tiene: es cierto aunque algo falle
 DETIENEN = (FatalError, MemoryError)   # y todo lo que no es Exception
 
+
+class UnreadIdentity(Exception):
+    """No se pudo leer la salida que dice qué equipo es. Su nombre se ve en el aviso."""
+
+
 # Cómo depende una verificación de un paso
 FALTA = 0    # lee lo que el paso da: su motivo y sus hallazgos pueden ser falsos; quedan el del error y ninguno (sin_apoyo)
 PROPIA = 1   # es la que falló: el motivo que alcanzó a dar es cierto y se queda detrás del error

@@ -126,9 +126,10 @@ class Copia(object):
         except Exception as exc:
             if self.cmd is None or self.cmd['status'] != 'parser_error':
                 self.fallas.append(exc)
-                dev.flags.discard('config_complete')
-                for cb in dev.config_blocks[n:]:
-                    cb['complete'] = cb['closed'] = False
+            dev.flags.discard('config_complete')
+            for cb in dev.config_blocks[n:]:
+                cb['complete'] = cb['closed'] = False
+                cb['visto'] = ''   # EdgeOS: hasta qué nodo se vio
         b.truncated, b.lines = final, todas
         for cb in dev.config_blocks[n:] if self.leidas is not None else ():
             cb['lines'] = todas   # la copia que se guarda, entera
