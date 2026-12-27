@@ -207,8 +207,9 @@ def _sumar_failover(dev, vistos):
                 _completar(fo[k], h)
                 fo[k]['caidas'] += [i for i in h['caidas'] if i not in fo[k]['caidas']]
     for _c, x in vistos[1:]:
-        for k in ('state', 'unit', 'serial_ours', 'serial_mate', 'enlaces'):
+        for k in ('state', 'unit', 'serial_ours', 'serial_mate'):
             fo[k] = fo[k] or x[k]
+        fo['enlaces'] = fo['enlaces'] or x['enlaces']
     anotar_failover(dev, fo)
     return chocan
 
