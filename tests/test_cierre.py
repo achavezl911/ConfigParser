@@ -24,7 +24,7 @@ from tests.test_codigo3 import VALOR, captura, deja_pasar, partes
 from tests.test_cifrado import generar
 from motor import orquestador as O
 from motor import previa as PR
-from motor.netcap import corrida, segmentacion
+from motor.netcap import cli, corrida, pipeline, segmentacion
 
 HORA = datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc)
 CON_FALTANTES = ['02_asa_lab-asa-01.txt', '04_edgeos_lab-wan-r1.txt', '07_pfsense_lab-pf-01.txt']
@@ -228,6 +228,86 @@ class TestC_SinLista(Base):
         self.assertIn(O.CIERRE_SIN_CAPTURA % (1, 'lab-sw-99'), con)
         a, b = self.corridas()
         self.assertEqual(T._sha_arbol(os.path.join(a, 'export')), T._sha_arbol(os.path.join(b, 'export')))
+
+
+class TestI_Avisos(Base):
+    """1.8.0 (COR-16): un código 2 por avisos o por un error interno se ve en la pantalla, antes de la ruta del paquete."""
+    MENSAJE = 'mensaje-que-cita-la-captura'
+
+    def lineas(self, out):
+        """Las dos líneas, y nada en otro lugar: van justo antes de Package."""
+        todas = out.replace('\r\n', '\n').splitlines()
+        i = todas.index(next(x for x in todas if x.startswith('Package: ')))
+        j = todas.index(next(x for x in todas if x.startswith('Secret check by value: OK')))
+        fuera = '\n'.join(todas[:j] + todas[i:])
+        self.assertNotIn('Internal errors:', fuera)
+        self.assertNotIn('Warnings:', fuera)
+        return todas[j + 1:i]
+
+    def avisos(self):
+        with open(os.path.join(self.corridas()[-1], 'local_only', 'run.log'), encoding='utf-8') as fh:
+            return sum(1 for x in fh if x.startswith('WARNING: '))
+
+    def fallar(self, *malos):
+        real = pipeline.finalize_device
+
+        def doble(run, dev):
+            if dev.device_id in malos:
+                raise ValueError(self.MENSAJE)
+            return real(run, dev)
+        return mock.patch.object(pipeline, 'finalize_device', doble)
+
+    def test_codigo_0_igual_que_antes(self):
+        self.poner(*DOS)
+        with self.hora_fija(), mock.patch.object(O, 'sello', lambda _c: '20260102_030405'):
+            code, out, err = self.correr()
+            with mock.patch.object(cli, 'warning_lines', lambda run: []):   # la pantalla de antes
+                _code, antes, _err = self.correr()
+        self.assertEqual((code, self.avisos()), (0, 0), out + err)
+        self.assertEqual(self.lineas(out), [])
+        a, b = (os.path.basename(c) for c in self.corridas())
+        quitar = lambda t, c: re.sub(r'free space: \d+ MB', 'free space', t.replace(c, 'X'))   # noqa: E731
+        self.assertEqual(quitar(out, a), quitar(antes, b))
+
+    def test_codigo_2_por_aviso(self):
+        self.poner(*DOS)   # y otra captura de lab-core-01 que la contradice
+        with open(os.path.join(T.MUESTRAS, 'inputs', DOS[1]), encoding='utf-8') as fh:
+            texto = fh.read()
+        cambiada = re.sub(r'(?m)^( ip address 10\.\d+\.\d+\.)\d+ ', r'\g<1>77 ', texto, count=1)
+        self.assertNotEqual(cambiada, texto)
+        self.escribir('otra.txt', cambiada)
+        code, out, err = self.correr()
+        self.assertEqual(code, 2, out + err)
+        self.assertIn(O.CIERRE_OMITIDOS % 0, out)
+        self.assertGreater(self.avisos(), 0)
+        self.assertEqual(self.lineas(out), ['Warnings: %d. Look for WARNING in local_only/run.log' % self.avisos()])
+        self.assertNotIn('Internal errors', out)
+
+    def test_codigo_2_por_error_interno(self):
+        self.poner(*DOS)
+        with self.fallar('lab-core-01'):
+            code, out, err = self.correr()
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(self.lineas(out), [
+            'Internal errors: 1 (lab-core-01). See "Internal errors" in export/reports/summary.md',
+            'Warnings: %d. Look for WARNING in local_only/run.log' % self.avisos()])
+        self.assertNotIn(self.MENSAJE, out + err)
+        self.assertNotIn('ValueError', out + err)
+        with open(os.path.join(self.corridas()[-1], 'export', 'reports', 'summary.md'), encoding='utf-8') as fh:
+            self.assertIn('## Internal errors (1)', fh.read())
+
+    def test_los_nombres(self):
+        """Sin repetir, depurados, sin el lugar de la salida que falló, y hasta MAX_NAMES."""
+        def run(*donde):
+            return types.SimpleNamespace(failed_steps=[{'where': x, 'step': 's'} for x in donde], warnings=0)
+        self.assertEqual(cli.warning_lines(run()), [])
+        self.assertEqual(cli.warning_lines(run('Device b', 'Device a, output at x.txt:7', 'Device b', 'All devices', 'File p.pdf')),
+                         ['Internal errors: 5 (All devices, File p.pdf, a, b). See "Internal errors" in export/reports/summary.md'])
+        with mock.patch.object(cli, 'scrub_text', lambda _run, t: t.replace('Zx7k', '<REDACTED>')):
+            self.assertIn('(sw-<REDACTED>)', cli.warning_lines(run('Device sw-Zx7k'))[0])
+        muchos = ' '.join(x.strip() for x in cli.warning_lines(run(*['Device d%02d' % n for n in range(33)])))
+        self.assertIn('d29, … and 3 more). See', muchos)
+        self.assertNotIn('d30', muchos)
 
 
 class TestD_Consola(Base):

@@ -359,6 +359,12 @@ def errores(run, *pasos):
     return [e for e in getattr(run, 'failed_steps', ()) if not pasos or e['step'] in nombres]
 
 
+def quienes(run):
+    """Los equipos con un error interno, o 'All devices' o 'File X' si el paso no es de uno. Sin el lugar de la salida que falló."""
+    donde = set(e['where'].partition(', output at ')[0] for e in errores(run))
+    return sorted(q[len('Device '):] if q.startswith('Device ') else q for q in donde)
+
+
 INCOMPLETO = 'Not complete. %s: %s, step "%s". What is missing here is not evidence that it does not exist.'
 
 

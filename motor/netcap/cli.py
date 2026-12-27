@@ -11,10 +11,12 @@ from .politicas.acp import ACP_EVALUATED_PREFIX, ACP_REPLACED_PREFIX
 from .constantes import (FILE_STATUS_REASONS, FILE_STATUS_REASON_DEFAULT, NOT_WRITTEN_ACTION, FatalError, SEVERITIES,
                          __version__)
 from .util import fs_path, observe
+from .redaccion.depuracion import scrub_text
 from .redaccion.reglas import CLASS_FILE_REF, CLASS_FIXED, CLASS_PUBLIC_BLOCK, CLASS_SECRET
 from .inventario_ip import inventario_linea
 from .perfil import SCRIPT_SOURCE_TEXT, SCRIPT_WARNING
 from .pipeline import Options, run_pipeline
+from .resguardo import errores, quienes
 from .selftest import run_selftest
 
 
@@ -193,6 +195,25 @@ def console_file_reason(info):
     return msg
 
 
+INTERNAL_LINE = 'Internal errors: %d (%s). See "Internal errors" in export/reports/summary.md'
+WARNINGS_LINE = 'Warnings: %d. Look for WARNING in local_only/run.log'
+MAX_NAMES = 30
+
+
+def warning_lines(run):
+    """1.8.0: lo que hace que el código 2 se vea en la pantalla: cuántos errores internos y de qué equipos, y cuántos avisos.
+    Nunca el texto de un aviso ni de una excepción, que puede citar la captura. Sin avisos, ninguna línea."""
+    lines = []
+    if errores(run):
+        names = [scrub_text(run, name) for name in quienes(run)]
+        more = [] if len(names) <= MAX_NAMES else ['… and %d more' % (len(names) - MAX_NAMES)]
+        text = INTERNAL_LINE % (len(errores(run)), ', '.join(names[:MAX_NAMES] + more))
+        lines += [('  ' if i else '') + line for i, line in enumerate(wrap_words(text, 104))]
+    if run.warnings:
+        lines.append(WARNINGS_LINE % run.warnings)
+    return lines
+
+
 def print_console_summary(run):
     """Consola: solo conteos y nombres de archivo, nunca contenido."""
     t = run.tables
@@ -258,6 +279,8 @@ def print_console_summary(run):
     ss = run.secret_scan
     print('Secret check by value: OK (%d values in %d files; %d ambiguous)'
           % (ss.get('values_checked', 0), ss.get('files_scanned', 0), ss.get('values_ambiguous', 0)))
+    for line in warning_lines(run):
+        print(line)
     print('Package: %s' % os.path.abspath(run.zip_path))
     print('SHA-256: %s' % run.zip_sha256)
     print('Read export/00_README_REVIEW.md before sending')

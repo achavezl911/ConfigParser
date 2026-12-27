@@ -86,16 +86,22 @@ lost, nobody can open the output.": that is expected if the client declined.
 The console does not print the exit code number (except "(code 3)" in the secret check message): each one is
 recognized by its lines. Each error and each warning also
 carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …`); what to do with each one is in §14.
+**After every run, look for `WARNING` in `local_only\run.log`.**
 
 - **Code 0: everything processed.** It ends with the "SITE WRAP-UP" block, with "Files skipped or with errors: 0", and
   before that it says "Encryption: export.zip.age (…)". What to do: review the site wrap-up.
 
 - **Code 2: finished with warnings** (skipped files, commands not processed, a device whose brand is not known, two devices
   with the same name). It also ends with "SITE WRAP-UP" and
-  "Encryption: export.zip.age (…)", but "Files skipped or with errors: N" is not 0, or the "Commands: …" line of the
-  summary counts `unparsed`, `truncated` or `parser_error` (other warnings stay in `local_only\run.log`, in
-  "WARNING: …" lines). There is a package and it is encrypted. What to do: read the reason for each file; capture
-  again; run again.
+  "Encryption: export.zip.age (…)", but at least one of these is true:
+  - "Files skipped or with errors: N" is not 0: read the reason for each file.
+  - The "Commands: …" line counts `unparsed`, `truncated` or `parser_error`.
+  - Before "Package: …" there is the line `Warnings: N. Look for WARNING in local_only/run.log`: the text of each warning
+    is only in that file, in "WARNING: …" lines.
+  - Before it there is also the line `Internal errors: N (names of the devices). See "Internal errors" in
+    export/reports/summary.md`: ConfigParser failed with those devices, and their part is not complete (§9).
+
+  There is a package and it is encrypted. What to do: solve what the lines say, capture again if needed and run again.
   If `run.log` says "the platform could not be identified", the capture does not say which brand it is: the checks that need
   it are not evaluated. Capture `show version` in the same session and run again.
 
@@ -447,8 +453,8 @@ column is the description of each code in the program.
 ## 16. Limits
 
 ConfigParser only knows what is in the capture. These are the cases where the report can mislead you, the worst first. The
-text in quotes is what `reports\coverage.md` or `local_only\run.log` says. The console does not show the WARNING lines:
-**after a code 2, read them in `local_only\run.log`**.
+text in quotes is what `reports\coverage.md` or `local_only\run.log` says. The console only counts the warnings:
+**after every run, look for `WARNING` in `local_only\run.log`**.
 
 **A password can stay in the package.** See §5: passwords inside a name, typed as a command, or written on their own.
 Nothing warns about them. Read the names and the descriptions before sending.

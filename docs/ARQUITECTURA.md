@@ -2234,7 +2234,8 @@ Hasta la 1.6.1, una excepción después de la lectura dejaba sin reporte a todos
 
 - **Dónde se dice.** La cobertura, `internal error in the program (see run.log)`; `summary.md` y `report.html`, la sección «Internal errors»;
   `run.log`, el equipo, el paso y el tipo de la excepción, nunca su mensaje, que puede citar la captura. Código 2. En `--diff`,
-  `not compared`.
+  `not compared`. **En la pantalla** (`cli.warning_lines`), antes de `Package:`, solo cuentas: `Internal errors: N (equipos)`, con los
+  nombres depurados, y `Warnings: N`, los de cualquier motivo. Con código 0 no sale ninguna de las dos.
 - **Lo que sigue deteniendo la corrida (código 1).** `hide_candidates`, los seudónimos, la revisión de claves, `write_outputs`, el paquete
   y su hash: seguir después podría entregar una clave sin tapar o un paquete incompleto.
 - **Cuatro formas de depender** (`FALTA`, `PROPIA`, `MITAD`, `MEDIA`) dicen si el motivo que tenía la verificación se reemplaza o se

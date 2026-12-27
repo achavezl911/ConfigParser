@@ -215,6 +215,27 @@ class TestCmd(_ConCarpeta):
         self.assertEqual(codigo, 0, salida)
         self.assertEqual(len(self.paquetes()), 1)
 
+    def test_codigo_2_a_la_vista(self):
+        """1.8.0 (COR-16): process.cmd y CONTINUE.cmd (que al terminar corre check.py) muestran los avisos y el error interno."""
+        env = dict(os.environ, CONFIGPARSER_PYTHON=sys.executable)
+        with open(os.path.join(self.carpeta, 'motor', 'netcap', 'pipeline.py'), 'a', encoding='utf-8') as fh:
+            fh.write('\n\ndef finalize_device(run, dev):\n    raise ValueError("cita-la-captura")\n')
+        self.con_muestra()
+        shutil.copy2(os.path.join(RAIZ, 'check.py'), self.carpeta)
+        historial = os.path.join(self.carpeta, 'patch_history', '9.9.9')
+        os.makedirs(os.path.join(historial, 'applier'))
+        shutil.copy2(os.path.join(RAIZ, 'parche', 'APPLY_PATCH.cmd'), os.path.join(historial, 'CONTINUE.cmd'))
+        with open(os.path.join(historial, 'applier', 'aplicar.py'), 'w', encoding='ascii') as fh:
+            fh.write('print("applied")\n')   # el parche ya terminó: solo interesa lo que corre después
+        for ruta in ('process.cmd', os.path.join('patch_history', '9.9.9', 'CONTINUE.cmd')):
+            with self.subTest(ruta):
+                codigo, salida = _correr('cmd.exe /d /s /c ""%s""' % os.path.join(self.carpeta, ruta), self.tmp, env)
+                self.assertEqual(codigo, 2, salida)
+                self.assertRegex(salida, r'(?m)^Internal errors: [1-9][0-9]* \([^()]+\)\. See "Internal errors" in '
+                                         r'export/reports/summary\.md\r?\nWarnings: [1-9][0-9]*\. Look for WARNING in '
+                                         r'local_only/run\.log\r?\nPackage: ')
+                self.assertNotIn('cita-la-captura', salida)
+
     def test_e_sin_python(self):
         env = dict(os.environ, CONFIGPARSER_PYTHON=os.path.join(self.tmp, 'no existe', 'python.exe'),
                    PATH=os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32'))

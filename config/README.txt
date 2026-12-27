@@ -37,8 +37,8 @@ console only warns.
                      device can have its domain or not. If two devices have
                      the same short name (fw1.corp.local, fw1.plant.local),
                      write the full name: a row that can be for either is
-                     not applied, and run.log says so. For pfSense, use the
-                     name you see (PLANT) or the internal one (opt1).
+                     not applied, and run.log says so. For pfSense, write
+                     the physical name (igb1, em0).
                      Example: zones_map.example.csv
   networks_map.csv   Network -> domain. Columns: cidr,domain. The most
                      specific network wins, and the network of an interface
