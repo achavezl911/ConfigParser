@@ -289,8 +289,8 @@ def print_console_summary(run):
             print(line)
         return
     ss = run.secret_scan
-    print('Secret check by value: OK (%d values in %d files; %d ambiguous)'
-          % (ss.get('values_checked', 0), ss.get('files_scanned', 0), ss.get('values_ambiguous', 0)))
+    print('Secret check by value: %s (%d values in %d files; %d ambiguous)'
+          % ('REVIEW' if ss.get('words_to_review') else 'OK', ss.get('values_checked', 0), ss.get('files_scanned', 0), ss.get('values_ambiguous', 0)))
     try:
         lines = warning_lines(run)
     except Exception as exc:   # no cambia el código ni detiene la entrega

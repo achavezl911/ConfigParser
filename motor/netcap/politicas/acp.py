@@ -97,6 +97,8 @@ def register_acp_policies(run):
     for e in run.external:   # lo que el manejador tapó por su lugar se busca también en el resto del paquete, como en una captura
         for valor, pagina in getattr(e['handler'], 'claves', lambda carga: ())(e['carga']):
             run.note_secret(valor, 'candidate', e['info'].name, pagina, strict=True)
+        for valor, pagina in getattr(e['handler'], 'lejanas', lambda carga: ())(e['carga']):
+            run.nota_lejano(valor, e['info'].name, pagina)
     for e in run.external:
         fn = getattr(e['handler'], 'politicas', None)
         if fn is None:

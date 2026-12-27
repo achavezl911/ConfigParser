@@ -15,7 +15,7 @@ from .esquema import TABLE_COLUMNS
 from .util import fs_path, observe, program_sha256, safe_name, sha256_file, with_retries
 from .entradas import FileInfo, discover_inputs
 from .seudonimizacion import Pseudonymizer
-from .redaccion.contexto import NUMEROS, tapar_archivo
+from .redaccion.contexto import NUMEROS, es_de_verdad, nombre_no, tapar_archivo
 from .redaccion.crudo import raw_block_secret_reason
 from .redaccion.depuracion import SECRET_MIN_LEN, _weak_secret_shape, build_scrubber, scrub_text
 from .redaccion.autochequeo import SecretValueCheck
@@ -389,13 +389,40 @@ def hide_candidates(run):
     usuario). Lo que sí puede serlo ('KEY NORTE') y solo está junto a la palabra clave en la salida de un comando se tapa en
     todas las salidas y, si estaba en alguna, se avisa (código 2, candidates_warning): el autochequeo lo tomaría por una
     fuga y no habría paquete. Si también está en otra parte de la fuente, ya es un texto común."""
+    politica = _nombres_de_politica(run)
+    conocidos = _nombres_conocidos(run) + '\n'.join(politica)
+    for v in sorted(run.lejanos):   # lo que se tapó lejos de la palabra clave y es una clave, también en el resto
+        if es_de_verdad(v) and v not in conocidos:
+            for name, lineno in run.lejanos[v]:
+                run.note_secret(v, 'candidate', name, lineno, strict=True)
     cands = [v for v in run.name_candidates if v in run.secret_candidates and v not in run.secret_values and
              len(v) >= SECRET_MIN_LEN and not _weak_secret_shape(v)]
     checker = SecretValueCheck(run)
-    for v in checker.nombres([v for v, e in run.secret_values.items() if e['type'] == 'candidate'], cands):
+    dudosos = [v for v, e in run.secret_values.items() if e['type'] == 'candidate']
+    # Un nombre de la política se conserva si solo el PDF lo dio por clave; lo que una captura anunció como clave se tapa
+    pdfs = set(e['info'].name for e in run.external)
+    de_politica = set(v for v in set(dudosos) & set(politica) if all(f in pdfs for f, _ln in run.secret_values[v]['refs']))
+    for v in set(checker.nombres(dudosos, cands)) | de_politica:
         run.secret_values.pop(v)
         run.secret_candidates.pop(v, None)
     run.candidates_hidden = sorted(set(cands) - checker._found_elsewhere(cands))
+    # De las demás se avisa solo si no tienen forma de nombre ('Torre2Norte' sí avisa; 'BODEGA01' y 'Girasol2031', no)
+    run.lejanos = {v: refs for v, refs in run.lejanos.items() if v not in run.secret_values and nombre_no(v) and not es_de_verdad(v)}
+
+
+def _nombres_conocidos(run):
+    """Los nombres de archivos, equipos, modelos y vecinos, en un solo texto."""
+    out = [f.name for f in run.files]
+    for dev in run.registry.values():
+        out += [dev.device_id, dev.model] + [h for _s, h in dev.hostnames]
+        out += [n[k] for n in dev.neighbors for k in ('neighbor_id', 'remote_name', 'remote_platform')]
+    return ''.join('%s\n' % x for x in out if x)
+
+
+def _nombres_de_politica(run):
+    """Los nombres que da el manejador de cada política (reglas, objetos, grupos, zonas), enteros y por palabras."""
+    out = [x for e in run.external for x in getattr(e['handler'], 'nombrados', lambda carga: ())(e['carga']) if x]
+    return out + [w for x in out for w in x.split()]
 
 
 def candidates_warning(run):
@@ -527,6 +554,13 @@ def write_outputs(run, opts, key, devices, tables):
     if msg:
         run.warn(msg)
         ex.append_local('run.log', WARNING_PREFIX + msg + '\n')
+    if checker.lejos:
+        where = sorted(set('%s:%d' % (h[0], h[1]) for h in checker.lejos))
+        msg = scrub_text(run, 'Secret check: %d word(s) hidden in a line with a keyword (key, password, secret...) are still visible '
+                         'in other places; each one can be a name or a password. Review before sending: %s%s' % (
+                             len(set(h[4] for h in checker.lejos)), ', '.join(where[:20]), '...' if where[20:] else ''))
+        run.warn(msg)
+        ex.append_local('run.log', WARNING_PREFIX + msg + '\n')
     run.secret_scan = {'result': 'ok'}
     run.secret_scan.update(checker.summary())
     leeme = leeme_revision(run, tables, outputs_info)
@@ -535,8 +569,8 @@ def write_outputs(run, opts, key, devices, tables):
     for err in validate_html(report_html):
         run.warn('HTML report validation: %s' % err)
     ex.text('report.html', report_html)
-    ex.append_local('run.log', 'Secret check by value: OK (%d values, %d files)\n'
-                    % (run.secret_scan['values_checked'], run.secret_scan['files_scanned']))
+    ex.append_local('run.log', 'Secret check by value: %s (%d values, %d files)\n'
+                    % ('REVIEW' if checker.lejos else 'OK', run.secret_scan['values_checked'], run.secret_scan['files_scanned']))
     manifest = build_manifest(run, opts, ex)
     ex.text('manifest.json', json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + '\n')
     late = checker.scan(ex.export_dir, only=set(['00_README_REVIEW.md', 'report.html', 'manifest.json']))

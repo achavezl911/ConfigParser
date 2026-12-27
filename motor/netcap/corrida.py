@@ -17,6 +17,7 @@ from .util import fs_path, host_key, host_name, longest_names, names_of, observe
 from .firmas import DAN_IDENTIDAD, DE_FABRICA, LINEAS_IDENTIDAD_RE, Grupo, Huella, agrupar, es_config_asa
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
+from .redaccion.contexto import depurable
 from .modelo import _ADMIN_DOWN, DeviceData, _is_later, _newest, oper_class
 from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, filas_csv, parse_fmc_port, parse_fmc_protocol
 from .resguardo import COPIAS, EQUIPOS, UnreadIdentity, arrastrar, contar, por_equipo
@@ -111,6 +112,7 @@ class Run(object):
         self.name_candidates = {}    # 1.6.1: candidato visto en la salida de un comando -> [(archivo, línea)]
         self.candidates_hidden = []  # de esos, los que se tapan en todo el paquete
         self.candidates_used = set()  # de esos, los que sí estaban en alguna salida: se avisan
+        self.lejanos = {}            # tapado en su línea, lejos de la palabra clave -> {(archivo, línea)}
         self.secret_overflow = 0
         self.scrubber = None         # valores redactados que se depuran en todas las salidas
         self.scrubbed = 0
@@ -150,6 +152,13 @@ class Run(object):
             e['type'] = kind
         if len(e['refs']) < 256:
             e['refs'].add((file_name, lineno))
+
+    def nota_lejano(self, value, file_name, lineno):
+        """Un valor tapado solo en su línea: pudo ser un nombre. pipeline.hide_candidates decide."""
+        if depurable(value):
+            refs = self.lejanos.setdefault(value, set())
+            if len(refs) < 256:
+                refs.add((file_name, lineno))
 
     def log(self, msg):
         self.logs.append(msg)

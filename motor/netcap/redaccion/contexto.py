@@ -172,6 +172,15 @@ def nombre_no(v):
     return parece_clave(v) and not NOMBRE_RE.match(v) or bool(BASE64_RE.match(v))
 
 
+# Palabras enteras con cifras ('Torre2Norte'): pueden ser un nombre
+COMPUESTO_RE = re.compile(r'^(?:[A-Z]?[a-z]{3,}|[A-Z]{2,}|\d+|[-_./+])+$')
+
+
+def es_de_verdad(v):
+    """True si un valor visto lejos de la palabra clave es una clave y no un nombre."""
+    return nombre_no(v) and not COMPUESTO_RE.match(v)
+
+
 HEX_RE = re.compile(r'^(?=.*\d)(?=.*[a-f])[0-9a-f]{32,}$|^(?=.*\d)(?=.*[A-F])[0-9A-F]{32,}$')
 
 
@@ -335,7 +344,7 @@ PISTAS_TEXTO = ('descr', 'name', 'remark', 'comment', 'note', 'alias', 'label', 
 
 
 DE_LA_CLAVE_RE = re.compile(r'(?i)(?:wifi|wlan|ssid|vpn)$')
-# 1.8.0 (C-05): tras una palabra que anuncia una clave, 'x=V' solo es otro campo si x es uno de estos, los que escriben
+# 1.8.0: tras una palabra que anuncia una clave, 'x=V' solo es otro campo si x es uno de estos, los que escriben
 # RouterOS ('print', /export) y FortiGate; si no, es parte de la contraseña ('comment=clave de wifi bomba=V type=ether').
 # Un campo que falte aquí se tapa solo ahí, tras la palabra.
 CAMPOS_DE_TEXTO = frozenset("""
@@ -688,6 +697,7 @@ engineid and or for with from to in is not the of was has option retry timestamp
 detail authorization profile attribute size index strength cannot must set used pubkey-chain secure-mode accessmode
 ipaddr
 """.split())
+ORDENES = SINTAXIS | frozenset('ipv4 ipv6 ip6 dot1x dot1q dot11 802.1x l2vpn l3vpn l2tp l2tp-class nat44 nat64 nat66 e911'.split())
 DURACIONES = frozenset('lifetime timeout length rotation age aging history expiry expire'.split())
 
 
@@ -802,7 +812,7 @@ def _anunciado(toks, j):
     return None
 
 
-# 1.8.0 (C-05): dónde termina un valor entre comillas: en la comilla sin '\\' que lo cierra, no en un espacio ni en '\\"'
+# 1.8.0: dónde termina un valor entre comillas: en la comilla sin '\\' que lo cierra, no en un espacio ni en '\\"'
 CITA_RE = re.compile(r'"(?:[^"\\]|\\.)*"|(?<!\w)\'[^\']*\'')
 
 
@@ -855,9 +865,13 @@ def _anuncia_texto(w):
     return es_clave(w) and es_sintaxis(w, True) or re.sub(r'e?s$', '', w.lower()) in RAICES
 
 
+SIMBOLO_RE = re.compile(r' (?P<v>(?=\S*\d)(?=\S*[A-Za-z])(?=\S*[#@$%&*!?])[^\s<]{4,})')
+
+
 def _en_texto(line, completa, desde, tabla):
     """Valores dentro de un texto libre. Lo que podría ser un nombre es un candidato: se tapa solo en su línea. 'nearby' es lo
-    que tiene forma de clave sin estar junto a la palabra: puede ser un equipo o un modelo, y no se busca en ningún otro lugar."""
+    que tiene forma de clave sin estar junto a la palabra: puede ser un equipo o un modelo.
+    pipeline.hide_candidates decide si se busca en el resto."""
     out, regla = [], REGLA_RE.search(line)
     partes = [(max(a, desde), b) for a, b in campos(line) if b > desde]
     for rx in TABLA_RES if tabla else TEXTO_RES + (TEXTO_PAR_RE,):
@@ -872,7 +886,14 @@ def _en_texto(line, completa, desde, tabla):
                     's' in rx.groupindex and not (fuerte or signo) or \
                     not fuerte and regla and m.start() >= regla.end():
                 continue
-            a = m.start('v')   # 'clave Zx7kQm41pT del radio': solo la palabra que no puede ser otra cosa
+            a, cierra = m.start('v'), line.find("'", m.start('v') + 1) if v[0] == "'" else -1
+            if cierra > a + len(v) - 1:   # entre comillas simples puede llevar espacios
+                out.append((a, cierra, 'candidate'))
+                continue
+            w = SIMBOLO_RE.match(line, a + len(v)) if line[:a].rstrip()[-1:] in (':', '=') else None
+            if w:   # 'Password: P@ss w0rd#406'
+                out.append(w.span('v') + ('nearby',))
+            # 'clave Zx7kQm41pT del radio': solo la palabra que no puede ser otra cosa
             out += [(a + x.start(), a + x.end(), 'candidate') for x in fuerte] or [(a, a + len(v), 'candidate')]
     # 'PSK sucursal Norte: Zx7kQm41pT': la palabra que sigue no siempre es la clave. Si sí lo es, no se busca más
     ya = {i: seguro(line[p:q]) for p, q, _t in out for i in range(p, q)}
@@ -889,7 +910,7 @@ def _en_texto(line, completa, desde, tabla):
 
 def valores(line, config, top='', tecleado=False, libre=False, lejos=False):
     """[(inicio, fin, tipo)] de los valores en posición de secreto de una línea (_valores). Con 'lejos', también los
-    'nearby': se tapan en su línea y no se registran."""
+    'nearby': se tapan en su línea y se anotan aparte (Run.nota_lejano)."""
     fuera, suyos = aparte(line)
     otros = [recortar(line, a, b, config) + (t,) for a, b, t in _valores(fuera, config, top, tecleado, libre)]
     out = otros + [x for x in suyos if not any(a < x[1] and x[0] < b for a, b, _t in otros)]
@@ -941,7 +962,7 @@ ARCHIVO_RE = re.compile(r'(?P<s>=\s*)?(?P<v>(?!REDACTED)[^\s_,;()\[\]{}&=:.-](?:
 
 
 def tapar_archivo(ruta):
-    """1.8.0 (C-05): el nombre de un archivo de entrada, sin la clave que lleve ('community=Hj7kWm2pXc sw.log'). Se tapa una vez, al
+    """1.8.0: el nombre de un archivo de entrada, sin la clave que lleve ('community=Hj7kWm2pXc sw.log'). Se tapa una vez, al
     leer la entrada, para que salga igual en todo el paquete y en la consola. Tras una palabra clave: lo que sigue a '=', lo que
     tiene forma de clave o, si nada la tiene, las palabras con letras y cifras y los números que no son una fecha."""
     out = []

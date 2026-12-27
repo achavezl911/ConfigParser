@@ -14,7 +14,7 @@ import re
 from . import __version__
 from . import acp_politica
 from . import fmc_acp
-from .netcap_parser import partes_depurables, safe_name, tapar_con_lector, tapar_nombre, ver
+from .netcap_parser import es_clave, partes_depurables, safe_name, tapar_con_lector, tapar_nombre, ver
 
 # Estado de validación de fmc_acp.status_of -> carga['estado'] (EN-F1: el valor interno es el mismo que se muestra
 # en la consola, files.csv y el reporte)
@@ -40,13 +40,16 @@ class _Tapador(object):
 
     def __init__(self):
         self.claves = {}    # valor con forma de clave -> primera página
+        self.lejanas = {}   # igual, lo que se tapó lejos de la palabra clave: pudo ser un nombre
         self.cambios = {}   # texto -> cómo quedó, para los avisos del lector que lo citan
 
     def _anota(self, linea, pagina):
         uno, otro = ver(linea)
-        for v in [linea[a:b] for a, b, _t in uno] + [v for _k, v in otro]:
+        for t, v in [(t, linea[a:b]) for a, b, t in uno] + otro:
             for x in partes_depurables(v):
-                self.claves.setdefault(x, pagina or 0)
+                (self.lejanas if t == 'nearby' else self.claves).setdefault(x, pagina or 0)
+        for v in [linea[a:b] for a, b, t in uno if t == 'secret']:   # un token se reconoce por su lugar: entero
+            self.claves.setdefault(v, pagina or 0)
 
     def _cambia(self, texto, tapado, linea, pagina):
         if tapado != texto:
@@ -55,7 +58,7 @@ class _Tapador(object):
         return tapado
 
     def nombre(self, texto, pagina=None):
-        if URL_CON_CLAVE_RE.search(texto):
+        if URL_CON_CLAVE_RE.search(texto) or any(t == 'secret' for _a, _b, t in ver(TEXTO + texto)[0]):   # y un token en una URL
             return self.libre(texto, pagina)
         return self._cambia(texto, tapar_nombre(texto), TITULO + texto, pagina)
 
@@ -89,7 +92,10 @@ class _Tapador(object):
         """El valor de un campo de la configuración del reporte."""
         if fmc_acp.norm(nombre).lower() in CAMPOS_NOMBRE:
             return '\n'.join(self.nombres(valor.split('\n'), pagina))
-        return self.libre(valor, pagina, nombre)
+        tapado = self.libre(valor, pagina, nombre)
+        if es_clave(nombre.split()[-1] if nombre.split() else '') and tapado.startswith('<REDACTED'):   # dos palabras o más
+            tapado = tapado[:tapado.index('>') + 1]
+        return self._cambia(valor, tapado, TEXTO + nombre + ': ' + valor, pagina)
 
     def aviso(self, i):
         """El detalle de un aviso del lector, que cita textos del PDF."""
@@ -124,7 +130,8 @@ class _Tapador(object):
 
 
 class ManejadorACP(object):
-    """Manejador de Netcap para .pdf: procesar(), escribir(), politicas(), claves(), describir() y linea_consola()."""
+    """Manejador de Netcap para .pdf: procesar(), escribir(), politicas(), claves(), lejanas(), nombrados(), describir() y
+    linea_consola()."""
 
     def __init__(self):
         self._usados = set()
@@ -152,7 +159,8 @@ class ManejadorACP(object):
         except Exception as exc:   # se registra el tipo, nunca el contenido
             return {'status': 'error', 'kind': 'acp',
                     'message': 'ACP engine error while reading the PDF (exception type: %s).' % type(exc).__name__}
-        carga = {'nombre': nombre, 'rep': rep, 'estado': _estado(rep), 'claves': sorted(tapador.claves.items())}
+        carga = {'nombre': nombre, 'rep': rep, 'estado': _estado(rep), 'claves': sorted(tapador.claves.items()),
+                 'lejanas': sorted(tapador.lejanas.items())}
         msg = ('Access Control Policy Report: %d rules, %d objects, %d variables; validation %s (see the %s '
                'sheet of the Excel file in acp/).' % (len(rep.rules), len(rep.objects), len(rep.variables),
                                                 carga['estado'], fmc_acp.SHEET_VALIDATION))
@@ -185,6 +193,19 @@ class ManejadorACP(object):
         """[(valor, página)] de lo tapado que no puede ser un nombre: Netcap lo tapa en todo el paquete y lo busca al final.
         Solo en memoria."""
         return carga.get('claves', ())
+
+    def lejanas(self, carga):
+        """[(valor, página)] de lo tapado que pudo ser un nombre: decide pipeline.hide_candidates."""
+        return carga.get('lejanas', ())
+
+    def nombrados(self, carga):
+        """Los nombres de la política, ya tapados: reglas, categorías, objetos, grupos y lo que una regla usa por su nombre."""
+        rep = carga['rep']
+        out = [x for r in rep.rules for x in (r.name, r.category)] + [x for o in rep.objects for x in [o.name] + o.groups]
+        for r in rep.rules:
+            raros = acp_politica._desconocidos(r.fields)
+            out += [v for f, vals in r.fields.items() if f != 'Comments' and f not in raros for v in vals if '://' not in v]
+        return out
 
     def describir(self, carga):
         """Pares (encabezado, valor) para summary.md, report.html y 00_README_REVIEW.md (pasan por Netcap)."""

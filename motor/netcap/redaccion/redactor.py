@@ -19,7 +19,7 @@ CONFIG_CMD_RE = re.compile(r'running-config|startup-config|running-configuration
 # Formas abreviadas de los comandos que muestran la configuración: 'sh ru', 'do sho run', 'sh star', 'wr t'
 CONFIG_ABREVIADA_RE = re.compile(r'^\s*(?:do\s+)?(?:sh(?:ow?)?\s+(?:ru|star?t?\b|startup)|wr(?:i(?:te?)?)?\s+t(?:e|\b))')
 
-# 1.8.0 (C-05): una orden que el operador dejó comentada. MARCA_RE dice qué línea es un comentario: en la configuración, la que
+# 1.8.0: una orden que el operador dejó comentada. MARCA_RE dice qué línea es un comentario: en la configuración, la que
 # empieza con un signo que ninguna orden lleva ahí; en otra salida, solo '!', '#' y '//'
 MARCA_RE = re.compile(r'^\s*(?:[!#]+|//)')
 MARCA_CONFIG_RE = re.compile(r'^\s*(?:[!#]+|//|/\*+|<!--+|(?:rem|inactive:|deactivate|delete)(?=\s)|'
@@ -42,9 +42,16 @@ SIGUE_RE = re.compile(r'^\s*\S+\s+(?:r[ow]|view|encrypted|pbkdf2|role|privilege|
 # comillas llega hasta la que lo cierra
 RESTO_RE = {k: re.compile(r'^\s*["\']?(?P<v>%s)(?=["\']?\s*$|\s+(?:r[ow]|view|encrypted|pbkdf2|role|privilege|address|priv)\b)' % v)
             for k, v in (('hash', r'(?=\S*[0-9A-Z./$])[A-Za-z0-9./$=+]{6,}'),
-                         ('cut', r'(?=\S*[0-9A-Z])[A-Za-z0-9./$=+_!@#%&*-]{2,}'))}
+                         ('cut', r'(?=\S*[0-9A-Z])[A-Za-z0-9./$=+_!@#%&*:-]{2,}'))}
 ORDEN_RE = re.compile(r'(\S+)(?:\s+\d)?(?:\s+["\'])?\s*$')   # la orden que espera la clave, con la comilla que la abre
+# En un renglón que llenó las 80 columnas, el resto empieza en la primera y puede tener texto detrás ('rtaTres piso 5')
+LLENO = 80
+RESTO_RE['full'] = re.compile(r'^(?P<v>(?=\S*[0-9A-Z#@$%&*!])[^\s<"\'][^\s<]+)(?=\s\S|\s*$)')
+PARTIDA_RE = re.compile(r'(?<![^\s"\'])([^\s:=]+)(?:\s*[:=]\s*\S{1,3}|\s+(?=\S*[0-9A-Z#@$%&*!])\S{1,3})$')   # 'password: Qm'
+PREGUNTA_RE = re.compile(r'(?<!\S)([^\s:=]+)\s*(?:(?:es|is)\s*)?[:=]\s*$', re.I)   # 'La clave es:'
 RESTO_RE.update((q, re.compile(r'^(?P<v>[^%s]+(?=%s)|\S{78,}$)' % (q, q))) for q in '"\'')
+SNMP3_FIN_RE = re.compile(r'(?:(?:auth|priv)\s+\S*(?:\s+\d*)?\s*|\S+\s*)$')   # 'snmp-server user ... auth m' y 'd5 X'
+_INICIO_RE = re.compile(r'\s*([^\W\d_]*)')
 SECCION_RE = re.compile(r'(?:aaa-server|tacacs|radius|line|interface|hsrp|key\s+chain)\s', re.I)   # encabeza a las que siguen
 SANGRIA = '    '   # la más honda que pide una regla ('authentication X' en el HSRP de NX-OS)
 
@@ -151,6 +158,8 @@ class Redactor(object):
         self.xml_avisadas = set()
         self.cont_secret = False
         self.hash_line = self.cola = None
+        self.previa = (0, '')   # la línea anterior, como vino
+        self.snmp3 = 0          # la línea de un 'snmp-server user' que sigue en la próxima
         self.espera = False
         self.banner = None
 
@@ -203,7 +212,7 @@ class Redactor(object):
 
     def process(self, line, lineno):
         """Devuelve el texto redactado, o None si la línea forma parte de una llave privada PEM omitida.
-        1.8.0 (C-05): una línea comentada ('!snmp-server host 10.0.0.5 version 2c X') se tapa como la misma sin comentar. No está
+        1.8.0: una línea comentada ('!snmp-server host 10.0.0.5 version 2c X') se tapa como la misma sin comentar. No está
         en uso: lo que solo se ve así no cuenta en SEC-01 ni como credencial, ni cambia el contexto de lo que sí está."""
         # si sigue otra cosa, un signo al principio es suyo
         if self.banner is not None or self.in_cert or self.ros_script or self.xml_open is not None or \
@@ -360,7 +369,7 @@ class Redactor(object):
             if line and not line[0].isspace():
                 self.in_chain = False
             elif re.match(r'^\s+certificate\b', line):
-                # C-17: la línea ' certificate ca 01' y (desde la 1.2.5) el cuerpo hexadecimal son públicos
+                # La línea ' certificate ca 01' y (desde la 1.2.5) el cuerpo hexadecimal son públicos
                 self.in_cert = True
                 self.cert_events.append(lineno)
                 return line
@@ -394,22 +403,41 @@ class Redactor(object):
             self.current_line = line
         # Partido por el ancho de la terminal: una palabra clave ('p' y 'assword X') o el valor, cuyo resto empieza esta línea
         cola, self.cola, primera = self.cola, None, line.split(' ')[0]
+        previa = self.previa[1] if self.previa[0] == lineno - 1 and not pegado else ''
+        self.previa = self.previa if pegado else (lineno, line)
+        larga = self.in_config and len(line.rstrip()) - pegado >= 78   # como vino: tapar el resto de una clave la acorta
+        lleno = len(previa) == LLENO and not previa[-1].isspace() and s and not line[0].isspace()
+        q = PREGUNTA_RE.search(previa[-LLENO:]) if self.banner is not None and s and ' ' not in s and self.banner not in s else None
+        if q and contexto.es_clave(q.group(1)):   # en un banner, 'La clave es:' y la clave sola en el renglón siguiente
+            return self._pegada('clave: ', line, lineno)   # siempre dudosa: pudo ser la firma del banner
         if cola and cola[0] == lineno - 1 and s:
             antes = cola[1] if primera and not contexto.es_clave(primera) and \
                 contexto.es_clave(re.split('[-_]', cola[1] + primera)[-1]) else ''
             if cola[2][-1:] in ('"', "'") or cola[2] and s[0] in '"\'':   # cortada antes o después de la comilla que abre
                 antes = cola[2] if cola[2][-1] in '"\'' else cola[2].rstrip() + ' '
             if antes:
-                self.hash_line = None
-                junta = self._linea(antes + line, lineno, len(antes))
-                return junta[len(os.path.commonprefix([junta, antes])):]
+                return self._pegada(antes, line, lineno)
+        sigue = len(previa) == LLENO and self.snmp3 == lineno - 1
+        if self.in_config and not pegado:
+            self.snmp3 = lineno if sigue or line.startswith('snmp-server user ') else 0
+        if sigue and s and (self.hash_line is None or re.search(r'\saes\s+\d{1,3}$', previa)):   # 'priv aes 1' y '28 X'
+            return self._pegada(SNMP3_FIN_RE.search(previa).group(0), line, lineno)
+        if lleno and self.hash_line is None and self._partida(previa):
+            self.hash_line = (lineno - 1, 'cut', 'nearby')
         if self.hash_line is not None:
             (prev, cut_kind, cut_type), self.hash_line = self.hash_line, None
             # ' pbkdf2' y, en RouterOS, el menú que sigue ('/ipv6 address') no son el resto de la clave
             m = RESTO_RE[cut_kind].match(line) if lineno == prev + 1 and (self.family, line[:1]) != ('routeros', '/') else None
-            if m and (cut_kind in ('"', "'") or m.group('v') not in contexto.SINTAXIS):
+            if cut_kind == 'cut' and lleno and (m is None or not self.in_config):
+                m, cut_type = RESTO_RE['full'].match(line), 'nearby'
+                if m and (contexto.INTERFAZ_RE.match(m.group('v')) or _INICIO_RE.match(line).group(0) ==
+                          _INICIO_RE.match(previa).group(0) != ''):   # otra fila de la tabla
+                    m = None
+            if m and (cut_kind in ('"', "'") or m.group('v') not in contexto.ORDENES):
                 v, rt = m.group('v'), 'password_hash' if cut_kind == 'hash' else cut_type
-                self._dudoso(v, lineno) if rt == 'candidate' else self._register(
+                corte = re.split(r'[\s:="\']', previa)[-1] if lleno else ''
+                self._dudoso(v if contexto.es_clave(corte) else corte + v, lineno, 'nearby') if rt in (
+                    'candidate', 'nearby') else self._register(
                     v, rt, lineno, *(('login', 'hash') if cut_kind == 'hash' else ('key', 'cleartext')), rt)
                 self.hash_line = (lineno, cut_kind, cut_type) if len(v) >= 78 else None
                 line = self.current_line = line[:m.start('v')] + contexto.marca(rt, v) + line[m.end('v'):]
@@ -418,7 +446,6 @@ class Redactor(object):
         if self.espera:
             line = self._valor_partido(line, lineno)
         self.espera = self.in_config and self._pide(line)
-        larga = self.in_config and len(line.rstrip()) - pegado >= 78
         abierta = re.search(r'\s(["\'])(?:(?!\1).)*$', line) if self.family == 'edgeos' and self.in_config else None
         line += abierta.group(1) if abierta else ''   # su comilla de cierre quedó en la línea siguiente
         original = line
@@ -433,11 +460,25 @@ class Redactor(object):
         line = line[:-1] if abierta else line
         m, ultima = re.search(r'<REDACTED:(\w+?)\d*>\s*$', line), line.split()[-1]
         if m and (larga or abierta) or larga and contexto.es_clave(ultima):
-            self.hash_line = self.hash_line or (lineno, abierta.group(1) if abierta else 'cut', m.group(1) if m else 'password')
+            self.hash_line = self.hash_line or (lineno, abierta.group(1) if abierta else 'cut', m.group(1) if m else 'nearby')
         m = ORDEN_RE.search(line[-60:]) if self.in_config else None
         orden = m.group(0) if m and contexto.es_clave(m.group(1)) else ''
         self.cola = (lineno, ultima if larga else '', orden) if larga or orden else None
         return line
+
+    def _pegada(self, antes, line, lineno):
+        """La línea leída detrás de 'antes', el final de la anterior, y sin él."""
+        self.hash_line = None
+        junta = self._linea(antes + line, lineno, len(antes))
+        return junta[len(os.path.commonprefix([junta, antes])):]
+
+    def _partida(self, previa):
+        """True si a la línea que llenó el ancho le puede faltar el resto de una clave. En la configuración, lo que ya se tapó al
+        final lo anota _linea."""
+        m = PARTIDA_RE.search(previa)
+        return bool(m and contexto.es_clave(m.group(1))) or not self.in_config and (
+            contexto.es_clave(previa.split()[-1]) or
+            any(b == LLENO for _a, b, _t in contexto.valores(previa, False, libre='table', lejos=True)))
 
     def _pide(self, line):
         """True si la línea termina en la palabra que pide un valor."""
@@ -447,7 +488,7 @@ class Redactor(object):
         """El terminal pasó el valor a la línea siguiente a su palabra clave: la primera palabra es el valor, salvo que la
         línea sea sintaxis conocida."""
         m = re.match(r'^(\s*)(\S+)\s*(\S?)', line)
-        sola = (not m.group(3) or bool(SIGUE_RE.match(line))) and m.group(2).lower() not in contexto.SINTAXIS and \
+        sola = (not m.group(3) or bool(SIGUE_RE.match(line))) and m.group(2).lower() not in contexto.ORDENES and \
             m.group(2) not in ('!', 'exit', 'end', 'quit')
         if '<REDACTED' in line or not (sola or contexto.parece_clave(m.group(2))):
             return line
@@ -473,7 +514,7 @@ class Redactor(object):
         otro = [x for _k, x in vistos(mira, config, tecleado)] if any(t == 'nearby' for _v, t, _c in hallados) else []
         for v, t, tipo in hallados:
             if t in ('candidate', 'nearby'):
-                self._dudoso(v if t == 'candidate' or any(v in x for x in otro) else '', lineno)
+                self._dudoso(v, lineno, 'candidate' if t == 'candidate' or any(v in x for x in otro) else 'nearby')
                 continue
             for x in ([y for y in re.split(r'[\s"\',;()]+', v) if contexto.nombre_no(y)] if ' ' in v else []) or [v]:
                 self.values.append((x, t, lineno))
@@ -483,11 +524,11 @@ class Redactor(object):
                                 CLASS_SECRET))
         return out
 
-    def _dudoso(self, v, lineno):
+    def _dudoso(self, v, lineno, tipo='candidate'):
         """Un valor reconocido por parecido. Lo que no puede ser un nombre también se busca en el resto del paquete, salvo
-        que la fuente lo use de nombre (pipeline.quitar_nombres)."""
+        que la fuente lo use de nombre; de un 'nearby', visto lejos de la palabra clave, decide pipeline.hide_candidates."""
         self.events.append((lineno, 'candidate', '', None, '', CLASS_CANDIDATE))
-        self.values += [(x, 'candidate', lineno) for x in contexto.partes_depurables(v)]
+        self.values += [(x, tipo, lineno) for x in contexto.partes_depurables(v)]
 
     def _segundo(self, line, original, lineno, config, tecleado=False):
         """El segundo reconocedor, independiente del primero: lo que él ve en la línea original y sigue a la vista también
@@ -723,11 +764,6 @@ def _redact_trigger(line):
             return True
     return False
 
-
-_REDACT_TRIGGER_RE = re.compile(
-    r'password|secret|key|community|psk|pre-shared|private|passphrase|<prv>|wpa|bcrypt|md5-hash|sha512-hash|'
-    r'name=|snmp-server\s+user|common-pw|://|MD5 digest|bindpw|_pw>|pass>|security model|passwd|authentication|'
-    r'<tls|test aaa|_pass|radmac', re.I)
 
 # Etiquetas XML cuyo valor es secreto (pfSense config.xml y cualquier XML)
 _XML_OPEN_RE = re.compile(r'<(?P<tag>[A-Za-z][\w.:-]*)(?:\s[^<>]*)?>')

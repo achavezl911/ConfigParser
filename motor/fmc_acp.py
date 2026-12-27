@@ -1361,6 +1361,7 @@ class ObjectRec(object):
         self.otype, self.name, self.values, self.page = otype, name, values, page
         self.attrs = attrs or []      # [(campo, valor)]
         self.subtype = ''
+        self.groups = []              # los grupos que lo contienen (analyze)
 
 
 class ParsedReport(object):

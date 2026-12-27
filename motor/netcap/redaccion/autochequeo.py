@@ -44,6 +44,9 @@ class SecretValueCheck(object):
             cand = run.secret_candidates.get(v)
             refs = set(e['refs']) | (cand['refs'] if cand else set())
             self.values[v] = (e['type'], refs, True)
+        self.dudosos = {v: refs for v, refs in run.lejanos.items() if v not in self.values}
+        self.values.update((v, ('nearby', refs, False)) for v, refs in self.dudosos.items())
+        self.lejos = []    # tapados solo en su línea que siguen a la vista en otra
         self.short = sum(1 for v in self.values if len(v) < SECRET_MIN_LEN)
         self.checkable = sorted((v for v in self.values if len(v) >= SECRET_MIN_LEN), key=lambda x: (-len(x), x))
         # 1.3.0, red de seguridad: con seudonimización se busca también la forma seudonimizada de cada valor (por si
@@ -64,8 +67,8 @@ class SecretValueCheck(object):
         self.line_maps = getattr(run, 'line_maps', {})
 
     def scan(self, root, only=None, skip=None):
-        """Devuelve [(archivo, línea, tipo, longitud, valor_interno)] de valores encontrados en root. skip (1.6.1,
-        161-C): un archivo de root que no se revisa ni se cuenta (el del observador de la corrida)."""
+        """Devuelve [(archivo, línea, tipo, longitud, valor_interno)] de valores encontrados en root. skip (1.6.1): un archivo de
+        root que no se revisa ni se cuenta (el del observador de la corrida)."""
         hits = []
         seen = set()
         for rel, text, lb in _iter_output_chunks(root):
@@ -93,7 +96,7 @@ class SecretValueCheck(object):
         return hits
 
     def contains_value(self, text):
-        return bool(self.matcher.find(text))
+        return any(self.alias.get(v, v) not in self.dudosos for _s, _e, v in self.matcher.find(text))
 
     def _source_pos(self, rel, line):
         """(archivo_fuente, línea) de una línea de salida alineada con la fuente, o None."""
@@ -163,6 +166,9 @@ class SecretValueCheck(object):
             if v is None:
                 out.append(h)
                 continue
+            if v in self.dudosos:
+                self.lejos.append(h)
+                continue
             _typ, refs, strict = self.values[v]
             weak = _weak_secret_shape(v)
             src = self._source_pos(rel, line)
@@ -191,12 +197,13 @@ class SecretValueCheck(object):
         return out
 
     def summary(self):
-        types = sorted(set(t for t, _r, _s in self.values.values()))
-        return {'values_checked': len(self.checkable), 'values_too_short': self.short,
+        types = sorted(set(t for t, _r, _s in self.values.values()) - {'nearby'})
+        out = {'words_to_review': len(set(h[4] for h in self.lejos))} if self.lejos else {}
+        return dict(out, **{'values_checked': len(self.checkable) - len(self.dudosos), 'values_too_short': self.short,
                 'values_ambiguous': len(self.ambiguous), 'files_scanned': self.files_scanned,
                 'weak_candidate_hits': len(self.weak_hits), 'values_scrubbed': getattr(self.run, 'scrubbed', 0),
                 'types': types, 'registry_overflow': self.run.secret_overflow,
-                'patterns': [n for n, _ in SECRET_SCAN_PATTERNS]}
+                'patterns': [n for n, _ in SECRET_SCAN_PATTERNS]})
 
 
 class _NullStats(object):

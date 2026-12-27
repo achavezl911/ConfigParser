@@ -1089,7 +1089,7 @@ class TestEntradas(Base):
 
     def test_la_comprobacion_final_mira_los_nombres_de_archivo(self):
         class Corrida(object):
-            secret_candidates = {}
+            secret_candidates = lejanos = {}
             secret_values = {FUERTE: {'type': 'password', 'refs': []}}
         d = os.path.join(self.work, 'raw_sanitized')
         os.makedirs(d)

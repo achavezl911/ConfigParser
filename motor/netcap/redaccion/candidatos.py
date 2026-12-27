@@ -149,6 +149,8 @@ def secret_candidates(line, config=False, tecleado=False):
         if not es_candidata(raw):
             continue
         t = raw.lower()
+        if t == 'key' and re.match(r'\s+size\s*[:=]?\s*\d', line[b:], re.I):
+            continue   # 'Diffie Hellman key size : 2048 bits'
         if t == 'key' and pub_at < i:
             continue   # llave pública SSH ('authentication public-keys <id> key <llave>')
         j = i + 1

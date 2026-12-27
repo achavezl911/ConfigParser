@@ -42,7 +42,7 @@ RAW_BLOCKED_RES = [
     (re.compile(r'^\s*(?:sudo\s+)?ps\s+\S*[aAeEfFwW]', re.I), 'process list'),
     (re.compile(r'\bcrypto\s+(?:ca|pki|key)\s+(?:export|import)', re.I), 'crypto export'),
 ]
-# 1.6.0 (D23): una sección de show tech-support sin parser no se copia a raw_sanitized/ (volcados de memoria,
+# 1.6.0: una sección de show tech-support sin parser no se copia a raw_sanitized/ (volcados de memoria,
 # bitácoras con comandos de configuración registrados) salvo que su comando esté en esta lista corta y explícita.
 # Editable: un comando por cadena, completo, tal como aparece en el encabezado de la sección.
 TECH_RAW_SAFE_RES = [re.compile(r'^%s$' % r'\s+'.join(re.escape(w) for w in c.split()), re.I) for c in (
@@ -54,7 +54,7 @@ TECH_RAW_REASON = 'show tech-support section without a parser'
 
 
 def tech_raw_safe(cmd):
-    """True si la salida cruda de una sección de show tech-support sin parser se puede publicar (D23)."""
+    """True si la salida cruda de una sección de show tech-support sin parser se puede publicar."""
     c = ' '.join((cmd or '').split())
     return any(rx.match(c) for rx in TECH_RAW_SAFE_RES)
 
@@ -74,14 +74,14 @@ RAW_EXTRA_ES_RE = re.compile(r'(?i)(?<![\w-])(?:clave|contrase(?:ñ|n)a)s?(?![\w
 
 def ver(text):
     """Lo que ve cada reconocedor en una línea que no es configuración."""
-    return valores(text, False), vistos(text)
+    return valores(text, False, lejos=True), vistos(text)
 
 
 def tramos(text, visto=None):
     """[(inicio, fin, tipo)] de lo que ven los dos reconocedores en una línea que no es configuración, sin traslapes: lo que
     uno olvide lo tapa el otro. 'visto' es ver(text), si ya se tiene."""
-    otro = (visto or ver(text))[1]
-    low, out = minusculas(text), valores(text, False, lejos=True)
+    uno, otro = visto or ver(text)
+    low, out = minusculas(text), list(uno)
     es = ()
     if 'clave' in low or 'contrase' in low:
         fuera = aparte(text)[0]   # 'remark rule-id 5: L7 RULE: Clave Bancaria' es un nombre
@@ -175,7 +175,7 @@ def tapar_columnas(lines):
 
 
 def raw_block_secret_reason(cmd):
-    """Motivo por el que un bloque no se copia a raw_sanitized/ (S-08, lista corta desde la 1.2.5), o ''.
+    """Motivo por el que un bloque no se copia a raw_sanitized/ (lista corta desde la 1.2.5), o ''.
 
     Solo los comandos cuya salida muestra secretos en formas que ninguna regla reconoce de forma segura (tablas de
     comunidades o llaves, valores sin palabra clave en la línea, configuración sin su contexto)."""
@@ -189,7 +189,7 @@ def raw_block_secret_reason(cmd):
 
 
 def command_blocked(platform, cmd):
-    """Lista de bloqueo de comandos_faltantes (C-01). Devuelve el motivo o '' si el comando se puede pedir."""
+    """Lista de bloqueo de comandos_faltantes. Devuelve el motivo o '' si el comando se puede pedir."""
     c = ' '.join(cmd.split())
     low = c.lower()
     base = low.split('|')[0]

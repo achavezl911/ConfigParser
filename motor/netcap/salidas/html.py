@@ -253,11 +253,11 @@ def build_html_report(run, tables, devices, leeme):
     kpis += '<p>%s.</p>' % _h(inventario_linea(tables))
     body.append(sec('summary', 'Executive summary', kpis + '<h3>Findings by severity</h3>' + chart_sev +
                     '<h3>Findings by device</h3>' + chart_dev))
-    if errores(run):   # 1.8.0 (C-18)
+    if errores(run):   # 1.8.0
         body.append(sec('internal-errors', 'Internal errors', '<p>%s</p>' % _h(INTERNAL_ERRORS) + _html_table(
             INTERNAL_COLUMNS[0], errores(run), INTERNAL_COLUMNS[1])))
     # Hallazgos en tarjetas
-    def anchor(did):   # 1.8.0 (D-151): el nombre único del equipo; uno que no se capturó no tiene
+    def anchor(did):   # 1.8.0: el nombre único del equipo; uno que no se capturó no tiene
         return _h(getattr(run, 'file_names', {}).get(did) or safe_name(did))
     cards = []
     for s in SEVERITIES:

@@ -1414,7 +1414,8 @@ class FileProcessor(object):
         porque estos lectores cortan por columna."""
         dev = self.session.dev
         for a, b, t in valores(text, False, libre='table', lejos=True):
-            if t == 'nearby':   # lejos de la palabra clave puede ser un vecino o un modelo: no se busca en el resto
+            if t == 'nearby':   # lejos de la palabra clave puede ser un vecino o un modelo: decide pipeline.hide_candidates
+                self.run.nota_lejano(text[a:b], self.info.name, lineno)
                 t = 'candidate'
             else:
                 self._nota_nombre(text[a:b], t, lineno)
@@ -1439,18 +1440,25 @@ class FileProcessor(object):
         for lineno in self.redactor.cert_events:
             dev.redactions.append((self.info.name, lineno, 'certificate_block', CLASS_PUBLIC_BLOCK))
         for value, rtype, lineno in self.redactor.values:
-            self.run.note_secret(value, rtype, self.info.name, lineno, strict=True)
+            if rtype == 'nearby':
+                self.run.nota_lejano(value, self.info.name, lineno)
+            else:
+                self.run.note_secret(value, rtype, self.info.name, lineno, strict=True)
         self.redactor.events = []
         self.redactor.cert_events = []
         self.redactor.values = []
 
-    def _candidatos(self, text, config, tecleado):
+    def _candidatos(self, text, lineno, config, tecleado):
         """[(tipo, valor)] que ven los dos reconocedores y no están en un texto libre."""
         libre = self.banner_delim is not None
         if not (config or tecleado or libre):
             uno, otro = ver(text)
             if self.block is not None:
                 self.block.visto[text] = uno, otro
+            for a, b, t in uno:
+                if t == 'nearby':
+                    self.run.nota_lejano(text[a:b], self.info.name, lineno)
+            uno = [x for x in uno if x[2] != 'nearby']
         else:
             uno, otro = valores(text, config, self.redactor.top_line, tecleado, libre), vistos(text, config, tecleado)
         zonas = zonas_de_texto(text) if uno or otro else ()
@@ -1473,7 +1481,7 @@ class FileProcessor(object):
         mb = None if libre else BANNER_START_RE.match(text)
         if mb and mb.group(1) not in text[mb.end():]:
             self.banner_delim = mb.group(1)
-        for kind, value in self._candidatos(text, config, tecleado):
+        for kind, value in self._candidatos(text, lineno, config, tecleado):
             forma = kind.startswith('xml:') or kind == 'url_password'
             if libre and not forma:
                 continue

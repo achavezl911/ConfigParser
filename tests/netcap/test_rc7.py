@@ -2,10 +2,12 @@
 """ConfigParser 1.8.0 (rc7): secretos que la revisión a ciegas encontró en el paquete (R03-1, R03-2, R03-3, R03-9, R04-1, R04-2,
 R04-3, R04-5, R04-6). Secretos inventados: V no debe salir; lo demás de cada línea, sí."""
 
+import importlib
 import os
 import re
 import sys
 import unittest
+from unittest import mock
 import zipfile
 
 from tests.netcap.test_v150 import N, _Corrida
@@ -14,6 +16,8 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 CRUDO = sys.modules['netcap.redaccion.crudo']
 V = 'Zx7kQm41pT'
 LARGA = 'KpWqZrTnLm7Ys3Vb9Hd2'
+ACP = importlib.import_module('motor.manejador_acp')
+TAPADOR = ACP._Tapador
 MARCA = re.compile(r'<REDACTED:[^>]*>')
 
 
@@ -239,13 +243,13 @@ class TestUnNombreNoSePierde(_Corrida):
         for tapado in (V, 'hacia Queretaro2020', 'hacia BODEGA01', 'gabinete RB4011iGS+'):
             self.assertNotIn(tapado, todo)
 
-    def correr(self, textos):
+    def correr(self, textos, **opciones):
         entrada, sale = os.path.join(self.work, 'in'), os.path.join(self.work, 'out')
         os.makedirs(entrada)
         for nombre, lineas in textos.items():
             with open(os.path.join(entrada, nombre), 'w', encoding='utf-8') as h:
                 h.write('\n'.join(lineas))
-        N.run_pipeline(N.Options([entrada], sale, quiet=True, include_raw=True, run_time=N.SELFTEST_RUN_TIME))
+        N.run_pipeline(N.Options([entrada], sale, quiet=True, include_raw=True, run_time=N.SELFTEST_RUN_TIME, **opciones))
         return _publicado(sale)
 
     def test_la_clave_se_busca_en_todo_el_paquete(self):
@@ -291,9 +295,210 @@ class TestUnNombreNoSePierde(_Corrida):
             r = N.Redactor()
             r.start_block('cisco', 'show running-config')
             out = r.process(' description ' + texto, 1)
-            self.assertEqual([v for v, _t, _n in r.values], busca)
+            self.assertEqual([v for v, t, _n in r.values if t != 'nearby'], busca)
             self.assertEqual('BODEGA01' in out, queda, out)
             self.assertNotIn(V, out)
+
+
+class TestRenglonQueSigue(_Corrida):
+    """Lo que sigue a una palabra clave o a una clave en el renglón siguiente."""
+
+    correr = TestUnNombreNoSePierde.correr
+
+    def test_no_inventa_una_clave(self):
+        """Un banner o una descripción larga que termina en 'clave': la palabra que sigue no es una contraseña del equipo."""
+        aviso = 'Para entrar a este equipo use solamente su usuario personal del dominio y su propia clave'
+        nota = ' description ' + 'enlace hacia la planta norte ' * 2 + 'ver la nota de la clave'
+        todo = self.correr({'a.txt': ['SW-UNO#show running-config', 'version 17.9', 'hostname SW-UNO', '!', 'interface Vlan5',
+                                      ' description ZORRILLO-NOC', '!', 'interface Vlan6', nota, ' ipv6 address 2001:db8:5::1/64', '!',
+                                      'banner motd ^C', aviso, 'ZORRILLO', '^C', 'end', 'SW-UNO#']})
+        self.assertGreaterEqual(min(len(aviso), len(nota)), 78)
+        self.assertIn('description ZORRILLO-NOC', todo)
+        self.assertIn(' ipv6 address 2001:db8:5::1/64', todo)
+        self.assertNotIn('SEC-01', _publicado(os.path.join(self.work, 'out'), 'findings.csv'))
+
+    def test_la_firma_bajo_una_pregunta(self):
+        """Bajo '...password:' puede ir la firma del banner: no es un hallazgo ni se borra del paquete."""
+        for firma in ('ZORRILLO', 'MesaDeAyuda', 'soporte@example.com'):
+            with self.subTest(firma):
+                self.tearDown()
+                self.setUp()
+                todo = self.correr({'a.txt': [
+                    'SW-UNO#show running-config', 'version 17.9', 'hostname SW-UNO', '!', 'interface Vlan5',
+                    ' description %s-NOC' % firma, '!', 'snmp-server contact ' + firma, 'banner motd ^C',
+                    'Para entrar use su usuario del dominio y su propio password:', firma, '^C', 'end', 'SW-UNO#']})
+                self.assertIn('description %s-NOC' % firma, todo)
+                self.assertIn('snmp-server contact ' + firma, todo)
+                self.assertNotIn('SEC-01', _publicado(os.path.join(self.work, 'out'), 'findings.csv'))
+
+    def test_la_clave_sola_bajo_su_pregunta(self):
+        for pregunta in ('La clave es:', 'Contrasena:', 'Password is:', 'Usuario visita, password ='):
+            out = config('banner motd ^C', pregunta, V, '^C', 'interface Vlan5')
+            self.assertEqual(MARCA.sub('is:', out[1]), pregunta)
+            self.assertRegex(out[2], '^<REDACTED:[^>]+>$')
+            self.assertEqual(out[3:], ['^C', 'interface Vlan5'])
+        for lineas in (('Horario:', 'Lunes2024'), ('Password:', 'Solicitar a soporte'), ('Password:', '^C')):
+            self.assertEqual(config('banner motd ^C', *lineas)[1:], list(lineas))
+
+    def test_corte_a_80_columnas(self):
+        for corte in range(1, len(LARGA) - 1):   # de una sola letra no se sabe
+            for cola in ('', ' piso 5'):
+                for orden in ('password: ', 'password '):
+                    antes = ' description enlace ' + 'x' * (80 - corte - 21 - len(orden)) + ' ' + orden
+                    linea = antes + LARGA + cola
+                    out = config(linea[:80], linea[80:], ' shutdown')
+                    self.assertEqual(MARCA.sub('', out[1]), cola, (corte, out))
+                    self.assertEqual(out[2], ' shutdown')
+
+    def test_corte_en_snmpv3(self):
+        dos = ':'.join('%02x' % (7 * i % 256) for i in range(16)), ':'.join('%02x' % (11 * i % 256) for i in range(16))
+        for largo in range(1, 60):
+            linea = 'snmp-server user %s grupo v3 encrypted auth md5 %s priv aes 128 %s' % (('u' * largo,) + dos)
+            out = '\n'.join(tapar('cisco', 'show running-config', [linea[i:i + 80] for i in range(0, len(linea), 80)]))
+            for v in dos:
+                self.assertFalse([v[i:i + 9] for i in range(len(v) - 8) if v[i:i + 9] in out], (largo, out))
+
+    def test_corte_en_una_tabla(self):
+        fila = 'Gi1/0/%d                        up             up       '
+        una = fila % 4 + 'enlace password: Hk5#cortaCuatro'
+        otra = fila % 5 + 'password: ' + V
+        una = una.replace('enlace', 'enlace' + ' x' * 40, 1)
+        n = len(fila % 4)
+        una = una[:n] + una[-(80 - n + len('rtaCuatro')):]
+        otra = otra[:n] + 'x' * (80 - len(otra)) + otra[n:]
+        self.assertEqual((una[80:], len(otra)), ('rtaCuatro', 80))
+        todo = self.correr({'a.txt': ['SW-UNO#show interfaces description', 'Interface                      Status         Protocol Description',
+                                      una[:80], una[80:], otra, fila % 6 + 'libre', 'SW-UNO#']})
+        self.assertNotIn('rtaCuatro', todo)
+        self.assertNotIn(V, todo)
+        self.assertIn('Gi1/0/6  ', todo)   # la fila que sigue no es el resto de la clave
+
+    def test_clave_con_espacios_en_un_texto(self):
+        for texto, queda in (("key = 'Urano 08 largo' sitio", " sitio"), ('Password: P@ss w0rd#406', ''), ("Password: '%s' x" % V, ' x')):
+            out = config('interface Vlan5', ' description ' + texto)[1]
+            self.assertEqual(re.sub(r'[ \']+', ' ', out.rsplit('>', 1)[1]).rstrip(), queda.rstrip(), out)
+            self.assertNotIn('w0rd', out)
+            self.assertNotIn('Urano', out)
+
+
+class TestTapadoSoloEnSuLinea(_Corrida):
+    """Lo que se tapó lejos de la palabra clave: si es una clave se tapa en todo el paquete; si no, y sigue a la vista, se avisa."""
+
+    correr = TestUnNombreNoSePierde.correr
+
+    def dos(self, valor):
+        a, b = 'SW-UNO#', 'SW-DOS#'
+        return self.correr({
+            'a.txt': [a + 'show running-config', 'version 17.9', 'hostname SW-UNO', '!', 'interface Vlan5',
+                      ' description PSK sucursal Norte: ' + valor, 'end', a],
+            'b.txt': [b + 'show running-config', 'version 17.9', 'hostname SW-DOS', '!', 'interface Vlan5',
+                      ' description hacia Norte %s fibra' % valor, 'end', b]})
+
+    def test_una_clave(self):
+        todo = self.dos(V)
+        self.assertNotIn(V, todo)
+        self.assertNotIn('Secret check by value: REVIEW', todo)
+
+    def test_pudo_ser_un_nombre(self):
+        todo = self.dos('Torre2Norte')
+        self.assertIn('hacia Norte Torre2Norte fibra', todo)
+        self.assertIn('Secret check by value: REVIEW', todo)
+        self.assertRegex(todo, r'WARNING: Secret check: 1 word\(s\) hidden in a line with a keyword')
+
+    def test_un_nombre_no_da_aviso(self):
+        """Con la forma de un nombre no hay aviso: saldría en casi toda captura sana."""
+        for valor in ('BODEGA01', 'ZORRILLO2024', 'SRVPERA2019', 'Girasol2031'):
+            with self.subTest(valor):
+                self.tearDown()
+                self.setUp()
+                todo = self.dos(valor)
+                self.assertIn('hacia Norte %s fibra' % valor, todo)
+                self.assertIn('Secret check by value: OK', todo)
+                self.assertNotIn('hidden in a line with a keyword', todo)
+
+    def test_el_modelo_de_un_equipo(self):
+        todo = self.correr({'rb.txt': ['[admin@RB-UNO] > /system resource print', ' version: 7.16.1 (stable)', ' board-name: RB4011iGS+',
+                                       ' platform: MikroTik', '[admin@RB-UNO] > /export', '# model = RB4011iGS+', '/interface bridge',
+                                       'add name=bridge comment="key del gabinete RB4011iGS+ planta baja"', '[admin@RB-UNO] > ']})
+        self.assertIn('RB4011iGS+', _publicado(os.path.join(self.work, 'out'), 'devices.csv'))
+        self.assertNotIn('gabinete RB4011iGS+', todo)
+
+
+class TestReportePdf(unittest.TestCase):
+    """El reporte del FMC, tapado como una captura (manejador_acp._Tapador)."""
+
+    def test_token_en_un_objeto(self):
+        for url in ('https://hooks.slack.com/services/T000/B000/%s', 'https://api.telegram.org/bot778899001:AAHk-%s/getMe'):
+            t = TAPADOR()
+            out = t.nombre(url % V)
+            self.assertNotIn(V, out)
+            self.assertTrue(out.startswith(url[:20]), out)
+            self.assertTrue(any(V in x for x in t.claves))
+        for sano in ('URL-1', 'https://example.com/bot/estado', 'Clave Bancaria'):
+            self.assertEqual(TAPADOR().nombre(sano), sano)
+
+    def test_campo_de_varias_palabras(self):
+        self.assertRegex(TAPADOR().campo('Password', 'Fmcc 520 x'), '^<REDACTED:[^>]+>$')
+        self.assertEqual(TAPADOR().campo('Description', 'planta 520 x'), 'planta 520 x')
+
+    def test_tamano_de_una_llave(self):
+        linea = 'Minimum expected Diffie Hellman key size : 2048 bits'
+        self.assertEqual(CRUDO.cubrir(linea, CRUDO.tramos(linea)), linea)
+
+
+class TestPoliticaDePuntaAPunta(_Corrida):
+    """Los nombres de la política y los de las capturas no se borran aunque un texto los cite junto a una palabra clave."""
+
+    SRV, GRUPO, ZONA, REGLA, SW = 'mxQro02Srv1', 'gpMty07Web3', 'znGdl05Dmz2', 'rlPue08Vpn4', 'mxQro02Sw1'
+
+    def setUp(self):
+        super(TestPoliticaDePuntaAPunta, self).setUp()
+        F = ACP.fmc_acp
+        rep = F.ParsedReport()
+        rep.cover, rep.npages = ['Access Control Policy Report', 'ACP-Prueba'], 9
+        rep.policy.update({'Name': 'ACP-Prueba'})
+        r = F.Rule(1, self.REGLA, 'Mandatory', 'Rule 1: ' + self.REGLA, 3)
+        citas = [y + x for y in ('portal password reset en ', 'reset password: ')
+                 for x in (self.SRV, self.GRUPO, self.ZONA, self.REGLA, self.SW, V)]
+        r.fields.update({'Action': ['Allow'], 'Source Zones': [self.ZONA], 'Destination Networks': [self.GRUPO], 'Comments': citas})
+        rep.rules.append(r)
+        rep.objects += [F.ObjectRec('Network', self.SRV, ['10.1.1.9'], 5), F.ObjectRec('Network Group', self.GRUPO, [self.SRV], 5)]
+        self.rep, rep.by_name = rep, {}
+        for o in rep.objects:
+            rep.by_name.setdefault(o.name, []).append(o)
+        cambio = mock.patch.object(F, 'parse_report', lambda ruta: rep)
+        cambio.start()
+        self.addCleanup(cambio.stop)
+
+    def test_paquete(self):
+        nota = [' description cambio de key TACACS en ' + x for x in (self.SRV, self.GRUPO, self.ZONA, self.REGLA)]
+        lineas = [y for i, x in enumerate(nota) for y in ('interface Vlan%d' % (i + 5), x, '!')]
+        todo = TestUnNombreNoSePierde.correr(self, {'politica.pdf': ['%PDF-1.4'], 'a.txt': [
+            self.SW + '#show running-config', 'version 17.9', 'hostname ' + self.SW, '!'] + lineas + [
+                'interface Vlan9', ' description hacia Norte %s fibra' % V, 'end', self.SW + '#']},
+            external_handlers={'.pdf': ACP.ManejadorACP()})
+        sale = os.path.join(self.work, 'out')
+        for x, tabla in ((self.SRV, 'objects.csv'), (self.GRUPO, 'objects.csv'), (self.ZONA, 'policy_rules.csv'),
+                         (self.REGLA, 'policy_rules.csv'), (self.GRUPO, 'policy_rules.csv'), (self.SW, 'devices.csv')):
+            self.assertIn(x, _publicado(sale, tabla), tabla)
+        self.assertIn('description hacia Norte <REDACTED:candidate', todo)
+        self.assertNotIn(V, todo)
+        self.assertNotIn('password reset en ' + self.SRV, todo)
+        self.assertNotIn('reset password: ' + self.SRV, todo)
+
+    def test_clave_de_una_captura_en_el_nombre_de_una_regla(self):
+        """Una captura la anuncia como clave: se tapa en todo el paquete aunque el nombre de una regla la traiga."""
+        clave = 'Ba5jRz48aKd5'
+        r = ACP.fmc_acp.Rule(2, 'Acceso temporal ' + clave, 'Mandatory', 'Rule 2: Acceso temporal ' + clave, 3)
+        r.fields.update({'Action': ['Allow'], 'Source Zones': [self.ZONA]})
+        self.rep.rules.append(r)
+        todo = TestUnNombreNoSePierde.correr(self, {'politica.pdf': ['%PDF-1.4'], 'a.txt': [
+            self.SW + '#show running-config', 'version 17.9', 'hostname ' + self.SW, '!', 'interface Vlan5',
+            ' description password ' + clave, '!', 'interface Vlan6', ' description respaldo %s fin' % clave, 'end', self.SW + '#']},
+            external_handlers={'.pdf': ACP.ManejadorACP()})
+        self.assertNotIn(clave, todo)
+        self.assertIn('Acceso temporal <REDACTED:candidate', todo)
+        self.assertIn(self.SRV, _publicado(os.path.join(self.work, 'out'), 'objects.csv'))
 
 
 class TestOrdenesTecleadas(unittest.TestCase):
