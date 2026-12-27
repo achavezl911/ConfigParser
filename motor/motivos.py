@@ -46,8 +46,8 @@ CATALOGO = (
     ('PRE-10', 'Warning: there is no SHA256SUMS.txt; copy integrity was not checked.'),
     ('PRE-11', 'Warning: config/age_recipients.txt has only one recipient.'),
     # W-06 (1.6.1): al tomar una marca huérfana (orquestador.corrida_cortada)
-    ('PRE-12', 'Warning: the previous run did not finish; its unverified export/ folder was deleted (or could not be '
-               'deleted).'),
+    ('PRE-12', 'Warning: the previous run did not finish; its unverified export/ folder and its package were deleted '
+               '(or could not be deleted).'),
     ('COR-01', 'The output could not be encrypted: export.zip was left unencrypted (code 4).'),
     ('COR-02', 'Netcap ended with a FatalError during the run (code 1).'),
     ('COR-03', 'Unexpected exception (code 1); the console shows the readable reference.'),
