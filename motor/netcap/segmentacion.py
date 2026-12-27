@@ -780,7 +780,8 @@ class FileProcessor(object):
             hop = self.hop
             hop[2], hop[3], hop[4] = hop[2] or lineno, lineno, hop[4] + 1
             hop[5] = hop[5] or bool(HOP_PROMPT_RE.match(text))
-        elif self.block is not None and not self.block.control and HOP_CLOSED_RE.match(text):
+        elif self.block is not None and not self.block.control and HOP_CLOSED_RE.match(text) and \
+                not (self.banner_delim is not None and self._in_banner(lineno)):   # un banner puede decir esa frase
             # la conexión se cayó: el prompt que sigue puede ser de otro equipo. La línea se queda en la salida: es lo que
             # dice que está cortada, y sin ella pasaría por entera
             self.last_cmd_ended = True

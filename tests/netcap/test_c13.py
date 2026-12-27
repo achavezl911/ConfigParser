@@ -983,6 +983,19 @@ class TestEquipoDesconocido(_Equipos):
                 self.assertEqual(sorted((c['device_id'], c['command']) for c in self.filas['commands']),
                                  [('sw-a', 'show ip arp'), ('sw-b', 'verify /md5 flash:x')])
 
+    def test_la_frase_en_un_banner_no_es_una_caida(self):
+        """El texto de un banner puede decir que la conexión se cierra y traer luego una línea con forma de prompt."""
+        def config(cierre):
+            return ['sw-a#show running-config', 'Building configuration...', '', 'version 15.2', 'hostname sw-a', 'banner motd ^C',
+                    'Connection closed after 5 minutes without activity.', 'sw-x# aviso', cierre, 'line vty 0 4', ' transport input telnet',
+                    'end', '', 'sw-a#show clock', '10:00:00.000 UTC Mon Jan 5 2026', 'sw-a#']
+        salen, _avisos = self.ver(config('^C'))
+        self.assertEqual(salen, {'sw-a': ['show running-config', 'show clock']})
+        self.assertEqual([c['status'] for c in self.filas['commands']], ['parsed', 'parsed'])
+        self.assertIn('sw-a', [f['device_id'] for f in self.filas['findings'] if f['check'] == 'MG-01'])
+        salen, _avisos = self.ver(config('otra línea'))   # sin su cierre no se sabe dónde acaba: vale la frase
+        self.assertIn('sw-x', salen)
+
     def test_ninguna_clave_sale(self):
         """Lo que no se lee tampoco se copia: ni su texto ni sus claves aparecen en ninguna salida."""
         clave = 'Zq7' + 'xW2pLk9'
