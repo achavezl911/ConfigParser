@@ -414,6 +414,7 @@ def write_outputs(run, opts, key, devices, tables):
         pseudo.learn(tables, [f.name for f in run.files] + [d.device_id for d in devices])
     build_scrubber(run)
     observe(opts, 'depuracion', depurar=_observer_scrub(run))   # 161-C
+    run.as_in_package = external_transform(run, pseudo)   # 1.8.0: los nombres de cli.warning_lines
     ex = Exporter(opts.output, pseudo, scrub=lambda t, xml: scrub_text(run, t, xml))
     write_external(run, ex, pseudo)   # 1.3.0: primero, para que los reportes citen sus archivos de salida
     # 1.8.0 (D-151, D-152): un nombre por equipo, el mismo en devices/, configs_sanitized/, raw_sanitized/ y report.html

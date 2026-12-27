@@ -296,15 +296,46 @@ class TestI_Avisos(Base):
         with open(os.path.join(self.corridas()[-1], 'export', 'reports', 'summary.md'), encoding='utf-8') as fh:
             self.assertIn('## Internal errors (1)', fh.read())
 
+    def test_el_nombre_es_el_del_paquete(self):
+        """Con seudónimos, un equipo llamado como su IP sale en esa línea igual que en summary.md."""
+        self.seudonimizar()
+        self.escribir('uno.txt', '10.74.0.1#show version\nCisco IOS Software, Version 15.2(4)E10\n10.74.0.1#show clock\n'
+                                 '10:00:00.000 UTC Mon Dec 14 2026\n10.74.0.1#\n')
+        with self.fallar('10.74.0.1'):
+            code, out, err = self.correr()
+        self.assertEqual(code, 2, out + err)
+        linea = self.lineas(out)[0]
+        self.assertNotIn('10.74.0.1', linea)
+        with open(os.path.join(self.corridas()[-1], 'export', 'reports', 'summary.md'), encoding='utf-8') as fh:
+            self.assertIn('| Device %s |' % re.search(r'\((.+)\)\. See', linea).group(1), fh.read())
+
+    def test_si_falla_el_armado_de_las_lineas(self):
+        """El código sigue en 2, el paquete se cifra y una línea fija manda a run.log, que dice solo el tipo."""
+        self.poner(*DOS)
+        self.config(PR.DESTINATARIOS, generar()[1] + '\n' + generar()[1] + '\n')
+        with self.fallar('lab-core-01'), mock.patch.object(cli, 'warning_lines', side_effect=KeyError(self.MENSAJE)):
+            code, out, err = self.correr()
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(self.lineas(out.replace(cli.WARNINGS_FAILED, 'fija')), ['fija'])
+        self.assertIn('Encryption: export.zip.age (2 recipients)', out)
+        sal = self.corridas()[-1]
+        self.assertTrue(os.path.isfile(os.path.join(sal, 'export.zip.age')))
+        self.assertTrue(os.path.isfile(os.path.join(sal, 'export.zip.age.sha256')))
+        with open(os.path.join(sal, 'local_only', 'run.log'), encoding='utf-8') as fh:
+            log = fh.read()
+        self.assertEqual(log.splitlines()[-1], 'WARNING: the lines about the warnings could not be built for the console '
+                                               '(exception type: KeyError)')
+        self.assertNotIn(self.MENSAJE, out + err + log)
+
     def test_los_nombres(self):
         """Sin repetir, depurados, sin el lugar de la salida que falló, y hasta MAX_NAMES."""
-        def run(*donde):
-            return types.SimpleNamespace(failed_steps=[{'where': x, 'step': 's'} for x in donde], warnings=0)
+        def run(*donde, como=lambda t: t):
+            return types.SimpleNamespace(failed_steps=[{'where': x, 'step': 's'} for x in donde], warnings=0, as_in_package=como)
         self.assertEqual(cli.warning_lines(run()), [])
         self.assertEqual(cli.warning_lines(run('Device b', 'Device a, output at x.txt:7', 'Device b', 'All devices', 'File p.pdf')),
                          ['Internal errors: 5 (All devices, File p.pdf, a, b). See "Internal errors" in export/reports/summary.md'])
-        with mock.patch.object(cli, 'scrub_text', lambda _run, t: t.replace('Zx7k', '<REDACTED>')):
-            self.assertIn('(sw-<REDACTED>)', cli.warning_lines(run('Device sw-Zx7k'))[0])
+        tapa = run('Device sw-Zx7k', como=lambda t: t.replace('Zx7k', '<REDACTED>'))
+        self.assertIn('(sw-<REDACTED>)', cli.warning_lines(tapa)[0])
         muchos = ' '.join(x.strip() for x in cli.warning_lines(run(*['Device d%02d' % n for n in range(33)])))
         self.assertIn('d29, … and 3 more). See', muchos)
         self.assertNotIn('d30', muchos)

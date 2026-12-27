@@ -86,7 +86,8 @@ lost, nobody can open the output.": that is expected if the client declined.
 The console does not print the exit code number (except "(code 3)" in the secret check message): each one is
 recognized by its lines. Each error and each warning also
 carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …`); what to do with each one is in §14.
-**After every run, look for `WARNING` in `local_only\run.log`.**
+**After every run, look for `WARNING` and `did not match` in `local_only\run.log`.** The second one is a row of a map in
+`config\` that was not used: it does not change the exit code.
 
 - **Code 0: everything processed.** It ends with the "SITE WRAP-UP" block, with "Files skipped or with errors: 0", and
   before that it says "Encryption: export.zip.age (…)". What to do: review the site wrap-up.
@@ -454,7 +455,7 @@ column is the description of each code in the program.
 
 ConfigParser only knows what is in the capture. These are the cases where the report can mislead you, the worst first. The
 text in quotes is what `reports\coverage.md` or `local_only\run.log` says. The console only counts the warnings:
-**after every run, look for `WARNING` in `local_only\run.log`**.
+**after every run, look for `WARNING` and `did not match` in `local_only\run.log`**.
 
 **A password can stay in the package.** See §5: passwords inside a name, typed as a command, or written on their own.
 Nothing warns about them. Read the names and the descriptions before sending.
