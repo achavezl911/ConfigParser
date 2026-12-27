@@ -33,7 +33,8 @@ def _new_neighbor(protocol, block, lineno, **kw):
 
 @register(('cisco', 'clish', 'edgeos', 'pfsense'), ['show:2 clock:2 <REST>', 'show:2 date', 'date'])
 def parse_show_clock(block, dev, ctx):
-    """show clock / show date / date: zona horaria mostrada ('show clock detail': fuente de la hora)."""
+    """show clock / show date / date: zona horaria mostrada ('show clock detail': fuente de la hora). La hora es la primera
+    línea que tiene su forma: antes puede ir una advertencia ('Warning: No NTP peer/server configured')."""
     for ln, t in block.lines:
         mt = re.match(r'^\s*Time source is (\S+)', t)
         if mt:
@@ -43,6 +44,8 @@ def parse_show_clock(block, dev, ctx):
         s = t.strip().lstrip('*.')
         if not s:
             continue
+        if re.match(r'^Warning:.*\bNTP\b', s, re.I):   # el equipo avisa que su hora no viene de NTP
+            dev.cfg['clock_warnings'].append({'value': s, 'ref': block.ref(ln)})
         m = re.match(r'^\d{1,2}:\d{2}:\d{2}(?:\.\d+)?\s+([A-Za-z][A-Za-z0-9+-]{1,9})\s', s)
         if not m:
             m = re.match(r'^[A-Za-z]{3}\s+[A-Za-z]{3}\s+\d{1,2}\s+\d{1,2}:\d{2}:\d{2}\s+([A-Za-z][A-Za-z0-9+-]{1,9})\s+\d{4}',
@@ -58,7 +61,6 @@ def parse_show_clock(block, dev, ctx):
                 if ci['unsynced']:   # 1.8.0 (R-09): las marcas de todas las capturas; clock_info es de una
                     dev.cfg['clock_flags'].append({'flag': ci['flag'], 'ref': ci['ref']})
             return 1
-        return 0
     return 0
 
 
@@ -187,26 +189,50 @@ def _config_route(dev, ifname, net, mask, nh, ad, ref_, table):
                                artifact=''))
 
 
-def _ios_config_route(dev, toks, ref_):
-    """ip route [vrf X] RED MÁSCARA [interfaz] [next-hop] [AD] [name/tag/track/permanent]."""
+_PREFIX_RE = re.compile(r'^(\d+\.\d+\.\d+\.\d+)/(\d|[12]\d|3[0-2])$')
+_ROUTE_WORDS = ('permanent', 'global', 'dhcp', 'multicast')
+
+
+def _ios_config_route(dev, toks, ref_, table='static_config'):
+    """ip route [vrf X] RED MÁSCARA [interfaz] [next-hop] [AD] [name/tag/track/permanent] (IOS, Dell OS9, ISE).
+    ip route [vrf X] RED/LARGO [interfaz] [next-hop] [name N] [tag T] [AD] (NX-OS, Dell): ahí la distancia puede ir al final.
+    table: la VRF de la sección 'vrf context' que contiene la línea."""
     i = 2
-    table = 'static_config'
     if len(toks) > i + 1 and toks[i] == 'vrf':
         table = toks[i + 1]
         i += 2
-    if len(toks) < i + 3 or not is_ipv4(toks[i]) or not is_ipv4(toks[i + 1]):
+    pref = _PREFIX_RE.match(toks[i]) if len(toks) > i else None
+    if pref and is_ipv4(pref.group(1)):
+        net, mask = pref.groups()
+        rest = toks[i + 1:]
+    elif len(toks) > i + 1 and is_ipv4(toks[i]) and is_ipv4(toks[i + 1]):
+        pref = None
+        net, mask = toks[i], toks[i + 1]
+        rest = toks[i + 2:]
+    else:
         return
-    net, mask = toks[i], toks[i + 1]
+    if not rest:
+        return
     iface = nh = ad = ''
-    for tok in toks[i + 2:]:
-        if tok in ('name', 'tag', 'track', 'permanent', 'global', 'dhcp', 'multicast'):
+    skip = False
+    for j, tok in enumerate(rest):
+        junto = nombre_iface(['', tok] + [x for x in rest[j + 1:j + 2] if not is_ipv4(x)])   # Dell, ISE: 'Null 0'
+        if skip:
+            skip = False
+        elif tok in ('name', 'tag', 'track'):
+            if not pref:
+                break   # con máscara, la distancia va antes: lo que sigue es libre
+            skip = True
+        elif tok in _ROUTE_WORDS:
             break
-        if is_ipv4(tok) and not nh:
-            nh = tok
+        elif tok in ('gateway', 'interface'):   # palabras de ISE y de Dell OS10, no nombres
+            continue
+        elif not nh and is_ipv4(tok[:-3] if tok.endswith('/32') else tok):
+            nh = tok[:-3] if tok.endswith('/32') else tok
         elif tok.isdigit() and not ad and (nh or iface):
             ad = tok
         elif not iface and not nh:
-            iface = tok
+            iface, skip = junto, junto != tok
     _config_route(dev, iface, net, mask, nh, ad or '1', ref_, table)
 
 
@@ -219,15 +245,19 @@ def _rancid_vlan_line(dev, s, ref_):
         return
     if re.match(r'^\s*-{3,}', body) or not body.strip():
         return
-    m = re.match(r'^\s*(\d+)\s+(\S+)\s+(active|suspended|act/\S+|sus/\S+)\s*(.*)$', body)
+    # El nombre puede llevar espacios (D-74): el estado es el último de la línea, detrás solo hay puertos
+    m = re.match(r'^\s*(\d+)\s+(\S(?:.*\S)?)\s+(active|suspended|act/\S+|sus/\S+)(?:\s+(.*))?$', body)
     if m and st[0]:
         dev.cfg['vlans_rancid'].append({'vlan': m.group(1), 'name': m.group(2), 'status': m.group(3),
-                                        'ports': m.group(4).strip(), 'ref': ref_})
+                                        'ports': (m.group(4) or '').strip(), 'ref': ref_})
         return
     m = re.match(r'^\s{20,}(\S.*)$', body)
     if m and st[0] and dev.cfg['vlans_rancid']:
         last = dev.cfg['vlans_rancid'][-1]
         last['ports'] = (last['ports'] + ', ' if last['ports'] else '') + m.group(1).strip().rstrip(',')
+        return
+    if st[0] and re.match(r'^\s*\d{1,4}\s', body):
+        dev.flags.add('vlans_parcial')   # una VLAN que no se entendió: que falte no dice que no exista, y las demás siguen
         return
     st[0] = False
 
