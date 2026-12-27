@@ -51,7 +51,8 @@ def _merge_vlans(dev):
         access = collections.defaultdict(list)
         trunk = collections.defaultdict(list)
         for rec in dev.ifaces.values():
-            if str(rec.get('vlan', '')).isdigit():
+            # Una SVI o una subinterfaz tiene VLAN (C-01), pero no es un puerto de ella
+            if str(rec.get('vlan', '')).isdigit() and not re.search(r'^vlan ?\d|\.\d+$', rec['interface'], re.I):
                 access[rec['vlan']].append(rec['interface'])
             ta = rec.get('trunk_allowed')
             if ta and ta not in ('all', 'none', 'except', 'remove'):

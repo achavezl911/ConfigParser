@@ -87,12 +87,15 @@ class CheckEngineV12(Estado, Borde, Vpn, Capa2, Rutas):
         # no se pierde el hallazgo que ya daba la 1.6.1 (P-4)
         flags = dev.cfg['clock_flags']
         flag = min(flags, key=lambda e: (e['flag'], e['ref'] != c.get('ref'), e['ref'])) if flags else None
+        # D-116: NX-OS no marca la hora; avisa en una línea antes. Una salida de NTP dice más
+        warn = min(dev.cfg['clock_warnings'], key=lambda e: (e['value'], e['ref'])) \
+            if dev.cfg['clock_warnings'] and not ntp and not flag else None
         if not c:
             ok, why = False, 'no show clock / date'
         elif cr is None:
             # Sin referencia no se mide el desfase; la marca '*' o '.' sí se evalúa (hay hallazgo, como en MG-01)
-            ok, why = bool(flag), MOTIVO_MARCA_SIN_REFERENCIA if flag else MOTIVO_SIN_REFERENCIA
-        elif not flag and utc is None:
+            ok, why = bool(flag or warn), MOTIVO_MARCA_SIN_REFERENCIA if flag or warn else MOTIVO_SIN_REFERENCIA
+        elif not flag and not warn and utc is None:
             ok, why = False, 'time zone %s not recognized: the clock offset is not calculated' % c.get('tz', '')
         else:
             ok, why = True, 'evaluated'
@@ -105,6 +108,9 @@ class CheckEngineV12(Estado, Borde, Vpn, Capa2, Rutas):
                      conf=CONF_OUTPUT)
         elif ntp == 'unsynced':
             self.add('MG-11', 'medium', did, 'ntp', ntp_text, ntp_ref, conf=CONF_OUTPUT)
+        elif warn:
+            self.add('MG-11', 'medium', did, 'show clock', 'show clock warns that the time does not come from NTP: "%s"'
+                     % warn['value'], warn['ref'], conf=CONF_OUTPUT)
         off = dev.facts.get('clock_offset_s')
         limit = _opt(self.run.opts, 'clock_skew', 300)
         skewed = cr is not None and off is not None and abs(off) > limit
