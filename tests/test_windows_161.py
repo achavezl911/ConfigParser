@@ -10,6 +10,7 @@ Ejecutar desde la raíz: python -m unittest tests.test_windows_161
 """
 
 import contextlib
+import datetime
 import glob
 import inspect
 import io
@@ -31,6 +32,7 @@ import diagnose as DG  # noqa: E402
 import diagnose_templates as DP  # noqa: E402
 from motor import orquestador as O  # noqa: E402
 from motor import previa as P  # noqa: E402
+from motor import traza as TR  # noqa: E402
 from motor.netcap import cli, pipeline, util  # noqa: E402
 from tests.test_cifrado import generar  # noqa: E402
 
@@ -107,6 +109,16 @@ class TestRutaLarga(_Tmp):
             with open(util.fs_path(ruta), 'w', encoding='ascii') as fh:
                 fh.write('x')
             self.assertEqual(O.contar_entradas(entrada), cuenta, n)
+        # el espacio que se pide, la traza y el diagnóstico (que sí cuenta los ocultos) recorren la misma carpeta
+        self.assertEqual(P.tamano(entrada), 4)
+        self.assertEqual(TR.contar([entrada])[::2], (2, 2))
+        ctx = {'inicio': datetime.datetime.now(), 'correspondencia': []}
+        lineas = DG.entrada(self.tmp, ctx)
+        self.assertTrue(lineas[0].startswith('Input: files: 4 '), lineas)
+        self.assertFalse([x for x in lineas if 'no hash' in x], lineas)
+        self.assertEqual([x.split('  ')[2].count('/') for x in ctx['correspondencia']], [7, 8, 7, 7])
+        for ruta in (entrada, honda, util.fs_path(honda), '\\\\servidor\\recurso\\input', '.'):
+            self.assertEqual(DG.ruta_extendida(ruta), util.fs_path(ruta))
 
     def test_pre01_y_pre02_de_procesar_y_comprobar(self):
         raiz = _kit(_honda(self.tmp, 230))

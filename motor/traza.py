@@ -359,7 +359,7 @@ def contar(rutas):
         if os.path.isfile(ruta):
             lista = [(os.path.dirname(ruta), [], [os.path.basename(ruta)])]
         else:
-            lista = os.walk(ruta)
+            lista = os.walk(netcap.fs_path(ruta))   # AUD-11
         for base, dirs, nombres in lista:
             dirs[:] = [d for d in dirs if not netcap._is_hidden(os.path.join(base, d), d)]
             for nombre in nombres:

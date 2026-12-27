@@ -246,7 +246,7 @@ def tamano(carpeta):
     if carpeta is None:
         return 0
     total = 0
-    for base, _, nombres in os.walk(carpeta):
+    for base, _, nombres in os.walk(netcap.fs_path(carpeta)):   # AUD-11
         for nombre in nombres:
             try:
                 total += os.path.getsize(os.path.join(base, nombre))

@@ -355,8 +355,16 @@ def tipo(cabeza):
     return 'other' if b'\x00' in cabeza else 'text'
 
 
+def ruta_extendida(ruta):
+    """AUD-11: copia de netcap.fs_path (la prueba fija que dan lo mismo): en Windows, también más de 260 letras."""
+    if os.name != 'nt' or ruta.startswith('\\\\?\\'):
+        return ruta
+    ruta = os.path.abspath(ruta)
+    return '\\\\?\\UNC\\' + ruta[2:] if ruta.startswith('\\\\') else '\\\\?\\' + ruta
+
+
 def entrada(raiz, ctx):
-    base = J(raiz, 'input')
+    base = ruta_extendida(J(raiz, 'input'))
     if not os.path.isdir(base):
         return [L('entrada_no')]
     rels = []
