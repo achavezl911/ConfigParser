@@ -275,7 +275,7 @@ class TestMuestras(unittest.TestCase):
         self.assertTrue(_leer_csv(os.path.join(self.export, 'tables', 'ip_inventory.csv')))
         self.assertEqual(_leer_csv(os.path.join(tmp, 'export', 'tables', 'ip_inventory.csv')), [])
         nombres = [n for n in N.TABLE_COLUMNS if n != 'ip_inventory']
-        self.assertEqual(len(nombres), 47)
+        self.assertEqual(len(nombres), 48)
         for n in nombres:
             a = _leer_csv(os.path.join(self.export, 'tables', n + '.csv'))
             b = _leer_csv(os.path.join(tmp, 'export', 'tables', n + '.csv'))

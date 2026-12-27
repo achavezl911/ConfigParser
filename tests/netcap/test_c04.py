@@ -77,7 +77,8 @@ class TestAbreviaturas(_Corrida):
         for i, (_corta, larga) in enumerate(cortas, 1):
             fila = filas['%s%d' % (larga, i)]
             self.assertEqual((fila['ipv4'], fila['oper_status']), ('10.71.%d.1' % i, 'down'))
-            self.assertTrue(any('%s%d' % (larga, i) in o for o in caidas), (larga, caidas))
+            # C-08: Virtual-Access y Virtual-Template están abajo sin que sea una falla: no dan ST-03
+            self.assertEqual(any('%s%d' % (larga, i) in o for o in caidas), not larga.startswith('Virtual-'), (larga, caidas))
 
 
 # =============================================================================

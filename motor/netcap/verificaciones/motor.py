@@ -13,19 +13,13 @@ from ..politicas.acp import ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_
 from ..redaccion.reglas import CLASS_CANDIDATE, CLASS_SECRET
 from ..util import _unique, host_key, ref, si_no
 from .acceso_ot import AccesoOT
-from .administracion import Administracion
+from .administracion import Administracion, capturados_sin_lector
 from .ayudas import INFERRED_NOTE_RE, MOTIVO_FILTRO
 from .cortafuegos import Cortafuegos, RULE_FIRES, UNRESOLVED
 from .eventos import Eventos
 from .motor_v12 import CheckEngineV12
 from .nat import Nat
 from .tuneles import Tuneles
-
-try:
-    from .administracion import capturados_sin_lector
-except ImportError:   # llega con D-114
-    def capturados_sin_lector(dev, check):
-        return []
 
 # 1.8.0 (docs/ARQUITECTURA.md §21.7): una regla que solo da el hallazgo con lo desconocido como cualquier cosa no se evaluó
 PARTLY = fuentes.PARTE
@@ -253,8 +247,7 @@ def evaluate_checks(run, devices, flows):
         run.rule_views[dev.device_id] = views
         eng.firewall(dev, views)
         eng.ot_access(dev, views)
-        if hasattr(eng, 'unapplied_acls'):   # llega con D-12: FW-13 y FW-14 también miran regla por regla
-            eng.unapplied_acls(dev, views)
+        eng.unapplied_acls(dev, views)   # D-12: FW-13 y FW-14 también miran regla por regla
         eng.nat(dev)
         # D18: las reglas FW-01 del PDF cuentan para FL-03 en cada equipo destino de la política
         targets = [dev.device_id] + ([host_key(d) for d in dev.acp['destinos'] if d]

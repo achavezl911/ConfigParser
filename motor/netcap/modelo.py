@@ -228,7 +228,7 @@ class DeviceData(object):
                    'secondary': [], 'vip': [], 'admin': '', 'oper': '', 'vlan': '', 'security_level': '',
                    'management_only': None, 'description': '', 'refs': []}
             self.ifaces[k] = rec
-        elif len(name) > len(rec['interface']) and expand_iface(name) == name.replace(' ', ''):
+        elif len(name) > len(rec['interface'].replace(' ', '')) and expand_iface(name) == name.replace(' ', ''):
             rec['interface'] = name
         return rec
 

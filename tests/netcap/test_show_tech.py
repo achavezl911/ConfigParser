@@ -246,8 +246,8 @@ class TestMuestraA(_ConCorrida):
     def test_hallazgos(self):
         # MG-01 telnet en vty, MG-02 vty sin access-class, MG-03 'ip http server', MG-04 comunidad SNMP v2c,
         # MG-06 sin 'logging host', MG-11 reloj de 2024 frente a la hora fija de la prueba, ST-03 Gi1/0/2 err-disabled,
-        # SEC-01 por el 'enable secret 4' que IOS no removió, MG-07 por 'username lab … secret 5 <removed>': la clave no se ve,
-        # pero el tipo sí, y el 5 es MD5 (1.8.0, D-107).
+        # SEC-01 por el 'enable secret 4' que IOS no removió, MG-07 por ese mismo tipo 4 (1.8.0, D-115) y por 'username lab …
+        # secret 5 <removed>': la clave no se ve, pero el tipo sí, y el 5 es MD5 (1.8.0, D-107).
         self.assertEqual(self.hallazgos('lab-sw-61'),
                          ['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-06', 'MG-07', 'MG-11', 'SEC-01', 'ST-03'])
 
