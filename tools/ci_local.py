@@ -40,7 +40,7 @@ import zipfile
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MUESTRAS = os.path.join(RAIZ, 'tests', 'netcap', 'samples', 'inputs')
 RUTA_RARA = 'ConfigParser prueba ñá'
-LIMITE_S = 1800   # por proceso hijo
+LIMITE_S = 3600   # por proceso hijo: en Windows con Python 3.8 la suite entera tarda cerca de 28 min
 CODIGOS_PROCESAR = (0, 2)
 INTRO_AGE = b'age-encryption.org/v1\n'
 
