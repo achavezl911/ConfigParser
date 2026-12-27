@@ -96,6 +96,18 @@ class TestRutaLarga(_Tmp):
             self.assertEqual(P.ruta_larga(_honda(os.path.join(self.tmp, 'b'), P.RUTA_LARGA)), '')   # 190 justo: funciona
             self.assertEqual(P.ruta_larga(larga), P.RUTA_LARGA_TEXTO % (P.RUTA_LARGA + 1))
 
+    def test_entradas_en_carpetas_hondas(self):
+        """AUD-11: una captura a más de 260 letras se cuenta; antes process decía CFG-09, «There are no files»."""
+        entrada = os.path.join(self.tmp, 'input')
+        honda = os.path.join(entrada, *['Capturas de la visita al sitio %02d' % i for i in range(7)])
+        os.makedirs(util.fs_path(os.path.join(honda, '.oculta')))
+        for n, cuenta in (('core.txt', 1), ('.gitkeep', 1), (os.path.join('.oculta', 'x.txt'), 1), ('acceso.txt', 2)):
+            ruta = os.path.join(honda, n)
+            self.assertGreater(len(ruta), 260)
+            with open(util.fs_path(ruta), 'w', encoding='ascii') as fh:
+                fh.write('x')
+            self.assertEqual(O.contar_entradas(entrada), cuenta, n)
+
     def test_pre01_y_pre02_de_procesar_y_comprobar(self):
         raiz = _kit(_honda(self.tmp, 230))
         with open(os.path.join(raiz, 'output'), 'w', encoding='ascii') as fh:   # PRE-02: salida es un archivo

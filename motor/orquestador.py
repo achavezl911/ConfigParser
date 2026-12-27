@@ -481,7 +481,7 @@ def contar_entradas(entrada):
             raise ErrorConfig('CFG-10', 'The folder %s could not be created.' % entrada)
         return 0
     n = 0
-    for root, dirs, files in os.walk(entrada):
+    for root, dirs, files in os.walk(netcap.fs_path(entrada)):   # AUD-11: también las de más de 260 letras en Windows
         dirs[:] = [d for d in dirs if not netcap._is_hidden(os.path.join(root, d), d)]
         n += sum(1 for f in files if not netcap._is_hidden(os.path.join(root, f), f))
     return n
