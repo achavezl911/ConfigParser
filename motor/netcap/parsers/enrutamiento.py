@@ -223,7 +223,8 @@ def parse_ip_protocols(block, dev, ctx):
 
 register(('edgeos',), ['show:2 ip:2 bgp:1 summary:1'], validated=False)(parse_bgp_summary)
 register(('cisco',), ['show:2 ip:2 bgp:1 summary:1 vrf <ARG>', 'show:2 ip:2 bgp:1 vpnv4:1 all summary:1',
-                      'show:2 bgp:1 ipv4 unicast:1 summary:1 vrf <ARG>'], validated=False)(parse_bgp_summary)
+                      'show:2 bgp:1 ipv4 unicast:1 summary:1 vrf <ARG>', 'show:2 bgp:1 vpnv4:1 unicast:1 all summary:1',
+                      'show:2 bgp:1 vpnv4:1 unicast:1 vrf <ARG> summary:1'], validated=False)(parse_bgp_summary)
 
 
 @_p2(('cisco', 'edgeos'), ['show:2 ip:2 bgp:1 neighbors:1', 'show:2 bgp:1 neighbors:1',

@@ -689,7 +689,7 @@ class TestCapturadosSinLector(_Casos):
         algo = 'algo que no es una tabla conocida'
         casos = {
             ('ios', 'show interfaces status err-disabled'): ('ST-03',), ('ios', 'sh int statu err'): ('ST-03',),
-            ('ios', 'show bgp vpnv4 unicast all summary'): ('ST-01',), ('asa', 'show ospf neighbor detail'): ('ST-01', 'ST-04'),
+            ('ios', 'show bgp vpnv6 unicast all summary'): ('ST-01',), ('asa', 'show ospf neighbor detail'): ('ST-01', 'ST-04'),
             ('asa', 'show ospf interface'): ('ST-04',), ('ios', 'show access-lists'): ('MG-02',), ('ios', 'show ip access-lists X'): ('MG-02',),
             ('nxos', 'show feature'): ('MG-01', 'MG-03'), ('nxos', 'show nxapi'): ('MG-03',), ('ios', 'show line vty 0 4'): ('MG-01', 'MG-02'),
             ('ios', 'show snmp community'): ('MG-04',), ('ios', 'show logging'): ('MG-06',), ('ios', 'show logging last 10'): (),

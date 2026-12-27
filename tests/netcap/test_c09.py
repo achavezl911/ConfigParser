@@ -478,6 +478,17 @@ class TestVerificaciones(_EnMemoria):
             '  '.join(fila(p, estado=e) + ['0', 'N/A']) for p, e in (('eth1', 'Active'), ('nucleo(10.90.1.3)', 'Idle'), ('eth2', '4'))]),
             ['10.90.1.3', 'eth1'])
 
+    def test_st01_vpnv4(self):
+        """B4-20.b: en un PE, el vecino VPNv4 solo sale en 'show bgp vpnv4 unicast ... summary' (la forma de IOS-XE)."""
+        global_ = ['show ip bgp summary', RID, '', '  '.join(COLS), '  '.join(fila('10.90.1.2'))]
+        for cmd in ('show bgp vpnv4 unicast all summary', 'sh bgp vpnv4 uni all sum', 'show bgp vpnv4 unicast vrf PLANTA summary',
+                    'show ip bgp vpnv4 all summary'):
+            vpn = [cmd, RID, '', '  '.join(COLS), '  '.join(fila('10.90.1.2')), '  '.join(fila('10.90.1.77', estado='Idle'))]
+            for salidas in ((vpn,), (global_, vpn), (vpn, global_)):
+                run = self.sesion(IOS, *salidas)
+                self.assertEqual([f['object'] for f in run.tables['finding_items'] if f['check'] == 'ST-01'], ['10.90.1.77'], cmd)
+                self.assertEqual([c['status'] for c in run.tables['commands']], ['parsed'] * (1 + len(salidas)), cmd)
+
     def test_st01_ospf(self):
         filas = [' 10.90.0.%d        1 %s 3w1d     10.90.9.%d      Vlan90 ' % (i, e, i) for i, e in enumerate(
             ('FULL/DR', 'TWOWAY/DROTHER', 'TWOWAY/DR', 'INIT/DROTHER'), 2)] + \
