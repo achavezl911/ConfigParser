@@ -721,8 +721,14 @@ class TestFronteraDeSecretos(Base):
 
     def test_ninguna_aparicion_en_el_paquete(self):
         code, out, err = self.correr()
-        self.assertEqual(code, 0, out + err)
+        self.assertEqual(code, 2, out + err)
         s = self.corridas()[0]
+        # 1.8.0 (C-14): nada en la captura es solo de Cisco. El código 2 es por ese aviso y por ninguno más
+        registro = _texto(os.path.join(s, 'local_only', 'run.log'))
+        avisos = [x for x in registro.splitlines() if x.startswith('WARNING: ')]
+        self.assertEqual(len(avisos), 1, avisos)
+        self.assertIn('Device lab-sw-91: the platform could not be identified from its configuration (lab-sw-91.txt)', avisos[0])
+        self.assertNotIn(SECRETO_LARGO, registro + out + err)
         miembros = _miembros_zip(os.path.join(s, 'export.zip'))
         self.assertTrue([n for n in miembros if '.xlsx!' in n])
         self.assertEqual(sorted(n for n, t in miembros.items() if SECRETO_LARGO in t), [])

@@ -75,6 +75,8 @@ _SENALES = tuple((fam, n, re.compile(x)) for fam, n, x in (
     ('ios', 1, r'(?:no )?ip cef\s*$'),
     ('ios', 1, r'spanning-tree extend system-id\s*$'),
     ('ios', 1, r'crypto pki trustpoint TP-self-signed-\d'),
+    ('ios', 1, r'\s+standby (?:\d+ )?(?:ip|ipv6|priority|preempt|authentication|timers|track|version)\b'),   # HSRP; en NX-OS es 'hsrp'
+    ('ios', 0, r'Building configuration\.\.\.'),
     ('dell_os10', 2, r'! ?Version 10\.\d+\.\d+'),
     ('dell_os10', 2, r'system-user linuxadmin\b'),
     ('dell_os10', 1, r'interface mgmt ?1/1/1\s*$'),

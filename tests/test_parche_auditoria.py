@@ -167,7 +167,18 @@ class TestC2Reintentos(Base):
         self.assertIn('step 10 · new/ left undeleted (OSError)', texto)
         self.assertIn('end · applied · code 0', texto)
         K.renombrar_160(kit)   # EN-P1 y EN-P2: lo que pide CFG-11, como en la reinstalación
-        self.assertEqual([g for g, c, _ in K.procesar_y_comprobar(kit) if c != 0], [])
+        # 1.8.0 (C-14): process.py analiza la captura del kit, que no dice de qué marca es: código 2 por ese aviso, con su paquete
+        # hecho. El parche no lo corre y su propio código sigue en 0
+        corridas = dict((g, (c, s)) for g, c, s in K.procesar_y_comprobar(kit))
+        self.assertEqual(dict((g, c) for g, (c, _s) in corridas.items()), {'process.py': 2, 'check.py': 0})
+        salida = corridas['process.py'][1]
+        self.assertIn('Package: ', salida)
+        self.assertNotIn(K.DANADA, salida)
+        registro, = glob.glob(os.path.join(glob.escape(kit), 'output', '*', 'local_only', 'run.log'))
+        with open(registro, encoding='utf-8') as fh:
+            avisos = [x for x in fh if x.startswith('WARNING: ')]
+        self.assertEqual(len(avisos), 1, avisos)
+        self.assertIn('Device lab-sw-02: the platform could not be identified', avisos[0])
         # REVERT con new/ sobrante: lo borra en su cierre
         self.ok(K.revertir(kit), P.arbol_base, kit)
         self.assertFalse(os.path.exists(nuevo))
