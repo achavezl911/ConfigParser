@@ -1027,7 +1027,9 @@ class TestUsuarioEnElPrompt(_Equipos):
                                      [('ise-1', 'ise-1')])
                     self.assertEqual(sorted(c['command'] for c in self.filas['commands']),
                                      sorted([comando.split(',')[0], 'show clock']))
-                    self.assertFalse(avisos)
+                    # C-14 (D-63): con la configuración sola no se sabe qué equipo es, y lo dice
+                    sin_plataforma = [x for x in avisos if 'the platform could not be identified' in x]
+                    self.assertEqual((avisos, len(sin_plataforma)), (sin_plataforma, int('running-config' in comando)))
 
     def test_dos_usuarios_en_dos_archivos(self):
         version = self.PRUEBAS['show version']
