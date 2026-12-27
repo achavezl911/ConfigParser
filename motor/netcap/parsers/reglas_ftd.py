@@ -7,7 +7,7 @@ import re
 from ..util import to_int
 
 
-# 1.8.0 (D-32): el equipo centra el título con guiones; si el nombre es largo no queda sitio para ellos. Es un título esté en la
+# 1.8.0: el equipo centra el título con guiones; si el nombre es largo no queda sitio para ellos. Es un título esté en la
 # columna que esté: ningún miembro de una lista se escribe así
 RULE_TITLE_RE = re.compile(r'^[^:]*?\[\s*Rule:\s*(.+?)\s*(?:\]-*)?$', re.I)
 SECTION_TITLE_RE = re.compile(r'^([-=]*)\[\s*(.+?)\s*\][-=]*$')
@@ -28,6 +28,14 @@ BODY_FIELDS = ('action', 'ise metadata', 'source ', 'destination ')   # los que 
 LAST_FIELDS = ('rule hits', 'variable set')   # los últimos campos de una regla: con uno de ellos, está entera
 TAIL_FIELDS = LAST_FIELDS + ('intrusion policy', 'safe search')   # los que pueden ir después de ellos
 TITLE, RULE_TITLE = '[', '[rule'
+# Lo que sigue vale para las dos fuentes de reglas del FMC: este comando y el PDF (motor/acp_politica.py).
+# Acciones que permiten, en minúsculas ('Fast-path' es como escribe FTD una regla Trust)
+PERMITS = ('allow', 'permit', 'trust', 'fastpath', 'fast-path', 'fast path', 'pass')
+NOT_SET = ('', 'any', 'none', 'no', 'disabled', 'n/a', '-')   # un campo con esto no trae nada
+# Campos que no dicen a qué tráfico toca la regla: qué se inspecciona, qué se registra y a dónde se manda. Otro que no se
+# conozca y traiga algo podría limitarla: cuenta como condición, nunca como any
+PLAIN_FIELD_RE = re.compile(r'^(?:action|comments?|description|(?:file|intrusion) policy|files|safe search|variable set|youtube edu|'
+                            r'rule (?:hits|id|index)|dc|beginning|end|(?:log|logging|send|syslog|snmp)(?: .*)?)$', re.I)
 
 
 def _acc_log_key(k):
@@ -61,7 +69,7 @@ def _line_keys(lines):
 
 
 class _Regla(object):
-    """Lee las líneas de una regla. Manda la columna (1.8.0, D-36): lo que está más a la derecha que los ':' de su campo
+    """Lee las líneas de una regla. Manda la columna (1.8.0): lo que está más a la derecha que los ':' de su campo
     sigue la lista, también una IPv6; a la altura de los campos y sin ':' empieza un encabezado (Users, URLs…)."""
 
     def __init__(self, rec, base):

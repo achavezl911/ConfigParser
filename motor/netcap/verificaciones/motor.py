@@ -125,8 +125,9 @@ class CheckEngine(Administracion, Cortafuegos, AccesoOT, Nat, Eventos, Tuneles, 
                 resto = motivo[len('evaluated'):] if motivo.startswith('evaluated') else motivo and '; ' + motivo
                 c['evaluated'], c['reason'] = 'no', fuentes.PARTE + fuentes.motivo(malas, otros) + resto
 
-    def cover_rules(self, device_id, check, views, base='evaluated'):
-        """Cobertura de una verificación que mira regla por regla: cuenta y nombra las que no se pudieron evaluar."""
+    @staticmethod
+    def rules_in_doubt(check, views):
+        """Las reglas que no se pudieron evaluar: (con algo sin resolver, sin dominio)."""
         fires = RULE_FIRES[check]
         unresolved, no_domain = [], []
         for v in views:
@@ -138,7 +139,13 @@ class CheckEngine(Administracion, Cortafuegos, AccesoOT, Nat, Eventos, Tuneles, 
             elif fires(dict(wide, **dict((k, set(DOMAINS)) for k in ('src_domains', 'dst_domains')
                                          if UNKNOWN_DOMAIN in wide[k] and k not in wide['own']))):
                 no_domain.append(v)
-        self.cover_partly(device_id, check, base, (unresolved, UNRESOLVED), (no_domain, NO_DOMAIN))
+        return unresolved, no_domain
+
+    def cover_rules(self, device_id, check, views, base='evaluated', *groups):
+        """Cobertura de una verificación que mira regla por regla: cuenta y nombra las que no se pudieron evaluar, después de
+        otros grupos (reglas, por qué)."""
+        unresolved, no_domain = self.rules_in_doubt(check, views)
+        self.cover_partly(device_id, check, base, *(groups + ((unresolved, UNRESOLVED), (no_domain, NO_DOMAIN))))
 
     def cover_partly(self, device_id, check, base, *groups):
         """Evaluada, o evaluada en parte si algún grupo (reglas, por qué) no está vacío."""

@@ -7,9 +7,10 @@ import re
 from ..constantes import PROTOCOL_NUMBERS
 from ..ipv4 import is_ipv4, make_net
 from ..parsers.cisco import port_number
+from ..parsers.reglas_ftd import NOT_SET
 
 
-# Lo que no se pudo leer nunca es any ni desaparece: queda 'unknown', un valor por cada miembro (1.8.0, D-22).
+# Lo que no se pudo leer nunca es any ni desaparece: queda 'unknown', un valor por cada miembro (1.8.0).
 UNREAD = 'unknown'
 UNREAD_PROTOCOL = 'object ?'   # norm_proto lo toma por un objeto sin resolver
 ACE_EXPANSION_CAP = 512
@@ -162,7 +163,7 @@ def _field(regla, nombre, read):
 
 def condicion(regla):
     """Lo que limita a la regla además de redes y puertos: '', 'time range' o 'application or URL'."""
-    keys = [k for k, vals in regla['fields'].items() if any(x.strip().lower() not in ('', 'any', 'none') for x in vals)]
+    keys = [k for k, vals in regla['fields'].items() if any(x.strip().lower() not in NOT_SET for x in vals)]
     if any(APPLICATION_RE.search(k) for k in keys):
         return 'application or URL'
     return 'time range' if any(TIME_RE.search(k) for k in keys) else ''

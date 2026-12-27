@@ -5,6 +5,7 @@ import hashlib
 import re
 
 from .parsers.asa_estado import anotar_failover, unidades_degradadas
+from .parsers.reglas_ftd import PERMITS
 from .redaccion.contexto import NUMEROS
 
 # =============================================================================
@@ -177,7 +178,7 @@ def _unidos(manda, otros):
 
 
 def _permite(r):
-    return [x.lower() for x in r.get('fields', {}).get('action', [])[:1]] in (['allow'], ['trust'], ['fastpath'], ['fast-path'])
+    return any(x.strip().lower() in PERMITS for x in r.get('fields', {}).get('action', [])[:1])
 
 
 def _sumar_reglas(partes):

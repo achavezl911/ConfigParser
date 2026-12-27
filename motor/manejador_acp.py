@@ -34,7 +34,7 @@ CAMPOS_NOMBRE = ('name', 'domain')   # de la configuración del reporte; lo dem�
 
 
 class _Tapador(object):
-    """1.8.0 (rc2): los textos de un reporte ya analizado, tapados antes de usarlos por el mismo lector que las capturas. Un texto
+    """1.8.0: los textos de un reporte ya analizado, tapados antes de usarlos por el mismo lector que las capturas. Un texto
     libre (descripción, comentario) se lee como una descripción; un nombre (regla, objeto, zona), como el nombre de una regla:
     igual en todos los lugares donde sale, porque las salidas se unen por él."""
 

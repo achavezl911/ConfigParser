@@ -447,7 +447,7 @@ def interfaz(nameif, **kw):
 
 def sin_acl(ifaces, meta=None, rows=()):
     dev = _Dev(ifaces=dict((x['nameif'], x) for x in ifaces), meta=meta or {}, rows=list(rows))
-    return [x['nameif'] for x in U.sin_acl_de_entrada(None, dev)]
+    return [x['nameif'] for x in U.sin_acl_de_entrada(dev)]
 
 
 class TestSinAcl(unittest.TestCase):

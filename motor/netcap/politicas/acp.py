@@ -10,7 +10,7 @@ from ..seudonimizacion import Pseudonymizer
 from ..modelo import DeviceData, determine_platform
 from ..dominios import domain_heuristic
 from .vistas import (ANY, FULL_PORTS, PORTED, UNREAD, NAce, _new_view, ace_covers, build_asa_views, build_ftd_views,
-                     build_pf_views, combine, join_services)
+                     build_pf_views, combine, join_services, passes_on)
 
 
 # =============================================================================
@@ -120,8 +120,9 @@ def register_acp_policies(run):
         basis = win['base_version']
         for e, pol in ranked[:-1]:
             e['evaluacion'] = ACP_REPLACED % win_e['info'].name
-            _acp_note(e['info'], 'policy not evaluated: replaced by %s (newer according to %s)'
-                      % (win_e['info'].name, basis))
+            tie = pol['clave_version'][0] and pol['clave_version'][0] == win['clave_version'][0]
+            _acp_note(e['info'], 'policy not evaluated: replaced by %s (%s)' % (
+                win_e['info'].name, 'same %s; the last file name is used' % basis if tie else 'newer according to %s' % basis))
             run.acp_status.append((e['info'].name, pol['politica'], ACP_REPLACED % win_e['info'].name))
         cli = _acp_cli_device(run, win)
         if cli:
@@ -336,7 +337,7 @@ def acp_check_reason(dev, views, check):
     """Motivo de cobertura del equipo virtual (D14: cuántas reglas "(disable)"; el PDF no trae el estado)."""
     n = len(views)
     dis = sum(1 for v in views if v['acp']['disable'])
-    base = 'evaluated from the PDF (%d %s' % (n, 'rule' if n == 1 else 'rules')   # TX-29
+    base = 'evaluated from the PDF (%d %s' % (n, 'rule' if n == 1 else 'rules')
     if dis:
         base += '; %d marked "(disable)" in their name, evaluated with informational severity: the PDF does not ' \
                 'show whether the rule is enabled' % dis
@@ -384,10 +385,13 @@ def _spans(a):
     return tuple(x for cover, _own in pairs for x in cover), tuple(x for _cover, own in pairs for x in own)
 
 
-def _passes_on(v):
-    """True si es una regla de prefiltro de un FTD que no decide: con Analyze, permit en la ACL (Fastpath es trust), las reglas de
-    acceso se evalúan después. Así son las de túneles que el sistema agrega con el 9998."""
-    return v['platform'] == 'cisco_ftd' and v['section'] == 'prefilter' and v['action'].lower() in ('permit', 'analyze')
+def _shadow_kind(v, found):
+    """Qué le hacen a una regla las que la tapan. Una de prefiltro que pasa el tráfico no hace lo mismo que una que lo bloquea."""
+    def effect(x):
+        return 'passes on' if passes_on(x) else x['is_permit']
+    if v.get('strange'):
+        return 'action not recognized'
+    return 'conflicting' if any(effect(c) != effect(v) for c in found) else 'redundant'
 
 
 def compute_shadowing(views):
@@ -402,7 +406,7 @@ def compute_shadowing(views):
     for acl, group in groups.items():
         group.sort(key=lambda x: x[0])
         for access in (True, False):   # a una regla de acceso no la tapa una de prefiltro que le pasa el tráfico
-            rows = [x for x in group if not x[1].conditional and not (access and _passes_on(x[2]))]
+            rows = [x for x in group if not x[1].conditional and not (access and passes_on(x[2]))]
             before[acl, access] = [_spans(a)[0] + (idx, a, v) for idx, a, v in rows]
     unread = set(v.get('acl') for v in views if any(a.unread() for a in v['aces']))
 
@@ -429,7 +433,7 @@ def compute_shadowing(views):
         found = coverers(v)
         if found:
             v['shadowed_by'] = _unique(c['object'] for c in found)
-            v['shadow_kind'] = 'conflicting' if any(c['is_permit'] != v['is_permit'] for c in found) else 'redundant'
+            v['shadow_kind'] = _shadow_kind(v, found)
         elif v.get('acl') in unread:
             found = coverers(v, True) or []
             blame = [x for x in found + [v] if x['category'] == 'user' and any(a.unread() for a in x['aces'])]

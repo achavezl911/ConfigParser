@@ -14,7 +14,7 @@ LOG_CLASSES = ('auth', 'bridge', 'ca', 'config', 'eigrp', 'email', 'ha', 'ids', 
                'vpdn', 'vpn', 'vpnc', 'vpnfo', 'vpnlb', 'webvpn')
 # Las líneas que encienden el envío: un filtro que quite alguna deja en duda si falta
 TRAP_LINES = tuple('%s %s' % (x, n) for x in (TRAP,) + tuple('logging class %s trap' % c for c in LOG_CLASSES) for n in LEVELS)
-# 1.8.0 (D-55): 'table' de una ruta por defecto 'tunneled'. Solo lleva lo que sale de los túneles: no es la salida del equipo
+# 1.8.0: 'table' de una ruta por defecto 'tunneled'. Solo lleva lo que sale de los túneles: no es la salida del equipo
 TUNNELED = 'tunneled'
 
 
@@ -63,7 +63,7 @@ def _se_veria(block, dev, lineas):
 
 
 def _apagados(block, dev, vistas, hosts, antes):
-    """1.8.0 (D-104): lo que está escrito pero apagado, en cualquier orden. Los 'logging host' se conservan y logging_off dice
+    """1.8.0: lo que está escrito pero apagado, en cualquier orden. Los 'logging host' se conservan y logging_off dice
     que no envían nada; logging_unseen, que un filtro pudo quitar la línea que los enciende. A un servidor solo le llega lo que
     diga 'logging trap' o 'logging class X trap'; en un FTD los eventos de las reglas salen por otro camino, y no se exige. Con
     'no snmp-server enable', las comunidades de esta configuración no se cargan."""
@@ -141,9 +141,6 @@ def _parse_asa_config(block, dev, ctx):
             elif k == ':' and s.startswith(': Serial Number:'):
                 dev.set_fact('serial', s.split(':', 2)[2].strip())
             elif k == 'access-list' and len(toks) >= 3:
-                for i, tok in enumerate(toks[:-1]):
-                    if tok in ('object-group', 'object'):
-                        dev.cfg['acl_object_refs'].append(toks[i + 1])
                 row = _config_acl_row(dev, toks, s, r, '%s:%s' % (block.file, block.line_start))
                 if row is not None:
                     dev.cfg['acl_config_rows'].append(row)
@@ -183,7 +180,7 @@ def _parse_asa_config(block, dev, ctx):
             elif k == 'clock' and len(toks) >= 3 and toks[1] == 'timezone':
                 dev.cfg['timezone'].append({'value': ' '.join(toks[2:]), 'ref': r})
             elif k == 'clock' and len(toks) >= 3 and toks[1] == 'summer-time':
-                dev.cfg['summer_time'].append({'value': ' '.join(toks[2:]), 'ref': r})   # 1.5.0 (D27)
+                dev.cfg['summer_time'].append({'value': ' '.join(toks[2:]), 'ref': r})   # 1.5.0
             elif k == 'tunnel-group' and len(toks) >= 4 and toks[2] == 'type':
                 dev.cfg['vpn_peers'].append({'value': toks[1], 'type': toks[3], 'ref': r})
             elif k == 'route' and (len(toks) >= 5 or len(toks) == 4 and toks[1].lower() == 'null0'):

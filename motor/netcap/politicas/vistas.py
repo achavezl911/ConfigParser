@@ -11,6 +11,7 @@ from ..ipv4 import RANGE_RE, make_net, make_net6, range_nets
 from ..dominios import all_domains, iface_domain
 from ..parsers.acl_cisco import IDENTITY
 from ..parsers.cisco import PORT_OPS, _take_port, port_number
+from ..parsers.reglas_ftd import NOT_SET, PERMITS, PLAIN_FIELD_RE
 from .acc import APPLICATION_RE, TIME_RE, condicion, filas
 from .pf_redes import PROPIO, TOPE_COMBINACIONES, Extremos, combinaciones, protocolos
 
@@ -41,13 +42,8 @@ KNOWN_PROTOCOLS = frozenset(PROTOCOL_NUMBERS.values()) | {
 BY_SERVICE = 'application or URL'   # la que da acc.condicion
 IDENTITY_FIELD_RE = re.compile(r'^(?:source|destination) (?!(?:zone|network|port)s?$)|^original client|'
                                r'\b(?:users?|vlans?|ise|sgts?|security groups?|tunnels?|device types?|locations?|realms?)\b')
-# Los que no dicen a qué tráfico toca la regla. Otro que no se conozca y traiga algo podría limitarla: nunca es any
-PLAIN_FIELD_RE = re.compile(r'^(?:(?:source|destination) (?:zone|network|port)s?|action|comments?|(?:file|intrusion) policy|'
-                            r'logging configuration|dc|beginning|end|files|rule hits|safe search|variable set|youtube edu)$')
-NO_VALUE = ('', 'any', 'none')
-NOT_SET = NO_VALUE + ('no', 'disabled', 'n/a', '-')   # en un campo que no se conoce
-# Acciones que permiten ('Fast-path' es como escribe FTD una regla Trust) y, por como empiezan, las que no; de otra no se sabe
-PERMITS = ('allow', 'permit', 'trust', 'fastpath', 'fast-path', 'fast path', 'pass')
+TRAFFIC_FIELD_RE = re.compile(r'^(?:source|destination) (?:zone|network|port)s?$')   # los que se leen como tráfico
+# Acciones que no permiten, por como empiezan; de otra que tampoco esté en PERMITS no se sabe
 NOT_PERMITS = ('analyze', 'monitor', 'match', 'block', 'interactive block', 'deny', 'reject', 'drop')
 UNKNOWN_ACTION = 'whose action is not recognized'   # motivo de la cobertura
 INCLUDE_RE = re.compile(r'\s*(?:i|inc|incl|inclu|includ|include|grep)\s+(?!-)(.*\S)\s*$')   # | include PATRÓN
@@ -417,21 +413,21 @@ def _finish_view_domains(run, dev, v):
     _read_view(run, dev, v)
 
 
-def _given(ar, nothing):
-    return [k for k, vals in ar['fields'].items() if any(x.strip().lower() not in nothing for x in vals)]
+def _given(ar):
+    return [k for k, vals in ar['fields'].items() if any(x.strip().lower() not in NOT_SET for x in vals)]
 
 
 def _unknown_fields(ar):
     """Campos con algún valor que no se conocen: no se sabe si limitan a la regla."""
-    return [k for k in _given(ar, NOT_SET) if not any(rx.search(k) for rx in (
-        PLAIN_FIELD_RE, IDENTITY_FIELD_RE, APPLICATION_RE, TIME_RE))]
+    return [k for k in _given(ar) if not any(rx.search(k) for rx in (
+        PLAIN_FIELD_RE, TRAFFIC_FIELD_RE, IDENTITY_FIELD_RE, APPLICATION_RE, TIME_RE))]
 
 
 def _limits(ar):
     """Condición de una regla de show access-control-config además de sus zonas, redes y puertos; '' si no tiene. Manda la de
     servicio, porque impide afirmar más cosas que la de identidad; un campo que no se conoce cuenta como ella."""
     return condicion(ar) or (BY_SERVICE if _unknown_fields(ar) else
-                             IDENTITY if any(IDENTITY_FIELD_RE.search(k) for k in _given(ar, NO_VALUE)) else '')
+                             IDENTITY if any(IDENTITY_FIELD_RE.search(k) for k in _given(ar)) else '')
 
 
 def _may_be(v, ar):
@@ -468,6 +464,22 @@ def _pair_rules(views, rules):
     return pairs
 
 
+def passes_on(v):
+    """True si es una regla de prefiltro de un FTD que no decide: con Analyze, permit en la ACL (Fastpath es trust), las reglas de
+    acceso se evalúan después. No permite nada ni tapa a una de acceso. Así son las de túneles que el sistema agrega con el 9998."""
+    return v['platform'] == 'cisco_ftd' and v['section'] == 'prefilter' and v['action'].lower() in ('permit', 'analyze')
+
+
+def _default_rule(views):
+    """La vista de la acción por defecto en la ACL, o None: la última con el nombre que le pone el sistema y que toma todo el
+    tráfico. Una regla del usuario puede llamarse igual."""
+    named = [v for v in views if v['name'] == 'DEFAULT ACTION RULE' and v['section'] not in ('prefilter', 'Mandatory')]
+    if named and all(a.proto is None and a.src in (ANY, ANY6) and a.dst in (ANY, ANY6) and not (a.src_if or a.dst_if or a.condition)
+                     for a in named[-1]['aces']):
+        return named[-1]
+    return None
+
+
 def _acl_views(dev, acl_name):
     """Vistas de la ACL CSM_FW_ACL_ de un FTD, una por rule-id y en su orden."""
     meta = dev.acl_meta[acl_name]
@@ -494,11 +506,11 @@ def _acl_views(dev, acl_name):
             v['parents'].append(r)
         if r['row_type'] != 'remark' and not v['acl_action']:
             v['acl_action'] = r['action']
+    default = _default_rule(list(views.values()))
     for rid, v in views.items():
-        up = v['name'].upper()
-        if v['section'] == 'prefilter' and (rid == '9998' or 'DEFAULT TUNNEL ACTION RULE' in up):
+        if v['section'] == 'prefilter' and (rid == '9998' or 'DEFAULT TUNNEL ACTION RULE' in v['name'].upper()):
             v['category'] = 'prefilter_system'
-        elif up == 'DEFAULT ACTION RULE':
+        elif v is default:
             v['category'] = 'default'
         hits = [r['hitcnt'] for r in v['acl_rows'] if r.get('hitcnt') is not None]
         if hits:
@@ -542,7 +554,7 @@ def build_ftd_views(run, dev):
         views.append(v)
     for v in views:
         v['policy'] = v['policy'] or acc.get('policy', '')
-        v['is_permit'] = v['action'].strip().lower() in PERMITS
+        v['is_permit'] = v['action'].strip().lower() in PERMITS and not passes_on(v)
         _finish_view_domains(run, dev, v)
         for a in v['aces'] if v['strange'] else ():
             a.conditional = True   # no se sabe si decide: no tapa a otra regla

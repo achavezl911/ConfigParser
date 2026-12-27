@@ -31,6 +31,11 @@ DEFAULT_PERMITS_RE = re.compile(r'allow|trust|fast[ -]?path|permit|monitor|intru
 DEFAULT_BLOCKS_RE = re.compile(r'\W*(?:access control\s*:\s*)?(?:(?:interactive )?block|deny|drop|reject)', re.I)
 
 
+def _known_default(action):
+    """True si se sabe qué hace esa acción por defecto."""
+    return bool(DEFAULT_PERMITS_RE.search(action) or DEFAULT_BLOCKS_RE.match(action))
+
+
 def insecure_services(v):
     """Servicios inseguros (FW-04) que permite una vista."""
     ports = INSECURE_PORTS + ([INSECURE_HTTP] if v['dst_domains'] & set(INSECURE_HTTP_TARGET_DOMAINS) else [])
@@ -162,7 +167,7 @@ class Cortafuegos(object):
                     sev = 'critical' if crit else 'high'
                     pfr = v.get('pf')
                     if pfr:
-                        # C-18: la regla sale de pfctl -sr; sin mapa de zonas, la interfaz en lugar de UNKNOWN
+                        # la regla sale de pfctl -sr; sin mapa de zonas, la interfaz en lugar de UNKNOWN
                         src = '/'.join(sorted(v['src_domains'] - {UNKNOWN_DOMAIN})) or \
                             ('interface %s' % pfr['interface'] if pfr['interface'] else 'any interface')
                         dst = '/'.join(sorted(v['dst_domains'] - {UNKNOWN_DOMAIN})) or 'any'
@@ -280,8 +285,8 @@ class Cortafuegos(object):
             unseen = [v for v in user_views if acc and not v.get('acc_ref') and v['acl_action'] != 'trust']
             out = set(id(v) for v in unseen)
             seen = [c for v, c in zip(views, to_cover) if id(v) not in out]
-            self.cover_actions(did, 'FW-06', seen, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated')
-            self.cover_also(did, 'FW-06', [v for v in unseen if v['is_permit'] or not v['action']], NO_IPS)
+            self.cover_actions(did, 'FW-06', seen, acp_check_reason(dev, views, 'FW-06') if acp else 'evaluated',
+                               ([v for v in unseen if v['is_permit'] or not v['action']], NO_IPS))
             for v in seen:
                 if v['category'] == 'user' and _fires_fw06(v):
                     self.add('FW-06', 'medium', did, v['object'], 'Rule "%s" permits traffic between domains (%s -> %s) '
@@ -292,18 +297,13 @@ class Cortafuegos(object):
         else:
             self.cover(did, 'FW-06', False, no_acc)
         # FW-09
-        if dev.platform == 'cisco_ftd' and dev.acc and dev.acc.get('default_action'):
-            da = dev.acc['default_action']
-            self.cover_default(did, da, 'evaluated')
+        defaults = self._default_actions(dev, views, vconf)
+        if defaults:
+            da, policy, where, base, conf = next((x for x in defaults if _known_default(x[0])), defaults[0])
+            known = _known_default(da)
+            self.cover(did, 'FW-09', known, base if known else 'the default action "%s" is not recognized' % da)
             if DEFAULT_PERMITS_RE.search(da):
-                self.add('FW-09', 'critical', did, 'default action', 'Default action of policy "%s": %s.'
-                         % (dev.acc.get('policy', ''), da), dev.acc.get('default_action_ref') or dev.acc['ref'])
-        elif acp and dev.acp.get('accion_por_defecto'):
-            da = dev.acp['accion_por_defecto']
-            self.cover_default(did, da, 'evaluated from the PDF (Default Action)')
-            if DEFAULT_PERMITS_RE.search(da):
-                self.add('FW-09', 'critical', did, 'default action', 'Default action of policy "%s": %s.'
-                         % (dev.acp['politica'], da), acp_ref(dev.acp['referencia_defecto']))
+                self.add('FW-09', 'critical', did, 'default action', 'Default action of policy "%s": %s.' % (policy, da), where, conf=conf)
         elif dev.platform == 'pfsense' and dev.pf_rules and 'pf_rules_full' not in dev.flags:
             self.cover(did, 'FW-09', False, 'rules captured with a filter (pfctl -s rules | ...): the default block rule '
                        'cannot be asserted as missing')
@@ -319,29 +319,29 @@ class Cortafuegos(object):
             self.cover(did, 'FW-09', False, noapl if not is_fw else 'no default action captured')
         self.unapplied_acls(dev, views)
 
-    def cover_also(self, did, check, rules, why):
-        """Suma un grupo de reglas al motivo de la cobertura que se acaba de escribir."""
-        if rules:
-            base = self.coverage.pop()['reason']
-            self.cover_partly(did, check, base[len(fuentes.PARTE):] if base.startswith(fuentes.PARTE) else base, (rules, why))
+    @staticmethod
+    def _default_actions(dev, views, confidence):
+        """[(acción por defecto, política, evidencia, motivo si se evalúa, confianza)] de lo capturado: la del PDF; o la de show
+        access-control-config y después la última regla de la ACL, si es la del sistema (vistas._default_rule)."""
+        if dev.platform == ACP_PLATFORM:
+            acp = dev.acp
+            return [(acp['accion_por_defecto'], acp['politica'], acp_ref(acp['referencia_defecto']),
+                     'evaluated from the PDF (Default Action)', None)] if acp.get('accion_por_defecto') else []
+        if dev.platform != 'cisco_ftd':
+            return []
+        acc = dev.acc or {}
+        out = [(acc['default_action'], acc.get('policy', ''), acc.get('default_action_ref') or acc['ref'], 'evaluated',
+                None)] if acc.get('default_action') else []
+        return out + [(v['acl_action'], v['policy'], v['ref'], 'evaluated', confidence(v))
+                      for v in [v for v in views if v['acl_action']][-1:] if v['category'] == 'default']
 
-    def cover_actions(self, did, check, views, base):
+    def cover_actions(self, did, check, views, base, *groups):
         """cover_rules; y las reglas con una acción que no se conoce, si darían el hallazgo siendo un permiso, con ese motivo."""
-        strange = []
-        for v in views:
-            if v['strange']:
-                self.cover_rules(did, check, [v])
-                strange += [v] * (self.coverage.pop()['evaluated'] != 'yes')
-        self.cover_rules(did, check, [v for v in views if not v['strange']], base)
-        self.cover_also(did, check, strange, UNKNOWN_ACTION)
-
-    def cover_default(self, did, action, base):
-        """FW-09: evaluada solo si se sabe qué hace la acción por defecto."""
-        known = DEFAULT_PERMITS_RE.search(action) or DEFAULT_BLOCKS_RE.match(action)
-        self.cover(did, 'FW-09', bool(known), base if known else 'the default action "%s" is not recognized' % action)
+        strange = [v for v in views if v['strange'] and any(self.rules_in_doubt(check, [v]))]
+        self.cover_rules(did, check, [v for v in views if not v['strange']], base, *(groups + ((strange, UNKNOWN_ACTION),)))
 
     def unapplied_acls(self, dev, views):
-        """1.8.0 (D-12): con una configuración parcial no se sabe si esas ACL están aplicadas, o si solo donde se vio: lo que se
+        """1.8.0: con una configuración parcial no se sabe si esas ACL están aplicadas, o si solo donde se vio: lo que se
         miró regla por regla queda en parte. Va después de cada método que mira las reglas; no repite el aviso."""
         acls = sorted(set(v['acl'] for v in views if v['unapplied']))
         why = 'access-group not fully captured for %s%s' % (

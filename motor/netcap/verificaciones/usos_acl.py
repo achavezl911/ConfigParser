@@ -171,13 +171,13 @@ def _es_uso(toks, low, i, otros):
     return not (toks[i].isdigit() or toks[i] in otros or low[0] in TRAS_OTRO)
 
 
-def sin_acl_de_entrada(run, dev):
+def sin_acl_de_entrada(dev):
     """Interfaces de datos del ASA sin ninguna ACL de entrada (FW-12), en el orden de la configuración.
 
     Cuenta la que toma su IPv4 por DHCP o PPPoE ('ip_dynamic'): suele ser la externa. También las que pasan tráfico sin IPv4
     propia: con IPv6, o en un puente ('bridge-group'; hasta la 8.3, todas las de un equipo transparente). La ACL del BVI
     vale para las de su puente. No protegen una interfaz las ACL ethertype o webtype, que no filtran IP, ni las aplicaciones
-    'control-plane' (meta['cp_only']), que solo filtran el tráfico hacia el propio equipo. run no se usa hoy: FW-12 vale para todo dominio.
+    'control-plane' (meta['cp_only']), que solo filtran el tráfico hacia el propio equipo.
     """
     otra_clase = set(r['acl'] for r in dev.acl_rows if r.get('acl_kind') in _SIN_FILTRO_IP)
     con_acl = set()

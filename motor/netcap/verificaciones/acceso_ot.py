@@ -95,7 +95,7 @@ def direcciones_propias(dev):
 
 
 def _es_propia(dst, propias):
-    """True si el destino es una dirección del propio cortafuegos: una regla hacia él no llega a la planta (D-94)."""
+    """True si el destino es una dirección del propio cortafuegos: una regla hacia él no llega a la planta."""
     if isinstance(dst, str):
         return dst == PROPIO
     return dst.prefixlen == dst.max_prefixlen and str(dst.network_address) in propias

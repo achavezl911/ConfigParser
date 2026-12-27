@@ -16,7 +16,7 @@ from .modelo import expand_iface, iface_key
 from .parsers.comunes import TZ_OFFSETS, expand_vlan_list, nombre_iface
 from .parsers.cisco import config_iface_vrf, config_syslog_server
 from .parsers.conmutacion import config_span
-from .politicas.vistas import entry_ifs
+from .politicas.vistas import entry_ifs, passes_on
 from .consolidacion import interface_management_ip
 
 
@@ -368,7 +368,7 @@ def build_segmentation(run, devices, flows):
         for v in run.rule_views.get(dev.device_id, []):
             if v['category'] not in ('user', 'default'):
                 continue
-            action = _action_label(v['action'])
+            action = 'Analyze' if passes_on(v) else _action_label(v['action'])
             svcs = ['%s/%s' % (p, lo if lo == hi else '%d-%d' % (lo, hi)) for p, lo, hi in v['services']] or ['any']
             szones = v['src_zones'] or sorted(set(a.src_if for a in v['aces'] if a.src_if)) or \
                 sorted(set(x.lower() for x in entry_ifs(v['applied']))) or ['any']

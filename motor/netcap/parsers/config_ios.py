@@ -408,7 +408,7 @@ def _parse_ios_config(block, dev, ctx):
                 if cur_if['interface'] not in v['interfaces']:
                     v['interfaces'].append(cur_if['interface'])
             elif toks[:3] == ['switchport', 'access', 'vlan'] and len(toks) > 3:
-                if cur_if.get('switchport_mode') != 'trunk':   # 1.8.0 (R06-6): OS10 la escribe después de 'mode trunk'
+                if cur_if.get('switchport_mode') != 'trunk':   # 1.8.0: OS10 la escribe después de 'mode trunk'
                     cur_if['vlan'] = toks[3]
                 cur_if['access_vlan'] = toks[3]
                 cur_if.setdefault('vlan_ref', r)
