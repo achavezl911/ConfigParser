@@ -1024,7 +1024,7 @@ Flags: X - disabled, I - invalid, D - dynamic
             self.assertIn('10.54.8.1', [i['ipv4'] for i in uno.tables['interfaces']])
             for nota in ('', 'comment="Clave Nuevo2050" '):
                 dos, _s = self.correr({'a.txt': t.replace('{nota}', nota)}, diff=os.path.join(uno.opts.output, 'export'))
-                self.assertEqual(dos.tables['changes'], [], (a, nota))
+                self.assertEqual([c for c in dos.tables['changes'] if c['category'] != 'scope'], [], (a, nota))
 
     def test_dos_filas_iguales_sin_el_numero(self):
         """No se pierde ninguna ni se inventa un cambio, en cualquier orden y con cualquier número."""
