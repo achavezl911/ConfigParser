@@ -17,7 +17,7 @@ from .util import fs_path, host_key, observe, ref, sha256_file, to_int
 from .firmas import DE_FABRICA, LINEAS_IDENTIDAD_RE, Huella, agrupar, es_config_asa
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
-from .modelo import DeviceData, _is_later, _newest
+from .modelo import _ADMIN_DOWN, DeviceData, _is_later, _newest, oper_class
 from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, filas_csv, parse_fmc_port, parse_fmc_protocol
 from .segmentacion import FileProcessor
 
@@ -293,7 +293,11 @@ class Run(object):
         for k, vistas in (dev.oper_seen or {}).items():
             rec = dev.ifaces.get(k)
             vistas = [x for x in vistas if (k, x[2]) in detalles] or vistas   # pfSense: 'status:' dice más que las banderas
-            caidas = [x for x in vistas if x[1] in ('down', 'notconnect')]   # apagada a mano no cuenta (_oper_seen)
+            apagadas = [x for x in vistas if x[1] == _ADMIN_DOWN]
+            caidas = [x for x in vistas if oper_class(x[1]) in ('down', 'notconnect')]   # apagada a mano no cuenta (_oper_seen)
+            if apagadas and 'estado_dell' in dev.flags:   # 'Down' de show interfaces status: Dell lo escribe también de una apagada
+                vistas = [x for x in vistas if x[1] != 'notconnect']
+                caidas = [x for x in caidas if x in vistas] or (apagadas if vistas == apagadas else [])
             if rec is None or rec['oper'] == 'err-disabled' or not caidas:
                 continue
             otras = [x for x in vistas if x not in caidas]

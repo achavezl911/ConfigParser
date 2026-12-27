@@ -425,6 +425,7 @@ def parse_ios_int_status(block, dev, ctx):
                 # Dell OS9/OS10 (validado=no): Port Description Status Speed Duplex [Mode] Vlan
                 header = {'name': tt.index('Description'), 'status': tt.index('Status'), 'vlan': tt.index('Vlan'),
                           'dell': True}
+                dev.flags.add('estado_dell')
             if header:   # los campos de una fila entera: hasta Vlan en Dell; en las demás, sin Type, que puede faltar
                 header['fields'] = len(tt[header['status']:header['vlan']].split()) + 1 if header.get('dell') else 4
             continue

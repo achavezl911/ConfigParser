@@ -9,11 +9,13 @@ from tests.netcap import test_c08, test_c14, test_c15, test_c17, test_cor5
 from tests.netcap.test_cor5 import config_ios
 from netcap.dominios import DomainResolver  # noqa: E402
 from netcap.ipv4 import make_net  # noqa: E402
+from netcap.modelo import oper_class  # noqa: E402
 from netcap.verificaciones.eventos import flow_rows  # noqa: E402
 
 comparacion, comando = test_c17.C, test_c17.comando
 DELL_OS9 = ('Dell Real Time Operating System Software\nDell Operating System Version:  2.0\n'
             'Dell Application Software Version:  9.14(2.4)\nSystem Type: S4048-ON')
+DELL_OS10 = 'Dell EMC Networking OS10 Enterprise\nOS Version: 10.5.2.4\nSystem Type: S4148F-ON'
 REGLA = ('<rule><type>pass</type><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><any></any></source>'
          '<destination><address>%s</address><port>23</port></destination></rule>')
 
@@ -86,6 +88,38 @@ class TestVlanDeUnaSvi(test_cor5._Copias):
         filas = test_c08.DELL + [test_c08.fila_dell('', n, 'Active', d, 'T Te 1/2') for n, d in (('45', 'SALA 2'), ('46', ''))]
         run = self.corre(test_c14.cap('D9', ('show version', DELL_OS9), ('show vlan', '\n'.join(filas))))
         self.assertEqual([(r['vlan'], r['name']) for r in run.tables['vlans']], [('45', 'SALA 2'), ('46', '')])
+
+
+class TestSinEnlace(test_c14._Equipos):
+    """C-08 con C-14: el estado de un puerto cuando la configuración y las demás salidas vienen en archivos distintos."""
+    CONFIG = {'OS9': (DELL_OS9, '! Version 9.14(2.4)\nhostname D9\ninterface TenGigabitEthernet 1/1\n ip address 10.94.1.2/24\n%s!\nend'),
+              'OS10': (DELL_OS10, '! Version 10.5.2.4\nhostname D9\ninterface ethernet1/1/1\n%s no switchport\n ip address 10.94.1.2/24\n!\nend')}
+    ESTADO = {'OS9': ('show interfaces status', 'Port                 Description  Status Speed        Duplex Vlan\n'
+                      'Te 1/1                            %-6s Auto         Auto   --'),
+              'OS10': ('show interface status', 'Port            Description     Status   Speed    Duplex   Mode Vlan Tagged-Vlans\n'
+                       'Eth 1/1/1                       %-8s 0        full     -')}
+
+    def dell(self, sistema, apagado, estado):
+        version, config = self.CONFIG[sistema]
+        comando_, tabla = self.ESTADO[sistema]
+        return {'A': test_c14.cap('D9', ('show version', version), ('show running-config', config % apagado)),
+                'B': test_c14.cap('D9', (comando_, tabla % estado))}
+
+    def test_down_de_dell_y_shutdown(self):
+        """Dell escribe 'Down' también de un puerto apagado: no contradice el shutdown. Sin shutdown, sigue siendo una falla."""
+        for sistema in ('OS9', 'OS10'):
+            for apagado, admin, hay in ((' shutdown\n', 'down', []), (' no shutdown\n', 'up', [sistema])):
+                def mira(run):
+                    self.assertEqual([sistema for _x in self.salen(run, 'ST-03')], hay)
+                    self.assertEqual([i['admin_status'] for i in run.tables['interfaces']], [admin])
+                self.en_todos_los_ordenes(self.dell(sistema, apagado, 'Down'), {'d9': ['A', 'B']}, mira)
+
+    def test_estado_recortado(self):
+        """NX-OS corta 'notconnect' en la novena letra: es una captura que la vio caída, igual que con la palabra entera."""
+        for palabra in ('notconnec', 'notconnect'):
+            textos = {'A': test_c14.sw(test_c14.A, test_c14.puerto('connected')), 'B': test_c14.sw('', test_c14.puerto(palabra))}
+            for run in self.en_todos_los_ordenes(textos, {'sw1': ['A', 'B']}):
+                self.assertEqual([oper_class(i['oper_status']) for i in run.tables['interfaces']], ['notconnect'])
 
 
 class TestMapasDeZonas(unittest.TestCase):
