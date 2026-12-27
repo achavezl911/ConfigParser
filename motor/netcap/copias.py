@@ -820,5 +820,6 @@ def elegir_copias(run, dev, hallazgos):
     _elegir_salida(run, dev, [c for c in copias if c.block.parser_name not in CONFIG + ACL], hallazgos)
     cortadas = _elegir_acl(run, dev, [c for c in copias if c.block.parser_name in ACL], hallazgos)
     _suplir_con_config(run, dev, config, copias, cortadas)
+    dev.choose_opers()   # la configuración ya leída pudo apagar un puerto que otra sesión vio de otra forma
     _limpiar_interfaces(run, dev)
     dev.dedupe_lists()

@@ -100,6 +100,19 @@ def _oper_seen(rec, times):
              rec['oper'] or 'down', rec['admin'])]
 
 
+def _session_seen(dev):
+    """{interfaz: _oper_seen} de una sesión. Al unir, su configuración aún espera en dev.copias: apaga un puerto igual que si ya se
+    hubiera leído. La guardada, solo si no hay otra."""
+    times = _capture_times(dev)
+    copias = [c for c in dev.copias if c.cb and not c.guardada] or [c for c in dev.copias if c.cb]
+    out = {}
+    for k in dict.fromkeys(list(dev.ifaces) + [k for c in copias for k in c.ifaces]):
+        suyas = [c.ifaces[k] for c in copias if k in c.ifaces]
+        rec = dev.ifaces.get(k) or suyas[-1]
+        out[k] = _oper_seen(dict(rec, admin='down') if any(x['admin'] == 'down' for x in suyas) else rec, times)
+    return out
+
+
 def _newest(x):
     """Para elegir siempre la misma fila de oper_seen entre varias, sin importar en qué orden se leyeron."""
     return x[0][-1:], x[1], x[3], x[4], x[2]
@@ -297,6 +310,12 @@ class DeviceData(object):
         if self.config_scope() != 'completa':
             self.flags.discard('config_complete')
 
+    def choose_opers(self):
+        """El estado de cada interfaz entre las sesiones que la vieron (_choose_oper). Con una sola sesión no hay qué elegir."""
+        for k, seen in (self.oper_seen or {}).items():
+            if k in self.ifaces:
+                _choose_oper(self.ifaces[k], seen)
+
     def merge(self, other):
         """Une los datos de otra sesión del mismo equipo. Si las dos traen una configuración completa o filtrada
         distinta, se evalúa la más reciente ('Last configuration change'; con la misma marca, la completa gana a la
@@ -305,8 +324,7 @@ class DeviceData(object):
         mine, theirs = self.latest_full_config(), other.latest_full_config()
         for dev in (self, other):   # antes de quitar la configuración reemplazada
             if dev.oper_seen is None:
-                times = _capture_times(dev)
-                dev.oper_seen = dict((k, _oper_seen(rec, times)) for k, rec in dev.ifaces.items())
+                dev.oper_seen = _session_seen(dev)
         other_newer = False
         if mine and theirs and mine['sig'] != theirs['sig']:
             short, long_ = sorted((mine['body'], theirs['body']), key=len)
@@ -357,8 +375,7 @@ class DeviceData(object):
         for k, seen in other.oper_seen.items():
             mine = self.oper_seen.setdefault(k, [])
             mine.extend(x for x in seen if x not in mine)
-            if k in self.ifaces:
-                _choose_oper(self.ifaces[k], mine)
+        self.choose_opers()
         for k, v in other.vrfs.items():
             self.vrfs.setdefault(k, v)
         for k, v in other.acl_meta.items():
