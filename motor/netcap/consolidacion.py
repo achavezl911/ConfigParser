@@ -437,6 +437,7 @@ def finalize_device(run, dev):
                     if net is not None and ip in net and net.prefixlen < 32:
                         rec['prefix_len'] = net.prefixlen
                         break
+    run.resolver.learn(dev)   # C-15: sus nombres completos y si nombra libremente, para zones_map
     for rec in dev.ifaces.values():
         dom, src = run.resolver.resolve_iface(dev.device_id, rec)
         rec['domain'], rec['domain_source'] = dom, src

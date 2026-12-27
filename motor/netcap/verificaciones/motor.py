@@ -174,6 +174,8 @@ def hallazgos_de(run, dev, parte):
         parte.config_blocks, parte.objects = dev.config_blocks, dev.objects
     parte.prompt_families, parte.platform_hits = dev.prompt_families, dev.platform_hits | parte.platform_hits
     parte.platform = determine_platform(parte)
+    dev.platform = parte.platform   # C-15: con esto se leen sus filas de zones_map; finalize_device repite las dos cosas
+    run.resolver.learn(dev)
     for rec in parte.ifaces.values():
         rec['domain'], rec['domain_source'] = run.resolver.resolve_iface(dev.device_id, rec)
     eng, notas = CheckEngine(run), list(run.counter_notes)

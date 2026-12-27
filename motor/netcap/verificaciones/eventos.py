@@ -98,7 +98,7 @@ def flow_rows(run):
         def dom(zone, ip):
             if zone:
                 d, s = run.resolver.resolve_zone(did, zone)
-                if d != UNKNOWN_DOMAIN:
+                if d != UNKNOWN_DOMAIN or s:   # C-15: con fuente, su fila de zones_map no se pudo aplicar
                     return d, s == INFERRED_SOURCE
             return (run.resolver.by_ip(ip) if is_ipv4(ip) else None) or UNKNOWN_DOMAIN, False
 

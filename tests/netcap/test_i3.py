@@ -1,12 +1,18 @@
 # -*- coding: utf-8 -*-
 """ConfigParser 1.8.0 (I-3): lo que solo se puede probar con varias tareas juntas. Solo muestras sintéticas."""
 
+import types
 import unittest
 
-from tests.netcap import test_c17, test_cor5
+from tests.netcap import test_c15, test_c17, test_cor5
 from tests.netcap.test_cor5 import config_ios
+from netcap.dominios import DomainResolver  # noqa: E402
+from netcap.ipv4 import make_net  # noqa: E402
+from netcap.verificaciones.eventos import flow_rows  # noqa: E402
 
 comparacion, comando = test_c17.C, test_c17.comando
+REGLA = ('<rule><type>pass</type><interface>wan</interface><ipprotocol>inet</ipprotocol><protocol>tcp</protocol><source><any></any></source>'
+         '<destination><address>%s</address><port>23</port></destination></rule>')
 
 
 class TestComparacionConNombresTapados(unittest.TestCase):
@@ -58,6 +64,35 @@ class TestCopiasDeLaConfiguracion(test_cor5._Copias):
         for como, run in self.en_cada_orden(self.equipo, (self.CMD, plana), (self.CMD, texto)):
             self.assertEqual([(r['interface'], r['ipv4']) for r in run.tables['interfaces']], [('Vlan44', '10.94.2.1')], como)
             self.assertEqual((self.hallazgos(run), self.cobertura(run)), (self.hallazgos(sola), self.cobertura(sola)), como)
+
+
+class TestMapasDeZonas(unittest.TestCase):
+    """C-15 con COR-5: para elegir entre dos configuraciones que se contradicen, las filas de zones_map ya cuentan."""
+    correr = test_c15.TestDePuntaAPunta.correr
+
+    def test_gana_la_configuracion_del_hallazgo_mas_grave(self):
+        def captura(destino, *reglas):
+            xml = '\n'.join(test_c15.XML) % ('igb1.20', destino)
+            filtro = ['<filter>'] + [REGLA % x for x in reglas] + ['</filter>', '<aliases>']
+            return '[2.7.2-RELEASE][admin@pf-c15.planta.local]/root: cat /cf/conf/config.xml\n%s\n' % xml.replace('<aliases>', '\n'.join(filtro))
+        ot, it = captura('10.120.5.7'), captura('10.110.0.7', '10.110.0.8', '10.110.0.9')
+        filas = ['pf-c15.planta.local,PLANTA,OT\n', 'pf-c15.corp.local,PLANTA,IT\n']
+        fin = '[2.7.2-RELEASE][admin@pf-c15.planta.local]/root: \n'
+        for texto in (ot + it + fin, it + ot + fin):
+            for mapa in (filas[:1], filas, filas[::-1]):
+                run = self.correr(texto, '*,WAN,EXTERNAL\n' + ''.join(mapa))
+                self.assertEqual([f['severity'] for f in run.tables['finding_items'] if f['check'] == 'FW-07'], ['critical'], mapa)
+                self.assertEqual([x for x in run.logs if 'was not applied' in x], [], mapa)
+
+    def test_una_zona_de_eventos_con_su_fila_en_duda(self):
+        """Si la fila de la zona no se pudo aplicar, no vale el dominio de la red: queda UNKNOWN. Sin fila, sí vale."""
+        acc = dict(connections=1, initiator_bytes=1, responder_bytes=1, first_seen='', last_seen='', apps=(), ref='a.csv:2')
+        clave = ('ftd1', 'CELDA', 'AFUERA', '10.120.5.7', '10.110.0.9', 'tcp', 502, 'Allow', 'r1')
+        dudosa = [('ftd1.planta.local', 'celda', 'OT'), ('ftd1.corp.local', 'celda', 'IT')]
+        for zonas, quiere in ((dudosa, ('UNKNOWN', 'IT')), ([], ('OT', 'IT')), ([('*', 'celda', 'IT')], ('IT', 'IT'))):
+            redes = [(make_net('10.120.0.0/16'), 'OT'), (make_net('10.110.0.0/16'), 'IT')]
+            fila, = flow_rows(types.SimpleNamespace(flows={clave: acc}, resolver=DomainResolver(zonas, redes)))
+            self.assertEqual((fila['src_domain'], fila['dst_domain']), quiere, zonas)
 
 
 if __name__ == '__main__':
