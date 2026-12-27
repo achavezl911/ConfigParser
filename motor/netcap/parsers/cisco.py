@@ -14,7 +14,7 @@ from ..util import _unique, norm_space, normalize_cisco_timestamp, strip_version
 from .acl_cisco import PORT_OPS, _take_port, leer_ace, port_number, sin_alias, tabla_names
 from .asa_estado import leer_failover
 from .comunes import (IFACE_NAME_RE, RANCID_HEADER_RE, _cmd_vrf, _kv_dict, _new_neighbor, anotar_oper, iface_shown,
-                      norm_oper, port_state, ports_shown, route_table_shown)
+                      nombre_iface, norm_oper, port_state, ports_shown, route_table_shown)
 from .config_asa import _parse_asa_config
 from .config_ios import _parse_ios_config, _parse_rancid_cisco_header, config_iface_vrf, config_syslog_server
 from .nat_cisco import leer_nat_detail
@@ -57,7 +57,7 @@ def _parse_asa_version(block, dev, ctx, mate):
                 ctx.platform('cisco_asa')
             n += 1
             continue
-        m = re.match(r'^Hardware:\s+([^,]+),', s)
+        m = re.match(r'^Hardware:\s+([^,]+)', s)   # en Firepower, el modelo va solo: la memoria está en la línea siguiente
         if m:
             dev.set_fact(prefix + 'hw_model', m.group(1).strip())
             n += 1
@@ -213,9 +213,7 @@ def _parse_ios_version(block, dev, ctx):
         serial_by_switch.setdefault(star if star is not None else 1, first_serial)
     if stack_rows:
         for num, model, _ver, is_star in sorted(stack_rows):
-            dev.units.append({'unit': 'switch %d' % num, 'model': model, 'serial': serial_by_switch.get(num, ''),
-                              'ha_role': '', 'ha_state': '',
-                              'source': 'show version', 'ref': block.ref()})
+            _stack_unit(dev, 'switch %d' % num, model, serial_by_switch.get(num, ''), block.ref())
         if len(stack_rows) > 1:
             dev.set_fact('ha_mode', 'stack (%d)' % len(stack_rows))
     elif first_serial or dev.facts.get('board_id'):
@@ -225,6 +223,20 @@ def _parse_ios_version(block, dev, ctx):
     if lic:
         dev.set_fact('license', '; '.join(_unique(lic)))
     return n
+
+
+def _stack_unit(dev, unit, model, serial, ref_):
+    """Miembro de una pila según show version. Si 'show switch' ya lo puso, se completa esa fila, que queda igual que si las
+    salidas vinieran al revés. Con otra serie es otro equipo, y si solo lo dice el respaldo RANCID, lo une finalize_device."""
+    for u in dev.units:
+        if u['unit'] == unit and u.get('source') in ('show switch', 'show version') and \
+                all(not old or not new or old == new for old, new in ((u['serial'], serial), (u['model'], model))):
+            u.update(model=u['model'] or model, serial=u['serial'] or serial)
+            if u['source'] == 'show switch':
+                u.update(source='show version', ref=ref_)
+            return
+    dev.units.append({'unit': unit, 'model': model, 'serial': serial, 'ha_role': '', 'ha_state': '',
+                      'source': 'show version', 'ref': ref_})
 
 
 def _parse_nxos_version(block, dev, ctx):
@@ -287,24 +299,30 @@ def _parse_other_version(block, dev, ctx, joined):
     return 0
 
 
+_INVENTORY_NAME_RE = re.compile(r'^\s*NAME:\s*(?:"([^"]*)"|(.*?))\s*,\s*DESCR:\s*(?:"([^"]*)"|(.*?)\s*$)', re.I)
+
+
 @register(('cisco',), ['show:2 inventory:3 <REST>', 'failover:2 exec:1 mate show:1 inventory:1 <REST>'])
 def parse_inventory(block, dev, ctx):
-    """show inventory: NAME/DESCR/PID/VID/SN (sin distinguir mayúsculas)."""
+    """show inventory: NAME/DESCR/PID/VID/SN (sin distinguir mayúsculas). NX-OS escribe los transceptores sin comillas."""
     toks = command_tokens('cisco', block.cmd)
     if toks and casa_palabra(toks[0], 'failover:2'):
         return 0   # inventario de la otra unidad: no es el del equipo
     cur = None
     n = 0
     for ln, t in block.lines:
-        m = re.match(r'^\s*NAME:\s*"([^"]*)"\s*,\s*DESCR:\s*"([^"]*)"', t, re.I)
+        m = _INVENTORY_NAME_RE.match(t)
         if m:
-            cur = {'name': m.group(1), 'descr': m.group(2), 'pid': '', 'vid': '', 'sn': '', 'ref': block.ref(ln)}
+            cur = {'name': m.group(1) or m.group(2) or '', 'descr': m.group(3) or m.group(4) or '', 'pid': '', 'vid': '',
+                   'sn': '', 'ref': block.ref(ln)}
             dev.inventory.append(cur)
             n += 1
             continue
         m = re.match(r'^\s*PID:\s*(.*?)\s*,\s*VID:\s*(.*?)\s*,\s*SN:\s*(.*?)\s*$', t, re.I)
         if m and cur is not None:
             cur['pid'], cur['vid'], cur['sn'] = m.group(1), m.group(2), m.group(3)
+        if m or re.match(r'^\s*NAME:', t, re.I):
+            cur = None   # cada PID es de la pieza que tiene encima, no de una anterior
     if n == 0:
         return _dell_kv_identity(block, dev, ctx)  # Dell OS9/OS10 'Clave : valor' (validado=no)
     return n
@@ -334,7 +352,7 @@ def parse_asa_nameif(block, dev, ctx):
     return n
 
 
-IP_BRIEF_RE = re.compile(r'^(?P<if>\S+)\s+(?P<ip>\S+)\s+(?P<ok>YES|NO|\?)\s+(?P<method>\S+)\s+'
+IP_BRIEF_RE = re.compile(r'^(?P<if>[A-Za-z][A-Za-z-]* \d[\d/.:]*|\S+)\s+(?P<ip>\S+)\s+(?P<ok>YES|NO|\?)\s+(?P<method>\S+)\s+'
                          r'(?P<status>administratively down|up|down|deleted|reset)\s+(?P<proto>up|down)\b', re.I)
 
 
@@ -368,9 +386,33 @@ def parse_ip_int_brief(block, dev, ctx):
     return n
 
 
+# Un estado de puerto y lo que lo sigue: la VLAN o, en Dell, la velocidad
+_PORT_STATUS_RE = re.compile(r'(?:connected|notconnect(?:ed)?|notconnec|err(?:or)?[- ]?disabl(?:ed?)?|disabled|inactive|monitoring|suspended|suspnd|'
+                             r'faulty|sfpAbsent?|xcvrAbsent?|xcvrInval|noOperMem|linkFlapE?)'
+                             r'(?=\s+(?:\d{1,4}|trunk|routed|unassigned|f-path|--)(?:\s|$))', re.I)
+_DELL_STATUS_RE = re.compile(r'(?:up|down|err(?:or)?[- ]?disabled)(?=\s+(?:Auto|0|\d+ ?[A-Za-z]+)(?:\s|$))', re.I)
+
+
+def _status_column(tt, header):
+    """Dónde empieza el estado en una fila de 'show interfaces status', o None. El equipo alinea contando bytes: cada acento de
+    la descripción corre la fila una letra, y en la columna del encabezado queda medio estado ('rr-disabled'). Si la
+    columna no cae al principio de una palabra, o ya pasó a la VLAN, se busca el último estado conocido antes de ella. Una
+    descripción que llena su columna queda pegada al estado: vale si el estado conocido empieza justo en la columna, contada en
+    letras o en bytes. Un estado que no se conoce, pero está en su columna, se queda como viene."""
+    at = header['status']
+    found = [m.start() for m in (_DELL_STATUS_RE if header.get('dell') else _PORT_STATUS_RE).finditer(tt)]
+    exact = [i for i in found if at in (i, len(tt[:i].encode('utf-8', 'replace')))]
+    if exact:
+        return exact[-1]
+    if tt[at - 1:at] == ' ' and re.match(r'\s*(?!(?:trunk|routed|unassigned|f-path|auto)\b)[A-Za-z]', tt[at:], re.I):
+        return at
+    return ([None] + [i for i in found if tt[i - 1:i].isspace()])[-1]
+
+
 @register(('cisco',), 'show:2 interfaces:3 status:2')
 def parse_ios_int_status(block, dev, ctx):
-    """show interfaces status: nombre truncado, connected/notconnect/err-disabled, VLAN/trunk."""
+    """show interfaces status: nombre truncado, connected/notconnect/err-disabled, VLAN/trunk. Una fila sin un estado que se
+    entienda deja la interfaz sin estado y la salida como cortada (truncated)."""
     header = None
     n = 0
     shown, clean = [], True
@@ -391,13 +433,21 @@ def parse_ios_int_status(block, dev, ctx):
         m = IFACE_NAME_RE.match(tt.strip())   # puede quedar un espacio delante, del paginador
         port = m.group(0) if m else tt.split()[0]
         name_start = max(header['name'], len(port) + 1)
-        name = tt[name_start:header['status']].strip() if len(tt) > name_start else ''
-        if name == '--':
-            name = ''   # NX-OS: sin descripción
-        rest = tt[header['status']:].split()
-        if not rest:
+        if not tt[header['status']:].strip():
             clean = False   # una fila cortada
             continue
+        at = _status_column(tt, header)
+        if at is None:
+            clean = False
+            if m:
+                dev.iface(port)['refs'].append(block.ref(ln))
+                block.truncated = True
+                n += 1
+            continue
+        name = tt[name_start:at].strip() if len(tt) > name_start else ''
+        if name == '--':
+            name = ''   # NX-OS: sin descripción
+        rest = tt[at:].split()
         if norm_oper(rest[0]) != 'err-disabled' and norm_oper(' '.join(rest[:2])) == 'err-disabled':
             rest[:2] = [' '.join(rest[:2])]   # 'Error disabled'
         status = norm_oper(rest[0])
@@ -408,7 +458,7 @@ def parse_ios_int_status(block, dev, ctx):
             extra = {'port_status': rest[0], 'duplex': rest[2] if len(rest) > 2 else '',
                      'speed': rest[3] if len(rest) > 3 else '', 'media_type': ' '.join(rest[4:])}
         if header.get('dell'):
-            vlan = tt[header['vlan']:].split()[0] if len(tt) > header['vlan'] and tt[header['vlan']:].split() else ''
+            vlan = (tt[header['vlan'] + at - header['status']:].split() or [''])[0]
             status = {'up': 'connected', 'down': 'notconnect'}.get(status, status)
         if m:
             shown.append((ln, port, port_state(status)))
@@ -496,8 +546,16 @@ def route_protocol(code):
     return ROUTE_PROTOCOLS.get(first) or ROUTE_PROTOCOLS.get(first[:1], first.lower())
 
 
+# Un puerto escrito con espacio (Dell): solo los tipos que existen. Lo demás con espacio es un atributo de la ruta: 'src 10.0.0.5',
+# 'weight 1', 'label 16', 'proto static', 'rmac ...', 'Area 0.0.0.1'
+_SPACED_PORT_RE = re.compile(r'^(?:[a-z]*ethernet|[a-z]*gige|vlan|port-channel|loopback|tunnel|null|management|mgmt|'
+                             r'te|gi|fo|fa|hu|tf|twe?|eth?|vl|po|lo|tu|nu|ma) \d[\d/.:]*$', re.I)
+_NOT_AN_IFACE = frozenset(('onlink', 'inactive', 'blackhole', 'unreachable', 'prohibit', 'reject', 'rejected'))
+
+
 def _parse_route_tail(tail):
-    """'[110/20] via 10.1.1.1, 5d02h, Vlan10' -> (ad, metric, next_hop, age, interface)."""
+    """'[110/20] via 10.1.1.1, 5d02h, Vlan10' -> (ad, metric, next_hop, age, interface). La interfaz es el primer dato que puede
+    serlo: IOS la pone tras el tiempo y FRR (VyOS, EdgeOS), tras el salto y antes de los atributos."""
     ad = metric = nh = age = iface = ''
     tail = tail.strip()
     m = re.match(r'^\[(\d+)/(\d+)\]\s*(.*)$', tail)
@@ -511,15 +569,20 @@ def _parse_route_tail(tail):
     elif tail.startswith(('is directly connected', 'is a summary', 'is subnetted', 'connected by VPN')):
         others = [p.strip() for p in tail.split(',')][1:]
     for o in others:
-        if not o:
-            continue
+        # ASA: 'tunneled', la ruta por defecto de lo que sale de los túneles; FRR: 'eth0 onlink', 'eth0 (vrf X)'
+        o = re.sub(r'\s+(?:tunneled|onlink|inactive|\(vrf [^)]*\))$', '', o)
         if ROUTE_AGE_RE.match(o):
             age = o
-        elif ' ' in o or o in ('onlink', 'inactive', 'blackhole'):
-            continue   # FRR/VyOS: 'weight 1', 'label ...', 'onlink' no son interfaces
-        else:
+        elif o and not iface and o not in _NOT_AN_IFACE and not re.match(r'\[|\d+(?:\.\d+){3}', o) and \
+                (' ' not in o or _SPACED_PORT_RE.match(o)):
             iface = o
     return ad, metric, nh, age, iface
+
+
+def _route_table_of(table, tail):
+    """La tabla de una ruta. La 'tunneled' de ASA es otra ruta por defecto, solo para lo que sale de los túneles: va en su
+    propia tabla, igual que la de la configuración."""
+    return 'tunneled' if tail.endswith(' tunneled') else table
 
 
 # Líneas que solo están en una tabla de ruteo de IOS o NX-OS (un encabezado de red va siempre seguido de una de estas)
@@ -546,10 +609,13 @@ def _is_whole_route_table(block):
 def parse_cisco_routes(block, dev, ctx):
     """show route / show ip route [vrf X]: máscaras punteadas o CIDR, multipath, 'N subnets'.
 
-    Si la salida es de NX-OS ('ubest/mbest') o de ISE ('Destination Gateway'), se delega (validado=no).
+    Si la salida es de NX-OS ('ubest/mbest'), de Dell ('Destination Gateway Dist/Metric') o de ISE ('Destination Gateway'), se
+    delega (validado=no).
     """
     if any('ubest/mbest' in t for _, t in block.lines[:400]):
         return parse_nxos_routes(block, dev, ctx)
+    if any(re.match(r'^\s*Destination\s+Gateway\s+Dist/Metric\b', t) for _, t in block.lines[:40]):
+        return _dell_routes(block, dev)
     if any(re.match(r'^\s*Destination\s+Gateway\b', t) for _, t in block.lines[:20]):
         return _generic_route_rows(block, dev)
     toks = command_tokens('cisco', block.cmd)
@@ -566,7 +632,7 @@ def parse_cisco_routes(block, dev, ctx):
     last = None
     pending = None
     nets = collections.defaultdict(list)   # tabla -> redes, para MG-13
-    unread = False
+    unread = lost = False   # lost: una ruta partida en dos líneas de la que no llegó la segunda
     n = 0
     for ln, t in block.lines:
         tt = t.expandtabs().rstrip()
@@ -600,7 +666,8 @@ def parse_cisco_routes(block, dev, ctx):
             mc = re.match(r'^\[(\d+)/(\d+)\]\s+via\s+(.*)$', s)
             if mc and pending is not None:
                 ad, metric, nh, age, iface = _parse_route_tail(s)
-                pending.update({'ad': ad, 'metric': metric, 'next_hop': nh, 'age': age, 'interface': iface})
+                pending.update({'table': _route_table_of(table, s), 'ad': ad, 'metric': metric, 'next_hop': nh, 'age': age,
+                                'interface': iface})
                 dev.routes.append(pending)
                 last = pending
                 pending = None
@@ -608,12 +675,12 @@ def parse_cisco_routes(block, dev, ctx):
             elif mc and last is not None:
                 ad, metric, nh, age, iface = _parse_route_tail(s)
                 new = last.copy()
-                new.update({'ad': ad, 'metric': metric, 'next_hop': nh, 'age': age, 'interface': iface,
-                            'ecmp_index': last['ecmp_index'] + 1, 'ref': block.ref(ln)})
+                new.update({'table': _route_table_of(table, s), 'ad': ad, 'metric': metric, 'next_hop': nh, 'age': age,
+                            'interface': iface, 'ecmp_index': last['ecmp_index'] + 1, 'ref': block.ref(ln)})
                 dev.routes.append(new)
                 last = new
                 n += 1
-            elif pending is not None and s.startswith('is directly connected'):
+            elif pending is not None and s.startswith(('is directly connected', 'connected by VPN')):
                 ad, metric, nh, age, iface = _parse_route_tail(s)
                 pending.update({'interface': iface, 'age': age})
                 dev.routes.append(pending)
@@ -663,11 +730,13 @@ def parse_cisco_routes(block, dev, ctx):
             if h['net'] is not None and net.subnet_of(h['net']):
                 h['seen'].add((route['prefix'], route['prefix_len']))
                 break
+        lost = lost or pending is not None
         if not tail:
             pending = route
             continue
         ad, metric, nh, age, iface = _parse_route_tail(tail)
-        route.update({'ad': ad, 'metric': metric, 'next_hop': nh, 'age': age, 'interface': iface})
+        route.update({'table': _route_table_of(table, tail), 'ad': ad, 'metric': metric, 'next_hop': nh, 'age': age,
+                      'interface': iface})
         dev.routes.append(route)
         last = route
         pending = None
@@ -679,6 +748,8 @@ def parse_cisco_routes(block, dev, ctx):
     for h in headers:
         if h['declared'] > len(h['seen']) and not filtered:
             block.truncated = True
+    if (lost or pending is not None) and not block.has_filter():
+        block.truncated = True
     for name in nets:
         route_table_shown(dev, block, name, nets[name], _is_whole_route_table(block) and not unread)
     return n
@@ -689,13 +760,14 @@ def ospf_established(state):
     return (state or '').upper().replace('-', '').split('/')[0] == 'FULL'
 
 
-OSPF_NBR_RE = re.compile(r'^\s*(?P<id>\d+\.\d+\.\d+\.\d+)\s+(?P<pri>\d+)\s+(?P<state>[A-Za-z0-9-]+(?:/\s*[A-Za-z-]+)?)\s+'
+OSPF_NBR_RE = re.compile(r'^\s*(?P<id>\d+\.\d+\.\d+\.\d+|N/A)\s+(?P<pri>\d+)\s+(?P<state>[A-Za-z0-9-]+(?:/\s*[A-Za-z-]+)?)\s+'
                          r'(?P<t>\S+)\s+(?P<addr>\d+\.\d+\.\d+\.\d+)\s+(?P<if>\S+)')
 
 
 @register(('cisco', 'edgeos'), ['show:2 ospf:1 neighbor:1', 'show:2 ip:2 ospf:1 neighbor:1'])
 def parse_ospf_neighbors(block, dev, ctx):
-    """show [ip] ospf neighbor (IOS, ASA/FTD, EdgeOS)."""
+    """show [ip] ospf neighbor (IOS, ASA/FTD, NX-OS, EdgeOS). 'N/A' es un vecino configurado que nunca respondió: sin
+    router-id. El 'TWOWAY' de NX-OS se guarda como '2WAY', igual que en las demás plataformas."""
     n = 0
     uptime_col = False
     for ln, t in block.lines:
@@ -705,28 +777,63 @@ def parse_ospf_neighbors(block, dev, ctx):
         m = OSPF_NBR_RE.match(t.expandtabs())
         if not m:
             continue
-        state = re.sub(r'\s+', '', m.group('state'))
-        rec = _new_neighbor('ospf', block, ln, neighbor_id=m.group('id'), neighbor_ip=m.group('addr'),
-                            local_interface=m.group('if'), state=state,
+        state = re.sub(r'^TWO-?WAY(?=/|$)', '2WAY', re.sub(r'\s+', '', m.group('state')), flags=re.I)
+        rec = _new_neighbor('ospf', block, ln, neighbor_id='' if m.group('id') == 'N/A' else m.group('id'),
+                            neighbor_ip=m.group('addr'), local_interface=m.group('if'), state=state,
                             uptime=m.group('t') if uptime_col else '', established=ospf_established(state))
         dev.neighbors.append(rec)
         n += 1
     return n
 
 
-BGP_ROW_RE = re.compile(r'^\*?(?P<nbr>\d+\.\d+\.\d+\.\d+|[0-9a-fA-F:]+:[0-9a-fA-F:]*)\s+(?P<v>\d)\s+(?P<as>[\d.]+)\s+'
-                        r'(?P<rcvd>\d+)\s+(?P<sent>\d+)\s+(?P<tbl>\d+)\s+(?P<inq>\d+)\s+(?P<outq>\d+)\s+'
-                        r'(?P<updown>\S+)\s+(?P<state>.+?)\s*$')
+_BGP_PEER_RE = re.compile(r'^\*?(?:\d+\.\d+\.\d+\.\d+|[0-9a-fA-F:]*::[0-9a-fA-F:.]*|(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4})(?:%\S+)?$')
+_BGP_NAME_RE = re.compile(r'^\*?(?:[A-Za-z][^\s:()]*|[^\s()]+\([^\s()]+\))$')
+_BGP_STATE_RE = re.compile(r'^(\d+|[A-Za-z][^\s(]*(?:\s*\([^)]*\))?|\([^)]*\))(?=\s|$)')
+
+
+def _bgp_row(cols, text):
+    """Una fila del resumen de BGP, por las columnas del encabezado: {columna: valor}. None si le faltan columnas (la fila sigue
+    en otra línea) y {} si lo que trae no es de esas columnas. Lo que va detrás de State/PfxRcd (PfxSnt, Desc) no se usa."""
+    last = cols.index('State/PfxRcd')
+    vals = text.split(None, last)
+    if len(vals) <= last:
+        return None
+    state = _BGP_STATE_RE.match(vals[last])
+    if not state or any(not re.match(r'^(?:never|\d[\dywdhms:]*)$' if c == 'Up/Down' else r'^\d[\d.]*$', v)
+                        for c, v in list(zip(cols, vals))[1:last]):
+        return {}
+    return dict(zip(cols, vals[:last] + [state.group(1)]))
+
+
+def _bgp_starts(text, indented):
+    """True si aquí empieza la fila de un vecino: una dirección, o un nombre (FRR: 'eth1', 'nucleo(10.0.0.2)') solo en su línea o
+    seguido de la versión, que siempre es 4."""
+    toks = text.split()
+    if not toks or _BGP_PEER_RE.match(toks[0]):
+        return bool(toks)
+    return not indented and bool(_BGP_NAME_RE.match(toks[0])) and (len(toks) == 1 or toks[1] == '4')
+
+
+def _bgp_peer(peer):
+    """El vecino como lo escribe el resumen -> campos de la fila. FRR pone delante el nombre del equipo, 'nucleo(10.0.0.2)', y
+    un vecino por interfaz no tiene dirección: neighbor_ip lleva el nombre de la interfaz. En NX-OS, 'fe80::1%Vlan10'."""
+    peer = peer.lstrip('*')
+    m = re.match(r'^([^()]+)\((.+)\)$', peer)
+    host, peer = m.groups() if m else ('', peer)
+    zone = peer.partition('%')[2] if _BGP_PEER_RE.match(peer) else peer
+    return {'neighbor_ip': peer, 'remote_name': host, 'local_interface': zone}
 
 
 @register(('cisco',), ['show:2 bgp:1 summary:1', 'show:2 ip:2 bgp:1 summary:1', 'show:2 bgp:1 ipv4 unicast:1 summary:1',
                        'show:2 ip:2 bgp:1 ipv4 unicast:1 summary:1', 'show:2 bgp:1 all summary:1',
                        'show:2 bgp:1 vrf <ARG> summary:1'])
 def parse_bgp_summary(block, dev, ctx):
-    """show [ip] bgp summary: router-id, AS local y estado o prefijos por vecino."""
+    """show [ip] bgp summary: router-id, AS local y estado o prefijos por vecino, por las columnas del encabezado. Una fila
+    puede seguir en la línea de abajo: IOS la parte tras una dirección IPv6 y NX-OS, tras un AS de 4 bytes. Un vecino que no
+    se pudo leer deja la salida como cortada (truncated): no desaparece sin aviso."""
     n = 0
-    in_table = False
-    carry = None
+    cols = None
+    carry = ''
     for ln, t in block.lines:
         s = t.strip()
         m = re.search(r'BGP router identifier (\S+?), local AS number (\S+)', s)
@@ -734,27 +841,32 @@ def parse_bgp_summary(block, dev, ctx):
             dev.set_fact('bgp_router_id', m.group(1))
             dev.set_fact('bgp_local_as', m.group(2))
             continue
-        if s.startswith('Neighbor') and 'State/PfxRcd' in s:
-            in_table = True
+        if s.startswith('Neighbor') and 'State/PfxRcd' in s.split():
+            cols = s.split()
             continue
-        if not in_table or not s:
+        if cols is None:
             continue
-        if carry is not None:
-            s = carry + ' ' + s
-            carry = None
-        elif re.match(r'^\S+$', s):
-            carry = s
+        starts = _bgp_starts(s, t[:1].isspace())
+        if carry and (starts or not s):
+            block.truncated = True   # la fila anterior quedó a medias
+            carry = ''
+        if not starts and not carry:
             continue
-        m = BGP_ROW_RE.match(s)
-        if not m:
+        s = (carry + ' ' + s).strip()
+        row = _bgp_row(cols, s)
+        carry = s if row is None else ''
+        if not row:
+            block.truncated = block.truncated or row is not None
             continue
-        st = m.group('state')
+        st = row['State/PfxRcd']
         established = st.isdigit()
-        rec = _new_neighbor('bgp', block, ln, neighbor_ip=m.group('nbr'), remote_as=m.group('as'),
-                            uptime=m.group('updown'), state='Established' if established else st,
-                            prefixes_received=int(st) if established else '', established=established)
+        rec = _new_neighbor('bgp', block, ln, remote_as=row.get('AS', ''), uptime=row.get('Up/Down', ''),
+                            state='Established' if established else st, prefixes_received=int(st) if established else '',
+                            established=established, **_bgp_peer(row['Neighbor']))
         dev.neighbors.append(rec)
         n += 1
+    if carry:
+        block.truncated = True
     return n
 
 
@@ -967,7 +1079,7 @@ def parse_cdp_detail(block, dev, ctx):
                 d['platform'] = m.group(1)
                 d['caps'] = ' '.join(m.group(2).split())
                 continue
-            m = re.match(r'^Interface:\s*(\S+?)\s*,\s*Port ID \(outgoing port\):\s*(\S+(?: \d+)?)\s*$', s)
+            m = re.match(r'^Interface:\s*(.+?)\s*,\s*Port ID \(outgoing port\):\s*(.+?)\s*$', s)   # Dell: con espacio
             if m:
                 d['local'], d['remote'] = m.group(1), m.group(2)
                 continue
@@ -1038,18 +1150,18 @@ def parse_lldp_detail(block, dev, ctx):
                 desc = None
                 if not s:
                     continue
-            m = re.match(r'^(?:Local Intf|Local Port id):\s*(\S+)', s, re.I)
+            m = re.match(r'^(?:Local Intf|Local Port id):\s*(\S.*)$', s, re.I)
             if m:
-                d['local'] = m.group(1)
+                d['local'] = nombre_iface(['Intf'] + m.group(1).split())
                 first_ln = ln
                 continue
             m = re.match(r'^Management Address:\s*(\d+\.\d+\.\d+\.\d+)', s, re.I)
             if m and 'ip' not in d:
                 d['ip'] = m.group(1)
                 continue
-            m = re.match(r'^Port id:\s*(\S+)', s, re.I)
+            m = re.match(r'^Port id:\s*(\S.*)$', s, re.I)
             if m:
-                d['remote'] = m.group(1)
+                d['remote'] = nombre_iface(['id'] + m.group(1).split())
                 continue
             m = re.match(r'^System Name:\s*(.*)$', s, re.I)
             if m:
@@ -1058,6 +1170,7 @@ def parse_lldp_detail(block, dev, ctx):
             m = re.match(r'^Chassis id:\s*(\S+)', s, re.I)
             if m:
                 d['chassis'] = m.group(1)
+                first_ln = first_ln if d.get('local') else ln
                 continue
             if re.match(r'^System Description:\s*$', s, re.I):
                 want_desc = True
@@ -1084,7 +1197,7 @@ def parse_lldp_detail(block, dev, ctx):
                 d['ip'] = m.group(1)
         if desc:
             d['desc_full'] = desc
-        if d.get('local') and (d.get('name') or d.get('chassis')):
+        if d.get('chassis') or d.get('local') and d.get('name'):   # un IOS viejo no escribe 'Local Intf'
             name = d.get('name') or d.get('chassis')
             caps = d.get('sys_caps', '')
             if d.get('en_caps') and d['en_caps'] != caps:
@@ -1099,18 +1212,35 @@ def parse_lldp_detail(block, dev, ctx):
     return n
 
 
+def _nxos_iface_vrf(dev, block, ln, name, vrf):
+    """La VRF que NX-OS da a una interfaz, en su fila y en vrf_shown. 'default' es la tabla global."""
+    vrf = '' if vrf == 'default' else vrf
+    rec = dev.iface(name)
+    rec['vrf'] = rec['vrf'] or vrf
+    rec['refs'].append(block.ref(ln))
+    dev.vrf_shown.append({'iface': iface_key(name), 'vrf': vrf, 'file': block.file, 'start': block.line_start})
+
+
 def parse_vrf_other(block, dev, ctx):
-    """show vrf (NX-OS 'VRF-Name VRF-ID State' / FTD 'Name VRF ID ... Interfaces')."""
+    """show vrf (NX-OS 'VRF-Name VRF-ID State' / FTD 'Name VRF ID ... Interfaces') y show vrf interface (NX-OS), que lista
+    interfaces: da la VRF de cada una y no crea ninguna."""
     n = 0
     header = None
     for ln, t in block.lines:
         tt = t.expandtabs()
         if header is None:
-            if re.search(r'VRF-Name\s+VRF-ID', tt) or re.search(r'Name\s+VRF ID', tt):
+            if re.match(r'^\s*Interface\s+VRF-Name\s+VRF-ID\b', tt):
+                header = 'ifaces'
+            elif re.search(r'VRF-Name\s+VRF-ID', tt) or re.search(r'Name\s+VRF ID', tt):
                 header = 'nx' if 'VRF-Name' in tt else 'ftd'
             continue
         toks = tt.split()
         if len(toks) < 2:
+            continue
+        if header == 'ifaces':
+            if len(toks) > 2 and toks[2].isdigit():
+                _nxos_iface_vrf(dev, block, ln, toks[0], toks[1])
+                n += 1
             continue
         v = dev.vrfs.setdefault(toks[0], {'rd': '', 'interfaces': [], 'ref': block.ref(ln)})
         if header == 'ftd' and len(toks) > 2:
@@ -1172,7 +1302,11 @@ def parse_nxos_routes(block, dev, ctx):
             continue
         m = re.match(r'^\*?via\s+([^,]+),\s*(?:([A-Za-z][^,\[]*),\s*)?\[(\d+)/(\d+)\],\s*([^,]+),\s*([\w-]+)', s)
         if m and cur is not None:
-            nh = m.group(1).strip()
+            nh, _, nh_vrf = m.group(1).strip().partition('%')   # '%<string>' in via output denotes VRF <string>
+            nh_vrf = 'global' if nh_vrf == 'default' else nh_vrf
+            if nh_vrf and nh_vrf != table:   # routes.csv no tiene columna para la VRF del salto
+                dev.cfg['next_hop_vrf'].append({'table': table, 'prefix': str(cur.network_address), 'prefix_len': cur.prefixlen,
+                                                'next_hop': nh, 'vrf': nh_vrf, 'ref': block.ref(ln)})
             proto = m.group(6).split('-')[0].lower()
             proto = {'direct': 'connected', 'am': 'local', 'hsrp': 'hsrp'}.get(proto, proto)
             dev.routes.append(RouteRec(**{'table': table, 'code': m.group(6), 'protocol': proto,
@@ -1185,6 +1319,39 @@ def parse_nxos_routes(block, dev, ctx):
             n += 1
     for name in nets:
         route_table_shown(dev, block, name, nets[name], _is_whole_route_table(block))
+    return n
+
+
+_DELL_ROUTE_RE = re.compile(r'^\s*(?P<code>[A-Za-z*>+][A-Za-z0-9*>+ ]*?)\s+(?P<net>\d+\.\d+\.\d+\.\d+/\d+)\s+(?P<via>\S.*?)\s+'
+                            r'(?P<ad>\d+)/(?P<metric>\d+)\s+(?P<age>\S+)\s*$')
+_DELL_VIA_RE = re.compile(r'^(?:Direct|via\s+(\d+\.\d+\.\d+\.\d+))(?:,\s*|\s+|$)(.*)$', re.I)
+
+
+def _dell_routes(block, dev):
+    """show ip route de Dell OS9: 'código red/len via salto, Te 1/5  AD/métrica  tiempo' o 'Direct, Vl 45'. '>' marca una ruta
+    que no está en uso. Una fila con red que no se entiende deja la salida como cortada: no desaparece sin aviso."""
+    table = _cmd_vrf(block) or 'global'
+    nets = []
+    n = 0
+    for ln, t in block.lines:
+        tt = t.expandtabs()
+        if not re.search(r'\bvia\s|\bDirect\b|\d+\.\d+\.\d+\.\d+/\d', tt):
+            continue
+        m = _DELL_ROUTE_RE.match(tt)
+        via = _DELL_VIA_RE.match(m.group('via')) if m else None
+        net = make_net(m.group('net')) if via else None
+        if net is None:
+            block.truncated = True
+            continue
+        code = norm_space(m.group('code').replace('>', ' '))
+        nets.append(net)
+        dev.routes.append(RouteRec(**{'table': table, 'code': code, 'protocol': route_protocol(code),
+                                      'prefix': str(net.network_address), 'prefix_len': net.prefixlen,
+                                      'next_hop': via.group(1) or '', 'interface': via.group(2).strip(), 'ad': m.group('ad'),
+                                      'metric': m.group('metric'), 'age': m.group('age'), 'selected': '>' not in m.group('code'),
+                                      'ecmp_index': 0, 'ref': block.ref(ln)}))
+        n += 1
+    route_table_shown(dev, block, table, nets, _is_whole_route_table(block))
     return n
 
 
