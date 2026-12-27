@@ -869,9 +869,9 @@ class TestCLI(unittest.TestCase):
         self.assertIn(N.CSV_UNRECOGNIZED_MESSAGE, txt)
         self.assertNotIn('columna(s)', txt)
         self.assertNotIn('a, b, c', txt)
-        self.assertNotIn('.hidden.txt', txt)
+        self.assertIn('.hidden.txt', txt)   # 1.8.0 (D-70): omitido, y se dice
         self.assertNotIn('~$doc.docx', txt)
-        self.assertEqual(txt.count('skipped_unsupported'), 2)
+        self.assertEqual(txt.count('skipped_unsupported'), 3)
 
     def test_parser_exception_marks_block_unparsed(self):
         original = N.parse_hios_system_info

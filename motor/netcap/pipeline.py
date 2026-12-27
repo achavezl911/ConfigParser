@@ -119,7 +119,8 @@ def run_pipeline(opts):
     run.lifecycle = load_lifecycle(opts.lifecycle)
     run.vendors = load_manuf(opts.manuf)
     run.prev_tables = _read_previous_tables(opts.diff) if opts.diff else None
-    inputs = discover_inputs(opts.inputs, opts.output)
+    omitted = []   # 1.8.0 (D-70): ocultos, enlaces y carpetas que no se dejan abrir
+    inputs = discover_inputs(opts.inputs, opts.output, omitted)
     prepare_output(opts.output, opts.overwrite)
     opts.output_prepared = True
     run.observer_file = observe(opts, 'carpeta', carpeta=opts.output)   # 161-C
@@ -131,6 +132,13 @@ def run_pipeline(opts):
         profile_file(run, info, i)   # 1.6.1 (161-H): perfil de un texto sin prompts
         # EN-B3: después del perfil, con el estado final (el modo script puede dejarlo parsed)
         run.log('File %s: %s, %d device(s)' % (info.name, info.status, len(info.devices)))
+        for text in info.unread:   # 1.8.0 (D-69): parte de un Word o RTF que no se leyó
+            if text not in info.message:
+                info.message = (info.message + ' ' if info.message else '') + text
+            run.warn('File %s: %s' % (info.name, text))
+    for info in omitted:   # después de los leídos: no cambian su número
+        run.files.append(info)
+        run.warn('File %s: %s. %s' % (info.name, info.status, info.message))
     run.elegir_copias(hallazgos_de)   # 1.8.0 (M2)
     register_acp_policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
     devices = [run.registry[k] for k in sorted(run.registry)]
