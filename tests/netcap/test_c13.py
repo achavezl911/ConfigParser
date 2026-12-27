@@ -986,5 +986,71 @@ class TestEquipoDesconocido(_Equipos):
             self.assertNotIn(x, salidas)
 
 
+class TestUsuarioEnElPrompt(_Equipos):
+    """R0-N1: en ISE el prompt es 'equipo/usuario#'; en ASA, 'equipo/contexto#', y cada contexto es un firewall."""
+    HORA = ['show clock', '10:00:00.000 UTC Mon Dec 14 2026']
+    PRUEBAS = {
+        'show version': ['Cisco Application Deployment Engine OS Release: 3.2'],
+        'show version, segunda línea': ['ADE-OS Build Version: 3.2.0.401'],
+        'show version, tercera línea': ['ADE-OS System Architecture: x86_64'],
+        'show application status ise': ['', 'ISE PROCESS NAME                       STATE            PROCESS ID',
+                                        'Database Listener                      running          4310'],
+        'show udi': ['SPID: SNS-3615-K9', 'VPID: V01', 'Serial: ABC1234567X'],
+        'show running-config': ['Generating configuration...', '!', 'hostname ise-1', '!', 'service sshd enable'],
+        'show running-config, otra línea': ['hostname ise-1', '!', 'logging loglevel 6'],
+    }
+
+    def usuario(self, nombre, comando, salida):
+        return [nombre + '#' + comando.split(',')[0]] + salida + [nombre + '#']
+
+    def test_dos_usuarios_en_un_archivo(self):
+        for comando, salida in self.PRUEBAS.items():
+            prueba = self.usuario('ise-1/admin', comando, salida)
+            hora = self.usuario('ise-1/oper', self.HORA[0], self.HORA[1:])
+            for lineas in (prueba + hora, hora + prueba):
+                with self.subTest(comando, primero=lineas[0]):
+                    _salen, avisos = self.ver(lineas)
+                    self.assertEqual([(d['device_id'], d['hostname']) for d in self.filas['devices']],
+                                     [('ise-1', 'ise-1')])
+                    self.assertEqual(sorted(c['command'] for c in self.filas['commands']),
+                                     sorted([comando.split(',')[0], 'show clock']))
+                    self.assertFalse(avisos)
+
+    def test_dos_usuarios_en_dos_archivos(self):
+        version = self.PRUEBAS['show version']
+        self.poner('a.txt', self.usuario('ise-1/admin', 'show version', version))
+        self.poner('b.txt', self.usuario('ise-1/oper', 'show version', version) + [
+            'ise-1/oper#' + self.HORA[0]] + self.HORA[1:] + ['ise-1/oper#'])
+        run = self.correr()
+        self.assertEqual([d['hostname'] for d in run.tables['devices']], ['ise-1'])
+        self.assertEqual([f['devices'] for f in run.tables['files']], ['ise-1', 'ise-1'])
+
+    def test_sin_prueba_no_se_toca(self):
+        salen, _avisos = self.ver(self.usuario('eq-1/oper', self.HORA[0], self.HORA[1:]))
+        self.assertEqual(salen, {'eq-1_oper': ['show clock']})
+
+    def test_los_contextos_de_asa_no_cambian(self):
+        """También si uno se llama 'admin', y aunque en el mismo archivo haya un ISE."""
+        version = ['Cisco Adaptive Security Appliance Software Version 9.12(4)', '', 'fw-a up 3 days 2 hours']
+        asa = []
+        for nombre in ('fw-a/admin', 'fw-a/cliente-a', 'fw-a/pri/act/cliente-b', 'fw-a/act'):
+            asa += self.usuario(nombre, 'show version', version) + self.usuario(nombre, self.HORA[0], self.HORA[1:])
+        equipos = ['fw-a', 'fw-a_admin', 'fw-a_cliente-a', 'fw-a_cliente-b']
+        self.assertEqual(sorted(self.ver(asa)[0]), equipos)
+        nombres = sorted(d['hostname'] for d in self.filas['devices'])
+        self.assertEqual(nombres, ['fw-a', 'fw-a/admin', 'fw-a/cliente-a', 'fw-a/cliente-b'])
+        ise = self.usuario('ise-1/admin', 'show version', self.PRUEBAS['show version'])
+        for lineas in (asa + ise, ise + asa):
+            self.assertEqual(sorted(self.ver(lineas)[0]), equipos + ['ise-1'])
+
+    def test_un_banner_sin_cerrar_termina_en_el_prompt(self):
+        """Lo que sigue al prompt del equipo no cierra su banner: el mensaje de consola se quita, como en los demás."""
+        for equipo in ('sw-a', 'ise-1/admin'):
+            with self.subTest(equipo):
+                self.ver([equipo + '#show running-config', 'service sshd enable', 'banner motd #', 'texto',
+                          '%SYS-5-CONFIG_I: Configured from console by vty0', equipo + '#'])
+                self.assertEqual(self.corrida.files[0].annotations_removed, 1)
+
+
 if __name__ == '__main__':
     unittest.main()

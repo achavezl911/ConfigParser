@@ -38,6 +38,12 @@ PROMPT_PATTERNS = [
     ('cisco', re.compile(r'^(?P<host>[A-Za-z0-9][\w.\-]*(?:/[\w.\-]+)*)(?P<mode>\((?:config|cfg)[^)]*\))?(?P<mark>[#>]) ?(?P<cmd>.*)$')),
 ]
 
+# 1.8.0 (R0-N1): en ADE-OS (Cisco ISE) el prompt es 'equipo/usuario#'. Estas líneas solo las escribe él: en show
+# version, show udi, show application status ise y su configuración. En ASA, tras la barra va un contexto, que es otro
+# firewall
+ADE_OS_RE = re.compile(r'^(?:Cisco Application Deployment Engine OS Release|'
+                       r'ADE-OS (?:Build Version|System Architecture)|ISE PROCESS NAME +STATE|'
+                       r'SPID: *(?:ISE|SNS)-|service sshd |logging loglevel )')
 CONFIG_SNIFF_RE = re.compile(r'^(?:: Saved|ASA Version|NGFW Version|Building configuration|Current configuration|'
                              r'hostname\s+\S+|version\s+\d+\.\d+)')
 
@@ -460,6 +466,7 @@ class FileProcessor(object):
         self.header_open = True       # 1.5.0 (D27): aún no hubo prompt (encabezado del archivo)
         self.header_ref = None        # 1.5.0 (D27): (utc, archivo:línea) del primer sello con zona del encabezado
         self.names = {}               # 1.8.0 (D-65): nombres enteros ya vistos en el archivo: clave -> como se escribe
+        self.ade_os = None            # 1.8.0 (R0-N1): equipos con ADE-OS del archivo (_without_user)
         self.all_names = None         # 1.8.0 (D-65): los de todo el archivo (_names_in_file)
         self.plan = {}                # 1.8.0 (D-64): línea -> qué empieza en ella, en un archivo sin prompts (_plan)
         self.partial = frozenset()    # 1.8.0 (D-64): configuraciones a las que les puede faltar algo (_Plan.partial)
@@ -834,7 +841,8 @@ class FileProcessor(object):
             last = n
             text = clean_line(raw, _SinContar)[0].rstrip()
             prompt = PROMPT_PATTERNS[-1][1].match(text)
-            if text.startswith('banner ') or prompt and host and host_key(prompt.group('host')) == host:
+            if text.startswith('banner ') or prompt and host and \
+                    host_key(self._without_user(prompt.group('host'))) == host:
                 break
             if text.lower().endswith(delim.lower()):
                 closed = True
@@ -959,6 +967,8 @@ class FileProcessor(object):
                 cmd = ''   # 1.8.0: Ctrl-C en el prompt: la salida anterior ya había terminado
             if kind == 'routeros' and gd.get('path') and cmd and not cmd.startswith(('/', ':')):
                 cmd = gd['path'].strip() + ' ' + cmd   # prompt dentro de un menú: '/ip address> print'
+            if kind == 'cisco':
+                host = self._without_user(host)
             if gd.get('mode') and kind == 'cisco':
                 host = self._whole_name(host)
             if self._accept(kind, host, cmd):
@@ -978,6 +988,24 @@ class FileProcessor(object):
         if self.bare_ok and BARE_COMMAND_RE.match(text):
             return 'pfsense', None, text.strip()
         return None
+
+    def _without_user(self, host):
+        """1.8.0 (R0-N1): 'ise-1/admin' es el equipo 'ise-1' con el usuario 'admin', si bajo un prompt suyo hay una
+        línea que solo escribe ADE-OS. Sin esa prueba el nombre queda como está: puede ser el contexto de un ASA. Se
+        busca una vez en el archivo, y solo si aparece un prompt con barra."""
+        name, bar, _user = host.partition('/')
+        if not bar:
+            return host
+        if self.ade_os is None:
+            self.ade_os, last = set(), ''
+            for _lineno, raw, _ended in iter_file_lines(self.info):
+                text = clean_line(raw, _SinContar)[0]
+                m = PROMPT_PATTERNS[-1][1].match(text)
+                if m:
+                    last = m.group('host').partition('/')
+                elif last and last[1] and ADE_OS_RE.match(text):
+                    self.ade_os.add(last[0].lower())
+        return name if name.lower() in self.ade_os else host
 
     def _names_in_file(self):
         """1.8.0 (D-65): los nombres enteros de todo el archivo, los de los prompts fuera del modo configuración y los
