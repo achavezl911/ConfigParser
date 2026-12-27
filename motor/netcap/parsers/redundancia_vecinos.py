@@ -81,7 +81,7 @@ def _vrrp3_rows(block):
     return rows
 
 
-# 1.8.0 (R06-4): Dell OS9 escribe el puerto con espacio, 'Vl 10', y algunas versiones ponen 'IPv4' delante del grupo. Detrás del
+# Dell OS9 escribe el puerto con espacio, 'Vl 10', y algunas versiones ponen 'IPv4' delante del grupo. Detrás del
 # estado van la IP del maestro y la virtual
 _VRRP_DELL_RE = re.compile(r'^([A-Za-z][A-Za-z-]* ?\d[\d/.:]*)\s+(?:IPv[46]\s+)?(\d+)\s+\d+\s+[YN]\s+(Master|Backup|Init)\s+' +
                            _IP_TOKEN + r'\s+(' + _IP_TOKEN + r')(,|\s+' + _IP_TOKEN + r')?(?=\s|$)', re.I)

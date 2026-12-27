@@ -410,7 +410,7 @@ def _status_column(tt, header):
 
 
 def _dell_trunk(toks):
-    """1.8.0 (R06-6): lo que va en 'vlan' de una troncal de Dell OS10, por sus columnas Mode, Vlan y Tagged-Vlans; '' si no lo
+    """Lo que va en 'vlan' de una troncal de Dell OS10, por sus columnas Mode, Vlan y Tagged-Vlans; '' si no lo
     es. Vlan es la que va sin etiqueta: con ella sola, la troncal pasaría por un puerto de acceso."""
     if toks[:1] != ['T']:
         return ''
@@ -997,7 +997,7 @@ def parse_cisco_running_config(block, dev, ctx):
     is_asa = es_config_asa(lines)
     if lines and RANCID_HEADER_RE.match(lines[0][1]):
         _parse_rancid_cisco_header(block, dev, ctx, is_asa)
-    # 1.8.0 (rc1): 'do' no es parte del comando; con él, el patrón de otro filtro no se conserva y no se sabe qué quitó
+    # 'do' no es parte del comando; con él, el patrón de otro filtro no se conserva y no se sabe qué quitó
     tokens = command_tokens('cisco', re.sub(r'^do\s+', '', block.cmd, flags=re.I))
     extra = [x for x in tokens[2:] if x.lower() not in ('all',)] + re.findall('<filter omitted>', block.cmd)
     partial = block.has_filter() or bool(extra)
@@ -1416,7 +1416,7 @@ _SVC_TAG_RE = re.compile(r'^(?=.*\d|[^AEIOU]+$)[A-Z0-9]{7}$')
 
 
 def _dell_units(block, dev):
-    """1.8.0 (R06-2): la tabla 'Unit Type ... Svc Tag' de show inventory (Dell OS9/OS10): la etiqueta de servicio de cada unidad
+    """La tabla 'Unit Type ... Svc Tag' de show inventory (Dell OS9/OS10): la etiqueta de servicio de cada unidad
     o, si no trae, su número de serie (OS9). La del equipo es la de la marcada con '*'; una pila guarda además cada miembro. Una
     etiqueta que está y no se entiende deja la salida como cortada."""
     head, col, units, main = '', 0, collections.OrderedDict(), None

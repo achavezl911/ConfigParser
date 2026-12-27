@@ -103,6 +103,7 @@ CONTRADICEN = 'the captures disagree on whether the interface is shut down'
 SIN_ARP_DE = 'no ARP table for'
 NO_CONECTADO = 'next hop not in a connected network'
 EN_OTRA_VRF = 'next hop in the network of another VRF'
+ARP_EN_PARTE = 'the ARP table was asked for only some entries'
 ARP_SIN_VRF = 'the ARP table does not state the VRF of the next hop'
 # Por qué RT-03 no comparó una ruta. Detrás va el nombre de lo que faltó
 SIN_DOMINIO = 'through an interface with no domain'
@@ -318,29 +319,40 @@ class _Equipo(object):
         return False if self._tabla_entera(vrf) else None
 
 
+# 'show ip arp 10.0.0.1', '... vlan 10', '... Gi0/1': sin la VRF, un argumento que solo trae unas entradas
+_ARP_PEDIDO_RE = re.compile(r'\sarp\s(?:.*\s)?(?:\S*\d\S*|vl\w*|int\w*|static|dyn\w*|incomplete)(?:\s|$)', re.I)
+
+
 class _Arp(object):
     """Qué direcciones respondieron al ARP en cada VRF, y de qué VRF se capturó la tabla."""
 
     def __init__(self, eq):
         dev = eq.dev
-        self.vistas, self.con_mac, self.sin_vrf = set(), collections.defaultdict(set), set()
+        self.vistas, self.con_mac, self.sin_mac, self.sin_vrf = set(), collections.defaultdict(set), collections.defaultdict(set), set()
         cmds = [(c, _vrf_pedida(dev, c)) for c in dev.commands if c.get('parser') == 'parse_arp' and c['status'] == 'parsed']
-        self.vistas.update(v for _c, v in cmds)
+        en_parte = [c for c, _v in cmds if dev.platform != 'routeros' and
+                    _ARP_PEDIDO_RE.search(_VRF_PEDIDA_RE.sub(' ', c['command'].split('|')[0]))]
+        self.en_parte = set(v for c, v in cmds if c in en_parte)
+        self.vistas.update(v for c, v in cmds if c not in en_parte)
         todas = [c for c, v in cmds if v == '*']   # estas no dicen de qué VRF es cada entrada: la da su interfaz
         for a in dev.arp:
             v = _vrf(a['vrf'])
             if any(_ref_inside(a['ref'], c['file'], c['line_start'], c['line_end']) for c in todas):
                 v = eq.vrf_de.get(iface_key(a['interface'] or ''))
-            else:
+            elif not any(_ref_inside(a['ref'], c['file'], c['line_start'], c['line_end']) for c in en_parte):
                 self.vistas.add(v)   # la VRF se capturó aunque solo tenga entradas incompletas
             if a['mac'] != '(incomplete)':   # una entrada Incomplete no es ARP resuelto
                 (self.sin_vrf if v is None else self.con_mac[v]).add(a['ip'])
+            elif v is not None:
+                self.sin_mac[v].add(a['ip'])
 
     def dice(self, ip, vrf):
         """True si la dirección tiene ARP en esa VRF, False si no, o el motivo por el que no se sabe. El ASA tiene una sola tabla."""
         vrf = '' if vrf == 'management-only' else vrf
         if not {vrf, '*'} & self.vistas:
-            return SIN_ARP_DE
+            if ip in self.con_mac[vrf] or ip in self.sin_mac[vrf]:   # lo que una salida en parte sí muestra, vale
+                return ip in self.con_mac[vrf]
+            return ARP_EN_PARTE if {vrf, '*'} & self.en_parte else SIN_ARP_DE
         return ip in self.con_mac[vrf] or (ARP_SIN_VRF if ip in self.sin_vrf else False)
 
 
@@ -436,8 +448,8 @@ class Rutas(object):
             said = arp.dice(nh, vrf)
             if said is SIN_ARP_DE:
                 missing[SIN_ARP_DE].append('VRF ' + vrf if vrf else 'the global table')
-            elif said is ARP_SIN_VRF:
-                missing[ARP_SIN_VRF].append(nh)
+            elif said in (ARP_SIN_VRF, ARP_EN_PARTE):
+                missing[said].append(nh)
             elif not said and any(unsure for _name, unsure in off):
                 missing[CONTRADICEN].append(', '.join(sorted(set(name for name, unsure in off if unsure))))
             elif not said and (vrf, nh) not in seen:
@@ -446,7 +458,7 @@ class Rutas(object):
                          % (r['prefix'], r['prefix_len'], nh), r['ref'])
         why = ['%d static route%s not evaluated: %s%s%s' % (len(missing[k]), '' if len(missing[k]) == 1 else 's', k,
                                                             ' ' if k is SIN_ARP_DE else ': ', _nombrar(set(missing[k])))
-               for k in (SIN_ARP_DE, NO_CONECTADO, EN_OTRA_VRF, ARP_SIN_VRF, CONTRADICEN) if k in missing]
+               for k in (SIN_ARP_DE, NO_CONECTADO, EN_OTRA_VRF, ARP_SIN_VRF, ARP_EN_PARTE, CONTRADICEN) if k in missing]
         part = sum(len(x) for x in missing.values()) < len(statics)
         self.cover(did, 'RT-01', not why, (fuentes.PARTE if part else '') + '; '.join(why) if why else 'evaluated')
 

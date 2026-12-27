@@ -21,7 +21,7 @@ def parse_vpn_sessiondb_l2l(block, dev, ctx):
         if m:
             cur = {'peer': m.group(1), 'ln': ln, 'proto': '', 'dur': ''}
             n += 1
-            _vpn(dev, block, ln, m.group(1), 'l2l', 'connected')
+            _vpn(dev, block, ln, m.group(1), 'l2l', 'connected', iface='' if is_ipv4(m.group(1)) else m.group(1))
             continue
         if cur is None:
             continue
@@ -220,7 +220,7 @@ def parse_edgeos_ipsec_sa(block, dev, ctx):
     n = 0
     peer = None
     for ln, t in block.lines:
-        m = re.match(r'^(\d+\.\d+\.\d+\.\d+)\s+(\d+\.\d+\.\d+\.\d+)\s*$', t.strip())
+        m = re.match(r'^([\w@][\w@.:-]*)\s+(\d+\.\d+\.\d+\.\d+)\s*$', t.strip())   # el par sale con su IP o con su nombre
         if m:
             _vpn(dev, block, ln, m.group(1), 'ipsec', '', local=m.group(2))
             peer = dev.vpn[-1]

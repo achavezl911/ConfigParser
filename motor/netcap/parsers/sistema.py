@@ -270,7 +270,19 @@ def parse_show_module(block, dev, ctx):
                               'sn': x['sn'], 'ref': block.ref(x['linea'])} for x in asa)
         return len(asa)
     mods = collections.OrderedDict()
+    cols, tipos = None, False
     for ln, t in block.lines:
+        if re.match(r'^\s*Mod\s', t):
+            cols, tipos = None, 'Module-Type' in t
+        elif tipos and re.match(r'^\s*-+(?:\s+-+){4}\s*$', t):
+            cols = [x.span() for x in re.finditer('-+', t)]   # NX-OS: los guiones dan el ancho de cada columna
+        num = re.match(r'^\s*(\d+)\s+\d+\s', t)
+        if cols and num and all(t[a - 1:a] in ('', ' ') for a, _b in cols[2:]):   # un valor más ancho corre a los demás
+            descr, pid = [t[a:b].strip() for a, b in cols[2:4]]
+            if re.match(r'^\S+$', pid):
+                mods[num.group(1)] = {'name': 'module %s' % num.group(1), 'descr': descr, 'pid': pid, 'vid': '', 'sn': '',
+                                      'ref': block.ref(ln)}
+                continue
         m = re.match(r'^\s*(\d+)\s+(\d+)\s+(.+?)\s{2,}(\S+)\s+(active|ok|standby|ha-standby|powered-dn|testing|'
                      r'\S+)\s*\*?\s*$', t)
         if m and not re.match(r'^\s*\d+\s+\d+\.\d+', t):
@@ -289,8 +301,8 @@ def parse_show_switch(block, dev, ctx):
     """show switch [detail] (stack IOS-XE) / show chassis (WLC 9800): rol y estado por miembro."""
     n = 0
     for ln, t in block.lines:
-        m = re.match(r'^\s*(\*)?\s*(\d+)\s+(Active|Standby|Member|Master|Provisioned|Removed)\s+([0-9a-f]{4}\.[0-9a-f]{4}\.'
-                     r'[0-9a-f]{4})\s+(\d+)\s+(\S+)\s+(\S+)', t, re.I)
+        m = re.match(r'^\s*(\*)?\s*(\d+)\s+(Active|Standby|Member|Master|Slave|Provisioned|Removed)\s+([0-9a-f]{4}\.[0-9a-f]{4}\.'
+                     r'[0-9a-f]{4})\s+(\d+)\s+(?:(\S+)\s+)?(\S+)', t, re.I)   # sin versión de hardware si no está
         if not m:
             continue
         unit = 'switch %s' % m.group(2)

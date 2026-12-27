@@ -48,7 +48,7 @@ def _servicios_pf(dev):
 
 
 class _BordePf(object):
-    """Las interfaces WAN de un pfSense y qué administración abre cada regla en ellas (D-103)."""
+    """Las interfaces WAN de un pfSense y qué administración abre cada regla en ellas."""
 
     def __init__(self, dev):
         self.dev, self.ext, self.admin = dev, Extremos(dev), _servicios_pf(dev)
@@ -63,7 +63,7 @@ class _BordePf(object):
             self._es_wan(via)
         for r in dev.pf_rules:
             if r.get('reply_to_gw') and (is_public_ipv4(r['reply_to_gw']) or not PF_TUNEL_RE.match(r['interface'])):
-                self._es_wan(r['interface'])   # C-11: pfSense solo pone reply-to en una interfaz con su puerta de enlace
+                self._es_wan(r['interface'])   # pfSense solo pone reply-to en una interfaz con su puerta de enlace
         for cb in dev.config_blocks:
             grupos, salidas = grupos_y_salidas(cb['lines']) if cb.get('family') == 'pfsense' else ({}, [])
             for x in salidas:
@@ -206,7 +206,7 @@ class Borde(object):
                     self.add('MG-09', 'high', did, '%s default-action' % fwname, 'Local firewall "%s" of WAN %s with '
                              'default-action accept: device %s exposed to public sources except what its rules '
                              'block.' % (fwname, name, nombres), fwd.get('ref', e['ref']), conf=CONF_CONFIG)
-            # C-10: grupos resueltos; una ocurrencia por regla con todas sus interfaces WAN y todos sus orígenes
+            # Grupos resueltos; una ocurrencia por regla con todas sus interfaces WAN y todos sus orígenes
             faltan = ([EDGE_SIN_CERRAR] if cortada else []) + (wan_sin_ver(m, dev) if admin else [])
             for fwname, ifnames in wan_by_fw.items():
                 fw = m['firewalls'].get(fwname, {'rules': {}})
@@ -252,7 +252,7 @@ class Borde(object):
         self.cover(dev.device_id, 'MG-09', not faltan, fuentes.PARTE + '; '.join(faltan) if faltan else 'evaluated')
 
     def _sin_lector(self, dev):
-        """La sintaxis de VyOS 1.4 no se lee (D-112): lo que dirían estas verificaciones no vale, ni sus hallazgos."""
+        """La sintaxis de VyOS 1.4 no se lee: lo que dirían estas verificaciones no vale, ni sus hallazgos."""
         checks = sin_lector(dev)
         self.findings = [f for f in self.findings if f['device_id'] != dev.device_id or f['check'] not in checks]
         self.coverage = [c for c in self.coverage if c['device_id'] != dev.device_id or c['check'] not in checks]
@@ -261,8 +261,6 @@ class Borde(object):
 
     def _mg08_roles(self, devices):
         for d in devices:
-            if d.platform == 'pfsense':
-                self._ipsec_pf(d)
             if d.platform == 'edgeos' and sin_lector(d):
                 self._sin_lector(d)
                 d.cfg.pop('_edge_model', None)

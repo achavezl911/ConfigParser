@@ -43,8 +43,8 @@ _VLAN_HEADS = (('ios', re.compile(r'^\s*VLAN\s+Name\s+Status\b', re.I)), ('hios'
 
 
 def _dell_vlan_ports(rest):
-    """Los puertos de una línea de Dell, con su espacio: 'T Te 1/2,Po 10' -> ['Te 1/2', 'Po 10']."""
-    return re.findall(r'(?:[A-Za-z][A-Za-z-]+ )?[^\s,]*\d[^\s,]*', rest)
+    """Los puertos de una línea de Dell, con su espacio: 'T Te 1/2,Po 10' -> ['Te 1/2', 'Po 10']; 'Po1(Te 0/46-47)' es uno."""
+    return re.findall(r'[^\s,(]+\([^)]*\)|(?:[A-Za-z][A-Za-z-]+ )?[^\s,]*\d[^\s,]*', rest)
 
 
 @_p2(('cisco', 'hios'), ['show:2 vlan:2 brief:1', 'show:2 vlan:2', 'show:2 vlan:2 id <ARG>'])
@@ -55,7 +55,7 @@ def parse_vlan_brief(block, dev, ctx):
     kind, col = '', 0   # el formato, según el encabezado, y la columna Q de Dell
     asked = (resto_tras(block.base_cmd().split(), 'show:2 vlan:2') or [''])[0].lower() == 'id'
     if asked:
-        dev.flags.add('vlans_pedidas')   # 1.8.0 (D-130): no es la lista completa; 'vlans_parcial' es de la de RANCID
+        dev.flags.add('vlans_pedidas')   # no es la lista completa; 'vlans_parcial' es de la de RANCID
     for ln, t in block.lines:
         tt = t.expandtabs().rstrip()
         if re.match(r'^\s*(?:VLAN\s+Type|Remote SPAN|Primary\s+Secondary)\b', tt):
@@ -108,7 +108,7 @@ def parse_interfaces_trunk(block, dev, ctx):
     """show interfaces trunk (IOS) / show interface trunk (NX-OS): puertos troncales y VLAN permitidas."""
     section = None
     n = 0
-    cur, lista = None, ''   # 1.8.0 (R06-5): el puerto cuya lista puede seguir en la línea de abajo
+    cur, lista = None, ''   # el puerto cuya lista puede seguir en la línea de abajo
     for ln, t in block.lines:
         tt = t.expandtabs()
         low = tt.lower()
@@ -363,7 +363,7 @@ def parse_interface_detail(block, dev, ctx):
 
 def _pc_members(text):
     out = []
-    for name, flag in re.findall(r'([A-Za-z]*\s?\d+(?:/\d+)*)\s?\((\w+)\)', text or ''):
+    for name, flag in re.findall(r'([A-Za-z]*\s?\d+(?:[/:]\d+)*)\s*\((\w+)\)', text or ''):
         out.append('%s(%s)' % (name.replace(' ', ''), flag))
     return out
 
@@ -378,7 +378,7 @@ def parse_port_channel(block, dev, ctx):
     for ln, t in block.lines:
         tt = t.expandtabs()
         m = re.match(r'^\s*(\d+)\s+((?:Po|Port-channel|port-channel)\s?\d+)\s*\(([A-Za-z]+)\)\s+(.*)$', tt)
-        m9 = re.match(r'^\s*\*?\s*(\d+)\s+(L2L3|L2|L3)\s+(up|down)\s+\S+\s+(.*)$', tt)
+        m9 = re.match(r'^\s*(L\s)?\s*\*?\s*(\d+)\s+(L2L3|L2|L3)\s+(up|down)\s+\S+(?:\s+(.*))?$', tt)
         if m:
             rest = m.group(4).split()
             if rest and rest[0] in ('Eth', 'Ethernet'):
@@ -390,10 +390,10 @@ def parse_port_channel(block, dev, ctx):
             rec = {'port_channel': m.group(2).replace(' ', ''), 'protocol': proto, 'status': m.group(3),
                    'members': _pc_members(' '.join(rest)), 'ref': block.ref(ln)}
         elif m9:
-            rec = {'port_channel': 'Port-channel%s' % m9.group(1), 'protocol': m9.group(2), 'status': m9.group(3),
-                   'members': _pc_members(m9.group(4)), 'ref': block.ref(ln)}
+            rec = {'port_channel': 'Port-channel%s' % m9.group(2), 'protocol': 'LACP' if m9.group(1) else m9.group(3),
+                   'status': m9.group(4), 'members': _pc_members(m9.group(5)), 'ref': block.ref(ln)}
         else:
-            if last is not None and tt[:1].isspace() and re.search(r'\S\s?\(\w+\)', tt):
+            if last is not None and tt[:1].isspace() and re.search(r'\S\s*\(\w+\)', tt):
                 last['members'].extend(_pc_members(tt))
             continue
         dev.port_channels.append(rec)
@@ -458,7 +458,7 @@ def parse_mac_table(block, dev, ctx):
      ['show:2 ip:2 arp:1 <REST>', 'show:2 arp:2 <REST>', 'arp -an', 'arp -a', 'ip arp print <REST>'])
 def parse_arp(block, dev, ctx):
     """Tabla ARP (IOS, NX-OS, ASA, EdgeOS, pfSense, RouterOS): IP, MAC e interfaz."""
-    if block.family == 'routeros':   # 1.8.0 (D-77, D-90): el nombre de la interfaz es toda la columna
+    if block.family == 'routeros':   # el nombre de la interfaz es toda la columna
         rows, n = filas_arp(block)
         for ln, ip, mac, iface in rows:
             if mac:

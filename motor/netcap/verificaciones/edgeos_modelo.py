@@ -157,9 +157,18 @@ def edgeos_model(dev):
     for name, e in m['ifaces'].items():
         if name.startswith('pppoe') and not e['disabled'] and e['sobre'] in m['ifaces']:   # apagado, la WAN puede ser el cable
             m['ifaces'][e['sobre']]['lleva_pppoe'] = True
+    for name, e in m['ifaces'].items():
+        # Un puerto «WAN» sin dirección: la WAN va en su VLAN. Con otra VLAN o PPPoE, o si ella dice otra cosa, no se sabe en cuál
+        puerto = m['ifaces'].get(e['sobre'])
+        if puerto and name.startswith(e['sobre'] + '.') and e['addresses'] and not puerto['addresses'] and \
+                _DICE_WAN_RE.search(puerto['description']):
+            sola = not e['description'] and not any(
+                (x['sobre'] + '.').startswith(e['sobre'] + '.') and not x['disabled'] for x in m['ifaces'].values() if x is not e)
+            e['de_puerto_wan'] = 'sola' if sola else 'duda'
     return m
 
 
+_DICE_WAN_RE = re.compile(r'\b(?:wan|internet|isp|inet)\b', re.I)
 TODOS_LOS_PUERTOS = frozenset(range(1, 65536))
 
 
@@ -197,7 +206,8 @@ def _edge_is_wan(name, e, dev):
     """WAN de un EdgeOS: encendida, y con IP pública, PPPoE, DHCP o descripción WAN/Internet/ISP.
 
     No se usa la ruta por defecto: en un router interno apunta hacia el núcleo, no hacia Internet. La descripción solo cuenta si
-    la interfaz tiene dirección y no lleva un PPPoE: la que lo lleva es el cable, y la WAN es la PPPoE.
+    la interfaz tiene dirección y no lleva un PPPoE: la que lo lleva es el cable, y la WAN es la PPPoE. La de un puerto sin
+    dirección vale para su única VLAN.
     """
     if e.get('disabled'):
         return False
@@ -205,17 +215,20 @@ def _edge_is_wan(name, e, dev):
             any(a == 'dhcp' for a in e['addresses']):
         return True
     return bool(e['addresses'] and not e.get('lleva_pppoe') and
-                re.search(r'\b(?:wan|internet|isp|inet)\b', e.get('description') or '', re.I))
+                (_DICE_WAN_RE.search(e.get('description') or '') or e.get('de_puerto_wan') == 'sola'))
 
 
 SIN_WAN = 'no interface identified as WAN'
 
 
 def wan_sin_ver(m, dev):
-    """Lo que falta para saber si por una WAN se llega al equipo: ninguna reconocida, un tipo de interfaz que no se lee o IPv6."""
+    """Lo que falta para saber si por una WAN se llega al equipo: ninguna reconocida, un tipo de interfaz que no se lee, IPv6
+    o una VLAN de un puerto «WAN» de la que no se sabe."""
     wan = [n for n, e in m['ifaces'].items() if _edge_is_wan(n, dict(e, disabled=False), dev)]
     out = ['interface %s (%s) not read' % (n, tipo) for n, tipo in m['sin_leer'].items() if tipo not in _SIN_RED]
     out += ['IPv6 of WAN %s not read' % n for n in wan if m['ifaces'][n]['ipv6'] and not m['ifaces'][n]['disabled']]
+    out += ['%s, on WAN port %s, may be a WAN' % (n, e['sobre']) for n, e in m['ifaces'].items()
+            if e.get('de_puerto_wan') == 'duda' and not (e['disabled'] or e['lleva_pppoe'] or n in wan)]
     return out if wan else [SIN_WAN] + out
 
 
@@ -293,8 +306,8 @@ _NUEVA_RE = re.compile(r'^set (?:(firewall (?:ipv4|ipv6|zone|interface))|service
 
 
 def sin_lector(dev):
-    """Las verificaciones que no se pueden hacer porque la configuración usa la sintaxis de VyOS 1.4 o posterior, que no se lee
-    (D-112): el NTP, el registro, los pares de IPsec y el cortafuegos se escriben en otros nodos. MG-02 mira si hay un
+    """Las verificaciones que no se pueden hacer porque la configuración usa la sintaxis de VyOS 1.4 o posterior, que no se lee:
+    el NTP, el registro, los pares de IPsec y el cortafuegos se escriben en otros nodos. MG-02 mira si hay un
     cortafuegos local: solo se deja si lo que cambió no es el cortafuegos."""
     vistos = [m for cb in dev.config_blocks if cb.get('family') == 'edgeos'
               for m in (_NUEVA_RE.match(t.strip()) for _ln, t in cb['lines']) if m]

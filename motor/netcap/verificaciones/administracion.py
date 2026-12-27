@@ -456,9 +456,9 @@ class Administracion(object):
         edge = plat == 'edgeos'
         ordenes = list(_ordenes(dev)) if cisco_fw or lineas else []
         nocfg = 'no configuration captured (show running-config / show configuration commands)'
-        if has_cfg and plat == 'unknown':   # 1.8.0 (D-63): la configuración está; no se sabe de qué equipo es
+        if has_cfg and plat == 'unknown':   # la configuración está; no se sabe de qué equipo es
             nocfg = 'the platform could not be identified'
-        # R10-4: sin saber la marca no se sabe cómo escribe su NTP ni su registro. La de ISE se conoce por su cierre
+        # Sin saber la marca no se sabe cómo escribe su NTP ni su registro. La de ISE se conoce por su cierre
         sin_marca = plat == 'unknown' and not any(fuentes.config_cerrada('ise', cb['lines']) for cb in dev.config_blocks)
         nofull = nocfg if has_cfg and sin_marca else \
             'no full configuration (show running-config without a filter and with its end marker)'
