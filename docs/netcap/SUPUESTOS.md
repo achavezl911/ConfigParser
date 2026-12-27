@@ -378,6 +378,15 @@ De la documentación de los fabricantes, sin una captura real que lo confirme:
 - **C03-3. Reglas de pfSense en varias líneas.** Para FW-02, las líneas seguidas de `pfctl -vvsr` con la misma etiqueta `USER_RULE: …` son una sola regla. Dos reglas distintas, seguidas y con la misma descripción, se juntan: solo sale el hallazgo si ninguna tiene paquetes.
 - **C03-4. Prefiltro de FTD.** Una regla `trust` de la ACL no pasa por el IPS, esté o no en `show access-control-config`.
 
+## Reglas de FTD (1.8.0)
+
+De la documentación del fabricante o de memoria, sin una captura real que lo confirme:
+
+- **C02-1. Qué acción escribe la ACL.** `Block` sin condiciones sale como `deny` en `CSM_FW_ACL_`; con una aplicación, una URL o un usuario, y `Block with reset`, sale como `permit`, porque lo aplica Snort. Solo decide entre dos reglas que se llaman igual.
+- **C02-2. Prefiltro.** `Analyze` sale como `permit` y deja el tráfico a las reglas de acceso; `Fastpath` sale como `trust` y `Block` como `deny`, y ahí termina. Por eso una regla `permit` del prefiltro, también la 9998 del sistema, no tapa a una de acceso (FW-03).
+- **C02-3. Orden.** `show access-control-config` lista las reglas en el orden de la ACL y no trae las de prefiltro.
+- **C02-4. Condiciones de identidad.** Limitan a una regla `Users`, `VLAN Tags`, `ISE Metadata`, `Security Group Tags`, `Device Type`, los túneles y todo campo `Source …` o `Destination …` que no sea zona, red ni puerto. Otro campo con un nombre que no se conoce no cambia la regla.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.

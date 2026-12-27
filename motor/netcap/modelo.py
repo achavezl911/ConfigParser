@@ -380,11 +380,16 @@ class DeviceData(object):
         for k, v in other.acl_meta.items():
             if k in self.acl_meta:
                 self.acl_meta[k].setdefault('applied', [])
+                # 1.8.0 (D-28): solo de control es la aplicación que ninguna captura vio filtrar el tráfico de paso
+                transit = set(a for m in (self.acl_meta[k], v) for a in m.get('applied', []) if a not in m.get('cp_only', ()))
                 for a in v.get('applied', []):
                     if a not in self.acl_meta[k]['applied']:
                         self.acl_meta[k]['applied'].append(a)
                 for kk, vv in v.items():
                     self.acl_meta[k].setdefault(kk, vv)
+                if 'cp_only' in self.acl_meta[k]:
+                    self.acl_meta[k]['cp_only'] = set(self.acl_meta[k]['applied']) - transit
+                    self.acl_meta[k]['control_plane'] = not transit
             else:
                 self.acl_meta[k] = v
         if self.acc is None:

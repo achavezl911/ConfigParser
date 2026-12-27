@@ -62,6 +62,9 @@ def _fires_fw10(v):
 
 
 # Cuándo da su hallazgo una regla; cover_rules hace la misma pregunta a la lectura máxima
+# Las que miran las reglas de una ACL: en parte si no se vio dónde está aplicada (unapplied_acls)
+RULE_CHECKS = ('FW-01', 'FW-02', 'FW-03', 'FW-04', 'FW-05', 'FW-06', 'FW-10', 'FW-13', 'FW-14')
+NAMED_ACLS = 8
 RULE_FIRES = {'FW-01': lambda v: v['is_permit'] and v['any_any_ip'], 'FW-04': _fires_fw04_known, 'FW-06': _fires_fw06,
               'FW-10': _fires_fw10}
 
@@ -179,13 +182,12 @@ class Cortafuegos(object):
             self.cover(did, 'FW-02', False, 'cannot be evaluated from the ACP PDF (it has no hit counters); '
                        'see FL-05')
         elif is_fw and counters:
-            # Sin saber si la lista está aplicada (vistas.build_asa_views), que nada coincida no dice que la regla sobre
+            # Si no se vio dónde está aplicada la lista, que nada coincida no dice que la regla sobre (y queda en parte: unapplied_acls)
             known = [r for r in counters if not any(v.get('acl') and not v['applied'] and 'config' in dev.flags for v in r)]
             missing = _without_counters(dev, rules)
             more = ' and %d more' % (len(missing) - NAMED) if len(missing) > NAMED else ''
-            why = ['%s for %s%s' % (NO_COUNTERS, ', '.join(missing[:NAMED]), more)] if missing else []
-            why += ['no access-group in the captured configuration'] if len(known) < len(counters) else []
-            self.cover(did, 'FW-02', not why, fuentes.PARTE + '; '.join(why) if why else 'evaluated')
+            self.cover(did, 'FW-02', not missing, '%s%s for %s%s' % (
+                fuentes.PARTE, NO_COUNTERS, ', '.join(missing[:NAMED]), more) if missing else 'evaluated')
             for r in known:
                 v = r[0]
                 if all(_counters(x) and not any(_counters(x)) for x in r):
@@ -311,3 +313,17 @@ class Cortafuegos(object):
                          dev.pf_rules[0]['ref'])
         else:
             self.cover(did, 'FW-09', False, noapl if not is_fw else 'no default action captured')
+        self.unapplied_acls(dev, views)
+
+    def unapplied_acls(self, dev, views):
+        """1.8.0 (D-12): con una configuración parcial no se sabe si esas ACL están aplicadas, o si solo donde se vio: lo que se
+        miró regla por regla queda en parte. Va después de cada método que mira las reglas; no repite el aviso."""
+        acls = sorted(set(v['acl'] for v in views if v['unapplied']))
+        why = 'access-group not fully captured for %s%s' % (
+            ', '.join(acls[:NAMED_ACLS]), ' and %d more' % (len(acls) - NAMED_ACLS) if len(acls) > NAMED_ACLS else '')
+        for c in self.coverage if acls else ():
+            partly = c['reason'].startswith(fuentes.PARTE)
+            if c['device_id'] == dev.device_id and c['check'] in RULE_CHECKS and (c['evaluated'] == 'yes' or partly) and \
+                    why not in c['reason']:
+                before = c['reason'][len(fuentes.PARTE):] + '; ' if partly else ''
+                c['evaluated'], c['reason'] = 'no', fuentes.PARTE + before + why

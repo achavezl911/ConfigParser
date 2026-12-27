@@ -508,7 +508,7 @@ class TestListas(_Copias):
         for como, run in self.en_cada_orden(self.equipo, cortada, ('show access-list', acl('OUT_in', (WEB, 0)))):
             self.assertEqual(self.salen(run, 'FW-02'), [], como)
             self.assertEqual(self.cobertura(run)['FW-02'], (
-                'no', 'partly evaluated: show running-config: cut; no access-group in the captured configuration'), como)
+                'no', 'partly evaluated: show running-config: cut; access-group not fully captured for OUT_in'), como)
         suelta = config_asa().replace('access-group OUT_in in interface OUTSIDE\n', '')   # entera: no está aplicada
         for _como, run in self.en_cada_orden(self.equipo, (self.RUN[0], suelta), ('show access-list', acl('OUT_in', (TODO, 5)))):
             self.assertEqual(self.salen(run, 'FW-01'), [])
