@@ -577,10 +577,12 @@ class TestDominios(_Reglas):
                 with self.subTest(donde):
                     self.evaluar(asa, reglas, aplicada='\n'.join('access-group IN_A ' + x for x in donde))
                     suyas = set(zonas[x] for x in entrada)
-                    doms = [set(zonas.values()) if otras else suyas, suyas or {K.UNKNOWN_DOMAIN}]
+                    otra = {K.UNKNOWN_DOMAIN} if otras or not suyas else set()   # C-02: la red puede venir de otra interfaz
+                    doms = [set(zonas.values()) if otras else suyas, suyas | otra]
                     self.assertEqual([set(r['src_domains']) for r in self.run_.tables['policy_rules']], doms)
                     self.assertEqual([r['src'] for r in self.matriz()], [x.lower() for x in entrada] or ['any'])
-                    self.comprobar('FW-10', ['da' if d & {'IT', 'EXTERNAL'} else 'nada' if 'OT' in d else 'nombra' for d in doms],
+                    self.comprobar('FW-10', ['da' if d & {'IT', 'EXTERNAL'} else 'nombra' if K.UNKNOWN_DOMAIN in d else 'nada'
+                                              for d in doms],
                                    M.NO_DOMAIN)
 
     def matriz(self):

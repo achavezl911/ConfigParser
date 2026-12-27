@@ -9,8 +9,8 @@ from ..util import _unique, host_key
 from ..seudonimizacion import Pseudonymizer
 from ..modelo import DeviceData, determine_platform
 from ..dominios import domain_heuristic
-from .vistas import (ANY, FULL_PORTS, UNREAD, NAce, _new_view, ace_covers, build_asa_views, build_ftd_views, build_pf_views,
-                     combine, join_services)
+from .vistas import (ANY, FULL_PORTS, PORTED, UNREAD, NAce, _new_view, ace_covers, build_asa_views, build_ftd_views,
+                     build_pf_views, combine, join_services)
 
 
 # =============================================================================
@@ -35,6 +35,8 @@ ACP_CLI_WINS = 'not evaluated: the CLI of %s has the same policy (show access-co
 ACP_EVALUATED = 'evaluated as %s'
 ACP_EVALUATED_PREFIX = ACP_EVALUATED.split('%')[0]
 ACP_REPLACED_PREFIX = ACP_REPLACED.split('%')[0]
+# 1.8.0 (§21.7): las condiciones del PDF que también deciden el puerto; sin él, la regla puede dejar pasar cualquiera
+ACP_SERVICE_FIELDS = frozenset(('Applications', 'Application Filters', 'URLs'))
 
 
 def acp_ref(par):
@@ -223,6 +225,21 @@ def _acp_services(dports, sports):
     return join_services(ports(dports), ports(sports))
 
 
+def _acp_wide_services(r, services):
+    """Servicios de una regla en la lectura máxima: todos los puertos si alguno no se resolvió, o si una aplicación o una URL
+    decide el puerto y la regla no lo nombra."""
+    dports, sports = r['puertos_destino'], r['puertos_origen']
+    protos = set(('tcp', 'udp')) if dports.unknown else set()
+    if ACP_SERVICE_FIELDS & set(r['capa7']):
+        if not dports.any:
+            protos |= set(p[0] for p in dports.elementos if (p[1], p[2]) == FULL_PORTS)
+        elif sports.any or sports.unknown:
+            protos |= set(('tcp', 'udp'))
+        else:
+            protos |= set(p[0] for p in sports.elementos)
+    return sorted(set(services) | set((p,) + FULL_PORTS for p in protos & set(('tcp', 'udp'))))
+
+
 def build_acp_views(run, dev):
     """Vistas de las reglas de una política ACP del PDF (D11-D16), reutilizando _new_view, NAce y los dominios."""
     pol = dev.acp
@@ -253,15 +270,16 @@ def build_acp_views(run, dev):
         nets, ports = (r['redes_origen'], r['redes_destino']), (r['puertos_origen'], r['puertos_destino'])
         v['any_any_ip'] = (v['is_permit'] and all(_acp_any(c) for c in nets) and all(c.es_any() for c in ports) and
                            not r['capa7'])
-        if r['capa7'] or any(c.unknown for c in nets + ports + (r['zonas_origen'], r['zonas_destino'])):
+        strange = bool(r['accion']) and r['tipo_accion'] not in ('permit', 'deny', 'monitor')   # podría ser un permiso
+        if r['capa7'] or strange or any(c.unknown for c in nets + ports + (r['zonas_origen'], r['zonas_destino'])):
             # 1.8.0: la lectura máxima, con lo no resuelto como cualquier cosa y sin condiciones
             v['wide'] = dict(
-                v, services=[('tcp',) + FULL_PORTS, ('udp',) + FULL_PORTS] if ports[1].unknown else v['services'],
+                v, services=_acp_wide_services(r, v['services']), is_permit=v['is_permit'] or strange,
                 src_domains=_acp_side_domains(run, dev, r['zonas_origen'], nets[0], True)[0],
                 dst_domains=_acp_side_domains(run, dev, r['zonas_destino'], nets[1], True)[0],
-                any_any_ip=v['is_permit'] and all(_acp_any(c) or c.unknown for c in nets) and
+                any_any_ip=(v['is_permit'] or strange) and all(_acp_any(c) or c.unknown for c in nets) and
                 all(c.es_any() or c.unknown for c in ports))
-        if not r['disable']:
+        if not r['disable'] and r['tipo_accion'] != 'monitor':   # Monitor solo registra: no permite, no bloquea y no tapa
             szs = [z.lower() for z in r['zonas_origen'].elementos] if not r['zonas_origen'].any else ['']
             dzs = [z.lower() for z in r['zonas_destino'].elementos] if not r['zonas_destino'].any else ['']
             if r['zonas_origen'].unknown:
@@ -330,28 +348,64 @@ def build_rule_views(run, dev):
     return []
 
 
+# Un intervalo que contiene a todos y uno que cabe en todos, para lo que no se compara con números
+EVERYTHING, NOTHING = (-1, 1 << 130), (1 << 130, -1)
+
+
+def _addr_span(addr):
+    """(primera, última) dirección en números, como la que tapa y como la tapada."""
+    if isinstance(addr, str):
+        return EVERYTHING, EVERYTHING if addr == ANY else NOTHING
+    first = int(addr.network_address) + (1 << 32 if addr.version == 6 else 0)   # las IPv6, detrás de las IPv4
+    return ((first, first + (1 << (addr.max_prefixlen - addr.prefixlen)) - 1),) * 2
+
+
+def _port_span(ports, proto):
+    """Lo mismo de un rango de puertos; una ACE de un protocolo sin puertos tapa a cualquiera."""
+    if ports == UNREAD:
+        return EVERYTHING, NOTHING
+    return ports if proto in PORTED else EVERYTHING, ports
+
+
+def _spans(a):
+    """Origen, destino, puerto de origen y puerto de destino de una ACE en números: (como la que tapa, como la tapada). Si no
+    caben los de la segunda en los de la primera, ace_covers dice que no con duda o sin ella."""
+    pairs = (_addr_span(a.src), _addr_span(a.dst), _port_span(a.sport, a.proto), _port_span(a.dport, a.proto))
+    return tuple(x for cover, _own in pairs for x in cover), tuple(x for _cover, own in pairs for x in own)
+
+
+def _passes_on(v):
+    """True si es una regla de prefiltro de un FTD que no decide: con Analyze, permit en la ACL (Fastpath es trust), las reglas de
+    acceso se evalúan después. Así son las de túneles que el sistema agrega con el 9998."""
+    return v['platform'] == 'cisco_ftd' and v['section'] == 'prefilter' and v['action'].lower() in ('permit', 'analyze')
+
+
 def compute_shadowing(views):
     """FW-03: una regla de usuario cuyas ACE efectivas están todas cubiertas por ACE anteriores de otra regla. 1.8.0: marca
     (shadow_doubt) las reglas con algo sin leer que podrían estar tapadas o tapar a otra; una que pasó del tope de
-    combinaciones sí tapa a las demás, pero no se sabe si está tapada."""
-    all_aces = []
+    combinaciones sí tapa a las demás, pero no se sabe si está tapada. Primero se comparan números (_spans) y solo si caben,
+    las ACE: con miles de reglas, casi ninguna pasa."""
+    groups = collections.OrderedDict()   # las ACE que pueden tapar, por ACL
     for v in views:
-        for a in v['aces']:
-            all_aces.append((a.index, a, v))
-    all_aces.sort(key=lambda x: x[0])
-    unread = [x for x in all_aces if x[1].unread()]
+        groups.setdefault(v.get('acl'), []).extend((a.index, a, v) for a in v['aces'])
+    before = {}
+    for acl, group in groups.items():
+        group.sort(key=lambda x: x[0])
+        for access in (True, False):   # a una regla de acceso no la tapa una de prefiltro que le pasa el tráfico
+            rows = [x for x in group if not x[1].conditional and not (access and _passes_on(x[2]))]
+            before[acl, access] = [_spans(a)[0] + (idx, a, v) for idx, a, v in rows]
+    unread = set(v.get('acl') for v in views if any(a.unread() for a in v['aces']))
 
-    def coverers(v, aces, doubt=False):
+    def coverers(v, doubt=False):
         """La regla que cubre a cada ACE de v; None si a alguna no la cubre ninguna."""
-        out = []
+        rows, out = before[v.get('acl'), v['section'] != 'prefilter'], []
         for a in v['aces']:
-            found = None
-            for idx, b, bv in aces:
+            (s0, s1, d0, d1, p0, p1, q0, q1), found = _spans(a)[1], None
+            for bs0, bs1, bd0, bd1, bp0, bp1, bq0, bq1, idx, b, bv in rows:
                 if idx >= a.index:
                     break
-                if bv is v or bv.get('acl') != v.get('acl'):
-                    continue
-                if ace_covers(b, a, doubt):
+                if bd0 <= d0 and d1 <= bd1 and bs0 <= s0 and s1 <= bs1 and bq0 <= q0 and q1 <= bq1 and bp0 <= p0 and \
+                        p1 <= bp1 and bv is not v and ace_covers(b, a, doubt):
                     found = bv
                     break
             if found is None:
@@ -362,13 +416,12 @@ def compute_shadowing(views):
     for v in views:
         if v['category'] != 'user' or not v['aces'] or v['capped']:
             continue
-        found = coverers(v, all_aces)
+        found = coverers(v)
         if found:
             v['shadowed_by'] = _unique(c['object'] for c in found)
             v['shadow_kind'] = 'conflicting' if any(c['is_permit'] != v['is_permit'] for c in found) else 'redundant'
-        elif unread and (any(a.unread() for a in v['aces']) or any(b.index < a.index and ace_covers(b, a, True)
-                                                                    for a in v['aces'] for _i, b, _v in unread)):
-            found = coverers(v, all_aces, True) or []
+        elif v.get('acl') in unread:
+            found = coverers(v, True) or []
             blame = [x for x in found + [v] if x['category'] == 'user' and any(a.unread() for a in x['aces'])]
             for x in (blame or [v]) if found else []:
                 x['shadow_doubt'] = True

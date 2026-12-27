@@ -5,9 +5,11 @@ import collections
 import re
 
 from ..constantes import PROTOCOL_NUMBERS, UNKNOWN_DOMAIN
+from ..comandos import patron_exclusion
 from ..util import to_int
 from ..ipv4 import RANGE_RE, make_net, make_net6, range_nets
 from ..dominios import all_domains, iface_domain
+from ..parsers.acl_cisco import IDENTITY
 from ..parsers.cisco import PORT_OPS, _take_port, port_number
 from .acc import condicion, filas
 from .pf_redes import PROPIO, TOPE_COMBINACIONES, Extremos, combinaciones, protocolos
@@ -33,6 +35,16 @@ UNREAD_SERVICE = (UNREAD, UNREAD, UNREAD, '')
 KNOWN_PROTOCOLS = frozenset(PROTOCOL_NUMBERS.values()) | {
     'carp', 'egp', 'etherip', 'igmp', 'igrp', 'ipcomp', 'ipencap', 'ipsec', 'ipv6-icmp', 'l2tp', 'nos', 'pcp', 'pfsync',
     'pptp', 'rsvp', 'snp', 'udplite'}
+# Condiciones de una regla de FTD (§21.7). Las de servicio deciden también el puerto: sin él, la regla puede dejar pasar
+# cualquiera. Las de identidad dicen quién pasa: Users, VLAN Tags, ISE Metadata, Security Group Tags y todo lo de un lado
+# ('Source …', 'Destination …') que no sea su zona, su red ni su puerto
+BY_SERVICE = 'application or URL'   # la que da acc.condicion
+IDENTITY_FIELD_RE = re.compile(r'^(?:source|destination) (?!(?:zone|network|port)s?$)|'
+                               r'\b(?:users?|vlans?|ise|sgts?|security groups?|tunnels?|device types?|locations?|realms?)\b')
+# Acciones que se conocen, por como empiezan; de otra no se sabe si permite
+ACTIONS = ('allow', 'permit', 'trust', 'fastpath', 'analyze', 'pass', 'monitor', 'match', 'block', 'interactive block', 'deny',
+           'reject', 'drop')
+INCLUDE_RE = re.compile(r'\s*(?:i|inc|incl|inclu|includ|include|grep)\s+(?!-)(.*\S)\s*$')   # | include PATRÓN
 PORT_OP_RE = re.compile(r'^(neq|!=|<=|>=|<|>|lt|gt)\s*(\S+)$')
 PORT_PAIR_RE = re.compile(r'^(?:(\d+)\s*-\s*(\d+)|([^\s:<>]+)\s*(:|><|<>)\s*([^\s:<>]+))$')
 
@@ -151,8 +163,8 @@ def _is_net6(addr):
 
 
 def widest(a):
-    """1.8.0: la lectura más amplia de una ACE: lo que no se pudo leer es cualquier cosa, y su condición, ninguna. De una
-    IPv6 no se sabe el dominio (los mapas son IPv4), pero no es any."""
+    """1.8.0: la lectura más amplia de una ACE: lo que no se pudo leer es cualquier cosa, y su condición, ninguna. Sin puerto,
+    una aplicación o una URL puede ir por cualquiera. De una IPv6 no se sabe el dominio (los mapas son IPv4), pero no es any."""
     def addr(x):
         return ANY if x == UNREAD else SOMEWHERE if _is_net6(x) else x
 
@@ -161,7 +173,8 @@ def widest(a):
 
     return a.but(src=addr(a.src), dst=addr(a.dst), src_if='' if a.src_if == UNREAD else a.src_if,
                  dst_if='' if a.dst_if == UNREAD else a.dst_if, proto=None if a.proto == UNREAD else a.proto,
-                 sport=ports(a.sport), dport=ports(a.dport), condition='', wide=UNREAD in (a.proto, a.dport))
+                 sport=ports(a.sport), dport=ports(a.dport), condition='',
+                 wide=UNREAD in (a.proto, a.dport) or a.condition == BY_SERVICE)
 
 
 def _addr_covers(b, a, doubt=False):
@@ -212,7 +225,7 @@ def entry_ifs(applied):
 def addr_domains(run, dev, addr, ifname, applied=()):
     """Dominios de una dirección de regla. Devuelve (dominios, fuentes). any, y lo que los mapas no dicen de una red, valen
     por la interfaz de la regla o por las de entrada de su ACL (applied); sin ellas, o si la ACL también es global o de
-    salida, any vale por las de todo el equipo."""
+    salida, any vale por las de todo el equipo, y a esa red se le suma UNKNOWN: puede venir de otra interfaz."""
     if addr == PROPIO:
         return {UNKNOWN_DOMAIN}, {''}   # el equipo no es ninguna de las redes que protege, tampoco la de su interfaz
     whole, found = addr in (ANY, ANY6, SOMEWHERE), {}
@@ -225,6 +238,8 @@ def addr_domains(run, dev, addr, ifname, applied=()):
     if names and (ifname or not whole or len(names) == len(applied)):
         rest = [iface_domain(run, dev, name) for name in names]
         doms, srcs = set(d for d, _s in rest), set(s for _d, s in rest)
+        if not ifname and len(names) != len(applied):
+            doms.add(UNKNOWN_DOMAIN)
     elif whole:
         doms, srcs = all_domains(run, dev)
     else:
@@ -310,8 +325,9 @@ def _new_view(dev, obj, name, category, action, ref_):
             'dst_domains': set(), 'domain_sources': set(), 'services': [], 'ref': ref_, 'shadowed_by': [],
             'shadow_kind': '', 'any_any_ip': False, 'acl_action': '',
             # 1.8.0: la misma vista con la lectura máxima (None si se leyó todo); pasó de ACE_EXPANSION_CAP; no se sabe si otra
-            # regla la tapa o si tapa a otra; no se vio su política de intrusión
-            'wide': None, 'capped': False, 'shadow_doubt': False, 'ips_unread': False,
+            # regla la tapa o si tapa a otra; no se vio su política de intrusión; no se vieron todos los access-group
+            # que su ACL podría tener
+            'wide': None, 'capped': False, 'shadow_doubt': False, 'ips_unread': False, 'unapplied': False,
             'own': ()}   # lados que son el propio cortafuegos
 
 
@@ -384,36 +400,68 @@ def _read_view(run, dev, v):
 
 def _finish_view_domains(run, dev, v):
     """Dominios y servicios de una vista con lo que se leyó y, si algo no se pudo leer, con la lectura máxima (v['wide'])."""
-    if v['ips_unread'] or any(a.unread() or a.condition or _is_net6(a.src) or _is_net6(a.dst) for a in v['aces']):
-        v['wide'] = dict(v, aces=[widest(a) for a in v['aces']], ips_unread=False)
+    action = v['action'].lower()
+    strange = v['category'] == 'user' and bool(action) and not action.startswith(ACTIONS)   # podría ser un permiso
+    if v['ips_unread'] or strange or any(a.unread() or a.condition or _is_net6(a.src) or _is_net6(a.dst) for a in v['aces']):
+        v['wide'] = dict(v, aces=[widest(a) for a in v['aces']], ips_unread=False, is_permit=v['is_permit'] or strange)
         _read_view(run, dev, v['wide'])
     _read_view(run, dev, v)
 
 
-def build_ftd_views(run, dev):
-    """Une la ACL CSM_FW_ACL_ (rule-id) con show access-control-config (por nombre de regla)."""
-    acl_name = None
-    for name in dev.acl_meta:
-        if name.startswith('CSM_FW_ACL_'):
-            acl_name = name
-    meta = dev.acl_meta.get(acl_name, {}) if acl_name else {}
-    rows = [r for r in dev.acl_rows if r['acl'] == acl_name] if acl_name else []
-    sections = meta.get('rule_sections', {})
-    names = meta.get('rule_names', {})
-    acc = dev.acc or {'rules': []}
-    acc_by_name = collections.OrderedDict((r['name'], r) for r in acc.get('rules', []))
-    matched = set()
+def _limits(ar):
+    """Condición de una regla de show access-control-config además de sus zonas, redes y puertos; '' si no tiene. Manda la de
+    servicio, porque impide afirmar más cosas que la de identidad."""
+    given = [k for k, vals in ar['fields'].items() if any(x.strip().lower() not in ('', 'any', 'none') for x in vals)]
+    return condicion(ar) or (IDENTITY if any(IDENTITY_FIELD_RE.search(k) for k in given) else '')
+
+
+def _may_be(v, ar):
+    """False si la acción de la ACL contradice a la de la regla. Un bloqueo con condiciones o con reset sale como permit en la
+    ACL (lo aplica Snort); uno sin ellas, como deny."""
+    action = _first(_acc_field(ar, 'action')).lower()
+    if v['acl_action'] == 'deny':
+        return not action or 'block' in action
+    return action != 'block' or bool(_limits(ar))
+
+
+def _pair_rules(views, rules):
+    """{lugar de una vista de la ACL: lugar de su regla de show access-control-config}. Dos reglas pueden llamarse igual (la
+    política base y la hija): se emparejan en orden, primero las que no se contradicen en la acción. Una regla que perdió su
+    título es la vista sin pareja que quede entre sus vecinas. Las de prefiltro no salen en ese comando."""
+    mine = [i for i, v in enumerate(views) if v['category'] == 'user' and v['section'] != 'prefilter']
+    named = {}   # las reglas de cada nombre que siguen sin pareja, en orden
+    for j, ar in enumerate(rules):
+        named.setdefault(' '.join(ar['name'].split()), []).append(j)
+    pairs = {}
+    for fits in (_may_be, lambda v, ar: True):
+        for i in mine:
+            left = named.get(' '.join(views[i]['name'].split()), [])
+            found = [j for j in left if i not in pairs and fits(views[i], rules[j])]
+            if found:
+                pairs[i] = found[0]
+                left.remove(found[0])
+    known = sorted((j, i) for i, j in pairs.items())
+    for (j0, i0), (j1, i1) in zip([(-1, -1)] + known, known + [(len(rules), len(views))]):
+        lost = [j for j in range(j0 + 1, j1) if rules[j].get('untitled')]
+        free = [i for i in mine if i0 < i < i1 and i not in pairs]
+        if len(lost) == len(free) and all(_may_be(views[i], rules[j]) for i, j in zip(free, lost)):
+            pairs.update(zip(free, lost))
+    return pairs
+
+
+def _acl_views(dev, acl_name):
+    """Vistas de la ACL CSM_FW_ACL_ de un FTD, una por rule-id y en su orden."""
+    meta = dev.acl_meta[acl_name]
     views = collections.OrderedDict()
-    for idx, r in enumerate(rows):
+    for idx, r in enumerate(r for r in dev.acl_rows if r['acl'] == acl_name):
         rid = r['rule_id']
         if not rid:
             continue
         v = views.get(rid)
         if v is None:
-            sec = sections.get(rid, ('', ''))
-            v = _new_view(dev, rid, names.get(rid, ''), 'user', '', r['ref'])
+            v = _new_view(dev, rid, meta.get('rule_names', {}).get(rid, ''), 'user', '', r['ref'])
             v['rule_id'] = rid
-            v['policy'], v['section'] = sec
+            v['policy'], v['section'] = meta.get('rule_sections', {}).get(rid, ('', ''))
             v['order'] = len(views) + 1
             views[rid] = v
         if r['row_type'] in ('ace', 'object_group_parent') and not v.get('_ref_ace'):
@@ -437,41 +485,48 @@ def build_ftd_views(run, dev):
         if hits:
             v['hits_acl'] = sum(hits)
             v['has_counters'] = True
-        ar = acc_by_name.get(v['name'])
+        v['action'] = v['acl_action']
+    return list(views.values())
+
+
+def build_ftd_views(run, dev):
+    """Une la ACL CSM_FW_ACL_ (rule-id) con show access-control-config (por nombre de regla y en orden, §21.7)."""
+    acl_name = None
+    for name in dev.acl_meta:
+        if name.startswith('CSM_FW_ACL_'):
+            acl_name = name
+    acc = dev.acc or {}
+    rules = acc.get('rules', []) + ([acc['cut_rule']] if acc.get('cut_rule') else [])   # a medias, siempre la última
+    views = _acl_views(dev, acl_name) if acl_name else []
+    pairs = _pair_rules(views, rules)
+    for i, v in enumerate(views):
         if v['category'] == 'default':
             v['action'] = acc.get('default_action') or ('Block' if v['acl_action'] == 'deny' else v['acl_action'])
             v['logging'] = acc.get('default_logging') or None
             v['hits_policy'] = acc.get('default_hits')
-            v['policy'] = v['policy'] or acc.get('policy', '')
-        elif ar is not None:
-            matched.add(v['name'])
-            _apply_acc_rule(v, ar)
-            for a in v['aces']:   # la ACL puede no decir que depende de una aplicación o una URL; su horario se conserva
-                a.condition = condicion(ar) or a.condition
-                a.conditional = bool(a.condition)
+        elif i in pairs:
+            _apply_acc_rule(v, rules[pairs[i]])
             if not v['acl_rows'] and not v['parents']:
-                _add_acc_aces(dev, v, ar)   # de la ACL solo se capturó el remark de la regla
-        else:
-            v['action'] = v['acl_action']
-    for name, ar in acc_by_name.items():
-        if name in matched:
+                _add_acc_aces(dev, v, rules[pairs[i]])   # de la ACL solo se capturó el remark de la regla
+    alone, used = set(), set(pairs.values())
+    for j, ar in enumerate(rules):
+        if j in used:
             continue
-        v = _new_view(dev, name, name, 'user', '', ar['ref'])
+        # sin ACL no hay rule-id: de dos reglas que se llaman igual, la segunda lleva su lugar o sus hallazgos se confunden
+        obj = '%s (rule %d)' % (ar['name'], ar.get('order', j + 1)) if ar['name'] in alone else ar['name']
+        alone.add(ar['name'])
+        v = _new_view(dev, obj, ar['name'], 'user', '', ar['ref'])
         v['order'] = len(views) + 1
         _apply_acc_rule(v, ar)
         _add_acc_aces(dev, v, ar)
-        views['acc:' + name] = v
-    ar = acc.get('cut_rule')
-    if ar and ar['name'] not in [v['name'] for v in views.values()]:   # a medias: lo que no trae queda 'unknown'
-        v = _new_view(dev, ar['name'], ar['name'], 'user', '', ar['ref'])
-        v['order'] = len(views) + 1
-        _apply_acc_rule(v, ar)
-        _add_acc_aces(dev, v, ar)
-        views['acc:cut:' + ar['name']] = v
-    for v in views.values():
+        views.append(v)
+    for v in views:
         v['policy'] = v['policy'] or acc.get('policy', '')
         v['is_permit'] = v['action'].lower() in ('allow', 'trust', 'permit', 'fastpath')
         _finish_view_domains(run, dev, v)
+        if v['action'].lower() == 'monitor':   # solo registra: no permite, no bloquea y no tapa a otra regla
+            v['aces'] = []
+            v['src_networks'], v['dst_networks'] = v['src_networks'] or [ANY], v['dst_networks'] or [ANY]
         if v['hits_policy'] is not None and v['hits_acl'] is not None and v['hits_policy'] != v['hits_acl']:
             run.counter_notes.append((dev.device_id, v['object'], 'Rule Hits=%s, ACL=%s' % (v['hits_policy'], v['hits_acl'])))
         parent_hits = [p['hitcnt'] for p in v['parents'] if p.get('hitcnt') is not None]
@@ -480,25 +535,34 @@ def build_ftd_views(run, dev):
             if sum(parent_hits) != children:
                 run.counter_notes.append((dev.device_id, v['object'], 'parent hitcnt=%s, ACE sum=%s'
                                           % (sum(parent_hits), children)))
-    return list(views.values())
+    return views
 
 
 def _add_acc_aces(dev, v, ar):
     """ACE de una regla de show access-control-config; lo que no se pudo leer nunca es any."""
     for row in filas(ar, 'permit' if v['action'].lower() in ('allow', 'trust') else 'deny'):
-        add_row(dev, v, row, 10 ** 6 + v['order'])
+        add_row(dev, v, dict(row, condition=_limits(ar)), 10 ** 6 + v['order'])
         v['capped'] = v['capped'] or row.get('capped', False)
 
 
 def _apply_acc_rule(v, ar):
-    v['action'] = _first(_acc_field(ar, 'action'))
+    """Lo que show access-control-config dice de una regla. La ACL no dice que depende de una aplicación, una URL o un usuario;
+    el horario que trae se conserva."""
+    limits = _limits(ar)
+    for a in v['aces']:
+        if limits and (limits != IDENTITY or not a.condition):
+            a.condition = limits
+            a.conditional = True
+    v['action'] = _first(_acc_field(ar, 'action')) or v['acl_action']   # si la regla perdió su acción, vale la de la ACL
     v['section'] = v['section'] or ar.get('section', '')
     v['src_zones'] = _split_zone_list(_acc_field(ar, 'source zones', 'source zone'))
     v['dst_zones'] = _split_zone_list(_acc_field(ar, 'destination zones', 'destination zone'))
     v['src_networks'] = _acc_field(ar, 'source networks')
     v['dst_networks'] = _acc_field(ar, 'destination networks')
     v['dst_ports'] = _acc_field(ar, 'destination ports')
-    v['logging'] = ar['logging'] or None
+    logged = [(x or '').lower() for x in ar['logging'].values()]
+    if not ar.get('cut') or 'end' in ar['logging'] or any(x.startswith(('enabled', 'yes', 'true', 'on')) for x in logged):
+        v['logging'] = ar['logging'] or None   # a medias no se sabe si registra
     v['ips_policy'] = _first(_acc_field(ar, 'intrusion policy'))
     v['ips_unread'] = bool(ar.get('cut')) and not v['ips_policy']
     v['hits_policy'] = to_int(_first(_acc_field(ar, 'rule hits')))
@@ -611,17 +675,53 @@ def row_services(dev, row):
     return list(dict.fromkeys(out))
 
 
+def _transit(meta):
+    """Aplicaciones de una ACL que filtran tráfico de tránsito, o None si todas son 'control-plane', que solo filtra lo que va
+    al propio equipo. cp_only dice cuáles lo son (True: todas); sin él, una ACL con control-plane no se evalúa."""
+    applied, control = meta.get('applied', []), meta.get('cp_only', meta.get('control_plane'))
+    if control is True or applied and control and all(a in control for a in applied):
+        return None
+    return [a for a in applied if a not in (control or ())]
+
+
+def _shows_line(dev, cb, line):
+    """True si esa línea se vería en un bloque de configuración de un ASA: está entero y su filtro no la quita. Un filtro que
+    también quitó el nombre de una interfaz no prueba nada: no se sabe qué access-group se fue con él."""
+    base, _sep, stage = cb['cmd'].partition('|')
+    kept = INCLUDE_RE.match(stage)
+    if cb.get('truncated'):
+        return False
+    if cb.get('exclude') is not None:
+        texts = [t for _ln, t in cb['lines']]
+        named = sum(bool(re.match(r'\s+(?:no )?nameif\b', t)) for t in texts) >= \
+            sum(bool(re.match(r'\s+ip address \d', t)) for t in texts)
+        return bool(cb.get('closed')) and named and not any(patron_exclusion(p).search(line) for p in cb['exclude'])
+    if cb.get('complete'):
+        return bool(cb.get('closed'))
+    pattern = patron_exclusion(kept.group(1)) if kept else None
+    if stage:
+        return base.split()[2:] in ([], ['access-group']) and pattern is not None and bool(pattern.search(line))
+    return base.split()[2:] == ['access-group'] and any(
+        c['status'] == 'parsed' and (c['file'], c['line_start']) == (cb['file'], cb['start']) for c in dev.commands)
+
+
+def _shows_access_groups(dev, acl):
+    """True si lo capturado de la configuración enseña todos los access-group que esa ACL podría tener: si no se ve ninguno, no
+    está aplicada."""
+    names = [rec['nameif'] for rec in dev.ifaces.values() if rec['nameif']] or ['INSIDE']
+    places = ['global'] + ['%s interface %s' % x for x in [(way, name) for way in ('in', 'out') for name in names]] + \
+        ['in interface %s per-user-override' % name for name in names]
+    return all(any(_shows_line(dev, cb, 'access-group %s %s' % (acl, place)) for cb in dev.config_blocks) for place in places)
+
+
 def build_asa_views(run, dev):
     """Una vista por línea de ACL aplicada (access-group) en ASA."""
     views = []
+    config = 'config' in dev.flags
     for acl, meta in dev.acl_meta.items():
-        if acl.startswith('CSM_FW_ACL_'):
+        applied, known = _transit(meta) or [], config and _shows_access_groups(dev, acl)
+        if acl.startswith('CSM_FW_ACL_') or not applied and known:
             continue
-        applied = meta.get('applied', [])
-        if not applied and 'config' in dev.flags:
-            continue
-        if meta.get('control_plane'):
-            continue  # ACL de control-plane: filtra tráfico hacia el equipo, no tráfico de tránsito
         rows = [r for r in dev.acl_rows if r['acl'] == acl]
         if any(r.get('acl_kind') for r in rows):
             continue   # estándar (split tunnel, route-map), ethertype o webtype: no filtran el tráfico IP de tránsito
@@ -636,6 +736,7 @@ def build_asa_views(run, dev):
                           first['ref'])
             v['acl'] = acl
             v['applied'] = applied
+            v['unapplied'] = config and not known
             v['order'] = line
             for idx, r in items:
                 v['acl_rows'].append(r)
@@ -657,8 +758,13 @@ def build_asa_views(run, dev):
 
 def build_pf_views(run, dev):
     """Una vista por regla de filtrado de pfctl -s rules o de config.xml."""
-    views = []
-    ext = Extremos(dev)
+    views, ext, nets = [], Extremos(dev), {}   # nets: una tabla puede traer miles de direcciones; cada una se lee una vez
+
+    def net(text):
+        if text not in nets:
+            nets[text] = norm_addr(dev, text)
+        return nets[text]
+
     for r in dev.pf_rules:
         obj = r['label'] or 'pf rule %d' % r['line']
         v = _new_view(dev, obj, r['label'], r['category'], r['action'], r['ref'])
@@ -669,11 +775,13 @@ def build_pf_views(run, dev):
                                               ext.puertos(r['src_port']), ext.puertos(r['dst_port']),
                                               TOPE_COMBINACIONES // max(1, len(zonas)))
         for z in zonas or ['']:
+            services = {}   # la ACE de cada servicio, sin sus redes
             for proto, src, dst, sport, dport in filas_pf:
-                row = {'protocol': proto, 'src': src, 'dst': dst, 'src_port': sport, 'dst_port': dport,
-                       'action': r['action'], 'src_if': z if r['direction'] in ('in', '') else '',
-                       'dst_if': z if r['direction'] == 'out' else ''}
-                v['aces'].append(NAce(dev, row, obj, r['line']))
+                if (proto, sport, dport) not in services:
+                    row = {'protocol': proto, 'src_port': sport, 'dst_port': dport, 'action': r['action'],
+                           'src_if': z if r['direction'] in ('in', '') else '', 'dst_if': z if r['direction'] == 'out' else ''}
+                    services[proto, sport, dport] = NAce(dev, row, obj, r['line'])
+                v['aces'].append(services[proto, sport, dport].but(src=net(src), dst=net(dst)))
         v['src_zones'] = zonas if r['direction'] in ('in', '') and all(a.src == ANY for a in v['aces']) else []
         v['pf'] = r
         _finish_view_domains(run, dev, v)
