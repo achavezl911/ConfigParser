@@ -8,8 +8,8 @@ from ..ipv4 import is_ipv4, make_net, mask_to_len
 from ..fuentes import config_cerrada
 from ..modelo import RouteRec
 from .registro import register
-from .pf_lectura import (es_pfctl, es_tabla, leer_nat, leer_reglas, leer_tabla, modelo_xml, reglas_enteras,
-                         servicios_xml)
+from .pf_lectura import (CIERRE, es_pfctl, es_tabla, leer_nat, leer_reglas, leer_tabla, modelo_xml, recorrer_xml,
+                         reglas_enteras, servicios_xml)
 
 
 # =============================================================================
@@ -203,22 +203,59 @@ def _is_config_xml_cmd(tokens, cmd):
         ('config.xml' in cmd or cmd.strip().endswith('.xml'))
 
 
+def _vlans_xml(block):
+    """{interfaz: etiqueta} de la sección <vlans> de config.xml."""
+    out, cur = {}, {}
+    for _ln, path, v in recorrer_xml(block.lines):
+        if path[1:3] != ('vlans', 'vlan'):
+            continue
+        if len(path) == 3 and v is None:
+            cur = {}
+        elif len(path) == 3 and v is CIERRE and cur.get('vlanif'):
+            out[cur['vlanif']] = cur.get('tag', '')
+        elif len(path) == 4 and v is not None and v is not CIERRE:
+            cur[path[3]] = v.strip()
+    return out
+
+
+def _host_interno(texto, objetos):
+    """El destino interno de un NAT que es un alias de la misma config.xml: 'dirección (ALIAS)', como los objetos del ASA. Abre
+    los alias que contiene; un nombre de DNS se queda como está. Sin alias, el mismo texto."""
+    grupos = dict((o['name'], o['members']) for o in objetos if 'port' not in o['kind'])
+    out, vistos, faltan = [], {texto}, [texto]
+    while faltan:
+        for m in grupos.get(faltan.pop(0), ()):
+            if m not in grupos:
+                out.append(m)
+            elif m not in vistos:
+                vistos.add(m)
+                faltan.append(m)
+    return '%s (%s)' % (';'.join(out), texto) if out else texto
+
+
 def _pf_xml_model(block, dev, ctx):
-    """config.xml de pfSense: hostname, interfaces, SSH, NAT, reglas y alias."""
+    """config.xml de pfSense: hostname, interfaces, SSH, NAT, reglas y alias. De cada interfaz, nameif es el nombre interno
+    (opt1), con el que la nombran las reglas, y alias, el visible (PLANTA): zones_map acepta los dos."""
     x = modelo_xml(block)
     if x['hostname']:
         dev.set_fact('config_hostname', x['hostname'][0])
         ctx.set_hostname(x['hostname'][0], 'config')
     for r in x['ssh']:
         dev.cfg['ssh_access'].append({'value': 'SSH enabled (config.xml)', 'ref': r, 'net': '', 'mask': '', 'if': ''})
+    vlans = _vlans_xml(block)
     for d in x['interfaces']:
         dev.facts.setdefault('pf_ifaces', {})[d['id']] = d['if']   # las reglas nombran la interfaz por su identificador
         rec = dev.iface(d['if'])
         rec['refs'].append(d['ref'])
         rec['nameif'] = rec['nameif'] or d['id']
-        rec['description'] = rec['description'] or d.get('descr') or d['id'].upper()
+        rec['alias'] = d.get('descr') or d['id'].upper()
+        rec['description'] = rec['description'] or rec['alias']
+        sub = re.search(r'\.(\d+)$', d['if'])   # igb1.250
+        rec['vlan'] = rec['vlan'] or vlans.get(d['if']) or (sub.group(1) if sub else '')
         if is_ipv4(d.get('ipaddr', '')) and not rec['ipv4']:
             rec['ipv4'], rec['prefix_len'] = d['ipaddr'], to_int(d.get('subnet'), '')
+    for n in x['nat']:
+        n['internal_host'] = _host_interno(n['internal_host'], x['objects'])
     dev.nat.extend(x['nat'])
     dev.pf_rules.extend(x['rules'])
     dev.objects.extend(x['objects'])

@@ -24,7 +24,8 @@ CATALOGO = (
     ('PRE-03', 'Not enough free space on the output/ drive.'),
     ('PRE-04', 'The encryption self-test failed (damaged copy).'),
     ('PRE-05', 'config/age_recipients.txt could not be read or is not valid.'),
-    ('PRE-06', 'There is a recipients file with another name in config/.'),
+    ('PRE-06', 'A file in config/ is not used because its name is not the exact one (recipients, a map, options.ini or the '
+               'expected devices).'),
     ('PRE-07', 'A patch is half-applied or half-reverted (patch_history/IN_PROGRESS.json).'),
     ('PRE-08', 'Another run is in progress in this folder (output/IN_USE.txt is taken).'),
     ('CFG-01', 'config/options.ini cannot be read or is not a valid INI file.'),

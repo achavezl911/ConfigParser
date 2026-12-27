@@ -5,6 +5,12 @@ All files are optional and are detected by their exact name. If a file does
 not exist, it is ignored. The *.example.* files (examples) are never used:
 copy one with the exact name and edit it.
 
+If the exact file is missing and there is one with almost the same name
+(zones_map.csv.csv, zones-map.csv, zones_map.xlsx), the run stops with a
+message (PRE-06, code 1) that gives the correct name: Windows may hide the
+file extension. If the exact file is there too, or the file is the logo, the
+console only warns.
+
   File               What it is for
   -----------------  ----------------------------------------------------------
   options.ini        Run options, section [general]:
@@ -27,8 +33,20 @@ copy one with the exact name and edit it.
                      every interface in that VRF (case does not matter). A
                      row with the name of the interface wins over its VRF,
                      and the VRF wins over networks_map.csv.
+                     The interface name can be short (Gi1/0/1) and the
+                     device can have its domain or not. If two devices have
+                     the same short name (fw1.corp.local, fw1.plant.local),
+                     write the full name: a row that can be for either is
+                     not applied, and run.log says so. For pfSense, use the
+                     name you see (PLANT) or the internal one (opt1).
                      Example: zones_map.example.csv
-  networks_map.csv   Network -> domain. Columns: cidr,domain.
+  networks_map.csv   Network -> domain. Columns: cidr,domain. The most
+                     specific network wins, and the network of an interface
+                     that has its domain in zones_map.csv counts too: adding
+                     10.0.0.0/8,IT does not hide an OT interface.
+                     A network without its length (10.10.0.0) is one host.
+                     Rows of the two maps that matched nothing are listed in
+                     local_only\run.log.
                      Example: networks_map.example.csv
   lifecycle.csv      End of sale and end of support by model or version.
                      Columns: type,value,end_of_sale,end_of_support,note

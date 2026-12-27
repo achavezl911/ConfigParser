@@ -9,6 +9,7 @@ from ..constantes import EXTERNAL_LIKE, UNKNOWN_DOMAIN
 from ..fuentes import PARTE
 from ..ipv4 import iface_net, make_net
 from ..dominios import iface_domain
+from ..politicas.pf_redes import PROPIO, Extremos
 from ..politicas.vistas import resolve_network_object
 from ..politicas.acp import ACP_PLATFORM
 from .ayudas import NOTE_UNKNOWN_DOMAIN, is_external_iface
@@ -54,6 +55,7 @@ class Lados(object):
     def __init__(self, run, dev):
         self.run = run
         self.dev = dev
+        self._pf = Extremos(dev) if dev.platform == 'pfsense' else None   # alias y tablas de otra salida
         self._textos = {}
         self._leidas = {}
         self._redes = {}
@@ -89,6 +91,15 @@ class Lados(object):
             self._leidas[texto] = self._leer(texto)
         return self._leidas[texto]
 
+    def _miembros(self, nombre):
+        """Las redes de un objeto o, en pfSense, de un alias o una tabla, que puede venir de otra salida; con ellas, el nombre si
+        le falta algo por resolver. None si no se sabe nada."""
+        if self._pf is None:
+            return resolve_network_object(self.dev, nombre)
+        nets = [x for x in self._pf.redes('<%s>' % nombre.strip('<>')) if x != PROPIO]
+        si = [x for x in nets if x[:1] != '?']
+        return si + [nombre] * (len(si) < len(nets)) if si else None
+
     def _leer(self, texto):
         redes, nombres, ilegibles = [], [], []
 
@@ -104,14 +115,14 @@ class Lados(object):
                 nets = _rango(t)
                 (ilegibles if nets is None else redes).extend([t] if nets is None else nets)
             else:
-                miembros = resolve_network_object(self.dev, t) if objetos else None
+                miembros = self._miembros(t) if objetos else None
                 for x in miembros or ():
                     leer(x, False)
                 if not miembros:
                     nombres.append(t)
 
         m = NOMBRE_RE.search(texto)
-        del_objeto = resolve_network_object(self.dev, m.group(1)) if m else None
+        del_objeto = self._miembros(m.group(1)) if m else None
         for palabra in del_objeto or self.palabras(texto):
             leer(palabra, not del_objeto)
         if texto.count('{') != texto.count('}'):

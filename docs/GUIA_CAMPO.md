@@ -358,7 +358,7 @@ column is the description of each code in the program.
 | PRE-03 | Not enough free space on the output/ drive. | Free up space or move the whole folder to another local drive |
 | PRE-04 | The encryption self-test failed (damaged copy). | Like `PRE-01` |
 | PRE-05 | config/age_recipients.txt could not be read or is not valid. | Fix the line the console names (one `age1…` public key per line) and check again |
-| PRE-06 | There is a recipients file with another name in config/. | Rename it to `age_recipients.txt` (Windows hides the `.txt`) |
+| PRE-06 | A file in config/ is not used because its name is not the exact one (recipients, a map, options.ini or the expected devices). | Rename it to the name the console gives (Windows may hide the extension: `zones_map.csv` can be `zones_map.csv.csv`); save an Excel workbook as CSV or text |
 | PRE-07 | A patch is half-applied or half-reverted (patch_history/IN_PROGRESS.json). | §8: the `CONTINUE.cmd` the console names |
 | PRE-08 | Another run is in progress in this folder (output/IN_USE.txt is taken). | Wait for it to finish or close its window; run again |
 | PRE-09 | Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, iCloud) or a network folder. | Move the whole folder (cut and paste) to a local disk; never copy over it |

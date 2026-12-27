@@ -3,14 +3,15 @@
 
 Comprobaciones, en orden (verificar): copia íntegra contra SHA256SUMS.txt, escritura en output/ y espacio libre.
 Después, si hay config/age_recipients.txt (D45, destinatarios): autoprueba del cifrado y lectura de las llaves.
-Cada falla lanza ErrorConfig con un texto fijo (código 1 y nada procesado). No imprime nada: devuelve los datos
-de la línea de consola. También escribe la captura sintética de check.py (escribir_captura).
+Cada falla lanza ErrorConfig con un texto fijo (código 1 y nada procesado). Devuelve los datos de la línea de consola;
+solo imprime el aviso SOBRA (1.8.0). También escribe la captura sintética de check.py (escribir_captura).
 
 1.6.1 (161-B): cada ErrorConfig lleva su código de motivo (motivos.py). Antes, el diario de parches
 (diario_parches.py, D73). La previa sigue tolerando que falte SHA256SUMS.txt: el aplicador de parches depende de eso.
 161-C: sin SHA256SUMS.txt, el aviso PRE-10.
 EN-P2 (R4): los nombres de la 1.6.0 en config/, entrada/, salida/ y output/ (nombres_viejos) detienen process y check
 con CFG-11 antes de leer config/ (revisar_nombres_viejos); diagnose solo los lista.
+1.8.0 (C-15): enseguida, un archivo de config/ con el nombre casi bien (zones_map.csv.csv) detiene con PRE-06 (parecidos).
 """
 
 import hashlib
@@ -53,6 +54,16 @@ DESTINATARIOS_160, EJEMPLO_160 = 'age_destinatarios.txt', 'age_destinatarios.eje
 NOMBRE_PARECIDO = ('There is a recipients file with another name (%s). Rename it to age_recipients.txt (Windows '
                    'may hide the .txt extension) and run again.')
 AUTOPRUEBA_FALLA = COPIA_DANADA
+# 1.8.0 (C-15): los archivos de config/ que se usan solo con su nombre exacto (los de orquestador.CONFIG_ARCHIVOS,
+# options.ini y orquestador.ESPERADOS; una prueba fija que son los mismos). DESTINATARIOS tiene su propia regla (_parecido).
+EXACTOS = ('zones_map.csv', 'networks_map.csv', 'lifecycle.csv', 'manuf.txt', 'logo.png', 'options.ini',
+           'expected_devices.txt')
+SOLO_AVISO = ('logo.png',)   # no cambia ningún resultado: mal nombrado, avisa y la corrida sigue
+EXTENSIONES = ('.csv', '.txt', '.ini', '.png', '.xlsx', '.xls')   # las que Windows oculta o Excel y el Bloc de notas agregan
+CASI_BIEN = 'config/%s is not used because of its name: rename it to %s.'
+CASI_BIEN_LIBRO = 'config/%s is not used because it is an Excel workbook: save it as %s.'
+CASI_BIEN_FIN = 'Windows may hide the file extension. Nothing was processed; run again after that.'
+SOBRA = 'Warning: config/%s is not used; ConfigParser reads config/%s.'
 # EN-P2 (R4): nombres de la 1.6.0 que ya no se leen: (ruta vieja, ruta nueva, texto de CFG-11), en el orden del
 # texto. Las carpetas, con «/». Copia de (vieja, nueva) en diagnose_templates.NOMBRES_VIEJOS (una prueba lo fija).
 NOMBRES_VIEJOS = (
@@ -258,6 +269,59 @@ def revisar_nombres_viejos(raiz):
     viejos = nombres_viejos(raiz)
     if viejos:
         raise ErrorConfig('CFG-11', ' '.join([texto for _, _, texto in viejos] + [NOMBRES_VIEJOS_FIN]))
+    revisar_parecidos(raiz)
+
+
+def _forma(nombre):
+    """1.8.0 (C-15): el nombre sin lo que se equivoca sin querer: mayúsculas, extensiones (también dobles), separadores, la
+    «s» del plural y lo que Windows agrega a una copia («zones_map (1).csv», «zones_map - copy.csv»)."""
+    base, antes = nombre.lower(), None
+    while base != antes:
+        antes = base
+        base = base.split(' - ')[0].split('(')[0].strip()
+        if os.path.splitext(base)[1] in EXTENSIONES:
+            base = os.path.splitext(base)[0]
+    return ''.join(c for c in base if c.isalnum() and c != 's')
+
+
+def parecidos(raiz):
+    """1.8.0 (C-15): [(archivo de config/, nombre correcto, existe el correcto)], en orden, de los que casi tienen el nombre
+    de uno de EXACTOS. No cuentan los ejemplos (.example), los nombres de la 1.6.0, los respaldos (.bak) ni los ocultos."""
+    carpeta = os.path.join(raiz, 'config')
+    formas = dict((_forma(n), n) for n in EXACTOS)
+    try:
+        nombres = sorted(os.listdir(carpeta))
+    except OSError:
+        return []
+    out = []
+    for nombre in nombres:
+        bueno = formas.get(_forma(nombre))
+        ruta = os.path.join(carpeta, nombre)
+        if bueno is None or nombre == bueno or nombre.startswith(('.', '~')) or not os.path.isfile(ruta):
+            continue
+        exacto = os.path.join(carpeta, bueno)
+        hay = os.path.isfile(exacto)
+        if hay and nombre.lower() == bueno and os.path.samefile(ruta, exacto):
+            continue   # Windows: Zones_Map.csv es el mismo archivo
+        out.append((nombre, bueno, hay))
+    return out
+
+
+def _mal_nombrado(texto):
+    """PRE-06, un solo motivo: un archivo de config/ no se usa por su nombre (los destinatarios tienen su texto, D45)."""
+    raise ErrorConfig('PRE-06', texto)
+
+
+def revisar_parecidos(raiz):
+    """1.8.0 (C-15): ErrorConfig PRE-06, que nombra cada archivo parecido y el nombre correcto, si el correcto no está: sin
+    zones_map.csv se pierden hallazgos y solo se nota en la línea «Configuration:». Si está, o es de SOLO_AVISO, un aviso."""
+    encontrados = parecidos(raiz)
+    faltan = [(CASI_BIEN_LIBRO if n.lower().strip().endswith(('.xlsx', '.xls')) else CASI_BIEN) % (n, bueno)
+              for n, bueno, hay in encontrados if not hay and bueno not in SOLO_AVISO]
+    if faltan:
+        _mal_nombrado(' '.join(faltan + [CASI_BIEN_FIN]))
+    for nombre, bueno, _hay in encontrados:
+        print(SOBRA % (nombre, bueno))
 
 
 def _parecido(carpeta):
@@ -287,7 +351,7 @@ def destinatarios(raiz):
     if not os.path.exists(ruta):
         parecido = _parecido(os.path.dirname(ruta))
         if parecido is not None:
-            raise ErrorConfig('PRE-06', NOMBRE_PARECIDO % parecido)
+            _mal_nombrado(NOMBRE_PARECIDO % parecido)
         return None
     try:
         cifrado.autoprueba()
