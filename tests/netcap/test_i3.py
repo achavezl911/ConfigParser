@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """ConfigParser 1.8.0 (I-3): lo que solo se puede probar con varias tareas juntas. Solo muestras sintéticas."""
 
+import itertools
 import types
 import unittest
 
@@ -66,6 +67,19 @@ class TestCopiasDeLaConfiguracion(test_cor5._Copias):
             self.assertEqual((self.hallazgos(run), self.cobertura(run)), (self.hallazgos(sola), self.cobertura(sola)), como)
 
 
+class TestVlanDeUnaSvi(test_cor5._Copias):
+    """C-01 con consolidacion: la SVI y la subinterfaz tienen VLAN, pero no son puertos de ella."""
+
+    def test_puertos_de_la_vlan(self):
+        texto = config_ios('vlan 44', ' name CELDA', 'interface GigabitEthernet1/0/5', ' switchport access vlan 44',
+                           ' switchport mode access', 'interface Vlan44', ' ip address 10.94.2.1 255.255.255.0',
+                           'interface GigabitEthernet1/0/9.44', ' encapsulation dot1Q 44', ' ip address 10.94.3.1 255.255.255.0')
+        run = self.corre(test_cor5.TestElegirConfiguracion.equipo(('show running-config', texto)))
+        self.assertEqual([(r['name'], r['ports']) for r in run.tables['vlans'] if r['vlan'] == '44'], [('CELDA', 'GigabitEthernet1/0/5')])
+        self.assertEqual(sorted((r['interface'], r['vlan']) for r in run.tables['interfaces'] if r['vlan'] == '44'),
+                         [('GigabitEthernet1/0/5', '44'), ('GigabitEthernet1/0/9.44', '44'), ('Vlan44', '44')])
+
+
 class TestMapasDeZonas(unittest.TestCase):
     """C-15 con COR-5: para elegir entre dos configuraciones que se contradicen, las filas de zones_map ya cuentan."""
     correr = test_c15.TestDePuntaAPunta.correr
@@ -83,6 +97,17 @@ class TestMapasDeZonas(unittest.TestCase):
                 run = self.correr(texto, '*,WAN,EXTERNAL\n' + ''.join(mapa))
                 self.assertEqual([f['severity'] for f in run.tables['finding_items'] if f['check'] == 'FW-07'], ['critical'], mapa)
                 self.assertEqual([x for x in run.logs if 'was not applied' in x], [], mapa)
+
+    def test_dos_equipos_con_el_mismo_nombre_corto(self):
+        """Con una sola captura no se elige entre copias: finalize_device aprende el nombre completo y aplica la fila de ese."""
+        for nombre, quiere in (('pf-c15.planta.local', 'critical'), ('pf-c15.corp.local', 'high')):
+            p = '[2.7.2-RELEASE][admin@%s]/root: ' % nombre
+            xml = '\n'.join(test_c15.XML) % ('igb1.20', '10.120.5.7')
+            for filas in itertools.permutations(['pf-c15.planta.local,PLANTA,OT\n', 'pf-c15.corp.local,PLANTA,IT\n']):
+                run = self.correr('%scat /cf/conf/config.xml\n%s\n%s\n' % (p, xml, p), '*,WAN,EXTERNAL\n' + ''.join(filas))
+                self.assertEqual([f['severity'] for f in run.tables['finding_items'] if f['check'] == 'FW-07'], [quiere], (nombre, filas))
+                self.assertEqual([r['domain'] for r in run.tables['interfaces'] if r['interface'] == 'igb1.20'],
+                                 ['OT' if quiere == 'critical' else 'IT'], (nombre, filas))
 
     def test_rt_03_sin_tabla_de_rutas(self):
         """Con mapa de zonas y solo 'show version' en todos los equipos, RT-03 no es 'evaluated'."""
