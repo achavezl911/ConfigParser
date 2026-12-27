@@ -157,7 +157,7 @@ class TestCeldas(_Corrida):
         for anterior in (salida, os.path.join(salida, 'export.zip')):
             otra = N.run_pipeline(N.Options(run.opts.inputs, tempfile.mkdtemp(dir=self.work), quiet=True, diff=anterior,
                                             run_time=N.SELFTEST_RUN_TIME))
-            self.assertEqual(otra.tables['changes'], [])
+            self.assertEqual([r['category'] for r in otra.tables['changes']], ['scope'])   # solo lo que no se compara (C-17)
 
 
 # =============================================================================
@@ -760,7 +760,7 @@ class TestReglasConClaveFuerte(_Corrida):
         previo = os.path.join(antes.opts.output, 'export')
         otra = self.correr(nombres, True, mas, diff=previo)
         self.assertNotEqual([r['rule_name'] for r in otra.tables['policy_rules']], reglas)
-        self.assertEqual(otra.tables['changes'], [])
+        self.assertEqual([r['category'] for r in otra.tables['changes']], ['scope'])   # solo lo que no se compara (C-17)
         # y un cambio de verdad sí sale
         sin = self.correr(nombres, True, {'aa1.txt': mas['aa1.txt']}, diff=previo)
         self.assertIn('zz1', {c['device_id'] for c in sin.tables['changes']})
