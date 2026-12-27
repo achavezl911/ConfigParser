@@ -466,7 +466,8 @@ class TestRegistroYSnmp(_Casos):
         host = {'value': 'logging host inside 10.70.0.1', 'ref': 'a:2'}
         for oculto, apagado in itertools.product((False, True), repeat=2):
             dev = a_mano('cisco_asa', 'config')
-            dev.config_blocks.append({'file': 'a', 'family': 'cisco', 'lines': [(1, 'logging trap errors')], 'cmd': ''})
+            dev.config_blocks.append({'file': 'a', 'family': 'cisco', 'cmd': '',
+                                      'lines': [(1, 'logging trap errors'), (3, 'logging enable')]})
             dev.cfg['logging_hosts'].append(host)
             dev.cfg['logging_unseen'].extend([dict(host)] * oculto)
             dev.cfg['logging_off'].extend([{'value': 'no logging enable', 'ref': 'a:1'}] * apagado)
@@ -489,6 +490,21 @@ class TestRegistroYSnmp(_Casos):
             'cortada': (suelto('asa', ('show running-config', 'ASA Version 9.12(4)\nnames\n' + log[1])),
                         ('no', duda[1].replace(PARTE, PARTE + 'show running-config: cut; '))),
             'ftd': (entera('ftd', *host, marca='names'), SI), 'ios': (entera('ios', 'logging host 10.70.0.1'), SI)}
+        vistos = self.descripciones(dict((k, e) for k, (e, _c) in casos.items()), 'MG-06')
+        self.assertEqual(vistos, dict((k, ([], cob)) for k, (_e, cob) in casos.items()))
+
+    def test_asa_sin_logging_enable_a_la_vista(self):
+        """Con solo las líneas de 'logging' no se sabe si el registro está encendido: 'logging enable' que no se ve no es 'evaluated'."""
+        host, trap, encendido = 'logging host inside 10.70.0.1', 'logging trap informational', 'logging enable'
+        def duda(x):
+            return 'no', PARTE + 'no %s line in the captured configuration' % x
+        def de(so, comando, *lineas):
+            return suelto(so, (comando, '\n'.join(lineas)))
+        casos = {'ios': (de('ios', 'show running-config | include logging', 'logging host 10.70.0.1'), SI)}
+        for cmd in ('show running-config logging', 'show running-config | include logging'):
+            casos[cmd, 'encendido'] = de('asa', cmd, encendido, host, trap), SI
+            casos[cmd, 'sin enable'] = de('asa', cmd, host, trap), duda('"logging enable"')
+            casos[cmd, 'solo host'] = de('asa', cmd, host), duda('"logging enable" or "logging trap"')
         vistos = self.descripciones(dict((k, e) for k, (e, _c) in casos.items()), 'MG-06')
         self.assertEqual(vistos, dict((k, ([], cob)) for k, (_e, cob) in casos.items()))
 

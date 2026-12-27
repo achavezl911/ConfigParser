@@ -77,11 +77,15 @@ def _tapadas(ordenes):
             for m, r in casos if m]
 
 
-def _sin_trap(ordenes, entera):
-    """True si no se ve qué manda un ASA a sus servidores de syslog y no se puede decir que falte: la configuración no está
-    entera, o no trae la línea 'ASA Version', sin la que parsers.config_asa no lo exige porque podría ser un FTD."""
-    return not any(re.match(r'logging (?:trap|class .*\btrap) ', s) for s, _r in ordenes) and not (
-        entera and any(s.startswith('ASA Version ') for s, _r in ordenes))
+def _syslog_sin_ver(ordenes, entera):
+    """Motivo si no se ve lo que hace falta para que un ASA mande algo a sus servidores de syslog, y no se puede decir que falte: la
+    configuración no está entera o, para 'logging trap', no trae la línea 'ASA Version', sin la que parsers.config_asa no lo exige
+    porque podría ser un FTD."""
+    faltan = [] if entera or any(s == 'logging enable' for s, _r in ordenes) else ['"logging enable"']
+    if not any(re.match(r'logging (?:trap|class .*\btrap) ', s) for s, _r in ordenes) and not (
+            entera and any(s.startswith('ASA Version ') for s, _r in ordenes)):
+        faltan.append('"logging trap"')
+    return 'no %s line in the captured configuration' % ' or '.join(faltan) if faltan else ''
 
 
 def _web_pfsense(dev):
@@ -613,7 +617,7 @@ class Administracion(object):
         if absent or cfg['logging_hosts']:
             duda = '' if cfg['logging_off'] or not cfg['logging_hosts'] else \
                 'the capture filter may hide "logging enable" or "logging trap"' if cfg.get('logging_unseen') else \
-                'no "logging trap" line in the captured configuration' if plat == 'cisco_asa' and _sin_trap(ordenes, absent) else ''
+                _syslog_sin_ver(ordenes, absent) if plat == 'cisco_asa' else ''
             self.cover(did, 'MG-06', not duda, fuentes.PARTE + duda if duda else 'evaluated')
             if cfg['logging_hosts'] and cfg['logging_off']:   # D-104
                 self.add('MG-06', 'medium', did, 'logging', 'Remote logging is configured but logging is off.',
