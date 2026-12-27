@@ -433,6 +433,8 @@ línea de `show running-config` en ISE, el orden de los nodos de EdgeOS y la sal
 
 **Límites de detalle interno** (los que engañan a quien lee el reporte están en `docs/GUIA_CAMPO.md`, «Limits»):
 
+- **Clave dentro del nombre de un equipo.** El nombre se guarda en minúsculas: si la clave lleva mayúsculas, no coincide con el valor
+  conocido y sale a la vista, en minúsculas, en el paquete, con «Secret check: OK». La guía §5 dice qué hacer.
 - Una IPv6 no se evalúa contra los mapas, que son IPv4, ni como par de un `crypto map`.
 - Las interfaces `gif` y `gre` de pfSense no se leen como túneles.
 - Las ACL de IOS se guardan, pero no se evalúan como reglas de un cortafuegos (FW-01 a FW-06).

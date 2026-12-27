@@ -160,6 +160,10 @@ password that is part of a name is not hidden: `Clave_V`, `Clave-V`, `Password_V
 in the name of a VLAN, an object, an access list or an interface (`nameif`), or in a description. Some of these names also
 reach `report.html`. In the name of a rule, a password without digits is not hidden either (`Clave beehive`).
 
+**Read the device names in `reports\summary.md` too.** If a password with capital letters is part of the name of a device,
+it stays in the package in small letters (`SW-Clave_Xk7Mq9` comes out as `sw-clave_xk7mq9`), and the secret check says OK. If
+a name has a password, do not send the package: change the password on the devices that use it and tell the project team.
+
 Descriptions, banners and pasted notes are only checked next to a word such as password or key: a password written on
 its own, or typed by mistake as a command, is not recognized. Neither are other words for a password (`access: X`,
 `phrase: X`), nor a plain word, or a word with a year, after a name such as `WIFI_KEY` (`WIFI_KEY Beehive2031`) or
@@ -457,8 +461,8 @@ ConfigParser only knows what is in the capture. These are the cases where the re
 text in quotes is what `reports\coverage.md` or `local_only\run.log` says. The console only counts the warnings:
 **after every run, look for `WARNING` and `did not match` in `local_only\run.log`**.
 
-**A password can stay in the package.** See §5: passwords inside a name, typed as a command, or written on their own.
-Nothing warns about them. Read the names and the descriptions before sending.
+**A password can stay in the package.** See §5: passwords inside a name (also the name of a device, in small letters), typed as a
+command, or written on their own. Nothing warns about them. Read the names and the descriptions before sending.
 
 **A finding can be missing and nothing says so.** Coverage says "evaluated":
 
