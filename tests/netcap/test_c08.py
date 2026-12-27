@@ -265,7 +265,8 @@ class TestEstadoDeInterfaz(_Casos):
 
     def test_siempre_abajo(self):
         """D-131: la plantilla de las conexiones remotas, sus copias y la del NAT no dan ST-03."""
-        for nombre, sale in (('Virtual-Template1', 0), ('Virtual-Access2', 0), ('NVI0', 0), ('GigabitEthernet0/1', 1), ('Tunnel5', 1)):
+        for nombre, sale in (('Virtual-Template1', 0), ('Virtual-Access2', 0), ('NVI0', 0), ('Virtual-Template 1', 0),
+                             ('Virtual-Access 2', 0), ('NVI 0', 0), ('GigabitEthernet0/1', 1), ('GigabitEthernet 0/1', 1), ('Tunnel5', 1)):
             texto = '\n'.join(['Interface                  IP-Address      OK? Method Status                Protocol',
                                '%-26s 10.98.7.1       YES NVRAM  down                  down' % nombre])
             self.assertEqual(self.st03(('show ip interface brief', texto), version='ios')[0], [nombre] * sale)
