@@ -1562,7 +1562,8 @@ contando (SEC-01).
 (`registro.identidad`, en `ident` de cada fila de `dev.commands`): `sh access-l` y `show access-list` son uno; `sh run`, `show
 running-config` y `write terminal`, también, y los demás pares de `MISMO_COMANDO` (`show arp` y `show ip arp`, `show vlan` y `show
 vlan brief`, `pfctl -sr` y `pfctl -s rules`). Un argumento o un filtro lo hacen otro. Un comando con una palabra tapada solo
-es igual a sí mismo.
+es igual a sí mismo. Dos capturas que solo difieren en un nombre tapado son distintas: se comparan por el valor que tapa la marca,
+no por su número, que sale del orden de lectura (`piezas.por_valor`).
 
 **Entre dos enteras** gana la posterior, si se sabe cuál es: por el último cambio de la configuración en uso o por el `show
 clock` de su archivo (`copias._posterior`). La hora de una configuración guardada no dice cuándo se capturó, y dos horas que
@@ -1838,8 +1839,9 @@ FW-12 cuenta toda interfaz de datos encendida con IPv4 fija o por `dhcp` o `pppo
 - **NAT, de dónde sale.** Manda un `show nat detail` entero. Si falta o no está entero (`nat_incompleto`: cortado, con filtro
   o con una regla a medias), `reunir_nat` lo junta con la configuración. La regla que está en los dos conserva sus contadores
   y toma de la configuración las direcciones que falten. Ninguna fuente quita nada a la otra: la regla que solo enseñó el show se
-  conserva y se avisa (§21.5). Con una configuración parcial o filtrada, la que solo está en ella se llama `manual config 1`,
-  porque su número en el equipo no se sabe. FW-07 y FW-08 dicen `partly evaluated: show nat detail: cut` (o `filtered`).
+  conserva y se avisa (§21.5). Si la configuración está completa, esa regla se llama `manual show 1`, porque puede haber otra con
+  ese número. Con una configuración parcial o filtrada, la que solo está en ella se llama `manual config 1`, porque su número en
+  el equipo no se sabe. FW-07 y FW-08 dicen `partly evaluated: show nat detail: cut` (o `filtered`).
 - **NAT, costo.** `Lados` guarda por equipo las direcciones de cada texto y el dominio de cada red e interfaz: un grupo se
   resuelve una vez, no una por regla.
 

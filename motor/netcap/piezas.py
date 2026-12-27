@@ -1,7 +1,11 @@
 # -*- coding: utf-8 -*-
 """Piezas: qué enseña cada salida de la que vale una copia, qué enseña de más que otra y cómo se suman (docs/ARQUITECTURA.md §21.5)"""
 
+import hashlib
+import re
+
 from .parsers.asa_estado import anotar_failover, unidades_degradadas
+from .redaccion.contexto import NUMEROS
 
 # =============================================================================
 # Una pieza es (identidad, datos, registro): una regla, una unidad del failover o el encabezado de la política. La identidad
@@ -13,13 +17,25 @@ _CONTADORES = ('hitcnt', 'translate_hits', 'untranslate_hits', 'default_hits', '
 _AJENOS = _CONTADORES + ('ref', 'default_action_ref', 'parent', 'children')
 
 
+_NUMERADA_RE = re.compile(r'<REDACTED:candidate(\d+)>')
+
+
+def por_valor(texto):
+    """Una línea para comparar capturas: el número de una marca sale del orden de lectura, y aquí vale el nombre que tapa. Es una
+    huella que solo sirve en memoria: no se escribe en ninguna salida."""
+    if '<REDACTED:candidate' not in texto:
+        return texto
+    nombres = dict((str(n), v) for v, n in NUMEROS.items())
+    return _NUMERADA_RE.sub(lambda m: '<%s>' % hashlib.sha256(nombres.get(m.group(1), m.group(1)).encode('utf-8')).hexdigest(), texto)
+
+
 def limpio(x):
     """Los datos sin contadores ni referencias, para saber si dos capturas dicen lo mismo."""
     if isinstance(x, dict):
         return tuple(sorted((k, limpio(v)) for k, v in x.items() if k not in _AJENOS))
     if isinstance(x, (list, tuple)):
         return tuple(limpio(v) for v in x)
-    return str(x)
+    return por_valor(str(x))
 
 
 def _cuentas(x):

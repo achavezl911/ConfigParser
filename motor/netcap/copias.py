@@ -8,7 +8,7 @@ from .util import MONTHS, ref
 from .comandos import exclusiones, patron_exclusion
 from .fuentes import CONFIG, FAMILIAS, UNA_COPIA
 from .modelo import CONFIG_VOLATILE_RE, Block, DeviceData, _ref_inside
-from .piezas import contadores, contenido, de_mas, id_ace, limpio, piezas, sumar
+from .piezas import contadores, contenido, de_mas, id_ace, limpio, piezas, por_valor, sumar
 from .parsers.registro import identidad
 from .parsers.edgeos import _edgeos_braces_to_set, _split_quoted
 
@@ -210,7 +210,7 @@ def _cuerpo(cb):
         if m:
             sello = (int(m.group(1)),)
         elif st and not CONFIG_VOLATILE_RE.match(st) and not _RUIDO_RE.match(st):
-            cuerpo.append(_TAPADO_RE.sub('<*>', st))
+            cuerpo.append(_TAPADO_RE.sub('<*>', por_valor(st)))
     return cuerpo, sello
 
 

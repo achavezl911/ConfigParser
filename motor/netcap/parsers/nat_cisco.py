@@ -253,6 +253,8 @@ def reunir_nat(dev, de_config):
             reglas.append(c)
     solo_show = [n for n in solas if id(n) not in usadas]
     if completa:   # primero las de la configuración, con su número
+        for n in solo_show:
+            n['line'] = 'show %s' % n['line']   # la configuración puede tener otra con ese número
         vistas = set(id(n) for n in solas)
         dev.nat = [n for n in dev.nat if id(n) not in vistas] + reglas + solo_show
     else:

@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
-"""ConfigParser 1.8.0 (I-1): lo que solo se puede probar con varias tareas juntas. Solo muestras sintéticas."""
+"""ConfigParser 1.8.0 (I-1 e I-2): lo que solo se puede probar con varias tareas juntas. Solo muestras sintéticas."""
 
+import re
 import unittest
 
-from tests.netcap import test_cor6
+from tests.netcap import test_cor5, test_cor6
 from tests.netcap.test_cor4 import _Casos
 from tests.netcap.test_fuentes import F, N
+from netcap import piezas  # noqa: E402
+from netcap.comparacion import diff_rows  # noqa: E402
+from netcap.redaccion.contexto import NUMEROS  # noqa: E402
 
 REGLA = 'access-list IN_A line %d extended permit ip any %s (hitcnt=4) 0x%08x'
 ILEGIBLE = 'object-group NO_CAPTURADO'
@@ -89,6 +93,63 @@ class TestSnmpDeRouteros(_Casos):
             self.assertEqual('MG-04' in [f['check'] for f in run.tables['finding_items']], enabled != 'no')
             faltan[enabled] = '/snmp print' in [r['command'] for r in N.missing_command_rows(run, run.devices, run.tables)]
         self.assertEqual(faltan, {'': True, 'yes': False, 'no': False})
+
+
+
+class TestCopiasConNombresTapados(test_cor5._Copias):
+    """COR-5 con COR-1b: la marca lleva un número que sale del orden de lectura. Dos nombres distintos son dos cosas distintas, y qué
+    captura vale no depende de ese número."""
+    NOMBRES = ('Clave Girasol2031', 'Clave Violeta2032')
+
+    @staticmethod
+    def ios(nombre):
+        return test_cor5.cap('lab-sw-96', ('show running-config', 'Building configuration...\n\n!\nversion 15.2\nhostname lab-sw-96\n!\n'
+                                           'interface GigabitEthernet0/1\n description %s\n ip address 10.96.1.1 255.255.255.0\n!\n'
+                                           'line con 0\nend\n' % nombre))
+
+    @staticmethod
+    def acp(nombre):
+        return test_cor5.ftd(('show access-control-config', (test_cor5.ACP % ('HTTPS', 5)).replace('Rule: Uno', 'Rule: ' + nombre)))
+
+    def test_dos_nombres_distintos_en_cualquier_orden(self):
+        for equipo, tabla, campo in ((self.ios, 'interfaces', 'description'), (self.acp, 'policy_rules', 'rule_name')):
+            valen = set()
+            for orden in (1, -1):
+                run = self.corre(*[equipo(n) for n in self.NOMBRES][::orden])
+                self.assertEqual(len(self.avisos(run)), 1, (tabla, orden))
+                valen.add(self.valor(run.tables[tabla], campo))
+                self.assertNotIn('Girasol2031', str(run.tables) + str(run.logs))
+            self.assertEqual(len(valen), 1, tabla)
+
+    def test_el_mismo_nombre_no_es_diferencia(self):
+        for equipo in (self.ios, self.acp):
+            for orden in (1, -1):
+                otra = equipo(self.NOMBRES[0]).replace('show version', 'show clock\n10:00:00.000 UTC Sat Jun 6 2026\nlab> show version')
+                run = self.corre(*[equipo(self.NOMBRES[0]), otra + '\n'][::orden])
+                self.assertEqual([x for x in self.avisos(run) if 'differ' in x or 'replaced' in x], [])
+
+    def test_marca_escrita_en_la_captura(self):
+        for n in ('0', '7', '9' * 30):
+            self.assertIn('<', piezas.por_valor('remark <REDACTED:candidate%s>' % n))
+
+    @staticmethod
+    def valor(filas, campo):
+        numero, = set(re.search(r'candidate(\d+)', x[campo]).group(1) for x in filas if 'candidate' in x[campo])
+        return next(v for v, n in NUMEROS.items() if str(n) == numero)
+
+
+class TestNatConElMismoNumero(test_cor5._Copias):
+    """COR-5 con P-11: la regla que solo enseñó un show cortado puede tener el número de otra de la configuración."""
+    SHOW = ('Manual NAT Policies (Section 1)\n1 (INSIDE) to (OUTSIDE) source static OLD OLD-PUB\n    translate_hits = 0, untranslate_hits = 0\n'
+            '    Source - Origin: 10.94.1.7/32, Translated: 198.51.100.7/32\n2 (INSIDE) to (OUTSIDE) source static WEB WEB-PUB\n<--- More --->')
+
+    def test_cada_regla_con_su_nombre(self):
+        antes = self.corre(test_cor5.TestNat.equipo(test_cor5.TestNat.RUN))
+        for _como, run in self.en_cada_orden(test_cor5.TestNat.equipo, test_cor5.TestNat.RUN, ('show nat detail', self.SHOW)):
+            self.assertEqual([(n['line'], n['data_source']) for n in run.tables['nat_rules']], [(1, 'config'), (2, 'config'), ('show 1', 'runtime')])
+            self.assertEqual(self.salen(run, 'FW-07'), ['manual 1', 'manual 2', 'manual show 1'])
+            self.assertEqual([(c['object'], c['change']) for c in diff_rows({'nat_rules': antes.tables['nat_rules']}, run.tables)
+                              if c['category'] == 'nat'], [('manual show 1', 'added')])
 
 
 if __name__ == '__main__':
