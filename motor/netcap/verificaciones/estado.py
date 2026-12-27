@@ -12,7 +12,7 @@ from .ayudas import _first_ref, seccion_entera
 
 
 # Siempre están abajo, o no son un puerto: la plantilla de las conexiones remotas, cada una de ellas y la del NAT
-_SIN_ENLACE_RE = re.compile(r'^(?:virtual-(?:template|access)|nvi)\d', re.I)
+_SIN_ENLACE_RE = re.compile(r'^(?:virtual-(?:template|access)|nvi) ?\d', re.I)
 # Una interfaz del failover que está bien, o que el equipo no vigila; las demás que no son una caída están por confirmar
 _FAILOVER_BIEN_RE = re.compile(r'^Normal\b(?!.*\bWaiting\b)|\(Not-Monitored\)|\(Shutdown\)', re.I)
 
