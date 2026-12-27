@@ -68,6 +68,7 @@ class Copia(object):
         self.hechos = {}
         self.secretos = ([], [])
         self.ifaces = {}
+        self.leidas = None              # sus líneas, sin las que no se sabe de qué sección son (_ubicar)
         self.reloj = self.cambio = None   # cuándo se capturó (_poner_horas)
 
     def cerrar(self, cmd, dev):
@@ -109,11 +110,15 @@ class Copia(object):
         """Lee la salida otra vez, sobre `dev`. Si el lector falla, ya lo dijo la primera lectura."""
         b = self.block
         final, b.truncated = b.truncated, self.cortada
+        todas, b.lines = b.lines, b.lines if self.leidas is None else self.leidas
+        n = len(dev.config_blocks)
         try:
             b.parser(b, dev, _Callado(dev))
         except Exception:   # queda lo que alcanzó a leer, como con cualquier otro comando
             pass
-        b.truncated = final
+        b.truncated, b.lines = final, todas
+        for cb in dev.config_blocks[n:] if self.leidas is not None else ():
+            cb['lines'] = todas   # la copia que se guarda, entera
         return dev
 
     def valer(self, dev):
@@ -342,18 +347,89 @@ def _alcance(c, lines, lugares):
     return max([i] + [j for j in range(i, fin) if lines[j][1].strip() in vistas]) + 1
 
 
+def _rutas(lines):
+    """De cada línea, los títulos de los que cuelga y ella: ('line vty 0 4', 'transport input ssh'). Una con sangría y sin título a la
+    vista cuelga de None; un separador no tiene ruta."""
+    out, pila = [], []
+    for _ln, t in lines:
+        st, sangria = t.strip(), len(t) - len(t.lstrip())
+        if st in ('', '!'):
+            pila = [] if st and not sangria else pila
+            out.append(None)
+            continue
+        while pila and pila[-1][0] >= sangria:
+            pila.pop()
+        if sangria and not pila:
+            pila = [(0, None)]
+        pila.append((sangria, st))
+        out.append(tuple(x for _s, x in pila))
+    return out
+
+
+def _debajo(lines, i):
+    """Las líneas de la sección que abre la línea i."""
+    sangria, out = len(lines[i][1]) - len(lines[i][1].lstrip()), []
+    for j in range(i + 1, len(lines)):
+        t = lines[j][1]
+        if t.strip():
+            if len(t) - len(t.lstrip()) <= sangria:
+                break
+            out.append(j)
+    return out
+
+
+def _patrones(c):
+    """Lo que excluye su filtro, aunque quite también el cierre y la deje como cortada."""
+    return [p for p in map(patron_exclusion, exclusiones(c.block.cmd) or ()) if p]
+
+
+def _ubicar(c, base):
+    """Un filtro que quita el título de una sección deja sus líneas debajo de otra. Con una configuración entera al lado (`base`) se
+    sabe qué títulos quita: de la filtrada se leen solo las líneas de las que se sabe de qué sección son."""
+    pats, lines = _patrones(c), base.cb['lines']
+
+    def quita(t):
+        return any(p.search(t) for p in pats)
+
+    bajo, vecinas, antes, titulos = set(), set(), None, False
+    for i, (_ln, t) in enumerate(lines):
+        if t.strip() == '!':
+            antes = antes if quita(t) else None
+        suyas = _debajo(lines, i) if t.strip() and quita(t) else ()
+        if suyas:
+            titulos = True
+            bajo.update(lines[j][1].strip() for j in suyas)
+            vecinas.update(x.split()[0] for x in (t, antes) if x)
+        if t.strip() and t.strip() != '!' and not t[0].isspace():
+            antes = t
+    if not titulos:
+        return
+    conocidas, fuera, quedan = set(_rutas(lines)), set(), []
+    for (ln, t), ruta in zip(c.cb['lines'], _rutas(c.cb['lines'])):
+        if ruta and len(ruta) > 1 and (ruta[0] is None or ruta[:-1] in fuera or ruta not in conocidas and (
+                ruta[-1] in bajo or ruta[0].split()[0] in vecinas)):
+            fuera.add(ruta)
+        else:
+            quedan.append((ln, t))
+    if fuera:
+        c.leidas = quedan
+        c.ifaces = c.leer(DeviceData()).ifaces
+
+
 def _resto(guardada, en_uso):
     """La copia con lo que las configuraciones en uso, cortadas o con un filtro que excluye, no alcanzan a mostrar de la guardada:
-    lo que va detrás de lo último que se ve y lo que quita el filtro, debajo de su sección. Una regla de una lista va con la que la
-    precede, que dice su sitio."""
+    lo que va detrás de lo último que se ve y lo que pudo quitar el filtro, debajo de su sección; si quitó un título, la sección
+    entera. Una regla de una lista va con la que la precede, que dice su sitio."""
     lines = guardada.cb['lines']
     lugares = {}
     for i, (_ln, t) in enumerate(lines):
         if t.strip() and not t[0].isspace() and t[0] not in '!:':
             lugares.setdefault(t.strip(), []).append(i)
-    ven = [(_alcance(c, lines, lugares), [p for p in map(patron_exclusion, c.cb.get('exclude') or ()) if p]) for c in en_uso]
+    ven = [(_alcance(c, lines, lugares), _patrones(c)) for c in en_uso]
     vistas = set(t.strip() for c in en_uso for _ln, t in c.cb['lines'])
-    faltan = [i for i, (_ln, t) in enumerate(lines) if t.strip() and all(i >= n or any(p.search(t) for p in pats) for n, pats in ven)]
+    a_la_vista = set(r for c in en_uso for r in _rutas(c.cb['lines']))
+    faltan = [i for i, ((_ln, t), ruta) in enumerate(zip(lines, _rutas(lines))) if t.strip() and all(
+        i >= n or ruta not in a_la_vista and any(p.search(t) for p in pats) for n, pats in ven)]
     ultima = max([i for i, (_ln, t) in enumerate(lines) if t.strip()] or [0])
     van = set(faltan) | set([ultima])   # con su cierre: lo que tampoco está en la guardada, no está
     for i in faltan:
@@ -361,6 +437,7 @@ def _resto(guardada, en_uso):
         sangria = len(t) - len(t.lstrip())
         if t.strip() == '!':
             continue
+        van.update(_debajo(lines, i))
         for j in range(i - 1, -1, -1):
             otra = lines[j][1]
             suya = len(otra) - len(otra.lstrip())
@@ -434,6 +511,8 @@ def _elegir_config(run, dev, copias, hallazgos):
                 suplente = _mejor_config(dev, enteras, hallazgos)[0]
         valen.append(vale)
     if suplente is not None:
+        for c in valen:
+            _ubicar(c, suplente)
         _resto(suplente, valen).valer(dev)
         dev.flags.add('config_saved_rest')
         for c in valen:
@@ -446,6 +525,7 @@ def _elegir_config(run, dev, copias, hallazgos):
         for c in candidatas:
             if c.filtrada and c.rango and _posterior(c, vale) and _lineas_de_mas(c, valen):
                 avisar_de_mas(run, dev, c.cmd, c.lugar(), vale.lugar(), 'it is kept')
+                _ubicar(c, vale)
                 despues.append(c)
         valen += despues
     for c in valen:

@@ -102,8 +102,9 @@ EXPORT_ONLY_PLATFORMS = ('edgeos', 'pfsense', 'routeros')
 # FILTROS DE SOLO EXCLUSIÓN (D26)
 # =============================================================================
 
-# '_' de la sintaxis de IOS: inicio, fin, espacio, coma, llave o paréntesis
-_IOS_DELIMITER = r'(?:^|$|[ ,{}()])'
+# '_' de la sintaxis de IOS: inicio, fin, espacio, coma, llave o paréntesis. 1.8.0: o el propio '_' ('exclude CORP_in' quita la lista
+# CORP_in en un ASA): de un filtro importa lo que pudo quitar
+_IOS_DELIMITER = r'(?:^|$|[ ,{}()_])'
 _NEUTRAL_STAGES = ('no-more', 'nomore', 'cat', 'more', 'less')   # no quitan ninguna línea
 _STAGE_SPLIT_RE = re.compile(r'\s+\|\s+')
 _PATTERN_CACHE = {}

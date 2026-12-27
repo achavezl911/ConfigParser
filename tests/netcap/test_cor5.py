@@ -1033,6 +1033,114 @@ class TestElegirConfiguracion(_Copias):
             for como, run in self.en_cada_orden(TestListas.equipo, (self.CMD + ' | exclude ' + quita, visto), ('show startup-config', entera)):
                 self.assertEqual([(r['acl'], r['line'], r['dst_port']) for r in run.devices[0].acl_rows], sola, (como, quita))
 
+    @staticmethod
+    def filtrado(texto, quita):
+        """El texto como lo enseña el equipo con `| exclude quita` ('_' es también el propio '_')."""
+        return '\n'.join(x for x in texto.split('\n') if not re.search(quita, x))
+
+    def test_el_filtro_que_quita_el_titulo_en_ios(self):
+        """Sin su título, las líneas de una sección quedan debajo de otra: la sección sale entera de la guardada."""
+        def equipo(modo):
+            return config_ios('interface Vlan20', ' description A', ' ip address 10.94.2.1 255.255.255.0', 'interface Vlan30',
+                              ' description B', ' ip address 10.94.3.1 255.255.255.0', ' shutdown', 'line con 0', ' logging synchronous',
+                              'line vty 0 4', ' access-class 9 in', ' transport input ' + modo)
+        for modo, sale in (('ssh', 0), ('telnet', 1)):
+            entera = equipo(modo)
+            for quita in ('line', 'vty', '^line', 'line vty', 'interface', 'Vlan30', '^ ', 'end|transport', 'end|line'):
+                for como, run in self.en_cada_orden(self.equipo, (self.CMD + ' | exclude ' + quita, self.filtrado(entera, quita)),
+                                                    ('show startup-config', 'Using 900 out of 65536 bytes\n' + entera)):
+                    self.assertEqual((len(self.salen(run, 'MG-01')), self.salen(run, 'MG-02')), (sale, []), (modo, quita, como))
+                    self.assertEqual(sorted((r['interface'], r['ipv4'], r['description']) for r in run.tables['interfaces']),
+                                     [('Vlan20', '10.94.2.1', 'A'), ('Vlan30', '10.94.3.1', 'B')], (quita, como))
+                    self.parcial(run, 'MG-01', F.RESTO_GUARDADA)
+                    self.assertTrue(self.avisos(run, 'what it does not show is taken from show startup-config'), (quita, como))
+                    cb, = [cb for cb in run.devices[0].config_blocks if not cb['startup']]   # se guarda entera, como se capturó
+                    self.assertEqual(any('access-class' in t for _ln, t in cb['lines']), quita != '^ ', (quita, como))
+
+    def test_la_filtrada_posterior_sin_un_titulo(self):
+        """Junto a una entera anterior se conserva lo que enseña de más, y nada pasa a la sección de arriba."""
+        cola = ('interface Vlan20', ' ip address 10.94.2.1 255.255.255.0', 'interface Vlan30', ' ip address 10.94.3.1 255.255.255.0',
+                ' shutdown', 'line vty 0 4', ' access-class 9 in', ' transport input ssh')
+        nueva = config_ios('ip http server', *cola, hora='11:00:00')
+        for quita in ('Vlan30', 'interface', 'line'):
+            for como, run in self.en_cada_orden(self.equipo, (self.CMD, config_ios(*cola, hora='09:00:00')),
+                                                (self.CMD + ' | exclude ' + quita, self.filtrado(nueva, quita))):
+                self.assertEqual((len(self.salen(run, 'MG-03')), self.salen(run, 'MG-01')), (1, []), (quita, como))
+                self.assertEqual(sorted((r['interface'], r['ipv4'], r['admin_status']) for r in run.tables['interfaces']),
+                                 [('Vlan20', '10.94.2.1', ''), ('Vlan30', '10.94.3.1', 'down')], (quita, como))
+
+    def test_el_puerto_sin_titulo_no_deja_su_vlan_en_otro(self):
+        """Y con un filtro que casa con todo, lo que sí se ve no sale otra vez de la guardada."""
+        entera = config_ios('interface Vlan20', ' ip address 10.94.2.1 255.255.255.0', 'interface GigabitEthernet0/1',
+                            ' switchport access vlan 10', 'interface GigabitEthernet0/2', ' switchport access vlan 30', 'ip http server')
+        saved = ('show startup-config', 'Using 900 out of 65536 bytes\n' + entera)
+        for quita in ('Ethernet0/2', 'interface', '^ '):
+            for como, run in self.en_cada_orden(self.equipo, (self.CMD + ' | exclude ' + quita, self.filtrado(entera, quita)), saved):
+                self.assertEqual(sorted((r['interface'], r['vlan']) for r in run.tables['interfaces'] if r['vlan']),
+                                 [('GigabitEthernet0/1', '10'), ('GigabitEthernet0/2', '30')], (quita, como))
+                hallazgo, = [f for f in run.tables['findings'] if f['check'] == 'MG-03']
+                self.assertNotIn(F.EN_GUARDADA.strip(), hallazgo['description'], (quita, como))
+                self.assertEqual(str(hallazgo['occurrences']), '1', (quita, como))
+
+    def test_que_lineas_de_una_filtrada_se_pueden_ubicar(self):
+        class Falsa(object):
+            leidas, ifaces = None, {}
+
+            def __init__(self, cmd, *lines):
+                self.cb, self.block = {'lines': list(enumerate(lines, 1))}, type('B', (), {'cmd': cmd})
+
+            def leer(self, _dev):
+                return self
+
+        def quita(base, *vistas):
+            c = Falsa('show running-config | exclude line', *vistas)
+            copias._ubicar(c, Falsa('show startup-config', *base))
+            return [] if c.leidas is None else [t for _n, t in c.cb['lines'] if t not in [x for _n, x in c.leidas]]
+        vty = ('line con 0', ' logging synchronous', 'line vty 0 4', ' access-class 9 in', ' transport input ssh')
+        base = ('interface Vlan20', ' mtu 1500', '!') + vty
+        self.assertEqual(quita(base, 'interface Vlan20', ' mtu 1500', '!', ' transport input telnet'), [' transport input telnet'])
+        self.assertEqual(quita(base, 'router ospf 9', ' access-class 9 in', '  otra', 'interface Vlan30', ' mtu 9000'),
+                         [' access-class 9 in', '  otra'])
+        # sin separador, lo que no trae la entera debajo de una interfaz puede ser de la line que falta
+        base = ('interface Vlan20', ' mtu 1500') + vty
+        self.assertEqual(quita(base, 'interface Vlan20', ' mtu 1500', ' transport input telnet', 'router ospf 9', ' passive-interface default'),
+                         [' transport input telnet'])
+        self.assertEqual(quita(('interface Vlan20', ' mtu 1500'), 'interface Vlan20', ' mtu 9000'), [])   # no quitó ningún título
+
+    def test_el_filtro_que_quita_el_titulo_en_asa(self):
+        """`exclude object` deja sueltos los `host` y los `nat`: ni se pierden ni pasan a la interfaz de arriba."""
+        entera = config_asa('object network SRV_A', ' host 10.94.1.8', 'object network SRV_B', ' host 10.94.1.9',
+                            'access-list OUT_in extended permit tcp any4 object SRV_A eq https',
+                            'access-list OUT_in extended permit tcp any4 object SRV_B eq telnet',
+                            'object network SRV_A', ' nat (INSIDE,OUTSIDE) static 198.51.100.8')
+
+        def visto(run):
+            return (sorted((f['check'], f['object']) for f in run.tables['findings'] if f['check'].startswith(('FW-', 'NAT'))),
+                    [(r['acl'], r['line'], r['dst'], r['dst_port']) for r in run.devices[0].acl_rows],
+                    len(run.tables['nat_rules']), sorted((r['interface'], r['nameif'], r['ipv4']) for r in run.devices[0].ifaces.values()))
+        sola = visto(self.corre(TestListas.equipo((self.CMD, entera))))
+        self.assertEqual((len(sola[1]), sola[2]), (2, 1))
+        for quita in ('object', 'object network', 'SRV_B', 'interface', 'Ethernet0/1', 'nameif', '^ '):
+            for como, run in self.en_cada_orden(TestListas.equipo, (self.CMD + ' | exclude ' + quita, self.filtrado(entera, quita)),
+                                                ('show startup-config', entera)):
+                self.assertEqual(visto(run), sola, (quita, como))
+                self.assertEqual(self.codigo(run), 2, (quita, como))
+
+    def test_el_guion_bajo_de_un_filtro(self):
+        """'_' también es el propio carácter: `exclude OUT_in` quita la lista OUT_in, y sus reglas salen de la guardada."""
+        reglas = ['access-list OUT_in extended ' + x for x in (WEB, TELNET, TODO)]
+        entera = config_asa(*reglas)
+        sola = self.corre(TestListas.equipo((self.CMD, entera)))
+        esperado = sorted((f['check'], f['object']) for f in sola.tables['findings'] if f['check'].startswith('FW-'))
+        self.assertIn('FW-01', [c for c, _a in esperado])
+        for quita in ('OUT_in', 'access-list OUT_in', 'OUT_in extended', 'OUT_in extended permit tcp', '_in'):
+            for como, run in self.en_cada_orden(TestListas.equipo, (self.CMD + ' | exclude ' + quita, self.filtrado(entera, quita)),
+                                                ('show startup-config', entera)):
+                self.assertEqual(sorted((f['check'], f['object']) for f in run.tables['findings'] if f['check'].startswith('FW-')),
+                                 esperado, (quita, como))
+                self.assertEqual(len(run.devices[0].acl_rows), 3, (quita, como))
+                self.parcial(run, 'FW-01', F.RESTO_GUARDADA)
+
     def test_la_filtrada_no_reemplaza_a_la_entera(self):
         """Tampoco si es posterior: lo que enseña de más se conserva, y se avisa con las dos."""
         entera = config_ios('snmp-server community public RO', hora='09:00:00')
