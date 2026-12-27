@@ -449,6 +449,8 @@ class Administracion(object):
         edge = plat == 'edgeos'
         ordenes = list(_ordenes(dev)) if cisco_fw or lineas else []
         nocfg = 'no configuration captured (show running-config / show configuration commands)'
+        if has_cfg and plat == 'unknown':   # 1.8.0 (D-63): la configuración está; no se sabe de qué equipo es
+            nocfg = 'the platform could not be identified'
         nofull = 'no full configuration (show running-config without a filter and with its end marker)'
         noplat = 'not applicable or no parser for the platform'
         partial = PARTIAL_NO_EVIDENCE

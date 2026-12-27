@@ -760,7 +760,8 @@ class TestDePuntaAPunta(_Corrida):
         filas = [('R', n, '1500', 'enabled', '40', p) for n, p in (('CONTROL', 'ether5'), ('CONTROL-B', 'ether6'))]
         partes = [('/interface vlan print', tabla(COLS_VLAN, [f])) for f in filas]
         rb = ('/system routerboard print', '  model: LAB-OTRO\n  serial-number: LABSN0091')
-        for i, orden in enumerate(itertools.permutations(partes + [rb, ('/export', TestExport.CABEZA + '/ip address')])):
+        cabeza = TestExport.CABEZA.replace('LABSN0090', 'LABSN0091')   # 1.8.0 (C-14): con otra serie sería otro equipo
+        for i, orden in enumerate(itertools.permutations(partes + [rb, ('/export', cabeza + '/ip address')])):
             prompt = '[admin@%s] > ' % DID
             run = self.corrida(dict(('c%d.txt' % j, [prompt + c] + t.rstrip('\n').split('\n') + [prompt])
                                     for j, (c, t) in enumerate(orden)), 'v%d' % i)

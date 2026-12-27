@@ -392,6 +392,19 @@ De la documentación del fabricante o de memoria, sin una captura real que lo co
 - **C02-3. Orden.** `show access-control-config` lista las reglas en el orden de la ACL y no trae las de prefiltro.
 - **C02-4. Condiciones de identidad.** Limitan a una regla `Users`, `VLAN Tags`, `ISE Metadata`, `Security Group Tags`, `Device Type`, los túneles y todo campo `Source …` o `Destination …` que no sea zona, red ni puerto. Otro campo con un nombre que no se conoce no cambia la regla.
 
+## Qué equipo es (1.8.0)
+
+De memoria o de la documentación del fabricante, sin una captura real que lo confirme:
+
+- **C14-1. Señales de la sintaxis.** Que cada línea de `firmas._SENALES` solo la escriba su familia. Dell OS9 y OS10 y el WLC 9800 son los que menos muestras tienen.
+- **C14-2. Marcas que imitan a Cisco.** Las líneas de AlliedWare Plus, Ruijie, ADTRAN, Edge-Core, Lenovo, OcNOS y BDCOM son de memoria. Una marca que no esté en la tabla, sin una línea propia de Cisco, queda sin plataforma, con aviso.
+- **C14-3. Nombres de fábrica.** La lista (`firmas.DE_FABRICA`) es de memoria. Un nombre que falte se trata como puesto por el usuario: sin aviso si una captura no trae serie.
+- **C14-4. Series de un Nexus.** En uno de ranuras, `Processor Board ID` es la de la supervisora; en uno fijo, la de alguna fila de `show inventory`. Por eso dos supervisoras distintas no separan dos equipos.
+- **C14-5. Series de un ASA.** La de `show version` y la del chasis en `show inventory` pueden ser distintas: si cada captura trae una clase, es un equipo, con aviso.
+- **C14-6. Par de failover.** Las dos unidades comparten configuración, direcciones y sufijo del prompt; solo cambia `failover lan unit`. Con prueba de una sola unidad se leen como un par, con aviso.
+- **C14-7. Dell.** El número de serie y la etiqueta de servicio (7 caracteres) no se comparan entre sí.
+- **C14-8. Eventos del FMC en Word.** Una celda combinada a lo alto llega vacía en las filas de abajo. Un evento siempre trae origen, destino, acción y equipo: si falta uno, la fila no se lee y se avisa.
+
 ## Fuera de alcance o pendiente
 
 - **Tablas de eventos del FMC pegadas en Word.** Se detectan por encabezado y se agregan como el CSV. No hay muestra real.
