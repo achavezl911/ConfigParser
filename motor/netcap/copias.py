@@ -107,8 +107,12 @@ class Copia(object):
         return self
 
     def leer(self, dev):
-        """Lee la salida otra vez, sobre `dev`. Si el lector falla, ya lo dijo la primera lectura."""
+        """Lee la salida otra vez, sobre `dev`, con los secretos que el redactor anotó en ella: el lector no los cuenta otra vez.
+        Si el lector falla, ya lo dijo la primera lectura."""
         b = self.block
+        dev.creds += self.secretos[0]
+        if self.secretos[1]:
+            dev.cfg['snmp_redacted'] += self.secretos[1]
         final, b.truncated = b.truncated, self.cortada
         todas, b.lines = b.lines, b.lines if self.leidas is None else self.leidas
         n = len(dev.config_blocks)
@@ -134,9 +138,6 @@ class Copia(object):
                 rec['nameif'] = suya['nameif'] or rec['nameif']
                 if rec['vlan'] == 'trunk' and str(vlans.get(k)).startswith('trunk ('):
                     rec['vlan'] = vlans[k]
-        dev.creds += self.secretos[0]
-        if self.secretos[1]:
-            dev.cfg['snmp_redacted'] += self.secretos[1]
 
     def dentro(self, r):
         return _ref_inside(r, self.block.file, self.block.line_start, self.block.line_end)
@@ -295,7 +296,6 @@ def _mejor_config(dev, copias, hallazgos):
         cuantos = {}
         for c in quedan:
             parte = c.leer(DeviceData())
-            parte.creds, parte.cfg['snmp_redacted'] = list(c.secretos[0]), list(c.secretos[1])
             cuantos[id(c)] = hallazgos(dev, parte), len(c.cuerpo), c.cuerpo
         mejor = max(cuantos.values())
         quedarse(lambda c: cuantos[id(c)] == mejor, SIN_HORA)
