@@ -84,6 +84,15 @@ class TestMapasDeZonas(unittest.TestCase):
                 self.assertEqual([f['severity'] for f in run.tables['finding_items'] if f['check'] == 'FW-07'], ['critical'], mapa)
                 self.assertEqual([x for x in run.logs if 'was not applied' in x], [], mapa)
 
+    def test_rt_03_sin_tabla_de_rutas(self):
+        """Con mapa de zonas y solo 'show version' en todos los equipos, RT-03 no es 'evaluated'."""
+        version = ('%s#show version\nCisco IOS Software, ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 15.5(3)S5, RELEASE '
+                   'SOFTWARE (fc2)\n%s uptime is 5 weeks, 1 day\n%s#\n')
+        for equipos in (('r1',), ('r1', 'r2')):
+            run = self.correr(''.join(version % (e, e, e) for e in equipos), '*,LAN,OT\n')
+            self.assertEqual([(c['device_id'], c['evaluated'], c['reason']) for c in run.tables['checks_coverage'] if c['check'] == 'RT-03'],
+                             [(e, 'no', 'no routes captured') for e in equipos])
+
     def test_una_zona_de_eventos_con_su_fila_en_duda(self):
         """Si la fila de la zona no se pudo aplicar, no vale el dominio de la red: queda UNKNOWN. Sin fila, sí vale."""
         acc = dict(connections=1, initiator_bytes=1, responder_bytes=1, first_seen='', last_seen='', apps=(), ref='a.csv:2')
