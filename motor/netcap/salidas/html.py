@@ -15,8 +15,9 @@ from ..esquema import TABLE_COLUMNS
 from ..util import _cell, fs_path, safe_name
 from ..comandos_faltantes import missing_command_rows
 from ..inventario_ip import inventario_linea
+from ..resguardo import errores
 from .exportador import external_rows
-from .reportes import ip_aviso
+from .reportes import INTERNAL_COLUMNS, INTERNAL_ERRORS, ip_aviso
 
 
 # =============================================================================
@@ -252,6 +253,9 @@ def build_html_report(run, tables, devices, leeme):
     kpis += '<p>%s.</p>' % _h(inventario_linea(tables))
     body.append(sec('summary', 'Executive summary', kpis + '<h3>Findings by severity</h3>' + chart_sev +
                     '<h3>Findings by device</h3>' + chart_dev))
+    if errores(run):   # 1.8.0 (C-18)
+        body.append(sec('internal-errors', 'Internal errors', '<p>%s</p>' % _h(INTERNAL_ERRORS) + _html_table(
+            INTERNAL_COLUMNS[0], errores(run), INTERNAL_COLUMNS[1])))
     # Hallazgos en tarjetas
     def anchor(did):   # 1.8.0 (D-151): el nombre único del equipo; uno que no se capturó no tiene
         return _h(getattr(run, 'file_names', {}).get(did) or safe_name(did))

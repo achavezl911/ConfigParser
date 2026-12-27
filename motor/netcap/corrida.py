@@ -14,11 +14,12 @@ from .constantes import (CORRUPTED_MESSAGE, DAMAGED_DOCUMENT_MESSAGE, FILE_STATU
                          TEXT_WITHOUT_PROMPTS_MESSAGE, UNSUPPORTED_EXTENSIONS, WARNING_PREFIX)
 from .copias import elegir_copias
 from .util import fs_path, host_key, observe, ref, sha256_file, to_int
-from .firmas import DE_FABRICA, LINEAS_IDENTIDAD_RE, Huella, agrupar, es_config_asa
+from .firmas import DE_FABRICA, LINEAS_IDENTIDAD_RE, Grupo, Huella, agrupar, es_config_asa
 from .entradas import DamagedDocument, extract_docx, extract_rtf, iter_file_lines, sniff_text_file
 from .redaccion.candidatos import _candidate_shape
 from .modelo import _ADMIN_DOWN, DeviceData, _is_later, _newest, oper_class
 from .parsers.fmc_csv import FMC_ALIASES, FMC_REQUIRED, filas_csv, parse_fmc_port, parse_fmc_protocol
+from .resguardo import COPIAS, EQUIPOS, arrastrar, contar, por_equipo
 from .segmentacion import FileProcessor
 
 
@@ -158,31 +159,18 @@ class Run(object):
 
     # --- capturas con el mismo nombre (1.8.0, C-14) ---
     def formar_equipos(self):
-        """De las sesiones leídas, los equipos: uno por nombre o, si sus series dicen que son varios, uno por serie."""
+        """De las sesiones leídas, los equipos: uno por nombre o, si sus series dicen que son varios, uno por serie. Si falla al
+        decidirlo, nada se ha sumado todavía y cada sesión queda como su propio equipo, con aviso (C-18). Si falla al sumarlas,
+        detiene: un equipo a medio sumar mezcla dos capturas y ya no se puede separar."""
         for nombre in sorted(self.sesiones):
             sesiones = self.sesiones[nombre]
-            # Las configuraciones y show failover se leen aparte (copias): si hay con qué comparar, se ve también qué dicen del equipo
-            vistas = [[dev] + ([_quien_es(c) for c in dev.copias if c.block.family in ('cisco', 'clish') and (
-                c.cb or c.block.parser_name == 'parse_asa_failover')] if len(sesiones) > 1 else []) for dev, _d in sesiones]
-            huellas = [Huella(v) for v in vistas]
-            grupos = agrupar(huellas)
-            ids = [nombre]
-            while len(ids) < len(grupos):
-                n = len(ids) + 1
-                while '%s (%d)' % (nombre, n) in self.sesiones or '%s (%d)' % (nombre, n) in ids:
-                    n += 1
-                ids.append('%s (%d)' % (nombre, n))
-            for device_id, g in zip(ids, grupos):
-                if nombre.startswith('unknown-') and len(g.huella.archivos) > 1 and not g.huella.series:
-                    g.dudas.add('name')   # 'unknown-<archivo>-N' no es un nombre: dos carpetas con un archivo igual llamado
-                elif nombre in DE_FABRICA and not g.suelto and len(g.huella.archivos) > 1 and not all(huellas[i].series for i in g.indices):
-                    g.dudas.add('factory')
-                    self.dudosos.add(device_id)
-                    # Sin depender del nombre de los archivos: primero la que trae serie, y luego por su contenido
-                    huella = dict((x.name, x.sha256) for x in self.files)
-                    g.indices.sort(key=lambda i: (not huellas[i].series, sorted(huella.get(a, a) for a in huellas[i].archivos)))
-            # Antes de sumar las sesiones: la primera de cada equipo se queda con los datos de todas
-            pares = [self._unidades_del_par([[v for i in u for v in vistas[i]] for u in g.unidades]) for g in grupos]
+            bien, decidido = por_equipo(self, EQUIPOS, nombre, self._decidir_equipos, nombre)
+            if not bien:
+                ids = self._nombres(nombre, len(sesiones))
+                arrastrar(self, EQUIPOS, ids, EQUIPOS.depende)
+                self.dudosos.difference_update(ids)
+                decidido = ids, [Grupo([i], None) for i in range(len(ids))], [[dev] for dev, _d in sesiones], [[]] * len(ids)
+            ids, grupos, vistas, pares = decidido
             if len(grupos) > 1:
                 self._repartir_nombre(nombre, ids, [[v for i in g.indices for v in vistas[i]] for g in grupos])
             for device_id, g, filas in zip(ids, grupos, pares):
@@ -191,8 +179,41 @@ class Run(object):
                 if filas:
                     dev, series = self.registry[device_id], set(x['serial'] for x in filas) - {''}
                     dev.units = [u for u in dev.units if (u.get('serial') or '').upper() not in series] + filas
-            self._avisar_nombre(nombre, ids, grupos)
+            if bien:
+                self._avisar_nombre(nombre, ids, grupos)
         self.sesiones.clear()
+
+    def _nombres(self, nombre, cuantos):
+        """Los nombres de los equipos que traen el mismo: 'x', 'x (2)'…, sin repetir uno que ya sea de otra captura."""
+        ids = [nombre]
+        while len(ids) < cuantos:
+            n = len(ids) + 1
+            while '%s (%d)' % (nombre, n) in self.sesiones or '%s (%d)' % (nombre, n) in ids:
+                n += 1
+            ids.append('%s (%d)' % (nombre, n))
+        return ids
+
+    def _decidir_equipos(self, nombre):
+        """(nombres, grupos de sesiones, lo que se ve de cada sesión, unidades de cada par). No cambia las sesiones."""
+        sesiones = self.sesiones[nombre]
+        # Las configuraciones y show failover se leen aparte (copias): si hay con qué comparar, se ve también qué dicen del equipo
+        vistas = [[dev] + ([_quien_es(c) for c in dev.copias if c.block.family in ('cisco', 'clish') and (
+            c.cb or c.block.parser_name == 'parse_asa_failover')] if len(sesiones) > 1 else []) for dev, _d in sesiones]
+        huellas = [Huella(v) for v in vistas]
+        grupos = agrupar(huellas)
+        ids = self._nombres(nombre, len(grupos))
+        for device_id, g in zip(ids, grupos):
+            if nombre.startswith('unknown-') and len(g.huella.archivos) > 1 and not g.huella.series:
+                g.dudas.add('name')   # 'unknown-<archivo>-N' no es un nombre: dos carpetas con un archivo igual llamado
+            elif nombre in DE_FABRICA and not g.suelto and len(g.huella.archivos) > 1 and not all(huellas[i].series for i in g.indices):
+                g.dudas.add('factory')
+                self.dudosos.add(device_id)
+                # Sin depender del nombre de los archivos: primero la que trae serie, y luego por su contenido
+                huella = dict((x.name, x.sha256) for x in self.files)
+                g.indices.sort(key=lambda i: (not huellas[i].series, sorted(huella.get(a, a) for a in huellas[i].archivos)))
+        # Antes de sumar las sesiones: la primera de cada equipo se queda con los datos de todas
+        pares = [self._unidades_del_par([[v for i in u for v in vistas[i]] for u in g.unidades]) for g in grupos]
+        return ids, grupos, vistas, pares
 
     def _sumar_sesion(self, device_id, dev, display):
         self.detalles.setdefault(device_id, {}).update(((k, rec.get('status_ref') or (rec['refs'] or [''])[-1]), rec['oper_detail'])
@@ -205,8 +226,8 @@ class Run(object):
                 self.avisar_reemplazo(device_id, c)
         else:
             dev.device_id = device_id
-            dev.dedupe_lists()
-            self.registry[device_id] = dev
+            self.registry[device_id] = dev   # la primera no se mezcla con ninguna: si falla, solo pierde lo suyo (C-18)
+            por_equipo(self, COPIAS, device_id, dev.dedupe_lists)
         if display:
             self.display_names.setdefault(device_id, display)
 
@@ -283,8 +304,9 @@ class Run(object):
         cada uno (copias.elegir_copias)."""
         self.formar_equipos()
         for device_id in sorted(self.registry):
-            elegir_copias(self, self.registry[device_id], lambda dev, parte: hallazgos(self, dev, parte))
-            self._sin_enlace(self.registry[device_id])
+            por_equipo(self, COPIAS, device_id, elegir_copias, self, self.registry[device_id],
+                       lambda dev, parte: contar(self, hallazgos, dev, parte))
+            por_equipo(self, COPIAS, device_id, self._sin_enlace, self.registry[device_id])
 
     def _sin_enlace(self, dev):
         """Una interfaz que una captura vio caída y otra no: vale la posterior y, si no se sabe cuál es, la caída, con aviso, en

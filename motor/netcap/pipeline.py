@@ -10,9 +10,9 @@ import shutil
 import xml.parsers.expat
 
 from .constantes import (IP_PSEUDONYMIZED, IP_REAL, NOT_WRITTEN_MESSAGE, SECRET_FILES_HEAD, SECRET_NOTIFY, SECRET_UNATTRIBUTED,
-                         SECRET_WHAT_TO_DO, WARNING_PREFIX, FatalError, __version__)
+                         SECRET_WHAT_TO_DO, UNKNOWN_DOMAIN, WARNING_PREFIX, FatalError, __version__)
 from .esquema import TABLE_COLUMNS
-from .util import fs_path, observe, program_sha256, safe_name, sha256_file, with_retries
+from .util import fs_path, host_key, observe, program_sha256, safe_name, sha256_file, with_retries
 from .entradas import FileInfo, discover_inputs
 from .seudonimizacion import Pseudonymizer
 from .redaccion.contexto import NUMEROS, tapar_archivo
@@ -21,9 +21,12 @@ from .redaccion.depuracion import SECRET_MIN_LEN, _weak_secret_shape, build_scru
 from .redaccion.autochequeo import SecretValueCheck
 from .dominios import DomainResolver
 from .fabricantes import load_manuf
+from . import resguardo
+from .modelo import DeviceData, determine_platform
 from .corrida import Run
-from .politicas.acp import register_acp_policies
+from .politicas.acp import ACP_PLATFORM, _acp_note, register_acp_policies
 from .consolidacion import finalize_device
+from .verificaciones.edgeos_modelo import _role_key
 from .verificaciones.eventos import flow_rows, nombres_de_reglas
 from .verificaciones.motor import evaluate_checks, hallazgos_de
 from .analisis import (annotate_lifecycle, build_segmentation, build_topology, clock_offsets, config_saves,
@@ -140,24 +143,28 @@ def run_pipeline(opts):
         run.files.append(info)
         run.warn('File %s: %s. %s' % (info.name, info.status, info.message))
     run.elegir_copias(hallazgos_de)   # 1.8.0 (M2)
-    register_acp_policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
+    _policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
     devices = [run.registry[k] for k in sorted(run.registry)]
+    # 1.8.0 (C-18): lo que falla en un equipo no detiene a los demás (resguardo); lo que tapa claves o escribe la entrega, sí
     for dev in devices:
-        finalize_device(run, dev)
-    clock_offsets(run, devices)
-    config_saves(run, devices)   # 1.8.0 (R-10)
-    interface_vrfs(run, devices)   # 1.8.0 (R-06)
-    syslog_paths(run, devices)   # 1.8.0 (R-09)
-    interface_rates(run, devices)   # 1.8.0 (R-11)
-    mirror_sessions(run, devices)   # 1.8.0 (R-11)
-    annotate_lifecycle(run, devices)
-    flows = flow_rows(run, nombres_de_reglas(run.registry.values()))
+        if not resguardo.por_equipo(run, resguardo.CONSOLIDAR, dev.device_id, finalize_device, run, dev)[0]:
+            _complete(run, dev)
+    _each(run, resguardo.RELOJ, clock_offsets, devices)
+    _each(run, resguardo.GUARDADO, config_saves, devices)   # 1.8.0 (R-10)
+    _vrfs(run, devices)   # 1.8.0 (R-06)
+    _each(run, resguardo.SYSLOG, syslog_paths, devices)   # 1.8.0 (R-09)
+    _each(run, resguardo.TASAS, interface_rates, devices)   # 1.8.0 (R-11)
+    _each(run, resguardo.ESPEJO, mirror_sessions, devices)   # 1.8.0 (R-11)
+    _each(run, resguardo.CICLO, annotate_lifecycle, devices)
+    flows = _flows(run, devices)
     findings, finding_items, coverage = evaluate_checks(run, devices, flows)
+    coverage = resguardo.asentar(run, devices, finding_items, coverage, _compared(devices))
     run.finding_items = finding_items
-    topology = build_topology(run, devices)
-    seg = build_segmentation(run, devices, flows)
+    whole = resguardo.enteros(run, devices)
+    topology = resguardo.entre_equipos(run, resguardo.TOPOLOGIA, lambda ds: build_topology(run, ds), whole, [])
+    seg = resguardo.entre_equipos(run, resguardo.SEGMENTACION, lambda ds: build_segmentation(run, ds, flows), whole, [])
     hide_candidates(run)
-    tables = build_tables(run, devices, flows, findings, coverage, topology, seg)
+    tables = _tables(run, devices, flows, findings, coverage, topology, seg)
     run.tables = tables
     run.findings = findings
     run.finding_items = finding_items
@@ -173,6 +180,122 @@ def run_pipeline(opts):
     else:
         run.exit_code = 0
     return run
+
+
+# --- pasos resguardados (1.8.0, C-18; docs/ARQUITECTURA.md §21.17) ---
+
+def _each(run, step, function, devices):
+    """Un paso que recorre los equipos por su cuenta: uno a la vez."""
+    for dev in devices:
+        resguardo.por_equipo(run, step, dev.device_id, function, run, [dev])
+
+
+def _policies(run):
+    """register_acp_policies. Si una política falla, las demás se registran igual y el archivo de esa dice que no se evaluó."""
+    external = run.external
+    ids, before = set(run.registry), [(e, e['info'].message, set(e['info'].devices)) for e in external]
+
+    def undo():
+        for did in [k for k in run.registry if k not in ids]:
+            del run.registry[did]
+            run.display_names.pop(did, None)
+        for e, message, devices in before:
+            e.pop('evaluacion', None)
+            e['info'].message, e['info'].devices = message, set(devices)
+        run.acp_status = []
+
+    def register(chosen):
+        run.external = chosen
+        try:
+            register_acp_policies(run)
+        finally:
+            run.external = external
+    _res, bad, first = resguardo.repartir(register, external, undo)
+    if first is not None:
+        bad = [(e, first) for e in external if getattr(e['handler'], 'politicas', None) is not None]
+        if not bad:
+            resguardo.anotar(run, resguardo.POLITICAS, None, first)
+    for e, exc in bad:
+        resguardo.anotar(run, resguardo.POLITICAS, None, exc, 'File %s' % e['info'].name)
+        e['evaluacion'] = 'not evaluated: ' + resguardo.MOTIVO_INTERNO
+        _acp_note(e['info'], 'policy not evaluated: ' + resguardo.MOTIVO_INTERNO)
+        run.acp_status.append((e['info'].name, '', e['evaluacion']))
+
+
+def _complete(run, dev):
+    """Lo que las verificaciones, las tablas y los reportes leen de todo equipo, en uno que finalize_device dejó a medias."""
+    if getattr(dev, 'acp', None) is not None:
+        platform = ACP_PLATFORM
+    else:
+        platform = resguardo.por_equipo(run, resguardo.CONSOLIDAR, dev.device_id, determine_platform, dev)[1] or 'unknown'
+    for name, value in (('platform', platform), ('hostname', run.display_names.get(dev.device_id) or dev.device_id),
+                        ('model', ''), ('sw_version', ''), ('lina_version', ''), ('serials', []),
+                        ('config_complete', 'config_complete' in dev.flags)):
+        if not hasattr(dev, name):
+            setattr(dev, name, value)
+    for rec in dev.ifaces.values():
+        rec.setdefault('domain', UNKNOWN_DOMAIN)
+        rec.setdefault('domain_source', '')
+
+
+def _vrfs(run, devices):
+    """interface_vrfs dice además, una vez, las VRF de --zones que no vio en ningún equipo: va con todos juntos. Repetirlo da lo
+    mismo; al repetir, solo queda lo que dijo la última vez."""
+    lines = len(run.logs)
+    resguardo.entre_equipos(run, resguardo.VRF, lambda ds: interface_vrfs(run, ds), devices,
+                            antes=lambda: run.logs.__delitem__(slice(lines, None)))
+
+
+def _compared(devices):
+    """¿Esa verificación compara a esos dos equipos? RT-03, a todos los reales; MG-08, a los EdgeOS del mismo rol."""
+    known = dict((dev.device_id, dev) for dev in devices)
+
+    def compared(check, did, other):
+        platform = getattr(known.get(other), 'platform', 'unknown')
+        if check == 'MG-08':
+            return platform in ('edgeos', 'unknown') and _role_key(did) == _role_key(other)
+        return platform != ACP_PLATFORM
+    return compared
+
+
+def _flows(run, devices):
+    """flow_rows. Si falla, ningún equipo con eventos, ni la política de un PDF, tiene evaluado lo que sale de ellos."""
+    try:
+        return flow_rows(run, nombres_de_reglas(run.registry.values()))
+    except resguardo.DETIENEN:
+        raise
+    except Exception as exc:
+        with_events = set(host_key(key[0]) for key in run.flows) | set(
+            dev.device_id for dev in devices if getattr(dev, 'acp', None) is not None)
+        resguardo.anotar(run, resguardo.FLUJOS, sorted(with_events), exc)
+        return []
+
+
+def _tables(run, devices, *data):
+    """build_tables. De un equipo cuyos datos la hacen fallar solo van su identificación, sus comandos, sus redacciones, sus
+    hallazgos y su cobertura. Si no es por un equipo, no hay entrega."""
+    def build(some):
+        return build_tables(run, some, *data)
+
+    def compared(tables):
+        if tables.get('changes'):
+            policies = [r['device_id'] for r in run.prev_tables.get('devices') or () if r.get('platform') == ACP_PLATFORM]
+            resguardo.cambios(run, tables, lambda name: scrub_text(run, name), policies)
+        return tables
+    res, bad, first = resguardo.repartir(build, devices)
+    if not bad and first is None:
+        return compared(res)
+    if not bad:
+        raise first
+    short = {}
+    for dev, exc in bad:
+        resguardo.anotar(run, resguardo.TABLAS, dev.device_id, exc)
+        run.rule_views[dev.device_id] = []
+        short[dev.device_id] = alone = DeviceData()
+        for name in ('device_id', 'hostname', 'platform', 'model', 'sw_version', 'lina_version', 'serials', 'config_complete',
+                     'source_files', 'commands', 'redactions'):
+            setattr(alone, name, getattr(dev, name))
+    return compared(build([short.get(dev.device_id, dev) for dev in devices]))
 
 
 def _output_desc(rel, tables, external=None):
@@ -298,8 +421,10 @@ def write_outputs(run, opts, key, devices, tables):
     ex.text('reports/summary.md', report_resumen(run, tables, devices))
     ex.text('reports/findings.md', report_hallazgos(tables))
     ex.text('reports/coverage.md', report_cobertura(run, tables, devices))
-    ex.text('reports/segmentation.md', report_segmentacion(tables))
-    ex.text('reports/flows.md', report_flujos(tables))
+    ex.text('reports/segmentation.md', resguardo.con_nota(
+        run, report_segmentacion(tables), resguardo.COPIAS, resguardo.CONSOLIDAR, resguardo.VRF, resguardo.POLITICAS,
+        resguardo.VISTAS, resguardo.FLUJOS, resguardo.SEGMENTACION))
+    ex.text('reports/flows.md', resguardo.con_nota(run, report_flujos(tables), resguardo.FLUJOS))
     for rel, text in extra_reports(run, tables, devices):
         ex.text(rel, text)
     if tables['flows']:

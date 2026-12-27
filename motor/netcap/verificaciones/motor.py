@@ -4,13 +4,14 @@
 import collections
 import re
 
-from .. import fuentes
+from .. import fuentes, resguardo
 from ..constantes import (CHECKS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, SEC01_EXCLUDED_TYPES, SEVERITIES,
                           TECH_SECTION_RE, UNKNOWN_DOMAIN, is_show_tech)
 from ..entradas import FileInfo, clean_line, iter_file_lines
 from ..modelo import _ref_inside, determine_platform
 from ..politicas.acp import ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, build_rule_views
 from ..redaccion.reglas import CLASS_CANDIDATE, CLASS_SECRET
+from ..resguardo import arrastrar, enteros, entre_equipos, por_equipo, revisar, sin_apoyo
 from ..util import _unique, host_key, ref, si_no
 from .acceso_ot import AccesoOT
 from .administracion import Administracion, capturados_sin_lector
@@ -242,16 +243,9 @@ def evaluate_checks(run, devices, flows):
                                                    for r in d.acp['reglas'] if r['disable'])}) for d in acp_devs)
     fw01_by_dev, dudosas, nombres = (collections.defaultdict(set) for _x in range(3))
     with_policy = set()   # equipos con política capturada: la suya o la de un PDF que los nombra
-    for dev in devices:
-        views = build_rule_views(run, dev)
-        run.rule_views[dev.device_id] = views
-        eng.firewall(dev, views)
-        eng.ot_access(dev, views)
-        eng.unapplied_acls(dev, views)   # D-12: FW-13 y FW-14 también miran regla por regla
-        eng.nat(dev)
-        # D18: las reglas FW-01 del PDF cuentan para FL-03 en cada equipo destino de la política
-        targets = [dev.device_id] + ([host_key(d) for d in dev.acp['destinos'] if d]
-                                     if dev.platform == ACP_PLATFORM else [])
+
+    def nombrar(dev, views, targets):
+        """Lo que FL-03 necesita saber de la política en cada equipo de `targets`."""
         if views:
             with_policy.update(targets)
         for t in targets:
@@ -263,38 +257,58 @@ def evaluate_checks(run, devices, flows):
                     if v['object'] == f['object'] and v['name']:
                         for t in targets:
                             fw01_by_dev[t].add(v['name'])
+    # 1.8.0 (C-18): cada grupo de cada equipo, con resguardo: si uno falla, lo suyo no queda evaluado y los demás siguen
+    con_eventos = set(r['device_id'] for r in flows)
+    for dev in devices:
+        did = dev.device_id
+        run.rule_views[did] = []
+        bien, views = por_equipo(run, resguardo.VISTAS, did, build_rule_views, run, dev)
+        if bien:
+            run.rule_views[did] = views
+        # D18: las reglas FW-01 del PDF cuentan para FL-03 en cada equipo destino de la política
+        targets = [did] + ([host_key(d) for d in dev.acp['destinos'] if d] if dev.platform == ACP_PLATFORM else [])
+        bien = revisar(run, eng, resguardo.G_REGLAS, did, eng.firewall, dev, run.rule_views[did]) and bien
+        revisar(run, eng, resguardo.G_REGLAS_OT, did, eng.ot_access, dev, run.rule_views[did])
+        # D-12: FW-13 y FW-14 también miran regla por regla
+        revisar(run, eng, resguardo.G_SIN_APLICAR, did, eng.unapplied_acls, dev, run.rule_views[did])
+        revisar(run, eng, resguardo.G_NAT, did, eng.nat, dev)
+        bien = por_equipo(run, resguardo.G_NOMBRES, did, nombrar, dev, run.rule_views[did], targets)[0] and bien
+        if not bien or not enteros(run, [dev]):   # sin sus reglas any-any, los eventos de esos equipos no se comparan con ellas
+            arrastrar(run, resguardo.G_NOMBRES, con_eventos & set(targets), ((resguardo.FALTA, ('FL-03',)),))
     flows_by_dev = collections.defaultdict(list)
     for r in flows:
         flows_by_dev[r['device_id']].append(r)
     captured = [d.device_id for d in devices_real]
     for did in captured + sorted(set(flows_by_dev) - set(d.device_id for d in devices)):
-        eng.flows(did, flows_by_dev.get(did, []), fw01_by_dev[did] if did in with_policy else None, did in captured,
-                  dudosas[did], nombres[did])
-        eng.flows_ot(did, flows_by_dev.get(did, []), did in captured)
+        revisar(run, eng, resguardo.G_EVENTOS, did, eng.flows, did, flows_by_dev.get(did, []),
+                fw01_by_dev[did] if did in with_policy else None, did in captured, dudosas[did], nombres[did])
+        revisar(run, eng, resguardo.G_EVENTOS_OT, did, eng.flows_ot, did, flows_by_dev.get(did, []), did in captured)
     for dev in acp_devs:
-        eng.acp_unused(dev, run.rule_views[dev.device_id], flows)
+        revisar(run, eng, resguardo.G_SIN_USO, dev.device_id, eng.acp_unused, dev, run.rule_views[dev.device_id], flows)
     for dev in devices_real:
-        eng.mgmt(dev)
-        eng.state(dev)
+        revisar(run, eng, resguardo.G_ADMIN, dev.device_id, eng.mgmt, dev)
+        revisar(run, eng, resguardo.G_ESTADO, dev.device_id, eng.state, dev)
     for dev in devices_real:
-        eng.secrets(dev)
-        eng.backups(dev)
-        eng.unsaved(dev)
-        eng.syslog_path(dev)
-        eng.clock(dev)
-        eng.v12_checks(dev, devices_real)
-    eng.cross_device(devices_real)
-    eng.rt04(devices_real)
-    eng.say_saved(devices_real)
-    eng.settle(devices_real)
-    eng.say_unread(devices_real)
+        for paso, grupo in ((resguardo.G_SECRETOS, eng.secrets), (resguardo.G_RESPALDOS, eng.backups),
+                            (resguardo.G_GUARDADO, eng.unsaved), (resguardo.G_SYSLOG, eng.syslog_path),
+                            (resguardo.G_RELOJ, eng.clock)):
+            revisar(run, eng, paso, dev.device_id, grupo, dev)
+        revisar(run, eng, resguardo.G_V12, dev.device_id, eng.v12_checks, dev, devices_real)
+    por_equipo(run, resguardo.CRUCE, None, eng.cross_device, enteros(run, devices_real, resguardo.REVISIONES))
+    for dev in devices_real:   # RT-04 no compara equipos
+        revisar(run, eng, resguardo.G_TUNELES, dev.device_id, eng.rt04, [dev])
+    for dev in devices_real:
+        por_equipo(run, resguardo.GUARDADA, dev.device_id, eng.say_saved, [dev])
+    entre_equipos(run, resguardo.COBERTURA, eng.settle, devices_real)
+    lineas = len(run.logs)
+    entre_equipos(run, resguardo.COBERTURA, eng.say_unread, devices_real, antes=lambda: run.logs.__delitem__(slice(lineas, None)))
     for dev in acp_devs:
         done = set(c['check'] for c in eng.coverage if c['device_id'] == dev.device_id)
         for c in CHECKS:
             if c not in done:
                 eng.cover(dev.device_id, c, False, ACP_NA_FLOWS if c.startswith('FL-') else ACP_NA_REASON)
     check_idx = dict((c, i) for i, c in enumerate(CHECKS))
-    grouped, items = group_findings(eng.findings)
+    grouped, items = group_findings(sin_apoyo(run, eng.findings))
     eng.coverage.sort(key=lambda c: (c['device_id'], check_idx[c['check']]))
     return grouped, items, eng.coverage
 

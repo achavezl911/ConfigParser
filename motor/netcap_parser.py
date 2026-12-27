@@ -119,6 +119,7 @@ if __package__:
     from .netcap.parsers import complementarios as _m_parsers_complementarios
     from .netcap.parsers import fmc_csv as _m_parsers_fmc_csv
     from .netcap import piezas as _m_piezas
+    from .netcap import resguardo as _m_resguardo
     from .netcap import copias as _m_copias
     from .netcap import segmentacion as _m_segmentacion
     from .netcap import corrida as _m_corrida
@@ -202,6 +203,7 @@ else:
     from netcap.parsers import complementarios as _m_parsers_complementarios
     from netcap.parsers import fmc_csv as _m_parsers_fmc_csv
     from netcap import piezas as _m_piezas
+    from netcap import resguardo as _m_resguardo
     from netcap import copias as _m_copias
     from netcap import segmentacion as _m_segmentacion
     from netcap import corrida as _m_corrida
@@ -248,7 +250,7 @@ _reexportar(_m_constantes, _m_esquema, _m_util, _m_ipv4, _m_fabricantes, _m_coma
             _m_parsers_clish, _m_parsers_cisco, _m_parsers_edgeos, _m_parsers_routeros, _m_parsers_pfsense,
             _m_parsers_hios, _m_parsers_conmutacion, _m_parsers_redundancia_vecinos, _m_parsers_enrutamiento,
             _m_parsers_vpn, _m_parsers_sistema, _m_parsers_variantes, _m_parsers_complementarios, _m_parsers_fmc_csv,
-            _m_piezas, _m_copias, _m_segmentacion, _m_corrida, _m_politicas_pf_redes, _m_politicas_acc,
+            _m_piezas, _m_resguardo, _m_copias, _m_segmentacion, _m_corrida, _m_politicas_pf_redes, _m_politicas_acc,
             _m_politicas_vistas, _m_politicas_acp, _m_consolidacion, _m_verificaciones_edgeos_modelo,
             _m_verificaciones_ayudas, _m_verificaciones_usos_acl, _m_verificaciones_nat, _m_verificaciones_eventos,
             _m_verificaciones_acceso_ot, _m_verificaciones_tuneles, _m_verificaciones_administracion,

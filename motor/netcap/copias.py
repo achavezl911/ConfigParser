@@ -7,6 +7,7 @@ import re
 from .util import MONTHS, ref
 from .comandos import exclusiones, patron_exclusion
 from .fuentes import CONFIG, FAMILIAS, UNA_COPIA
+from .resguardo import DETIENEN, segunda_lectura
 from .modelo import CONFIG_VOLATILE_RE, Block, DeviceData, _ref_inside
 from .piezas import contadores, contenido, de_mas, en_orden, id_ace, limpio, piezas, por_valor, sumar
 from .parsers.registro import identidad
@@ -70,6 +71,7 @@ class Copia(object):
         self.ifaces = {}
         self.leidas = None              # sus líneas, sin las que no se sabe de qué sección son (_ubicar)
         self.reloj = self.cambio = None   # cuándo se capturó (_poner_horas)
+        self.fallas = []                # 1.8.0 (C-18): lo que falló al leerla otra vez, si la primera vez se leyó bien
 
     def cerrar(self, cmd, dev):
         """Con la fila de commands ya hecha: se queda con el bloque y la medida; los registros se vuelven a leer si vale. Los
@@ -108,7 +110,8 @@ class Copia(object):
 
     def leer(self, dev):
         """Lee la salida otra vez, sobre `dev`, con los secretos que el redactor anotó en ella: el lector no los cuenta otra vez.
-        Si el lector falla, ya lo dijo la primera lectura."""
+        Si el lector falla, queda lo que alcanzó a leer; si la primera lectura no lo dijo, se anota, y con esto no se afirma que
+        falte nada."""
         b = self.block
         dev.creds += self.secretos[0]
         if self.secretos[1]:
@@ -118,8 +121,14 @@ class Copia(object):
         n = len(dev.config_blocks)
         try:
             b.parser(b, dev, _Callado(dev))
-        except Exception:   # queda lo que alcanzó a leer, como con cualquier otro comando
-            pass
+        except DETIENEN:
+            raise
+        except Exception as exc:
+            if self.cmd is None or self.cmd['status'] != 'parser_error':
+                self.fallas.append(exc)
+                dev.flags.discard('config_complete')
+                for cb in dev.config_blocks[n:]:
+                    cb['complete'] = cb['closed'] = False
         b.truncated, b.lines = final, todas
         for cb in dev.config_blocks[n:] if self.leidas is not None else ():
             cb['lines'] = todas   # la copia que se guarda, entera
@@ -459,6 +468,7 @@ def _resto(guardada, en_uso):
     firma = next((x for x in lines[:12] if x[1].startswith((': Saved', 'ASA Version'))), None)   # de qué equipo es
     b.lines[:0] = [firma] if firma and firma[0] < b.line_start else []
     resto = Copia(b, True)
+    resto.fallas = guardada.fallas
     resto.secretos = tuple([x for x in xs if resto.dentro(x['ref'] if isinstance(x, dict) else x)] for xs in guardada.secretos)
     resto.ifaces = resto.leer(DeviceData()).ifaces
     return resto
@@ -903,3 +913,8 @@ def elegir_copias(run, dev, hallazgos):
     dev.choose_opers()   # la configuración ya leída pudo apagar un puerto que otra sesión vio de otra forma
     _limpiar_interfaces(run, dev)
     dev.dedupe_lists()
+    for c in copias:
+        if c.fallas:   # aunque no sea la que vale: por eso pudo no elegirse
+            c.cmd['status'] = 'parser_error'
+            c.cmd.pop('superseded', None)
+            segunda_lectura(run, dev.device_id, c.cmd['parser'], c.lugar(), c.fallas[0])
