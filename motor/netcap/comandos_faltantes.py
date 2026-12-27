@@ -41,7 +41,7 @@ COMMAND_CATALOG = {
                   ('show access-control-config', 'access policy', ''),
                   ('show failover', 'high availability', 'failover'), ('show route', 'routing table', ''),
                   ('show nat detail', 'NAT with counters', ''), ('show access-list', 'ACL counters', ''),
-                  ('show clock', 'clock (MG-11)', '')],
+                  ('show ntp', 'NTP of the platform (MG-05)', ''), ('show clock', 'clock (MG-11)', '')],
     'cisco_ios': [('show version', 'identity and version', ''), ('show inventory', 'components and serial numbers', ''),
                   (RUNNING_CONFIG_FILTER, 'configuration (filtered, no secrets)', ''),
                   ('show ip interface brief', 'interfaces', ''), ('show interfaces status', 'port status', ''),
