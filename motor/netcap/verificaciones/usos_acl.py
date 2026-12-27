@@ -174,9 +174,10 @@ def _es_uso(toks, low, i, otros):
 def sin_acl_de_entrada(run, dev):
     """Interfaces de datos del ASA sin ninguna ACL de entrada (FW-12), en el orden de la configuración.
 
-    Cuenta la que toma su IPv4 por DHCP o PPPoE ('ip_dynamic'): suele ser la externa. No protegen una interfaz las ACL
-    ethertype o webtype, que no filtran IP, ni las aplicaciones 'control-plane' (meta['cp_only']), que solo filtran el
-    tráfico hacia el propio equipo. run no se usa hoy: FW-12 vale para todo dominio.
+    Cuenta la que toma su IPv4 por DHCP o PPPoE ('ip_dynamic'): suele ser la externa. También las que pasan tráfico sin IPv4
+    propia: con IPv6, o en un puente ('bridge-group'; hasta la 8.3, todas las de un equipo transparente). La ACL del BVI
+    vale para las de su puente. No protegen una interfaz las ACL ethertype o webtype, que no filtran IP, ni las aplicaciones
+    'control-plane' (meta['cp_only']), que solo filtran el tráfico hacia el propio equipo. run no se usa hoy: FW-12 vale para todo dominio.
     """
     otra_clase = set(r['acl'] for r in dev.acl_rows if r.get('acl_kind') in _SIN_FILTRO_IP)
     con_acl = set()
@@ -191,6 +192,10 @@ def sin_acl_de_entrada(run, dev):
                 return []
             if a.startswith('in:'):
                 con_acl.add(a[3:].lower())
+    puentes = set(rec['bridge_group'] for rec in dev.ifaces.values() if rec.get('bridge_group'))
+    con_bvi = set(rec['interface'].lower() for rec in dev.ifaces.values() if rec['nameif'].lower() in con_acl)
     return [rec for rec in dev.ifaces.values()
             if rec['nameif'] and not rec['management_only'] and not rec.get('cfg_shutdown') and
-            (rec['ipv4'] or rec.get('ip_dynamic')) and rec['nameif'].lower() not in con_acl]
+            (rec['ipv4'] or rec.get('ip_dynamic') or rec.get('ipv6_on') or rec.get('bridge_group') or
+             rec.get('transparente') and not puentes) and
+            rec['nameif'].lower() not in con_acl and 'bvi%s' % rec.get('bridge_group') not in con_bvi]

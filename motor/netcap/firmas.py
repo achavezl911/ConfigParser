@@ -26,6 +26,10 @@ LINEAS_SOLO_ASA = (
     r'(?:ssh|telnet|http) (?:\S+ %s|[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*/\d{1,3}) \S+\s*$' % _IP,
     r'route \S+ \S+ %s \S' % _IP,
     r'object (?:network|service) \S',
+    # Los grupos pedidos por secciones. IOS escribe 'object-group network|service X' y, dentro, 'host IP' o 'tcp eq 80'
+    r'\s*(?:network-object (?:(?:host|object) \S|\S+ %s|[0-9A-Fa-f:.]+/\d)|port-object (?:eq|range) \S|'
+    r'(?:service|protocol|icmp)-object \S)' % _IP,
+    r'object-group (?:service \S+ (?:tcp|udp|tcp-udp)\s*$|(?:protocol|icmp-type) \S)',
 )
 _SOLO_ASA_RE = re.compile('|'.join('(?:%s)' % x for x in LINEAS_SOLO_ASA))
 

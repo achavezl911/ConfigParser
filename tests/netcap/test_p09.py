@@ -38,6 +38,11 @@ SOLO_ASA = [
      'ssh 2001:db8::/32 WAN'],
     ['route WAN 0.0.0.0 0.0.0.0 198.51.100.1 1', 'route CORP RED-PLANTA 255.255.0.0 10.1.1.2 1'],
     ['object network SRV9', 'object service TCP-502'],
+    [' network-object host 10.1.9.6', ' network-object object SRV9', ' network-object 10.1.0.0 255.255.0.0',
+     ' network-object RED-PLANTA 255.255.0.0', ' network-object 2001:db8::/32', ' port-object eq 502', ' port-object range 1 9',
+     ' service-object tcp destination eq 502', ' protocol-object udp', ' icmp-object echo', 'network-object host 10.1.9.6'],
+    ['object-group service WEB tcp', 'object-group service DNS tcp-udp', 'object-group protocol TCPUDP',
+     'object-group icmp-type PING'],
 ]
 # Líneas normales de los demás equipos que se parecen a las de un ASA
 NO_ASA = {
@@ -45,7 +50,8 @@ NO_ASA = {
             'ip access-list extended CORP_in', ' permit ip any any', ' remark nat (CORP,WAN) de prueba',
             'ip nat inside source list 10 interface GigabitEthernet0/1 overload', 'ip route 0.0.0.0 0.0.0.0 10.1.1.1',
             'route-map RM permit 10', ' match access-group name CORP_in', 'ip ssh version 2', 'ip http server',
-            'object-group network SRV9', 'object-group service TCP-502', ' description nameif WAN security-level 0',
+            'object-group network SRV9', 'object-group service TCP-502', ' host 10.1.9.6', ' 10.1.0.0 255.255.0.0',
+            ' group-object OTROS', ' tcp eq 502', ' tcp-udp range 1 9', ' description nameif WAN security-level 0',
             'access-list compiled', 'access-list dynamic-extended', 'line vty 0 4', ' access-class 23 in', 'end'],
     'nxos': ['!Command: show running-config', 'feature telnet', 'ip access-list CORP_in',
              '  10 permit ip any any', '  statistics per-entry', 'object-group ip address SRV9',

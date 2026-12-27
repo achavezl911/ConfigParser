@@ -139,7 +139,7 @@ CHECKS = collections.OrderedDict([
     ('ST-02', ('Degraded failover', 'review high availability', 'presence')),
     ('ST-03', ('Interface err-disabled or enabled with no link', 'review the interface status', 'presence')),
     # --- v1.2.0 (los IDs FW-04, FW-05 y MG-07 del prompt de corrección ya existían: ver CHANGELOG) ---
-    ('SEC-01', ('Cleartext secrets in the delivered source', 'fix the filter of the configuration repository '
+    ('SEC-01', ('Secrets not removed from the delivered source', 'fix the filter of the configuration repository '
                 'and rotate the credentials', 'presence')),
     ('MG-08', ('EdgeOS/VyOS: interface without a local firewall, unused firewall or difference between devices '
                'with the same role', 'apply and standardize the local firewall', 'presence')),

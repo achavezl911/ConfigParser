@@ -13,6 +13,10 @@ from .ayudas import ESTABLISHED_SA, SA_PARSERS, _opt, _parse_handshake
 
 
 ASA = ('cisco_asa', 'cisco_ftd')
+# IKE arriba no prueba el túnel: hace falta la SA de IPsec. UP-IDLE ('UI' en la forma breve): hay IKE y ninguna SA de IPsec
+_IDLE_RE = re.compile(r'^\s*(?:up-idle|ui)\b', re.I)
+_CON_IPSEC = ('parse_crypto_ipsec_sa', 'parse_crypto_session', 'parse_vpn_sessiondb_l2l')
+_DE_TODOS_RE = re.compile(r'\b(?:sa|ses\w*|l2l)(?:\s+(?:det\w*|br\w*))?\s*(?:\||$)', re.I)   # sin 'peer X' ni 'map X'
 _VERSION_RE = re.compile(r'\bset (?:(ikev2-profile|ikev2 ipsec-proposal)|(isakmp-profile|(?:ikev1 )?transform-set)) ')
 
 _POR_LINEA_RE = re.compile(r'^[^|]*\|\s*(?!\s|sec|beg|no-more)', re.I)   # un filtro que deja líneas sueltas, sin su sección
@@ -134,12 +138,21 @@ def _versiones(dev, c):
     return (1, 2)
 
 
+def _solo_ike(v):
+    """True si la fila, que está arriba, solo prueba la SA de IKE. En ASA, UP-ACTIVE dice que hay SA hija; en strongSwan se ven
+    sus redes; en 'show vpn-sessiondb', el protocolo la nombra."""
+    if v['kind'] in ('ikev1', 'ikev2'):
+        return not (v['remote_networks'] or 'up-active' in v['state'].lower())
+    return v['kind'].startswith('l2l ') and 'ipsec' not in v['kind'].lower()
+
+
 def _estado_pares(dev):
-    """(arriba, caídos, sin ver, versiones): los pares con una SA establecida, los que una salida muestra sin ella, los que salen
-    sin que se vea su estado, y las versiones de IKE de las que hay una salida entera, que prueba lo que no trae."""
+    """(arriba, caídos, sin ver, versiones, con IKE, en duda): los pares con una SA de IPsec, los que una salida muestra sin ella,
+    los que salen sin que se vea su estado, las versiones de IKE de las que hay una salida entera, que prueba lo que no trae, los
+    que tienen IKE arriba y, de esos, los que ninguna salida dice si tienen SA de IPsec."""
     dudosas = _pares_isakmp(dev)
     cmds = [c for c in dev.commands if c.get('parser') in SA_PARSERS and not c.get('superseded') and not c.get('rejected')]
-    arriba, caidos, sesion, sin_ver, a_medias = set(), set(), set(), set(), set()
+    arriba, caidos, sesion, sin_ver, a_medias, con_ike, sin_ike = set(), set(), set(), set(), set(), set(), set()
     for v in dev.vpn:
         if v['kind'] == 'wireguard' or v['state'] == 'configured' or not v['peer']:
             continue
@@ -147,17 +160,30 @@ def _estado_pares(dev):
         f, _sep, ln = v['ref'].rpartition(':')
         c = next((c for c in cmds if c['file'] == f and ln.isdigit() and c['line_start'] <= int(ln) <= c['line_end']), None)
         ike = v['kind'] in ('ikev1', 'ikev2', 'ipsec sa')
-        if ESTABLISHED_SA.search(v['state']):
-            arriba.update(pares)
+        if _IDLE_RE.match(v['state']):
+            sesion.update(pares)
+            con_ike.update(pares)
+        elif ESTABLISHED_SA.search(v['state']):
+            (con_ike if _solo_ike(v) else arriba).update(pares)
         elif not v['state'] and ike:
             sin_ver.update(pares)
             a_medias.add(id(c))   # la salida se cortó ahí, o su filtro quitó el estado
         elif v['state'] and not ike:
             sesion.update(pares)
         elif v['state'] and (c is None or c['status'] == 'parsed'):
-            caidos.update(pares)   # en una salida cortada, otra SA del mismo par puede estar en lo que falta
+            # en una salida cortada, otra SA del mismo par puede estar en lo que falta
+            (caidos if v['kind'] == 'ipsec sa' else sin_ike).update(pares)
     enteras = [c for c in cmds if c['status'] == 'parsed' and not c.get('filtered') and id(c) not in a_medias]
-    return arriba, sesion | (caidos - sin_ver), sin_ver, set(x for c in enteras for x in _versiones(dev, c))
+    caidos = sesion | ((caidos | (sin_ike - con_ike)) - sin_ver)
+    probado = any(c['parser'] in _CON_IPSEC and _DE_TODOS_RE.search(c['command']) for c in enteras)
+    return arriba, caidos, sin_ver, set(x for c in enteras for x in _versiones(dev, c)), con_ike, \
+        set() if probado else con_ike - arriba - caidos - sin_ver
+
+
+def _tuneles_abajo(dev, par):
+    """Los túneles de un par que la tabla de EdgeOS 1.x da por caídos y ninguna otra fila por arriba."""
+    vistos = [x for v in dev.vpn if v['kind'] == 'ipsec' and v['peer'] == par for x in re.findall(r'tunnel (\S+) (up|down)', v['state'])]
+    return sorted(set(n for n, e in vistos if e == 'down') - set(n for n, e in vistos if e == 'up'))
 
 
 class Vpn(object):
@@ -224,6 +250,7 @@ class Vpn(object):
                 usos[ip].append(([ip], t['v']))
         disabled_vti = set()
         peer_vti = {}
+        redes = collections.defaultdict(set)   # EdgeOS y VyOS: (par, túnel) -> sus redes remotas, o 'disable'
         for cb in dev.config_blocks:
             for ln, text in cb['lines']:
                 m = re.match(r'^set vpn ipsec site-to-site peer (\S+)', text)
@@ -232,6 +259,9 @@ class Vpn(object):
                     mv = re.search(r'\svti bind (\S+)', text)
                     if mv:
                         peer_vti[m.group(1).strip("'")] = mv.group(1)
+                m = re.match(r"^set vpn ipsec site-to-site peer '?([^\s']+)'? tunnel (\S+) (?:remote (?:prefix|subnet) )?'?([^\s']+)'?\s*$", text)
+                if m and ('/' in m.group(3) or m.group(3) == 'disable'):
+                    redes[m.group(1), m.group(2)].add(m.group(3))
                 m = re.match(r'^set interfaces vti (\S+) disable\s*$', text)
                 if m:
                     disabled_vti.add(m.group(1))
@@ -261,13 +291,13 @@ class Vpn(object):
             for p, r in list(t['dst'].items()) or [('', t['ref'])]:
                 self.add('ST-09', 'informational', did, p or name, 'IPsec tunnel %s%s administratively disabled (shutdown): not '
                          'evaluated as "no SA".' % (name, ' to peer ' + p if p else ''), r, conf=CONF_CONFIG)
-        up, caidos, sin_ver, versiones = _estado_pares(dev)
+        up, caidos, sin_ver, versiones, con_ike, en_duda = _estado_pares(dev)
         # 1.8.0 (M3): un par que no se ve en una salida de SA cortada, filtrada o ilegible puede estar en lo que falta
         sin_sa = fuentes.sin_prueba(dev, 'sa')
         if es_asa and (crypto_peers or tunnel_groups):
             self.cover(did, 'ST-08', True, 'evaluated')
             for tg, r in self._orphans:
-                if tg in up:
+                if tg in up or tg in con_ike:
                     continue  # tiene SA activa (mapa dinámico): no es huérfano
                 self.add('ST-08', 'low', did, tg, 'tunnel-group %s (ipsec-l2l) with no crypto map using it%s.'
                          % (tg, '' if sa_captured and not sin_sa else '; no SA output to confirm whether it is in use'), r,
@@ -285,11 +315,18 @@ class Vpn(object):
                        'swanctl --list-sas)')
             return
         dudas = collections.Counter()
+        con_sa = collections.defaultdict(set)   # las redes remotas de las SA hijas de cada par, donde se ven
+        for v in dev.vpn:
+            if v['kind'] in ('ikev1', 'ikev2') and v['remote_networks']:
+                con_sa[v['peer']].update(v['remote_networks'].split(';'))
+        dudas['red'] = sum(1 for (p, _n), x in redes.items() if p in con_sa and 'disable' not in x and not x & con_sa[p])
 
         def duda(p, v):
             """Por qué no se sabe si el par, que no se vio arriba, está caído; None si una salida lo muestra o prueba que no está."""
             if p in caidos:
                 return None
+            if p.split('/')[0] in en_duda:
+                return 'ike'
             if sin_sa:
                 return 'output'   # ya la nombra sin_sa
             if p.split('/')[0] in sin_ver or not versiones:
@@ -299,7 +336,12 @@ class Vpn(object):
         for peer, r in configured.items():
             corto = peer.split('/')[0]
             # Basta un par de cada entrada (primario o de respaldo); el mismo par en otra entrada se mira aparte
-            caidas = [(pares, v) for pares, v in usos.get(peer) or [([peer], set())] if not any(x in up for x in pares)]
+            caidas = [(pares, v) for pares, v in usos.get(peer) or [([peer], set())] if not any(
+                x in up or x in en_duda and corto not in en_duda for x in pares)]
+            abajo = _tuneles_abajo(dev, corto)
+            if (peer in up or corto in up) and abajo:
+                self.add('ST-06', 'medium', did, peer, 'IPsec peer %s with tunnel %s down in the captured output; another tunnel '
+                         'of the same peer is up.' % (peer, ', '.join(abajo)), r)
             if peer in up or corto in up or not caidas:
                 continue
             v = set.union(*[x for _, x in caidas]) if all(x for _, x in caidas) else set()
@@ -310,11 +352,15 @@ class Vpn(object):
             if porque is not None:
                 dudas[porque] += 1
                 continue
-            self.add('ST-06', 'medium', did, peer, 'IPsec peer %s configured with no established SA in the captured output.'
-                     % peer, r)
+            self.add('ST-06', 'medium', did, peer, ('IPsec peer %s configured with IKE up but no IPsec SA in the captured output.'
+                                                   if corto in con_ike else
+                                                   'IPsec peer %s configured with no established SA in the captured output.') % peer, r)
         ike1 = 'show crypto %s sa' % ('ikev1' if es_asa else 'isakmp')
         otros = [texto % (n, '' if n == 1 else 's') for n, texto in (
             (len(sin_par) - ipv6, '%d tunnel%s without a fixed peer'), (ipv6, '%d tunnel%s with an IPv6 peer, not read'),
+            (dudas['ike'], '%d peer%s with IKE up and no IPsec SA seen' + (
+                ': capture show crypto ipsec sa' if entradas or tuneles or es_asa else '')),
+            (dudas['red'], '%d configured tunnel%s with no IPsec SA seen, on a peer that is up'),
             (dudas['state'], '%d peer%s without the state of its SA in the output'),
             (dudas['backup'], '%d peer%s with no SA whose backup peer was not seen'),
             (dudas[1, 1], '%d IKEv1 peer%s: capture ' + ike1), (dudas[2, 1], '%d IKEv2 peer%s: capture show crypto ikev2 sa'),

@@ -192,6 +192,11 @@ def parte(texto):
     return 'no', 'partly evaluated: ' + texto
 
 
+def solo_ike(n):
+    """La cobertura si de n pares solo se ve la SA de IKE, que no prueba la de IPsec (1.8.0, rc4)."""
+    return parte('%d peer%s with IKE up and no IPsec SA seen: capture show crypto ipsec sa' % (n, '' if n == 1 else 's')) if n else SI
+
+
 class TestSt06(_St06):
     CFG = MAPA + [x for i, p in enumerate(PARES) for x in entrada(10 * i + 10, 'set peer ' + p, 'match address VPN-%d' % i)]
 
@@ -228,7 +233,7 @@ class TestSt06(_St06):
     def test_lo_que_falta_en_una_salida_no_se_calla(self):
         """El motivo propio va junto al de la salida cortada, no en su lugar."""
         cob = self.st06(self.CFG + tunel(1, 'tunnel mode gre multipoint'), ('show crypto isakmp sa', ISA + [isa(PARES[0], LOCAL)] + MAS))[1]
-        self.assertEqual(cob, parte('show crypto isakmp sa: cut; 1 tunnel without a fixed peer'))
+        self.assertEqual(cob, parte('show crypto isakmp sa: cut; 1 tunnel without a fixed peer; ' + solo_ike(1)[1][18:]))
 
 
 class TestQuienEsElPar(_St06):
@@ -241,16 +246,17 @@ class TestQuienEsElPar(_St06):
     def test_segun_quien_lo_inicio(self):
         dos = ISA + [isa(LOCAL, PARES[0]), isa(PARES[1], LOCAL), '']
         for conf in (self.CFG + FISICA, FISICA + self.CFG):
-            self.assertEqual(self.st06(conf, ('show crypto isakmp sa', dos)), ([], SI))
+            self.assertEqual(self.st06(conf, ('show crypto isakmp sa', dos)), ([], solo_ike(2)))
             self.assertEqual(self.filas(), [(PARES[0], LOCAL), (PARES[1], LOCAL)])
         una = ISA + [isa(LOCAL, PARES[0], 'MM_NO_STATE'), isa(PARES[1], LOCAL), '']
-        self.assertEqual(self.st06(self.CFG + FISICA, ('show crypto isakmp sa', una)), ([PARES[0]], SI))
+        self.assertEqual(self.st06(self.CFG + FISICA, ('show crypto isakmp sa', una)), ([PARES[0]], solo_ike(1)))
 
     def test_sin_conocer_las_interfaces_valen_las_dos(self):
         for conf in (self.CFG, self.CFG + ['interface GigabitEthernet0/0', ' ip address dhcp', '!']):
-            self.assertEqual(self.st06(conf, ('show crypto isakmp sa', ISA + [isa(LOCAL, PARES[0]), isa(PARES[1], LOCAL), ''])), ([], SI))
+            self.assertEqual(self.st06(conf, ('show crypto isakmp sa', ISA + [isa(LOCAL, PARES[0]), isa(PARES[1], LOCAL), ''])),
+                             ([], solo_ike(2)))
             self.assertEqual(self.st06(conf, ('show crypto isakmp sa', ISA + [isa(LOCAL, PARES[0], 'MM_NO_STATE'), isa(PARES[1], LOCAL), ''])),
-                             ([PARES[0]], SI))
+                             ([PARES[0]], solo_ike(1)))
 
     def test_direccion_secundaria_o_de_otra_salida(self):
         sec = ['interface GigabitEthernet0/0', ' ip address 10.33.1.1 255.255.255.0', ' ip address %s 255.255.255.248 secondary' % LOCAL, '!']
@@ -268,7 +274,7 @@ class TestRespaldo(_St06):
         conf = MAPA + entrada(10, 'set peer %s default' % PARES[0], 'set peer ' + PARES[1]) + entrada(20, 'set peer ' + PARES[2])
         for arriba, caidos in (((0, 2), []), ((1, 2), []), ((2,), [0, 1]), ((0,), [2]), ((), [0, 1, 2])):
             tabla = ISA + [isa(PARES[i], LOCAL) for i in arriba] + ['']
-            self.assertEqual(self.st06(conf, ('show crypto isakmp sa', tabla)), ([PARES[i] for i in caidos], SI))
+            self.assertEqual(self.st06(conf, ('show crypto isakmp sa', tabla)), ([PARES[i] for i in caidos], solo_ike(len(arriba))))
 
     def test_sin_ver_al_respaldo(self):
         """El primario caído no dice que lo esté la entrada: el respaldo puede estar arriba en lo que falta."""
@@ -292,12 +298,12 @@ class TestRespaldo(_St06):
 
     def test_el_mismo_par_en_otra_entrada_se_mira_aparte(self):
         conf = MAPA + entrada(10, 'set peer %s default' % PARES[0], 'set peer ' + PARES[1]) + entrada(20, 'set peer ' + PARES[1])
-        self.assertEqual(self.st06(conf, ('show crypto isakmp sa', ISA + [isa(PARES[0], LOCAL), ''])), ([PARES[1]], SI))
+        self.assertEqual(self.st06(conf, ('show crypto isakmp sa', ISA + [isa(PARES[0], LOCAL), ''])), ([PARES[1]], solo_ike(1)))
 
     def test_configuracion_filtrada_o_sin_sangria(self):
         conf = MAPA + entrada(10, 'set peer %s default' % PARES[0], 'description SUCURSAL', 'set peer ' + PARES[1])
         tabla = ('show crypto isakmp sa', ISA + [isa(PARES[0], LOCAL), ''])
-        self.assertEqual(self.st06([x.strip() for x in conf], tabla), ([], SI))
+        self.assertEqual(self.st06([x.strip() for x in conf], tabla), ([], solo_ike(1)))
         h = 'rtvpn#'
         cap = [h + 'show version'] + IOS + [h + 'show running-config | include set peer', ' set peer ' + PARES[0], ' set peer ' + PARES[1],
                                            h + tabla[0]] + tabla[1] + [h]
@@ -307,7 +313,7 @@ class TestRespaldo(_St06):
 class TestEstados(_St06):
     def test_session_brief(self):
         conf = MAPA + entrada(10, 'set peer ' + PARES[0])
-        for estado, arriba in (('U', 1), ('UA', 1), ('UI', 1), ('UK', 1), ('D', 0), ('DN', 0), ('DI', 0)):
+        for estado, arriba in (('U', 1), ('UA', 1), ('UI', 0), ('UK', 1), ('D', 0), ('DN', 0), ('DI', 0)):
             caidos, cob = self.st06(conf, ('show crypto session brief', BREVE + [breve(PARES[0], estado)]))
             self.assertEqual((caidos, cob), ([] if arriba else [PARES[0]], SI), estado)
             self.assertEqual([r['state'] for r in self.run_.tables['vpn_peers']], [estado])
@@ -360,7 +366,7 @@ class TestTuneles(_St06):
 
     def test_caido_y_arriba(self):
         conf = PERFIL + tunel(1, 'tunnel destination ' + PARES[0]) + tunel(2, 'tunnel destination ' + PARES[1])
-        self.assertEqual(self.st06(conf, ('show crypto isakmp sa', ISA + [isa(PARES[0], LOCAL), ''])), ([PARES[1]], SI))
+        self.assertEqual(self.st06(conf, ('show crypto isakmp sa', ISA + [isa(PARES[0], LOCAL), ''])), ([PARES[1]], solo_ike(1)))
         sin = [x for x in conf if 'protection' not in x]
         self.assertEqual(self.st06(sin, self.VACIA), ([], ('no', 'no configured IPsec peers')))
         self.assertTrue(self.st06(conf)[1][1].startswith('no SA output'))
@@ -496,10 +502,11 @@ class TestAsa(_Corrida):
     def test_modo_agresivo(self):
         for i, (estado, sale) in enumerate((('AM_ACTIVE', []), ('MM_ACTIVE', []), ('AM_WAIT_MSG2', [self.PAR]))):
             larga = [x.replace('%s', estado) for x in self.LARGA] + self.SIN2
-            self.assertEqual(self.corre('a%d' % i, [self.V1], ('show crypto isakmp sa', larga)), (sale, SI), estado)
+            cob = SI if sale else solo_ike(1)
+            self.assertEqual(self.corre('a%d' % i, [self.V1], ('show crypto isakmp sa', larga)), (sale, cob), estado)
             tabla = ['IKE Peer      Type  Dir   Rky  State      Encrypt Hash  Auth    Lifetime',
                      '1 %s L2L   Init  No   %s  aes-256 SHA   preshrd 86400' % (self.PAR, estado)]
-            self.assertEqual(self.corre('b%d' % i, [self.V1], ('show crypto ikev1 sa detail', tabla)), (sale, SI), estado)
+            self.assertEqual(self.corre('b%d' % i, [self.V1], ('show crypto ikev1 sa detail', tabla)), (sale, cob), estado)
 
     def test_isakmp_trae_las_dos_versiones(self):
         self.assertEqual(self.corre('a', [self.V2], ('show crypto isakmp sa', self.DOS)), ([], SI))

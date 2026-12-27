@@ -455,13 +455,17 @@ class TestFiltro(_Casos):
              ('show vlan id 10', vlans % '10   CAM                              active    Gi0/1'), 'show vlan brief',
              vlans % '10   CAM                              active    Gi0/1\n20   PLC                              active    Gi0/2',
              'show vlan brief | include CAM'))
+        ike = '%d peer%s with IKE up and no IPsec SA seen: capture show crypto ipsec sa'   # 1.8.0 (rc4): IKE solo no prueba el túnel
         for check, conf, otra, cmd, texto, filtrado in casos:
+            sola = check == 'ST-06'
             antes = (('show running-config', config_ios(*conf)), otra)
             base = self.corre(cap('lab-sw-84', *antes + ((cmd, texto),)))
-            self.assertEqual((self.salen(base, check), self.cobertura(base)[check][0]), ([], 'yes'), check)
+            self.assertEqual((self.salen(base, check), self.cobertura(base)[check]),
+                             ([], ('no', F.PARTE + ike % (2, 's')) if sola else ('yes', 'evaluated')), check)
             visto = '\n'.join(t for t in texto.split('\n') if filtrado.split('include ')[1].strip() in t)
             run = self.corre(cap('lab-sw-84', *antes + ((filtrado, visto),)))
-            self.assertEqual((self.salen(run, check), self.cobertura(run)[check]), ([], ('no', F.PARTE + cmd + ': ' + F.FILTRADA)), check)
+            self.assertEqual((self.salen(run, check), self.cobertura(run)[check]),
+                             ([], ('no', F.PARTE + cmd + ': ' + F.FILTRADA + ('; ' + ike % (1, '') if sola else ''))), check)
 
     def test_en_routeros_se_filtra_con_where(self):
         _p, cmd, tabla = [x for x in TestCtrlC.PROMPTS if x[0].startswith('[admin@lab-mt')][0]
@@ -508,7 +512,7 @@ class TestRegresiones(_Casos):
             for orden in (1, -1):
                 run = self.corre(cap('lab-sw-84', conf, *([isa] + mas)[::orden]))
                 self.assertEqual(self.salen(run, 'ST-06'), ['198.51.100.10'], (mas, orden))
-                self.assertEqual(self.cobertura(run)['ST-06'][0], 'no' if mas and mas[0][1][0] == '%' else 'yes', (mas, orden))
+                self.assertEqual(self.cobertura(run)['ST-06'][0], 'no' if not mas or mas[0][1][0] == '%' else 'yes', (mas, orden))   # solo IKE: en parte
         # un par que una salida muestra caído no depende de lo que le falte a otra
         cortada = (isa[0], self.ISAKMP + '\n --More-- ')
         run = self.corre(cap('lab-sw-84', conf, ('show crypto session', self.SESION), cortada))

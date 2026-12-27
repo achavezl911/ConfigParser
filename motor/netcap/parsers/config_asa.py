@@ -87,6 +87,7 @@ def _parse_asa_config(block, dev, ctx):
     ctxl = None
     cur_if = None
     obj = None
+    transparente = False
     vistas, hosts, antes = {}, [], len(dev.cfg['snmp_v12'])   # para _apagados
     for ln, t in block.lines:
         if not t.strip():
@@ -194,6 +195,8 @@ def _parse_asa_config(block, dev, ctx):
             elif toks[:3] == ['failover', 'lan', 'unit'] and len(toks) > 3:
                 dev.set_fact('failover_lan_unit', toks[3].capitalize())
                 dev.set_fact('failover_lan_unit_ref', r)
+            elif s == 'firewall transparent':
+                transparente = True   # va antes de las interfaces
             elif s == 'failover':
                 dev.set_fact('failover_configured', True)
             continue
@@ -205,6 +208,7 @@ def _parse_asa_config(block, dev, ctx):
         if ctxl == 'interface' and cur_if is not None:
             if toks[0] == 'nameif' and len(toks) > 1:
                 cur_if['nameif'] = toks[1]
+                cur_if['transparente'] = transparente
             elif toks[0] == 'security-level' and len(toks) > 1:
                 cur_if['security_level'] = toks[1]
             elif toks[:2] == ['ip', 'address'] and len(toks) >= 4 and is_ipv4(toks[2]):
@@ -217,6 +221,10 @@ def _parse_asa_config(block, dev, ctx):
                         cur_if['standby_ip'] = toks[i + 1]
             elif toks[:2] == ['ip', 'address'] and len(toks) > 2 and toks[2] in ('dhcp', 'pppoe'):
                 cur_if['ip_dynamic'] = toks[2]
+            elif toks[0] == 'bridge-group' and len(toks) > 1:
+                cur_if['bridge_group'] = toks[1]
+            elif toks[0] == 'ipv6' and toks[1:2] in (['address'], ['enable']):
+                cur_if['ipv6_on'] = True
             elif toks[0] == 'description':
                 cur_if['description'] = s[len('description'):].strip()
             elif toks[0] == 'shutdown':
