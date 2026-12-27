@@ -247,7 +247,14 @@ block that ends each run that leaves a package. It says:
   - "Missing configuration exports: N" (only if some are missing): the
     configuration of those devices was not captured; see "Exports" in
     export\missing_commands.txt;
+  - "Devices without a command list for their brand: N" (only if there are
+    any): the list above does not cover them, so what they are missing is not
+    known. Capture at least show version and the configuration, without its
+    secrets;
   - "Checks not evaluated: N of T";
+  - "Partly evaluated: N" (only if there are any): checks whose source was
+    cut, filtered or not fully read. The reason for each one is in
+    export\reports\coverage.md;
   - "Files skipped or with errors: N" (the reason is further up);
   - with config\expected_devices.txt (expected devices; see
     config\README.txt): "Expected devices without a capture" and "Captured

@@ -7,17 +7,11 @@ import re
 # COMPARACIÓN DE COMANDOS CON ABREVIATURAS
 # =============================================================================
 
-def _tokenize_cmd(cmd):
-    """Separa el comando base del filtro '|' y lo divide en palabras."""
-    base, _, filt = cmd.partition('|')
-    return base.strip().split(), filt.strip()
-
-
 def casa_palabra(token, spec):
     """Compara una palabra del comando contra 'palabra:n' (la palabra completa o un prefijo suyo de al menos n
     letras, sin distinguir mayúsculas), '<ARG>', 'a|b' (literales) o un literal.
 
-    D30: es la única forma de comparar palabras del comando; la usan los patrones del registro y los comparadores
+    Es la única forma de comparar palabras del comando; la usan los patrones del registro y los comparadores
     por función (LSDB de OSPF, detalle de interfaz, rutas y BGP). El mínimo de cada palabra es el menor prefijo que no
     es ambiguo entre las palabras registradas en esa posición para la familia; si dos palabras comparten prefijo, el
     prefijo común es de la más común (vl = vlan; vlt pide sus tres letras)."""
@@ -90,7 +84,7 @@ def command_matches(cmd_tokens, spec):
     return desabreviar(cmd_tokens, spec) is not None
 
 
-# Filtro exacto de la configuración (C-01): nunca se pide la configuración completa sin filtro.
+# Filtro exacto de la configuración: nunca se pide la configuración completa sin filtro.
 RUNNING_CONFIG_FILTER = 'show running-config | exclude password|passwd|secret|key|community|snmp-server|authentication|://'
 RUNNING_CONFIG_FILTER_NXOS = ('show running-config | exclude password | exclude passwd | exclude secret | exclude key | '
                               'exclude community | exclude snmp-server | exclude authentication | exclude ://')
@@ -99,7 +93,7 @@ EXPORT_ONLY_PLATFORMS = ('edgeos', 'pfsense', 'routeros')
 
 
 # =============================================================================
-# FILTROS DE SOLO EXCLUSIÓN (D26)
+# FILTROS DE SOLO EXCLUSIÓN
 # =============================================================================
 
 # '_' de la sintaxis de IOS: inicio, fin, espacio, coma, llave o paréntesis. 1.8.0: o el propio '_' ('exclude CORP_in' quita la lista

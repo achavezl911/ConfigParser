@@ -20,7 +20,7 @@ with `CFG-11`, which names the new one (table in the field guide, §10); `--diff
 
 First, on the new computer: `check.cmd` (`python check.py`) checks the copy, write access,
 free space and, if present, the encryption recipients, and processes a synthetic capture; "READY" = it can process
-(1.6.0, D44). On site, before "READY" there must be "Encryption: export.zip.age (N recipient…)"; if it says
+(since 1.6.0). On site, before "READY" there must be "Encryption: export.zip.age (N recipient…)"; if it says
 "Encryption: no", `config/age_recipients.txt` is missing: nothing is processed or taken. The folder goes on a local
 disk that is not synced with the cloud (not the Desktop or Documents of OneDrive or similar). On-site procedure:
 [`docs/GUIA_CAMPO.md`](docs/GUIA_CAMPO.md); keys and decryption (the private key, outside the ConfigParser folder and
@@ -54,7 +54,7 @@ connections in the exported FMC events). Only the most recent version of each po
 has the same policy, the CLI wins. Rules marked "(disable)" in their name are reported as informational findings.
 
 Since ConfigParser 1.2.0 (design: `docs/ARQUITECTURA.md` §14) the package carries the real IP addresses by default
-(D20, replaces D5; the console, `00_README_REVIEW.md` and `report.html` say so) and Netcap adds the `ip_inventory`
+(the console, `00_README_REVIEW.md` and `report.html` say so) and Netcap adds the `ip_inventory`
 table ("IP inventory" sheet of the Excel workbook): each IPv4 address of the other tables (interfaces, management, ARP,
 neighbors, routes, VPN, NTP, management plane, NAT, objects —also those of the ACP— and flows), one row per address,
 device, role and context, with its connected network and its domain. It adds no parsers: it only reads the tables
@@ -63,49 +63,49 @@ already built.
 Since ConfigParser 1.3.0 (design: `docs/ARQUITECTURA.md` §15) Netcap 1.6.0 accepts the full Cisco
 `show tech-support` output (one file per device, as it comes out): each section header
 (`------------------ show interfaces status ------------------`) is processed as a command of the same device with the
-existing parsers (D22). Sections without a parser stay in `commands.csv` with the status `tech_section` (not a
-warning) and their output is copied to `raw_sanitized/` only if the command is on a short allow list (D23). A capture
-that starts with `sh tech` without a prompt is also accepted (D24): the device name comes from `show version`, from the
-configuration or from the final prompt. The console shows, below each skipped file, the reason as fixed text (D25).
+existing parsers. Sections without a parser stay in `commands.csv` with the status `tech_section` (not a
+warning) and their output is copied to `raw_sanitized/` only if the command is on a short allow list. A capture
+that starts with `sh tech` without a prompt is also accepted: the device name comes from `show version`, from the
+configuration or from the final prompt. The console shows, below each skipped file, the reason as fixed text.
 
 Since ConfigParser 1.4.0 (design: `docs/ARQUITECTURA.md` §16) the Netcap code lives in the `motor/netcap/` package and
 `motor/netcap_parser.py` is the facade that loads and re-exports it; the behavior does not change.
 
 Since ConfigParser 1.5.0 (design: `docs/ARQUITECTURA.md` §17), with Netcap 1.8.0:
 
-- **Filtered configuration (D26).** A `show running-config` with a filter that only removes lines (`| exclude`,
+- **Filtered configuration.** A `show running-config` with a filter that only removes lines (`| exclude`,
   `| except`, `| grep -v`; for example, the recommended secret filter) is evaluated as the full configuration minus
   what the filter removes: the checks whose lines it does not remove are evaluated and the others stay "not
   evaluated" with the reason "line excluded by the capture filter". `devices.config_filter` lists the patterns.
-- **Time reference (D27, behavior change).** The clock offset (MG-11, `clock_offset_s`) is measured against a UTC time
+- **Time reference (behavior change).** The clock offset (MG-11, `clock_offset_s`) is measured against a UTC time
   that comes in the capture, never against the run time: the note after `show clock`, an ISO 8601 stamp with `Z` or an
   offset in the line prefix or in the file header, or the file name `<device>_<YYYYMMDDTHHMM[SS]Z>.txt` (UTC time).
   Without a reference, the offset stays empty. `devices.clock_ref` says where it came from.
-- **CSV (D28, behavior change).** A `.csv` that is not an FMC connection events export is skipped without reading it
+- **CSV (behavior change).** A `.csv` that is not an FMC connection events export is skipped without reading it
   as text; a capture with prompts must go as `.txt`.
-- **OSPF LSDB (D29).** If several devices report the same LSDB, each LSA counts once; `via = lsdb` edges in
+- **OSPF LSDB.** If several devices report the same LSDB, each LSA counts once; `via = lsdb` edges in
   `topology_edges` and one `diagrams/ospf_area_<area>.dot` per area.
-- **Abbreviated commands (D30).** `sh ip int b`, `sh span`, `sh ip os data ro` and other valid abbreviations get the
+- **Abbreviated commands.** `sh ip int b`, `sh span`, `sh ip os data ro` and other valid abbreviations get the
   same parser as the full command; the verb needs at least two letters (`sh`, not `s`).
 
 Since ConfigParser 1.6.0, "ready for site" (design: `docs/ARQUITECTURA.md` §18), with Netcap 1.9.0. No new checks or
 tables:
 
-- **Start without installing anything (D43).** The `process.cmd` launcher uses the kit Python or
+- **Start without installing anything.** The `process.cmd` launcher uses the kit Python or
   the system one; the console says which Python it runs with.
-- **Pre-check and `check` (D44).** Before processing: intact copy against `SHA256SUMS.txt`, write access to
+- **Pre-check and `check`.** Before processing: intact copy against `SHA256SUMS.txt`, write access to
   `output/` and free space; if something fails, code 1 and nothing processed.
-- **Encrypted output (D45, reworks D31).** With `config/age_recipients.txt`, `export.zip` is encrypted in age format
+- **Encrypted output.** With `config/age_recipients.txt`, `export.zip` is encrypted in age format
   in pure Python, verified round trip and `export.zip.age` is left; code 4 if it fails. On each owner's computer, never
   on the one that processes: `tools/llaves.py` and `tools/descifrar.py`.
-- **No half failures (D39 to D41).** Names over 120 characters bounded; a write failure of a derived output does not
+- **No half failures.** Names over 120 characters bounded; a write failure of a derived output does not
   bring down the package; a damaged `.docx` or RTF stays `skipped_corrupted` with an instruction.
-- **Code 3 on site (D46)** with the input files involved and what to do; **site wrap-up (D47)**: progress, "SITE
+- **Code 3 on site** with the input files involved and what to do; **site wrap-up**: progress, "SITE
   WRAP-UP" block, `config/expected_devices.txt` and `local_only/console.txt`.
-- **Field kit (D48)** and **CI (D42)**: see below.
+- **Field kit** and **CI**: see below.
 
 ConfigParser 1.6.1 is a full kit (see [`CHANGELOG.md`](CHANGELOG.md)): everything visible in English, reason codes,
-`diagnose`, patches (`parche/`), the fixes of the 1.6.0 audit and script captures without prompts (161-H, 161-I).
+`diagnose`, patches (`parche/`), the fixes of the 1.6.0 audit and script captures without prompts.
 
 ConfigParser 1.8.0 (design: `docs/ARQUITECTURA.md` §21), with Netcap 1.10.0 and ACP 1.2.1, is also a full kit: it is installed
 from scratch and replaces 1.6.0. What the client has to know is in `README.txt`, "WHAT CHANGES IN 1.8.0"; the limits, in the
@@ -177,14 +177,14 @@ python motor/netcap_parser.py --selftest --samples tests/netcap/samples
   `tests/netcap/fixtures_v130/`, with expected results per sample, and a show tech of ~70,000 lines.
 - `tests/netcap/test_estructura.py`: structure of the `motor/netcap/` package (both branches of the facade,
   `_m_<module>` aliases, layer rule, no patch over the facade and both loading forms with the same names).
-- `tests/netcap/test_v150.py`: filtered configuration (D26), time reference (D27) and unrecognized CSV (D28);
-  `tests/netcap/test_lsdb_ospf.py`: OSPF LSDB (D29); `tests/netcap/test_abreviaturas.py`: abbreviated commands and
-  registry consistency (D30).
-- 1.6.0: `tests/netcap/test_nombres.py` (D39), `tests/test_escritura.py` (D40), `tests/test_robustez.py` (D41),
-  `tests/test_ci.py` (D42), `tests/test_lanzadores.py` (D43), `tests/test_previa.py` (D44),
+- `tests/netcap/test_v150.py`: filtered configuration, time reference and unrecognized CSV;
+  `tests/netcap/test_lsdb_ospf.py`: OSPF LSDB; `tests/netcap/test_abreviaturas.py`: abbreviated commands and
+  registry consistency.
+- 1.6.0: `tests/netcap/test_nombres.py`, `tests/test_escritura.py`, `tests/test_robustez.py`,
+  `tests/test_ci.py`, `tests/test_lanzadores.py`, `tests/test_previa.py`,
   `tests/test_cifrado_primitivas.py`, `tests/test_cifrado.py`, `tests/test_cifrado_salida.py` and
-  `tests/test_oficina.py` (D45; with `CONFIGPARSER_AGE` pointing to a real `age`, also the cross tests),
-  `tests/test_codigo3.py` (D46), `tests/test_cierre.py` (D47) and `tests/test_kit.py` (D48).
+  `tests/test_oficina.py` (with `CONFIGPARSER_AGE` pointing to a real `age`, also the cross tests),
+  `tests/test_codigo3.py`, `tests/test_cierre.py` and `tests/test_kit.py`.
 - 1.6.1: reason codes, trace and diagnostic (`tests/test_motivos.py`, `tests/test_diagnostico.py`), patches
   (`tests/test_parche*.py`, `tests/test_armar_parche.py`), script mode (`tests/test_modo_script.py`), documents
   (`tests/test_documentos_161.py`) and visible Spanish (`tests/test_sin_espanol.py`, report mode). Self-test 608/608.
@@ -198,8 +198,8 @@ python tools/ci_local.py
 It is the only check script and uses the same interpreter for everything: (1) the suite, (2) the self-test, (3) it
 builds the delivery twice in temporary folders and requires identical zips, (4) it extracts it into a path with spaces
 and accents, copies the samples to `input/` and runs `process.py` (code 0 or 2 and `export.zip` with its
-`.sha256`); it also runs `check.py` (D44) and a run with an age recipient generated on the spot (D45:
-`export.zip.age` that starts with `age-encryption.org/v1`, with its `.sha256`). It prints "step: OK/FAIL" per step and
+`.sha256`); it also runs `check.py` and a run with an age recipient generated on the spot
+(`export.zip.age` that starts with `age-encryption.org/v1`, with its `.sha256`). It prints "step: OK/FAIL" per step and
 returns 0 only if all pass. The `.github/workflows/ci.yml` flow runs it on each `push` and `pull_request` (Ubuntu and
 Windows, Python 3.8 and the current one), with no secrets or artifacts.
 
@@ -210,8 +210,8 @@ Windows, Python 3.8 and the current one), with no secrets or artifacts.
 | 0 | Everything processed |
 | 2 | Finished with warnings (skipped files, commands without a parser, ACP with ERROR validation, etc.; the `tech_section` sections of a show tech do not count) |
 | 1 | Error: old Python, empty `input/`, invalid configuration, failed pre-check (damaged copy, no write access, no space, recipients, another run in progress, a half-applied patch), common write failure or full disk, internal error or interruption |
-| 3 | The secret check found a secret: there is no package; the console lists the input files involved and what to do (since 1.6.0, D46) |
-| 4 | With `config/age_recipients.txt`: `export.zip.age` could not be encrypted or verified; `export.zip` stays unencrypted and there is no `.age` (since 1.6.0, D45) |
+| 3 | The secret check found a secret: there is no package; the console lists the input files involved and what to do (since 1.6.0) |
+| 4 | With `config/age_recipients.txt`: `export.zip.age` could not be encrypted or verified; `export.zip` stays unencrypted and there is no `.age` (since 1.6.0) |
 
 Each error also carries a reason code (`motor/motivos.py`); the field guide has the table with what to do.
 
@@ -233,7 +233,7 @@ file (compression may change between Python versions).
 python tools/armar_kit.py --python python-3.15.2-embed-amd64.zip --python38 python-3.8.10-embed-amd64.zip
 ```
 
-The kit (D48) is what the consultant takes to the client's computer to run without installing anything: the delivery
+The kit is what the consultant takes to the client's computer to run without installing anything: the delivery
 plus the Windows embeddable Pythons in `python/` (3.15.2) and `python38/` (3.8.10, for Windows earlier than 10), their
 licenses in `LICENSES/` and a single `SHA256SUMS.txt` of the whole kit, which the pre-check verifies. It leaves
 `dist/ConfigParser_kit_v<version>.zip` and its `.sha256`; it is reproducible with the same interpreter.

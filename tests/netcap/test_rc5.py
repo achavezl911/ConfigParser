@@ -57,7 +57,7 @@ class _Faltan(_Corridas):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             orquestador._cierre(run, None)
-        return [d.device_id for d in N.export_requests(run, run.devices)], out.getvalue()
+        return [d.device_id for d in N.export_requests(run.devices)], out.getvalue()
 
     def salidas(self, **archivos):
         d, sal = os.path.join(self.work, 'in'), os.path.join(self.work, 'sal')

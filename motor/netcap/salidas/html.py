@@ -13,7 +13,7 @@ from ..fuentes import PARTE
 from ..politicas.acp import ACP_EVALUATED_PREFIX
 from ..esquema import TABLE_COLUMNS
 from ..util import _cell, fs_path, safe_name
-from ..comandos_faltantes import export_rows, missing_command_rows
+from ..comandos_faltantes import export_rows, missing_command_rows, sin_lista_rows
 from ..inventario_ip import inventario_linea
 from ..resguardo import errores
 from .exportador import external_rows
@@ -333,7 +333,7 @@ def build_html_report(run, tables, devices, leeme):
     ann += '<h3>Redactions (without values)</h3>' + _html_table(
         ['type', 'classification', 'n'], [{'type': k[0], 'classification': k[1], 'n': v} for k, v in sorted(red.items())],
         ['Type', 'Classification', 'Count'])
-    miss = missing_command_rows(run, devices, tables)
+    miss, otras = missing_command_rows(run, devices, tables), sin_lista_rows(devices)
     by_dev = collections.OrderedDict()
     for r in miss:
         by_dev.setdefault(r['device_id'], []).append(r['command'] + (' (%s)' % r['condition'] if r['condition']
@@ -341,8 +341,12 @@ def build_html_report(run, tables, devices, leeme):
     mrows = [{'d': k, 'n': len(v), 'c': ' · '.join(v)} for k, v in by_dev.items()]
     ann += '<h3>Missing commands (read-only)</h3>' + (_html_table(
         ['d', 'n', 'c'], mrows, ['Device', 'Count', 'Commands (the reason for each one is in missing_commands.txt '
-                                 'and in the %s sheet)' % SHEET_MISSING], cls='compact') if miss else '<p>None.</p>')
-    exports = export_rows(run, devices)   # 1.8.0 (R13-2)
+                                 'and in the %s sheet)' % SHEET_MISSING], cls='compact') if miss else '<p>None%s.</p>' % (
+        ' for the brands with a command list' if otras else ''))
+    if otras:
+        ann += '<h3>Devices without a command list</h3>' + _html_table(['device_id', 'platform', 'reason'], otras,
+                                                                        ['Device', 'Platform', 'What to do'])
+    exports = export_rows(devices)
     if exports:
         ann += '<h3>Missing configuration exports</h3>' + _html_table(['device_id', 'platform', 'command'], exports,
                                                                        ['Device', 'Platform', 'What is missing'])

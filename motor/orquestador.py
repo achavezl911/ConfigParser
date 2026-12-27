@@ -94,6 +94,7 @@ CIERRE_TITULO = 'SITE WRAP-UP'
 CIERRE_EQUIPOS = 'Devices processed: %d'
 CIERRE_FALTAN = 'Missing read-only commands: %d on %d %s (export/missing_commands.txt)'
 CIERRE_NO_FALTAN = 'Missing read-only commands: 0'
+CIERRE_SIN_LISTA = 'Devices without a command list for their brand: %d (what they are missing is not known)'
 CIERRE_EXPORTS = 'Missing configuration exports: %d (export/missing_commands.txt, Exports)'
 CIERRE_NO_EVALUADAS = 'Checks not evaluated: %d of %d'
 CIERRE_EN_PARTE = 'Partly evaluated: %d (see reports/coverage.md)'
@@ -378,9 +379,14 @@ def _cierre(run, esperados):
         print(CIERRE_FALTAN % (sum(faltan.values()), len(faltan), 'device' if len(faltan) == 1 else 'devices'))
         for linea in _acotar(['  %s: %d' % (d, faltan[d]) for d in sorted(faltan)], '  '):
             print(linea)
-    else:
+    otras = sorted(dev.device_id for dev in netcap.sin_lista(run.devices))
+    if not faltan and (not otras or len(otras) < len(t['devices'])):
         print(CIERRE_NO_FALTAN)
-    exports = sorted(dev.device_id for dev in netcap.export_requests(run, run.devices))   # 1.8.0 (R13-2)
+    if otras:
+        print(CIERRE_SIN_LISTA % len(otras))
+        for linea in _acotar(['  %s' % d for d in otras], '  '):
+            print(linea)
+    exports = sorted(dev.device_id for dev in netcap.export_requests(run.devices))
     if exports:
         print(CIERRE_EXPORTS % len(exports))
         for linea in _acotar(['  %s' % d for d in exports], '  '):

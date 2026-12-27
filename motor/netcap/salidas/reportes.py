@@ -38,7 +38,7 @@ def md_table(columns, rows, headers=None):
     return '\n'.join(out)
 
 
-# 1.8.0 (C-18): los errores internos viajan en el paquete, en summary.md y en report.html; run.log no
+# Los errores internos viajan en el paquete, en summary.md y en report.html; run.log no
 INTERNAL_ERRORS = ('Part of this package is missing or was not evaluated because of an internal error in the program, not in the '
                    'captures. Report it: run diagnose.cmd and send what it leaves in output/diagnose_<date_time>/ (not its '
                    'local_only/ folder). What is missing because of it is not evidence that it does not exist.')
@@ -167,7 +167,7 @@ def report_cobertura(run, tables, devices):
             if n[0] == 'bad_ip':
                 lines.append('- Interface %s: %d IP address(es) that cannot exist were left empty (%s).' % (n[2], n[3], n[1]))
         lines.append('')
-    # 1.8.0 (R13-1): equipos que solo están en los eventos del FMC; su cobertura también cuenta en la pantalla
+    # Equipos que solo están en los eventos del FMC; su cobertura también cuenta en la pantalla
     solo_eventos = collections.OrderedDict()
     for c in tables['checks_coverage']:
         if c['device_id'] not in capturados and c['evaluated'] == 'no':
@@ -267,7 +267,7 @@ def diagram_topology(tables, devices):
         lines.append('  %s [label=%s];' % (dot_id(d.device_id), dot_id('%s\\n%s' % (d.device_id, d.platform))))
     for e in tables['topology_edges']:
         if e['via'] == 'lsdb':
-            continue   # 1.5.0 (D29): las aristas de la LSDB tienen sus DOT (ospf_graph.dot, ospf_area_<área>.dot)
+            continue   # las aristas de la LSDB tienen sus DOT (ospf_graph.dot, ospf_area_<área>.dot)
         if e['resolved'] == 'yes':
             lines.append('  %s -- %s [label=%s];' % (dot_id(e['a_device']), dot_id(e['b_device']), dot_id(e['via'])))
         else:
@@ -391,7 +391,7 @@ def config_sanitized_files(dev):
         lines = {}
         omitted = set()
         for cb in blocks:
-            for ln, t in cb.get('source_lines') or cb['lines']:   # 1.8.0 (D-79): en EdgeOS, 'lines' no son las de la fuente
+            for ln, t in cb.get('source_lines') or cb['lines']:   # en EdgeOS, 'lines' no son las de la fuente
                 lines[ln] = t
             omitted.update(cb.get('omitted', []))
         nums = list(lines) + list(omitted)
@@ -446,7 +446,7 @@ def ip_aviso(opts):
 
 
 def leeme_not_written(run):
-    """1.6.0 (D40): sección de las salidas derivadas que no se pudieron escribir (solo si hay alguna)."""
+    """Sección de las salidas derivadas que no se pudieron escribir (solo si hay alguna)."""
     fallas = getattr(run, 'outputs_not_written', None) or []
     if not fallas:
         return []

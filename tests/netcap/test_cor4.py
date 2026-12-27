@@ -302,7 +302,7 @@ class TestNoAdmitido(_Casos):
         base = self.corre(cap('lab-sw-84', self.CONF, ('show ip interface brief', self.BRIEF)))
         familias = set(p for v in F.FAMILIAS.values() for p in v) - set(F.CONFIG + ('parse_ip_int_brief',))
         cmds = [c for c, _w, _r in N.COMMAND_CATALOG['cisco_ios'] if N.find_parser('cisco', c)[0].__name__ in familias]
-        cmds += ['show crypto ikev2 sa', 'show crypto isakmp sa', 'show ip bgp neighbors']
+        cmds += ['show crypto ikev1 sa', 'show ip bgp neighbors']   # los demás de IPsec ya están en el catálogo
         self.assertGreater(len(cmds), 9)
         for i, rechazo in enumerate(RECHAZOS):
             uno = [cmds[i % len(cmds)]] if i else cmds   # el primero, con todos a la vez

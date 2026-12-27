@@ -3,7 +3,6 @@
 
 import collections
 import html
-import html.parser
 import io
 import re
 import zipfile
@@ -17,15 +16,15 @@ from ..esquema import TABLE_COLUMNS
 from ..util import _cell, program_sha256
 from ..redaccion.depuracion import scrub_text
 from ..consolidacion import _one_line
-from ..comandos_faltantes import export_rows, missing_command_rows
+from ..comandos_faltantes import export_rows, missing_command_rows, sin_lista_rows
 from ..inventario_ip import inventario_linea
 
 
 # =============================================================================
-# v1.2.0: LIBRO EXCEL (sección 5.1). SpreadsheetML con zipfile y XML escrito a mano, sin dependencias.
+# v1.2.0: LIBRO EXCEL. SpreadsheetML con zipfile y XML escrito a mano, sin dependencias.
 # =============================================================================
 
-# Diccionario de columnas (C-23): clave técnica (CSV) -> (etiqueta del libro Excel, descripción).
+# Diccionario de columnas: clave técnica (CSV) -> (etiqueta del libro Excel, descripción).
 COLUMN_LABELS = {
     'file': ('File', 'Input file'), 'sha256': ('SHA-256', 'SHA-256 of the file'),
     'size_bytes': ('Size (bytes)', 'File size in bytes'), 'encoding': ('Encoding', 'Detected encoding'),
@@ -127,7 +126,7 @@ COLUMN_LABELS = {
     'port_channel': ('Port-channel', 'Link aggregate'), 'ip': ('IP', 'IP address'), 'mac': ('MAC', 'MAC address'),
     'vendor': ('Vendor', 'Vendor of the network card, by MAC prefix (config/manuf.txt); not always the vendor of the device. Empty without that file and for multicast or locally administered addresses'),
     'port': ('Port', 'Port'),
-    # 1.8.0 (R-07): tunnels
+    # tabla tunnels
     'mode': ('Mode', 'Tunnel encapsulation; unknown if the capture does not show it'),
     'source_ip': ('Source address', 'Address of the source interface of the tunnel'),
     'tunnel_vrf': ('Tunnel VRF', 'VRF that carries the encapsulated traffic; empty if it is the global table'),
@@ -204,7 +203,7 @@ def column_label(key):
 
 
 XLSX_MAX_ROWS = 1048575          # filas de datos por hoja (más el encabezado = límite de Excel)
-XLSX_MAX_CELL = 32767            # 1.8.0 (D-149): letras por celda; con más, Excel pide reparar el libro y vacía la celda
+XLSX_MAX_CELL = 32767            # letras por celda; con más, Excel pide reparar el libro y vacía la celda
 XLSX_CUT = ' … [cut: %d characters; see the CSV]'
 XLSX_CUT_BACK = 1000             # hasta dónde se retrocede para no partir un elemento
 XLSX_WIDTH_SAMPLE = 2000         # filas que se miden para calcular anchos
@@ -237,12 +236,9 @@ XLSX_SHEETS = [
     ('Flows', 'flows'), ('Segmentation', 'segmentation_matrix'), ('Topology', 'topology_edges'),
     ('RANCID inventory', 'rancid_inventory'), ('Files', 'files'), ('Changes', 'changes'),
 ]
-# 1.6.1 (EN-F2): hoja de cada tabla; los vínculos internos ('Hoja'!A1) usan estos nombres
+# Hoja de cada tabla; los vínculos internos ('Hoja'!A1) usan estos nombres
 SHEET_OF = dict((t, n) for n, t in XLSX_SHEETS)
 DICTIONARY_HEADERS = ['Technical key (CSV)', 'Label', 'Description', 'Tables (CSV)']
-
-
-_XML_NEEDS = re.compile('[&<>"\'\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]')
 
 
 def _x(s):
@@ -258,7 +254,7 @@ def _xt(s):
 
 
 def _fit_cell(text):
-    """El mismo texto si cabe en una celda; si no, lo que cabe y XLSX_CUT con las letras que faltan (D-149).
+    """El mismo texto si cabe en una celda; si no, lo que cabe y XLSX_CUT con las letras que faltan.
 
     Excel cuenta unidades UTF-16. El corte cae entre dos elementos de la lista: media dirección parecería otra."""
     if len(text) * 2 <= XLSX_MAX_CELL:
@@ -387,7 +383,7 @@ class XlsxWriter(object):
         # 1.3.0: callable(texto) -> texto redactado, por celda y ANTES del seudónimo: si el seudónimo se aplica
         # primero, un secreto que contiene una IPv4 deja de coincidir y queda visible el resto del valor.
         self.scrub_cell = scrub_cell
-        self.cut = collections.Counter()   # 1.8.0 (D-149): hoja -> celdas cortadas
+        self.cut = collections.Counter()   # hoja -> celdas cortadas
 
     def _sx(self, s):
         return self.scrub(s) if self.scrub is not None else s
@@ -651,13 +647,13 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
                 xw.sheet('%s %d' % (sheet_name[:26], k // XLSX_MAX_ROWS + 1), cols, rows[k:k + XLSX_MAX_ROWS],
                          links if k == 0 else None)
         if table == 'checks_coverage':
-            miss = missing_command_rows(run, devices, tables) + export_rows(run, devices)
+            miss = missing_command_rows(run, devices, tables) + export_rows(devices) + sin_lista_rows(devices)
             xw.sheet(SHEET_MISSING, ['device_id', 'platform', 'condition', 'reason', 'command'], miss,
-                     no_wrap=('condition',))   # EN-Q1: el ajuste de línea de 'condition' es para findings
+                     no_wrap=('condition',))   # el ajuste de línea de 'condition' es para findings
     for table in TABLE_COLUMNS:
         if table not in names.values() and tables.get(table):
             xw.sheet(table[:31], TABLE_COLUMNS[table], tables[table])
-    # C-23: diccionario clave técnica -> etiqueta -> descripción (y tablas donde aparece)
+    # Diccionario: clave técnica -> etiqueta -> descripción (y tablas donde aparece)
     where = collections.OrderedDict()
     for table, cols in TABLE_COLUMNS.items():
         for c in cols:

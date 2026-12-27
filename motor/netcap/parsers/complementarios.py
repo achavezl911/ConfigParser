@@ -16,17 +16,14 @@ from .enrutamiento import lsdb_header, lsdb_partes
 
 
 # =============================================================================
-# EVENTOS DE CONEXIÓN DEL FMC (CSV, sección 5.6)
+# EVENTOS DE CONEXIÓN DEL FMC (CSV)
 # =============================================================================
 
 # =============================================================================
-# v1.2.0: PARSERS QUE FALTABAN (sección 3). validado=no: fixtures sintéticos y formato de documentación.
+# v1.2.0: PARSERS QUE FALTABAN. validado=no: fixtures sintéticos y formato de documentación.
 # =============================================================================
 
 _FO_TIME_RE = re.compile(r'^(\d{1,2}:\d{2}:\d{2})\s+(?:(\S+)\s+)?([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{4})\s*$')
-_FO_STATES = ('Not Detected', 'Negotiation', 'Cold Standby', 'Sync Config', 'Sync File System', 'Bulk Sync',
-              'Standby Ready', 'Just Active', 'Active Drain', 'Active Applying Config', 'Active Config Applied',
-              'Active', 'Failed', 'Disabled', 'Standby Failed', 'App Sync', 'Sync Done')
 
 
 def _split_fo_states(text):
@@ -111,7 +108,7 @@ def parse_xlate_count(block, dev, ctx):
 
 
 def _is_route_lookup_cmd(tokens, cmd):
-    """show ip route [vrf <nombre>] <ip>[/len] (no longer-prefixes; D30: palabras abreviables)."""
+    """show ip route [vrf <nombre>] <ip>[/len] (no longer-prefixes; palabras abreviables)."""
     rest = resto_tras(tokens, 'show:2 ip:2 route:1')
     if rest is None:
         return False
@@ -142,7 +139,7 @@ def parse_route_lookup(block, dev, ctx):
                    'ad': '', 'metric': '', 'next_hop': '', 'interface': '', 'result': 'found',
                    'ref': block.ref(ln)}
             rows.append(cur)
-            if block.family == 'cisco':   # 1.8.0 (R-09): dice que la ruta está, nunca que falta
+            if block.family == 'cisco':   # dice que la ruta está, nunca que falta
                 route_table_shown(dev, block, vrf or 'global', [make_net(m.group(1), int(m.group(2)))], False)
             if block.family == 'cisco':
                 dev.flags.add('ios_signature')
@@ -665,7 +662,7 @@ def parse_pf_info(block, dev, ctx):
             continue
         m = re.match(r'^Status:\s*(\S+)(?:\s+for\s+(.+?))?\s{2,}', s + '  ')
         if m:
-            # C-14: el tiempo activo es un valor propio, no una tasa
+            # El tiempo activo es un valor propio, no una tasa
             dev.pf_state_stats.append({'section': 'status', 'name': 'status', 'total': m.group(1), 'rate': '',
                                        'ipv6': '', 'ref': block.ref(ln)})
             if m.group(2):

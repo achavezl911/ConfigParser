@@ -35,8 +35,8 @@ USO = 'Uso: python tools/armar_entrega.py [carpeta_destino]   (sin carpeta: dist
 
 COMANDOS_INTRO = (   # EN-H: en inglés, como missing_commands.txt
     'Capture commands (ConfigParser %s): read-only, per platform, in the order of the product catalog.\n'
-    'None of them shows secrets or changes the configuration. Capture each command with the device prompt\n'
-    '(device# command; on the FTD, > command), one text file per device, and save it in input\\ (the\n'
+    'None of them changes the configuration or shows secrets, unless its note says so. Capture each command with the\n'
+    'device prompt (device# command; on the FTD, > command), one text file per device, and save it in input\\ (the\n'
     'input folder). On switches, run terminal length 0 first and, on IOS and NX-OS, terminal width 511\n'
     '(not on ASA: there it is a configuration command). The configuration goes with the secret filter\n'
     'exactly as it is here. Each note goes on its own line, before the command: what it is for and, if it\n'

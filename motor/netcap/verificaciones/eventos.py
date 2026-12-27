@@ -90,7 +90,7 @@ class ReglasConocidas(object):
         return out
 
     def tapa(self, texto):
-        """1.8.0 (C-05): la columna de la regla, tapada. Una regla conocida, como en la política; lo demás se mira junto, porque la
+        """La columna de la regla, tapada. Una regla conocida, como en la política; lo demás se mira junto, porque la
         coma puede ser de su nombre ('Clave SAT, Xk29fj3')."""
         entero, partes = tapar_nombre(texto), texto.split(',')
         if norm_rule(entero) in self.nombres:
@@ -105,11 +105,6 @@ class ReglasConocidas(object):
                 out += [tapar_nombre(','.join(partes[i:i + n]))] * bool(n)
                 antes = i + n
         return ','.join(out)
-
-
-def event_rules(texto, conocidas):
-    """Reglas conocidas (normalizadas) que nombra un evento."""
-    return ReglasConocidas(conocidas).lee(texto)[0]
 
 
 def nombres_de_reglas(equipos):
@@ -136,7 +131,7 @@ def flow_rows(run, reglas=()):
         def dom(zone, ip):
             if zone:
                 d, s = run.resolver.resolve_zone(did, zone)
-                if d != UNKNOWN_DOMAIN or s:   # C-15: con fuente, su fila de zones_map no se pudo aplicar
+                if d != UNKNOWN_DOMAIN or s:   # con fuente, su fila de zones_map no se pudo aplicar
                     return d, s == INFERRED_SOURCE
             return (run.resolver.by_ip(ip) if is_ipv4(ip) else None) or UNKNOWN_DOMAIN, False
 
@@ -322,7 +317,7 @@ class Eventos(object):
             self.add(check, sev, did, obj, desc, r['ref'], note)
 
     def acp_unused(self, dev, views, flows):
-        """FL-05 (1.4.0, D17): regla de la política del PDF sin conexiones en los eventos exportados del FMC de sus
+        """FL-05: regla de la política del PDF sin conexiones en los eventos exportados del FMC de sus
         equipos destino. Solo reglas con registro activo (Beginning o End = Yes y Defense Center = Yes)."""
         did = dev.device_id
         dests = sorted(set(host_key(d) for d in dev.acp['destinos'] if d))

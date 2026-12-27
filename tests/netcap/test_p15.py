@@ -43,14 +43,6 @@ DE_FW04 = {23: 'telnet', 139: 'netbios-ssn', 445: 'smb', 5900: 'vnc'}
 PUERTOS = dict(list(REMOTOS.items()) + list(DE_FW04.items()))
 
 ENGANCHADO = issubclass(motor.CheckEngine, A.AccesoOT)
-# Las dos lecturas de una regla llegan con COR-6: hasta entonces, lo ilegible no se distingue y estas pruebas se omiten solas
-DOS_LECTURAS = 'wide' in vistas._new_view(types.SimpleNamespace(device_id='', platform=''), '', '', '', '', '')
-try:
-    from netcap.fuentes import UNA_COPIA   # COR-5: de dos capturas de lo mismo vale una entera
-except ImportError:
-    UNA_COPIA = ()
-con_una_copia = unittest.skipUnless(UNA_COPIA, 'the choice between two captures of the same thing is not in fuentes yet')
-con_dos_lecturas = unittest.skipUnless(DOS_LECTURAS, 'the two readings of a rule are not in politicas.vistas yet')
 
 
 def parcial(*reglas, por=A.SIN_RESOLVER):
@@ -492,7 +484,6 @@ class TestFW13(_OT):
         self.assertEqual(self.textos('object-group service TODO', ' service-object udp destination eq 53', ' service-object tcp',
                                      'IT_IN permit object-group TODO %s %s' % (IT, OT)), esperado)
 
-    @con_dos_lecturas
     def test_servicio_que_no_se_sabe(self):
         """Un objeto sin resolver o un horario no son «cualquier servicio»: la regla queda sin evaluar y se nombra."""
         horario = ['time-range TURNO', ' periodic daily 8:00 to 18:00']
@@ -669,7 +660,6 @@ class TestFW13(_OT):
             self.assertEqual([(c, len(h)) for c, h in salidas[0]], [(SI, 1), (SI, 1)])
 
 
-@con_una_copia
 class TestListaYConfiguracion(_OT):
     """§4.6 del diseño: la lista y la configuración del mismo equipo, en los dos órdenes."""
     RDP = 'IT_IN permit tcp %s %s eq 3389' % (IT, PLC)
@@ -780,7 +770,6 @@ class TestFTD(_OT):
                 self.assertEqual(self.regla(('Source Networks', lejos), ('Destination Networks', lejos), base=base),
                                  (SI, self.TODO) if sale else nombrada)
 
-    @con_dos_lecturas
     def test_lo_que_no_se_leyo(self):
         """Un puerto o una red con solo su nombre no es «cualquiera»: la regla se nombra."""
         self.assertEqual(self.regla(self.RED, ('Destination Ports', ['OBJ_RARO (group)', 'OTRO'])), (parcial('R1'), []))
@@ -930,7 +919,6 @@ class TestPoliticaPDF(unittest.TestCase):
         motivo, items = self.regla(Destination_Ports=['TCP (6):23'])   # FW-04
         self.assertEqual((items, 'Historiador-FQDN' in motivo), ([], False))
 
-    @con_dos_lecturas
     def test_un_lado_any(self):
         """any (o vacío) en zona y red incluye todos los dominios, como en FTD; lo no resuelto se nombra sin evaluar."""
         a_ot, todos = dict(Source_Zones=[], Source_Networks=[]), 'EXTERNAL/IT/THIRD-PARTY'

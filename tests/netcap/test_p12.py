@@ -69,13 +69,13 @@ class TestAccionYRegla(unittest.TestCase):
         for x in nombres:
             n = E.norm_rule(x)
             for t in (x, x.upper(), x.lower(), ' %s ' % x.replace(' ', '   '), x.replace(' ', '\u00a0')):
-                self.assertEqual(E.event_rules(t, conocidas), [n], t)
+                self.assertEqual(E.ReglasConocidas(conocidas).lee(t)[0], [n], t)
                 for lista in (t + ', Medir', 'Medir,' + t, 'M1, %s ,M2' % t):
-                    self.assertEqual(E.event_rules(lista, conocidas), [n], lista)
+                    self.assertEqual(E.ReglasConocidas(conocidas).lee(lista)[0], [n], lista)
         for a, b in itertools.permutations(nombres, 2):
-            self.assertEqual(E.event_rules('%s, %s' % (a, b), conocidas), [E.norm_rule(a), E.norm_rule(b)])
+            self.assertEqual(E.ReglasConocidas(conocidas).lee('%s, %s' % (a, b))[0], [E.norm_rule(a), E.norm_rule(b)])
         for t in ('', None, ' , ', 'Todo', 'abierto', 'Todo abierto 2'):
-            self.assertEqual(E.event_rules(t, conocidas | {''}), [], t)
+            self.assertEqual(E.ReglasConocidas(conocidas | {''}).lee(t)[0], [], t)
 
     def test_un_nombre_conocido_con_comas_no_se_parte(self):
         rows = [fila(rule='Todo abierto, solo DNS')]
@@ -99,7 +99,7 @@ class TestAccionYRegla(unittest.TestCase):
         for tramo in ('R,', 'a,', 'a,b,', ',', 'Allow,192.0.2.7,Todo abierto,3\n'):
             t = tramo * (200000 // len(tramo))
             t0 = time.process_time()
-            E.event_rules(t, conocidas)
+            E.ReglasConocidas(conocidas).lee(t)[0]
             self.assertLess(time.process_time() - t0, 30, tramo)   # tarda décimas
 
 

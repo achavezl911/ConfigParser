@@ -13,7 +13,7 @@ ENCABEZADOS_ASA = ('ASA Version', 'NGFW Version', ': Saved', ': Written by', ': 
 _IP = r'\d{1,3}(?:\.\d{1,3}){3}'
 _PAR = r'\([^\s(),]+,[^\s(),]+\)'
 # Una alternativa por comando que ningún otro equipo de la familia escribe así: basta una línea, así que cada una exige
-# la forma entera. 'access-list N remark|permit|deny' es normal en IOS (D-61) y no está aquí: en IOS la acción va
+# la forma entera. 'access-list N remark|permit|deny' es normal en IOS y no está aquí: en IOS la acción va
 # detrás del número; en ASA, detrás de la clase (extended, standard…).
 LINEAS_SOLO_ASA = (
     r'\s*(?:no )?nameif\b',
@@ -43,7 +43,7 @@ def es_config_asa(lineas):
 
 
 # =============================================================================
-# PLATAFORMA POR LA SINTAXIS (1.8.0, C-14)
+# PLATAFORMA POR LA SINTAXIS
 # =============================================================================
 
 # (familia, puntos, línea entera desde su comienzo). Con 2 puntos basta: la línea solo la escribe esa familia. Con 1 hace falta
@@ -167,7 +167,7 @@ def plataforma_config(lineas):
 
 
 # =============================================================================
-# CAPTURAS CON EL MISMO NOMBRE (1.8.0, C-14)
+# CAPTURAS CON EL MISMO NOMBRE
 # =============================================================================
 # Partir en dos un equipo esconde lo que solo se ve con todo junto; fundir dos le da a uno las direcciones y los faltantes del
 # otro. Se decide con todos los archivos leídos y solo por series: una que coincide une, y separan dos que se pueden comparar.
@@ -183,7 +183,7 @@ _CHASIS_RE = re.compile(r'\bchassis\b|\bappliance\b|^switch system$|^switch \d+$
 _RANURA_RE = re.compile(r'^(?:switch \d+ )?(?:module|slot)\b|supervisor|line ?card|engine|\bWS-(?:X|SUP|F)\d?|\bVS-', re.I)
 # De una configuración, las líneas que usa Huella: encabezados, nombre, failover, dominio y las interfaces con su IP y su VRF
 LINEAS_IDENTIDAD_RE = re.compile(r'[!:]|hostname |failover|(?:ip )?domain[- ]name |interface |\s+(?:ip address|(?:ip )?vrf) ')
-# 1.8.0 (C-18): los lectores que dan una serie o un UUID. Si uno falló y la captura no dice la suya en otra salida, no se sabe de
+# Los lectores que dan una serie o un UUID. Si uno falló y la captura no dice la suya en otra salida, no se sabe de
 # qué equipo es
 DAN_IDENTIDAD = frozenset((
     'parse_cisco_running_config', 'parse_running_configuration', 'parse_ros_export', 'parse_cisco_show_version',

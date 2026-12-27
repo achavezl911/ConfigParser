@@ -67,12 +67,6 @@ def mask_to_len(mask):
     return bin(v).count('1')
 
 
-def len_to_mask(length):
-    """Longitud de prefijo -> máscara punteada."""
-    v = (0xFFFFFFFF << (32 - int(length))) & 0xFFFFFFFF if int(length) > 0 else 0
-    return str(ipaddress.IPv4Address(v))
-
-
 def classful_len(addr):
     """Largo de la red con clase (A /8, B /16, C /24; 32 para D/E): así resume IOS las subredes en 'show ip route'."""
     try:

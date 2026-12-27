@@ -3,36 +3,15 @@
 
 import codecs
 import html
-import html.parser
 import io
 import json
 import os
 import re
 import zipfile
-import xml.parsers.expat
 
 from ..constantes import SECRET_SCAN_PATTERNS
 from ..util import fs_path
 from .contexto import marca, palabra_comun as _weak_secret_shape   # no se depura en las salidas; fuera de su posición se informa
-
-
-def scan_secrets(paths_root):
-    """Busca patrones de secreto de alta confianza en todos los archivos escritos. Devuelve [(archivo, patrón)]."""
-    hits = []
-    count = 0
-    for root, _dirs, files in os.walk(fs_path(paths_root)):
-        for f in sorted(files):
-            full = os.path.join(root, f)
-            if f.endswith('.zip'):
-                continue
-            count += 1
-            with open(fs_path(full), 'rb') as fh:
-                text = fh.read().decode('utf-8', 'replace')
-            for name, rx in SECRET_SCAN_PATTERNS:
-                if rx.search(text):
-                    rel = os.path.relpath(full.replace('\\\\?\\', ''), paths_root.replace('\\\\?\\', ''))
-                    hits.append((rel.replace(os.sep, '/'), name))
-    return hits, count
 
 
 def _is_boundary_char(c):

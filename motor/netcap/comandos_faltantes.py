@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """Catálogo de comandos y lista de comandos de solo lectura que faltan"""
 
+import collections
 import difflib
 import re
 
 from .constantes import __version__
 from .ipv4 import mask_to_len
-from .fuentes import (FILTRADA, PARTE, con_salida, funciones, por_que, por_repetir, rechazado, sin_filtro,
+from .fuentes import (CONFIG, FILTRADA, OTRA_TABLA, PARTE, con_salida, funciones, por_que, por_repetir, rechazado, sin_filtro,
                       version_capturada)
-from .comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
+from .comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS, exclusiones
 from .redaccion.crudo import command_blocked
 from .parsers.registro import find_parser, identidad
 from .parsers.pf_lectura import opciones_pfctl
@@ -60,6 +61,9 @@ COMMAND_CATALOG = {
                   ('show ntp status', 'NTP synchronization (MG-11)', ''),
                   ('show clock', 'clock (MG-11)', ''), ('show interfaces transceiver', 'optics', ''),
                   ('show interfaces counters errors', 'errors', ''),
+                  ('show crypto isakmp sa', 'IKEv1 SAs (ST-06)', 'ipsec'),
+                  ('show crypto ikev2 sa', 'IKEv2 SAs (ST-06)', 'ipsec'),
+                  ('show crypto ipsec sa', 'IPsec SAs (ST-06)', 'ipsec'),
                   ('show ip http server status', 'HTTP server', '')],
     'cisco_nxos': [('show version', 'identity and version', ''),
                    (RUNNING_CONFIG_FILTER_NXOS, 'configuration (filtered, no secrets)', ''),
@@ -87,19 +91,22 @@ COMMAND_CATALOG = {
                 ('swanctl --list-conns', 'configured IPsec peers', 'ipsec'), ('date', 'clock (MG-11)', '')],
     'routeros': [('/system identity print', 'name', ''), ('/system resource print', 'version and model', ''),
                  ('/interface print', 'interface status (ST-03)', ''), ('/ip address print', 'addresses', ''),
-                 ('/ip route print', 'routing table', ''), ('/snmp print', 'whether SNMP is enabled (MG-04)', ''),
+                 ('/ip route print', 'routing table', ''),
+                 ('/snmp print', 'whether SNMP is enabled (MG-04); on screen it also shows the trap community', ''),
                  ('/routing ospf neighbor print', 'OSPF neighbors', 'ospf'), ('/ip arp print', 'ARP (RT-01)', ''),
                  ('/system ntp client print', 'NTP', ''), ('/system clock print', 'clock', '')],
 }
 COMMAND_CATALOG['cisco_iosxe'] = COMMAND_CATALOG['cisco_ios']
-# D26: comando operativo que resuelve una verificación no evaluada por el filtro de la captura ({plataforma: comando};
+# Comando operativo que resuelve una verificación no evaluada por el filtro de la captura ({plataforma: comando};
 # None = las demás)
 FILTER_RESOLVERS = {'MG-05': {'cisco_nxos': 'show ntp peer-status', None: 'show ntp associations'}}
 PROTOCOL_LABEL = {'ospf': 'OSPF', 'bgp': 'BGP', 'wireguard': 'WireGuard', 'ipsec': 'IPsec', 'failover': 'failover'}
-# 1.8.0 (R07-8): los grupos y objetos de un ASA o FTD, con un comando que sí se lee. La lista de bloqueo no admite partes de la
+# 1.8.0: los grupos y objetos de un ASA o FTD, con un comando que sí se lee. La lista de bloqueo no admite partes de la
 # configuración; estas dos, escritas exactamente así, no traen claves
 OBJECT_COMMANDS = {'object-group': 'show running-config object-group', 'object': 'show running-config object'}
 EXPORT_REQUEST = 'configuration export from the repository'
+AVISO_SNMP = 'on screen it also shows the trap community'   # va siempre que se pide '/snmp print', por lo que sea
+NO_LIST = 'no command list for this brand'
 _ROS_EXPORT_RE = re.compile(r'^/?export(?:\s+(?:verbose|compact|terse|hide-sensitive|show-sensitive))*$')
 COMMENT_CHAR = {'edgeos': '#', 'pfsense': '#', 'routeros': '#'}  # Cisco, Dell y Hirschmann: '!'
 
@@ -108,11 +115,40 @@ _CMD_FIX_EDGE_MASK = re.compile(r'^(show ip route) (\d+\.\d+\.\d+\.\d+) (\d+\.\d
 _CMD_FIX_EDGE_LONGER = re.compile(r'^(show ip route \d+\.\d+\.\d+\.\d+/\d+) longer-prefixes$')
 
 
+def _casi(tecleada, palabra):
+    """Cuánto se parecen dos palabras (0 a 1): 1, la misma o su abreviatura; 0, otra palabra y no un error de dedo."""
+    a, b = tecleada.lower(), palabra.lower()
+    if a == b or len(a) > 1 and b.startswith(a):
+        return 1
+    if a == 'mroute':   # la tabla de multicast: existe, y solo le sobra una letra para ser 'route'
+        return 0
+    igual = difflib.SequenceMatcher(None, a, b).ratio()
+    return igual if igual >= 0.8 or sorted(a) == sorted(b) else 0
+
+
+def _parecido(platform, cmd):
+    """El comando del catálogo, tal cual, del que cmd es un error de dedo, o ''. Se compara palabra por palabra: uno que se escribe
+    parecido ('show ip mroute', 'show vtp status') es otro comando. De 'show crypto' no se sugiere nada: 'ikev1' e 'ikev2'
+    existen los dos, y el catálogo ya pide los que hacen falta."""
+    palabras = cmd.split('|')[0].split()
+    if platform == 'routeros' and '/' in cmd[1:] and ' ' not in cmd:
+        palabras = ('/' + cmd.replace('/', ' ').strip()).split()   # RouterOS 7: /routing/ospf/neighbor/print
+    if len(palabras[1:2]) == 1 and len(palabras[1]) > 1 and 'crypto'.startswith(palabras[1].lower()):
+        return ''
+    mejor, cual = 0, ''
+    for x, _para, _req in COMMAND_CATALOG.get(platform, ()):
+        suyas = x.split('|')[0].split()
+        notas = [_casi(a, b) for a, b in zip(palabras, suyas)] if len(suyas) == len(palabras) else [0]
+        if all(notas) and sum(notas) > mejor:
+            mejor, cual = sum(notas), x
+    return '' if cual.split('|')[0].split() == cmd.split('|')[0].split() else cual
+
+
 def _suggest_fix(platform, cmd):
     """Sintaxis correcta (solo lectura) para un comando que falló en la fuente, o ''."""
     c = ' '.join(cmd.split())
     if platform == 'edgeos':
-        # EdgeOS exige prefijo/len exacto: sin máscara punteada ni longer-prefixes (C-03)
+        # EdgeOS exige prefijo/len exacto: sin máscara punteada ni longer-prefixes
         m = _CMD_FIX_EDGE_MASK.match(c)
         if m:
             plen = mask_to_len(m.group(3))
@@ -125,41 +161,93 @@ def _suggest_fix(platform, cmd):
         return 'show ip bgp neighbors <neighbor-ip> advertised-routes'
     if c.startswith('how '):
         c = 's' + c
-    if c == 'show cry':
-        return 'show crypto ikev2 sa' if platform in ('cisco_asa', 'cisco_ftd') else 'show crypto isakmp sa'
     if c != ' '.join(cmd.split()) and find_parser(PLATFORM_FAMILY.get(platform, 'cisco'), c)[0] is not None:
         return c
-    words = c.split()
-    cands = [x for x, _p, _r in COMMAND_CATALOG.get(platform, [])]
-    if platform == 'routeros' and '/' in c[1:] and ' ' not in c:
-        # sintaxis de ruta con barras (/routing/ospf/neighbor/print) -> catálogo con espacios
-        c2 = '/' + ' '.join(x for x in c.split('/') if x)
-        best = difflib.get_close_matches(c2, cands, n=1, cutoff=0.75)
-        if best:
-            return best[0]
-    best = difflib.get_close_matches(' '.join(words[:3]), [' '.join(x.split()[:3]) for x in cands], n=1, cutoff=0.75)
-    if best:
-        fixed = best[0] + (' ' + ' '.join(words[3:]) if len(words) > 3 else '')
-        return fixed if fixed != c else ''
-    if c != ' '.join(cmd.split()):
-        return c
-    return ''
+    return _parecido(platform, c) or (c if c != ' '.join(cmd.split()) else '')
 
 
 def device_protocols(dev):
-    """Funciones presentes en la configuración del equipo (C-02). None si no hay configuración en la fuente."""
+    """Funciones presentes en la configuración del equipo. None si no hay configuración en la fuente."""
     if not dev.config_blocks:
         return None
-    # 1.8.0 (R10-3): config.xml de pfSense declara cada par IPsec en un <phase1>
+    # Config.xml de pfSense declara cada par IPsec en un <phase1>
     pf = dev.platform == 'pfsense' and any('<phase1>' in t for cb in dev.config_blocks for _, t in cb.get('lines', ()))
     return funciones(dev) | set(['ipsec'] if pf else [])
 
 
 def _bloqueado(plat, cmd):
-    """Motivo de la lista de bloqueo (C-01), o '' si el comando se puede pedir."""
+    """Motivo de la lista de bloqueo, o '' si el comando se puede pedir."""
     if plat in ('cisco_asa', 'cisco_ftd') and cmd in OBJECT_COMMANDS.values():
         return ''
     return command_blocked(plat, cmd)
+
+
+def _es_trozo(cb):
+    """True si se pidió solo una parte de la configuración: con '| section', '| include'..., o con el nombre de una sección. La
+    que solo excluye líneas y la cortada no son trozos."""
+    if cb.get('complete') or cb.get('exclude') is not None:
+        return False
+    fam, cmd = cb.get('family'), cb.get('cmd') or ''
+    if fam == 'pfsense' and cmd.split()[:1] not in ([], ['cat'], ['more'], ['less']):
+        return True   # 'grep community /conf/config.xml'
+    partes = identidad(fam, cmd)[1] if fam in ('cisco', 'clish', 'edgeos') else ()
+    return exclusiones(cmd) is False or any(a.lower() not in ('all', 'brief', 'view', 'full', 'linenum', 'expand-port-profile') for a in partes)
+
+
+def _config_pedida(dev):
+    """True si alguna de las configuraciones del equipo se pidió entera."""
+    return any(not _es_trozo(cb) for cb in dev.config_blocks)
+
+
+def _tabla(cmd):
+    """La tabla de rutas que enseña un comando: el nombre de su VRF, 'all', 'management-only' o 'default'."""
+    palabras = cmd.split('|')[0].lower().split()
+    for w in OTRA_TABLA:
+        if w in palabras[:-1] and w == 'vrf':
+            nombre = palabras[palabras.index(w) + 1]
+            return 'all' if nombre == '*' else nombre
+        if w in palabras and w != 'vrf':
+            return w
+    return 'default'
+
+
+def _vrfs(dev):
+    """Las VRF que se conocen del equipo, en minúsculas: de 'show vrf', de sus interfaces y de 'vrf context' (NX-OS)."""
+    nombres = [t.split()[2] for cb in dev.config_blocks for _, t in cb.get('lines', ()) if re.match(r'vrf context \S', t)]
+    return set(v.lower() for v in nombres + list(dev.vrfs) + [i.get('vrf') for i in dev.ifaces.values()] if v and v != 'unknown')   # 'unknown': dos fuentes no coinciden
+
+
+def _leidos(dev, cmd, req=''):
+    """Pares (familia del prompt, lector) de lo capturado que enseñan la tabla de cmd: la de una VRF no dice nada de otra. Con
+    'vrf all' hacen falta la global y las de las VRF que se conocen; en la de administración no hay OSPF ni BGP."""
+    faltan = set([_tabla(cmd)])
+    if 'all' in faltan:
+        faltan = set(['default']) | _vrfs(dev) - set(['management'] if req else [])
+    tablas = collections.defaultdict(set)
+    for c in dev.commands:
+        if c['status'] in ('parsed', 'empty', 'expected_empty', 'truncated') and c.get('parser'):
+            tablas[c.get('family'), c['parser']].add(_tabla(c['command']))
+    return set(k for k, vistas in tablas.items() if 'all' in vistas or faltan <= vistas)
+
+
+_IKE = {'show crypto isakmp sa': 1, 'show crypto ikev2 sa': 2, 'show crypto ipsec sa': 0}
+_IKE_RE = {1: re.compile(r'\s*(?:crypto isakmp (?:policy|key|profile)|set isakmp-profile)\b'),
+           2: re.compile(r'\s*(?:crypto ikev2 (?:policy|proposal|profile|keyring)|set ikev2-profile)\b')}
+
+
+def _sobra_ike(dev, cmd):
+    """True si ese comando de IPsec no hace falta en un IOS: 'show crypto session' ya da el estado de todos, o es de una versión de
+    IKE que la configuración entera no declara (declara la otra, o el equipo no tiene el comando de IKEv2)."""
+    if dev.platform not in ('cisco_ios', 'cisco_iosxe') or cmd not in _IKE:
+        return False
+    if any(c.get('parser') == 'parse_crypto_session' and c['status'] == 'parsed' and '|' not in c['command'] for c in dev.commands):
+        return True
+    if not _IKE[cmd] or not _config_pedida(dev):
+        return False
+    usa = set(v for v, rx in _IKE_RE.items() for cb in dev.config_blocks if any(rx.match(t) for _, t in cb.get('lines', ())))
+    sin_v2 = any(c.get('parser') == 'parse_crypto_ikev2_sa' and c.get('rejected') and not (c.get('mistyped') or c.get('user_mode'))
+                 for c in dev.commands)
+    return bool(usa) and _IKE[cmd] not in usa or _IKE[cmd] == 2 and sin_v2 and 2 not in usa
 
 
 def _ya_leido(fam, cmd, leidos):
@@ -177,7 +265,7 @@ PF_SYSTEM_TABLES = ('bogons', 'bogonsv6', 'snort2c', 'sshguard', 'virusprot', 'w
 
 
 def _missing_object_commands(dev):
-    """Objetos referenciados en reglas sin miembros en la fuente (C-04): [(comando, motivo)]."""
+    """Objetos referenciados en reglas sin miembros en la fuente: [(comando, motivo)]."""
     out = []
     if dev.platform == 'pfsense':
         fallidas = set(v for c in dev.commands if c['status'] == 'source_error'
@@ -204,7 +292,7 @@ def _missing_object_commands(dev):
 
 def missing_command_rows(run, devices, tables):
     """Por equipo: comandos de solo lectura que faltan para completar tablas y verificaciones, y los que fallaron
-    en la fuente con la sintaxis correcta de la plataforma. Cada comando pasa por la lista de bloqueo (C-01)."""
+    en la fuente con la sintaxis correcta de la plataforma. Cada comando sale una vez y pasa por la lista de bloqueo."""
     cached = getattr(run, '_missing_rows', None)
     if cached is not None:
         return cached
@@ -221,29 +309,33 @@ def missing_command_rows(run, devices, tables):
             seen_protos.add('bgp')
         if dev.vpn:
             seen_protos.add('wireguard' if any(v['kind'] == 'wireguard' for v in dev.vpn) else 'ipsec')
-        have = set()   # (familia del prompt, lector)
-        for c in dev.commands:
-            if c['status'] in ('parsed', 'empty', 'expected_empty', 'truncated') and c.get('parser'):
-                have.add((c.get('family'), c['parser']))
+        entera = _config_pedida(dev)
+        suyas = collections.OrderedDict()   # comando -> su fila
+
+        def pide(cmd, motivo, cond=''):
+            if cmd in suyas:
+                suyas[cmd]['reason'] += '; ' + motivo
+            else:
+                suyas[cmd] = {'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': motivo, 'condition': cond}
+
         if catalog:
             for cmd, why, req in catalog:
                 func, _v = find_parser(fam, cmd)
-                if func is None or _ya_leido(fam, cmd, have):
+                trozo = func is not None and func.__name__ in CONFIG and dev.config_blocks and not entera
+                if func is None or not trozo and _ya_leido(fam, cmd, _leidos(dev, cmd, req)) or _sobra_ike(dev, cmd):
                     continue
-                if func.__name__ in ('parse_cisco_running_config', 'parse_edgeos_config') and dev.config_blocks:
+                if func.__name__ in CONFIG and entera:
                     continue
                 cond = ''
                 if req:
-                    if protos is not None and req not in protos and req not in seen_protos:
-                        continue  # la configuración no tiene esa función (C-02)
-                    if protos is None and req not in seen_protos:
+                    if req not in (protos or ()) and req not in seen_protos:
+                        if entera:
+                            continue  # la configuración no tiene esa función
                         cond = 'if the device runs %s' % PROTOCOL_LABEL.get(req, req)
-                rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': why,
-                             'condition': cond})
+                pide(cmd, why + ('; only a part of it was captured' if trozo else ''), cond)
         if plat == 'unknown' and (dev.config_blocks or con_salida(dev)) and not version_capturada(dev):
-            rows.append({'device_id': dev.device_id, 'platform': plat, 'command': 'show version', 'condition': '',
-                         'reason': 'identity: nothing in its captures says which brand it is'})
-        # D26: una verificación no evaluada porque el filtro de la captura pudo quitar sus líneas pide el comando
+            pide('show version', 'identity: nothing in its captures says which brand it is')
+        # Una verificación no evaluada porque el filtro de la captura pudo quitar sus líneas pide el comando
         # operativo que la resuelve, si existe y no está capturado
         for c in (tables or {}).get('checks_coverage', []):
             if c['device_id'] != dev.device_id or c['evaluated'] != 'no' or c['reason'] != MOTIVO_FILTRO:
@@ -251,44 +343,33 @@ def missing_command_rows(run, devices, tables):
             res = FILTER_RESOLVERS.get(c['check'], {})
             cmd = res.get(plat, res.get(None))
             func = find_parser(fam, cmd)[0] if cmd else None
-            if func is None or _ya_leido(fam, cmd, have):
-                continue
-            why = '%s not evaluated (%s)' % (c['check'], MOTIVO_FILTRO)
-            prev = next((r for r in rows if r['device_id'] == dev.device_id and r['command'] == cmd), None)
-            if prev is not None:
-                prev['reason'] += '; ' + why
-            else:
-                rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': why,
-                             'condition': ''})
+            if func is not None and not _ya_leido(fam, cmd, _leidos(dev, cmd)):
+                pide(cmd, '%s not evaluated (%s)' % (c['check'], MOTIVO_FILTRO))
         for cmd, why in _missing_object_commands(dev):
-            rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': why,
-                         'condition': ''})
+            pide(cmd, why)
         for c in dev.commands:
             if c['status'] != 'source_error':
                 continue
             fix = _suggest_fix(plat, c['command'])
-            if fix and _ya_leido(fam, fix, have):
-                fix = ''  # la sintaxis correcta ya está capturada en la misma fuente
-            if fix:
-                rows.append({'device_id': dev.device_id, 'platform': plat, 'command': fix,
-                             'reason': 'failed in the source as "%s" (%s:%s)' % (c['command'], c['file'],
-                                                                                c['line_start']),
-                             'condition': ''})
-        # 1.8.0 (M3): lo que quedó incompleto se pide otra vez; si su comando muestra secretos, la forma del catálogo
+            if fix and not _ya_leido(fam, fix, _leidos(dev, fix)):   # si no, la sintaxis correcta ya está capturada
+                pide(fix, 'failed in the source as "%s" (%s:%s)' % (c['command'], c['file'], c['line_start']))
+        # Lo que quedó incompleto se pide otra vez; si su comando muestra secretos, la forma del catálogo
         for c in por_repetir(dev, [x['check'] for x in (tables or {}).get('checks_coverage', ())
                                    if x['device_id'] == dev.device_id and x['reason'].startswith(PARTE)]):
             cmd = sin_filtro(c) if por_que(c) == FILTRADA else c['command']
             if _bloqueado(plat, cmd):
                 cmd = next((x for x, _w, _r in catalog or () if getattr(find_parser(fam, x)[0], '__name__', '') == c['parser']), '')
-            if cmd and not any(r['device_id'] == dev.device_id and r['command'] == cmd for r in rows):
-                rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'condition': '',
-                             'reason': '%s: capture it again' % ('the capture is cut' if c['status'] == 'truncated' else
-                                                                  por_que(c))})
+            if cmd and cmd not in suyas:
+                pide(cmd, '%s: capture it again' % ('the capture is cut' if c['status'] == 'truncated' else por_que(c)))
+        for r in suyas.values():
+            if getattr(find_parser(fam, r['command'])[0], '__name__', '') == 'parse_ros_snmp' and AVISO_SNMP not in r['reason']:
+                r['reason'] += '; ' + AVISO_SNMP
+        rows.extend(suyas.values())
     out = []
     por_id = dict((dev.device_id, dev) for dev in devices)
     for r in rows:
         if rechazado(por_id[r['device_id']], r['command']):
-            continue   # 1.8.0: el equipo ya dijo que no lo tiene
+            continue   # el equipo ya dijo que no lo tiene
         why = _bloqueado(r['platform'], r['command'])
         if why:
             run.log('missing_commands: command blocked (%s) for %s: %s' % (why, r['device_id'], r['command']))
@@ -298,29 +379,44 @@ def missing_command_rows(run, devices, tables):
     return out
 
 
-def export_requests(run, devices):
+def export_requests(devices):
     """Equipos cuya configuración se pide como export del repositorio (sección «Exports» de comandos_faltantes). Un /export entero
     de MikroTik no va a config_blocks: el que ya se leyó no se pide; el cortado, el que acaba sin prompt o el de una sola sección, sí."""
-    return [dev for dev in devices if dev.platform in EXPORT_ONLY_PLATFORMS and not dev.config_blocks and not any(
+    return [dev for dev in devices if dev.platform in EXPORT_ONLY_PLATFORMS and not _config_pedida(dev) and not any(
         c.get('parser') == 'parse_ros_export' and c['status'] == 'parsed' and
         _ROS_EXPORT_RE.match(' '.join(c['command'].lower().split())) for c in dev.commands)]
 
 
-def export_rows(run, devices):
-    """1.8.0 (R13-2): lo mismo, con las columnas de missing_command_rows, para la hoja del Excel."""
+def export_rows(devices):
+    """Lo mismo, con las columnas de missing_command_rows, para la hoja del Excel."""
     return [{'device_id': dev.device_id, 'platform': dev.platform, 'command': EXPORT_REQUEST, 'condition': '',
              'reason': 'the full configuration was not captured; it is requested as an export, not as a command'}
-            for dev in export_requests(run, devices)]
+            for dev in export_requests(devices)]
+
+
+def sin_lista(devices):
+    """Equipos capturados de una marca sin catálogo: que no se les pida nada no quiere decir que estén completos. Al que no se sabe
+    de qué marca es se le pide show version; si ya lo trae o el equipo no lo admite, también va aquí."""
+    return [dev for dev in devices if dev.platform not in COMMAND_CATALOG and (
+        (dev.config_blocks or con_salida(dev)) and (dev.platform != 'unknown' or version_capturada(dev)) or
+        dev.platform == 'unknown' and rechazado(dev, 'show version'))]
+
+
+def sin_lista_rows(devices):
+    """Lo mismo, con las columnas de missing_command_rows."""
+    return [{'device_id': dev.device_id, 'platform': dev.platform, 'command': NO_LIST, 'condition': '',
+             'reason': 'what is missing is not known; capture at least show version and the configuration, without its secrets'}
+            for dev in sin_lista(devices)]
 
 
 def missing_commands_text(run, devices, tables):
     rows = missing_command_rows(run, devices, tables)
-    exports = export_requests(run, devices)
-    if not rows and not exports:
+    exports, otras = export_requests(devices), sin_lista(devices)
+    if not rows and not exports and not otras:
         return ''
     out = ['# Missing read-only commands (netcap_parser %s)' % __version__,
            '# Each note goes on its own line, before the command. Capture each command with the device prompt.',
-           '# No command shows secrets or changes the configuration.']
+           '# No command changes the configuration or shows secrets, unless its note says so. Secrets are hidden in the package.']
     cur = None
     for r in rows:
         ch = COMMENT_CHAR.get(r['platform'], '!')
@@ -338,5 +434,12 @@ def missing_commands_text(run, devices, tables):
         out.append('# repository (for example, RANCID), with the repository secret filter active, not as a command.')
         for dev in exports:
             out.append('# - %s (%s): %s' % (dev.device_id, dev.platform, EXPORT_REQUEST))
+    if otras:
+        out.append('')
+        out.append('# ===== Devices without a command list =====')
+        out.append('# ConfigParser has no list of commands for the brand of these devices: what they are missing is not known.')
+        out.append('# Capture at least show version and the configuration, without its secrets.')
+        for dev in otras:
+            out.append('# - %s (%s): %s' % (dev.device_id, dev.platform, NO_LIST))
     text = '\n'.join(out).strip() + '\n'
     return text.replace('\t', ' ')

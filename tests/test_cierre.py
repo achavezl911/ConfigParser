@@ -126,12 +126,13 @@ class TestA_Bloque(Base):
         self.assertEqual(b[3], O.CIERRE_FALTAN % (sum(archivo.values()), 3, 'devices'))
         self.assertEqual(b[4:7], ['  %s: %d' % kv for kv in sorted(archivo.items())])
         cobertura = tabla(sal, 'checks_coverage')
-        self.assertEqual(b[7], O.CIERRE_NO_EVALUADAS % (sum(1 for c in cobertura if c['evaluated'] == 'no'),
+        self.assertEqual(b[7:9], [O.CIERRE_EXPORTS % 1, '  lab-pf-01'])   # de su config.xml solo hay unas líneas (grep)
+        self.assertEqual(b[9], O.CIERRE_NO_EVALUADAS % (sum(1 for c in cobertura if c['evaluated'] == 'no'),
                                                         len(cobertura)))
         # 1.8.0 (D-135): sin mapa, el destino de esa regla no tiene dominio; da su hallazgo, y la cobertura lo dice
         self.assertEqual([(c['device_id'], c['check'], c['reason']) for c in cobertura if c['reason'].startswith('partly')],
                          [('lab-pf-01', 'FW-04', 'partly evaluated: 1 rule without a domain: USER_RULE: Legacy telnet')])
-        self.assertEqual(b[8:], [O.CIERRE_EN_PARTE % 1, O.CIERRE_OMITIDOS % 1, '  - danado.docx', O.CIERRE_ANTES])
+        self.assertEqual(b[10:], [O.CIERRE_EN_PARTE % 1, O.CIERRE_OMITIDOS % 1, '  - danado.docx', O.CIERRE_ANTES])
         self.assertEqual(out.replace('\r\n', '\n').splitlines()[-len(b) - 1:], [''] + b)   # al final
         self.assertNotIn('Expected devices', out)
 

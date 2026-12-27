@@ -60,27 +60,19 @@ REMOTE_ACCESS_PORTS = [
     ('tcp', 5986, 'winrm-https'),
 ]
 
-# Tipos de almacenamiento de credenciales que MG-07 considera débiles. 1.8.0 (D-115): el 4 es SHA-256 sin sal, que Cisco
+# Tipos de almacenamiento de credenciales que MG-07 considera débiles. El 4 es SHA-256 sin sal, que Cisco
 # retiró; el 6 es reversible (AES con la llave maestra del equipo).
 WEAK_CREDENTIAL_STORAGE = ('type_0', 'type_7', 'cleartext', 'type_5', 'md5', 'type_4', 'type_6')
 
-# Dominios válidos y heurística por nombre (sección 8). Las palabras cortas se
-# comparan como palabra completa; las largas como subcadena.
+# Dominios válidos
 DOMAINS = ('IT', 'OT', 'OT-DMZ', 'MGMT', 'EXTERNAL', 'THIRD-PARTY')
-EXTERNAL_LIKE = ('EXTERNAL', 'THIRD-PARTY')   # 1.8.0 (R-06): un tercero se trata como EXTERNAL; nunca se infiere
+EXTERNAL_LIKE = ('EXTERNAL', 'THIRD-PARTY')   # un tercero se trata como EXTERNAL; nunca se infiere
 UNKNOWN_DOMAIN = 'UNKNOWN'
 INFERRED_SOURCE = 'INFERRED'   # fuente del dominio tomado por la heurística de nombre
-VRF_SOURCE = 'zones_map_vrf'   # 1.8.0 (R-06): fuente del dominio dado por una fila vrf:<nombre> de zones_map.csv
+VRF_SOURCE = 'zones_map_vrf'   # fuente del dominio dado por una fila vrf:<nombre> de zones_map.csv
 MAP_SOURCES = ('zones_map', VRF_SOURCE, 'networks_map')   # dominio definido en un mapa del usuario
-DOMAIN_HEURISTICS = [
-    ('EXTERNAL', ('OUTSIDE', 'INTERNET'), ('WAN', 'ISP')),
-    ('MGMT', ('MGMT', 'MANAGEMENT', 'DIAGNOSTIC'), ('OOB',)),
-    ('OT-DMZ', None, None),  # contiene OT y DMZ (caso especial)
-    ('OT', ('SCADA',), ('OT', 'ICS', 'PLC')),
-    ('IT', ('USER', 'CORP'), ('IT',)),
-]
 
-# Patrones de alta confianza para la verificación final de secretos (sección 6).
+# Patrones de alta confianza para la verificación final de secretos.
 SECRET_SCAN_PATTERNS = [
     ('hash_md5_crypt', re.compile(r'\$1\$[A-Za-z0-9./]{1,}')),
     ('hash_sha256_crypt', re.compile(r'\$5\$[A-Za-z0-9./]{1,}')),
@@ -93,7 +85,7 @@ SECRET_SCAN_PATTERNS = [
     # La comunidad SNMP y el resto de los secretos los cubre el autochequeo por valor (SecretValueCheck).
 ]
 
-# Firmas de plataforma por prioridad (sección 5.5). Las detectan los parsers de
+# Firmas de plataforma por prioridad. Las detectan los parsers de
 # show version / configuración / prompt, nunca un texto cualquiera.
 PLATFORM_PRIORITY = [
     'cisco_ftd', 'cisco_asa', 'cisco_wlc9800', 'cisco_iosxe', 'cisco_ios', 'cisco_nxos',
@@ -223,7 +215,7 @@ ECHO_LOSS_PREFIXES = {'ow': 'show', 'how': 'show'}
 # Salto desde un console server o equipo intermedio: es control de sesión, no un comando de lectura.
 SESSION_HOP_RE = re.compile(r'^(?:telnet|ssh|connect)\s+\S+', re.I)
 
-# Errores de comando (sección 5.4).
+# Errores de comando.
 COMMAND_ERROR_RE = re.compile(
     r'% Invalid input|ERROR: %|% Incomplete command|% Ambiguous command|Invalid command|'
     r'bad command name|syntax error|Unknown command|command not found|Command authorization failed|'
@@ -236,12 +228,12 @@ KNOWN_COMMAND_RE = re.compile(
     r'^(?:show|sh|sho|terminal|term|enable|exit|logout|display|dis|cat|ifconfig|netstat|pfctl|hostname|'
     r'date|uptime|arp|sockstat|swanctl|grep|sudo|more|dir|failover|system|/[a-z]\S*)\b', re.I)
 
-# 1.6.0 (D22): show tech-support de Cisco. Dentro de su salida, cada encabezado de sección
+# show tech-support de Cisco. Dentro de su salida, cada encabezado de sección
 #   ------------------ show interfaces status ------------------
 # abre un bloque nuevo del mismo equipo, como si se hubiera tecleado 'equipo#show interfaces status'. Columna 0, seis
 # guiones o más, un espacio y el comando; los guiones finales pueden venir recortados o faltar. Las reglas de tabla
 # ('------ ----- -----') y los guiones sin un comando con esos verbos no son encabezados.
-# 1.8.0 (D-66): NX-OS escribe el comando entre acentos graves, `show version` [supuesto]. Si no se leen al menos dos secciones, se
+# NX-OS escribe el comando entre acentos graves, `show version` [supuesto]. Si no se leen al menos dos secciones, se
 # avisa (fuentes.tech_sin_leer).
 TECH_SECTION_RE = re.compile(r'^(?:(?P<nx>`)|-{6,} )(?P<cmd>(?:show|sh|dir|more|remote command) +\S.*?)(?(nx)`|(?: +-+)?)\s*$', re.I)
 # Secciones que nunca usan parser aunque su comando case con uno: 'remote command all show ...' es la salida de
@@ -249,7 +241,7 @@ TECH_SECTION_RE = re.compile(r'^(?:(?P<nx>`)|-{6,} )(?P<cmd>(?:show|sh|dir|more|
 # ('show interfaces history', 'show mac-address-table count', 'show cdp neighbor', 'show lldp neighbors') se
 # probaron con salidas realistas y su parser no genera filas basura (tests/netcap/test_show_tech.py).
 TECH_NO_PARSER_RE = re.compile(r'^remote\s+command\b', re.I)
-# 1.6.0 (D24): líneas sueltas de control permitidas antes de un 'show tech' sin prompt: 'term le 0', 'terminal
+# Líneas sueltas de control permitidas antes de un 'show tech' sin prompt: 'term le 0', 'terminal
 # length 0', 'term width 512' y lo que queda de ellas tras la basura de terminal ('term le0' con retrocesos puede
 # quedar 'term l 0'): 'term' o 'terminal' y hasta tres palabras.
 TECH_PRELUDE_RE = re.compile(r'^term(?:i|in|ina|inal)?(?:\s+\S+){0,3}\s*$', re.I)
@@ -263,7 +255,6 @@ def is_show_tech(cmd):
 
 
 # Tipos de archivo
-TEXT_EXTENSIONS = ('', '.txt', '.log', '.cfg', '.conf', '.config', '.out', '.xml', '.text', '.cap')
 UNSUPPORTED_EXTENSIONS = {
     '.pdf': 'Export the report as CSV (events) or copy the output as text (.txt).',
     '.xlsx': 'Export the sheet as CSV (UTF-8) or the output as text (.txt).',
@@ -295,14 +286,14 @@ PROTECTED_MESSAGE = ('Protected document (Azure RMS / Purview) or old Office for
 CORRUPTED_MESSAGE = ('More than 1 % invalid characters (U+FFFD or NUL): typically a binary file saved '
                      'or uploaded as text. Export the original output again as text.')
 DOCX_MAX_MEMBER_BYTES = 200 * 1024 * 1024
-# 1.6.0 (D41): .docx o .rtf que no se puede leer (antes «error (BadZipFile)», sin instrucción)
+# .docx o .rtf que no se puede leer (antes «error (BadZipFile)», sin instrucción)
 DAMAGED_DOCUMENT_MESSAGE = ('The document is damaged or is not a valid Word/RTF file: open it in Word and save it as '
                             'text (.txt), or export the output again.')
-# 1.6.0 (D25): motivos fijos de un archivo no procesado (files.csv y consola). Nunca citan contenido de la entrada.
+# Motivos fijos de un archivo no procesado (files.csv y consola). Nunca citan contenido de la entrada.
 TEXT_WITHOUT_PROMPTS_MESSAGE = ('No device prompts or recognizable configuration. Each command must have the device '
                                 'prompt (device# command); the full show tech-support output or the full '
                                 'configuration backup is also accepted.')
-# 1.5.0 (D28): un .csv que ningún manejador reconoce se omite sin pasar por el procesador de texto. Texto fijo: no
+# Un .csv que ningún manejador reconoce se omite sin pasar por el procesador de texto. Texto fijo: no
 # cita ni cuenta nada del archivo.
 CSV_UNRECOGNIZED_MESSAGE = ('CSV that is not FMC connection events (the required columns src_ip, dst_ip, dst_port '
                             'and action are missing): not processed. A capture with device prompts must be sent '
@@ -317,14 +308,14 @@ FILE_STATUS_REASONS = {
 }
 FILE_STATUS_REASON_DEFAULT = 'File not processed.'
 WARNING_PREFIX = 'WARNING: '   # advertencias de run.log (run.warn y el aviso de pipeline)
-# 1.6.0 (D40): fallas de escritura. Textos fijos: tipo de excepción y errno, nunca str(exc) (puede citar una ruta).
+# Fallas de escritura. Textos fijos: tipo de excepción y errno, nunca str(exc) (puede citar una ruta).
 WRITE_FATAL_TEXT = ('Could not write to the output folder (%s, errno %s). Check the free space and the '
                     'permissions of output\\ and run again.')
 NOT_WRITTEN_ACTION = ('The rest of the package is complete. To write them, check the free space and the permissions '
                       'of output\\ and run again.')
 NOT_WRITTEN_MESSAGE = 'output not written: %s (%s)'   # message de files.csv y del Excel: ruta y tipo
 
-# 1.6.1 (EN-F2): textos de presentación que comparten el HTML, el Excel, los .md y el manifiesto
+# Textos de presentación que comparten el HTML, el Excel, los .md y el manifiesto
 REPORT_TITLE = 'Network configuration and state analysis'
 REPORT_SUBTITLE = 'Inventory, checks and findings'
 CONFIDENTIAL = 'Confidential document – Restricted use'
@@ -333,7 +324,7 @@ IP_PSEUDONYMIZED, IP_REAL = 'pseudonymized', 'real'   # también ip_addresses de
 SHEET_COVER, SHEET_SUMMARY, SHEET_MISSING, SHEET_DICTIONARY = 'Cover', 'Summary', 'Missing commands', 'Data dictionary'
 SHEET_FINDINGS, SHEET_OCCURRENCES, SHEET_COVERAGE = 'Findings', 'Occurrences', 'Coverage'
 
-# 1.6.0 (D46): código 3 en sitio. Archivos de entrada implicados (sobre todas las coincidencias) y qué hacer; con una
+# Código 3 en sitio. Archivos de entrada implicados (sobre todas las coincidencias) y qué hacer; con una
 # coincidencia sin archivo atribuible (o con el desbordamiento de candidatos) solo el aviso, nunca «Qué hacer».
 SECRET_FILES_HEAD = 'Input files involved (%d):'
 SECRET_NOTIFY = ('Do not deliver anything. Tell the project team; they will ask you to read out the lines of '
@@ -367,9 +358,9 @@ PROTOCOL_NUMBERS = {'1': 'icmp', '6': 'tcp', '17': 'udp', '47': 'gre', '50': 'es
 IFACE_ABBREVIATIONS = [
     ('hundredgige', 'HundredGigE'), ('hu', 'HundredGigE'), ('hun', 'HundredGigE'),
     ('fortygigabitethernet', 'FortyGigabitEthernet'), ('fo', 'FortyGigabitEthernet'), ('for', 'FortyGigabitEthernet'),
-    # 1.8.0 (R06-1): 'fortyGigE' y 'Tf' son de Dell OS9; 'Fi' de OS9 (50 Gb) se queda fuera: en un Catalyst es FiveGigabit
-    ('fortygige', 'FortyGigabitEthernet'), ('fiftygige', 'FiftyGigE'), ('fif', 'FiftyGigE'),
-    ('fourhundredgige', 'FourHundredGigE'), ('fou', 'FourHundredGigE'),
+    # 'fortyGigE' y 'Tf' son de Dell OS9; 'Fi' de OS9 (50 Gb) se queda fuera: en un Catalyst es FiveGigabit
+    ('fortygige', 'FortyGigabitEthernet'), ('fif', 'FiftyGigE'),
+    ('fou', 'FourHundredGigE'),
     ('twentyfivegige', 'TwentyFiveGigE'), ('twe', 'TwentyFiveGigE'), ('tf', 'TwentyFiveGigE'),
     ('tengigabitethernet', 'TenGigabitEthernet'), ('te', 'TenGigabitEthernet'), ('ten', 'TenGigabitEthernet'),
     ('twogigabitethernet', 'TwoGigabitEthernet'), ('tw', 'TwoGigabitEthernet'), ('two', 'TwoGigabitEthernet'),
@@ -383,7 +374,7 @@ IFACE_ABBREVIATIONS = [
     ('loopback', 'Loopback'), ('lo', 'Loopback'),
     ('tunnel', 'Tunnel'), ('tu', 'Tunnel'),
     ('management', 'Management'), ('mgmt', 'mgmt'), ('ma', 'Management'), ('managementethernet', 'Management'),
-    # 1.8.0 (D-75): las de WAN y las lógicas, con dos letras (show interfaces description) y con tres (CDP). Sin ellas la IP
+    # Las de WAN y las lógicas, con dos letras (show interfaces description) y con tres (CDP). Sin ellas la IP
     # queda en una interfaz y el estado en otra.
     ('serial', 'Serial'), ('se', 'Serial'), ('ser', 'Serial'),
     ('dialer', 'Dialer'), ('di', 'Dialer'), ('dia', 'Dialer'),
