@@ -63,50 +63,78 @@ MG-11 also reports that NTP is configured and not synchronized.
   a password. A doubtful value is `<REDACTED:candidate>`.
 - **Passwords that stayed in the package are now hidden:** a MikroTik script that starts on the line after `on-event=\` or
   `source=\`; a password after other words in a description or a banner (`Password of the modem X`); the rest of a password
-  that the terminal cut at 80 columns; the password of `test aaa server` (NX-OS); a Telegram, Slack, Discord or Teams token
-  inside a URL. The output of `/radius/print`, `/user-manager`, `/ip smb users`, `/container envs` and
-  `show event manager environment` is no longer copied to `raw_sanitized/`.
+  that the terminal cut at exactly 80 columns, in a configuration, a table or an SNMPv3 user (a rest of only small letters is
+  not recognized); a password written alone on the line after `Password:` in a banner; the password of `test aaa server`
+  (NX-OS); a Telegram, Slack, Discord or Teams token inside a URL. The output of `/radius/print`, `/user-manager`, `/ip smb
+  users`, `/container envs` and `show event manager environment` is no longer copied to `raw_sanitized/`.
+- **Secret check.** A value hidden in one line that is clearly a password is now hidden in the whole package. If it is not
+  certain (`Tower2North`) and it is still visible in other places, the run ends with code 2, a warning with the file and the
+  line, and `Secret check by value: REVIEW` instead of `OK`. The names of rules, objects, groups and zones of a policy PDF stay,
+  unless a capture announces that word as a password.
 - **Access Control Policy PDF.** Passwords in comments, descriptions, objects and names are hidden in the `acp\` workbook and
   in `objects.csv`, as in the captures. A rule condition that ConfigParser does not know no longer makes the rule "any".
 - **Long commands.** When a command does not fit in the terminal, the device shows only its end after a `$`. The two filters
   of `CAPTURE_COMMANDS.txt` are recognized in that form. Any other cut command gives a warning and code 2, and a
-  configuration under it is never taken as whole.
+  configuration under it is never taken as whole. A filter of `CAPTURE_COMMANDS.txt` that the terminal wraps to the next lines
+  is read as one command.
 - **Text without a command.** Output before the first prompt, or from a second device whose lines start with a time stamp or
-  spaces, is no longer dropped in silence: code 2 and a warning with the file and the lines.
-- **Names with dots.** `MX.GDL.SW01` and `MX.GDL.SW02` are two devices: a name whose last part has a digit is kept whole, so
-  `sw1.lab.site01` is not the same device as `sw1`. `do show running-config` counts as the whole configuration. The MikroTik
-  safe mode prompt (`<SAFE>`) is recognized.
+  spaces, is no longer dropped in silence: code 2 and a warning with the file and the lines. The same for 8-bit text pasted
+  after UTF-16 text.
+- **Names with dots.** Two names are the same device only if they are equal or one is the other plus a domain (`sw1` and
+  `sw1.example.com`). `GDL.SW.CORE` and `GDL.SW.ACCESS` are two devices, and so are `SW1` and `SW1.2`, also as CDP or LLDP
+  neighbors. FMC events and policy PDFs are joined to their FTD also when they name it with a domain. If a name can be more
+  than one captured device, what uses it is reported on its own, with a warning.
+- **Two devices with the same name in one file** are separated by serial number after `exit`; without it, a warning and code 2.
+- **Prompts.** `do show running-config` counts as the whole configuration. The MikroTik safe mode prompt (`<SAFE>`) is
+  recognized.
 - **`options.ini`.** A line that starts with a space stops the run with `CFG-01`. Before, that option could be ignored.
+  `CFG-01` says which line is wrong and why.
+- **A file open in another program** says so in its message.
 - **Firewall rules.** Rules with objects, ports or conditions that cannot be resolved are no longer skipped in silence: they
   are named in the coverage. ASA, FTD and pfSense rules, NAT and events are read in many more forms.
 - **Open rules.** A rule that permits UDP without a port to OT gives FW-13. FW-04 and FW-10 still look for named ports, but
   the coverage of FW-01, FW-04, FW-10 and FW-13 names the rules that permit every port between domains and gave no finding.
 - **FTD `Fast-path` is read as Trust**, in the rules and in the default action. A rule action or a default action that is not
-  recognized (for example, inherited from the base policy) is "partly evaluated" or "not evaluated", never "evaluated".
+  recognized (for example, inherited from the base policy) is "partly evaluated" or "not evaluated", never "evaluated". FW-03
+  no longer says "conflicting" for a rule whose action is not recognized.
+- **FTD rules.** A prefilter rule with the action Analyze is no longer reported as an open rule: it only passes the traffic to
+  the access rules, and the Segmentation sheet shows it as `Analyze`. FW-09 also reads the default action from
+  `show access-list` or `show running-config`. Logging, SNMP, description and similar fields no longer stop FW-01.
 - **ASA.** FW-12 also reviews the interfaces of a transparent firewall, of a bridge group, and with IPv6 only. Object groups
   captured with `show running-config object-group` are read.
 - **EdgeOS and VyOS.** A PPPoE connection is read as the WAN, with its own local firewall. Before, the physical port could be
-  reported as exposed (MG-02, MG-09), and `interfaces pppoe` of VyOS 1.3 was not read.
+  reported as exposed (MG-02, MG-09), and `interfaces pppoe` of VyOS 1.3 was not read. When a port described as WAN has its
+  address on its only VLAN, that VLAN is read as the WAN (MG-09).
 - **pfSense.** MG-09 covers rules on interface groups and on a second WAN (an interface with its own gateway, DHCP or PPPoE).
   With IPsec tunnels in `config.xml`, ST-06 and ST-09 no longer say there are no peers: they say these are not read.
 - **MG-09** says "partly evaluated" and why when no WAN is identified, a rule uses an unknown interface or the WAN has IPv6.
 - **MG-05 and MG-06** no longer report a missing server on a device whose platform is unknown.
 - **VPN (ST-06).** A tunnel with IKE up and no IPsec SA is reported, also when more commands are captured. If the capture only
   shows IKE, the check says "partly evaluated" and asks for `show crypto ipsec sa`. In EdgeOS 1.x, one tunnel down is reported
-  although another tunnel of the same peer is up; in 2.x the check says "partly evaluated".
+  although another tunnel of the same peer is up; in 2.x the check says "partly evaluated". An output asked for only one
+  peer, map or interface does not make the other peers look down: the check says "partly evaluated" (the same in RT-01 with
+  `show ip arp <address>`). Peers configured by name (`vpn.example.com`, `@id`, `0.0.0.0`, IPv6) are matched to their
+  tunnel by connection name, address or networks; if that is not possible, the check says so. `set peer <name> dynamic` of IOS is
+  read.
 - **SEC-01** has a new title, "Secrets not removed from the delivered source": it also counts hashes.
 - **Dell OS9 and OS10** (written without a real capture). The Service Tag is read from the table of `show inventory`, so two
   switches with the same name and different tags are two devices. VRRP and OSPF neighbors keep the whole port name (`Vl 100`),
   the VRRP group and the virtual address are the right ones, and the neighbors of `show ip bgp summary` are read. A trunk of
-  OS10 is shown as a trunk with its VLANs, not as a port of VLAN 1.
+  OS10 is shown as a trunk with its VLANs, not as a port of VLAN 1. The port-channels of OS9 with LACP and their members are
+  read.
 - **Switch ports.** Ports of 40, 50 and 400 Gb (`Fo 1/49`, `Fif1/0/1`, `Fou1/0/3`) are one row with their address and state:
   a link that is down is reported in ST-03. In `show interfaces trunk`, a VLAN list that continues on the next line is read
-  whole. NX-OS: a BGP neighbor that is down with `0.000000` in Up/Down is reported in ST-01.
-- **Missing commands.** The list no longer asks an FTD for `show version` when it was already captured, and asks for
-  `show access-control-config`, `show arp`, `show interface ip brief`, `show ospf neighbor`, `show vpn-sessiondb l2l` and
-  `show crypto ikev2 sa`. Nexus: `show ip arp vrf all`. pfSense with IPsec in
-  `config.xml`: the two `swanctl` commands. The members of ASA and FTD object groups are requested with
-  `show running-config object-group`.
+  whole. NX-OS: a BGP neighbor that is down with `0.000000` in Up/Down is reported in ST-01, and `show module` gives the
+  right model.
+- **Missing commands.** The list no longer asks an FTD for `show version` when it was already captured, and asks for `show
+  access-control-config`, `show arp`, `show interface ip brief`, `show ospf neighbor`, `show vpn-sessiondb l2l` and `show
+  crypto ikev2 sa`. Nexus: `show ip arp vrf all`. pfSense with IPsec in `config.xml`: the two `swanctl` commands. The members
+  of ASA and FTD object groups are requested with `show running-config object-group`. On IOS, it asks for the IPsec commands
+  (`show crypto isakmp sa` or `show crypto ikev2 sa`, and `show crypto ipsec sa`) when the configuration has IPsec. A
+  configuration captured with `| section` or `| include`, or a tunnel output of only one peer, no longer counts as the whole
+  one. On Nexus with VRFs, the table of one VRF does not stand for the others. Each command comes out once.
+- **Brands without a command list** (Dell, ISE, Hirschmann, WLC): the wrap-up, `missing_commands.txt`, `report.html` and the
+  workbook say so instead of "0".
 - **Missing exports.** A configuration export that is missing (EdgeOS, pfSense, MikroTik) is also shown on the screen, in
   `report.html` and in the Excel workbook. A complete MikroTik `/export` is not requested again.
 - **`reports\coverage.md`** includes the devices that are only in the FMC connection events.

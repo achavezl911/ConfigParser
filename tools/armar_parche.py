@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Arma el parche (1.6.1, 161-F; docs/ARQUITECTURA.md §19, D67, D68, D74 y D75):
+"""Arma el parche (1.6.1; docs/ARQUITECTURA.md §19, D67, D68, D74 y D75):
 ConfigParser_patch_<base>_to_<destino>.zip y su .sha256. Solo biblioteca estándar; no descarga nada.
 
 Uso:  python tools/armar_parche.py [--bases <carpeta>] [--python <zip>] [--python38 <zip>] [--terceros <json>]
@@ -37,13 +37,13 @@ import armar_kit as K
 V3 = re.compile(r'[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\Z')
 LINEA = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)\Z')
 PYTHON = ('python/', 'python38/', 'LICENSES/')   # lo que sale de los zips de Python (armar_kit)
-LICENCIAS_160 = 'LICENCIAS/'   # EN-P1: el nombre de LICENSES/ en la 1.6.0 (su lista base)
-NOMBRE = 'ConfigParser_patch_%s_to_%s'   # EN-P4: antes ConfigParser_parche_%s_a_%s
-PLANTILLA = 'parche/PARCHE.plantilla.txt'   # EN-P4: en el zip, PATCH.txt
-APLICADOR = 'applier/'   # EN-P4: parche/aplicador/ del repositorio va al zip como applier/
-CARGA, LISTAS = 'payload/', 'lists/'   # EN-P4b: antes carga/ y listas/
-HUECOS = ('<bases>', '<target>', '<zip>', '<folder>', '<names>')   # EN-H: en inglés, como la plantilla
-INGLES = (1, 6, 1)   # EN-P4: la primera versión con los nombres de archivos y carpetas en inglés
+LICENCIAS_160 = 'LICENCIAS/'   # el nombre de LICENSES/ en la 1.6.0 (su lista base)
+NOMBRE = 'ConfigParser_patch_%s_to_%s'   # antes ConfigParser_parche_%s_a_%s
+PLANTILLA = 'parche/PARCHE.plantilla.txt'   # en el zip, PATCH.txt
+APLICADOR = 'applier/'   # parche/aplicador/ del repositorio va al zip como applier/
+CARGA, LISTAS = 'payload/', 'lists/'   # antes carga/ y listas/
+HUECOS = ('<bases>', '<target>', '<zip>', '<folder>', '<names>')   # en inglés, como la plantilla
+INGLES = (1, 6, 1)   # la primera versión con los nombres de archivos y carpetas en inglés
 NOMBRES_IGUALES = 'File and folder names do not change.'
 NOMBRES_DESDE_160 = ('File and folder names are now in English too (for example process.cmd,\n'
                      '    check.cmd and output\\). The patch never touches config\\: until you rename\n'
@@ -132,7 +132,7 @@ def _licencias_destino(rel):
 
 
 def python_de_las_bases(bases):
-    """{ruta: huella} de las líneas de Python (python/, python38/, LICENSES/), iguales en todas las bases. EN-P1: la
+    """{ruta: huella} de las líneas de Python (python/, python38/, LICENSES/), iguales en todas las bases. La
     LICENCIAS/ de la 1.6.0 se lee como LICENSES/, el nombre del destino; en el kit es otra ruta (se quita y se
     agrega)."""
     orden = sorted(bases, key=clave)
@@ -203,7 +203,7 @@ def _texto(datos, fin):
 
 
 def nombres(bases):
-    """EN-P4: la línea de PATCH.txt sobre los nombres: desde la 1.6.0 pasan a inglés (config\\ no se toca, D69; lo
+    """La línea de PATCH.txt sobre los nombres: desde la 1.6.0 pasan a inglés (config\\ no se toca, D69; lo
     que falte renombrar lo nombra CFG-11); entre versiones 1.6.1 o posteriores no cambian."""
     viejas = [v for v in bases if clave(v) < INGLES]
     if not viejas:

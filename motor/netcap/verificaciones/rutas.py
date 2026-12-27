@@ -439,7 +439,7 @@ class Rutas(object):
             (vrf, dicha), addr = eq.vrf_del_salto(r), ipaddress.IPv4Address(nh)
             names = [r['interface']] if r['interface'] else eq.hacia(nh, vrf)
             if names and all(sin_arp(dev, x) for x in names):
-                continue   # C-07: VTI, túnel, serial o PPP no tienen ARP por diseño
+                continue   # VTI, túnel, serial o PPP no tienen ARP por diseño
             off = [(name, unsure) for net, name, vrfs, unsure in eq.apagadas if vrf in vrfs and addr in net]
             if not any(addr in net for net, _name in eq.redes.get(vrf, ())):
                 if not off and not eq.recursivo(r, vrf, dicha):   # por una interfaz apagada, la ruta no está en uso

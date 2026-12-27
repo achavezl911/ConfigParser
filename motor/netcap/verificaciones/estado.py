@@ -98,11 +98,11 @@ class Estado(object):
             self.cover(did, 'ST-01', False, 'no OSPF/BGP neighbors captured')
         fo = dev.facts.get('failover')
         if fo and (fo.get('state') or fo.get('this') or fo.get('other')):
-            dudas = []   # 1.8.0 (D-122): lo que el equipo aún no confirma ni da por caído
+            dudas = []   # 1.8.0: lo que el equipo aún no confirma ni da por caído
             if fo['state'] in ('On', ''):
                 hosts = [h for h in (fo.get('this'), fo.get('other')) if h]
                 bad = unidades_degradadas(fo)
-                # Dentro de un contexto el texto no tiene muestra real (SUPUESTOS, P09-1): no llega a 'high'
+                # Dentro de un contexto el texto no tiene muestra real (SUPUESTOS): no llega a 'high'
                 sev = 'medium' if any(h['role'].endswith(' context') for h in hosts) else 'high'
                 if bad:
                     self.add('ST-02', sev, did, 'failover', 'Degraded failover: %s.'
@@ -226,7 +226,7 @@ class Estado(object):
             unseen = pf.get('syncdev') and not (sync and sync['oper'])   # no se vio si tiene portadora
             self.cover(did, 'HA-02', not unseen, fuentes.PARTE + 'the pfsync interface %s is not in the capture' % pf['syncdev']
                        if unseen else 'evaluated')
-            # 1.8.0 (D-127): sin syncpeer, pfsync usa multicast, el valor de fábrica: no es que falte el par
+            # 1.8.0: sin syncpeer, pfsync usa multicast, el valor de fábrica: no es que falte el par
             if all_master and down and not fuentes.impiden(dev, 'HA-02'):   # 'on all VIPs'
                 self.add('HA-02', 'medium', did, pf['syncdev'], 'CARP in MASTER on all VIPs (%d) with pfsync interface %s '
                          'without carrier: degraded high availability.' % (len(carp), pf['syncdev']), pf['ref'])

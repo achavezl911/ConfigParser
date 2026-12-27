@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Detector de español visible (1.6.1, EN-C; docs/ARQUITECTURA.md §19). Solo biblioteca estándar.
+"""Detector de español visible (1.6.1; docs/ARQUITECTURA.md §19). Solo biblioteca estándar.
 
 Todo lo que ven el operador, el cliente y quien lee el paquete pasa a inglés, también los nombres de archivos y
-carpetas (EN-P, docs/ARQUITECTURA.md §20.9). Esta herramienta mide cuánto español queda a la vista: recibe textos o
+carpetas (docs/ARQUITECTURA.md §20.9). Esta herramienta mide cuánto español queda a la vista: recibe textos o
 archivos e informa cada coincidencia como «área · origen:línea · marca», nunca la línea completa (puede traer datos de
 quien la corre).
 
@@ -13,7 +13,7 @@ Marcas:
   El límite de palabra es cualquier carácter que no sea letra ni dígito, así que «_» separa («equipos_esperados» trae
   «equipos» y «esperados») y un hash no.
 
-EN-P5: no hay excepciones generales de nombres. Solo dos, cerradas:
+no hay excepciones generales de nombres. Solo dos, cerradas:
 - COMPATIBILIDAD: un nombre viejo no cuenta en una línea que también trae su nombre nuevo (CFG-11, la tabla de
   reinstalación, PATCH.txt…): así se explica el cambio. Cada par dice por qué existe.
 - FUENTES: los nombres viejos (no las PALABRAS) no cuentan dentro de una ruta del repositorio (motor/…, docs/…), que
@@ -23,7 +23,7 @@ Los formatos (Excel, HTML, CSV, lanzadores) se leen con las funciones textos_*; 
 (línea, texto) para buscar(). Qué se revisa de cada área y qué se excluye lo decide quien llama
 (tests/test_sin_espanol.py).
 
-EN-Q3: la lista corta de PALABRAS no ve «usuario» ni «permitidas». Para los textos del código hay otra,
+la lista corta de PALABRAS no ve «usuario» ni «permitidas». Para los textos del código hay otra,
 palabras_160.txt: las palabras que salían en los literales de la 1.6.0, cuando todo estaba en español, y ya no salen en los de hoy.
 textos_codigo() saca los literales de un módulo y restos() dice qué palabras de esa lista trae cada uno.
 
@@ -47,7 +47,7 @@ PALABRAS = ('de', 'la', 'el', 'los', 'las', 'del', 'que', 'se', 'no se', 'por', 
             'faltan', 'hallazgo', 'verificación', 'aviso')
 # 180-A: siglas y abreviaturas en español. Distinguen mayúsculas y no cuentan dentro de una ruta («e/s/x»).
 SIGLAS = ('E/S', 'N/D', 'S/D', 'IHM', 'RRHH', 'EE. UU.', 'EE.UU.', 'y/o', 'c/u', 'p. ej.')
-# EN-P5: nombres de la 1.6.0 y de la 1.6.1 anterior a EN-P que pasaron a inglés (docs/ARQUITECTURA.md §20.9).
+# nombres de la 1.6.0 y de las primeras 1.6.1 que pasaron a inglés (docs/ARQUITECTURA.md §20.9).
 # Son marca en cualquier parte, para que no vuelva ninguno; las piezas que ya son palabra de PALABRAS no se repiten.
 # Con extensión, los que también son palabra de un dato de las muestras (una regla «Sin-Registro-Permiso», un archivo
 # «basura_consola») o argumento interno del aplicador (aplicar.py aplicar|continuar|revertir, como IN_PROGRESS.json).
@@ -61,7 +61,7 @@ NOMBRES_VIEJOS = (
     'aparte', 'estado_previo', 'listas', 'carga',
 )
 
-# EN-P5: (nombre viejo, nombre nuevo, por qué). El viejo no cuenta solo en una línea que también trae el nuevo.
+# (nombre viejo, nombre nuevo, por qué). El viejo no cuenta solo en una línea que también trae el nuevo.
 COMPATIBILIDAD = (
     # CFG-11 (motor/previa.NOMBRES_VIEJOS): el operador puede traerlos de una carpeta 1.6.0; el texto de CFG-11, su
     # fila en la tabla de códigos, la tabla de reinstalación de la guía y PATCH.txt (desde la 1.6.0) los nombran
@@ -85,7 +85,7 @@ COMPATIBILIDAD = (
     ('consola.txt', 'console.txt', 'aplicador sobre una base 1.6.0'),
 )
 
-# EN-P5: rutas del repositorio (nombres internos; las fuentes de docs/ y parche/ conservan su nombre)
+# rutas del repositorio (nombres internos; las fuentes de docs/ y parche/ conservan su nombre)
 FUENTES = ('motor/', 'tests/', 'tools/', 'parche/', 'docs/', '.github/')
 
 Coincidencia = collections.namedtuple('Coincidencia', 'area origen linea marca')
@@ -309,7 +309,7 @@ def textos_xlsx(datos, columnas_de=None):
     return out
 
 
-# --- textos literales del código (EN-Q3) -----------------------------------------------------------------------------
+# --- textos literales del código -----------------------------------------------------------------------------
 
 LISTA_160 = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'palabras_160.txt')
 _IDENTIFICADOR = re.compile(r'\w+\Z')

@@ -6,12 +6,12 @@ Después, si hay config/age_recipients.txt (D45, destinatarios): autoprueba del 
 Cada falla lanza ErrorConfig con un texto fijo (código 1 y nada procesado). Devuelve los datos de la línea de consola;
 solo imprime el aviso SOBRA (1.8.0). También escribe la captura sintética de check.py (escribir_captura).
 
-1.6.1 (161-B): cada ErrorConfig lleva su código de motivo (motivos.py). Antes, el diario de parches
+1.6.1: cada ErrorConfig lleva su código de motivo (motivos.py). Antes, el diario de parches
 (diario_parches.py, D73). La previa sigue tolerando que falte SHA256SUMS.txt: el aplicador de parches depende de eso.
-161-C: sin SHA256SUMS.txt, el aviso PRE-10.
-EN-P2 (R4): los nombres de la 1.6.0 en config/, entrada/, salida/ y output/ (nombres_viejos) detienen process y check
+sin SHA256SUMS.txt, el aviso PRE-10.
+los nombres de la 1.6.0 en config/, entrada/, salida/ y output/ (nombres_viejos) detienen process y check
 con CFG-11 antes de leer config/ (revisar_nombres_viejos); diagnose solo los lista.
-1.8.0 (C-15): enseguida, un archivo de config/ con el nombre casi bien (zones_map.csv.csv) detiene con PRE-06 (parecidos).
+1.8.0: enseguida, un archivo de config/ con el nombre casi bien (zones_map.csv.csv) detiene con PRE-06 (parecidos).
 """
 
 import hashlib
@@ -19,7 +19,7 @@ import os
 import shutil
 
 from . import cifrado
-from . import netcap_parser as netcap   # W-04: fs_path (\\?\ en Windows) para lo que escribe la previa
+from . import netcap_parser as netcap   # fs_path (\\?\ en Windows) para lo que escribe la previa
 
 SUMAS = 'SHA256SUMS.txt'
 PRUEBA = 'prueba_escritura.tmp'
@@ -27,17 +27,17 @@ MB = 1024 * 1024
 MINIMO_MB = 200
 FACTOR_ENTRADA = 4
 
-# 161-B: el texto anterior mandaba copiar la carpeta encima, y eso hace perder la configuración
+# el texto anterior mandaba copiar la carpeta encima, y eso hace perder la configuración
 COPIA_DANADA = ('The ConfigParser copy is incomplete or damaged (%s). Do not copy anything over the folder or '
                 'delete it: you would lose your configuration. Run diagnose.cmd and follow the field guide, '
                 'section "Reinstall without losing data".')
-# EN-M: el PRE-01 de diagnose.cmd/.sh sin diagnose.py no manda a correr el diagnóstico (es lo que falta)
+# el PRE-01 de diagnose.cmd/.sh sin diagnose.py no manda a correr el diagnóstico (es lo que falta)
 COPIA_DANADA_DIAG = COPIA_DANADA.replace('Run diagnose.cmd and follow', 'Follow')
 SIN_ESCRITURA = ('Cannot write to %s (%s). Move the whole ConfigParser folder (cut and paste) to a local disk '
                  'where you can write; from a CD or other read-only media, copy the whole folder to a new, empty '
                  'folder.')
 SIN_ESPACIO = 'Not enough free space on %s: there are %d MB and %d MB are needed.'
-# W-05: con la carpeta del kit de más de RUTA_LARGA caracteres, Windows no maneja las rutas de adentro (MAX_PATH, 260):
+# con la carpeta del kit de más de RUTA_LARGA caracteres, Windows no maneja las rutas de adentro (MAX_PATH, 260):
 # en Windows 11, 190 funciona; de 192 a 211 falla la captura de comprobar (PRE-02) y desde 212 la copia parece dañada
 # (PRE-01). PRE-01, PRE-02 y el diagnóstico agregan RUTA_LARGA_TEXTO (copias en process.py, check.py y
 # diagnose.py, que no importan motor/; una prueba fija que son iguales). Solo en Windows: en Linux no hay ese límite.
@@ -45,16 +45,16 @@ RUTA_LARGA = 190
 RUTA_LARGA_TEXTO = (' The ConfigParser folder path has %d characters and Windows cannot handle it: move the whole '
                     'folder to a short path, for example C:\\ConfigParser\\, and run again.')
 EN_WINDOWS = os.name == 'nt'
-LINEA_SIN_SUMAS = 'Warning [PRE-10]: copy integrity not checked (%s is missing).' % SUMAS   # 161-C
+LINEA_SIN_SUMAS = 'Warning [PRE-10]: copy integrity not checked (%s is missing).' % SUMAS
 LINEA_CORRECTA = 'Pre-check: passed (intact copy: %s; free space: %d MB)'
 LISTO = 'READY: this computer can process.'
 DESTINATARIOS = 'age_recipients.txt'
 EJEMPLO = 'age_recipients.example.txt'
-DESTINATARIOS_160, EJEMPLO_160 = 'age_destinatarios.txt', 'age_destinatarios.ejemplo.txt'   # EN-P2: para _parecido
+DESTINATARIOS_160, EJEMPLO_160 = 'age_destinatarios.txt', 'age_destinatarios.ejemplo.txt'   # para _parecido
 NOMBRE_PARECIDO = ('There is a recipients file with another name (%s). Rename it to age_recipients.txt (Windows '
                    'may hide the .txt extension) and run again.')
 AUTOPRUEBA_FALLA = COPIA_DANADA
-# 1.8.0 (C-15): los archivos de config/ que se usan solo con su nombre exacto (los de orquestador.CONFIG_ARCHIVOS,
+# 1.8.0: los archivos de config/ que se usan solo con su nombre exacto (los de orquestador.CONFIG_ARCHIVOS,
 # options.ini y orquestador.ESPERADOS; una prueba fija que son los mismos). DESTINATARIOS tiene su propia regla (_parecido).
 EXACTOS = ('zones_map.csv', 'networks_map.csv', 'lifecycle.csv', 'manuf.txt', 'logo.png', 'options.ini',
            'expected_devices.txt')
@@ -64,7 +64,7 @@ CASI_BIEN = 'config/%s is not used because of its name: rename it to %s.'
 CASI_BIEN_LIBRO = 'config/%s is not used because it is an Excel workbook: save it as %s.'
 CASI_BIEN_FIN = 'Windows may hide the file extension. Nothing was processed; run again after that.'
 SOBRA = 'Warning: config/%s is not used; ConfigParser reads config/%s.'
-# EN-P2 (R4): nombres de la 1.6.0 que ya no se leen: (ruta vieja, ruta nueva, texto de CFG-11), en el orden del
+# nombres de la 1.6.0 que ya no se leen: (ruta vieja, ruta nueva, texto de CFG-11), en el orden del
 # texto. Las carpetas, con «/». Copia de (vieja, nueva) en diagnose_templates.NOMBRES_VIEJOS (una prueba lo fija).
 NOMBRES_VIEJOS = (
     ('config/opciones.ini', 'config/options.ini',
@@ -129,7 +129,7 @@ class ErrorConfig(Exception):
     """Error de configuración, de entrada o de la verificación previa: mensaje claro para el cliente y código 1.
 
     Vive aquí y no en orquestador.py para que este módulo no lo importe (orquestador lo reexporta).
-    161-B: codigo es el código de motivo (motivos.py); str() sigue siendo el texto."""
+    codigo es el código de motivo (motivos.py); str() sigue siendo el texto."""
 
     def __init__(self, codigo, texto):
         Exception.__init__(self, texto)
@@ -137,7 +137,7 @@ class ErrorConfig(Exception):
 
 
 def ruta_larga(raiz):
-    """W-05: RUTA_LARGA_TEXTO con el largo de la carpeta del kit si pasa de RUTA_LARGA (en Windows); si no, ''."""
+    """RUTA_LARGA_TEXTO con el largo de la carpeta del kit si pasa de RUTA_LARGA (en Windows); si no, ''."""
     n = len(os.path.abspath(raiz))
     return RUTA_LARGA_TEXTO % n if EN_WINDOWS and n > RUTA_LARGA else ''
 
@@ -246,7 +246,7 @@ def tamano(carpeta):
     if carpeta is None:
         return 0
     total = 0
-    for base, _, nombres in os.walk(netcap.fs_path(carpeta)):   # AUD-11
+    for base, _, nombres in os.walk(netcap.fs_path(carpeta)):
         for nombre in nombres:
             try:
                 total += os.path.getsize(os.path.join(base, nombre))
@@ -256,7 +256,7 @@ def tamano(carpeta):
 
 
 def nombres_viejos(raiz):
-    """EN-P2 (R4): las entradas de NOMBRES_VIEJOS que existen en el kit (las carpetas, solo si son carpetas)."""
+    """Las entradas de NOMBRES_VIEJOS que existen en el kit (las carpetas, solo si son carpetas)."""
     def existe(rel):
         ruta = os.path.join(raiz, *rel.rstrip('/').split('/'))
         return os.path.isdir(ruta) if rel.endswith('/') else os.path.lexists(ruta)
@@ -264,7 +264,7 @@ def nombres_viejos(raiz):
 
 
 def revisar_nombres_viejos(raiz):
-    """EN-P2 (R4): ErrorConfig CFG-11, que nombra cada nombre viejo encontrado y su nombre nuevo. Antes de leer
+    """ErrorConfig CFG-11, que nombra cada nombre viejo encontrado y su nombre nuevo. Antes de leer
     config/: así nunca conviven dos nombres."""
     viejos = nombres_viejos(raiz)
     if viejos:
@@ -273,7 +273,7 @@ def revisar_nombres_viejos(raiz):
 
 
 def _forma(nombre):
-    """1.8.0 (C-15): el nombre sin lo que se equivoca sin querer: mayúsculas, extensiones (también dobles), separadores, la
+    """1.8.0: el nombre sin lo que se equivoca sin querer: mayúsculas, extensiones (también dobles), separadores, la
     «s» del plural y lo que Windows agrega a una copia («zones_map (1).csv», «zones_map - copy.csv»)."""
     base, antes = nombre.lower(), None
     while base != antes:
@@ -285,7 +285,7 @@ def _forma(nombre):
 
 
 def parecidos(raiz):
-    """1.8.0 (C-15): [(archivo de config/, nombre correcto, existe el correcto)], en orden, de los que casi tienen el nombre
+    """1.8.0: [(archivo de config/, nombre correcto, existe el correcto)], en orden, de los que casi tienen el nombre
     de uno de EXACTOS. No cuentan los ejemplos (.example), los nombres de la 1.6.0, los respaldos (.bak) ni los ocultos."""
     carpeta = os.path.join(raiz, 'config')
     formas = dict((_forma(n), n) for n in EXACTOS)
@@ -313,7 +313,7 @@ def _mal_nombrado(texto):
 
 
 def revisar_parecidos(raiz):
-    """1.8.0 (C-15): ErrorConfig PRE-06, que nombra cada archivo parecido y el nombre correcto, si el correcto no está: sin
+    """1.8.0: ErrorConfig PRE-06, que nombra cada archivo parecido y el nombre correcto, si el correcto no está: sin
     zones_map.csv se pierden hallazgos y solo se nota en la línea «Configuration:». Si está, o es de SOLO_AVISO, un aviso."""
     encontrados = parecidos(raiz)
     faltan = [(CASI_BIEN_LIBRO if n.lower().strip().endswith(('.xlsx', '.xls')) else CASI_BIEN) % (n, bueno)
@@ -325,9 +325,9 @@ def revisar_parecidos(raiz):
 
 
 def _parecido(carpeta):
-    """D45 (corrección N2): el primer archivo de carpeta (en orden) cuyo nombre en minúsculas contiene «recipients»
+    """D45: el primer archivo de carpeta (en orden) cuyo nombre en minúsculas contiene «recipients»
     o «destinatarios» y no es age_recipients.txt (nombre exacto) ni el ejemplo (sin distinguir mayúsculas); p. ej.
-    age-recipients.txt, recipients.txt, Age_Recipients.txt.txt o «age destinatarios.txt». None si no hay. EN-P2: los
+    age-recipients.txt, recipients.txt, Age_Recipients.txt.txt o «age destinatarios.txt». None si no hay. Los
     nombres de la 1.6.0 tampoco cuentan: age_destinatarios.txt lo nombra CFG-11 (no lo tapa PRE-06) y su ejemplo
     puede quedar tras un parche si el cliente lo editó."""
     try:
@@ -367,7 +367,7 @@ def destinatarios(raiz):
 
 def escribir_captura(carpeta):
     """Escribe la captura sintética en carpeta (la crea). Falla de escritura: ErrorConfig con su texto."""
-    try:   # W-04: la ruta de la captura pasa de 260 caracteres con el kit en una carpeta de unos 190
+    try:   # la ruta de la captura pasa de 260 caracteres con el kit en una carpeta de unos 190
         os.makedirs(netcap.fs_path(carpeta))
         with open(netcap.fs_path(os.path.join(carpeta, CAPTURA_NOMBRE)), 'w', encoding='ascii', newline='\n') as fh:
             fh.write(CAPTURA)

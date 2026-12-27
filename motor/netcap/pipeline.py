@@ -57,8 +57,8 @@ class Options(object):
                  inject_secret_for_test=False, run_time=None, external_handlers=None, manifest_extra=None,
                  observer=None, retry_wait=None, file_stamp=None, manuf=None):
         # 1.3.0: {extensión: manejador} (p. ej. {'.pdf': ManejadorACP}); sin manejadores, igual que la 1.2.5
-        self.observer = observer   # ConfigParser 1.6.1 (161-C): util.OBSERVER_EVENTS; sin observador, igual
-        self.retry_wait = retry_wait   # ConfigParser 1.6.1 (W-07): util.with_retries; sin ella, un solo intento
+        self.observer = observer   # ConfigParser 1.6.1: util.OBSERVER_EVENTS; sin observador, igual
+        self.retry_wait = retry_wait   # ConfigParser 1.6.1: util.with_retries; sin ella, un solo intento
         self.external_handlers = dict(external_handlers or {})
         self.manifest_extra = dict(manifest_extra or {})   # 1.3.0: claves que agrega el producto al manifiesto
         self.run_time = run_time  # solo pruebas: hora de corrida fija (determinismo)
@@ -121,31 +121,31 @@ def run_pipeline(opts):
     run.pseudo_key = key   # 1.4.0: device_id de los equipos virtuales ACP sin IPv4 reales
     run.lifecycle = load_lifecycle(opts.lifecycle)
     run.vendors = load_manuf(opts.manuf)
-    run.prev_tables = Exporter.read_back(_read_previous_tables(opts.diff)) if opts.diff else None   # D-150
-    omitted = []   # 1.8.0 (D-70): ocultos, enlaces y carpetas que no se dejan abrir
+    run.prev_tables = Exporter.read_back(_read_previous_tables(opts.diff)) if opts.diff else None
+    omitted = []   # 1.8.0: ocultos, enlaces y carpetas que no se dejan abrir
     inputs = discover_inputs(opts.inputs, opts.output, omitted, tapar_archivo)
     prepare_output(opts.output, opts.overwrite)
     opts.output_prepared = True
-    run.observer_file = observe(opts, 'carpeta', carpeta=opts.output)   # 161-C
+    run.observer_file = observe(opts, 'carpeta', carpeta=opts.output)
     for i, (name, path) in enumerate(inputs, 1):
         run.progress(i, len(inputs))   # 1.6.0 (D47)
         info = FileInfo(name, path)
         run.files.append(info)
         run.process_file(info)
-        profile_file(run, info, i)   # 1.6.1 (161-H): perfil de un texto sin prompts
-        # EN-B3: después del perfil, con el estado final (el modo script puede dejarlo parsed)
+        profile_file(run, info, i)   # 1.6.1: perfil de un texto sin prompts
+        # después del perfil, con el estado final (el modo script puede dejarlo parsed)
         run.log('File %s: %s, %d device(s)' % (info.name, info.status, len(info.devices)))
-        for text in info.unread:   # 1.8.0 (D-69): parte de un Word o RTF que no se leyó
+        for text in info.unread:   # 1.8.0: parte de un Word o RTF que no se leyó
             if text not in info.message:
                 info.message = (info.message + ' ' if info.message else '') + text
             run.warn('File %s: %s' % (info.name, text))
     for info in omitted:   # después de los leídos: no cambian su número
         run.files.append(info)
         run.warn('File %s: %s. %s' % (info.name, info.status, info.message))
-    run.elegir_copias(hallazgos_de)   # 1.8.0 (M2)
+    run.elegir_copias(hallazgos_de)
     _policies(run)   # 1.4.0: D12, D13 y un equipo virtual por política ACP evaluada
     devices = [run.registry[k] for k in sorted(run.registry)]
-    # 1.8.0 (C-18): lo que falla en un equipo no detiene a los demás (resguardo); lo que tapa claves o escribe la entrega, sí
+    # 1.8.0: lo que falla en un equipo no detiene a los demás (resguardo); lo que tapa claves o escribe la entrega, sí
     for dev in devices:
         if not resguardo.por_equipo(run, resguardo.CONSOLIDAR, dev.device_id, finalize_device, run, dev)[0]:
             _complete(run, dev)
@@ -182,7 +182,7 @@ def run_pipeline(opts):
     return run
 
 
-# --- pasos resguardados (1.8.0, C-18; docs/ARQUITECTURA.md §21.17) ---
+# --- pasos resguardados (1.8.0; docs/ARQUITECTURA.md §21.17) ---
 
 def _each(run, step, function, devices):
     """Un paso que recorre los equipos por su cuenta: uno a la vez."""
@@ -304,7 +304,7 @@ def _output_desc(rel, tables, external=None):
             return '', 'Excel workbook of %s: %s' % (e['info'].name, '; '.join('%s: %s' % kv for kv in
                                                                       e['handler'].describir(e['carga'])))
     name = rel.split('/')[-1].rsplit('.', 1)[0]
-    if rel == 'missing_commands.txt':   # 1.6.1 (TX-01): por nombre exacto, antes de la regla general de .txt
+    if rel == 'missing_commands.txt':   # 1.6.1: por nombre exacto, antes de la regla general de .txt
         return '', 'list of the missing read-only commands'
     if rel.startswith('raw_sanitized/'):
         return '', ('metadata of the redacted raw output' if rel.endswith('.meta.json') else 'redacted raw output')
@@ -329,7 +329,7 @@ def _output_desc(rel, tables, external=None):
 def _secret_failure(run, ex, leaks, checker, overflow=False):
     """Fuga detectada: no hay paquete; se borra export/ y se informa archivo, línea, tipo y longitud.
 
-    La bitácora se reescribe sin ninguna línea que contenga un valor registrado (S-07)."""
+    La bitácora se reescribe sin ninguna línea que contenga un valor registrado."""
     shown = ['%s:%d (type %s, length %d)' % (f, ln, t, n) for f, ln, t, n, _v in leaks[:200]]
     if overflow:
         shown = ['more than %d possible secrets in the source: the check cannot be guaranteed'
@@ -437,14 +437,14 @@ def candidates_warning(run):
 
 def write_outputs(run, opts, key, devices, tables):
     pseudo = Pseudonymizer(key) if key is not None else None
-    if pseudo is not None:   # 1.8.0 (D-152): antes de escribir nada
+    if pseudo is not None:   # 1.8.0: antes de escribir nada
         pseudo.learn(tables, [f.name for f in run.files] + [d.device_id for d in devices])
     build_scrubber(run)
-    observe(opts, 'depuracion', depurar=_observer_scrub(run))   # 161-C
+    observe(opts, 'depuracion', depurar=_observer_scrub(run))
     run.as_in_package = external_transform(run, pseudo)   # 1.8.0: los nombres de cli.warning_lines
     ex = Exporter(opts.output, pseudo, scrub=lambda t, xml: scrub_text(run, t, xml))
     write_external(run, ex, pseudo)   # 1.3.0: primero, para que los reportes citen sus archivos de salida
-    # 1.8.0 (D-151, D-152): un nombre por equipo, el mismo en devices/, configs_sanitized/, raw_sanitized/ y report.html
+    # 1.8.0: un nombre por equipo, el mismo en devices/, configs_sanitized/, raw_sanitized/ y report.html
     run.file_names = ex.names.assign('devices', [d.device_id for d in devices])
     ex.text('reports/summary.md', report_resumen(run, tables, devices))
     ex.text('reports/findings.md', report_hallazgos(tables))
@@ -492,7 +492,7 @@ def write_outputs(run, opts, key, devices, tables):
                 rel = ex.names.path('raw_sanitized/%s/%s_%s.txt' % (dev_name, raw_names[file_name], start))
                 why = tech_why or raw_block_secret_reason(cmd)   # 1.6.0 (D23): motivo fijo de la sección
                 if why:
-                    # S-08: el comando muestra secretos en formas que ninguna regla reconoce de forma segura
+                    # el comando muestra secretos en formas que ninguna regla reconoce de forma segura
                     body.append('# <block omitted: %s>' % why)
                 else:
                     body += [t for _, t in lines]   # candidatos ya redactados al cerrar el bloque
@@ -580,8 +580,8 @@ def write_outputs(run, opts, key, devices, tables):
         return
     run.zip_path = os.path.join(opts.output, 'export.zip')
     try:   # 1.6.0 (D40): el zip y su .sha256 son comunes: una falla es fatal (texto fijo)
-        with_retries(opts, write_zip, ex.export_dir, run.zip_path)   # W-07: también al renombrarlo
-        run.zip_sha256 = with_retries(opts, sha256_file, run.zip_path)   # W-07: un antivirus lo abre al crearse
+        with_retries(opts, write_zip, ex.export_dir, run.zip_path)   # también al renombrarlo
+        run.zip_sha256 = with_retries(opts, sha256_file, run.zip_path)   # un antivirus lo abre al crearse
         with open(fs_path(run.zip_path + '.sha256'), 'w', encoding='utf-8', newline='\n') as fh:
             fh.write('%s  export.zip\n' % run.zip_sha256)
     except OSError as exc:
@@ -589,7 +589,7 @@ def write_outputs(run, opts, key, devices, tables):
 
 
 def _observer_scrub(run):
-    """161-C: la depuración de run.log (scrub_text) para el archivo del observador, sin sumar a run.scrubbed: el
+    """La depuración de run.log (scrub_text) para el archivo del observador, sin sumar a run.scrubbed: el
     paquete no cambia con el observador."""
     def depurar(text):
         n = run.scrubbed
@@ -633,7 +633,7 @@ def write_external(run, ex, pseudo):
         kind = safe_name(e['info'].kind or 'externo')
         ex.external_dirs.add(kind)   # 1.6.0 (D40): salidas derivadas
         for rel, data in e['handler'].escribir(e['carga'], transformar):
-            rel = '%s/%s' % (kind, ex.names.unique(kind, rel, keep_ext=True))   # 1.8.0 (D-151, D-152)
+            rel = '%s/%s' % (kind, ex.names.unique(kind, rel, keep_ext=True))
             if ex.binary(rel, data, source=e['info'].name):
                 e['outputs'].append(rel)
 

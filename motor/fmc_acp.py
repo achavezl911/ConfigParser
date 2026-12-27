@@ -956,9 +956,6 @@ class Row(object):
     def page(self):
         return self.cells[0].lines[0].page
 
-    def first_line(self):
-        return self.cells[0].lines[0]
-
     def last_page(self):
         return max(l.page for c in self.cells for l in c.lines)
 
@@ -1566,7 +1563,6 @@ def _section_key(s):
 
 
 def _interpret_tables(rep, seq):
-    current_rule = None
     for it in seq:
         if isinstance(it, Heading):
             for L in it.lines:
@@ -2385,7 +2381,7 @@ _STYLES = (
 # 6. ARMADO DEL LIBRO DE EXCEL
 # =============================================================================
 
-# 1.6.1 (EN-F2): textos del libro de la extracción (los lee Netcap y el operador). El nivel ADVERTENCIA se guarda así
+# 1.6.1: textos del libro de la extracción (los lee Netcap y el operador). El nivel ADVERTENCIA se guarda así
 # (lo leen manejador_acp y la comparación) y se muestra como WARNING.
 SHEET_RULES, SHEET_RULES_DETAIL, SHEET_CONFIG, SHEET_VALIDATION = 'ACP rules', 'Rules (detail)', 'Configuration', \
     'Validation'

@@ -303,7 +303,7 @@ def build_html_report(run, tables, devices, leeme):
     # Cobertura
     st = collections.Counter(c['status'] for c in tables['commands'])
     cov = '<p>Commands by status: %s.</p>' % _h(', '.join('%s=%d' % (k, st[k]) for k in sorted(st)))
-    # C-22: resumen por verificación; el detalle por equipo está en la hoja Cobertura del libro Excel
+    # resumen por verificación; el detalle por equipo está en la hoja Cobertura del libro Excel
     summ = collections.OrderedDict()
     for c in tables['checks_coverage']:
         e = summ.setdefault(c['check'], {'yes': 0, 'part': 0, 'no': 0})
@@ -365,7 +365,7 @@ def build_html_report(run, tables, devices, leeme):
                 aviso, html.escape(opts.org_label or ''), html.escape(run.started_iso), html.escape(short),
                 html.escape(CONFIDENTIAL)))
     foot = CONFIDENTIAL + (' · ' + opts.org_label if opts.org_label else '')
-    # C-19: encabezado y pie en thead/tfoot de una tabla marco: Chrome los repite en cada página sin solaparlos
+    # encabezado y pie en thead/tfoot de una tabla marco: Chrome los repite en cada página sin solaparlos
     return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" '
             'content="width=device-width, initial-scale=1"/><title>%s</title><style>%s</style></head><body>'
             '<table class="frame"><thead><tr><td><div class="runhead">%s · %s</div></td></tr></thead>'

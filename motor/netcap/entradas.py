@@ -48,14 +48,14 @@ class FileInfo(object):
         self.modifying_commands = []   # (comando, línea): la captura incluyó comandos que modifican el equipo
         self.docx_lines = None
         self.docx_tables = []
-        self.profile = ''          # 1.6.1 (161-H): veredicto del perfil de estructura (perfil.py) o ''
-        self.profile_counts = ''   # 1.6.1 (161-H): sus conteos, 'clave=valor;…' (solo enteros y el rango de max_len)
-        self.script_source = ''    # 1.6.1 (161-I): leído en modo script; clave de perfil.SCRIPT_SOURCES o ''
-        self.unread = []           # 1.8.0 (D-69): lo que un Word o RTF trae y no se leyó (textos fijos)
-        self.header_images = 0     # 1.8.0 (D-69): imágenes que solo usa el encabezado o pie: a run.log, sin aviso
+        self.profile = ''          # 1.6.1: veredicto del perfil de estructura (perfil.py) o ''
+        self.profile_counts = ''   # 1.6.1: sus conteos, 'clave=valor;…' (solo enteros y el rango de max_len)
+        self.script_source = ''    # 1.6.1: leído en modo script; clave de perfil.SCRIPT_SOURCES o ''
+        self.unread = []           # 1.8.0: lo que un Word o RTF trae y no se leyó (textos fijos)
+        self.header_images = 0     # 1.8.0: imágenes que solo usa el encabezado o pie: a run.log, sin aviso
 
 
-# 1.8.0 (D-70): por qué algo de la carpeta de entrada no se leyó. Una fila de files.csv por archivo o carpeta.
+# 1.8.0: por qué algo de la carpeta de entrada no se leyó. Una fila de files.csv por archivo o carpeta.
 HIDDEN_FILE_MESSAGE = ('Hidden file: not read. If it is a capture, remove its hidden attribute or the leading dot of '
                        'its name and run again.')
 HIDDEN_FOLDER_MESSAGE = ('Hidden folder: the files inside were not read. If they are captures, copy them to a visible '
@@ -158,8 +158,8 @@ def discover_inputs(paths, output_dir, omitted=None, tapar=str):
     """Recorre archivos y directorios (recursivo). Devuelve [(nombre, ruta)] ordenado, sin lo que no se lee: archivos y
     carpetas ocultos, enlaces a carpetas y carpetas que no se dejan abrir.
 
-    1.8.0 (D-70): si se pasa la lista omitted, le agrega un FileInfo por cada uno, con su estado y su motivo. tapar quita
-    del nombre la clave que lleve (C-05): de aquí sale el único nombre que se escribe, también el de lo omitido."""
+    1.8.0: si se pasa la lista omitted, le agrega un FileInfo por cada uno, con su estado y su motivo. tapar quita
+    del nombre la clave que lleve: de aquí sale el único nombre que se escribe, también el de lo omitido."""
     found = []
     not_read = []
     for p in paths:
@@ -307,14 +307,14 @@ def sniff_text_file(info):
         info.line_endings = 'none'
     if info.line_endings != 'CR' and (stats['cr'] or stats['other']) and \
             any(len(split_line(line)) > 1 for line, _ended in _physical_lines(info)):
-        info.line_endings = 'mixed'   # 1.8.0 (D-71)
+        info.line_endings = 'mixed'
     info.ends_with_newline = stats['ends_with_newline']
     if stats['total'] and stats['bad'] / float(stats['total']) > 0.01:
         return False
     return True
 
 
-# 1.8.0 (D-71): lo que también termina una línea, además de '\n' y '\r\n': VT, FF, NEL y los separadores de Unicode.
+# 1.8.0: lo que también termina una línea, además de '\n' y '\r\n': VT, FF, NEL y los separadores de Unicode.
 # Un CR suelto, solo si lo que sigue no sobrescribe la línea (split_line)
 OTHER_BREAKS = u'\x0b\x0c\x85\u2028\u2029'
 _BREAK_RE = re.compile(u'([\r\n%s])' % OTHER_BREAKS)
@@ -331,7 +331,7 @@ def _seen(text):
 
 
 def split_line(line):
-    """1.8.0 (D-71): las líneas que hay en una línea del archivo. Casi siempre es una.
+    """1.8.0: las líneas que hay en una línea del archivo. Casi siempre es una.
 
     Un CR suelto no la termina si lo que sigue se escribe encima: detrás de la marca de un paginador, si el equipo la
     borró (con espacios o con una secuencia) o si vuelve a escribir el mismo prompt con su comando más completo. En la
@@ -380,7 +380,7 @@ def _physical_lines(info):
 def iter_file_lines(info):
     """Itera (número_de_línea, texto, terminó_en_salto) en flujo, normalizando finales a \\n.
 
-    1.8.0 (D-71): lo que separa un CR suelto, un VT o un FF son líneas, cada una con su número."""
+    1.8.0: lo que separa un CR suelto, un VT o un FF son líneas, cada una con su número."""
     lines = _physical_lines(info) if info.docx_lines is None else ((line, True) for line in info.docx_lines)
     n = 0
     for line, ended in lines:
@@ -398,7 +398,7 @@ MC_ALTERNATE = '{http://schemas.openxmlformats.org/markup-compatibility/2006}Alt
 DOCX_WRAPPERS = frozenset(W_NS + t for t in ('sdt', 'sdtContent', 'customXml', 'smartTag', 'ins', 'moveTo'))
 # Partes de un .docx con texto que no es el cuerpo del documento
 DOCX_SIDE_PART_RE = re.compile(r'^word/(?:header|footer|footnotes|endnotes|comments)\d*\.xml$')
-# 1.8.0 (D-69): lo que un Word o RTF trae y no se lee. El de las imágenes es el mismo texto que pone corrida.py.
+# 1.8.0: lo que un Word o RTF trae y no se lee. El de las imágenes es el mismo texto que pone corrida.py.
 UNREAD_IMAGES = '%d image(s) ignored: a screenshot is not processed; ask for the output as text.'
 UNREAD_FILES = '%d embedded file(s) not read: open each one and save its content as text (.txt).'
 UNREAD_LINES = ('%d command(s) not read because they are in the same table row or line as other text: paste the output '
@@ -515,7 +515,7 @@ def _by_cell(rows, i):
 
 
 def _docx_table_lines(tbl, out, tables):
-    """Una tabla (1.8.0, D-69): cada fila, celda por celda y por párrafos, o en una línea con tabuladores (_by_cell).
+    """Una tabla (1.8.0): cada fila, celda por celda y por párrafos, o en una línea con tabuladores (_by_cell).
 
     Agrega a tables (línea donde empieza, filas), con una fila por línea escrita: las celdas en la primera línea de
     la fila y [] en las demás. Así corrida.process_docx_fmc_tables vacía justo las líneas de una tabla del FMC."""
@@ -580,7 +580,7 @@ RTF_SKIP_DESTINATIONS = frozenset((
     'footerl', 'footerr', 'footerf', 'listtable', 'listoverridetable', 'rsidtbl', 'generator', 'xmlnstbl',
     'themedata', 'colorschememapping', 'datastore', 'latentstyles', 'object', 'fldinst', 'filetbl', 'revtbl',
     'operator', 'author', 'title', 'company', 'pgdsctbl', 'mmathPr', 'nonshppict', 'shprslt'))
-# 1.8.0 (D-69): destinos ignorables (\*) que sí se leen: la forma con su cuadro de texto y la imagen, que se cuenta.
+# 1.8.0: destinos ignorables (\*) que sí se leen: la forma con su cuadro de texto y la imagen, que se cuenta.
 # 'nonshppict' y 'shprslt' son su copia para programas viejos.
 RTF_READ_DESTINATIONS = frozenset(('shpinst', 'shppict', 'do'))
 RTF_TEXT_BOXES = frozenset(('shptxt', 'dptxbxtext'))
@@ -601,7 +601,7 @@ def rtf_to_lines(data, unread=None):
 
     Respeta \\par/\\line (salto de línea), \\tab, \\'hh (página de códigos del documento), \\uN con su
     carácter alternativo, y descarta tablas de fuentes y colores, imágenes y destinos ignorables (\\*).
-    1.8.0 (D-69): un cuadro de texto se lee en sus propias líneas; unread, si se pasa, cuenta las imágenes ('pict') y
+    1.8.0: un cuadro de texto se lee en sus propias líneas; unread, si se pasa, cuenta las imágenes ('pict') y
     los archivos incrustados ('object') que no se leen.
     Lanza DamagedDocument si los grupos pasan de RTF_MAX_DEPTH o quedan sin cerrar al final (RTF cortado)."""
     text = data.decode('latin-1')
@@ -718,7 +718,7 @@ def rtf_to_lines(data, unread=None):
             elif word == 'row':
                 starts = [row] + [x + 1 for x in cells]
                 if any(_filled(''.join(out[a:b]).split('\n')) > 1 for a, b in zip(starts, cells)):
-                    for x in cells:   # 1.8.0 (D-69): una celda con una captura pegada: cada celda, en sus líneas
+                    for x in cells:   # 1.8.0: una celda con una captura pegada: cada celda, en sus líneas
                         out[x] = '\n'
                 out.append('\n')
                 row, cells = len(out), []

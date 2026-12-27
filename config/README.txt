@@ -79,12 +79,14 @@ console only warns.
                      Example: age_recipients.example.txt
   expected_devices.txt
                      Expected devices in the site capture, one name per line
-                     (# and empty lines are ignored; case does not matter
-                     and the domain is dropped: lab-sw-01.example.com
-                     = LAB-SW-01). A name whose last part has a digit is
-                     kept whole: MX.GDL.SW01, and also sw1.lab.site01,
-                     which is not the same device as sw1. Write it as it
-                     is in the capture. The "SITE WRAP-UP" block says which ones
+                     (# and empty lines are ignored; case does not matter).
+                     Two names are the same device if they are equal or
+                     one is the other with its domain: LAB-SW-01 and
+                     lab-sw-01.example.com, sw1 and sw1.lab.site01.
+                     One word after the dot is a domain only if it is a
+                     usual one (local, lan, lab, com...): SW1 and SW1.2 are
+                     two devices. GDL.SW.CORE and GDL.SW.ACCESS too.
+                     The "SITE WRAP-UP" block says which ones
                      have no capture and which captured devices were not on
                      the list. It does not go into export\. UTF-8 text: if
                      it cannot be read, the run stops with a message

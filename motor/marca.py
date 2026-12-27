@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Marca de corrida en curso output/IN_USE.txt (1.6.1, 161-B; docs/ARQUITECTURA.md §19).
+"""Marca de corrida en curso output/IN_USE.txt (1.6.1; docs/ARQUITECTURA.md §19).
 
 procesar la toma (O_CREAT | O_EXCL) después de la verificación previa, que ya comprobó la escritura en output/, y
 la deja abierta toda la corrida; comprobar no la toma. Se usa con «with»: al salir (código 0 a 4, excepción o
@@ -15,7 +15,7 @@ Si la marca ya existe, una sonda que no la borra decide si hay otra corrida viva
   lockf) no protege, igual que una carpeta de red (D85).
 Los candados de os.lockf son por proceso: si este proceso abre y cierra la marca por otro descriptor, lo pierde.
 
-W-06 (1.6.1): Marca.huerfana dice si se tomó una huérfana (la corrida anterior no terminó: ventana cerrada con la X o
+1.6.1: Marca.huerfana dice si se tomó una huérfana (la corrida anterior no terminó: ventana cerrada con la X o
 equipo apagado, sin limpieza de emergencia); el orquestador busca entonces su export/ sin verificar (PRE-12).
 """
 
@@ -44,7 +44,7 @@ class Marca(object):
     def __init__(self, ruta, fd, huerfana=False):
         self.ruta = ruta
         self.fd = fd
-        self.huerfana = huerfana   # W-06: se tomó la marca de una corrida que no terminó
+        self.huerfana = huerfana   # se tomó la marca de una corrida que no terminó
 
     def __enter__(self):
         return self

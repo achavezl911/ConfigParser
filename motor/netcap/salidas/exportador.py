@@ -19,11 +19,11 @@ from ..consolidacion import _one_line
 DERIVED_DIRS = ('raw_sanitized', 'configs_sanitized', 'devices')
 MAX_DERIVED_FAILURES = 20
 
-# 1.8.0 (D-153): el paquete se escribe con este nombre y solo al final, comprobado, toma el suyo
+# 1.8.0: el paquete se escribe con este nombre y solo al final, comprobado, toma el suyo
 ZIP_TMP = '.tmp'
 ZIP_BAD = 5   # errno (EIO) de un paquete que no se lee igual que se escribió
 
-# 1.8.0 (D-150): lo que una hoja de cálculo toma por fórmula, salvo que sea un número. Los apóstrofos del principio
+# 1.8.0: lo que una hoja de cálculo toma por fórmula, salvo que sea un número. Los apóstrofos del principio
 # cuentan para que csv_restore devuelva siempre el texto original.
 _CSV_FORMULA_RE = re.compile(r"'*(?![+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z)[=+\-@]")
 
@@ -39,7 +39,7 @@ def write_fatal(exc):
 
 
 def csv_protect(cell):
-    """1.8.0 (D-150): la celda con un apóstrofo delante si una hoja de cálculo la tomaría por fórmula."""
+    """1.8.0: la celda con un apóstrofo delante si una hoja de cálculo la tomaría por fórmula."""
     return "'" + cell if _CSV_FORMULA_RE.match(cell) else cell
 
 
@@ -49,7 +49,7 @@ def csv_restore(cell):
 
 
 class SafeNames(object):
-    """1.8.0 (D-151, D-152): nombres de los archivos y carpetas de export/ que salen de la captura (equipo, archivo de
+    """1.8.0: nombres de los archivos y carpetas de export/ que salen de la captura (equipo, archivo de
     entrada). Pasan por el mismo tapado de secretos y el mismo seudónimo que el contenido, en ese orden, y dentro de
     una carpeta no se repiten: el segundo lleva _2. Todo nombre que venga de la captura se pide aquí."""
 
@@ -97,7 +97,7 @@ class Exporter(object):
         self.local_dir = os.path.join(outdir, 'local_only')
         self.pseudo = pseudo
         self.scrub = scrub   # callable(texto, xml) -> texto con los valores secretos conocidos redactados
-        self.names = SafeNames(pseudo, scrub)   # 1.8.0 (D-151, D-152)
+        self.names = SafeNames(pseudo, scrub)
         self.written = []
         self.external_dirs = set()   # 1.6.0 (D40): carpetas de los manejadores externos (derivadas)
         self.not_written = []        # 1.6.0 (D40): [{'path', 'type', 'errno', 'source'}]
@@ -170,7 +170,7 @@ class Exporter(object):
 
     @staticmethod
     def read_back(tables):
-        """1.8.0 (D-150): deja las tablas {tabla: filas} leídas de los CSV de un paquete con las celdas como eran antes de
+        """1.8.0: deja las tablas {tabla: filas} leídas de los CSV de un paquete con las celdas como eran antes de
         csv_protect. Devuelve el mismo objeto: comparacion mira si es un PreviousPackage."""
         for name, rows in list(tables.items()):
             tables[name] = [dict((k, csv_restore(v) if isinstance(v, str) else v) for k, v in row.items()) for row in rows]
@@ -209,7 +209,7 @@ class Exporter(object):
 def write_zip(src_dir, zip_path):
     """ZIP determinista: orden fijo y fecha fija.
 
-    1.8.0 (D-153): se escribe en zip_path + ZIP_TMP, se cierra, se vuelve a abrir para comprobarlo y solo entonces toma
+    1.8.0: se escribe en zip_path + ZIP_TMP, se cierra, se vuelve a abrir para comprobarlo y solo entonces toma
     su nombre: si el proceso muere a la mitad, no hay un zip_path que parezca entero. Ante un error o una interrupción,
     el temporal se borra."""
     tmp = fs_path(zip_path + ZIP_TMP)

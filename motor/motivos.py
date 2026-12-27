@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Códigos de motivo estables (1.6.1, 161-B; docs/ARQUITECTURA.md §19).
+"""Códigos de motivo estables (1.6.1; docs/ARQUITECTURA.md §19).
 
 Cada ErrorConfig lleva un código de este catálogo y la consola lo muestra como «ERROR [PRE-02]: <texto>». El
-código se puede dictar por teléfono y el diagnóstico (161-D) lo informa sin el texto. Un código nunca cambia de
+código se puede dictar por teléfono y el diagnóstico lo informa sin el texto. Un código nunca cambia de
 motivo: los nuevos se agregan al final de su grupo y uno retirado no se reutiliza.
 
 PRE-nn: verificación previa (previa.py, marca.py). CFG-nn: configuración, input/ y llave de seudónimos
 (orquestador.py). CFG-07 es el genérico de los FatalError de Netcap que muestra el orquestador.
 
-1.6.1 (161-C): los avisos de la previa (AVISOS, «Warning [PRE-09]: <texto>»; no cambian el código de salida) y el grupo
+1.6.1: los avisos de la previa (AVISOS, «Warning [PRE-09]: <texto>»; no cambian el código de salida) y el grupo
 COR-nn, fallas después de la previa (CORRIDA): COR-01 con «ERROR [COR-01]: <texto>»; COR-02 y COR-03 van a la traza
 y a output/last_error.txt (traza.py), y la consola de COR-03 lleva la referencia legible.
 
-161-E1: el grupo PAR-nn, del aplicador de parches (parche/aplicador/), que no importa motor/: su catálogo propio es
+el grupo PAR-nn, del aplicador de parches (parche/aplicador/), que no importa motor/: su catálogo propio es
 el mismo que el de aquí (PARCHE); está aquí porque el validador del diagnóstico usa un catálogo cerrado.
 """
 
@@ -38,20 +38,20 @@ CATALOGO = (
     ('CFG-08', 'output/pseudonym_key.txt is not a valid pseudonym key.'),
     ('CFG-09', 'There are no files in input/.'),
     ('CFG-10', 'The input/ folder could not be created.'),
-    # EN-P2 (R4): al final del grupo CFG (los PAR-nn van al final del catálogo); antes de leer config/, en process y check
+    # al final del grupo CFG (los PAR-nn van al final del catálogo); antes de leer config/, en process y check
     ('CFG-11', 'A file or folder still has its ConfigParser 1.6.0 name (in config/, the pseudonym key, or entrada/ '
                'and salida/, now input/ and output/).'),
     ('PRE-09', 'Warning: the ConfigParser folder seems to be a synced folder (OneDrive, Google Drive, Dropbox, '
                'iCloud) or a network folder.'),
     ('PRE-10', 'Warning: there is no SHA256SUMS.txt; copy integrity was not checked.'),
     ('PRE-11', 'Warning: config/age_recipients.txt has only one recipient.'),
-    # W-06 (1.6.1): al tomar una marca huérfana (orquestador.corrida_cortada)
+    # 1.6.1: al tomar una marca huérfana (orquestador.corrida_cortada)
     ('PRE-12', 'Warning: the previous run did not finish; its unverified export/ folder and its package were deleted '
                '(or could not be deleted).'),
     ('COR-01', 'The output could not be encrypted: export.zip was left unencrypted (code 4).'),
     ('COR-02', 'Netcap ended with a FatalError during the run (code 1).'),
     ('COR-03', 'Unexpected exception (code 1); the console shows the readable reference.'),
-    # 161-E1: aplicador de parches (parche/aplicador/ap_codigos.py, el mismo catálogo; una prueba fija que son iguales)
+    # aplicador de parches (parche/aplicador/ap_codigos.py, el mismo catálogo; una prueba fija que son iguales)
     ('PAR-01', 'Patch: the ConfigParser kit folder was not found (the patch goes inside the kit, or --kit).'),
     ('PAR-02', 'Patch: the copy does not match any version the patch accepts; nothing changed.'),
     ('PAR-03', 'Patch: the kit Python (python/ or python38/) is altered or incomplete; nothing changed.'),
@@ -70,7 +70,7 @@ CATALOGO = (
     ('PAR-15', 'Patch: terminal state; a file blocks moving forward and going back, and ConfigParser stays locked.'),
     ('PAR-16', 'Patch: interruption or internal error of the patch tool; the journal says how to go on.'),
     ('PAR-17', 'Patch (warning): CONTINUE.cmd with no half-applied patch; nothing was done.'),
-    # 161-E2
+
     ('PAR-18', 'Patch: the installed version is newer than this patch\'s target; nothing changed.'),
     ('PAR-19', 'Patch: a file to change is read-only or open in another process; nothing changed.'),
     ('PAR-20', 'Patch: a file was still in use after the retries; the patch is half-applied.'),
@@ -84,4 +84,4 @@ CATALOGO = (
 DESCRIPCION = dict(CATALOGO)
 AVISOS = ('PRE-09', 'PRE-10', 'PRE-11', 'PRE-12')   # avisos de la previa: no son ErrorConfig
 CORRIDA = ('COR-01', 'COR-02', 'COR-03')
-PARCHE = tuple(c for c, _ in CATALOGO if c.startswith('PAR-'))   # 161-E1: los escribe el aplicador, no el motor
+PARCHE = tuple(c for c, _ in CATALOGO if c.startswith('PAR-'))   # los escribe el aplicador, no el motor

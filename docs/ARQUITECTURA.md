@@ -490,7 +490,7 @@ El implementador debe confirmar con el código del motor ACP cómo queda un camp
 
 ### 13.4. Diseño
 
-#### 13.4.1 Conversión ACP → Netcap (`motor/acp_politica.py`, nuevo, solo biblioteca estándar)
+#### 13.4.1 Conversión ACP → Netcap (`motor/acp_politica.py`, sin dependencias; toma de `netcap_parser` las listas compartidas)
 
 Funciones puras sobre un `ParsedReport` ya analizado; sin E/S. Produce la política normalizada:
 
@@ -847,7 +847,7 @@ orden de capas (§16.4). Los `__init__.py` (el del paquete y los de `redaccion/`
 | `verificaciones.cortafuegos` | Reglas del cortafuegos: FW-01 a FW-06, FW-09 y FW-10. `RULE_FIRES`: cuándo da su hallazgo una regla |
 | `verificaciones.estado` | Estado operativo: ST-01 a ST-04 y HA |
 | `verificaciones.borde` | Firewall local y administración expuesta: MG-08 y MG-09 |
-| `verificaciones.vpn` | Túneles y vecinos caídos: ST-05, ST-06 y ST-07. `_config_ipsec` lee los pares configurados; `_estado_pares`, cuáles están arriba, caídos o sin ver |
+| `verificaciones.vpn` | Túneles y vecinos caídos: ST-05, ST-06 y ST-07. `_config_ipsec` lee los pares configurados; `_estado_pares`, cuáles están arriba, caídos o sin ver; `pide_parte`, si la salida se pidió solo de unos túneles; `_Nombrados`, de qué par sin IPv4 fija es cada SA |
 | `verificaciones.capa2` | VLAN, también la de voz, y puertos espejo: L2-01, L2-02 y L2-03 |
 | `verificaciones.rutas` | Rutas: RT-01, RT-02 y RT-03; qué interfaces están apagadas, en qué VRF y cuáles no tienen ARP |
 | `verificaciones.motor_v12` | `CheckEngineV12`: verificaciones añadidas en Netcap 1.2.0. Las que afirman que algo no está piden una fuente entera (§21.6) |
@@ -1505,14 +1505,20 @@ la copia en minúsculas (`minusculas`), sin `re.I`, y lo que se vio al registrar
   wifi user=norte type=ether`): lo que sigue al espacio se lee como otro campo.
 
 **Un texto se mira hasta el final (rc7).** Si junto a la palabra que anuncia una clave no hay un valor `seguro`, se tapa toda
-palabra `depurable` del mismo texto; en una tabla, hasta la columna siguiente. Es dudosa (`nearby`): se tapa solo en su línea y no
-se busca en el resto del paquete, porque puede ser un vecino, un modelo o un archivo. Un banner se mira como una descripción.
+palabra `depurable` del mismo texto; en una tabla, hasta la columna siguiente. Es dudosa (`nearby`): se tapa en su línea y se
+anota en `Run.lejanos`. `pipeline.hide_candidates` la busca en todo el paquete si `es_de_verdad` (8 o más, mayúscula, minúscula y
+cifra, y no palabras enteras con cifras) y no es un archivo, equipo, modelo, vecino ni un nombre de la
+política (`ManejadorACP.nombrados`). De las demás, las que cumplen `nombre_no` (`Torre2Norte`) dan un aviso y el código 2 si siguen a
+la vista; las que tienen forma de nombre (`BODEGA01`, `Girasol2031`), no. Lo dudoso del PDF entra por `ManejadorACP.lejanas`. Un nombre de la
+política se conserva si solo el PDF lo dio por clave; si una captura lo anunció como clave, se tapa. Un banner se mira como una descripción.
 En `Community String: X`, `String:` es parte de la palabra clave.
 
 **Línea partida (rc7).** En RouterOS, `campo=\` deja abierto el valor. Una línea de configuración de 78 columnas o más, o en
 EdgeOS/VyOS una comilla sin cerrar, puede seguir en la siguiente: se tapa el resto del valor, o se junta la palabra clave partida.
 Si la línea acaba en la palabra clave o en la comilla que abre el valor, se lee junto con la siguiente. Un resto en minúsculas, sin
-cifras ni comillas, no se reconoce.
+cifras ni comillas, no se reconoce. Con 80 columnas exactas (`LLENO`) vale también en salidas `show` y en `snmp-server user` v3. Lo
+que se junta por el ancho es dudoso: nunca crea un SEC-01. En un banner, un renglón que acaba en `Password:` o `es:` se lee con la
+palabra sola del siguiente, siempre como dudosa: puede ser la firma.
 
 Y tapa de más cuando un nombre se escribe igual que una clave (`LLAVE`) y le sigue otra palabra en un comentario o en
 una salida, y cuando un objeto se llama exactamente `secret` o `pre-shared-key`: ahí decide la regla con nombre, como
@@ -1587,6 +1593,9 @@ fallida si ninguna otra salida de su familia respondió: ST-01 queda en parte. U
 `export_requests` alimenta `missing_commands.txt`, el cierre, `report.html` y el Excel: un `/export` cuenta solo si está `parsed`;
 cortado o sin prompt final, se pide. `OBJECT_COMMANDS` son las dos únicas partes de la configuración de ASA y FTD que se piden sin
 el filtro: `_bloqueado` las admite por texto exacto.
+`missing_commands` cuenta como configuración entera la que se pidió sin filtro o con uno que solo excluye (`_config_pedida`); de un
+trozo solo vale lo que declara. Lo leído se compara por lector y por tabla (`_leidos`, `_tabla`). Un equipo sin catálogo va en
+`sin_lista`, nunca como «0».
 
 **Ctrl-C en el prompt no corta nada:** la salida anterior ya había terminado, y un comando que acaba en `^C` no llegó a
 ejecutarse (`control`). Dentro de una salida sí la corta.
@@ -1848,11 +1857,14 @@ cada valor una vez, con los `any` primero, y marca las filas con `capped`: FW-03
 
 - **Qué regla es la de cada `rule-id`** (`_pair_rules`). Se emparejan por nombre y en orden, primero las que no se contradicen en la
   acción. La que sobra tiene su propia vista. Sin ACL no hay `rule-id`: la segunda del mismo nombre es `Acceso (rule 5)`.
-- **Prefiltro** (`_passes_on`). Con `permit` (Analyze) deja el tráfico a las de acceso y no las tapa; con `trust` o `deny`, sí.
+- **Prefiltro** (`vistas.passes_on`). Con `permit` (Analyze) deja el tráfico a las de acceso y no las tapa; con `trust` o `deny`, sí.
+  Por eso no es un permiso (`is_permit`) y en la matriz sale como `Analyze`.
 - De una regla cortada, la política de intrusión y el registro que no se ven no se dan por ausentes.
 - **Acciones.** `Fast-path` y `Fastpath` son Trust. Una acción que no se conoce (`v['strange']`) no tapa y se nombra aparte: `whose
-  action is not recognized`. Una acción por defecto que no se conoce no se evalúa (FW-09).
+  action is not recognized`. Una acción por defecto que no se conoce no se evalúa. FW-09 toma la de
+  `show access-control-config` y, si falta o no se conoce, la última regla de la ACL (`_default_rule`).
 - **Condiciones.** Un campo que no se conoce, con valor, es una condición; si no es de un lado (`Source …`), también decide el servicio.
+  `reglas_ftd.PLAIN_FIELD_RE` (los que no limitan), `NOT_SET` y `PERMITS` valen también para el PDF.
 
 #### Reconocer un ASA
 
@@ -2082,11 +2094,13 @@ datos no pasan a la siguiente.
 - **SA establecida:** `ESTABLISHED_SA` es la única lista. En `show crypto ipsec sa`, un par está arriba solo si se ve un SPI; con la salida
   cortada, no se sabe. IKE arriba no basta: `_solo_ike` aparta las filas que solo prueban IKE. Si una salida entera de IPsec no trae
   la SA, sale ST-06; si no hay ninguna, la cobertura dice `N peers with IKE up and no IPsec SA seen`.
-- **IPsec de `config.xml` (pfSense).** No se lee: `_ipsec_pf` cambia el motivo de ST-06 y ST-09 al final, donde diría que no hay pares.
+- **IPsec de `config.xml` (pfSense).** No se lee: `_st06` lo dice en ST-06 y ST-09 en vez de que no hay pares.
 - **Par caído (ST-06):** una salida lo muestra sin SA, o no está en una salida entera de su versión de IKE. `show crypto isakmp sa` prueba
   IKEv1 en IOS; en ASA, también IKEv2.
 - **Par de respaldo.** Basta un par arriba por entrada de `crypto map`. `tunnel protection ipsec` con destino es un par; sin destino fijo,
   la cobertura cuenta `N tunnels without a fixed peer`.
+- **Salida de unos túneles** (`pide_parte`). Con algo más que `detail`, `brief` o `sort` (`peer X`, `map X`, `filter …`) no prueba nada
+  de los demás pares, y `missing_commands` pide la entera. En RT-01, lo mismo con `show ip arp <IP>` (`_Arp`).
 - **ST-05.** Sin la hora del equipo, el saludo más reciente es una cota: `partly evaluated: capture date to date the last handshake`.
 
 #### RouterOS
@@ -2168,11 +2182,18 @@ El de la serie menor conserva el nombre; los demás son `nombre (2)`, `nombre (3
   completa si el nombre entero ya se vio y ningún otro del archivo empieza así (`_is_cut`). En la duda son dos equipos.
 - **Eco cortado** (`_cut_echo`, `_read_cut`). Si tras el prompt hay `$`, el comando se completa solo si lo visible es de un filtro del
   catálogo, y su salida lo confirma (encabezado y `hostname`). Si no, una configuración se lee como parte y lo demás no se lee;
-  siempre con aviso. El trozo visto no se publica: puede ser el de una clave.
+  siempre con aviso. El trozo visto no se publica: puede ser el de una clave. Uno partido en renglones se une antes de leer
+  (`_whole_echoes`).
 - **Texto sin comando** (`_lost_from`). Un prompt con otro texto delante y un comando siempre avisa; la salida se corta ahí solo si ese
   texto se repite en las líneas que siguen, como lo pone un programa de captura. Dos líneas de salida de un equipo sin su comando no
-  se atribuyen a nadie y se avisan. Banners, saludos y syslog no avisan.
-- **Dominio** (`host_key`). No es dominio si su última parte tiene cifras.
+  se atribuyen a nadie y se avisan. Banners, saludos y syslog no avisan. Dentro de un banner que se cierra, un prompt solo
+  avisa, no corta. El texto de 8 bits en un archivo UTF-16 no se lee (`_eight_bit`).
+- **Nombres** (`host_key`, `same_host`). Dos nombres son el mismo equipo si son iguales o uno es el otro con un dominio: lo que
+  sigue trae otro punto y su última parte, letras, o está en `DOMAIN_SUFFIXES`. `same_host` compara nombres enteros
+  (`host_name`); `host_key` puede dejar el dominio a medias. Un nombre con dominio es del más largo de los cortos (`names_of`).
+  `host_key` quita el dominio desde la última parte con cifras o, sin cifras, si termina como un dominio y delante hay una o dos
+  partes. `Run._juntar_nombres` decide con todas las sesiones a la vista. `Run.equipo_de` busca así al equipo que nombran los
+  eventos y el PDF del FMC; con varios candidatos, aparte y con aviso.
 - **Usuario en el prompt.** En ISE, `equipo/usuario#` es el mismo equipo si bajo ese prompt hay una línea que solo escribe ADE-OS.
 - **Equipo que no se conoce.** `UNREAD_PROMPTS` reconoce el prompt de FortiGate, Junos y Huawei: desde ahí nada se lee ni se copia
   hasta el siguiente prompt conocido, y se avisa.
@@ -2314,8 +2335,8 @@ muestras reales que faltan y el detalle de cada formato, en `docs/netcap/SUPUEST
 ### 21.20. Revisión a ciegas
 
 Con la 1.8.0 lista para entregar, quince revisores que no conocían el código la probaron con capturas sintéticas y siete verificadores
-intentaron refutar cada hallazgo. Se corrigieron 33 puntos antes de la entrega; las marcas `rc1` a `rc7` y los `R<nn>-<n>` del código
-vienen de ahí, y cada uno tiene su prueba en `test_rc1` a `test_rc7`:
+intentaron refutar cada hallazgo. Se corrigieron 33 puntos antes de la entrega; cada uno tiene su prueba en `test_rc1` a
+`test_rc7`:
 
 | Rama | Área | Dónde se explica |
 |---|---|---|
@@ -2326,6 +2347,9 @@ vienen de ahí, y cada uno tiene su prueba en `test_rc1` a `test_rc7`:
 | rc5 | Lo que falta por capturar | §21.4 |
 | rc6 | Cisco y Dell | §21.7 |
 | rc7 | Secretos | §20.10 |
+
+Una segunda revisión, más corta, miró lo corregido y las mismas áreas. Sus pruebas están en `test_fx1`, `test_fx3`, `test_fx4`,
+`test_fx5` y `test_rc7`, y lo que cambió se explica en las mismas secciones. El código ya no lleva las claves de esas tareas.
 
 Lo que no se corrigió y puede engañar a quien lee el reporte está en la guía de campo, «Limits». La sintaxis de los equipos se comparó
 de memoria: Dell, FTD y MikroTik siguen sin una captura real.

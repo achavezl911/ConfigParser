@@ -6,7 +6,7 @@ Un argumento que empieza con «-» no es una carpeta: imprime el uso en stderr, 
 
 El zip contiene solo: process.py, process.cmd, process.sh (modo 755), check.py, check.cmd, check.sh
 (modo 755; D44), diagnose.py, diagnose.cmd, diagnose.sh (modo 755; 1.6.1, D79), diagnose_templates.py
-(161-D2), motor/*.py,
+motor/*.py,
 motor/netcap/**/*.py (el paquete de Netcap, recursivo), input/ (vacía), config/ (README.txt, options.ini y *.example.*), README.txt, CAPTURE_COMMANDS.txt (generado de
 COMMAND_CATALOG), FIELD_GUIDE.txt (docs/GUIA_CAMPO.md), ENCRYPTION_RECORD.txt (copia exacta de
 docs/CONSTANCIA_CIFRADO.txt; D48) y SHA256SUMS.txt, dentro de la carpeta ConfigParser_v<versión>/. Es reproducible:
@@ -33,7 +33,7 @@ GUIA = ('FIELD_GUIDE.txt', 'docs/GUIA_CAMPO.md')
 CONSTANCIA = ('ENCRYPTION_RECORD.txt', 'docs/CONSTANCIA_CIFRADO.txt')
 USO = 'Uso: python tools/armar_entrega.py [carpeta_destino]   (sin carpeta: dist/ del repositorio)'
 
-COMANDOS_INTRO = (   # EN-H: en inglés, como missing_commands.txt
+COMANDOS_INTRO = (   # en inglés, como missing_commands.txt
     'Capture commands (ConfigParser %s): read-only, per platform, in the order of the product catalog.\n'
     'None of them changes the configuration or shows secrets, unless its note says so. Capture each command with the\n'
     'device prompt (device# command; on the FTD, > command), one text file per device, and save it in input\\ (the\n'

@@ -144,7 +144,7 @@ def _versiones(dev, c):
     return (1, 2)
 
 
-def _pide_parte(c):
+def pide_parte(c):
     """True si la salida de SA se pidió solo de unos túneles: de los demás no dice nada."""
     return not _DE_TODOS_RE.match(_COMANDO_SA_RE.sub('', c['command'].split('|')[0].strip(), count=1))
 
@@ -248,7 +248,7 @@ def _estado_pares(dev, nombrados):
             # en una salida cortada, otra SA del mismo par puede estar en lo que falta
             (caidos if v['kind'] == 'ipsec sa' else sin_ike).update(pares)
     enteras = [c for c in cmds if c['status'] == 'parsed' and not c.get('filtered') and id(c) not in a_medias and
-               not _pide_parte(c)]
+               not pide_parte(c)]
     caidos = sesion | ((caidos | (sin_ike - con_ike)) - sin_ver)
     probado = any(c['parser'] in _CON_IPSEC for c in enteras)
     return arriba, caidos, sin_ver, set(x for c in enteras for x in _versiones(dev, c)), con_ike, \
@@ -380,7 +380,7 @@ class Vpn(object):
         sin_sa = fuentes.sin_prueba(dev, 'sa')
         # Las salidas pedidas solo de unos túneles, si no hay otra entera
         de_parte = [] if versiones else [c for c in dev.commands if c.get('parser') in SA_PARSERS and c['status'] == 'parsed' and
-                                         not c.get('superseded') and _pide_parte(c)]
+                                         not c.get('superseded') and pide_parte(c)]
         if es_asa and (crypto_peers or tunnel_groups):
             self.cover(did, 'ST-08', True, 'evaluated')
             por_nombre = set(v['interface'] for v in dev.vpn if v['kind'].startswith('l2l') and v['interface'])

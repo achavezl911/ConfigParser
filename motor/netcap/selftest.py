@@ -342,7 +342,7 @@ def _assert_device(check, run, t, did, exp):
 
 
 def _xlsx_sheets(outputs):
-    """{nombre de hoja: XML} del .xlsx de export/ (para las aserciones de C-23..C-25)."""
+    """{nombre de hoja: XML} del .xlsx de export/."""
     pref = [k.split('!')[0] for k in outputs if k.startswith('export/netcap_') and k.endswith('!xl/workbook.xml')]
     if not pref:
         return [], {}

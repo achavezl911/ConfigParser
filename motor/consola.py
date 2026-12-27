@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Copia de la consola en local_only/console.txt (1.6.0, D47).
 
-1.6.1 (161-C): sale de orquestador.py sin cambiar su comportamiento, para que el orquestador quepa en 25.600 bytes
+1.6.1: sale de orquestador.py sin cambiar su comportamiento, para que el orquestador quepa en 25.600 bytes
 con los ganchos de la traza técnica (traza.py).
 """
 

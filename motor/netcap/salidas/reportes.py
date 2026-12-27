@@ -17,8 +17,8 @@ from ..inventario_ip import inventario_linea
 from .exportador import external_rows
 from ..politicas.acp import ACP_PLATFORM_SOURCE
 
-NO_VALIDADO = ' (parser not validated with real output)'   # TX-46: títulos de devices/*.md
-DESDE_ACP = ' (taken from the Access Control Policy PDF)'   # TX-55: equipo de un PDF de ACP sin comandos
+NO_VALIDADO = ' (parser not validated with real output)'   # títulos de devices/*.md
+DESDE_ACP = ' (taken from the Access Control Policy PDF)'   # equipo de un PDF de ACP sin comandos
 
 # =============================================================================
 # REPORTES (Markdown) Y DIAGRAMAS
@@ -550,7 +550,7 @@ TABLE_DESCRIPTIONS = {
     'ntp_associations': 'NTP associations',
     'ospf_lsdb_router': 'OSPF LSDB: router LSAs per link', 'ospf_lsdb_external': 'OSPF LSDB: external LSAs',
     'ip_inventory': 'IP inventory: each IPv4 address of the other tables by device, role and context',
-    # 1.6.1 (TX-35): las tablas que no tenían descripción
+    # 1.6.1: las tablas que no tenían descripción
     'bgp_advertised': 'BGP routes advertised to each neighbor', 'bgp_rib': 'BGP table (RIB) entries',
     'changes': 'changes against the previous run (comparison)', 'failover_events': 'failover history events',
     'finding_items': 'each affected object of each finding', 'interface_errors': 'error counters per interface',

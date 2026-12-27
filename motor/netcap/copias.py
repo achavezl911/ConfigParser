@@ -71,7 +71,7 @@ class Copia(object):
         self.ifaces = {}
         self.leidas = None              # sus líneas, sin las que no se sabe de qué sección son (_ubicar)
         self.reloj = self.cambio = None   # cuándo se capturó (_poner_horas)
-        self.fallas = []                # 1.8.0 (C-18): lo que falló al leerla otra vez, si la primera vez se leyó bien
+        self.fallas = []                # 1.8.0: lo que falló al leerla otra vez, si la primera vez se leyó bien
 
     def cerrar(self, cmd, dev):
         """Con la fila de commands ya hecha: se queda con el bloque y la medida; los registros se vuelven a leer si vale. Los
@@ -492,7 +492,7 @@ def _unir_lineas(dev, despues):
         if 'transport' in campos and (nueva or not otra['transport']):
             otra['ref'] = rec['ref']   # donde se ve lo que se señala
         otra.update((k, rec[k]) for k in campos)
-        clases = rec.get('access_class_all') or []   # C-01: todas, con su sentido; de cada sentido manda la posterior
+        clases = rec.get('access_class_all') or []   # todas, con su sentido; de cada sentido manda la posterior
         otra['access_class_all'] = clases + [x for x in otra.get('access_class_all') or [] if x not in clases and
                                              not (nueva and x[1] in [sentido for _acl, sentido in clases])]
     dev.cfg['lines'] = out

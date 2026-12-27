@@ -32,7 +32,7 @@ PHASE2_TABLES = (('vlans', 'vlans'), ('port_channels', 'port_channels'), ('arp',
 
 
 
-# EN-F1: textos fijos que el programa escribe en value_sanitized de mgmt_plane (una columna con valores de la entrada
+# textos fijos que el programa escribe en value_sanitized de mgmt_plane (una columna con valores de la entrada
 # que el detector de español no revisa celda por celda; tests/test_sin_espanol.py cuenta estos textos por separado)
 TEXTOS_VALOR = {
     'default': '(default)',

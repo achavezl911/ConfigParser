@@ -120,7 +120,7 @@ def _inv_connected(r):
 
 
 class _InvDomains(object):
-    """1.8.0 (C-15): dominio de una dirección o red del inventario. Gana la red más específica entre las filas de networks_map
+    """1.8.0: dominio de una dirección o red del inventario. Gana la red más específica entre las filas de networks_map
     y las redes conectadas de las interfaces con dominio de zones_map (nombre o vrf:); con el mismo largo, la interfaz.
     Cada equipo se mira primero a sí mismo: la interfaz de la fila, luego su VRF, luego las demás. Solo si ninguna red suya
     contiene la dirección valen las interfaces de otros equipos. Una interfaz sin fila en zones_map no tapa a la que la tiene,
@@ -311,6 +311,6 @@ def inventario_resumen(tables):
 
 
 def inventario_linea(tables):
-    h, m, k = inventario_resumen(tables)   # TX-29: singular y plural
+    h, m, k = inventario_resumen(tables)   # singular y plural
     return 'IP inventory: %d unique %s and %d unique %s (%d %s)' % (
         h, 'host' if h == 1 else 'hosts', m, 'network' if m == 1 else 'networks', k, 'row' if k == 1 else 'rows')

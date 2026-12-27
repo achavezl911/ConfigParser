@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Aviso de carpeta sincronizada o de red (1.6.1, 161-B; docs/ARQUITECTURA.md §19, D85).
+"""Aviso de carpeta sincronizada o de red (1.6.1; docs/ARQUITECTURA.md §19, D85).
 
 Heurística sobre la raíz del kit (la ruta tal cual y os.path.realpath):
 - OneDrive: la raíz está bajo el valor de OneDrive, OneDriveCommercial u OneDriveConsumer, tal cual o con
-  os.path.realpath (161-D2: la forma larga de un valor 8.3), con os.path.normcase (sin distinguir mayúsculas en
+  os.path.realpath (la forma larga de un valor 8.3), con os.path.normcase (sin distinguir mayúsculas en
   Windows);
 - un componente de la ruta contiene OneDrive, Google Drive, GoogleDrive, My Drive, Mi unidad, Dropbox, iCloudDrive o
   iCloud Drive (sin distinguir mayúsculas);
@@ -15,7 +15,7 @@ la marca de corrida en curso puede no proteger (algunos recursos compartidos no 
 import os
 
 AVISO = ('Warning [PRE-09]: the ConfigParser folder is in %s. Move it to a local disk that is not synced; this '
-         'run goes on as usual.')   # 161-C: código de motivo
+         'run goes on as usual.')   # código de motivo
 VARIABLES = ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer')
 COMPONENTES = (('onedrive', 'OneDrive'), ('google drive', 'Google Drive'), ('googledrive', 'Google Drive'),
                ('my drive', 'Google Drive'), ('mi unidad', 'Google Drive'), ('dropbox', 'Dropbox'),
@@ -53,7 +53,7 @@ def servicio(raiz, entorno=None):
 
 
 def _real(ruta):
-    """os.path.realpath o la ruta tal cual. 161-D2: en Windows da la forma larga de una ruta 8.3
+    """Os.path.realpath o la ruta tal cual. en Windows da la forma larga de una ruta 8.3
     (USUARI~1), que es como puede venir la variable OneDrive."""
     try:
         return os.path.realpath(ruta)

@@ -27,7 +27,7 @@ def fs_path(path):
     return path
 
 
-# ConfigParser 1.6.1 (W-07): reintentos ante PermissionError, cuando otro programa (antivirus, respaldo) abre un archivo
+# ConfigParser 1.6.1: reintentos ante PermissionError, cuando otro programa (antivirus, respaldo) abre un archivo
 # recién creado sin compartirlo; como el aplicador de parches, RETRY_ATTEMPTS intentos con RETRY_SECONDS entre uno y
 # otro. Netcap no importa time: la pausa la da quien corre (Options.retry_wait); sin ella, un solo intento, como antes.
 RETRY_ATTEMPTS = 5
@@ -56,7 +56,7 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-# ConfigParser 1.6.1 (161-C): observador opcional de la corrida (Options.observer). Netcap no sabe quién lo usa: lo
+# ConfigParser 1.6.1: observador opcional de la corrida (Options.observer). Netcap no sabe quién lo usa: lo
 # llama con el nombre del evento y un dict con estos campos, siempre los mismos. Sin observador, nada cambia.
 # Devuelven algo solo 'carpeta' (el nombre del archivo del observador en local_only/, que el autochequeo de secretos
 # no lee y que no va al paquete), 'error_archivo' y 'excepcion' (una referencia corta para la consola, o None).
@@ -64,10 +64,10 @@ OBSERVER_EVENTS = {
     'carpeta': ('carpeta',),                                       # --output ya preparado
     'inicio_archivo': ('numero', 'extension', 'tamano', 'sha256'),   # antes de leer el archivo número n
     'error_archivo': ('numero', 'excepcion'),                        # excepción atrapada en process_file
-    'error_comando': ('numero', 'excepcion'),                        # 1.6.1 (161-D2): falla de un parser
-    'perfil_archivo': ('numero', 'veredicto', 'conteos'),            # 1.6.1 (161-H): perfil de un texto sin prompts
+    'error_comando': ('numero', 'excepcion'),                        # 1.6.1: falla de un parser
+    'perfil_archivo': ('numero', 'veredicto', 'conteos'),            # 1.6.1: perfil de un texto sin prompts
     'fin_archivo': ('numero', 'estado', 'equipos'),
-    'script_archivo': ('numero', 'estado', 'equipos'),             # 1.6.1 (EN-B3): estado final del modo script
+    'script_archivo': ('numero', 'estado', 'equipos'),             # 1.6.1: estado final del modo script
     'depuracion': ('depurar',),                                      # texto -> texto, la depuración de run.log
     'fatal': ('excepcion',),                                         # FatalError dentro de run_guarded
     'excepcion': ('excepcion',),                                     # excepción inesperada dentro de run_guarded
@@ -188,7 +188,7 @@ def host_key(name):
     parts = n.split('/')
     n = parts[0].rstrip('.')
     ctx = [p for p in parts[1:] if p and p.lower() not in FAILOVER_PROMPT_SEGMENTS]
-    if is_mac_name(n):   # 1.8.0 (D-145): 0011.aabb.cc01 no es un nombre con dominio
+    if is_mac_name(n):   # 1.8.0: 0011.aabb.cc01 no es un nombre con dominio
         return n.lower()
     if not re.match(r'^\d+\.\d+\.\d+\.\d+$', n) and '.' in n:
         n = '.'.join(_without_domain(n.split('.')))

@@ -27,9 +27,9 @@ def _ros_kv(block):
 
 _ROS_CLAVE = r'\.?[\w-]+(?:\.[\w-]+)*='
 _ROS_NUM_RE = re.compile(r'^\s*(\d+)\s+(?:([A-Z*]{1,4}(?:\s[A-Z*]{1,4})*)\s+)?(.*)$')
-# 1.8.0 (D-90): banderas en mayúscula o minúscula ('As', 'DAc', 'D v'), con número o sin él, ante 'clave=' o ';;;'
+# 1.8.0: banderas en mayúscula o minúscula ('As', 'DAc', 'D v'), con número o sin él, ante 'clave=' o ';;;'
 _ROS_BANDERAS_RE = re.compile(r'^\s*(\d+\s+)?([A-Za-z*+]{1,6}(?:\s+[A-Za-z*+]{1,6}){0,3})\s+(?=;;;|' + _ROS_CLAVE + ')')
-# 1.8.0 (D-77): 'print terse' no pone comillas; un nombre llega hasta la clave siguiente
+# 1.8.0: 'print terse' no pone comillas; un nombre llega hasta la clave siguiente
 _ROS_NOMBRE_RE = re.compile(r'(?<!\S)(name|interface|gateway)=([^"\s=][^="]*?)(?=\s+' + _ROS_CLAVE + r'|\s*$)')
 
 
@@ -273,7 +273,7 @@ def _ros_table(block):
 
 
 def _ros_nombre(v):
-    """1.8.0 (D-77): el nombre de una interfaz es toda la columna o todo el valor: 'ENLACE NORTE' no es 'ENLACE'."""
+    """1.8.0: el nombre de una interfaz es toda la columna o todo el valor: 'ENLACE NORTE' no es 'ENLACE'."""
     return ' '.join((v or '').split())
 
 
@@ -293,7 +293,7 @@ def _ros_saltos(cell):
 # que se puede repetir; así el orden de los comandos no cambia el resultado. Al unir archivos la llama la consolidación.
 
 def cierra_snmp(dev):
-    """Las comunidades cuentan si SNMP está encendido (D-104: el equipo sale de fábrica con 'public' y SNMP apagado). Si no
+    """Las comunidades cuentan si SNMP está encendido (el equipo sale de fábrica con 'public' y SNMP apagado). Si no
     se sabe, cuentan y se dice qué capturar. Con dos capturas que se contradicen, gana 'yes'."""
     rows = dev.cfg.get('ros_snmp')
     if not rows:
@@ -495,7 +495,7 @@ def _cierra_direcciones(dev):
 
 
 def _cierra_vlans(dev):
-    """D-90: la misma VLAN en dos puertos son dos interfaces de RouterOS con el mismo número: una fila con los dos nombres
+    """La misma VLAN en dos puertos son dos interfaces de RouterOS con el mismo número: una fila con los dos nombres
     y los dos puertos, ordenados por nombre. 'ros' guarda de dónde sale: [(nombre, puerto, referencia, estado)]."""
     out, by = [], {}
     for v in dev.vlans:
@@ -553,7 +553,7 @@ def _ros_identidad(dev, key, value, ref, shown=True):
 
 def _ros_direccion(dev, iface, ip, plen, flags, ref, pos, export=False):
     """Una dirección de una interfaz. Crea la interfaz, también si está apagada (X), para que no falte en las tablas; cuál es
-    la principal lo decide _cierra_direcciones (D-80)."""
+    la principal lo decide _cierra_direcciones."""
     rec = dev.iface(iface)
     rec['refs'].append(ref)
     if 'I' in flags and 'X' not in flags:
@@ -623,7 +623,7 @@ _ROS_ENCABEZADO = (('sw_version', re.compile(r'^#.*\bby RouterOS (\d\S*)')), ('m
 def parse_ros_export(block, dev, ctx):
     """/export (RouterOS): identidad, direcciones, rutas estáticas, VLAN y si SNMP está encendido. Desde la 1.2.5 va a
     configs_sanitized (redactado; los cuerpos de scripts se redactan enteros), sin alimentar las verificaciones de
-    configuración. Lo que lleva disabled=yes se cuenta, pero no es una dirección ni una ruta (1.8.0, D-80)."""
+    configuración. Lo que lleva disabled=yes se cuenta, pero no es una dirección ni una ruta (1.8.0)."""
     n = 0
     listed, whole = [], True
     ctx.platform('routeros')

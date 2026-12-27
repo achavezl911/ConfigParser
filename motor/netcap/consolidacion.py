@@ -53,7 +53,7 @@ def _merge_vlans(dev):
         access = collections.defaultdict(list)
         trunk = collections.defaultdict(list)
         for rec in dev.ifaces.values():
-            # Una SVI o una subinterfaz tiene VLAN (C-01), pero no es un puerto de ella
+            # Una SVI o una subinterfaz tiene VLAN, pero no es un puerto de ella
             if str(rec.get('vlan', '')).isdigit() and not re.search(r'^vlan ?\d|\.\d+$', rec['interface'], re.I):
                 access[rec['vlan']].append(rec['interface'])
             ta = rec.get('trunk_allowed')
@@ -177,7 +177,7 @@ def _derive_ha(dev):
     u['ha_role'], u['ha_state'] = role, state
     u['ha_source'] = '; '.join(x for x in ('role: ' + role_src if role_src else '',
                                             'state: ' + state_src if state_src else '') if x)
-    # C-16: una referencia por campo cuando salen de archivos distintos
+    # una referencia por campo cuando salen de archivos distintos
     refs = {'serial': u.get('ref', '')}
     prompt_ref = dev.facts.get('ha_prompt_ref', '')
     for fld, src in (('ha_role', role_src), ('ha_state', state_src)):
@@ -255,7 +255,7 @@ def _avisar_nat(run, dev, solo_show):
 
 
 def _plataforma_por_firma(dev):
-    """Plataforma cuando ninguna salida la dice: la de la sintaxis de la configuración, con prompt o sin él (1.8.0, D-63). Con un
+    """Plataforma cuando ninguna salida la dice: la de la sintaxis de la configuración, con prompt o sin él (1.8.0). Con un
     prompt de Cisco basta una señal: un comando que solo existe en ASA, o la línea 'version' de IOS."""
     lineas = [x for cb in dev.config_blocks for x in cb['lines']]
     firma = plataforma_config(lineas)
@@ -484,7 +484,7 @@ def finalize_device(run, dev):
                     if net is not None and ip in net and net.prefixlen < 32:
                         rec['prefix_len'] = net.prefixlen
                         break
-    run.resolver.learn(dev)   # C-15: sus nombres completos y si nombra libremente, para zones_map
+    run.resolver.learn(dev)   # sus nombres completos y si nombra libremente, para zones_map
     for rec in dev.ifaces.values():
         dom, src = run.resolver.resolve_iface(dev.device_id, rec)
         rec['domain'], rec['domain_source'] = dom, src

@@ -429,7 +429,8 @@ seudónimo, con la misma instancia que usa Netcap. Así una IP tiene el mismo se
    seudonimización también busca la forma seudonimizada de cada valor. Decide por posición: si el valor está en la
    misma línea donde estaba en la fuente, es fuga. Ante una fuga borra `export/`, no genera zip, sale con
    **código 3** y la consola solo muestra archivo, línea, tipo y longitud. Un candidato dudoso ya no detiene la corrida:
-   se tapa (`<REDACTED:candidate>`) y se cuenta. El código 3 queda para un valor ya tapado que reaparece, un patrón de
+   se tapa (`<REDACTED:candidate>`) y se cuenta; si no es seguro (`Torre2Norte`) y sigue a la vista en otra parte, hay aviso, código 2 y
+   `Secret check by value: REVIEW`. El código 3 queda para un valor ya tapado que reaparece, un patrón de
    alta confianza o el desborde del registro. También se revisan los nombres de los archivos. Los candidatos salen de los
    dos reconocedores.
 4. **Sin trazas.** Un error inesperado nunca imprime un traceback (podría citar la entrada): solo el tipo y el

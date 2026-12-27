@@ -268,7 +268,7 @@ def _config_kind(top, first, interfaces):
 def command_shape(kind, cmd):
     """El «comando» (no vacío) de un texto con forma de prompt tiene forma de comando. Si no, no es un prompt: rutas
     de FRR ('K>* 0.0.0.0/0 via ...'), encabezados de tabla con el hostname de fábrica ('Switch#   Role  Mac Address').
-    La usan FileProcessor._accept y el perfil de estructura (perfil.py, 161-H)."""
+    La usan FileProcessor._accept y el perfil de estructura (perfil.py)."""
     return ((cmd[0].isalpha() or cmd[0] in '/?!') and
             not (cmd[0].isupper() and not KNOWN_COMMAND_RE.match(cmd) and find_parser(kind, cmd.lower())[0] is None
                  and not CONTROL_COMMAND_RE.match(cmd.lower())))
@@ -341,7 +341,7 @@ class ParseContext(object):
 
 
 def publish_config_command(cmd):
-    """Texto publicable de un comando tecleado en modo configuración (S-06): solo el verbo. IOS acepta
+    """Texto publicable de un comando tecleado en modo configuración: solo el verbo. IOS acepta
     abreviaturas y argumentos posicionales, así que el resto del comando puede llevar un secreto que ninguna regla
     reconoce. 'do <comando>' conserva el comando, sin el patrón de sus filtros."""
     c = cmd.strip()
@@ -700,7 +700,7 @@ class FileProcessor(object):
             info.message = (info.message + '; ' if info.message else '') + note
             self.run.warn('File %s: %s' % (info.name, note))
         if info.modifying_commands:
-            # Solo conteo y números de línea: el texto de un comando tecleado puede llevar un secreto (S-07)
+            # Solo conteo y números de línea: el texto de un comando tecleado puede llevar un secreto
             lines = [ln for _c, ln in info.modifying_commands]
             note = ('the capture includes %d command(s) that change the device (not read-only), on line(s) '
                     '%s%s' % (len(lines), ', '.join(str(x) for x in lines[:10]),
@@ -1720,7 +1720,7 @@ class FileProcessor(object):
                              % (b.parser_name, b.ref(), type(exc).__name__))
                 dev.notes.append(('parser_error', b.ref(), b.parser_name, type(exc).__name__))
                 records = 0
-                # 1.6.1 (161-D2, D78): tipo, referencia, huella y pila a la traza; sin observador, nada cambia
+                # 1.6.1 (D78): tipo, referencia, huella y pila a la traza; sin observador, nada cambia
                 observe(getattr(self.run, 'opts', None), 'error_comando', numero=len(getattr(self.run, 'files', ())),
                         excepcion=exc)
         else:

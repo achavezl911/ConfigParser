@@ -65,7 +65,7 @@ class CheckEngine(Administracion, Cortafuegos, AccesoOT, Nat, Eventos, Tuneles, 
                               'reason': reason})
 
     def say_saved(self, devices):
-        """1.8.0 (M2): sin una configuración en uso se evalúa la guardada; si está cortada, por lo que no alcanza a mostrar. Lo dicen
+        """1.8.0: sin una configuración en uso se evalúa la guardada; si está cortada, por lo que no alcanza a mostrar. Lo dicen
         las verificaciones que la miran y los hallazgos que salen de ella."""
         for dev in devices:
             dice = [t for k, t in (('config_saved', fuentes.DE_GUARDADA), ('config_saved_rest', fuentes.RESTO_GUARDADA)) if k in dev.flags]
@@ -79,7 +79,7 @@ class CheckEngine(Administracion, Cortafuegos, AccesoOT, Nat, Eventos, Tuneles, 
                     f['description'] += fuentes.EN_GUARDADA
 
     def say_unread(self, devices):
-        """1.8.0 (D-66, D-114, D-132): una verificación sin evaluar nombra los comandos que se capturaron con su dato y que ningún
+        """1.8.0: una verificación sin evaluar nombra los comandos que se capturaron con su dato y que ningún
         lector leyó: sin eso, el motivo diría que faltan. Un show tech-support que no se pudo separar los trae todos. Si el motivo es
         el filtro de la configuración, no dice que falte un comando, y con él se pide su salida (comandos_faltantes)."""
         by = dict((d.device_id, d) for d in devices)
@@ -99,7 +99,7 @@ class CheckEngine(Administracion, Cortafuegos, AccesoOT, Nat, Eventos, Tuneles, 
                 c['reason'] += '; captured but not read: ' + ', '.join(faltan)
 
     def settle(self, devices):
-        """1.8.0 (M3): una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
+        """1.8.0: una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
         que no se evaluó porque «no hay» algo, o que ya quedó en parte por una regla o un registro sin leer, nombra también la
         salida a la que le falta una parte (fuentes.impiden)."""
         by = dict((d.device_id, d) for d in devices)
@@ -166,7 +166,7 @@ class CheckEngine(Administracion, Cortafuegos, AccesoOT, Nat, Eventos, Tuneles, 
         did = dev.device_id
         by_type = collections.OrderedDict()
         for file_name, line, rtype, klass in dev.redactions:
-            # C-05: el digest MD5 de VTP es derivado (no un secreto en claro): se redacta pero no cuenta en SEC-01
+            # el digest MD5 de VTP es derivado (no un secreto en claro): se redacta pero no cuenta en SEC-01
             if klass == CLASS_SECRET and rtype not in SEC01_EXCLUDED_TYPES:
                 by_type.setdefault(rtype, []).append(ref(file_name, line))
         # 1.6.1: lo que podría ser un nombre no es un secreto hallado ni prueba de que se revisó una configuración
@@ -194,7 +194,7 @@ def _any_any_dudosa(v):
 
 
 def tech_sin_leer(run, dev):
-    """1.8.0 (D-66): los show tech-support cuyo texto no se pudo separar. Con los guiones de siempre, el formato se conoce; con los
+    """1.8.0: los show tech-support cuyo texto no se pudo separar. Con los guiones de siempre, el formato se conoce; con los
     acentos graves de NX-OS [supuesto] hacen falta dos secciones con lector; sin ningún encabezado, no se leyó nada."""
     out = []
     tech = [c for c in dev.commands if c['status'] == 'control' and is_show_tech(c['command']) and not re.search(r'[|>]', c['command'])]
@@ -212,7 +212,7 @@ def tech_sin_leer(run, dev):
 
 
 def hallazgos_de(run, dev, parte):
-    """1.8.0 (M2): cuántos hallazgos da por sí sola una captura, por gravedad, para elegir entre dos que se contradicen cuando no se
+    """1.8.0: cuántos hallazgos da por sí sola una captura, por gravedad, para elegir entre dos que se contradicen cuando no se
     sabe cuál es posterior. `parte` es un equipo que solo la leyó a ella; lo demás sale del equipo."""
     parte.device_id = dev.device_id
     if parte.config_blocks:
@@ -223,7 +223,7 @@ def hallazgos_de(run, dev, parte):
         parte.config_blocks, parte.objects = dev.config_blocks, dev.objects
     parte.prompt_families, parte.platform_hits = dev.prompt_families, dev.platform_hits | parte.platform_hits
     parte.platform = determine_platform(parte)
-    dev.platform = parte.platform   # C-15: con esto se leen sus filas de zones_map; finalize_device repite las dos cosas
+    dev.platform = parte.platform   # con esto se leen sus filas de zones_map; finalize_device repite las dos cosas
     run.resolver.learn(dev)
     for rec in parte.ifaces.values():
         rec['domain'], rec['domain_source'] = run.resolver.resolve_iface(dev.device_id, rec)
@@ -264,7 +264,7 @@ def evaluate_checks(run, devices, flows):
                     if v['object'] == f['object'] and v['name']:
                         for t in targets:
                             fw01_by_dev[t].add(v['name'])
-    # 1.8.0 (C-18): cada grupo de cada equipo, con resguardo: si uno falla, lo suyo no queda evaluado y los demás siguen
+    # 1.8.0: cada grupo de cada equipo, con resguardo: si uno falla, lo suyo no queda evaluado y los demás siguen
     con_eventos = set(r['device_id'] for r in flows)
     for dev in devices:
         did = dev.device_id

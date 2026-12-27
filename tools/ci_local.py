@@ -16,14 +16,14 @@ Pasos, todos con el mismo intérprete (sys.executable):
      captura sintética de comprobar en input/, y corre process.py: código 0 o 2 y un export.zip.age que empieza
      con «age-encryption.org/v1», con su .sha256 (que debe coincidir) y sin .tmp; tools/descifrar.py lo abre con
      la identidad, comprueba export.zip.sha256 y lo descifrado es igual a export.zip.
-  7. parche (161-F, EP12 y EP15): tests/test_parche_invariante.py, sin omitir: kit base sintético de b714045, parche
+  7. parche: tests/test_parche_invariante.py, sin omitir: kit base sintético de b714045, parche
      de tools/armar_parche.py aplicado con apply_patch.sh, igual al kit completo destino; y la cadena.
 
 Cada paso es una función que devuelve (bien, detalle); un paso que falla no impide correr los demás. Las carpetas
 temporales se borran al terminar. Imprime un resumen «paso: OK/FALLA» y devuelve 0 solo si todos pasan.
 Los procesos hijos escriben su consola en UTF-8 (PYTHONIOENCODING) para que la salida capturada se lea igual en
 Linux y en Windows; no cambia la codificación de los archivos que leen o escriben. Llevan CONFIGPARSER_CI_LOCAL=1: las
-pruebas del aplicador de parches que necesitan la base 1.6.0 (historia de git) fallan en lugar de omitirse (161-E1).
+pruebas del aplicador de parches que necesitan la base 1.6.0 (historia de git) fallan en lugar de omitirse.
 """
 
 import contextlib
@@ -57,7 +57,7 @@ def temporal():
 
 def correr(args, cwd=RAIZ):
     """Corre [sys.executable] + args; devuelve (código, salida combinada como texto)."""
-    env = dict(os.environ, PYTHONIOENCODING='utf-8', CONFIGPARSER_CI_LOCAL='1')   # 161-E1: sin omitir el parche
+    env = dict(os.environ, PYTHONIOENCODING='utf-8', CONFIGPARSER_CI_LOCAL='1')   # sin omitir el parche
     r = subprocess.run([sys.executable] + list(args), cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=LIMITE_S)
     return r.returncode, r.stdout.decode('utf-8', 'replace')
@@ -147,7 +147,7 @@ def paso_comprobar():
         problemas = []
         if codigo != 0:
             problemas.append('código %d' % codigo)
-        if not _ultima(salida, 'READY:'):   # EN-D: antes «LISTO:»
+        if not _ultima(salida, 'READY:'):   # antes «LISTO:»
             problemas.append('sin «READY»')
         if len(zips) != 1:
             problemas.append('%d export.zip' % len(zips))
@@ -246,7 +246,7 @@ def paso_cifrado():
             problemas += _descifrar(identidad, ages[0], os.path.join(tmp, 'descifrado.zip'))
         if glob.glob(os.path.join(raiz, 'output', '*', '*.tmp')):
             problemas.append('quedó un .tmp')
-        if not _ultima(salida, 'Encryption: export.zip.age'):   # EN-D
+        if not _ultima(salida, 'Encryption: export.zip.age'):
             problemas.append('sin la línea «Encryption: export.zip.age»')
         if problemas:
             _mostrar('process.py (cifrado)', salida)
@@ -256,7 +256,7 @@ def paso_cifrado():
 
 
 def paso_parche():
-    """161-F: el invariante del parche (EP12) y la cadena (EP15); con CONFIGPARSER_CI_LOCAL=1 no se omiten."""
+    """El invariante del parche y la cadena; con CONFIGPARSER_CI_LOCAL=1 no se omiten."""
     codigo, salida = correr(['-m', 'unittest', '-v', 'tests.test_parche_invariante'])
     hechos = [e for e in ('test_ep12', 'test_ep15')
               if any(ln.startswith(e) and ln.rstrip().endswith('... ok') for ln in salida.splitlines())]

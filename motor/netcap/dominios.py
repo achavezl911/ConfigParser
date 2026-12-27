@@ -85,7 +85,7 @@ class DomainResolver(object):
     def __init__(self, zones_rows, network_rows):
         self.rows = [(_full_name(dev), _device(dev), name, dom, dev) for dev, name, dom in zones_rows]
         self._keys = [iface_key(r[2]) for r in self.rows]
-        self.same_name = {}   # C-14: equipo separado de otro con su mismo nombre ('sw1 (2)') -> ese nombre, el de sus filas
+        self.same_name = {}   # equipo separado de otro con su mismo nombre ('sw1 (2)') -> ese nombre, el de sus filas
         self._names = {}   # device_id -> nombres completos con los que se capturó
         self._free = set()   # equipos donde el nombre de una interfaz es libre
         self.used = set()   # posición en rows y redes de nets que coincidieron con algo

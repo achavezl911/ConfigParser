@@ -79,6 +79,20 @@ class TestIpsecDeIos(_Faltan):
                   '        Active SAs: 2, origin: crypto map\n\n')
         self.assertEqual(self.ipsec(ios(conf, sesion)), [])   # dice el estado de IKE y el de IPsec
 
+    def test_la_salida_de_un_solo_par_no_vale_por_la_entera(self):
+        def sa(cmd):
+            return cmd, ('\ninterface: GigabitEthernet0/1\n    Crypto map tag: CM, local addr 10.95.0.1\n\n   current_peer 198.51.100.7 port 500\n'
+                         '     local crypto endpt.: 10.95.0.1, remote crypto endpt.: 198.51.100.7\n     inbound esp sas:\n'
+                         '      spi: 0x1A2B3C4D(439041101)\n        Status: ACTIVE(ACTIVE)\n\n')
+        conf, entera, parte = (FILTRO, config(V1 + MAPA)), sa('show crypto ipsec sa'), sa('show crypto ipsec sa peer 198.51.100.7')
+        filas = self.filas(ios(conf, parte))
+        self.assertIn('; only a part of it was captured', filas['show crypto ipsec sa']['reason'])
+        self.assertNotIn('only a part', filas['show crypto isakmp sa']['reason'])
+        for salidas in ((entera,), (sa('show crypto ipsec sa detail'),), (parte, entera), (entera, parte)):
+            self.assertEqual(self.ipsec(ios(conf, *salidas)), ['show crypto isakmp sa'], salidas)
+        sesion = 'Crypto session current status\n\nInterface: GigabitEthernet0/1\nSession status: UP-ACTIVE\nPeer: 198.51.100.7 port 500\n\n'
+        self.assertEqual(self.ipsec(ios(conf, ('show crypto session remote 198.51.100.7', sesion))), list(IPSEC[::2]))
+
     def test_sin_configuracion_con_condicion(self):
         filas = self.filas(ios())
         self.assertEqual(set(filas[c]['condition'] for c in IPSEC), set(['if the device runs IPsec']))

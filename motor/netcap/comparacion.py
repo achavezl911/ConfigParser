@@ -30,7 +30,7 @@ DIFF_KEYS = [
 ]
 DIFF_CAP = 5000
 
-# 1.8.0 (C-17): lo que --diff no compara. Se dice siempre, en la consola y en la primera fila de changes.csv
+# 1.8.0: lo que --diff no compara. Se dice siempre, en la consola y en la primera fila de changes.csv
 NOT_COMPARED = ('Not compared: policy rules, management plane, objects, VLANs, units, port channels, rule order and '
                 'inactive state in ASA access lists.')
 # Tablas que la comparación lee del paquete anterior: sin una de ellas no se compara nada
@@ -43,14 +43,14 @@ class PreviousPackage(dict):
 
 def _csv_rows(fh):
     """Filas de una tabla, o None si el archivo no tiene ni encabezado."""
-    csv.field_size_limit(min(sys.maxsize, 2 ** 31 - 1))   # D-147: como en corrida.py, una celda de más de 128 KB
+    csv.field_size_limit(min(sys.maxsize, 2 ** 31 - 1))   # como en corrida.py, una celda de más de 128 KB
     reader = csv.DictReader(fh)
     return None if reader.fieldnames is None else list(reader)
 
 
 def _read_previous_tables(path):
     """Tablas CSV de una corrida previa: carpeta export/, carpeta de salida o export.zip. Si falta alguna de
-    REQUIRED_TABLES (D-146), FatalError con sus nombres."""
+    REQUIRED_TABLES, FatalError con sus nombres."""
     out = PreviousPackage()
     p = path
     if os.path.isdir(fs_path(p)) and os.path.isdir(fs_path(os.path.join(p, 'export'))):
@@ -72,7 +72,7 @@ def _read_previous_tables(path):
         raise FatalError('--diff must be the export/ folder (or the output folder) or export.zip of a previous run.')
     for name in [n for n in out if out[n] is None]:   # un archivo vacío no es una tabla sin filas
         del out[name]
-    for viejo, nuevo in LEGACY_TABLES.items():   # EN-P3: paquete 1.6.0 o 1.6.1 anterior al cambio de nombres
+    for viejo, nuevo in LEGACY_TABLES.items():   # paquete 1.6.0 o 1.6.1 anterior al cambio de nombres
         if viejo in out and nuevo not in out:
             out[nuevo] = out.pop(viejo)
     if 'finding_items' not in out and 'findings' in out:
@@ -84,16 +84,16 @@ def _read_previous_tables(path):
     return out
 
 
-# EN-P3: tablas con nombre en español en un paquete anterior (1.6.0 y 1.6.1 antes de EN-P3) -> nombre de hoy
+# tablas con nombre en español en un paquete anterior (1.6.0 y las primeras 1.6.1) -> nombre de hoy
 LEGACY_TABLES = {'cambios': 'changes', 'inventario_ip': 'ip_inventory'}
 
 
-# EN-Q1: columnas con nombre en español en un paquete 1.6.0 o anterior -> nombre de hoy, por tabla. Solo las que lee
+# columnas con nombre en español en un paquete 1.6.0 o anterior -> nombre de hoy, por tabla. Solo las que lee
 # diff_rows; se traducen antes que LEGACY_VALUES, que ya usa los nombres de hoy.
 LEGACY_COLUMNS = {'routes': {'fuente': 'data_source'}}
 
 
-# EN-F1: valores de una exportación previa (1.6.0 o anterior) en español que la 1.6.1 escribe en inglés. Se traducen
+# valores de una exportación previa (1.6.0 o anterior) en español que la 1.6.1 escribe en inglés. Se traducen
 # al leerla para que --diff no informe como cambio la sola traducción. Por tabla: {campo: {valor viejo: valor nuevo}}.
 LEGACY_VALUES = {
     'finding_items': {
@@ -104,21 +104,21 @@ LEGACY_VALUES = {
     },
     'vpn_peers': {'state': {'conectado': 'connected', 'instalada': 'installed', 'configurado': 'configured',
                             'sin handshake': 'no handshake'}},
-    # EN-F3: tabla de ruteo de la configuración, origen del dato y NAT 'masquerade' de EdgeOS
+    # tabla de ruteo de la configuración, origen del dato y NAT 'masquerade' de EdgeOS
     'routes': {'table': {'config_estatica': 'static_config'}, 'data_source': {'ejecucion': 'runtime'}},
     'nat_rules': {'translated': {'interfaz': 'interface'}},
 }
 LEGACY_PATTERNS = {   # (tabla, campo): [(regex, reemplazo)]
-    # EN-Q2: regla de pfSense sin etiqueta ('pf regla 12')
+    # regla de pfSense sin etiqueta ('pf regla 12')
     ('finding_items', 'object'): [(re.compile(r'^rol '), 'role '), (re.compile(r'^pf regla (?=\d+$)'), 'pf rule ')],
     ('vpn_peers', 'state'): [(re.compile(r'^último handshake '), 'last handshake '),
                              (re.compile(r'túnel '), 'tunnel ')],
-    # EN-F3: grupos HSRP/VRRP ('grupo 10', 'activo=<ip>; standby=<ip>')
-    # EN-Q2: y dominio vPC/VLT ('dominio 10')
+    # grupos HSRP/VRRP ('grupo 10', 'activo=<ip>; standby=<ip>')
+    # y dominio vPC/VLT ('dominio 10')
     ('neighbors', 'neighbor_id'): [(re.compile(r'^grupo (?=\S+$)'), 'group '),
                                    (re.compile(r'^dominio (?=\S+$)'), 'domain ')],
     ('neighbors', 'remote_name'): [(re.compile(r'^activo=(?=\S*; standby=)'), 'active=')],
-    # EN-Q2: 'redundancia sso' (show redundancy) y 'trunk (permitidas 10,20)' (show interfaces trunk)
+    # 'redundancia sso' (show redundancy) y 'trunk (permitidas 10,20)' (show interfaces trunk)
     ('devices', 'ha_mode'): [(re.compile(r'^redundancia '), 'redundancy ')],
     ('interfaces', 'vlan'): [(re.compile(r'^trunk \(permitidas (?=\S+\)$)'), 'trunk (allowed ')],
 }
@@ -193,7 +193,7 @@ def _parejas(viejas, nuevas, cambios):
     return zip(viejas + [None] * (n - len(viejas)), resto + [None] * (n - len(resto)))
 
 
-# D-148: la hora del último saludo de WireGuard cambia en cada captura; que haya saludo o no, sí es un cambio
+# la hora del último saludo de WireGuard cambia en cada captura; que haya saludo o no, sí es un cambio
 _HANDSHAKE_RE = re.compile(r'^last handshake \d.*$')
 
 
@@ -252,7 +252,7 @@ def _same_command(a, b):
 
 
 class _Evaluated(object):
-    """D-146: si un hallazgo que ya no sale se puede dar por eliminado. No se puede si su equipo no está en esta
+    """Si un hallazgo que ya no sale se puede dar por eliminado. No se puede si su equipo no está en esta
     corrida, si checks_coverage dice que su verificación no se evaluó (o solo en parte) o si no se capturó completo el
     comando del que salió. Lo último hace falta porque una verificación con varias fuentes cuenta como evaluada con una
     sola. ST-03 cita una fuente del puerto, que puede no ser la de su estado: cuentan todas las que tenía el puerto,

@@ -12,7 +12,7 @@ from .ipv4 import IPV4_RE, is_contiguous_mask, is_contiguous_wildcard
 # SEUDONIMIZACIÓN (sección 7)
 # =============================================================================
 
-# 1.8.0 (D-152): una IPv4 también se escribe con guiones (10-0-0-1), con ceros (010.000.000.001) o pegada a otro número
+# 1.8.0: una IPv4 también se escribe con guiones (10-0-0-1), con ceros (010.000.000.001) o pegada a otro número
 # (10.0.0.1.2026.log, 2026-12-26-10-0-0-1). Por eso se mira la serie entera de números con un mismo separador, no solo
 # cuatro números sueltos, y ante la duda se tapa. Lo que se reconoce como otra cosa se deja: fecha, OID, MAC, versión.
 _SERIES = tuple((sep, re.compile(r'(?<![0-9])[0-9]+(?:%s[0-9]+){3,}' % re.escape(sep))) for sep in '._-')

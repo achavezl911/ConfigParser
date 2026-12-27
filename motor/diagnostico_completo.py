@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Parte completa del diagnóstico (1.6.1, 161-D2; docs/ARQUITECTURA.md §19, D80 y D81).
+"""Parte completa del diagnóstico (1.6.1; docs/ARQUITECTURA.md §19, D80 y D81).
 
 diagnose.py importa este módulo solo con la copia íntegra y sin diario de parche. Cada sección recibe (raiz, ctx)
 y devuelve líneas armadas con ctx['L'] (las plantillas de diagnose_templates.py, que diagnose.py vuelve a
@@ -10,7 +10,7 @@ lo que no se puede leer sale como código de motivo, tipo de excepción o «line
 - configuracion: cada archivo conocido de config/ (y output/pseudonym_key.txt) con su código de motivo, de las
   funciones del producto (orquestador.validar_mapa, leer_opciones, leer_esperados y validar_llave;
   previa.destinatarios). Los demás archivos de config/ se cuentan. De age_recipients.txt: cuántas llaves y los
-  últimos 8 caracteres de cada llave válida (cifrado.llave_publica); de una línea no válida, solo el código. EN-P2:
+  últimos 8 caracteres de cada llave válida (cifrado.llave_publica); de una línea no válida, solo el código. Además:
   los nombres de la 1.6.0 que se encuentren (previa.nombres_viejos, CFG-11), uno por línea, sin detenerse.
 - corridas: local_only/trace.txt de las CORRIDAS corridas más recientes (carpetas <AAAAMMDD_HHMMSS>[_n] de
   output/; nunca check_* ni diagnose_*; en el zip, bajo RUNS/) con su código final, y output/last_error.txt. Se
@@ -19,7 +19,7 @@ lo que no se puede leer sale como código de motivo, tipo de excepción o «line
   código de salida y su código de motivo. Después borra su carpeta, con resguardo (borrar_autoprueba).
 - cifrar_zip (D80): diagnostic.zip -> diagnostic.zip.age, verificado de ida y vuelta; luego borra el zip en claro.
 
-Tiempo (EG12): corridas y autoprueba miran el mismo presupuesto que la entrada (ctx['inicio'], ctx['presupuesto']).
+Tiempo: corridas y autoprueba miran el mismo presupuesto que la entrada (ctx['inicio'], ctx['presupuesto']).
 """
 
 import datetime
@@ -46,7 +46,7 @@ LLAVE = 'output/' + orquestador.LLAVE
 CODIGO_LLAVE = 'PRE-05'   # una línea de age_recipients.txt que no es una llave válida
 LLAVES_MAX, LLAVES_BYTES = 30, 1 << 20   # llaves con detalle y bytes leídos del archivo
 CORRIDAS = 3
-RUNS = 'runs'   # EN-P4b: carpeta de las trazas en el zip del diagnóstico (antes corridas/)
+RUNS = 'runs'   # carpeta de las trazas en el zip del diagnóstico (antes corridas/)
 CORRIDA = re.compile(r'([0-9]{8}_[0-9]{6})(?:_([0-9]+))?\Z')
 TRAZA_MAX = 4 << 20   # de una traza más grande se leen los últimos TRAZA_MAX bytes
 MARCA = 'diagnose_selftest.txt'
@@ -79,7 +79,7 @@ def configuracion(raiz, ctx):
         lineas.append(_estado(ctx, nombre, presente, validar and (lambda v=validar, n=nombre: v(carpeta, n))))
     llave = J(raiz, 'output', orquestador.LLAVE)
     lineas.append(_estado(ctx, LLAVE, os.path.isfile(llave), lambda: orquestador.validar_llave(llave)))
-    viejos = previa.nombres_viejos(raiz)   # EN-P2 (R4): process y check se detienen (CFG-11); aquí solo se listan
+    viejos = previa.nombres_viejos(raiz)   # process y check se detienen (CFG-11); aquí solo se listan
     nuestros = CONFIG + tuple(v[len('config/'):] for v, _, _ in viejos if v.startswith('config/'))
     otros = [n for n in os.listdir(carpeta) if n not in nuestros] if os.path.isdir(carpeta) else []
     return lineas + [L('cfg_otros', len(otros))] + [L('cfg_viejo', v, n) for v, n, _ in viejos]
@@ -224,7 +224,7 @@ def _archivo(ruta, rutas, raiz):
     """El archivo de una ruta de la pila, del producto (en rutas) o de la biblioteca estándar; None si no vale."""
     if ruta.startswith('<python>/'):
         miembros = traza.miembros_stdlib()
-        if miembros:   # W-02: Python embebible; el módulo es un miembro de pythonNN.zip (.py o .pyc), sin isfile
+        if miembros:   # Python embebible; el módulo es un miembro de pythonNN.zip (.py o .pyc), sin isfile
             rel = ruta[9:]
             return next(((traza.STDLIB, m) for m in (rel + '.py', rel + '.pyc', rel + '/__init__.py',
                                                      rel + '/__init__.pyc') if m in miembros), None)
@@ -237,7 +237,7 @@ def _definida(archivo, funcion):
     """La función (o clase) está definida en el archivo: se busca «def»/«class» con ese nombre."""
     if archivo not in _DEFINIDAS:
         try:
-            if isinstance(archivo, tuple):   # W-02: (pythonNN.zip, miembro)
+            if isinstance(archivo, tuple):   # (pythonNN.zip, miembro)
                 _DEFINIDAS[archivo] = _definidas_zip(*archivo)
             else:
                 with open(archivo, encoding='utf-8', errors='replace') as fh:
@@ -248,7 +248,7 @@ def _definida(archivo, funcion):
 
 
 def _definidas_zip(zip_, miembro):
-    """W-02: los nombres definidos en un miembro del zip de la biblioteca: «def»/«class» del .py o, en un .pyc, los
+    """Los nombres definidos en un miembro del zip de la biblioteca: «def»/«class» del .py o, en un .pyc, los
     nombres ASCII cortos que guarda (TYPE_SHORT_ASCII de marshal, con y sin FLAG_REF: tipo, largo y bytes). En un
     .pyc el nombre de la función está siempre así; sin marshal (prohibido en el producto)."""
     with zipfile.ZipFile(zip_) as zf:

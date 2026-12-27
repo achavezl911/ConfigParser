@@ -52,7 +52,7 @@ def iface_key(name):
     return re.sub(r'^management(?=\d)', 'mgmt', expand_iface(name).lower())
 
 
-# 1.8.0 (D-123): lo que quiere decir cada palabra con que un equipo da el estado de un puerto. NX-OS las corta en la novena
+# 1.8.0: lo que quiere decir cada palabra con que un equipo da el estado de un puerto. NX-OS las corta en la novena
 # letra: 'notconnec', 'xcvrAbsen', 'linkFlapE'. 'monitoring' (destino de SPAN) e 'invalid' (RouterOS) no son ni arriba ni caído.
 _OPER_WORDS = {
     'up': ('up', 'connected'),

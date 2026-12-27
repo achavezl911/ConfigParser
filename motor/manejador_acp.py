@@ -16,7 +16,7 @@ from . import acp_politica
 from . import fmc_acp
 from .netcap_parser import es_clave, partes_depurables, safe_name, tapar_con_lector, tapar_nombre, ver
 
-# Estado de validación de fmc_acp.status_of -> carga['estado'] (EN-F1: el valor interno es el mismo que se muestra
+# Estado de validación de fmc_acp.status_of -> carga['estado'] (el valor interno es el mismo que se muestra
 # en la consola, files.csv y el reporte)
 ESTADOS = (('OK', 'OK'), ('ADVERTENCIA', 'WARNING'), ('ERROR', 'ERROR'))
 TITULO_ACP = 'access control policy report'

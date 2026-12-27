@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Plantillas y validador de diagnose.py (1.6.1; 161-D1, separado en 161-D2; docs/ARQUITECTURA.md §19, D81).
+"""Plantillas y validador de diagnose.py (1.6.1; docs/ARQUITECTURA.md §19, D81).
 
 Toda línea que diagnose.py escribe o copia del disco casa con una plantilla de PLANTILLAS (o PLANTILLAS_REGISTRO,
-el registro del aplicador de 161-E) cuyos huecos son tipados (HUECOS). Solo biblioteca estándar y nunca motor/: se
+el registro del aplicador de parches) cuyos huecos son tipados (HUECOS). Solo biblioteca estándar y nunca motor/: se
 importa también con la copia dañada o con un parche a medio aplicar. Solo lo importa diagnose.py (excepción
 declarada en tests/test_modulos.py). Las plantillas solo se agregan entre versiones.
 """
@@ -21,11 +21,11 @@ EXCEPCIONES = frozenset([n for n, v in vars(sys.modules['builtins']).items()
                          if isinstance(v, type) and issubclass(v, BaseException)] + [
     'zipfile.BadZipFile', 'json.decoder.JSONDecodeError', 'shutil.Error', 'zlib.error',
     'ErrorConfig', 'FatalError', 'ErrorVerificacion', 'ErrorDestinatarios', 'ErrorAutoprueba', 'OtherException',
-    'ErrorParche', 'FuenteDanada', 'FallaVerificacion'])   # 161-E1: las del aplicador de parches
-# 161-D2: archivos conocidos de config/ (y la llave de seudónimos de output/), en el orden del paquete
+    'ErrorParche', 'FuenteDanada', 'FallaVerificacion'])   # las del aplicador de parches
+# archivos conocidos de config/ (y la llave de seudónimos de output/), en el orden del paquete
 CONFIG = ('zones_map.csv', 'networks_map.csv', 'lifecycle.csv', 'manuf.txt', 'logo.png', 'options.ini',
           'age_recipients.txt', 'expected_devices.txt', 'output/pseudonym_key.txt')
-# EN-P2 (R4): (nombre de la 1.6.0, nombre nuevo); copia de motor/previa.NOMBRES_VIEJOS (una prueba fija que son iguales)
+# (nombre de la 1.6.0, nombre nuevo); copia de motor/previa.NOMBRES_VIEJOS (una prueba fija que son iguales)
 NOMBRES_VIEJOS = (('config/opciones.ini', 'config/options.ini'),
                   ('config/age_destinatarios.txt', 'config/age_recipients.txt'),
                   ('config/equipos_esperados.txt', 'config/expected_devices.txt'),
@@ -60,14 +60,14 @@ HUECOS = {
     'pregunta': 'REPAIR|run in progress', 'respuesta': 'accepted|rejected',
     'accion': 'verified|backed up|replaced|added|removed|set aside|mismatch|missing',
     'resultado': 'applied|reverted|already applied|repaired|no changes|locked|terminal state',
-    # 161-D2: configuración, corridas y autoprueba
+    # configuración, corridas y autoprueba
     'archivo_config': _alt(CONFIG), 'estado_config': 'valid|present|not present',
-    'nombre_viejo': _alt(v for v, _ in NOMBRES_VIEJOS), 'nombre_nuevo': _alt(n for _, n in NOMBRES_VIEJOS),   # EN-P2
+    'nombre_viejo': _alt(v for v, _ in NOMBRES_VIEJOS), 'nombre_nuevo': _alt(n for _, n in NOMBRES_VIEJOS),
     'llave8': '[02-9ac-hj-np-z]{8}',   # alfabeto bech32: los últimos 8 caracteres de una llave age válida
     'corrida': '[0-9]{8}_[0-9]{6}(?:_[0-9]+)?', 'final': '-?[0-9]+|unknown|no final line',
 }
 _RUTA = re.compile('(?:%s)\\Z' % HUECOS['ruta'])
-PLANTILLAS = (   # EN-G: en inglés
+PLANTILLAS = (   # en inglés
     ('titulo', 'ConfigParser diagnostic · {fecha}'),
     ('modo', 'Mode: standalone, without importing the engine · {modo}'),
     ('modo_completo', 'Mode: full, with the engine · intact copy'),
@@ -79,7 +79,7 @@ PLANTILLAS = (   # EN-G: en inglés
     ('ruta', 'Integrity: {estado_ruta} {ruta}'),
     ('ilegibles', 'Integrity: unreadable lists: {n}'),
     ('sobrantes', 'Integrity: extra files {sobrantes}'),
-    ('parche_extraido', 'Integrity: extracted patch folders: {n}'),   # 161-G
+    ('parche_extraido', 'Integrity: extracted patch folders: {n}'),
     ('python', 'Kit Python: {carpeta_python} {estado_python}'),
     ('diario_no', 'Patch journal: none'),
     ('diario', 'Patch journal: patch {parche} · direction {sentido} · step {paso} [PRE-07]'),
@@ -90,14 +90,14 @@ PLANTILLAS = (   # EN-G: en inglés
                   '{n} MB · kit path: {n} characters · synced: {servicio}'),
     ('sincronizada', 'Environment: the folder seems to be synced or on the network [PRE-09]'),
     ('ruta_larga', 'Environment: the ConfigParser folder path has {n} characters and Windows cannot handle it: move '
-                   'the whole folder to a short path, for example C:\\ConfigParser\\, and run again'),   # W-05
+                   'the whole folder to a short path, for example C:\\ConfigParser\\, and run again'),
     ('marca_no', 'In-use marker: there is no output/IN_USE.txt'),
     ('marca', 'In-use marker: output/IN_USE.txt from {n} min ago · read-only: {si_no} [PRE-08]'),
     ('cfg', 'Configuration: {archivo_config} · {estado_config}'),
     ('cfg_motivo', 'Configuration: {archivo_config} · not valid [{codigo}]'),
     ('cfg_falla', 'Configuration: {archivo_config} · could not be read ({excepcion})'),
     ('cfg_otros', 'Configuration: other files in config/: {n}'),
-    ('cfg_viejo', 'Configuration: {nombre_viejo} is the 1.6.0 name of {nombre_nuevo} [CFG-11]'),   # EN-P2 (R4)
+    ('cfg_viejo', 'Configuration: {nombre_viejo} is the 1.6.0 name of {nombre_nuevo} [CFG-11]'),
     ('cfg_llaves', 'Configuration: age_recipients.txt · public keys: {n}'),
     ('cfg_llave', 'Configuration: public key {n} · ends in {llave8}'),
     ('cfg_llave_mal', 'Configuration: public key {n} · not valid [{codigo}]'),
@@ -133,7 +133,7 @@ PLANTILLAS = (   # EN-G: en inglés
     ('error', 'Internal diagnostic error [COR-03]: {excepcion}'),
 )
 _P = '{fecha} · {sentido} {parche} · '
-PLANTILLAS_REGISTRO = (   # 161-E: log.txt (inicio y fin) y apply_<fecha>.txt (todo); EN-G: en inglés
+PLANTILLAS_REGISTRO = (   # log.txt (inicio y fin) y apply_<fecha>.txt (todo); en inglés
     ('inicio', _P + 'start · version by fingerprint {lista}'),
     ('paso', _P + 'step {paso} · {estado_paso}'),
     ('archivo', _P + 'step {paso} · {ruta} · {accion}'),
@@ -141,12 +141,12 @@ PLANTILLAS_REGISTRO = (   # 161-E: log.txt (inicio y fin) y apply_<fecha>.txt (t
     ('python', _P + 'Kit Python {carpeta_python} {estado_python}'),
     ('confirmacion', _P + 'typed confirmation {pregunta} · {respuesta}'),
     ('falla', _P + 'step {paso} · failure {excepcion} [{codigo}]'),
-    ('sin_borrar', _P + 'step {paso} · new/ left undeleted ({excepcion})'),   # AUD-02: el cierre sigue
+    ('sin_borrar', _P + 'step {paso} · new/ left undeleted ({excepcion})'),   # el cierre sigue
     ('fin', _P + 'end · {resultado} · code {salida}'),
     ('fin_motivo', _P + 'end · {resultado} · code {salida} [{codigo}]'),
     ('omitida', 'line omitted'),
 )
-# EN-G: los valores del diario (IN_PROGRESS.json) se quedan en el archivo y se muestran en inglés
+# los valores del diario (IN_PROGRESS.json) se quedan en el archivo y se muestran en inglés
 SENTIDOS = {'aplicar': 'apply', 'revertir': 'revert'}
 RUTAS = set()   # rutas del producto (SHA256SUMS.txt y listas del aplicador); diagnose.py la llena
 _EXPRESIONES = {}

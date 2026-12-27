@@ -279,11 +279,11 @@ def llaves_a_set(lines):
     return _convertir(lines)[0]
 
 
-_edgeos_braces_to_set = llaves_a_set   # el nombre que importan verificaciones/tuneles.py (P-J) y copias.py (COR-5)
+_edgeos_braces_to_set = llaves_a_set   # el nombre que importan verificaciones/tuneles.py (P-J) y copias.py
 
 
 def _ruta_estatica(p, r, rutas):
-    """Junta en `rutas` las líneas de cada siguiente salto de una ruta estática: destino, distancia y si está apagado (D-80, D-92).
+    """Junta en `rutas` las líneas de cada siguiente salto de una ruta estática: destino, distancia y si está apagado.
     'set protocols static route|interface-route RED next-hop|next-hop-interface SALTO [distance N|description X|disable]'."""
     salto = rutas.setdefault(tuple(p[2:6]), {'ref': r, 'distancia': '1', 'apagado': False})
     if p[6:7] == ['disable']:
@@ -314,7 +314,7 @@ def parse_edgeos_config(block, dev, ctx):
     lines, forma = list(block.lines), forma_edgeos(block.lines)
     fuente, orden = {}, True
     if forma == 'llaves':
-        lines, orden = _convertir(lines)   # las verificaciones solo conocen las líneas 'set' (D-79)
+        lines, orden = _convertir(lines)   # las verificaciones solo conocen las líneas 'set'
         fuente = {'source_lines': list(block.lines), 'sin_cerrar': not orden}
     if not forma:
         complete = False   # sin ninguna línea de configuración reconocible no se afirma nada por ausencia

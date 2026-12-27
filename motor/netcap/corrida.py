@@ -29,9 +29,9 @@ PROGRESS_SECONDS = 5
 PROGRESS_LINE = 'Processing file %d of %d'
 # De qué hora salió que una configuración es más nueva; los demás motivos no son una hora
 RELOJES = ('Last configuration change', 'show clock', 'file order (no comparable Last configuration change)')
-# 1.8.0 (C-14): columnas de un evento que nunca vienen vacías; en Word, vacías son una celda combinada con la de arriba
+# 1.8.0: columnas de un evento que nunca vienen vacías; en Word, vacías son una celda combinada con la de arriba
 FMC_NEVER_EMPTY = ('src_ip', 'dst_ip', 'action', 'device')
-# 1.8.0 (C-14): qué hace dudar de que varias capturas con el mismo nombre sean de un equipo (firmas.Grupo.dudas)
+# 1.8.0: qué hace dudar de que varias capturas con el mismo nombre sean de un equipo (firmas.Grupo.dudas)
 DUDAS = {'domain': 'the domain of its name changes between captures',
          'factory': 'its name is the factory default and not every capture shows the serial number, so it cannot be known whether they '
                     'are the same device',
@@ -50,7 +50,7 @@ def _now():
 
 def _quien_es(copia):
     """Lo que dice de qué equipo es una configuración o un show failover que se leyó aparte. De la configuración solo se vuelven a
-    leer las líneas que lo dicen: una grande tarda. Si el lector falla, no se sabe de quién es: falla decidirlo (C-18)."""
+    leer las líneas que lo dicen: una grande tarda. Si el lector falla, no se sabe de quién es: falla decidirlo."""
     if copia.cb is None:
         vista = copia.leer(DeviceData())
         if copia.fallas:
@@ -80,7 +80,7 @@ class Run(object):
         self.include_raw = bool(opts.include_raw)
         self.raw_candidates_redacted = 0   # 1.2.5: candidatos redactados solo en raw_sanitized/
         self.registry = collections.OrderedDict()   # los equipos: se llena con todos los archivos leídos (formar_equipos)
-        self.sesiones = collections.OrderedDict()   # 1.8.0 (C-14): nombre -> [(sesión, nombre como lo escribe el equipo)]
+        self.sesiones = collections.OrderedDict()   # 1.8.0: nombre -> [(sesión, nombre como lo escribe el equipo)]
         self.detalles = {}   # equipo -> {(interfaz, línea): el 'status:' que escribió pfSense ahí}
         self.nombrados = {}    # nombre que usa el FMC (host_name) -> device_id (equipo_de)
         self.dudosos = set()   # equipos con nombre de fábrica que pueden ser dos
@@ -122,8 +122,8 @@ class Run(object):
         self.external = []           # 1.3.0: [{'info', 'handler', 'carga', 'outputs'}] de manejadores externos
         self.acp_status = []         # 1.4.0: [(archivo, política, estado de evaluación)] de los PDF ACP
         self.progress_at = None      # 1.6.0 (D47): hora de la última línea de avance (o del comienzo de la lectura)
-        self.observer_file = None    # 1.6.1 (161-C): archivo del observador en local_only/ (fuera del autochequeo)
-        self.file_refs = {}          # 1.6.1 (161-C): número de archivo -> referencia del observador (solo consola)
+        self.observer_file = None    # 1.6.1: archivo del observador en local_only/ (fuera del autochequeo)
+        self.file_refs = {}          # 1.6.1: número de archivo -> referencia del observador (solo consola)
         now = getattr(opts, 'run_time', None) or datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
         self.started = now
         self.started_iso = now.strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -172,10 +172,10 @@ class Run(object):
         todas a la vista; si no, dependería de cuál se leyó antes."""
         self.sesiones.setdefault(device_id, []).append((dev, display))
 
-    # --- capturas con el mismo nombre (1.8.0, C-14) ---
+    # --- capturas con el mismo nombre (1.8.0) ---
     def formar_equipos(self):
         """De las sesiones leídas, los equipos: uno por nombre o, si sus series dicen que son varios, uno por serie. Si falla al
-        decidirlo, nada se ha sumado todavía y cada sesión queda como su propio equipo, con aviso (C-18). Si falla al sumarlas,
+        decidirlo, nada se ha sumado todavía y cada sesión queda como su propio equipo, con aviso. Si falla al sumarlas,
         detiene: un equipo a medio sumar mezcla dos capturas y ya no se puede separar."""
         por_equipo(self, EQUIPOS, sorted(self.sesiones), self._juntar_nombres)
         for nombre in sorted(self.sesiones):
@@ -299,7 +299,7 @@ class Run(object):
                 self.avisar_reemplazo(device_id, c)
         else:
             dev.device_id = device_id
-            self.registry[device_id] = dev   # la primera no se mezcla con ninguna: si falla, solo pierde lo suyo (C-18)
+            self.registry[device_id] = dev   # la primera no se mezcla con ninguna: si falla, solo pierde lo suyo
             por_equipo(self, COPIAS, device_id, dev.dedupe_lists)
         if display:
             self.display_names.setdefault(device_id, display)
@@ -355,7 +355,7 @@ class Run(object):
                 self.warn('Device %s: %s; it was read as one device, but it may be two devices with the same name (%s)'
                           % (device_id, DUDAS[duda], en(g.huella.archivos)))
 
-    # --- copias (1.8.0, M2) ---
+    # --- copias (1.8.0) ---
     def avisar_reemplazo(self, device_id, c):
         """Dos configuraciones que se contradicen: cuál se evalúa y por qué. En run.log y en la fila del archivo."""
         msg = ('%s configuration of %s replaced by the one in %s (%s): not evaluated; '
@@ -466,7 +466,7 @@ class Run(object):
             self.progress_at = now
 
     def process_file(self, info):
-        numero = len(self.files)   # 1.6.1 (161-C): run_pipeline agrega info a files antes de llamar aquí
+        numero = len(self.files)   # 1.6.1: run_pipeline agrega info a files antes de llamar aquí
         try:
             st = os.stat(fs_path(info.path))
             info.size = st.st_size
@@ -477,7 +477,7 @@ class Run(object):
                 head = fh.read(8)
             first = self.seen_sha256.get(info.sha256)
             if first is None or first.status != 'parsed' and not first.devices:
-                # 1.8.0 (D-72): de uno que no se leyó no hay nada que duplicar: la copia .txt de un .csv omitido se lee
+                # 1.8.0: de uno que no se leyó no hay nada que duplicar: la copia .txt de un .csv omitido se lee
                 self.seen_sha256[info.sha256], first = info, None
             handler = (getattr(self.opts, 'external_handlers', None) or {}).get(ext)
             if first is not None:
@@ -567,7 +567,7 @@ class Run(object):
                             info.message = ('XML without prompts or pfSense configuration (for example, an '
                                             'AnyConnect profile): not a device capture.')
                         else:
-                            info.message = TEXT_WITHOUT_PROMPTS_MESSAGE   # 161-H: pipeline agrega el perfil
+                            info.message = TEXT_WITHOUT_PROMPTS_MESSAGE   # pipeline agrega el perfil
         except FatalError:
             raise
         except DamagedDocument:   # 1.6.0 (D41): docx o rtf ilegible, motivo fijo con instrucción
@@ -576,7 +576,7 @@ class Run(object):
             info.status = 'error'
             info.message = FILE_IN_USE_MESSAGE if isinstance(exc, PermissionError) else \
                 'Error while processing the file (exception type: %s).' % type(exc).__name__
-            referencia = observe(self.opts, 'error_archivo', numero=numero, excepcion=exc)   # 161-C: solo consola
+            referencia = observe(self.opts, 'error_archivo', numero=numero, excepcion=exc)   # solo consola
             if referencia:
                 self.file_refs[numero] = referencia
         if info.status != 'parsed':
@@ -758,7 +758,7 @@ class Run(object):
         """CSV del FMC en flujo: agrega por llave sin cargar el archivo completo.
 
         Devuelve False si el archivo no tiene el encabezado de eventos de conexión (se omite sin
-        procesarlo como texto, D28). Los mensajes nunca citan celdas de la entrada (ROB-01)."""
+        procesarlo como texto, D28). Los mensajes nunca citan celdas de la entrada."""
         with open(fs_path(info.path), 'rb') as fb:
             head = fb.read(65536).decode(info.codec, 'replace')
         first = next((x for x in head.splitlines() if x.strip()), '')

@@ -20,7 +20,7 @@ class Capa2(object):
 
     # --- RT-01 / RT-02 ---
     def _l201(self, dev):
-        """L2-01 (C-13): VLAN referenciada en un puerto (acceso o troncal) que no existe en la base de VLAN."""
+        """L2-01: VLAN referenciada en un puerto (acceso o troncal) que no existe en la base de VLAN."""
         did = dev.device_id
         base_sources = bool(dev.cfg.get('vlans_rancid') or dev.cfg.get('vlans_cfg') or
                             any('show_vlan' in (v.get('data_source') or '') for v in dev.vlans))
@@ -45,7 +45,7 @@ class Capa2(object):
                          'exist in the VLAN database: the port does not forward.' % (rec['interface'], acc),
                          rec.get('vlan_ref') or (rec['refs'] or [''])[0], conf=CONF_CONFIG)
             voice = rec.get('voice_vlan')
-            if voice and not trunk and voice not in base:   # 1.8.0 (D-129)
+            if voice and not trunk and voice not in base:
                 self.add('L2-01', 'medium', did, rec['interface'], 'Port %s uses voice VLAN %s, which does not exist in the '
                          'VLAN database.' % (rec['interface'], voice),
                          rec.get('voice_vlan_ref') or (rec['refs'] or [''])[0], conf=CONF_CONFIG)
@@ -62,7 +62,7 @@ class Capa2(object):
 
     @staticmethod
     def _vlans_a_medias(dev):
-        """1.8.0 (D-130): el motivo si de las VLAN solo se vio una parte y no hay otra lista: las de la configuración, un show vlan sin
+        """1.8.0: el motivo si de las VLAN solo se vio una parte y no hay otra lista: las de la configuración, un show vlan sin
         número o la de RANCID. 'vlans_parcial': una línea de RANCID que no se entendió."""
         cmds = [c for c in dev.commands if c.get('parser') == 'parse_vlan_brief' and not c.get('superseded') and
                 c['status'] not in fuentes.SIN_CONTENIDO]   # uno rechazado o vacío no es otra lista

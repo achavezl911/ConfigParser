@@ -673,7 +673,6 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
 def validate_xlsx(data, tables):
     """Prueba del .xlsx: cada XML se lee con xml.etree y las filas por hoja coinciden con las tablas."""
     errors = []
-    row_tag = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}row'
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         wb = ET.fromstring(zf.read('xl/workbook.xml'))
         ns = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}

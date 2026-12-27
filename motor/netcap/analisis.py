@@ -44,7 +44,7 @@ def _topo_ifname(dev, name):
 
 # Protocolos en los que el vecino dice su nombre
 NAMED_NEIGHBORS = ('cdp', 'lldp', 'ubnt', 'mndp')
-# 1.8.0 (D-145): lo que se escribe cuando el vecino no dio nombre, y los nombres con los que sale de fábrica. Ninguno
+# 1.8.0: lo que se escribe cuando el vecino no dio nombre, y los nombres con los que sale de fábrica. Ninguno
 # identifica a un equipo: dos vecinos que lo comparten no son el mismo
 NO_NAME = frozenset(('', '-', '--', 'not advertised', 'unknown', 'none', 'null', 'n/a', 'unspecified', 'not available'))
 FACTORY_NAMES = frozenset(('switch', 'router', 'firewall', 'ciscoasa', 'asa', 'firepower', 'nexus', 'cisco', 'dell', 'dellemc',
@@ -77,7 +77,7 @@ def _may_be(said, names):
 
 
 class _Neighbors(object):
-    """Decide a qué equipo capturado corresponde un vecino que dice su nombre (1.8.0, D-145). La IP sola no basta: en dos
+    """Decide a qué equipo capturado corresponde un vecino que dice su nombre (1.8.0). La IP sola no basta: en dos
     celdas iguales la misma IP es de dos equipos."""
 
     def __init__(self, devices, index):
@@ -275,7 +275,7 @@ def _pair_links(seen, known):
 
 
 def build_topology(run, devices):
-    """Resuelve vecinos contra equipos capturados (hostname, router-id, IP de interfaz o de gestión). 1.8.0 (D-145): una
+    """Resuelve vecinos contra equipos capturados (hostname, router-id, IP de interfaz o de gestión). 1.8.0: una
     fila por enlace entre dos equipos capturados, y un vecino con nombre no se resuelve solo por su IP (_Neighbors)."""
     index = collections.defaultdict(set)
     by_id = dict((d.device_id, d) for d in devices)
@@ -440,9 +440,6 @@ def build_segmentation(run, devices, flows):
                      'hits_or_connections': e['amount']})
     rows.sort(key=lambda r: (r['level'] != 'zone', r['basis'], r['src'], r['dst'], r['action']))
     return rows
-
-
-MG11 = ('MG-11', ('Device clock off or not synchronized via NTP', 'synchronize the time with NTP', 'presence'))
 
 
 # 1.5.0 (D27): reloj del equipo a UTC con su configuración (IOS, IOS-XE, ASA, NX-OS)
@@ -1221,8 +1218,8 @@ def _lifecycle_header(line):
 
 
 def load_lifecycle(path):
-    """CSV del usuario: type (model|version), value, end_of_sale, end_of_support[, note] (EN-G; también los encabezados
-    y valores de la 1.6.0: tipo, modelo, valor, fin_venta, fin_soporte, nota). Sin fechas en el código. 1.8.0 (D-154):
+    """CSV del usuario: type (model|version), value, end_of_sale, end_of_support[, note] (también los encabezados
+    y valores de la 1.6.0: tipo, modelo, valor, fin_venta, fin_soporte, nota). Sin fechas en el código. 1.8.0:
     con comas o punto y coma (Excel en español); sin sus columnas, FatalError; una fila o una fecha que no se entiende no
     se usa y queda en notes con su línea."""
     if not path:

@@ -1,32 +1,32 @@
 # -*- coding: utf-8 -*-
-"""Perfil de estructura de un archivo de texto sin prompts (ConfigParser 1.6.1, 161-H, EN-B1)
+"""Perfil de estructura de un archivo de texto sin prompts (ConfigParser 1.6.1)
 
 Solo para un archivo de texto que termina en skipped_unsupported con «sin prompts en el archivo»
 (TEXT_WITHOUT_PROMPTS_MESSAGE); lo aplica run_pipeline tras process_file (profile_file), porque corrida va antes que
 comandos_faltantes en el orden de capas de la fachada. Relee el archivo con la misma decodificación y limpieza que
 FileProcessor (iter_file_lines y clean_line, con contadores aparte: los de info no cambian) y devuelve solo enteros,
 el rango de la línea más larga (lista cerrada) y un veredicto de lista cerrada. Nunca guarda ni devuelve texto del
-archivo (S-07): el motivo de la consola, files.csv, run.log y la traza salen de textos fijos con enteros.
+archivo: el motivo de la consola, files.csv, run.log y la traza salen de textos fijos con enteros.
 
 - Comandos conocidos: los del catálogo de comandos_faltantes (KNOWN_COMMANDS: COMMAND_CATALOG y FILTER_RESOLVERS, sin
-  el filtro «| …», en minúsculas y con un espacio entre palabras) y, desde EN-B2, los que despacha el registro de
+  el filtro «| …», en minúsculas y con un espacio entre palabras) y los que despacha el registro de
   parsers para la familia de prompt genérica (find_parser de 'clish', que prueba también 'cisco'). La línea completa
   debe ser el comando: «run show version first» no lo es.
-- cmd_bare: la línea empieza en columna 0 (EN-B3) y es un comando conocido, con un filtro «| …» opcional.
+- cmd_bare: la línea empieza en columna 0 y es un comando conocido, con un filtro «| …» opcional.
 - cmd_decorated: lo es tras quitar rachas de «= - * # > _ :» y espacios a los lados, o una etiqueta de DECORATION_LABELS
   al inicio (sin distinguir mayúsculas), o las dos.
 - prefixed_prompt: la línea no es un prompt, pero sí lo es al quitar un prefijo de PREFIX_TYPES (marca de tiempo,
   […], etiqueta: o espacios): casa PROMPT_PATTERNS y se aceptaría al comienzo de un archivo (la misma forma de
   comando que FileProcessor._accept). Se cuenta por tipo (prefix_*).
 - config_sig: casa CONFIG_SNIFF_RE o empieza con «feature », «interface » o «vlan ».
-- json_xml: su primer carácter visible (tras la sangría) es «{ } [ ] < "» (EN-B2: un JSON con sangría cuenta).
+- json_xml: su primer carácter visible (tras la sangría) es «{ } [ ] < "» (un JSON con sangría cuenta).
 
-Modo script (ConfigParser 1.6.1, 161-I, EN-B2): con el veredicto script_without_prompts, profile_file llama a
+Modo script (ConfigParser 1.6.1): con el veredicto script_without_prompts, profile_file llama a
 read_script, que relee el archivo con ScriptProcessor (un FileProcessor en el que cada línea de comando, sola o
 decorada, abre un comando como si tuviera el prompt «<equipo># <comando>»; las referencias usan los números de línea
 reales). El nombre del equipo sale de script_device_name; con dos nombres distintos o sin nombre, el archivo sigue
 omitido con el veredicto. Textos fijos en inglés: SCRIPT_MESSAGE (files.csv) y SCRIPT_WARNING (consola y run.log).
-EN-B3: con el nombre del archivo hace falta un comando parsed con registros; un comando sin decoración solo cuenta en
+con el nombre del archivo hace falta un comando parsed con registros; un comando sin decoración solo cuenta en
 columna 0; con contenido de FTD, la familia de CLISH; la traza lleva el estado final (evento «script_archivo»).
 """
 
@@ -76,7 +76,7 @@ PREFIX_TYPES = (
     ('prefix_spaces', re.compile(r'[ \t]+')),
 )
 _CONFIG_STARTS = ('feature ', 'interface ', 'vlan ')
-JSON_XML_FIRST = '{}[]<"'   # primer carácter visible de una línea de JSON o XML (EN-B2: también con sangría)
+JSON_XML_FIRST = '{}[]<"'   # primer carácter visible de una línea de JSON o XML (también con sangría)
 
 
 def _norm(text):
@@ -97,7 +97,7 @@ def _known_commands():
 
 KNOWN_COMMANDS = _known_commands()
 
-# EN-B2: familia del despacho para un comando sin prompt. find_parser('clish', …) prueba los parsers de CLISH (FTD) y
+# familia del despacho para un comando sin prompt. find_parser('clish', …) prueba los parsers de CLISH (FTD) y
 # luego los de 'cisco', la familia del prompt genérico «<equipo># <comando>».
 PARSER_LOOKUP_FAMILY = 'clish'
 _FIRST_WORDS = {}   # tamaño del registro -> primeras palabras de sus especificaciones (o None: sin filtro previo)
@@ -160,7 +160,7 @@ def undecorated(text):
 
 def command_line(text):
     """('cmd_bare', comando) si la línea empieza en columna 0 y (sin espacios a los lados) es un comando conocido;
-    ('cmd_decorated', comando) si lo es sin su decoración (con o sin sangría); None si no. EN-B3: un comando sin
+    ('cmd_decorated', comando) si lo es sin su decoración (con o sin sangría); None si no. Un comando sin
     decoración con sangría (show history, un banner) es salida. La usan el perfil (conteos) y el modo script (inicio
     de cada comando), con la misma línea limpia."""
     stripped = text.strip()
@@ -282,7 +282,7 @@ def profile_file(run, info, numero):
     skipped_unsupported con TEXT_WITHOUT_PROMPTS_MESSAGE. El motivo pasa a ser el texto fijo del veredicto;
     files.csv lleva el veredicto y los conteos (COUNT_KEYS), y run.log y la traza (evento «perfil_archivo», después
     de «fin_archivo») una línea con todos los conteos. Si el perfil falla, queda el motivo de siempre y run.log lleva
-    el tipo de excepción. Con script_without_prompts sigue read_script (modo script, EN-B2)."""
+    el tipo de excepción. Con script_without_prompts sigue read_script (modo script)."""
     if info.kind != 'text' or info.status != 'skipped_unsupported' or info.message != TEXT_WITHOUT_PROMPTS_MESSAGE:
         return
     try:
@@ -300,7 +300,7 @@ def profile_file(run, info, numero):
 
 
 # =============================================================================
-# MODO SCRIPT: CAPTURAS SIN PROMPTS (161-I, EN-B2)
+# MODO SCRIPT: CAPTURAS SIN PROMPTS
 # =============================================================================
 
 SCRIPT_FAMILY = 'cisco'   # el prompt genérico «<equipo># <comando>»; la plataforma la deciden las firmas del contenido
@@ -317,7 +317,7 @@ SCRIPT_NOT_READ_REASONS = {'conflict': 'two different device names', 'none': 'no
 SCRIPT_NAME_RES = (('config', re.compile(r'^(?:hostname|switchname)[ \t]+(\S+)[ \t]*$')),
                    ('version', re.compile(r'^[ \t]*Device name:[ \t]*(\S+)[ \t]*$')))
 _BIND_SOURCE = {'config': 'config', 'version': 'show version'}   # las fuentes que usan los parsers al fijarlo
-# EN-B3: contenido de FTD (show running-config, encabezado de show version de CLISH, show inventory…). Con él, la
+# contenido de FTD (show running-config, encabezado de show version de CLISH, show inventory…). Con él, la
 # sesión usa la familia de CLISH (como un prompt '>'): los comandos solo de CLISH (show network, show managers) tienen
 # parser, y los de lina pasan a 'cisco' (find_parser). NX-OS e IOS siguen con SCRIPT_FAMILY.
 FTD_CONTENT_RE = re.compile(r'^NGFW Version\b|\bThreat Defense\b')
@@ -396,7 +396,7 @@ class ScriptProcessor(FileProcessor):
         pass
 
     def _close_session(self):
-        # EN-B3 (a): con el nombre del archivo, un documento con comandos sueltos no es un equipo
+        # con el nombre del archivo, un documento con comandos sueltos no es un equipo
         s = self.session
         if s is not None and self.script_source == 'filename' and not any(
                 c['status'] in ('parsed', 'no_end') and c['records'] for c in s.dev.commands):
@@ -415,14 +415,14 @@ def read_script(run, info, numero):
     el nombre del equipo, queda parsed con SCRIPT_MESSAGE, una advertencia (SCRIPT_WARNING: código 2) y el evento
     «script_archivo» de la traza con el estado final. Sin nombre, con dos nombres, con el nombre del archivo y ningún
     comando con registros, o si falla, sigue omitido con el veredicto del perfil y run.log dice por qué (texto fijo o
-    el tipo de excepción; EN-G: una excepción deja además el evento «error_archivo» en la traza). Los contadores de
+    el tipo de excepción; una excepción deja además el evento «error_archivo» en la traza). Los contadores de
     info vuelven a cero antes de la relectura; si no se lee, vuelven los de antes, y las líneas y advertencias de la
     relectura salen de run.log."""
     try:
         name, source, ftd = _script_scan(info)
     except Exception as exc:
         run.log('File %s: script capture not read (exception type: %s)' % (info.name, type(exc).__name__))
-        observe(run.opts, 'error_archivo', numero=numero, excepcion=exc)   # EN-G: la traza lleva su evento
+        observe(run.opts, 'error_archivo', numero=numero, excepcion=exc)   # la traza lleva su evento
         return
     if name is None:
         run.log(SCRIPT_NOT_READ % (info.name, SCRIPT_NOT_READ_REASONS[source]))
@@ -446,7 +446,7 @@ def read_script(run, info, numero):
         sp.process()
     except Exception as exc:
         rollback('File %s: script capture not read (exception type: %s)' % (info.name, type(exc).__name__))
-        observe(run.opts, 'error_archivo', numero=numero, excepcion=exc)   # EN-G: como cualquier otro archivo
+        observe(run.opts, 'error_archivo', numero=numero, excepcion=exc)   # como cualquier otro archivo
         return
     if sp.script_rejected:
         rollback(SCRIPT_NOT_READ % (info.name, SCRIPT_NOT_READ_REASONS['no_records']))

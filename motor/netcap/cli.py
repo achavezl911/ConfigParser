@@ -108,7 +108,7 @@ def run_guarded(opts):
     except FatalError as exc:
         # 1.6.0 (D40): un FatalError con la salida ya preparada (falla de escritura) también limpia export/
         _emergency_cleanup(opts)
-        observe(opts, 'fatal', excepcion=exc)   # 1.6.1 (161-C); la consola no cambia
+        observe(opts, 'fatal', excepcion=exc)   # 1.6.1; la consola no cambia
         print('ERROR: %s' % exc, file=sys.stderr)
         return None, 1
     except Exception as exc:   # nunca una traza: puede citar contenido de la entrada
@@ -130,7 +130,7 @@ NO_PACKAGE = 'No package was created.'
 
 def _internal_error(exc, opts, referencia=None):
     """Error inesperado: tipo y lugar (nunca el mensaje, que puede citar la entrada), limpieza y código 1.
-    1.6.1 (161-C): con referencia (la del observador o la del orquestador), «[ref <referencia>]» tras el lugar."""
+    1.6.1: con referencia (la del observador o la del orquestador), «[ref <referencia>]» tras el lugar."""
     where = ''
     tb = exc.__traceback__
     while tb is not None and tb.tb_next is not None:
@@ -145,11 +145,11 @@ def _internal_error(exc, opts, referencia=None):
     return 1
 
 
-NOT_DELETED = 'Warning: %s could not be deleted (it is open in another program). Do not take it.'   # W-07
+NOT_DELETED = 'Warning: %s could not be deleted (it is open in another program). Do not take it.'
 
 
 def _emergency_cleanup(opts):
-    """Tras un error inesperado: nada sin verificar queda en export/ ni en export.zip. ConfigParser 1.6.1 (W-07): lo
+    """Tras un error inesperado: nada sin verificar queda en export/ ni en export.zip. ConfigParser 1.6.1: lo
     que no se pudo borrar (otro programa lo tiene abierto) se dice en la consola, con su ruta."""
     if opts is None or not getattr(opts, 'output_prepared', False):
         return False
@@ -187,7 +187,7 @@ def console_file_reason(info):
     """1.6.0 (D25): motivo de un archivo no procesado para la consola. Los mensajes de los archivos no procesados son
     textos fijos del programa (con nombres de archivo y conteos). La única nota que cita la entrada (comandos con eco
     incompleto reconstruidos) marca info.message_cites_input; con esa marca la consola muestra el motivo fijo del
-    estado (regla S-07: la consola nunca muestra contenido de la entrada)."""
+    estado (la consola nunca muestra contenido de la entrada)."""
     msg = ' '.join((info.message or '').split())
     if not msg or getattr(info, 'message_cites_input', False):
         return FILE_STATUS_REASONS.get(info.status, FILE_STATUS_REASON_DEFAULT)
@@ -239,21 +239,21 @@ def print_console_summary(run):
     for i, f in enumerate(run.files, 1):
         if f.status == 'parsed':
             continue
-        referencia = getattr(run, 'file_refs', {}).get(i)   # 1.6.1 (161-C): la del observador, solo en consola
+        referencia = getattr(run, 'file_refs', {}).get(i)   # 1.6.1: la del observador, solo en consola
         print('  - %s: %s%s' % (f.name, f.status, ' [ref %s]' % referencia if referencia else ''))
         for line in wrap_words(console_file_reason(f), 104):   # 1.6.0 (D25): el motivo, en texto fijo
             print('      ' + line)
-    for f in run.files:   # 1.6.1 (161-I): advertencia de cada archivo leído en modo script (nombre y texto fijo)
+    for f in run.files:   # 1.6.1: advertencia de cada archivo leído en modo script (nombre y texto fijo)
         if f.status == 'parsed' and getattr(f, 'script_source', ''):
             print(SCRIPT_WARNING % (f.name, SCRIPT_SOURCE_TEXT[f.script_source]))
     if skipped and run.secret_scan.get('result') == 'ok':
         print('Details per file: export/tables/files.csv')
     print('Devices: %d' % len(t['devices']))
-    print('Commands: %s' % (', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)) or 'none'))   # W-13
+    print('Commands: %s' % (', '.join('%s=%d' % (k, cmds[k]) for k in sorted(cmds)) or 'none'))
     kl = collections.Counter(r['classification'] for r in t['redactions'])
     n_sec, n_cert, n_ref, n_fijo = (kl.get(c, 0) for c in (CLASS_SECRET, CLASS_PUBLIC_BLOCK, CLASS_FILE_REF,
                                                            CLASS_FIXED))
-    print('Redactions: %d %s (%d %s kept; %d %s and %d %s not redacted)'   # EN-K: singular y plural
+    print('Redactions: %d %s (%d %s kept; %d %s and %d %s not redacted)'   # singular y plural
           % (n_sec, 'secret' if n_sec == 1 else 'secrets', n_cert,
              'certificate block' if n_cert == 1 else 'certificate blocks', n_ref,
              'file reference' if n_ref == 1 else 'file references', n_fijo,

@@ -99,7 +99,7 @@ def _filtrada(cb):
 
 
 def _cerrada(cb, todo=True):
-    """True si la configuración prueba que una línea no está: entera, sin filtro, en uso y con su cierre a la vista (M1). En EdgeOS
+    """True si la configuración prueba que una línea no está: entera, sin filtro, en uso y con su cierre a la vista. En EdgeOS
     y VyOS los nodos van en orden alfabético: que falte un par IPsec (`todo`) solo lo prueba un nodo posterior a 'vpn ipsec'."""
     if todo and cb.get('family') == 'edgeos' and (cb.get('visto') or '') <= 'vpn ipsec':
         return False

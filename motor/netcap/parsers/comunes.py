@@ -56,7 +56,7 @@ def parse_show_clock(block, dev, ctx):
             if ci:
                 ci['ref'] = block.ref(ln)
                 dev.facts.setdefault('clock_info', ci)
-                if not ci['unsynced']:   # 1.8.0 (M2): cuándo se hizo cada captura (copias)
+                if not ci['unsynced']:   # 1.8.0: cuándo se hizo cada captura (copias)
                     dev.cfg['clock_seen'].append(dict((k, ci[k]) for k in ('utc', 'local', 'tz', 'ref')))
                 if ci['unsynced']:   # 1.8.0 (R-09): las marcas de todas las capturas; clock_info es de una
                     dev.cfg['clock_flags'].append({'flag': ci['flag'], 'ref': ci['ref']})
@@ -245,7 +245,7 @@ def _rancid_vlan_line(dev, s, ref_):
         return
     if re.match(r'^\s*-{3,}', body) or not body.strip():
         return
-    # El nombre puede llevar espacios (D-74): el estado es el último de la línea, detrás solo hay puertos
+    # El nombre puede llevar espacios: el estado es el último de la línea, detrás solo hay puertos
     m = re.match(r'^\s*(\d+)\s+(\S(?:.*\S)?)\s+(active|suspended|act/\S+|sus/\S+)(?:\s+(.*))?$', body)
     if m and st[0]:
         dev.cfg['vlans_rancid'].append({'vlan': m.group(1), 'name': m.group(2), 'status': m.group(3),

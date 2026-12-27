@@ -87,7 +87,7 @@ class CheckEngineV12(Estado, Borde, Vpn, Capa2, Rutas):
         # no se pierde el hallazgo que ya daba la 1.6.1 (P-4)
         flags = dev.cfg['clock_flags']
         flag = min(flags, key=lambda e: (e['flag'], e['ref'] != c.get('ref'), e['ref'])) if flags else None
-        # D-116: NX-OS no marca la hora; avisa en una línea antes. Una salida de NTP dice más
+        # NX-OS no marca la hora; avisa en una línea antes. Una salida de NTP dice más
         warn = min(dev.cfg['clock_warnings'], key=lambda e: (e['value'], e['ref'])) \
             if dev.cfg['clock_warnings'] and not ntp and not flag else None
         if not c:
@@ -176,7 +176,7 @@ class CheckEngineV12(Estado, Borde, Vpn, Capa2, Rutas):
                 if refs.get(name) or dev.config_hides(*dev.puertas(name)):   # 1.8.0: o el filtro la quitó
                     continue
                 if rancid_nosnmp and kinds.get(name) == 'standard':
-                    # C-06: RANCID quita 'snmp-server community'; la referencia pudo estar en una línea eliminada
+                    # RANCID quita 'snmp-server community'; la referencia pudo estar en una línea eliminada
                     self.add('FW-11', 'informational', did, name, 'Standard ACL "%s" with no reference in a '
                              'configuration without snmp-server lines (RANCID export or secret filter): inconclusive '
                              '(the reference may have been in a removed line).' % name, r, conf=CONF_NOT_CONCLUSIVE)

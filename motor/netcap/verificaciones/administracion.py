@@ -20,10 +20,10 @@ from .usos_acl import _textos
 # Motivo de no evaluada de una verificación de ausencia con configuración parcial o filtrada
 PARTIAL_NO_EVIDENCE = 'partial or filtered configuration: no evidence in the capture (absence is not asserted)'
 
-# 1.8.0 (D-76): sin sangría no se sabe qué va dentro de cada 'line' (marca 'sin_sangria', de parsers.config_ios)
+# 1.8.0: sin sangría no se sabe qué va dentro de cada 'line' (marca 'sin_sangria', de parsers.config_ios)
 SIN_SANGRIA = 'the configuration was pasted without indentation: capture it again'
 DELL = ('dell_os9', 'dell_os10')
-# 1.8.0 (D-105): por qué no se afirma que falta el NTP
+# 1.8.0: por qué no se afirma que falta el NTP
 NTP_FTD = 'on FTD the time is set in the platform; capture show ntp'
 NTP_FXOS = 'the time comes from FXOS (show clock detail): NTP is configured on the chassis; capture show ntp on FXOS'
 NTP_CONTEXTO = 'in a security context the time is set in the system context; capture show running-config ntp there'
@@ -289,7 +289,7 @@ def _acceso(dev, linea, leidas):
         return [('%s without access-class%s.' % (linea['name'], fuera), linea['ref'])], []
     piden = set(v for k, v in _PUERTOS_ADMIN.items() if k in (linea['transport'] or ())) or set(_PUERTOS_ADMIN.values())
     entera = propio is not None and propio.get('closed') and (propio.get('complete') or propio.get('exclude') is not None)
-    juntas = 'config_saved_rest' in dev.flags   # COR-5: la guardada trae solo lo que la otra no enseña; las dos son una
+    juntas = 'config_saved_rest' in dev.flags   # la guardada trae solo lo que la otra no enseña; las dos son una
     malas, dudas = [], []
     # Sin ACL o sin entradas, en IOS entra cualquiera. En NX-OS y Dell no consta: se dice y no es un hallazgo
     consta = dev.platform in ('cisco_ios', 'cisco_iosxe', 'cisco_wlc9800')
@@ -448,7 +448,6 @@ class Administracion(object):
         plat = dev.platform
         cfg = dev.cfg
         has_cfg = 'config' in dev.flags
-        full = 'config_complete' in dev.flags
         cisco_fw = plat in ('cisco_asa', 'cisco_ftd')
         ios = plat in ('cisco_ios', 'cisco_iosxe', 'cisco_nxos', 'cisco_wlc9800')
         dell = plat in DELL
@@ -489,7 +488,7 @@ class Administracion(object):
                     self.add('MG-01', 'high', did, 'service telnet', 'Telnet service enabled.', e['ref'])
                     break
             if absent and ios and plat != 'cisco_nxos':
-                # CHK-15 y D-102: IOS e IOS-XE sin 'transport input' en las vty: el valor por defecto depende de la versión
+                # IOS e IOS-XE sin 'transport input' en las vty: el valor por defecto depende de la versión
                 for ln in cfg['lines']:
                     if ln['vty'] and not ln['transport'] and not cfg['telnet_access'] and _seccion_vista(dev, ln['ref']):
                         self.add('MG-01', 'medium', did, ln['name'], 'Lines %s without transport input: on %s '
@@ -521,7 +520,7 @@ class Administracion(object):
                         self.add('MG-02', 'high', did, e['value'], '%s management %s: "%s".'
                                  % (kind.upper(), why, e['value']), e['ref'])
             falta = next((k for k in ('ssh_access', 'http_access', 'http_server') if not afirma_ausencia(dev, k)), '')
-            why = no_ev(falta, nofull) if falta else 'evaluated'   # D-109: un trozo no dice que no hay más accesos
+            why = no_ev(falta, nofull) if falta else 'evaluated'   # un trozo no dice que no hay más accesos
             self.cover(did, 'MG-02', not falta, fuentes.PARTE + why if falta and len(self.findings) > n0 else why)
         elif lineas and has_cfg:
             dudas, leidas = [], {}
@@ -586,7 +585,7 @@ class Administracion(object):
                 e = cfg['snmp_v12'][0]
                 self.add('MG-04', 'medium', did, 'snmp', 'SNMP v1/v2c with a configured community (%d line(s)).'
                          % len(cfg['snmp_v12']), e['ref'])
-            # D-107: una línea de SNMPv3 no prueba que falte la comunidad
+            # una línea de SNMPv3 no prueba que falte la comunidad
             ok = afirma_ausencia(dev, 'MG-04') or 'snmp_evidence' in dev.flags or bool(cfg['snmp_v12'])
             if ok and cfg['snmp_v12'] and cfg['ros_snmp'] and not any(e.get('enabled') for e in cfg['ros_snmp']):
                 self.cover(did, 'MG-04', False, fuentes.PARTE + 'capture /snmp print to confirm that SNMP is enabled')
@@ -599,7 +598,7 @@ class Administracion(object):
         filtered = dev.config_scope() == 'filtrada'
         absent = afirma_ausencia(dev, 'MG-05') and plat != 'cisco_ftd' and not sin_marca
         otra_hora = lineas and any(_OTRA_HORA_RE.match(s) for s, _r in ordenes)
-        # D-105: la hora va en otro lado y una configuración sin NTP es lo esperado. En un FTD, 'show ntp' es de la plataforma
+        # la hora va en otro lado y una configuración sin NTP es lo esperado. En un FTD, 'show ntp' es de la plataforma
         ajena = '' if cfg['ntp_servers'] or dev.ntp_assoc else NTP_FXOS if fxos_time else \
             NTP_FTD if plat == 'cisco_ftd' and not any(
                 c.get('parser') == 'parse_ntp' and len(command_tokens('cisco', c['command'])) == 2 for c in dev.commands) else \
@@ -631,7 +630,7 @@ class Administracion(object):
                 'the capture filter may hide "logging enable" or "logging trap"' if cfg.get('logging_unseen') else \
                 _syslog_sin_ver(ordenes, absent) if plat == 'cisco_asa' else ''
             self.cover(did, 'MG-06', not duda, fuentes.PARTE + duda if duda else 'evaluated')
-            if cfg['logging_hosts'] and cfg['logging_off']:   # D-104
+            if cfg['logging_hosts'] and cfg['logging_off']:
                 self.add('MG-06', 'medium', did, 'logging', 'Remote logging is configured but logging is off.',
                          ';'.join(_unique([cfg['logging_off'][0]['ref'], cfg['logging_hosts'][0]['ref']])))
             elif absent and not cfg['logging_hosts']:
@@ -642,7 +641,7 @@ class Administracion(object):
             self.cover(did, 'MG-06', False, no_ev('MG-06', nofull))
         # MG-07
         n0 = len(self.findings)
-        for s, r in ordenes:   # D-115: sin contraseña no hay valor que tapar, y nadie registra la credencial
+        for s, r in ordenes:   # sin contraseña no hay valor que tapar, y nadie registra la credencial
             m = _SIN_CLAVE_RE.match(s)
             if m:
                 self.add('MG-07', 'high', did, 'user %s' % m.group(1), 'User %s has no password.' % m.group(1), r)
@@ -700,7 +699,7 @@ class Administracion(object):
                 for origen, destino, es, forma in _envios(st, escritos, asa) if re.search(r'\bcopy\b|[|>]', st, re.I) else ():
                     sueltas -= len(self.BACKUP_URL_RE.findall(origen + ' ' + destino))
                     m = self.BACKUP_URL_RE.match(destino)
-                    if m and es:   # D-113: solo es respaldo si sale la configuración
+                    if m and es:   # solo es respaldo si sale la configuración
                         formas.append(('EEM/kron/scheduler (%s)' % forma if automatica else forma, m))
                     elif m and es is None:
                         dudas.append('it is not known whether "%s" is the configuration (%s)' % (origen, ref(cb['file'], ln)))

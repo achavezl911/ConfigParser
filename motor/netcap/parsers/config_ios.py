@@ -193,7 +193,7 @@ _INSIDE_RE = re.compile(r'^(?:no )?(?:ip address|description|shutdown|switchport
 
 
 def _sin_sangria(block, dev):
-    """D-76: True si la configuración se pegó sin sangría: tiene secciones, lo que va dentro de ellas está a la vista y
+    """True si la configuración se pegó sin sangría: tiene secciones, lo que va dentro de ellas está a la vista y
     ninguna línea empieza con espacio. No se sabe dónde acaba cada sección: no prueba nada, y se avisa como cortada."""
     texto = [t for _ln, t in block.lines if t.strip()]
     if any(t[0].isspace() for t in texto) or not any(_SECTION_RE.match(t) for t in texto) or \

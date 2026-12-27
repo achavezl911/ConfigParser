@@ -14,7 +14,8 @@ from .redaccion.crudo import command_blocked
 from .parsers.registro import find_parser, identidad
 from .parsers.pf_lectura import opciones_pfctl
 from .politicas.pf_redes import tablas_que_faltan
-from .verificaciones.ayudas import MOTIVO_FILTRO
+from .verificaciones.ayudas import MOTIVO_FILTRO, SA_PARSERS
+from .verificaciones.vpn import pide_parte
 
 
 # --- Comandos faltantes ------------------------------------------------------------------
@@ -214,7 +215,13 @@ def _tabla(cmd):
 def _vrfs(dev):
     """Las VRF que se conocen del equipo, en minúsculas: de 'show vrf', de sus interfaces y de 'vrf context' (NX-OS)."""
     nombres = [t.split()[2] for cb in dev.config_blocks for _, t in cb.get('lines', ()) if re.match(r'vrf context \S', t)]
-    return set(v.lower() for v in nombres + list(dev.vrfs) + [i.get('vrf') for i in dev.ifaces.values()] if v and v != 'unknown')   # 'unknown': dos fuentes no coinciden
+    # 'unknown': dos fuentes no coinciden
+    return set(v.lower() for v in nombres + list(dev.vrfs) + [i.get('vrf') for i in dev.ifaces.values()] if v and v != 'unknown')
+
+
+def _sa_de_parte(c):
+    """True si es una salida de SA que se pidió solo de unos túneles ('peer X', 'filter ...'): no vale por la entera."""
+    return c.get('parser') in SA_PARSERS and pide_parte(c)
 
 
 def _leidos(dev, cmd, req=''):
@@ -225,7 +232,7 @@ def _leidos(dev, cmd, req=''):
         faltan = set(['default']) | _vrfs(dev) - set(['management'] if req else [])
     tablas = collections.defaultdict(set)
     for c in dev.commands:
-        if c['status'] in ('parsed', 'empty', 'expected_empty', 'truncated') and c.get('parser'):
+        if c['status'] in ('parsed', 'empty', 'expected_empty', 'truncated') and c.get('parser') and not _sa_de_parte(c):
             tablas[c.get('family'), c['parser']].add(_tabla(c['command']))
     return set(k for k, vistas in tablas.items() if 'all' in vistas or faltan <= vistas)
 
@@ -240,7 +247,8 @@ def _sobra_ike(dev, cmd):
     IKE que la configuración entera no declara (declara la otra, o el equipo no tiene el comando de IKEv2)."""
     if dev.platform not in ('cisco_ios', 'cisco_iosxe') or cmd not in _IKE:
         return False
-    if any(c.get('parser') == 'parse_crypto_session' and c['status'] == 'parsed' and '|' not in c['command'] for c in dev.commands):
+    if any(c.get('parser') == 'parse_crypto_session' and c['status'] == 'parsed' and '|' not in c['command'] and not pide_parte(c)
+           for c in dev.commands):
         return True
     if not _IKE[cmd] or not _config_pedida(dev):
         return False
@@ -326,6 +334,7 @@ def missing_command_rows(run, devices, tables):
                     continue
                 if func.__name__ in CONFIG and entera:
                     continue
+                trozo = trozo or any(c.get('parser') == func.__name__ and c['status'] == 'parsed' and _sa_de_parte(c) for c in dev.commands)
                 cond = ''
                 if req:
                     if req not in (protos or ()) and req not in seen_protos:

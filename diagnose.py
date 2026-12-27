@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ConfigParser: diagnóstico (1.6.1; 161-D1 y 161-D2; docs/ARQUITECTURA.md §19, D79 a D81). Con diario o con la
+"""ConfigParser: diagnóstico (1.6.1; docs/ARQUITECTURA.md §19, D79 a D81). Con diario o con la
 copia no íntegra no importa motor/ (D1). Con la copia íntegra y sin diario suma la parte completa de
 motor/diagnostico_completo.py: configuración, corridas, autoprueba y el cifrado del zip. No toma output/IN_USE.txt y
 nunca muestra una traza. Código 0 con el paquete en output/diagnose_<fecha>/; 1 sin él, con el resumen en la
-consola. Toda línea que sale casa con PLANTILLAS (validador D81, diagnose_templates.py); el aplicador (161-E)
+consola. Toda línea que sale casa con PLANTILLAS (validador D81, diagnose_templates.py); el aplicador
 escribe su registro solo con PLANTILLAS_REGISTRO. Los nombres de input/ van solo a local_only/file_map.txt.
 """
 
@@ -29,11 +29,11 @@ if RAIZ not in sys.path:
 SUMAS = 'SHA256SUMS.txt'
 HISTORIAL = 'patch_history'
 CLIENTE = ('config', 'input', 'output', HISTORIAL,   # fuera de la integridad
-           'entrada', 'salida')   # EN-P1: las de la 1.6.0, que un parche deja en la carpeta del cliente
+           'entrada', 'salida')   # las de la 1.6.0, que un parche deja en la carpeta del cliente
 PYTHONS = ('python', 'python38')
-PARCHE_EXTRAIDO = 'ConfigParser_patch_'   # 161-G: prefijo de la carpeta raíz del zip de un parche
-PRESUPUESTO_S, PRESUPUESTO_B = 120, 2 << 30   # EG12: hash de input/ hasta 120 s o 2 GB
-RUTA_LARGA = 190   # W-05: = motor/previa.py:RUTA_LARGA; más larga, Windows no maneja las rutas del kit (MAX_PATH)
+PARCHE_EXTRAIDO = 'ConfigParser_patch_'   # prefijo de la carpeta raíz del zip de un parche
+PRESUPUESTO_S, PRESUPUESTO_B = 120, 2 << 30   # hash de input/ hasta 120 s o 2 GB
+RUTA_LARGA = 190   # = motor/previa.py:RUTA_LARGA; más larga, Windows no maneja las rutas del kit (MAX_PATH)
 EN_WINDOWS = os.name == 'nt'
 MAX_DETALLE, BLOQUE = 2000, 1 << 20
 CLAVES = set('parche base destino sentido paso huella_objetivo'.split())   # parches §3.4
@@ -47,7 +47,7 @@ except Exception:   # copia dañada: sin plantillas no hay paquete; nunca una tr
     if __name__ != '__main__':
         raise
     diario = J(RAIZ, HISTORIAL, 'IN_PROGRESS.json')
-    if os.path.lexists(diario):   # AUD-06: con un parche a medias, primero se termina (= motor/diario_parches.py)
+    if os.path.lexists(diario):   # con un parche a medias, primero se termina (= motor/diario_parches.py)
         try:
             with open(diario, 'rb') as fh:
                 destino = json.loads(fh.read(65536).decode('utf-8-sig'))['destino']
@@ -134,7 +134,7 @@ def version_declarada(raiz, rel):
 
 
 def _propias(lista):
-    """Sin config/, input/, output/ ni patch_history/ (AUD-04: una lista editada a mano no saca rutas del
+    """Sin config/, input/, output/ ni patch_history/ (una lista editada a mano no saca rutas del
     cliente al paquete)."""
     return {r: x for r, x in lista.items() if r.split('/')[0] not in CLIENTE}
 
@@ -164,7 +164,7 @@ def integridad(raiz, ctx):
             cache[rel] = sha256(J(raiz, *rel.split('/')))
         return cache[rel]
     if not candidatas:
-        ctx['sin_lista'] = True   # W-15: sin lista no se sabe si la copia está dañada
+        ctx['sin_lista'] = True   # sin lista no se sabe si la copia está dañada
         return [L('sin_lista')] + [L('ilegibles', malas)] * (malas > 0)
     lineas, ref = [], {}
     for v, l, fuente in candidatas:
@@ -192,7 +192,7 @@ def integridad(raiz, ctx):
         lineas.append(L('ilegibles', malas))
     conocidas, sobran = (set(ref) if ctx['integra'] else set().union(*[l for _, l, _ in candidatas])) | {SUMAS}, \
         Counter()
-    extraidas = 0   # 161-G: carpetas del zip de un parche extraídas dentro del kit; no son sobrantes
+    extraidas = 0   # carpetas del zip de un parche extraídas dentro del kit; no son sobrantes
     for base, dirs, nombres in os.walk(raiz):   # sobrantes: solo se cuentan, por extensión
         rel = os.path.relpath(base, raiz).replace(os.sep, '/')
         if rel == '.':
@@ -277,7 +277,7 @@ def servicio(raiz, entorno=None):
     return None
 
 
-def _real(ruta):   # 161-D2: la forma larga de una ruta 8.3 de Windows
+def _real(ruta):   # la forma larga de una ruta 8.3 de Windows
     try:
         return os.path.realpath(ruta)
     except (OSError, ValueError):
@@ -322,7 +322,7 @@ def ambiente(raiz, ctx):
     lineas = [L('ambiente', '%d.%d.%d' % tuple(sys.version_info[:3]), py, sistema, os.cpu_count() or 0),
               L('ambiente2', _codificacion(getattr(sys.stdout, 'encoding', None)), archivos, libre, len(raiz),
                 {None: 'no', RED: 'network'}.get(s, s))]
-    lineas += [L('ruta_larga', len(raiz))] if EN_WINDOWS and len(raiz) > RUTA_LARGA else []   # W-05
+    lineas += [L('ruta_larga', len(raiz))] if EN_WINDOWS and len(raiz) > RUTA_LARGA else []
     return lineas + ([L('sincronizada')] if s else [])
 
 
@@ -336,7 +336,7 @@ def marca(raiz, ctx):
     return [L('marca', minutos, 'no' if st.st_mode & stat.S_IWUSR else 'yes')]
 
 
-# --- input/: tipo por los primeros bytes y hash con presupuesto (EG12)
+# --- input/: tipo por los primeros bytes y hash con presupuesto
 
 def tamano(n):
     for unidad, base in (('GB', 1 << 30), ('MB', 1 << 20), ('KB', 1 << 10)):
@@ -356,7 +356,7 @@ def tipo(cabeza):
 
 
 def ruta_extendida(ruta):
-    """AUD-11: copia de netcap.fs_path (la prueba fija que dan lo mismo): en Windows, también más de 260 letras."""
+    """Copia de netcap.fs_path (la prueba fija que dan lo mismo): en Windows, también más de 260 letras."""
     if os.name != 'nt' or ruta.startswith('\\\\?\\'):
         return ruta
     ruta = os.path.abspath(ruta)
@@ -373,7 +373,7 @@ def entrada(raiz, ctx):
     rels.sort()
     if not rels:
         return [L('entrada_vacia')]
-    inicio, leidos, total, exts, detalle, sin = ctx['inicio'], 0, 0, Counter(), [], 0   # EG12: un presupuesto
+    inicio, leidos, total, exts, detalle, sin = ctx['inicio'], 0, 0, Counter(), [], 0   # un presupuesto
     for i, rel in enumerate(rels, 1):
         ruta, ext = J(base, *rel.split('/')), _ext(rel, EXTENSIONES)
         exts[ext] += 1
@@ -438,7 +438,7 @@ def _zip(carpeta, txt, ctx):
             zf.writestr(arc, _crlf(contenido))
 
 
-# W-04: copia de motor/netcap/util.py:fs_path (aquí motor/ puede no importarse; una prueba fija que son iguales)
+# copia de motor/netcap/util.py:fs_path (aquí motor/ puede no importarse; una prueba fija que son iguales)
 def fs_path(path):
     """Devuelve una ruta utilizable en Windows aunque supere 260 caracteres.
 
@@ -456,8 +456,8 @@ def fs_path(path):
 
 
 def escribir_paquete(raiz, sello, lineas, ctx):
-    """(carpeta, líneas finales). D80: con ctx['llaves'] (161-D2), diagnostic.zip.age y sin zip en claro; si el
-    cifrado falla, en claro con aviso. Si algo falla, borra solo la carpeta que creó. W-04: todo bajo fs_path."""
+    """(carpeta, líneas finales). D80: con ctx['llaves'], diagnostic.zip.age y sin zip en claro; si el
+    cifrado falla, en claro con aviso. Si algo falla, borra solo la carpeta que creó. Todo bajo fs_path."""
     salida = fs_path(J(raiz, 'output'))
     os.makedirs(salida, exist_ok=True)
     for nombre in ['diagnose_' + sello] + ['diagnose_%s_%d' % (sello, i) for i in range(2, 10)]:
@@ -493,7 +493,7 @@ def escribir_paquete(raiz, sello, lineas, ctx):
 
 
 def _motor(raiz, ctx):
-    """161-D2, solo con la copia íntegra y sin diario: la parte completa importa motor/."""
+    """Solo con la copia íntegra y sin diario: la parte completa importa motor/."""
     from motor import diagnostico_completo
     ctx['C'] = diagnostico_completo
     return []
@@ -518,7 +518,7 @@ def main(raiz=RAIZ):
     lineas.append(L('diario_no') if diario is None else L('diario_ilegible') if diario is False else
                   L('diario', diario['parche'], SENTIDOS[diario['sentido']], diario['paso']))
     secciones = [('Patch log', registro), ('Environment', ambiente), ('In-use marker', marca)]
-    if C:   # 161-D2: antes de la entrada, que usa lo que quede del presupuesto (EG12)
+    if C:   # antes de la entrada, que usa lo que quede del presupuesto
         secciones += [('Configuration', C.configuracion), ('Runs', C.corridas), ('Check run', C.autoprueba)]
     for nombre, funcion in secciones + [('Input', entrada)]:
         lineas += _seccion(nombre, funcion, raiz, ctx)
@@ -549,7 +549,7 @@ def _pausa():
 
 if __name__ == '__main__':
     if RAIZ not in sys.path:
-        sys.path.insert(0, RAIZ)   # como process.py; 161-D1 no importa motor/
+        sys.path.insert(0, RAIZ)   # como process.py; hasta aquí no se importa motor/
     try:
         codigo = main(RAIZ)
     except KeyboardInterrupt:

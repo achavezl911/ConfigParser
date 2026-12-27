@@ -395,9 +395,9 @@ De la documentación de los fabricantes, sin una captura real que lo confirme:
 De la documentación del fabricante o de memoria, sin una captura real que lo confirme:
 
 - **C02-1. Qué acción escribe la ACL.** `Block` sin condiciones sale como `deny` en `CSM_FW_ACL_`; con una aplicación, una URL o un usuario, y `Block with reset`, sale como `permit`, porque lo aplica Snort. Solo decide entre dos reglas que se llaman igual.
-- **C02-2. Prefiltro.** `Analyze` sale como `permit` y deja el tráfico a las reglas de acceso; `Fastpath` sale como `trust` y `Block` como `deny`, y ahí termina. Por eso una regla `permit` del prefiltro, también la 9998 del sistema, no tapa a una de acceso (FW-03).
+- **C02-2. Prefiltro.** `Analyze` sale como `permit` y deja el tráfico a las reglas de acceso; `Fastpath` sale como `trust` y `Block` como `deny`, y ahí termina. Por eso una regla `permit` del prefiltro, también la 9998 del sistema, no tapa a una de acceso (FW-03). Tampoco es un permiso abierto (FW-01, FW-13…).
 - **C02-3. Orden.** `show access-control-config` lista las reglas en el orden de la ACL y no trae las de prefiltro.
-- **C02-4. Condiciones de identidad.** Limitan a una regla `Users`, `VLAN Tags`, `ISE Metadata`, `Security Group Tags`, `Device Type`, los túneles y todo campo `Source …` o `Destination …` que no sea zona, red ni puerto. Otro campo con un nombre que no se conoce no cambia la regla.
+- **C02-4. Condiciones de identidad.** Limitan a una regla `Users`, `VLAN Tags`, `ISE Metadata`, `Security Group Tags`, `Device Type`, los túneles y todo campo `Source …` o `Destination …` que no sea zona, red ni puerto. `ISE Metadata` vacío, `N/A` o `Disabled` no limita. Otro campo con un nombre que no se conoce no cambia la regla.
 
 ## Qué equipo es (1.8.0)
 

@@ -70,7 +70,8 @@ over 1.6.0. If the computer has a 1.6.0 folder, follow §11. Running ConfigParse
    input folder; a `.zip` is skipped: extract it first).
 4. `process.cmd`. Read the "SITE WRAP-UP" block at the end: "Missing read-only commands"
    (`export\missing_commands.txt`, the missing commands), "Missing configuration exports: N" (only if some are missing:
-   the configuration of those devices was not captured; see "Exports" in `export\missing_commands.txt`), "Expected
+   the configuration of those devices was not captured; see "Exports" in `export\missing_commands.txt`),
+   "Devices without a command list for their brand: N" (only if there are any; what they are missing is not known), "Expected
    devices without a capture", "Files skipped or with errors". Before the block there must be "Encryption: export.zip.age (1 recipient)" or "(2 recipients)". If it
    says "Encryption: no (there is no config/age_recipients.txt)" instead, `config\age_recipients.txt` is missing
    or has another name. **Stop:** do not process any more and do not take anything; tell the lead consultant.
@@ -163,16 +164,20 @@ in the name of a VLAN, an object, an access list or an interface (`nameif`), or 
 reach `report.html`. In the name of a rule, a password without digits is not hidden either (`Clave beehive`).
 
 **Read the device names in `reports\summary.md` too.** If a password with capital letters is part of the name of a device,
-it stays in the package in small letters (`SW-Clave_Xk7Mq9` comes out as `sw-clave_xk7mq9`), and the secret check says OK. If
+it stays in the package, in small letters and also as typed (`SW-Clave_Xk7Mq9`, `sw-clave_xk7mq9`), and the secret check says OK. If
 a name has a password, do not send the package: change the password on the devices that use it and tell the project team.
 
-Descriptions, banners and pasted notes are only checked next to a word such as password or key: a password written on
-its own, or typed by mistake as a command, is not recognized. Neither are other words for a password (`access: X`,
-`phrase: X`), nor a plain word, or a word with a year, after a name such as `WIFI_KEY` (`WIFI_KEY Beehive2031`) or
-typed after a filter (`show running-config | include orangeriver`): search for the user name, never for the password.
-After a word such as password or key, if the next word is not clearly a password, every word of the same text that mixes
-capital letters, small letters and digits, or ends in two or more digits, is hidden in that line only: a model or a site
-name can appear there as `<REDACTED:candidate>`, and it stays in the other files.
+Descriptions, banners and pasted notes are only checked next to a word such as password or key: a password written on its own
+(except alone on the line after `Password:` in a banner), or typed by mistake as a command, is not recognized. Neither are
+other words for a password (`access: X`, `phrase: X`), nor a plain word, or a word with a year, after a name such as
+`WIFI_KEY` (`WIFI_KEY Beehive2031`) or typed after a filter (`show running-config | include orangeriver`): search for the
+user name, never for the password. After a word such as password or key, if the next word is not clearly a password, every
+word of the same text that mixes capital letters, small letters and digits, or ends in two or more digits, is hidden in that
+line only: a model or a site name can appear there as `<REDACTED:candidate>`. It stays in the other files, with no warning
+when it looks like a name: a word with digits at the end (`Beehive2031`) used as a password after other words can stay
+visible there, so search the package for it. If the word does not look like a name (`Tower2North`) and is still visible, the
+run ends with code 2 and "Secret check by value: REVIEW": open the files and lines of the warning in `local_only\run.log`. If
+it is a password, do not send the package.
 Of a password of two or more plain words in a description or in the policy PDF (`Secret: word word`), only the first is hidden.
 In `show interfaces description`, `Password for vpn: V` is hidden only if the configuration of the device is captured too.
 A plain word used as a password (`beehive`, `Plant4`) is hidden where it is announced; if a description or a note
@@ -269,6 +274,8 @@ appears in the kit folder.
    `local_only\` or an unencrypted `export.zip`. It is the same for "Internal errors" in `summary.md` or `report.html`:
    run `diagnose.cmd` and send what it generates. If nothing can be sent: read out the code, the reference and the
    lines of `diagnostic.txt` that are asked for.
+
+If `run.log` or `files.csv` says "The file could not be opened", close it in Word, Excel or the terminal program, and run again.
 
 ## 10. Reinstall without losing data
 
@@ -495,6 +502,8 @@ commands are not covered either; if the client uses them, search for them in `co
 - **ASA 8.2 or earlier.** Its access lists use the translated address: FW-13 can miss a server that is published. FW-07 names it.
 - **pfSense, `config.xml`.** Outbound NAT, IPsec, OpenVPN, GRE tunnels and static routes are not read from it, and their
   tables come out empty. For IPsec, capture `swanctl --list-conns` and `swanctl --list-sas`; check disabled tunnels by hand.
+- **IPsec peers with IPv6 (IOS).** A `set peer` with an IPv6 address is not read: ST-06 does not name it. Check that tunnel with
+  `show crypto session`.
 - **Trunks (L2-01).** A native VLAN that does not exist is not reported, and a trunk with more than 100 VLANs is not compared.
 - **FTD.** Paste `show access-control-config` as it comes out, with its indentation. Without it, a zone or an object called
   `Users`, `URLs` or `Applications` can cut a rule short. Start every session with `show version`. Without it, the second
@@ -522,6 +531,7 @@ commands are not covered either; if the client uses them, search for them in `co
 | Rules that permit every port | "… rules permit every port (ip, tcp or udp) between domains without a FW-04 finding: …" (the check does say "evaluated"). FW-04 and FW-10 only look for ports that the rule names | Review those rules in the `Segmentation` and `Policies` sheets |
 | IPv6 firewall of EdgeOS and VyOS (`ipv6-name`) | "partly evaluated: IPv6 of WAN eth0 not read" (MG-09) | Check those rules by hand |
 | Text with no command | `run.log`: "not read" (code 2). A banner or a description that has `device# show …` in it gives a similar warning | Capture it again with the prompt at the start of each line. If it is a banner or a description, check that output in the original capture |
+| VPN output of only one peer (`peer X`, `map X` or `filter`) | "… lists only the tunnels that were asked for" (ST-06) | Capture the whole list (`show crypto ipsec sa`) |
 | FTD without `show access-list` (FW-03) | "only evaluated on ASA/FTD ACLs" | Capture the command: `missing_commands.txt` asks for it |
 | Dell OS9: a route with two next hops | "cut", also if you capture `show ip route` again | Read the route in `raw_sanitized\` |
 | BGP of a VRF (`show ip bgp vpnv4 vrf X summary`) | "partly evaluated: not every BGP summary was read; captured but not read: …" | Read its neighbors in `raw_sanitized\` |
@@ -542,8 +552,14 @@ commands are not covered either; if the client uses them, search for them in `co
 - **pfSense, internal firewall (MG-09).** An interface with its own gateway or a dynamic address counts as WAN, also a private
   link; the finding says so.
 - **FMC PDF.** A rule with "(disable)" anywhere in its name is taken as turned off.
-- **Names with dots.** A name whose last part has a digit is kept whole: `sw1.lab.site01` is not the same device as `sw1`.
-  Its neighbor comes out as `UNRESOLVED`, and in `expected_devices.txt` it has to be written as in the capture.
+- **Names with dots.** `sw1` and `sw1.example.com` are the same device; `GDL.SW.CORE` and `GDL.SW.ACCESS` are two, and so
+  are `SW1` and `SW1.2`. Two or more parts after the dot count as a domain if the last one has letters: `GDL` and
+  `GDL.SW.CORE`, or `MTY` and `MTY.FLOOR2.SW03`, come out as one device, without a warning, if one of them has no serial number,
+  and `expected_devices.txt` does not ask for the second. In one file, `MTY` followed by `MTY.SW03.example.com` is also read as one device if `MTY.SW03` did not
+  come out before: use one file per device. If `core`
+  can be `core.north.example` or `core.south.example`, it comes out on its own, with a warning: capture `show version` in every
+  session. FMC events and policy PDFs are joined to their FTD with or without the domain; if two captured devices can have that
+  name, they come out on their own, with a warning.
 - **One device can come out as two**, `name` and `name (2)` (code 2): two devices with the same name, a device that was
   replaced, or a capture whose `show version` could not be read. On **ISE**, a second user (`ise/oper#`) in a file without
   `show version` also comes out as another device.
@@ -556,7 +572,10 @@ commands are not covered either; if the client uses them, search for them in `co
 three values of the report (version, interfaces, neighbors) with the device before you trust the rest.
 
 **Not validated with real devices: Dell OS9 and OS10.** The formats were written without a real capture. Compare ports, VRRP,
-port-channels and BGP with `raw_sanitized\`. `missing_commands.txt` does not ask for the commands of Dell or ISE. The 50 Gb port of OS9 (`Fi`) comes out in two rows, one of them as five-gigabit.
+port-channels and BGP with `raw_sanitized\`. The 50 Gb port of OS9 (`Fi`) comes out in two rows, one of them as five-gigabit.
+
+**Brands without a command list: Dell, ISE, Hirschmann and WLC.** The wrap-up says "Devices without a command list for their brand:
+N". Capture at least `show version` and the configuration, without its secrets.
 
 **Size.** With 40 capture files or more, or very long tables, a run may take several minutes: wait for "SITE WRAP-UP". Count
 on 500 MB of free memory.

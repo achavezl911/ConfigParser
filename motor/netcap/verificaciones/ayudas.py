@@ -11,7 +11,7 @@ from ..fuentes import SIN_FINAL, TRAS_EDGEOS, sin_final_edgeos
 from ..ipv4 import iface_net, is_ipv4
 from ..modelo import iface_key
 from ..parsers.comunes import RANCID_HEADER_RE
-from .edgeos_modelo import _edge_is_lan_or_tunnel, _edge_is_wan, _port_list, _role_key, edgeos_model, is_public_ipv4
+from .edgeos_modelo import _edge_is_lan_or_tunnel, _edge_is_wan, _role_key, edgeos_model, is_public_ipv4
 
 
 # =============================================================================
@@ -20,7 +20,7 @@ from .edgeos_modelo import _edge_is_lan_or_tunnel, _edge_is_wan, _port_list, _ro
 
 # Motivo fijo de una verificación que no se evalúa porque el filtro de la captura pudo quitar sus líneas
 MOTIVO_FILTRO = 'line excluded by the capture filter'
-# 1.8.0 (M1): NX-OS, Dell OS10 y una configuración de ISE sin su última línea
+# 1.8.0: NX-OS, Dell OS10 y una configuración de ISE sin su última línea
 MOTIVO_SIN_CIERRE = 'the configuration has no end mark on this platform: a missing line cannot be told from a cut capture'
 # 1.5.0 (D27): MG-11 sin referencia de hora no mide el desfase (nunca contra la hora de la corrida)
 MOTIVO_SIN_REFERENCIA = 'no time reference with an explicit time zone in the capture'
@@ -228,7 +228,7 @@ def _parse_handshake(state):
 
 
 def rancid_without_snmp_community(dev):
-    """Export RANCID sin líneas snmp-server community (RANCID las quita): referencias SNMP no verificables (C-06)."""
+    """Export RANCID sin líneas snmp-server community (RANCID las quita): referencias SNMP no verificables."""
     rancid = False
     community = False
     for cb in dev.config_blocks:
