@@ -13,7 +13,7 @@ from ..fuentes import PARTE
 from ..politicas.acp import ACP_EVALUATED_PREFIX
 from ..esquema import TABLE_COLUMNS
 from ..util import _cell, fs_path, safe_name
-from ..comandos_faltantes import missing_command_rows
+from ..comandos_faltantes import export_rows, missing_command_rows
 from ..inventario_ip import inventario_linea
 from ..resguardo import errores
 from .exportador import external_rows
@@ -342,6 +342,10 @@ def build_html_report(run, tables, devices, leeme):
     ann += '<h3>Missing commands (read-only)</h3>' + (_html_table(
         ['d', 'n', 'c'], mrows, ['Device', 'Count', 'Commands (the reason for each one is in missing_commands.txt '
                                  'and in the %s sheet)' % SHEET_MISSING], cls='compact') if miss else '<p>None.</p>')
+    exports = export_rows(run, devices)   # 1.8.0 (R13-2)
+    if exports:
+        ann += '<h3>Missing configuration exports</h3>' + _html_table(['device_id', 'platform', 'command'], exports,
+                                                                       ['Device', 'Platform', 'What is missing'])
     ann += '<h3>Glossary</h3>' + _html_table(['k', 'v'], [{'k': a, 'v': b} for a, b in GLOSSARY + (
         ACP_GLOSSARY if any(x[2].startswith(ACP_EVALUATED_PREFIX) for x in run.acp_status) else [])], ['Term', 'Meaning'])
     ann += '<h3>Review guide (00_README_REVIEW.md)</h3><div class="compact">' + _md_to_html(leeme) + '</div>'

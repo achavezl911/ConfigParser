@@ -17,7 +17,7 @@ from ..esquema import TABLE_COLUMNS
 from ..util import _cell, program_sha256
 from ..redaccion.depuracion import scrub_text
 from ..consolidacion import _one_line
-from ..comandos_faltantes import missing_command_rows
+from ..comandos_faltantes import export_rows, missing_command_rows
 from ..inventario_ip import inventario_linea
 
 
@@ -651,7 +651,7 @@ def build_xlsx(run, tables, devices, pseudo, scrub=None):
                 xw.sheet('%s %d' % (sheet_name[:26], k // XLSX_MAX_ROWS + 1), cols, rows[k:k + XLSX_MAX_ROWS],
                          links if k == 0 else None)
         if table == 'checks_coverage':
-            miss = missing_command_rows(run, devices, tables)
+            miss = missing_command_rows(run, devices, tables) + export_rows(run, devices)
             xw.sheet(SHEET_MISSING, ['device_id', 'platform', 'condition', 'reason', 'command'], miss,
                      no_wrap=('condition',))   # EN-Q1: el ajuste de línea de 'condition' es para findings
     for table in TABLE_COLUMNS:

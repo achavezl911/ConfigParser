@@ -94,6 +94,7 @@ CIERRE_TITULO = 'SITE WRAP-UP'
 CIERRE_EQUIPOS = 'Devices processed: %d'
 CIERRE_FALTAN = 'Missing read-only commands: %d on %d %s (export/missing_commands.txt)'
 CIERRE_NO_FALTAN = 'Missing read-only commands: 0'
+CIERRE_EXPORTS = 'Missing configuration exports: %d (export/missing_commands.txt, Exports)'
 CIERRE_NO_EVALUADAS = 'Checks not evaluated: %d of %d'
 CIERRE_EN_PARTE = 'Partly evaluated: %d (see reports/coverage.md)'
 CIERRE_OMITIDOS = 'Files skipped or with errors: %d'
@@ -379,6 +380,11 @@ def _cierre(run, esperados):
             print(linea)
     else:
         print(CIERRE_NO_FALTAN)
+    exports = sorted(dev.device_id for dev in netcap.export_requests(run, run.devices))   # 1.8.0 (R13-2)
+    if exports:
+        print(CIERRE_EXPORTS % len(exports))
+        for linea in _acotar(['  %s' % d for d in exports], '  '):
+            print(linea)
     cobertura = t['checks_coverage']
     print(CIERRE_NO_EVALUADAS % (sum(1 for c in cobertura if c['evaluated'] == 'no'), len(cobertura)))
     en_parte = sum(1 for c in cobertura if c['reason'].startswith(netcap.PARTE))

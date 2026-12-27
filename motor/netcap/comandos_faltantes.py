@@ -10,7 +10,7 @@ from .fuentes import (FILTRADA, PARTE, con_salida, funciones, por_que, por_repet
                       version_capturada)
 from .comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .redaccion.crudo import command_blocked
-from .parsers.registro import find_parser
+from .parsers.registro import find_parser, identidad
 from .parsers.pf_lectura import opciones_pfctl
 from .politicas.pf_redes import tablas_que_faltan
 from .verificaciones.ayudas import MOTIVO_FILTRO
@@ -18,7 +18,7 @@ from .verificaciones.ayudas import MOTIVO_FILTRO
 
 # --- Comandos faltantes ------------------------------------------------------------------
 
-PLATFORM_FAMILY = {'cisco_asa': 'cisco', 'cisco_ftd': 'cisco', 'cisco_ios': 'cisco', 'cisco_iosxe': 'cisco',
+PLATFORM_FAMILY = {'cisco_asa': 'cisco', 'cisco_ftd': 'clish', 'cisco_ios': 'cisco', 'cisco_iosxe': 'cisco',
                    'cisco_nxos': 'cisco', 'cisco_wlc9800': 'cisco', 'edgeos': 'edgeos', 'pfsense': 'pfsense',
                    'routeros': 'routeros', 'hios': 'hios', 'dell_os9': 'cisco', 'dell_os10': 'cisco',
                    'unknown': 'cisco'}
@@ -42,7 +42,11 @@ COMMAND_CATALOG = {
                   ('show access-control-config', 'access policy', ''),
                   ('show failover', 'high availability', 'failover'), ('show route', 'routing table', ''),
                   ('show nat detail', 'NAT with counters', ''), ('show access-list', 'ACL counters', ''),
-                  ('show ntp', 'NTP of the platform (MG-05)', ''), ('show clock', 'clock (MG-11)', '')],
+                  ('show ntp', 'NTP of the platform (MG-05)', ''), ('show clock', 'clock (MG-11)', ''),
+                  ('show arp', 'ARP (RT-01)', ''), ('show interface ip brief', 'interfaces', ''),
+                  ('show ospf neighbor', 'OSPF neighbors', 'ospf'),
+                  ('show vpn-sessiondb l2l', 'tunnels (ST-06)', 'ipsec'),
+                  ('show crypto ikev2 sa', 'IKEv2 SAs (ST-06)', 'ipsec')],
     'cisco_ios': [('show version', 'identity and version', ''), ('show inventory', 'components and serial numbers', ''),
                   (RUNNING_CONFIG_FILTER, 'configuration (filtered, no secrets)', ''),
                   ('show ip interface brief', 'interfaces', ''), ('show interfaces status', 'port status', ''),
@@ -62,7 +66,7 @@ COMMAND_CATALOG = {
                    ('show ip interface brief vrf all', 'interfaces', ''), ('show ip route vrf all', 'routing', ''),
                    ('show ip ospf neighbors vrf all', 'OSPF neighbors', 'ospf'),
                    ('show ip bgp summary vrf all', 'BGP neighbors', 'bgp'), ('show vpc', 'vPC', ''),
-                   ('show clock', 'clock (MG-11)', '')],
+                   ('show clock', 'clock (MG-11)', ''), ('show ip arp vrf all', 'ARP (RT-01)', '')],
     'edgeos': [('show version', 'identity and version', ''), ('show interfaces', 'interfaces', ''),
                ('show ip route', 'routing table', ''), ('show ip ospf neighbor', 'OSPF neighbors', 'ospf'),
                ('show ip ospf interface', 'OSPF interfaces (ST-04)', 'ospf'),
@@ -92,6 +96,11 @@ COMMAND_CATALOG['cisco_iosxe'] = COMMAND_CATALOG['cisco_ios']
 # None = las demás)
 FILTER_RESOLVERS = {'MG-05': {'cisco_nxos': 'show ntp peer-status', None: 'show ntp associations'}}
 PROTOCOL_LABEL = {'ospf': 'OSPF', 'bgp': 'BGP', 'wireguard': 'WireGuard', 'ipsec': 'IPsec', 'failover': 'failover'}
+# 1.8.0 (R07-8): los grupos y objetos de un ASA o FTD, con un comando que sí se lee. La lista de bloqueo no admite partes de la
+# configuración; estas dos, escritas exactamente así, no traen claves
+OBJECT_COMMANDS = {'object-group': 'show running-config object-group', 'object': 'show running-config object'}
+EXPORT_REQUEST = 'configuration export from the repository'
+_ROS_EXPORT_RE = re.compile(r'^/?export(?:\s+(?:verbose|compact|terse|hide-sensitive|show-sensitive))*$')
 COMMENT_CHAR = {'edgeos': '#', 'pfsense': '#', 'routeros': '#'}  # Cisco, Dell y Hirschmann: '!'
 
 
@@ -139,7 +148,28 @@ def _suggest_fix(platform, cmd):
 
 def device_protocols(dev):
     """Funciones presentes en la configuración del equipo (C-02). None si no hay configuración en la fuente."""
-    return funciones(dev) if dev.config_blocks else None
+    if not dev.config_blocks:
+        return None
+    # 1.8.0 (R10-3): config.xml de pfSense declara cada par IPsec en un <phase1>
+    pf = dev.platform == 'pfsense' and any('<phase1>' in t for cb in dev.config_blocks for _, t in cb.get('lines', ()))
+    return funciones(dev) | set(['ipsec'] if pf else [])
+
+
+def _bloqueado(plat, cmd):
+    """Motivo de la lista de bloqueo (C-01), o '' si el comando se puede pedir."""
+    if plat in ('cisco_asa', 'cisco_ftd') and cmd in OBJECT_COMMANDS.values():
+        return ''
+    return command_blocked(plat, cmd)
+
+
+def _ya_leido(fam, cmd, leidos):
+    """True si cmd ya se leyó: lo leyó el lector que le toca en la familia del equipo o en la del prompt donde se capturó (el FTD
+    tiene dos lectores de show version). leidos: pares (familia, lector)."""
+    for f in set([fam] + [x for x, _lector in leidos if x]):
+        lector = getattr(find_parser(f, cmd)[0], '__name__', '')
+        if (f, lector) in leidos or f == fam and any(lector == x for _f, x in leidos):
+            return True
+    return False
 
 
 PF_SYSTEM_TABLES = ('bogons', 'bogonsv6', 'snort2c', 'sshguard', 'virusprot', 'webconfiguratorlockout',
@@ -157,12 +187,18 @@ def _missing_object_commands(dev):
                 out.append(('pfctl -t %s -T show' % name, 'members of table <%s> used by the rules' % name))
     elif dev.platform in ('cisco_asa', 'cisco_ftd'):
         defined = set(o['name'] for o in dev.objects)
-        used = []
-        for r in dev.cfg.get('acl_object_refs', []):
-            if r not in defined and r not in used:
-                used.append(r)
-        for name in used[:50]:
-            out.append(('show object-group id %s' % name, 'members of group %s used by the ACLs' % name))
+        pedidos = set(c['ident'] for c in dev.commands if c['status'] == 'parsed')
+        for tipo, cmd in OBJECT_COMMANDS.items():
+            used = []
+            for cb in dev.config_blocks:
+                for _ln, t in cb.get('lines', ()):
+                    toks = t.split() if t.strip().startswith('access-list ') and ' remark ' not in t else ()
+                    for a, b in zip(toks, toks[1:]):
+                        if a == tipo and b not in defined and b not in used:
+                            used.append(b)
+            if used and identidad('cisco', cmd) not in pedidos:
+                out.append((cmd, 'members of the %ss used by the ACLs: %s%s' % (
+                    tipo, ', '.join(used[:10]), ' and %d more' % (len(used) - 10) if len(used) > 10 else '')))
     return out
 
 
@@ -185,14 +221,14 @@ def missing_command_rows(run, devices, tables):
             seen_protos.add('bgp')
         if dev.vpn:
             seen_protos.add('wireguard' if any(v['kind'] == 'wireguard' for v in dev.vpn) else 'ipsec')
-        have = set()
+        have = set()   # (familia del prompt, lector)
         for c in dev.commands:
             if c['status'] in ('parsed', 'empty', 'expected_empty', 'truncated') and c.get('parser'):
-                have.add(c['parser'])
+                have.add((c.get('family'), c['parser']))
         if catalog:
             for cmd, why, req in catalog:
                 func, _v = find_parser(fam, cmd)
-                if func is None or func.__name__ in have:
+                if func is None or _ya_leido(fam, cmd, have):
                     continue
                 if func.__name__ in ('parse_cisco_running_config', 'parse_edgeos_config') and dev.config_blocks:
                     continue
@@ -215,7 +251,7 @@ def missing_command_rows(run, devices, tables):
             res = FILTER_RESOLVERS.get(c['check'], {})
             cmd = res.get(plat, res.get(None))
             func = find_parser(fam, cmd)[0] if cmd else None
-            if func is None or func.__name__ in have:
+            if func is None or _ya_leido(fam, cmd, have):
                 continue
             why = '%s not evaluated (%s)' % (c['check'], MOTIVO_FILTRO)
             prev = next((r for r in rows if r['device_id'] == dev.device_id and r['command'] == cmd), None)
@@ -231,7 +267,7 @@ def missing_command_rows(run, devices, tables):
             if c['status'] != 'source_error':
                 continue
             fix = _suggest_fix(plat, c['command'])
-            if fix and find_parser(fam, fix)[0] is not None and find_parser(fam, fix)[0].__name__ in have:
+            if fix and _ya_leido(fam, fix, have):
                 fix = ''  # la sintaxis correcta ya está capturada en la misma fuente
             if fix:
                 rows.append({'device_id': dev.device_id, 'platform': plat, 'command': fix,
@@ -242,7 +278,7 @@ def missing_command_rows(run, devices, tables):
         for c in por_repetir(dev, [x['check'] for x in (tables or {}).get('checks_coverage', ())
                                    if x['device_id'] == dev.device_id and x['reason'].startswith(PARTE)]):
             cmd = sin_filtro(c) if por_que(c) == FILTRADA else c['command']
-            if command_blocked(plat, cmd):
+            if _bloqueado(plat, cmd):
                 cmd = next((x for x, _w, _r in catalog or () if getattr(find_parser(fam, x)[0], '__name__', '') == c['parser']), '')
             if cmd and not any(r['device_id'] == dev.device_id and r['command'] == cmd for r in rows):
                 rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'condition': '',
@@ -253,7 +289,7 @@ def missing_command_rows(run, devices, tables):
     for r in rows:
         if rechazado(por_id[r['device_id']], r['command']):
             continue   # 1.8.0: el equipo ya dijo que no lo tiene
-        why = command_blocked(r['platform'], r['command'])
+        why = _bloqueado(r['platform'], r['command'])
         if why:
             run.log('missing_commands: command blocked (%s) for %s: %s' % (why, r['device_id'], r['command']))
             continue
@@ -263,12 +299,18 @@ def missing_command_rows(run, devices, tables):
 
 
 def export_requests(run, devices):
-    """Equipos cuya configuración se pide como export del repositorio (sección «Exports» de comandos_faltantes)."""
-    out = []
-    for dev in devices:
-        if dev.platform in EXPORT_ONLY_PLATFORMS and not dev.config_blocks:
-            out.append(dev)
-    return out
+    """Equipos cuya configuración se pide como export del repositorio (sección «Exports» de comandos_faltantes). Un /export entero
+    de MikroTik no va a config_blocks: el que ya se leyó no se pide; el cortado o el de una sola sección, sí."""
+    return [dev for dev in devices if dev.platform in EXPORT_ONLY_PLATFORMS and not dev.config_blocks and not any(
+        c.get('parser') == 'parse_ros_export' and c['status'] in ('parsed', 'no_end') and
+        _ROS_EXPORT_RE.match(' '.join(c['command'].lower().split())) for c in dev.commands)]
+
+
+def export_rows(run, devices):
+    """1.8.0 (R13-2): lo mismo, con las columnas de missing_command_rows, para la hoja del Excel."""
+    return [{'device_id': dev.device_id, 'platform': dev.platform, 'command': EXPORT_REQUEST, 'condition': '',
+             'reason': 'the full configuration was not captured; it is requested as an export, not as a command'}
+            for dev in export_requests(run, devices)]
 
 
 def missing_commands_text(run, devices, tables):
@@ -295,6 +337,6 @@ def missing_commands_text(run, devices, tables):
         out.append('# The configuration of these platforms is requested as an export from the configuration')
         out.append('# repository (for example, RANCID), with the repository secret filter active, not as a command.')
         for dev in exports:
-            out.append('# - %s (%s): configuration export from the repository' % (dev.device_id, dev.platform))
+            out.append('# - %s (%s): %s' % (dev.device_id, dev.platform, EXPORT_REQUEST))
     text = '\n'.join(out).strip() + '\n'
     return text.replace('\t', ' ')

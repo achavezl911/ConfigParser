@@ -1425,7 +1425,7 @@
       "must_include_lines": [
         "show ip route 192.0.2.0/22",
         "pfctl -t RemoteMgmt -T show",
-        "show object-group id REMOTE_NETS",
+        "show running-config object-group",
         "show running-config | exclude password|passwd|secret|key|community|snmp-server|authentication|://",
         "# - lab-er-23 (edgeos): configuration export from the repository",
         "# - lab-hub-01 (routeros): configuration export from the repository",

@@ -114,6 +114,7 @@ def report_hallazgos(tables):
 def report_cobertura(run, tables, devices):
     lines = ['# Coverage', '',
              'What was processed per device, what had no parser, which checks were not evaluated and why.', '']
+    capturados = set(dev.device_id for dev in devices)
     for dev in devices:
         did = dev.device_id
         cmds = [c for c in tables['commands'] if c['device_id'] == did]
@@ -166,6 +167,18 @@ def report_cobertura(run, tables, devices):
             if n[0] == 'bad_ip':
                 lines.append('- Interface %s: %d IP address(es) that cannot exist were left empty (%s).' % (n[2], n[3], n[1]))
         lines.append('')
+    # 1.8.0 (R13-1): equipos que solo están en los eventos del FMC; su cobertura también cuenta en la pantalla
+    solo_eventos = collections.OrderedDict()
+    for c in tables['checks_coverage']:
+        if c['device_id'] not in capturados and c['evaluated'] == 'no':
+            solo_eventos.setdefault(c['device_id'], []).append(c)
+    for did in sorted(solo_eventos):
+        lines += ['## %s (not captured)' % did, '', 'Commands: none. This device is only in the FMC connection events.', '']
+        for title, en_parte in (('Partly evaluated - capture again or complete these first', True), ('Checks not evaluated', False)):
+            rows = [{'check': c['check'], 'reason': c['reason'][len(PARTE):] if en_parte else c['reason']}
+                    for c in solo_eventos[did] if c['reason'].startswith(PARTE) == en_parte]
+            if rows:
+                lines += ['### %s' % title, '', md_table(['check', 'reason'], rows, ['Check', 'Reason']), '']
     lines += ['## Registered parsers', '',
               md_table(['p', 'c', 'v'], [{'p': f.__name__, 'c': '/'.join(fams), 'v': 'yes' if val else 'no'}
                                           for fams, _s, f, val in _unique_parsers()],
