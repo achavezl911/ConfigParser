@@ -5,7 +5,8 @@ import re
 
 from ..comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .candidatos import vistos
-from .contexto import apariciones, campos, depurable, en_zona, minusculas, recortar, valores, zonas_de_texto
+from .contexto import (SUELTA_RE, aparte, apariciones, campos, depurable, en_zona, marca, minusculas, recortar,
+                       tiene_raiz, valores, zonas_de_texto)
 
 
 SAFE_COMMAND_RE = re.compile(r'^(?:show |sh |cat /etc/version$|ifconfig|netstat |pfctl -s|pfctl -t \S+ -T show$|'
@@ -80,12 +81,17 @@ def tramos(text, visto=None):
     uno olvide lo tapa el otro. 'visto' es ver(text), si ya se tiene."""
     uno, otro = visto or ver(text)
     low, out = minusculas(text), list(uno)
-    es = [m for a, b in campos(text) for m in RAW_EXTRA_ES_RE.finditer(text, a, b)] if 'clave' in low or 'contrase' in low else ()
+    es = ()
+    if 'clave' in low or 'contrase' in low:
+        fuera = aparte(text)[0]   # 'remark rule-id 5: L7 RULE: Clave Bancaria' es un nombre
+        # dentro de unas comillas, hasta que se cierran: 'label "USER_RULE: Clave Norte" label "id:17"'
+        es = [m.group('v').split('"')[0] if fuera.count('"', 0, m.start('v')) % 2 else m.group('v')
+              for a, b in campos(fuera) for m in RAW_EXTRA_ES_RE.finditer(fuera, a, b)]
     if not (uno or otro or es):
         return []
     # el mismo valor, repetido en la línea, se tapa todas las veces
     enteros = {text[a:b]: t for a, b, t in out if b - a >= 4 and (t != 'candidate' or depurable(text[a:b]))}
-    sueltos = {v.strip('"\'') for v in [v for _k, v in otro] + [m.group('v') for m in es]}
+    sueltos = {v.strip('"\'') for v in [v for _k, v in otro] + list(es)}
     out += [(a, b, enteros[v]) for a, b, v in apariciones(text, enteros, True)]
     out += [(a, b, 'candidate') for a, b, v in apariciones(text, {v for v in sueltos if len(v) >= 4 and '<REDACTED' not in v})]
     fin, sin = 0, []
@@ -103,7 +109,7 @@ def tramos(text, visto=None):
 def cubrir(text, tapados):
     out, pos = [], 0
     for a, b, t in tapados:
-        out.append(text[pos:a] + '<REDACTED:%s>' % t)
+        out.append(text[pos:a] + marca(t, text[a:b]))
         pos = b
     return ''.join(out) + text[pos:]
 
@@ -112,9 +118,18 @@ def tapar_con_lector(text, visto=None):
     """(línea, veces) de la salida de un comando que sí alimenta tablas y verificaciones: solo se tapa lo que está en un texto
     libre (el comentario de una regla) o no puede ser un nombre; del resto decide pipeline.hide_candidates."""
     suyos = tramos(text, visto)
-    zonas = zonas_de_texto(text) if suyos else ()
-    suyos = [x for x in suyos if en_zona(zonas, x[0]) or depurable(text[x[0]:x[1]])]
+    zonas = list(zonas_de_texto(text)) + [x[:2] for x in aparte(text)[1]] if suyos else ()   # y lo tapado en un nombre
+    suyos = [y for a, b, t in suyos for y in (
+        [(a, b, t)] if en_zona(zonas, a) or text[a - 1:a] in ('"', "'") and depurable(text[a:b]) else
+        # fuera de un texto y sin comillas, palabra por palabra: lo demás son campos del lector
+        [(a + m.start(), a + m.end(), t) for m in SUELTA_RE.finditer(text[a:b]) if depurable(m.group(0))])]
     return cubrir(text, suyos), len(suyos)
+
+
+def tapar_nombre(v):
+    """El nombre de una regla que llega suelto (la columna de un CSV), escrito como en las salidas del equipo."""
+    titulo = '[ Rule: '
+    return tapar_con_lector(titulo + v)[0][len(titulo):] if tiene_raiz(v) else v
 
 
 def raw_candidate_redact(run, text):

@@ -310,7 +310,7 @@ class Redactor(object):
         for a, b, v in sorted(contexto.apariciones(line, tipos, True), key=lambda x: (x[0], -x[1])):
             if a < pos:
                 continue
-            out.append(line[pos:a] + '<REDACTED:%s>' % tipos[v])
+            out.append(line[pos:a] + contexto.marca(tipos[v], v))
             pos = b
             if v not in hechos:
                 hechos.add(v)
