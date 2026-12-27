@@ -389,9 +389,13 @@ def finalize_device(run, dev):
         serial = f.get('serial') or ''
         if not serial:
             for comp in dev.inventory:
-                if comp.get('sn'):
+                # La serie de una tarjeta de Catalyst (show module) no es la del chasis
+                if comp.get('sn') and not comp.get('card'):
                     serial = comp['sn']
                     break
+            if not serial and any(c.get('sn') for c in dev.inventory):
+                run.log('Device %s: serial number left empty: show module only gives the serial number of each module; '
+                        'capture show version or show inventory' % dev.device_id)
         if serial:
             dev.units.append({'unit': 'chassis', 'model': model, 'serial': serial, 'ha_role': '', 'ha_state': '',
                               'source': 'show version/inventory', 'ref': f.get('serial_ref', '')})

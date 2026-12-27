@@ -358,6 +358,22 @@ class TestModulosCatalyst(unittest.TestCase):
         self.assertEqual([u['serial'] for u in dev.units], ['ABC2502AAAA', 'ABC2502ZZZZ'])
 
 
+class TestSerieDelChasis(_Corrida):
+
+    def test_la_de_una_tarjeta_no_es_la_del_equipo(self):
+        tabla = ['sw-10#show module'] + TestModulosCatalyst.CAB + [
+            TestModulosCatalyst.fila(1, 'CEF720 48 port 10/100/1000mb Ethernet', 'WS-X6748-GE-TX', 'ABC1801AAAA')]
+        chasis = ['sw-10#show inventory', 'NAME: "WS-C6509-E", DESCR: "Cisco Systems 9 slot Chassis"',
+                  'PID: WS-C6509-E        , VID: V05, SN: ABC1801ZZZZ']
+        for nombre, lineas, quiere in (('solo', tabla, ''), ('antes', chasis + tabla, 'ABC1801ZZZZ'),
+                                       ('despues', tabla + chasis, 'ABC1801ZZZZ')):
+            run = self.corrida({'a.txt': lineas + ['sw-10#']}, nombre)
+            self.assertEqual(self.equipo(run, 'sw-10')['serials'], quiere, nombre)
+            self.assertEqual([u['serial'] for u in run.tables['units'] if u['serial']], [quiere] if quiere else [])
+            self.assertIn('ABC1801AAAA', [c['sn'] for c in run.tables['inventory_components']])
+            self.assertEqual(any('sw-10: serial number left empty' in x for x in run.logs), not quiere, nombre)
+
+
 class TestPuertoConEspacio(unittest.TestCase):
 
     def test_lldp_os9(self):
