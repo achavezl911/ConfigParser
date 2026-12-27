@@ -970,6 +970,19 @@ class TestEquipoDesconocido(_Equipos):
         self.assertEqual((salen, [f['status'] for f in self.filas['files']]), ({}, ['skipped_unsupported']))
         self.assertFalse([x for x in avisos if 'lines ' in x], avisos)
 
+    def test_se_cae_la_conexion_a_media_salida(self):
+        """El aviso se queda en la salida, que no pasa por entera, y el prompt que sigue puede ser de otro equipo."""
+        for aviso in ('Connection closed by foreign host.', 'Connection to 10.20.1.1 closed.',
+                      'Connection to 10.20.1.1 closed by remote host.',
+                      '[Connection to 10.20.1.1 closed by foreign host]'):
+            with self.subTest(aviso):
+                self.ver(['sw-a#show ip arp'] + ARP + [aviso, ''])
+                self.assertEqual([(c['command'], c['status'], c['line_end']) for c in self.filas['commands']],
+                                 [('show ip arp', 'no_end', 4)])
+                self.ver(['sw-a#show ip arp'] + ARP + [aviso, 'sw-b#verify /md5 flash:x', 'Done!', 'sw-b#'])
+                self.assertEqual(sorted((c['device_id'], c['command']) for c in self.filas['commands']),
+                                 [('sw-a', 'show ip arp'), ('sw-b', 'verify /md5 flash:x')])
+
     def test_ninguna_clave_sale(self):
         """Lo que no se lee tampoco se copia: ni su texto ni sus claves aparecen en ninguna salida."""
         clave = 'Zq7' + 'xW2pLk9'
