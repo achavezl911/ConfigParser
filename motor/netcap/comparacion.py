@@ -10,6 +10,7 @@ import sys
 import zipfile
 
 from .constantes import FatalError
+from .fuentes import PARTE
 from .util import _cell, fs_path
 
 
@@ -238,7 +239,6 @@ def _wireguard_changes(prev, tables):
     return [(did, antes[did], hoy[did]) for did in sorted(set(antes) & set(hoy)) if antes[did] != hoy[did]]
 
 
-PARTLY = 'partly evaluated: '
 # Estados de un comando cuya salida no permite decir que algo ya no está
 UNUSABLE_STATUS = ('truncated', 'parser_error', 'source_error', 'empty', 'unparsed')
 _REF_RE = re.compile(r'^(.+):(\d+)(?:-\d+)?$')
@@ -284,7 +284,7 @@ class _Evaluated(object):
         if cov is None:
             if self.coverage and (did, check) in self.before:
                 return 'the check was not evaluated in this run'
-        elif cov['evaluated'] != 'yes' or cov['reason'].startswith(PARTLY):
+        elif cov['evaluated'] != 'yes' or cov['reason'].startswith(PARTE):
             return cov['reason'] or 'the check was not evaluated in this run'
         refs = row.get('evidence_ref') or ''
         port = (did, row.get('object'))
