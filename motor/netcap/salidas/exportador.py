@@ -170,10 +170,11 @@ class Exporter(object):
 
     @staticmethod
     def read_back(tables):
-        """1.8.0 (D-150): {tabla: filas} leídas de los CSV de un paquete, con las celdas como eran antes de
-        csv_protect."""
-        return dict((name, [dict((k, csv_restore(v) if isinstance(v, str) else v) for k, v in row.items())
-                            for row in rows]) for name, rows in tables.items())
+        """1.8.0 (D-150): deja las tablas {tabla: filas} leídas de los CSV de un paquete con las celdas como eran antes de
+        csv_protect. Devuelve el mismo objeto: comparacion mira si es un PreviousPackage."""
+        for name, rows in list(tables.items()):
+            tables[name] = [dict((k, csv_restore(v) if isinstance(v, str) else v) for k, v in row.items()) for row in rows]
+        return tables
 
     def _csv_chunk(self, text):
         if self.scrub is not None:
