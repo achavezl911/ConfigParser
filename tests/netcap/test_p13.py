@@ -301,7 +301,8 @@ class Enganchado(_P13):
                 run = self.equipo(captura(DELL, *(['show running-config', 'hostname sw1'] + conf + ['end'], estado('dell', st))[::orden]))
                 self.assertEqual([(r['interface'], r['ipv4'], r['oper_status']) for r in run.tables['interfaces']],
                                  [(x, '192.168.%d.5' % i, 'notconnect') for i, x in enumerate(name)])
-                self.assertEqual(sorted(f['object'] for f in self.check(run, 'ST-03')), sorted(name))
+                # C-08: Virtual-Access y Virtual-Template están abajo sin que sea una falla: no dan ST-03
+                self.assertEqual(sorted(f['object'] for f in self.check(run, 'ST-03')), sorted(x for x in name if not x.startswith('Virtual-')))
 
     def test_nombres_que_no_se_abrevian(self):
         pares = [(p + '1/%d' % (i + 1), p + ' 1/%d' % (i + 1)) for i, p in enumerate(SIN_ABREVIAR)]
