@@ -550,6 +550,9 @@ def leer_opciones(ini):
                 ayuda = ('it is now ' + CLAVES_VIEJAS[clave]) if clave in CLAVES_VIEJAS else \
                     'valid options: ' + ', '.join(sorted(OPCIONES))
                 raise ErrorConfig('CFG-03', 'config/options.ini: unknown option %s: %s.' % (clave, ayuda))
+            if '\n' in valor:   # rc1: configparser toma una línea con sangría como parte del valor de arriba
+                raise ErrorConfig('CFG-01', 'config/options.ini is not valid: a line after "%s" starts with a space. Remove '
+                                  'the spaces at the start of that line.' % clave)
             valor = valor.strip()
             if clave == 'pseudonymize':
                 if valor.lower() not in SI_NO:

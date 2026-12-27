@@ -143,8 +143,9 @@ def host_key(name):
         return n.lower()
     if not re.match(r'^\d+\.\d+\.\d+\.\d+$', n) and '.' in n:
         head, _, dom = n.partition('.')
-        # Se quita el dominio solo si lo que sigue tiene forma de dominio ('sw1.lab.example', 'sw1.local')
-        if '.' in dom or dom.lower() in DOMAIN_SUFFIXES:
+        # Se quita el dominio solo si lo que sigue tiene forma de dominio ('sw1.lab.example', 'sw1.local'). 1.8.0 (rc1): ninguno
+        # termina en una parte con cifras; 'MX.GDL.SW01' es un nombre entero
+        if ('.' in dom or dom.lower() in DOMAIN_SUFFIXES) and not re.search(r'\d', dom.rpartition('.')[2]):
             n = head
     key = n.lower()
     if ctx:

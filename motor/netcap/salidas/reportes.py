@@ -482,7 +482,7 @@ def leeme_revision(run, tables, outputs_info):
              '- Redactions by type: ' + (', '.join('%s=%d' % (k, red[k]) for k in sorted(red)) or 'none'),
              '- `tables/redactions.csv` lists each redaction with file, line, device and type (without the value).',
              '- Raw output: %s.' % (('included in `raw_sanitized/` (already redacted; every command, including '
-                                     'those with a parser, and the text without a prompt; possible secrets next to a '
+                                     'those with a parser; text without a command is not copied; possible secrets next to a '
                                      'keyword left as `<REDACTED:candidate>`: %d)'
                                      % run.raw_candidates_redacted) if run.opts.include_raw
                                     else 'not included (--no-raw): what the tables do not keep is not in the '

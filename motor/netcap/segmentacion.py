@@ -8,7 +8,7 @@ import re
 from .constantes import (CAPTURE_ANNOTATION_RE, CAPTURE_ANNOTATION_UTC_RE, COMMAND_ERROR_RE, CONTROL_COMMAND_RE,
                          ECHO_LOSS_PREFIXES, KNOWN_COMMAND_RE, MODIFYING_COMMAND_RE, SESSION_END_RE, SESSION_HOP_RE,
                          TECH_NO_PARSER_RE, TECH_PRELUDE_RE, TECH_SECTION_RE, is_show_tech)
-from .comandos import command_matches
+from .comandos import RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS, command_matches, exclusiones
 from .util import FAILOVER_PROMPT_SEGMENTS, filename_utc, host_key, iso_utc, observe, ref
 from .entradas import PAGER_QUIT_RE, SYSLOG_LINE_RE, ancho_paginador, clean_line, iter_file_lines, pager_mark
 from .redaccion.contexto import INTERFAZ_RE, en_zona, partes_depurables, valores, zonas_de_texto
@@ -30,11 +30,12 @@ from .copias import abrir_copia
 
 PROMPT_PATTERNS = [
     ('pfsense', re.compile(r'^\[(?P<ver>[^\]\s]+)\]\[(?P<user>[^@\]\s]+)@(?P<host>[^\]\s]+)\](?P<path>[^:\s]*): ?(?P<cmd>.*)$')),
-    ('routeros', re.compile(r'^\[(?P<user>[^@\]\s]+)@(?P<host>[^\]]+?)\] ?(?:<SAFE> ?)?(?P<path>/[^>]*?)?\s?> ?'
-                            r'(?P<cmd>.*)$')),
+    # 1.8.0 (rc1): en modo seguro '<SAFE>' va en lugar del '>' ('/ip route<SAFE> print'), o delante del menú
+    ('routeros', re.compile(r'^\[(?P<user>[^@\]\s]+)@(?P<host>[^\]]+?)\] ?(?:<SAFE> ?(?=(?:/(?:(?! where )[\w\-/ ])*)?>))?'
+                            r'(?P<path>/[^<>]*?)?\s?(?:<SAFE>|>) ?(?P<cmd>.*)$')),
     ('hios', re.compile(r'^[!*]?\((?P<host>[A-Za-z0-9][\w .\-]*?)\) ?(?:\([^)]*\))? ?[#>] ?(?P<cmd>.*)$')),
     ('edgeos', re.compile(r'^(?P<user>[\w.\-]+)@(?P<host>[A-Za-z0-9][\w.\-]*):(?P<path>[^\s$#]*)[$#] ?(?P<cmd>.*)$')),
-    ('clish', re.compile(r'^>(?: ?(?P<cmd>[a-z].*))?\s*$')),
+    ('clish', re.compile(r'^>(?: ?(?P<cmd>[a-z$].*))?\s*$')),
     ('cisco', re.compile(r'^(?P<host>[A-Za-z0-9][\w.\-]*(?:/[\w.\-]+)*)(?P<mode>\((?:config|cfg)[^)]*\))?(?P<mark>[#>]) ?(?P<cmd>.*)$')),
 ]
 
@@ -88,6 +89,12 @@ ROUTER_DB_RE = re.compile(r'^(?:[\w.:-]+;[\w-]+;[A-Za-z][\w-]*\s*(?:;|$)|[\w.-]+
 CONFIGURE_RE = re.compile(r'^conf(?:i\w*)?(?:\s+t\w*)?\s*$', re.I)
 DO_RE = re.compile(r'^do\s+(?=sh)', re.I)
 CONFIG_PROMPT_NAME = 20
+
+# 1.8.0 (rc1): eco de un comando que no cabe en la línea (FileProcessor._cut_echo). Con 80 columnas quedan a la vista al menos 60
+CUT_COMMAND = '$ (command cut on the screen)'
+CUT_KINDS = ('cisco', 'hios', 'clish')
+CATALOG_FILTERS = (RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS)
+CUT_LINE, CUT_TAIL, CUT_HEAD = 60, 20, 44
 SHOW_RE = re.compile(r'^sh(?:ow?)?\s+\S', re.I)
 
 # 1.8.0 (D-67): prompts de equipos que este programa no lee, con uno de sus comandos: FortiGate, Junos (y los que usan
@@ -148,15 +155,55 @@ UNREAD_SECOND = ('lines %d-%d not read: a second hostname (%s) without the start
                  'in its own file')
 UNREAD_BETWEEN = ('lines %d-%d not read: they are between the outputs of two devices and nothing says which one they '
                   'are from (the next one is %s). Put each device in its own file')
-UNREAD_BEFORE = 'lines %d-%d not read: text before the first command, without the command it answers'
+UNREAD_BEFORE = ('lines %d-%d not read: text before the first command, without the command it answers. Paste each command '
+                 'with the device prompt (device# command)')
+UNREAD_LOOSE = ('lines %d-%d not read: nothing says which command or device they are from. Paste each command with the device '
+                'prompt (device# command) at the start of the line, without time stamps, and each device in its own file')
+UNREAD_DOUBT = ('line %d: it looks like a device prompt with other text before it, and lines %d-%d were read as part of the command '
+                'above. Paste each command with the prompt at the start of the line, and each device in its own file')
+UNREAD_CUT = ('line %d: the command does not fit in the terminal and part of it is not in the capture; its output (lines '
+              '%d-%d) was %s. Run "terminal width 511" first (IOS, NX-OS) and capture that command again')
 UNREAD_DEVICE = 'lines %d-%d skipped_unsupported: they follow a prompt of %s that this program does not read'
 UNREAD_HOP = ('lines %d-%d skipped_unsupported: after a jump to another device ("%s"), no prompt that this program '
               'reads')
 
+# 1.8.0 (rc1): lo que un programa de captura deja delante de la línea del equipo: sangría, sello, '[...]' o 'nombre: '
+PREFIX_RE = re.compile(r'(?:[ \t]+|\[[^\]@]{1,64}\](?!\[)[ \t]*|(?:[\d-]{10}[ T])?\d{1,2}:\d\d:\d\d(?:[.,]\d+)?[ \t]+|[\w.\-]{1,64}:[ \t]+){1,3}')
+# Dos líneas así son la salida de un equipo, y no su aviso de entrada ni el saludo de un programa: un puerto o una IP
+# cuentan en una fila de tabla (dos huecos) o con su estado, y no en un renglón con marco. Lo último es texto de 8 bits leído como UTF-16
+LOST_RE = re.compile(r'(?!([*#=|]).*\1$)(?=(?:.*?\S\s{2,}\S){2}|.* is (?:up|down|admin|directly))(?:\d+(?:\.\d+){3}\s|.*(?:\b(?:Gi|Te|Twe|Fo|Hu|Fa|Eth|Po|Vl|Lo|Tu)\d+(?:/\d+)*\b|Ethernet ?\d|\b(?:Gig|Fas|Ten|Eth) \d+/\d|\bVlan ?\d))|'
+                     r'.*(?:\b(?:[0-9a-f]{4}\.){2}[0-9a-f]{4}\b|\[\d+/\d+\] via |, SN: \S|[\u3400-\u9fff]{6})|'
+                     r'(?:Processor board ID|Configuration register is) ')
+DEVICE_LINES = (OUTPUT_HEADER_RE, CONFIG_HEADER_RE, CONFIG_END_RE, SAYS_NAME_RE, CONFIG_LINE_RE, EDGE_SET_RE, LOST_RE)
+
+
+def _lost_from(b, own):
+    """1.8.0 (rc1): (la línea desde la que un bloque trae lo que no es la salida de su comando, la línea en duda), o 0: un prompt con
+    otro texto delante o, si no hay un comando con salida (own), líneas de la salida o de la configuración de un equipo. Dentro de una
+    salida solo se corta si lo de delante se repite en las líneas que siguen, como lo pone un programa de captura; si no, queda en duda:
+    se avisa y no se quita nada."""
+    some = doubt = 0
+    for i, (lineno, text) in enumerate(b.lines):
+        m = PREFIX_RE.match(text) if '#' in text or '>' in text else None
+        found = [(k, p.group('cmd') or '') for k, p in ((k, rx.match(text[m.end():])) for k, rx in PROMPT_PATTERNS) if p] if m else ()
+        # Tras 'nombre>' una descripción puede seguir con CAT, DIR o SYSTEM; tras 'usuario@equipo', no
+        if found and (CONTROL_COMMAND_RE.match(found[0][1]) or
+                      (SHOW_RE if found[0][0] in CUT_KINDS else KNOWN_COMMAND_RE).match(found[0][1])):
+            after = [re.sub(r'\d+', '0', t) + ' ' for _ln, t in b.lines[i + 1:i + 12] if t.strip()][:4]
+            if not own:
+                return b.lines[0][0], 0
+            if after and 4 * sum(t.startswith(re.sub(r'\d+', '0', m.group())) for t in after) >= 3 * len(after):
+                return lineno, doubt
+            doubt = doubt or lineno
+        some += not own and not SYSLOG_LINE_RE.match(text.strip()) and not re.search(r'\w\.\s*$', text) and \
+            any(rx.match(text.strip()) for rx in DEVICE_LINES)
+    return b.lines[0][0] if some > 1 else 0, doubt
+
 
 def _first_label(hk):
-    """'ftd-a' y 'ftd-a.lab.example' son el mismo equipo; de una dirección IP cuenta entera."""
-    return hk if re.match(r'^\d+\.\d+\.\d+\.\d+$', hk) else hk.split('.')[0]
+    """'ftd-a' y 'ftd-a.lab.example' son el mismo equipo; de una dirección IP, o de un nombre con puntos (host_key), cuenta
+    entera."""
+    return hk if re.search(r'\d', hk.rpartition('.')[2]) else hk.split('.')[0]
 
 
 def _config_kind(top, first, interfaces):
@@ -476,6 +523,7 @@ class FileProcessor(object):
         self.unread_notes = []        # 1.8.0 (D-64, D-67): avisos de los tramos que no se leyeron
         # 1.8.0 (D-67): salto sin prompt conocido detrás: [comando, equipo, primera línea, última, cuántas, ¿un prompt?]
         self.hop = None
+        self.cut = ''                 # 1.8.0 (rc1): lo que se vio del eco cortado del último prompt (_cut_echo)
         self.line_stamps = {}         # 1.5.0 (D27): línea -> utc del sello con zona de su prefijo (bloque en curso)
 
     # --- ciclo principal ---
@@ -488,7 +536,7 @@ class FileProcessor(object):
             self.run.log('File %s: %d image(s) used only in the header or footer, not read'
                          % (info.name, info.header_images))
         for lineno, raw, ended in iter_file_lines(info):
-            last_ended = ended
+            last_ended, self.cut = ended, ''
             text, ts = clean_line(raw, info)
             mark = pager_mark(raw) if self.block is not None else ''
             if text.startswith(':') and self._less_mark(text):
@@ -614,6 +662,8 @@ class FileProcessor(object):
             m = rx.match(text)
             if m:
                 cmd = (m.groupdict().get('cmd') or '').strip()
+                if cmd[:1] == '$' and kind in CUT_KINDS and len(text) >= CUT_LINE:
+                    return True
                 return bool(self._accept(kind, m.groupdict().get('host'), '' if SOLO_CONTROL_RE.match(cmd) else cmd))
         return bool(BARE_COMMAND_RE.match(text))
 
@@ -972,6 +1022,10 @@ class FileProcessor(object):
                 host = self._without_user(host)
             if gd.get('mode') and kind == 'cisco':
                 host = self._whole_name(host)
+            if kind in CUT_KINDS and '$' in cmd[:1] + cmd[-1:]:
+                cmd = self._cut_echo(host, cmd, len(text))
+            if DO_RE.match(cmd) and cmd.partition('|')[2] in [x.partition('|')[2] for x in CATALOG_FILTERS]:
+                cmd = DO_RE.sub('', cmd)   # 1.8.0 (rc1): el filtro recomendado no trae ninguna clave: se lee como fuera de ese modo
             if self._accept(kind, host, cmd):
                 self.bare_ok = False
                 self.rejected_bare = None
@@ -989,6 +1043,19 @@ class FileProcessor(object):
         if self.bare_ok and BARE_COMMAND_RE.match(text):
             return 'pfsense', None, text.strip()
         return None
+
+    def _cut_echo(self, host, cmd, width):
+        """1.8.0 (rc1): el comando entero de un eco que no cabe en la línea. IOS y ASA corren el texto y ponen '$' donde falta: al
+        principio o, si se volvió a él con Ctrl-A, al final. Lo que falta solo se sabe si el resto es de un filtro de
+        CAPTURE_COMMANDS.txt; si no, CUT_COMMAND. En self.cut queda lo que se vio: _read_cut lo comprueba con su salida."""
+        if cmd[0] == '$':
+            whole = [c for c in CATALOG_FILTERS if len(cmd) > CUT_TAIL and c.endswith(cmd[1:])]
+            cut = width >= CUT_LINE or self.session is not None and host_key(host) == (self.session.host or '')
+        else:
+            whole = [c for c in CATALOG_FILTERS if len(cmd) > CUT_HEAD and c.startswith(cmd[:-1])]
+            cut = width >= CUT_LINE + 15 and bool(exclusiones(cmd))
+        self.cut = cmd if whole or cut else ''
+        return whole[0] if whole else CUT_COMMAND if cut else cmd
 
     def _without_user(self, host):
         """1.8.0 (R0-N1): 'ise-1/admin' es el equipo 'ise-1' con el usuario 'admin', si bajo un prompt suyo hay una
@@ -1052,7 +1119,7 @@ class FileProcessor(object):
             if s is not None and s.host is not None:
                 if host_key(host) != s.host:
                     return False
-            elif cmd and not (KNOWN_COMMAND_RE.match(cmd) or CONTROL_COMMAND_RE.match(cmd)):
+            elif cmd and not (KNOWN_COMMAND_RE.match(cmd) or CONTROL_COMMAND_RE.match(cmd) or cmd == CUT_COMMAND):
                 return False
         if kind == 'clish':
             if s is None or s.family is None or s.host is None:
@@ -1061,13 +1128,13 @@ class FileProcessor(object):
         if host and host.strip().lower() in GENERIC_PROMPT_HOSTS:
             return True
         hk = host_key(host)
-        if cmd and not command_shape(kind, cmd):
+        if cmd and cmd != CUT_COMMAND and not command_shape(kind, cmd):
             return False
         if s is None or s.host is None:
             return True
         if hk == s.host:
             return True
-        return self._ended() or bool(KNOWN_COMMAND_RE.match(DO_RE.sub('', cmd)) or CONFIGURE_RE.match(cmd))
+        return self._ended() or cmd == CUT_COMMAND or bool(KNOWN_COMMAND_RE.match(DO_RE.sub('', cmd)) or CONFIGURE_RE.match(cmd))
 
     def _ended(self):
         """True si lo último que se tecleó en el equipo abierto cierra su sesión: el prompt que sigue puede ser
@@ -1204,14 +1271,19 @@ class FileProcessor(object):
             self.redactor.asa = False   # el contexto ASA es por equipo
         self.banner_delim = None
         mode = self.prompt_mode if self.config_mode else None
-        self._scan_candidates(cmd, lineno, bool(mode), True)
+        cut, typed = self.cut, self.cut if cmd == CUT_COMMAND else cmd
+        self._scan_candidates(typed, lineno, bool(mode), True)
         self.redactor.start_block(kind, cmd)
-        cmd_red = self.redactor.redact_command(cmd, lineno, mode)
+        cmd_red = self.redactor.redact_command(typed, lineno, mode)
         self._drain_redactions()
         self.last_cmd_ended = False
-        if self.config_mode:
+        if cmd == CUT_COMMAND:
+            cmd_red = cmd   # un trozo puede ser el de una clave: no se publica
+        elif self.config_mode:
             cmd_red = publish_config_command(cmd_red)
         self._start_block(kind, cmd_red, lineno, tech=tech_section)
+        self.block.cut = bool(cut)
+        self.block.buffer = self.block.buffer or bool(cut or not cmd or CONTROL_COMMAND_RE.match(cmd) or SESSION_HOP_RE.match(cmd))
         if tech_section:
             return
         self.last_prompt = (kind, host)
@@ -1444,6 +1516,23 @@ class FileProcessor(object):
         b.lines = lines
         self._drain_redactions()
 
+    def _read_cut(self, b):
+        """1.8.0 (rc1): la salida de un eco cortado (_cut_echo). Si el comando se dedujo, la confirma: una configuración entera trae su
+        encabezado y su nombre. Si no, una configuración se lee como una parte y lo demás no se lee, siempre con aviso."""
+        text = [t for _ln, t in b.lines if t.strip()]
+        if not text or b.control and not _lost_from(b, False)[0] or any(COMMAND_ERROR_RE.search(t) for t in b.head) or \
+                b.cmd != CUT_COMMAND and any(CONFIG_SNIFF_RE.match(t) for t in text[:8]) and \
+                any(CONFIG_NAME_RES['cisco'].match(t) for t in text):
+            return
+        b.control, b.parser, b.parser_name, b.validated = False, None, '', ''
+        self._sniff_preamble(b)
+        if b.parser is not None:
+            b.cmd, b.backup = b.cmd + ' | (filter cut on the screen)', False
+        else:
+            b.cmd, b.lines, b.tech_raw_reason = CUT_COMMAND, [], 'command cut on the screen'
+        self.unread_notes.append(UNREAD_CUT % (b.line_start, b.line_start + 1, b.line_end,
+                                               'not read' if b.parser is None else 'read as a part of the configuration'))
+
     def _close_block(self, at_eof=False, eof_ended=True):
         b = self.block
         if b is None:
@@ -1453,23 +1542,36 @@ class FileProcessor(object):
         dev = s.dev
         dev.source_files.add(self.info.name)
         preamble = (b.cmd == '' and b.parser is None)
+        lost, doubt = _lost_from(b, not CONTROL_COMMAND_RE.match(b.cmd)) if not preamble and not b.backup else (0, 0)
+        if lost:   # 1.8.0 (rc1): lo que sigue puede ser de otro equipo
+            self.unread_notes.append(UNREAD_LOOSE % (lost, b.line_end))
+            b.lines = [x for x in b.lines if x[0] < lost]
+            b.head = [t for _ln, t in b.lines if t.strip()]
+            b.nonblank, b.line_end, at_eof = len(b.head), lost - 1, False
+        if doubt:
+            self.unread_notes.append(UNREAD_DOUBT % (doubt, doubt, b.line_end))
         if preamble:
             if b.nonblank == 0:
                 return
             b.cmd = '(no prompt)'
-            self._sniff_preamble(b)
+            if self.last_prompt is None or not any(_lost_from(b, True)):   # rc1: no es la configuración de quien dejó el prompt
+                self._sniff_preamble(b)
             if b.parser is None:
                 # Texto antes del primer prompt (banner, login) o archivo sin nada reconocible:
                 # no es un comando; se registra solo el conteo de líneas.
                 self.preamble_dropped += b.nonblank
-                if self.plan and not at_eof and any(t.strip() and t.lstrip()[0] not in '!#' for _ln, t in b.lines):
-                    self.unread_notes.append(UNREAD_BEFORE % (b.line_start, b.line_end))
+                loose = self.last_prompt is not None
+                if self.plan and not at_eof and any(t.strip() and t.lstrip()[0] not in '!#' for _ln, t in b.lines) or \
+                        _lost_from(b, False)[0]:
+                    self.unread_notes.append((UNREAD_LOOSE if loose else UNREAD_BEFORE) % (b.line_start + loose, b.line_end))
                 self.run.log('File %s: %d line(s) without a prompt or recognizable configuration (%s)'
                              % (self.info.name, b.nonblank, 'before the first prompt' if not at_eof
                                 else 'no prompts in the file'))
                 # No se copia a raw_sanitized/: sin un comando no hay contexto para redactar, y un archivo sin
                 # prompts puede ser una lista de credenciales sin palabra clave ('admin,<clave>').
                 return
+        if getattr(b, 'cut', False):
+            self._read_cut(b)
         if b.parser_name in CONFIG and (b.line_start if b.line_start in self.plan else 0) in self.partial:
             b.truncated = True   # 1.8.0 (D-64): pudo seguir en lo que no se leyó
         # Truncado: último bloque, sin salto de línea final, última línea incompleta. En un respaldo

@@ -992,8 +992,9 @@ def parse_cisco_running_config(block, dev, ctx):
     is_asa = es_config_asa(lines)
     if lines and RANCID_HEADER_RE.match(lines[0][1]):
         _parse_rancid_cisco_header(block, dev, ctx, is_asa)
-    tokens = command_tokens('cisco', block.cmd)
-    extra = [x for x in tokens[2:] if x.lower() not in ('all',)]
+    # 1.8.0 (rc1): 'do' no es parte del comando; con él, el patrón de otro filtro no se conserva y no se sabe qué quitó
+    tokens = command_tokens('cisco', re.sub(r'^do\s+', '', block.cmd, flags=re.I))
+    extra = [x for x in tokens[2:] if x.lower() not in ('all',)] + re.findall('<filter omitted>', block.cmd)
     partial = block.has_filter() or bool(extra)
     nonblank = [t for _, t in lines if t.strip()]
     # El terminador puede ir seguido de basura de la captura (aviso de desconexión, anotaciones): se busca en las
