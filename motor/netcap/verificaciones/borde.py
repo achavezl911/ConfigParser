@@ -203,7 +203,8 @@ class Borde(object):
             self._mg09_pf(dev)
         else:
             self.cover(did, 'MG-08', False, 'only EdgeOS/VyOS with show configuration commands')
-            self.cover(did, 'MG-09', False, 'only EdgeOS, pfSense or MikroTik with captured rules')
+            self.cover(did, 'MG-09', False, 'this version does not evaluate the firewall rules of MikroTik' if plat == 'routeros'
+                       else 'only EdgeOS, VyOS or pfSense with captured rules')
 
     def _mg09_pf(self, dev):
         """MG-09 en pfSense: las reglas del usuario que dejan pasar en una WAN hacia el propio cortafuegos."""

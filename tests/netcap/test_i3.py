@@ -122,6 +122,24 @@ class TestSinEnlace(test_c14._Equipos):
                 self.assertEqual([oper_class(i['oper_status']) for i in run.tables['interfaces']], ['notconnect'])
 
 
+class TestLoQueNoSeEvalua(test_c14._Equipos):
+
+    def cubre(self, texto, check):
+        run = self.corre_archivos({'a.txt': texto})
+        return self.salen(run, check), [(c['evaluated'], c['reason']) for c in run.tables['checks_coverage'] if c['check'] == check]
+
+    def test_mg09_de_mikrotik(self):
+        """Ningún lector lee las reglas de RouterOS: el motivo no pide capturarlas y, si se capturaron, nombra el comando."""
+        def ros(*salidas):
+            return '\n'.join('[admin@lab-mt] > %s\n%s' % x for x in salidas) + '\n[admin@lab-mt] > \n'
+        placa = ('/system routerboard print', '  model: LAB-MT\n  serial-number: LABSN0001')
+        reglas = ('/ip firewall filter print', 'Flags: X - disabled, I - invalid, D - dynamic\n 0    chain=input action=accept protocol=tcp dst-port=22')
+        motivo = 'this version does not evaluate the firewall rules of MikroTik'
+        self.assertEqual(self.cubre(ros(placa), 'MG-09'), ([], [('no', motivo)]))
+        self.assertEqual(self.cubre(ros(placa, reglas), 'MG-09'), ([], [('no', motivo + '; captured but not read: ' + reglas[0])]))
+        self.assertEqual(self.cubre(test_c14.sw(test_c14.A), 'MG-09'), ([], [('no', 'only EdgeOS, VyOS or pfSense with captured rules')]))
+
+
 class TestMapasDeZonas(unittest.TestCase):
     """C-15 con COR-5: para elegir entre dos configuraciones que se contradicen, las filas de zones_map ya cuentan."""
     correr = test_c15.TestDePuntaAPunta.correr
