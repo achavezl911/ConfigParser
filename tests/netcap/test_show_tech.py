@@ -246,9 +246,10 @@ class TestMuestraA(_ConCorrida):
     def test_hallazgos(self):
         # MG-01 telnet en vty, MG-02 vty sin access-class, MG-03 'ip http server', MG-04 comunidad SNMP v2c,
         # MG-06 sin 'logging host', MG-11 reloj de 2024 frente a la hora fija de la prueba, ST-03 Gi1/0/2 err-disabled,
-        # SEC-01 por el 'enable secret 4' que IOS no removió.
+        # SEC-01 por el 'enable secret 4' que IOS no removió, MG-07 por 'username lab … secret 5 <removed>': la clave no se ve,
+        # pero el tipo sí, y el 5 es MD5 (1.8.0, D-107).
         self.assertEqual(self.hallazgos('lab-sw-61'),
-                         ['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-06', 'MG-11', 'SEC-01', 'ST-03'])
+                         ['MG-01', 'MG-02', 'MG-03', 'MG-04', 'MG-06', 'MG-07', 'MG-11', 'SEC-01', 'ST-03'])
 
     def test_removed_no_es_secreto_y_enable_secret_4_si(self):
         red = [(r['line'], r['type']) for r in self.t['redactions'] if r['device_id'] == 'lab-sw-61']
@@ -308,8 +309,9 @@ class TestMuestraB(_ConCorrida):
                              ('switch 1', 'Active', 'Ready'), ('switch 2', 'Standby', 'Ready')])
 
     def test_hallazgos(self):
-        # Configuración más cuidada: solo MG-04 (comunidad SNMP v2c) y MG-11 (reloj de 2024); sin SEC-01: todo <removed>
-        self.assertEqual(self.hallazgos('lab-sw-62'), ['MG-04', 'MG-11'])
+        # Configuración más cuidada: MG-04 (comunidad SNMP v2c), MG-07 (enable y usuario con 'secret 5 <removed>', MD5) y MG-11
+        # (reloj de 2024); sin SEC-01: todo <removed>
+        self.assertEqual(self.hallazgos('lab-sw-62'), ['MG-04', 'MG-07', 'MG-11'])
         self.assertEqual([r for r in self.t['redactions'] if r['device_id'] == 'lab-sw-62'], [])
 
 
@@ -334,8 +336,8 @@ class TestMuestraC(_ConCorrida):
                          ('lab-sw-61', 'GigabitEthernet1/0/52', '10.61.99.11'))
         self.assertEqual(sorted(m['mac'] for m in self.t['mac_table'] if m['device_id'] == 'lab-sw-63'),
                          ['0050.56cc.4001', '0050.56cc.4002'])
-        # MG-02 vty sin access-class, MG-04 comunidad SNMP, MG-05 sin NTP, MG-11 reloj de 2024
-        self.assertEqual(self.hallazgos('lab-sw-63'), ['MG-02', 'MG-04', 'MG-05', 'MG-11'])
+        # MG-02 vty sin access-class, MG-04 comunidad SNMP, MG-05 sin NTP, MG-07 'secret 5 <removed>', MG-11 reloj
+        self.assertEqual(self.hallazgos('lab-sw-63'), ['MG-02', 'MG-04', 'MG-05', 'MG-07', 'MG-11'])
 
 
 class TestCrudo(_ConCorrida):
