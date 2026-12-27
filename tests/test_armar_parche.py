@@ -256,6 +256,10 @@ class TestArmarParche(unittest.TestCase):
             datos.decode('utf-8')
         texto = plantilla.decode('utf-8').replace('\r\n', '\n')   # checkout con CRLF en Windows
         self.assertIn('What <target> brings\n', texto)   # EN-H: en inglés; COR-16: la versión sale del hueco
+        # COR-16: la lista de lo que trae se escribe a mano en cada parche. Mientras el árbol sea la 1.8.0 va el texto que lo pide;
+        # al subir la versión, esta prueba falla hasta que se llene
+        if "__version__ = '1.8.0'" not in leer(os.path.join(K.RAIZ, 'motor', '__init__.py')).decode('utf-8'):
+            self.assertNotIn('TO BE WRITTEN', texto)
         self.assertNotIn('provisional', texto)
         self.assertEqual([ln for ln in texto.splitlines() if len(ln) > 100], [])
         pasos = ('1. Check the SHA-256', 'certutil -hashfile <zip> SHA256', '64 characters in a row',

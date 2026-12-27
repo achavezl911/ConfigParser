@@ -6,6 +6,7 @@ Solo muestras sintéticas."""
 import csv
 import inspect
 import itertools
+import re
 import os
 import shutil
 import sys
@@ -508,6 +509,14 @@ class _Equipos(_Carpeta):
                 salen[c['device_id']].append(c['command'])
         return salen, [x for x in run.logs if x.startswith('WARNING: ')]
 
+    def sin_marca(self, avisos):
+        """Los avisos, sin el de plataforma, que lleva cada equipo cuyas salidas no dicen su marca (1.8.0: también sin configuración),
+        una vez y ninguno más."""
+        marca = [x for x in avisos if 'the platform could not be identified' in x]
+        self.assertEqual(sorted(re.match(r'WARNING: Device (\S+): ', x).group(1) for x in marca),
+                         sorted(d['device_id'] for d in self.filas['devices'] if d['platform'] == 'unknown'))
+        return [x for x in avisos if x not in marca]
+
 
 class TestSinPrompts(_Equipos):
 
@@ -902,7 +911,7 @@ class TestNombreRecortado(_Equipos):
             for verbo in ('show', 'sh', 'sho'):
                 with self.subTest(modo=modo, verbo=verbo):
                     salen, avisos = self.ver(['nx-a%s# %s ip arp' % (modo, verbo)] + ARP + ['nx-a%s# ' % modo])
-                    self.assertEqual((salen, avisos), ({'nx-a': ['%s ip arp' % verbo]}, []))
+                    self.assertEqual((salen, self.sin_marca(avisos)), ({'nx-a': ['%s ip arp' % verbo]}, []))
                     self.assertEqual(len(self.filas['arp']), 1)
         # si el equipo lo rechaza ahí, eso no dice que no lo tenga
         self.poner('captura.txt', ['sw-a(config)#show ip arp', "% Invalid input detected at '^' marker.",
@@ -939,6 +948,7 @@ class TestEquipoDesconocido(_Equipos):
                         salen, avisos = self.ver(a + salto + otro + cierre + b)
                         espera = ['show ip arp'] * bool(a) + ['show ip interface brief'] * bool(b)
                         self.assertEqual(salen, {'sw-a': espera})
+                        avisos = self.sin_marca(avisos)
                         primera = len(a + salto) + 1
                         self.assertEqual(len(avisos), 1, avisos)
                         self.assertIn('lines %d-' % primera, avisos[0])
@@ -956,11 +966,11 @@ class TestEquipoDesconocido(_Equipos):
                 ('clave mal puesta', ['Password:', '% Authentication failed'], 0), ('pocas líneas', ['texto'] * 20, 0)):
             with self.subTest(nombre):
                 salen, avisos = self.ver(['sw-a#ssh 10.20.1.9'] + dentro + vuelta)
-                self.assertEqual((salen, len(avisos)), ({'sw-a': ['show ip arp']}, n), avisos)
+                self.assertEqual((salen, len(self.sin_marca(avisos))), ({'sw-a': ['show ip arp']}, n), avisos)
         entrada = ['sw-a#ssh 10.20.1.9', 'Password:'] + ['aviso legal'] * 30 + ['sw-b#show ip arp'] + ARP
         for cierre in (['sw-b#exit'], ['[Connection to 10.20.1.9 closed by foreign host]']):
             salen, avisos = self.ver(entrada + cierre + ['sw-a#show ip interface brief'] + IPB + ['sw-a#'])
-            self.assertEqual((salen, avisos), ({'sw-a': ['show ip interface brief'], 'sw-b': ['show ip arp']}, []))
+            self.assertEqual((salen, self.sin_marca(avisos)), ({'sw-a': ['show ip interface brief'], 'sw-b': ['show ip arp']}, []))
             self.ver(entrada + cierre + ['sw-a#conf t', 'sw-a(config)#'])
             self.assertIn(('sw-a', 'conf t'), [(c['device_id'], c['command']) for c in self.filas['commands']])
 
@@ -1040,9 +1050,8 @@ class TestUsuarioEnElPrompt(_Equipos):
                                      [('ise-1', 'ise-1')])
                     self.assertEqual(sorted(c['command'] for c in self.filas['commands']),
                                      sorted([comando.split(',')[0], 'show clock']))
-                    # C-14 (D-63): con la configuración sola no se sabe qué equipo es, y lo dice
-                    sin_plataforma = [x for x in avisos if 'the platform could not be identified' in x]
-                    self.assertEqual((avisos, len(sin_plataforma)), (sin_plataforma, int('running-config' in comando)))
+                    # una sola línea de cada salida no basta para saber qué equipo es (D-63), y lo dice, con configuración o sin ella
+                    self.assertEqual((self.sin_marca(avisos), len(avisos)), ([], 1))
 
     def test_dos_usuarios_en_dos_archivos(self):
         version = self.PRUEBAS['show version']

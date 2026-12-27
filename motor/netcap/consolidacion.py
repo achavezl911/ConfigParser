@@ -8,6 +8,7 @@ import re
 from .util import _unique, host_key, ref, si_no
 from .ipv4 import is_ipv4, make_net
 from .firmas import familias_config, plataforma_config
+from .fuentes import con_salida, version_capturada
 from .modelo import _ref_inside, determine_platform, iface_key
 from .copias import avisar_de_mas
 from .parsers.comunes import expand_vlan_list
@@ -269,14 +270,26 @@ def _plataforma_por_firma(dev):
     return ''
 
 
+def _avisar_sin_marca(run, dev):
+    """1.8.0: nada de lo capturado dice qué equipo es (código 2). Un equipo sin ninguna salida no lo lleva."""
+    que_hacer = 'Capture show version in the same session'
+    if dev.config_blocks:
+        de, archivos = 'its configuration', [cb['file'] for cb in dev.config_blocks]
+    else:
+        de, archivos = 'its captures', [c['file'] for c in con_salida(dev)]
+        if version_capturada(dev):
+            que_hacer = 'Its show version was captured, but no known brand could be read from it'
+    if archivos:
+        run.warn('Device %s: the platform could not be identified from %s (%s), so the checks that need it are not evaluated. %s'
+                 % (dev.device_id, de, ', '.join(sorted(set(archivos))), que_hacer))
+
+
 def finalize_v12(run, dev):
     """Completa los datos de la v1.2.0: plataforma y hostname con su fuente, HA, VLAN, port-channels, NAT."""
     f = dev.facts
     firma = _plataforma_por_firma(dev) if dev.platform == 'unknown' else ''
-    if dev.platform == 'unknown' and not firma and dev.config_blocks:
-        run.warn('Device %s: the platform could not be identified from its configuration (%s), so the checks that need it are not '
-                 'evaluated. Capture show version in the same session'
-                 % (dev.device_id, ', '.join(sorted(set(cb['file'] for cb in dev.config_blocks)))))
+    if dev.platform == 'unknown' and not firma:
+        _avisar_sin_marca(run, dev)
     if firma:
         dev.platform = firma
         f['platform_source'], f['platform_validated'] = 'signature', 'no'

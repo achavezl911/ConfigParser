@@ -71,6 +71,9 @@ REQUIREMENTS
 
 BEFORE PROCESSING: CHECK
 ------------------------
+First, if an age_recipients.txt file came with the kit, copy it to config\
+with that same name. It holds the public key that encrypts the package.
+
 On the computer where you will process, before copying the captures, run
 check.cmd (the check; double-click). With Python 3.8 or later this also
 works: python check.py

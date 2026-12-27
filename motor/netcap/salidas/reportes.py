@@ -40,8 +40,8 @@ def md_table(columns, rows, headers=None):
 
 # 1.8.0 (C-18): los errores internos viajan en el paquete, en summary.md y en report.html; run.log no
 INTERNAL_ERRORS = ('Part of this package is missing or was not evaluated because of an internal error in the program, not in the '
-                   'captures: report it with local_only/run.log. What is missing because of it is not evidence that it does not '
-                   'exist.')
+                   'captures. Report it: run diagnose.cmd and send what it leaves in output/diagnose_<date_time>/ (not its '
+                   'local_only/ folder). What is missing because of it is not evidence that it does not exist.')
 INTERNAL_COLUMNS = (['where', 'step', 'type', 'left'], ['Where', 'Step that failed', 'Exception type', 'What is incomplete'])
 
 

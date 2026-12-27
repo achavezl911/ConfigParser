@@ -102,7 +102,10 @@ class _Equipos(_Casos):
             nombres = dict(('%d.txt' % i, k) for i, k in enumerate(orden))
             run = self.corre_archivos(dict((n, textos[k]) for n, k in nombres.items()))
             self.assertEqual(self.quien(run, nombres), esperado, orden)
-            avisos = ' | '.join(self.avisos(run))
+            marca = [x for x in self.avisos(run) if 'the platform could not be identified' in x]
+            avisos = ' | '.join(x for x in self.avisos(run) if x not in marca)
+            self.assertEqual([re.match(r'Device (.+?): ', x).group(1) for x in marca],   # con salidas que no dicen su marca, y solo esos
+                             [d['device_id'] for d in run.tables['devices'] if d['platform'] == 'unknown'], orden)
             for parte in avisa:
                 self.assertIn(parte, avisos)
             if not avisa:
@@ -276,6 +279,44 @@ class TestPlataforma(_Equipos):
             for check in ('MG-01', 'MG-02'):   # la configuración está: no se dice que falta
                 self.assertEqual(self.cobertura(run)[check], ('no', 'the platform could not be identified'))
 
+    def sin_marca(self, archivos):
+        run = self.corre_archivos(archivos)
+        pide = [r['device_id'] for r in N.missing_command_rows(run, run.devices, run.tables) if r['command'] == 'show version']
+        return self.avisos(run), pide
+
+    def test_sin_configuracion_tambien_avisa(self):
+        """Un equipo con salidas que no dicen su marca, solo o junto a otro que sí la dice: un aviso con sus archivos, y le falta
+        show version."""
+        nada = {'a.txt': cap('lab-2', brief('10.94.1.2', 'up')), 'b.txt': cap('lab-2', ('show clock', '10:00:00.000 UTC Mon Dec 14 2026'))}
+        otro = {'c.txt': cap('lab-1', ('show version', version_ios(A)), brief('10.94.1.3', 'up'))}
+        for archivos in (nada, dict(nada, **otro)):
+            avisos, pide = self.sin_marca(archivos)
+            self.assertEqual(avisos, ['Device lab-2: the platform could not be identified from its captures (a.txt, b.txt), so the checks '
+                                      'that need it are not evaluated. Capture show version in the same session'])
+            self.assertEqual(pide, ['lab-2'])
+        self.assertEqual(self.sin_marca(otro), ([], []))
+
+    def test_con_configuracion_un_solo_aviso(self):
+        avisos, pide = self.sin_marca({'a.txt': cap('lab-1', ('show running-config', self.OTRAS['ADTRAN']), brief('10.94.1.2', 'up'))})
+        self.assertEqual((len(avisos), pide), (1, ['lab-1']))
+        self.assertIn('from its configuration (a.txt)', avisos[0])
+
+    def test_show_version_de_otra_marca(self):
+        """Ya se capturó: no se vuelve a pedir."""
+        avisos, pide = self.sin_marca({'a.txt': cap('lab-1', ('show version', 'Marca Desconocida OS 7.1\nuptime 3 days'))})
+        self.assertEqual((len(avisos), pide), (1, []))
+        self.assertTrue(avisos[0].endswith('Its show version was captured, but no known brand could be read from it'), avisos)
+
+    def test_sin_ninguna_salida_no_avisa(self):
+        """Captura vacía, un comando rechazado, y un vecino que solo se conoce por otro equipo."""
+        cdp = ('Device ID: lab-vecino\nEntry address(es): \n  IP address: 10.94.1.9\nPlatform: cisco X,  Capabilities: Switch IGMP\n'
+               'Interface: GigabitEthernet1/0/1,  Port ID (outgoing port): GigabitEthernet1/0/2')
+        for texto in (cap('lab-1', ('show ip arp', '')), 'lab-1#\nlab-1#terminal length 0\nlab-1#\n',
+                      cap('lab-1', ('show ip arp', "           ^\n% Invalid input detected at '^' marker.")),
+                      cap('lab-1', ('show version', version_ios(A)), ('show cdp neighbors detail', cdp))):
+            avisos, pide = self.sin_marca({'a.txt': texto})
+            self.assertEqual(([x for x in avisos if 'platform' in x], pide), ([], []), texto)
+
     def test_con_prompt_basta_la_version(self):
         for v, esperada in (('15.2', 'cisco_ios'), ('16.9', 'cisco_iosxe')):
             run = self.corre_archivos({'a.txt': cap('lab-1', ('show running-config', 'version %s\nhostname lab-1\nend' % v))})
@@ -418,7 +459,8 @@ class TestMismoNombre(_Equipos):
               [cap(n, ('show running-config', config_asa('10.94.1', 'no failover'))) for n in ('ciscoasa', 'firewall')]
         for i, n in enumerate(('ciscoasa', 'firewall')):
             self.en_todos_los_ordenes({'A': asa[i], 'S': asa[i + 2]}, {n: ['A', 'S']}, None, aviso)
-        self.assertEqual(self.avisos(self.corre_archivos({'a.txt': sw('', brief('10.94.1.2', 'up'), prompt='Switch')})), [])
+        avisos = self.avisos(self.corre_archivos({'a.txt': sw('', brief('10.94.1.2', 'up'), prompt='Switch')}))
+        self.assertEqual((len(avisos), 'the platform could not be identified' in avisos[0]), (1, True))   # solo el de su marca
 
     def test_la_serie_puede_venir_en_la_configuracion(self):
         """El encabezado de un respaldo RANCID o de un ASA se lee aparte, con la configuración: cuenta igual."""

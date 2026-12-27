@@ -2106,7 +2106,8 @@ datos no pasan a la siguiente.
 la escribe esa familia, y basta; 1, es suya, pero hace falta otra señal; 0, también la escriben las marcas que imitan a Cisco. Con dos
 familias queda `unknown`: evaluar con las reglas de otro equipo da hallazgos falsos. Una línea de un equipo sin lector que se parece a
 IOS (IOS-XR, EOS, FRR…) basta para no tomarlo por Cisco. Un patrón nuevo de 1 o 2 exige que ninguna de esas marcas lo escriba. Sin
-plataforma, aviso, código 2 y `the platform could not be identified`.
+plataforma, un aviso por equipo con alguna salida capturada, haya configuración o no: nombra sus archivos, código 2 y `the platform
+could not be identified`. Le falta `show version` (`missing_commands.txt` y el cierre), si no se capturó ya.
 
 **Un equipo o dos** (`Run.formar_equipos`, con todos los archivos leídos, así que no depende del orden). Partir un equipo esconde lo
 que solo se ve con todo junto; fundir dos le da a uno las direcciones del otro. `agrupar` usa la `Huella` de cada sesión:

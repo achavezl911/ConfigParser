@@ -6,19 +6,9 @@ it does not touch your configuration (config\), input\ or output\, or the kit Py
 python38\).
 
 What <target> brings
-  - A check that could not see everything says "partly evaluated", with the reason. Before, a cut
-    or empty command counted as reviewed.
-  - Passwords are hidden by their context. Read the names and the free text before you send a
-    package: ConfigParser cannot recognize every password.
-  - New checks: remote access to OT, outbound access from OT, unencrypted tunnels, configuration
-    that was not saved, syslog without a path and mirror sessions.
-  - Two devices with the same name are no longer mixed, and a map in config\ with the wrong name
-    stops the run (PRE-06).
-  - Everything you see is in English: console, report, Excel workbook, diagnostic and documents.
+  - [TO BE WRITTEN BEFORE BUILDING THE PATCH: what <target> changes, one line per change]
+  - Names in the folder:
     <names>
-  - diagnose.cmd: if something fails, it gathers in output\ what the project team needs to
-    understand the failure, without captures, passwords, device names or IP addresses.
-  - ConfigParser runs only on Windows.
 
 Your options (config\options.ini)
   This patch never touches config\. In a folder that came from 1.6.0, rename the options file

@@ -423,6 +423,21 @@ def por_repetir(dev, checks=()):
     return out
 
 
+SIN_SALIDA = ('control', 'empty', 'expected_empty', 'source_error')
+_VERSION_RE = re.compile(r'sh\w*\s+ver', re.I)
+
+
+def con_salida(dev):
+    """Los comandos del equipo que sí trajeron una salida, la entienda un lector o no. Si falló el lector (parser_error), no es la
+    captura la que calla, y ya cuenta para el código 2."""
+    return [c for c in dev.commands if c['status'] not in SIN_SALIDA + ('parser_error',)]
+
+
+def version_capturada(dev):
+    """True si se capturó la salida de show version: si aun así no se sabe la marca, volver a pedirla no sirve."""
+    return any(c['status'] not in SIN_SALIDA and _VERSION_RE.match(c['command'].strip()) for c in dev.commands)
+
+
 def rechazado(dev, cmd):
     """True si el equipo ya dijo que no tiene ese comando, tecleado entero o abreviado. No lo dice si lo rechazó por cómo se tecleó,
     en modo usuario ('equipo>') o sin privilegio (rechazó también su configuración), ni si la configuración declara su función."""

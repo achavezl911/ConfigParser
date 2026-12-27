@@ -296,6 +296,20 @@ class TestI_Avisos(Base):
         with open(os.path.join(self.corridas()[-1], 'export', 'reports', 'summary.md'), encoding='utf-8') as fh:
             self.assertIn('## Internal errors (1)', fh.read())
 
+    def test_equipo_que_no_dice_su_marca(self):
+        """Sin show version ni configuración: código 2, aviso, y el cierre lo nombra y le cuenta show version; también si está solo."""
+        self.escribir('sin_marca.txt', 'lab-x-09#show ip interface brief\nInterface  IP-Address  OK? Method Status  Protocol\n'
+                                       'Vlan1      10.74.1.2   YES NVRAM  up      up\nlab-x-09#exit\n')
+        for otros in ((), DOS):
+            with self.subTest(otros):
+                self.poner(*otros)
+                code, out, err = self.correr()
+                self.assertEqual(code, 2, out + err)
+                self.assertEqual(self.lineas(out), ['Warnings: 1. Look for WARNING in local_only/run.log'])
+                self.assertIn('  lab-x-09: 1', bloque(out))
+                with open(os.path.join(self.corridas()[-1], 'export', 'missing_commands.txt'), encoding='utf-8') as fh:
+                    self.assertRegex(fh.read(), r'(?m)^! ===== lab-x-09 \(unknown\) =====\n! .*\nshow version$')
+
     def test_el_nombre_es_el_del_paquete(self):
         """Con seudónimos, un equipo llamado como su IP sale en esa línea igual que en summary.md."""
         self.seudonimizar()

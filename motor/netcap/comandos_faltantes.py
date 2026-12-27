@@ -6,7 +6,8 @@ import re
 
 from .constantes import __version__
 from .ipv4 import mask_to_len
-from .fuentes import FILTRADA, PARTE, funciones, por_que, por_repetir, rechazado, sin_filtro
+from .fuentes import (FILTRADA, PARTE, con_salida, funciones, por_que, por_repetir, rechazado, sin_filtro,
+                      version_capturada)
 from .comandos import EXPORT_ONLY_PLATFORMS, RUNNING_CONFIG_FILTER, RUNNING_CONFIG_FILTER_NXOS
 from .redaccion.crudo import command_blocked
 from .parsers.registro import find_parser
@@ -203,6 +204,9 @@ def missing_command_rows(run, devices, tables):
                         cond = 'if the device runs %s' % PROTOCOL_LABEL.get(req, req)
                 rows.append({'device_id': dev.device_id, 'platform': plat, 'command': cmd, 'reason': why,
                              'condition': cond})
+        if plat == 'unknown' and (dev.config_blocks or con_salida(dev)) and not version_capturada(dev):
+            rows.append({'device_id': dev.device_id, 'platform': plat, 'command': 'show version', 'condition': '',
+                         'reason': 'identity: nothing in its captures says which brand it is'})
         # D26: una verificación no evaluada porque el filtro de la captura pudo quitar sus líneas pide el comando
         # operativo que la resuelve, si existe y no está capturado
         for c in (tables or {}).get('checks_coverage', []):

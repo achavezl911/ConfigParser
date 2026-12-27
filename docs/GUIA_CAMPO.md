@@ -103,8 +103,9 @@ carries a reason code in brackets (`ERROR [PRE-02]: …`, `Warning [PRE-09]: …
     export/reports/summary.md`: ConfigParser failed with those devices, and their part is not complete (§9).
 
   There is a package and it is encrypted. What to do: solve what the lines say, capture again if needed and run again.
-  If `run.log` says "the platform could not be identified", the capture does not say which brand it is: the checks that need
-  it are not evaluated. Capture `show version` in the same session and run again.
+  If `run.log` says "the platform could not be identified", the captures of that device do not say which brand it is: the
+  checks that need it are not evaluated. The warning names the files, and "SITE WRAP-UP" counts `show version` as missing
+  for that device. Capture `show version` in the same session and run again.
 
 - **"Partly evaluated" is not "no problem".** The line "Partly evaluated: N (see reports/coverage.md)" can appear with
   code 0 or 2. `reports\coverage.md` lists it first for each device, with the reason and the checks it affects. If the
@@ -259,7 +260,8 @@ appears in the kit folder.
    summary with its codes on the console (code 1).
 4. **What to send** to the project team: `diagnostic.txt` and `diagnostic.zip.age` (or `diagnostic.zip`, with the
    client's agreement) and, if it was a patch, `patch_history\apply_<date_time>.txt`. Never captures,
-   `local_only\` or an unencrypted `export.zip`. If nothing can be sent: read out the code, the reference and the
+   `local_only\` or an unencrypted `export.zip`. It is the same for "Internal errors" in `summary.md` or `report.html`:
+   run `diagnose.cmd` and send what it generates. If nothing can be sent: read out the code, the reference and the
    lines of `diagnostic.txt` that are asked for.
 
 ## 10. Reinstall without losing data
@@ -485,7 +487,7 @@ command, or written on their own. Nothing warns about them. Read the names and t
 
 | Case | What coverage says | What to do |
 |---|---|---|
-| The capture does not say its brand | "the platform could not be identified" (code 2; the package does come out) | Capture `show version` in the same session |
+| The capture does not say its brand | `run.log`: "the platform could not be identified" (code 2; the package does come out). Coverage: "no configuration captured", or the same text if there is a configuration | Capture `show version` in the same session |
 | Rules of MikroTik, EdgeOS and VyOS | "not applicable: the platform is not a firewall (ASA, FTD or pfSense)" | Read the rules by hand (MikroTik: §15) |
 | VyOS 1.4 or later | "not evaluated: VyOS 1.4 or later syntax is not read" | Review its configuration by hand |
 | Unused access lists of a Catalyst 9800 (FW-11) | "no ASA/FTD/IOS configuration" | Review them by hand: `show version` does not change it |
@@ -516,4 +518,4 @@ command, or written on their own. Nothing warns about them. Read the names and t
 three values of the report (version, interfaces, neighbors) with the device before you trust the rest.
 
 **Size.** With 40 capture files or more, or very long tables, a run may take several minutes: wait for "SITE WRAP-UP". Count
-on 300 MB of free memory.
+on 500 MB of free memory.
