@@ -781,9 +781,9 @@ class FileProcessor(object):
             hop[2], hop[3], hop[4] = hop[2] or lineno, lineno, hop[4] + 1
             hop[5] = hop[5] or bool(HOP_PROMPT_RE.match(text))
         elif self.block is not None and not self.block.control and HOP_CLOSED_RE.match(text):
-            self._close_block()   # la conexión se cayó: lo que sigue no es de esta salida
+            # la conexión se cayó: el prompt que sigue puede ser de otro equipo. La línea se queda en la salida: es lo que
+            # dice que está cortada, y sin ella pasaría por entera
             self.last_cmd_ended = True
-            return True
         return False
 
     def _end_unread(self, host):
