@@ -976,7 +976,8 @@ class TestBackupsAndPromptless(unittest.TestCase):
         self.assertFalse([f for f in fnd if f[1].startswith('CP ')])
         cp = [r for r in t['acl_entries'] if r['acl'] == 'CP']
         self.assertTrue(cp and cp[0]['applied_as'].endswith('(control-plane)'))
-        self.assertEqual(sorted(f['check'] for f in t['finding_items'] if f['check'] in N.V1_CHECKS and f['check'].startswith('MG')), [])
+        # 1.8.0: 'logging host' sin 'logging enable' no envía nada (C-03 con C-12)
+        self.assertEqual(sorted(f['check'] for f in t['finding_items'] if f['check'] in N.V1_CHECKS and f['check'].startswith('MG')), ['MG-06'])
 
     def test_rancid_ios_header(self):
         text = '\n'.join(['!RANCID-CONTENT-TYPE: cisco', '!', '!Chassis type: C9300-24T', '!Serial Number: FJCTEST01',
