@@ -299,6 +299,24 @@ class TestOspfNxos(_Corrida):
             self.assertEqual([c[0][3] for c in add.call_args_list], quiere, filas)
             self.assertEqual([c[0][1:3] for c in cover.call_args_list], [('ST-04', True)])
 
+    def test_st04_de_punta_a_punta(self):
+        """Con la lectura de C-01: 'ip ospf passive-interface' dentro de la interfaz de NX-OS y el 'default' del proceso."""
+        def st04(proceso, interfaz, sub, archivos):
+            conf = ['nx-10# show running-config', '!Command: show running-config', 'version 9.3(9)', 'hostname nx-10', 'feature ospf',
+                    'router ospf 10'] + proceso + ['interface Vlan51', '  ip address 10.80.51.1/24', '  ip router ospf 10 area 0.0.0.0'] + \
+                interfaz + ['line console', 'nx-10# ']
+            estado = ['nx-10# show version', 'Cisco Nexus Operating System (NX-OS) Software', '  NXOS: version 9.3(9)',
+                      'nx-10# show ip ospf interface brief', ' OSPF Process ID 10 VRF default', self.CAB, self.FILAS[1], 'nx-10# ']
+            junta = {'a.txt': estado + conf[:-1] + ['nx-10# ']}
+            run = self.corrida([junta, {'a.txt': estado, 'b.txt': conf}, {'a.txt': conf, 'b.txt': estado}][archivos], sub)
+            self.assertEqual(self.cobertura(run, 'nx-10', 'ST-04'), ('yes', 'evaluated'), (proceso, interfaz, archivos))
+            return [f['object'] for f in self.hallazgos(run, 'nx-10', 'ST-04')]
+        todo, pasiva, no = ['  passive-interface default'], ['  ip ospf passive-interface'], ['  no ip ospf passive-interface']
+        casos = (([], pasiva, []), (todo, no, ['Vlan51']), ([], [], ['Vlan51']), (todo, [], []), ([], no, ['Vlan51']))
+        for k, (proceso, interfaz, quiere) in enumerate(casos):
+            for archivos in range(3):
+                self.assertEqual(st04(proceso, interfaz, 'p%d%d' % (k, archivos), archivos), quiere, (proceso, interfaz, archivos))
+
 
 class TestModulosCatalyst(unittest.TestCase):
     CAB = ['Mod Ports Card Type                              Model              Serial No.',

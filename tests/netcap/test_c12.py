@@ -425,8 +425,9 @@ class TestHora(_Casos):
         casos = {
             'ftd': (entera('ftd', 'names'), [], ('no', A.NTP_FTD)),
             'ftd, lina vacío': (entera('ftd', 'names', mas=[('show ntp associations', '')]), [], ('no', A.NTP_FTD)),
-            'ftd, otra forma': (entera('ftd', 'names', mas=[('show ntp', 'NTP Server : 127.0.0.2\nStatus : Being Used')]), [],
+            'ftd, otra forma': (entera('ftd', 'names', mas=[('show ntp', 'Upstream  127.0.0.2  in use')]), [],
                                 ('no', PARTE + 'show ntp: format not recognized')),
+            'ftd, sus fichas (C-10)': (entera('ftd', 'names', mas=[('show ntp', 'NTP Server : 127.0.0.2\nStatus : Being Used')]), [], SI),
             'ftd con ntp': (entera('ftd', 'ntp server 10.70.0.1'), [], SI),
             'fxos': (entera('asa', 'names', mas=[reloj]), [], ('no', A.NTP_FXOS)),
             'fxos con ntp': (entera('asa', 'ntp server 10.70.0.1', mas=[reloj]), [], SI),
