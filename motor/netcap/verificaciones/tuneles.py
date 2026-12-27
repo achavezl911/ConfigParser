@@ -7,14 +7,16 @@ import re
 
 from ..constantes import CONF_CONFIG, CONF_INFERRED, INFERRED_SOURCE, UNKNOWN_DOMAIN
 from ..util import ref
+from ..entradas import iter_file_lines
 from ..ipv4 import iface_net, is_ipv4, make_net, mask_to_len
 from ..comandos import exclusiones, patron_exclusion
+from ..fuentes import PARTE, SIN_FINAL
 from ..modelo import iface_key
 from ..dominios import iface_domain
 from ..parsers.cisco import config_iface_vrf
 from ..parsers.edgeos import _edgeos_braces_to_set, _split_quoted, forma_edgeos
 from ..consolidacion import route_is_artifact
-from .ayudas import MOTIVO_FILTRO, NOTE_INFERRED_DOMAIN, NOTE_UNKNOWN_DOMAIN
+from .ayudas import MOTIVO_FILTRO, MOTIVO_SIN_CIERRE as SIN_CIERRE, NOTE_INFERRED_DOMAIN, NOTE_UNKNOWN_DOMAIN
 
 # =============================================================================
 # TABLA tunnels Y CATÁLOGO: lo que registran esquema, constantes y los reportes
@@ -41,12 +43,9 @@ CATALOGO = collections.OrderedDict([
 # MOTIVOS DE COBERTURA
 # =============================================================================
 
-PARTE = 'partly evaluated: '
 SIN_MAPA = 'requires config/zones_map.csv (defined domains)'
 SIN_CONFIG = 'no configuration captured (show running-config / show configuration commands)'
 CONFIG_PARCIAL = 'partial or filtered configuration: no evidence in the capture (absence is not asserted)'
-SIN_CIERRE = 'the configuration has no end mark on this platform: a missing line cannot be told from a cut capture'
-SIN_FINAL = 'the end of the configuration is not in the capture'
 SIN_EXPORT = 'no configuration captured (/export)'
 ROS_NO_DICE = 'the RouterOS export hides ipsec-secret: a tunnel cannot be asserted to be unencrypted'
 SIN_LECTOR = 'not applicable or no parser for the platform'
@@ -78,6 +77,9 @@ SOLO_ARRANQUE = 'only the startup configuration is in the capture'
 SIN_RUTA = 'may be carried over %s: the route to its destination is not known'
 # Mensaje de consola: '%SYS-5-CONFIG_I'
 MENSAJE_RE = re.compile(r'%[A-Z][\w-]*-[0-7]-\w+')
+# Si trae pegada detrás una línea que cambia lo que se afirma de un túnel, o el final de una: el programa quita el mensaje entero
+PEGADA_RE = re.compile(MENSAJE_RE.pattern + r'.*(?:protection|rypto (?:map|ipsec)|ipsec profile|utdown\b)')
+MENSAJE = '%SYS-5-CONFIG_I: message with a configuration line behind it'
 
 
 def _retirada(s):
@@ -173,6 +175,18 @@ _CIERRE_RE = re.compile(r'(?:!|:? ?end)$|interface\s+\S', re.I)
 _ORDEN_RE = re.compile(r'[a-z][\w-]*(?: [^%*]*)?$')
 # Lo que hace que una interfaz que no es un túnel cifre
 _CIFRA_LINEA_RE = re.compile(r'tunnel\b|ppp encrypt|macsec\b|mka\b|cts\b')
+
+
+def _con_mensajes(run, cb):
+    """Las líneas de la configuración, con los mensajes de consola que se llevaron pegada una línea del túnel o de su salida: sin su
+    texto, para que la interfaz quede interrumpida."""
+    estan = set(ln for ln, _ in cb['lines'])
+    info = next((f for f in run.files if f.name == cb['file']), None)
+    if info is None or not any(re.match(r'interface\s+tunnel', t, re.I) for _, t in cb['lines']):
+        return cb
+    quitados = [(n, MENSAJE) for n, t, _ in iter_file_lines(info)
+                if cb['start'] <= n <= cb['end'] and n not in estan and PEGADA_RE.search(t)]
+    return dict(cb, lines=sorted(list(cb['lines']) + quitados)) if quitados else cb
 
 
 def _leer_cisco(cb, plataforma):
@@ -526,6 +540,7 @@ class _Rutas(object):
             n = make_net('%s/%s' % (r['prefix'], r['prefix_len']))
             if n is None:
                 continue
+            # La tabla 'tunneled' de ASA no es la global: su ruta solo lleva lo que sale de los túneles
             x = (n, '' if r['table'] in ('', 'global', 'default', 'main', 'static_config') else r['table'], r)
             if r['data_source'] != 'config' and not route_is_artifact(r):
                 self.redes.setdefault((n.prefixlen, int(n.network_address)), []).append(x)
@@ -653,20 +668,20 @@ def _orden(clave):
     return [(0, int(x), '') if x.isdigit() else (1, 0, x) for x in re.split(r'([0-9]+)', clave) if x]
 
 
-def _leer(dev):
+def _leer(run, dev):
     """Lo leído de cada bloque de configuración del equipo."""
     leidos = []
     for cb in _bloques(dev):
         if cb.get('family') == 'edgeos':
             leidos.append(_leer_edgeos(cb))
         elif cb.get('family') in ('cisco', None):
-            leidos.append(_leer_cisco(cb, dev.platform))
+            leidos.append(_leer_cisco(_con_mensajes(run, cb), dev.platform))
     return leidos + [_leer_routeros(cb) for cb in dev.export_config_blocks if cb.get('family') == 'routeros']
 
 
 def leer_tuneles(run, dev, leidos=None):
     """Los túneles de un equipo, en orden, con lo que necesitan la tabla y RT-04."""
-    leidos = _leer(dev) if leidos is None else leidos
+    leidos = _leer(run, dev) if leidos is None else leidos
     out = collections.OrderedDict()
     for clave in sorted(set(k for b in leidos for k in b['tuneles']), key=_orden):
         t = out[clave] = _unir([b['tuneles'][clave] for b in leidos if clave in b['tuneles']])
@@ -737,7 +752,7 @@ class Tuneles(object):
 
     def _rt04(self, dev):
         faltan = collections.OrderedDict((x, []) for x in (SIN_PROTECCION, SIN_DOMINIO, SIN_DESTINO))
-        leidos = _leer(dev)
+        leidos = _leer(self.run, dev)
         for t in leer_tuneles(self.run, dev, leidos):
             sev = severidad(t['dentro'], t['por'])
             if t['apagado'] or t['protegido'] == 'yes' or not sev and UNKNOWN_DOMAIN not in list(t['dentro']) + list(t['por']):

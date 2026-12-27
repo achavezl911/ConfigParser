@@ -49,6 +49,8 @@ TABLE_COLUMNS = collections.OrderedDict([
                        'source_ref', 'span_kind', 'source_kind', 'vlan_filter']),
     ('vpn_peers', ['device_id', 'peer', 'local_address', 'kind', 'state', 'interface', 'remote_networks',
                    'uptime', 'source_ref']),
+    ('tunnels', ['device_id', 'interface', 'mode', 'source', 'source_ip', 'destination', 'tunnel_vrf', 'overlay_vrf', 'protected',
+                 'protection', 'overlay_domains', 'underlay_domains', 'source_ref']),   # 1.8.0 (R-07)
     ('ntp_associations', ['device_id', 'server', 'reference', 'stratum', 'reach', 'status', 'synced',
                           'source_ref']),
     ('ospf_lsdb_router', ['device_id', 'area', 'lsa_id', 'adv_router', 'link_type', 'link_id', 'link_data',

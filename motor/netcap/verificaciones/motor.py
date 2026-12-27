@@ -6,17 +6,26 @@ import re
 
 from .. import fuentes
 from ..constantes import (CHECKS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, SEC01_EXCLUDED_TYPES, SEVERITIES,
-                          UNKNOWN_DOMAIN)
+                          TECH_SECTION_RE, UNKNOWN_DOMAIN, is_show_tech)
+from ..entradas import FileInfo, clean_line, iter_file_lines
 from ..modelo import _ref_inside, determine_platform
 from ..politicas.acp import ACP_DISABLED_NOTE, ACP_NA_FLOWS, ACP_NA_REASON, ACP_PLATFORM, build_rule_views
 from ..redaccion.reglas import CLASS_CANDIDATE, CLASS_SECRET
 from ..util import _unique, host_key, ref, si_no
+from .acceso_ot import AccesoOT
 from .administracion import Administracion
-from .ayudas import INFERRED_NOTE_RE
+from .ayudas import INFERRED_NOTE_RE, MOTIVO_FILTRO
 from .cortafuegos import Cortafuegos, RULE_FIRES, UNRESOLVED
 from .eventos import Eventos
 from .motor_v12 import CheckEngineV12
 from .nat import Nat
+from .tuneles import Tuneles
+
+try:
+    from .administracion import capturados_sin_lector
+except ImportError:   # llega con D-114
+    def capturados_sin_lector(dev, check):
+        return []
 
 # 1.8.0 (docs/ARQUITECTURA.md §21.7): una regla que solo da el hallazgo con lo desconocido como cualquier cosa no se evaluó
 PARTLY = fuentes.PARTE
@@ -24,7 +33,7 @@ NO_DOMAIN = 'without a domain'
 NAMED_RULES = 8
 
 
-class CheckEngine(Administracion, Cortafuegos, Nat, Eventos, CheckEngineV12):
+class CheckEngine(Administracion, Cortafuegos, AccesoOT, Nat, Eventos, Tuneles, CheckEngineV12):
     """Evalúa el catálogo de verificaciones y produce hallazgos y cobertura."""
 
     def __init__(self, run):
@@ -73,6 +82,26 @@ class CheckEngine(Administracion, Cortafuegos, Nat, Eventos, CheckEngineV12):
             for f in self.findings if dice else ():
                 if f['device_id'] == dev.device_id and any(_ref_inside(f['evidence_ref'], *donde) for donde in guardadas):
                     f['description'] += fuentes.EN_GUARDADA
+
+    def say_unread(self, devices):
+        """1.8.0 (D-66, D-114, D-132): una verificación sin evaluar nombra los comandos que se capturaron con su dato y que ningún
+        lector leyó: sin eso, el motivo diría que faltan. Un show tech-support que no se pudo separar los trae todos. Si el motivo es
+        el filtro de la configuración, no dice que falte un comando, y con él se pide su salida (comandos_faltantes)."""
+        by = dict((d.device_id, d) for d in devices)
+        tech = dict((k, sorted(set(c['command'] for c in tech_sin_leer(self.run, d)))) for k, d in by.items())
+        for did, cmds in tech.items():
+            for cmd in cmds:
+                self.run.warn('Device %s: "%s" has fewer than two sections that could be read; capture its commands one by one'
+                              % (did, cmd))
+        for c in self.coverage:
+            if c['evaluated'] == 'yes' or c['device_id'] not in by or c['reason'] == MOTIVO_FILTRO:
+                continue
+            otra = c['reason'].startswith(('only ', 'not applicable', 'requires '))   # no se evalúa por otra cosa
+            enteros = tech[c['device_id']] if c['check'] in fuentes.USA and not otra else []
+            faltan = [x for x in _unique(capturados_sin_lector(by[c['device_id']], c['check']) + enteros)
+                      if x + ': ' not in c['reason']]
+            if faltan:
+                c['reason'] += '; captured but not read: ' + ', '.join(faltan)
 
     def settle(self, devices):
         """1.8.0 (M3): una verificación solo queda evaluada si las salidas que mira están enteras. Los hallazgos se quedan. Una
@@ -162,6 +191,24 @@ def _any_any_dudosa(v):
     return bool(w) and v['category'] == 'user' and w['is_permit'] and w['any_any_ip'] and not v['any_any_ip']
 
 
+def tech_sin_leer(run, dev):
+    """1.8.0 (D-66): los show tech-support cuyo texto no se pudo separar. Con los guiones de siempre, el formato se conoce; con los
+    acentos graves de NX-OS [supuesto] hacen falta dos secciones con lector; sin ningún encabezado, no se leyó nada."""
+    out = []
+    tech = [c for c in dev.commands if c['status'] == 'control' and is_show_tech(c['command']) and not re.search(r'[|>]', c['command'])]
+    for c in tech:
+        info = next((f for f in run.files if f.name == c['file']), None)
+        hasta = min([x['line_start'] for x in tech if x['file'] == c['file'] and x['line_start'] > c['line_start']] or [float('inf')])
+        suyos = dict((x['line_start'], x) for x in dev.commands if x['file'] == c['file'] and c['line_start'] < x['line_start'] < hasta)
+        sin_contar = FileInfo(c['file'], '')
+        titulos = [(m, suyos[n]) for n, t, _ in (iter_file_lines(info) if info is not None and suyos else ()) if n in suyos
+                   for m in [TECH_SECTION_RE.match(clean_line(t, sin_contar)[0].rstrip())] if m]
+        propias = (c['line_end'] or c['line_start']) - c['line_start']
+        if all(m.group('nx') for m, _ in titulos) and sum(1 for _, x in titulos if x['parser']) < 2 and (titulos or propias > 3):
+            out.append(c)
+    return out
+
+
 def hallazgos_de(run, dev, parte):
     """1.8.0 (M2): cuántos hallazgos da por sí sola una captura, por gravedad, para elegir entre dos que se contradicen cuando no se
     sabe cuál es posterior. `parte` es un equipo que solo la leyó a ella; lo demás sale del equipo."""
@@ -179,7 +226,9 @@ def hallazgos_de(run, dev, parte):
     for rec in parte.ifaces.values():
         rec['domain'], rec['domain_source'] = run.resolver.resolve_iface(dev.device_id, rec)
     eng, notas = CheckEngine(run), list(run.counter_notes)
-    eng.firewall(parte, build_rule_views(run, parte))
+    views = build_rule_views(run, parte)
+    eng.firewall(parte, views)
+    eng.ot_access(parte, views)
     eng.nat(parte)
     eng.state(parte)
     if parte.config_blocks is not dev.config_blocks:
@@ -203,6 +252,9 @@ def evaluate_checks(run, devices, flows):
         views = build_rule_views(run, dev)
         run.rule_views[dev.device_id] = views
         eng.firewall(dev, views)
+        eng.ot_access(dev, views)
+        if hasattr(eng, 'unapplied_acls'):   # llega con D-12: FW-13 y FW-14 también miran regla por regla
+            eng.unapplied_acls(dev, views)
         eng.nat(dev)
         # D18: las reglas FW-01 del PDF cuentan para FL-03 en cada equipo destino de la política
         targets = [dev.device_id] + ([host_key(d) for d in dev.acp['destinos'] if d]
@@ -225,6 +277,7 @@ def evaluate_checks(run, devices, flows):
     for did in captured + sorted(set(flows_by_dev) - set(d.device_id for d in devices)):
         eng.flows(did, flows_by_dev.get(did, []), fw01_by_dev[did] if did in with_policy else None, did in captured,
                   dudosas[did], nombres[did])
+        eng.flows_ot(did, flows_by_dev.get(did, []), did in captured)
     for dev in acp_devs:
         eng.acp_unused(dev, run.rule_views[dev.device_id], flows)
     for dev in devices_real:
@@ -238,8 +291,10 @@ def evaluate_checks(run, devices, flows):
         eng.clock(dev)
         eng.v12_checks(dev, devices_real)
     eng.cross_device(devices_real)
+    eng.rt04(devices_real)
     eng.say_saved(devices_real)
     eng.settle(devices_real)
+    eng.say_unread(devices_real)
     for dev in acp_devs:
         done = set(c['check'] for c in eng.coverage if c['device_id'] == dev.device_id)
         for c in CHECKS:

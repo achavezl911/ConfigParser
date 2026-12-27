@@ -2,42 +2,20 @@
 """Acceso remoto a OT y salida desde OT (FW-13, FW-14, FL-06 y FL-07)."""
 
 import collections
-import re
 
 from ..constantes import (CLEAR_ADMIN_PORTS, CONF_CONFIG, CONF_INFERRED, CONF_OUTPUT, DOMAINS, EXTERNAL_LIKE,
-                          FIREWALL_PLATFORMS, INSECURE_PORTS, UNKNOWN_DOMAIN)
+                          FIREWALL_PLATFORMS, INSECURE_PORTS, REMOTE_ACCESS_PORTS, UNKNOWN_DOMAIN)
 from ..dominios import iface_domain
 from ..politicas.vistas import ANY, FULL_PORTS, addr_domains
 from ..politicas.acp import ACP_PLATFORM, acp_check_reason
 from .ayudas import INFERRED_NOTE_RE, NOTE_INFERRED_DOMAIN, _domain_note
+from .eventos import PARTE, SIN_ACCION, SIN_PUERTO, SinEvaluar, _servicio, _sin_dominio, flow_action
 
 
 # =============================================================================
 # ACCESO REMOTO A OT Y SALIDA DESDE OT (1.8.0, R-08)
 # =============================================================================
 
-# Acceso remoto a OT (FW-13, FL-06). Los puertos que ya reporta FW-04 o FL-02 no se repiten.
-REMOTE_ACCESS_PORTS = [
-    ('tcp', 22, 'ssh'),
-    ('tcp', 23, 'telnet'),
-    ('tcp', 135, 'msrpc'),
-    ('tcp', 139, 'netbios-ssn'),
-    ('tcp', 445, 'smb'),
-    ('tcp', 3389, 'rdp'),
-    ('tcp', 5900, 'vnc'),
-    ('tcp', 5985, 'winrm'),
-    ('tcp', 5986, 'winrm-https'),
-]
-_ZONA_INTERMEDIA = 'use an intermediate zone (OT-DMZ)'
-# Entradas de constantes.CHECKS: id, (título, recomendación, tipo)
-CATALOGO = collections.OrderedDict([
-    ('FW-13', ('Remote access permitted directly to OT', _ZONA_INTERMEDIA, 'presence')),
-    ('FW-14', ('Direct outbound access permitted from OT', _ZONA_INTERMEDIA, 'presence')),
-    ('FL-06', ('Permitted remote access flow directly to OT', _ZONA_INTERMEDIA, 'presence')),
-    ('FL-07', ('Permitted outbound flow from OT', _ZONA_INTERMEDIA, 'presence')),
-])
-
-PARTE = 'partly evaluated: '
 HACIA_OT = ('IT',) + EXTERNAL_LIKE   # orígenes de FW-13 y FL-06
 TOPE_NOMBRES = 8                     # puertos de un hallazgo de salida y nombres de un motivo de cobertura
 SIN_RESOLVER = 'with a condition or object that could not be resolved'
@@ -209,72 +187,6 @@ class _Regla(object):
 
 # --- eventos ---
 
-SIN_ACCION = 'action not recognized'
-SIN_PUERTO = 'no destination port'
-SIN_DOMINIO_DE = 'no domain for '
-
-# Copia de verificaciones.eventos hasta el enganche
-ACCION_BLOQUEA_RE = re.compile(r'block|deny|denied|drop|reset|reject')
-ACCION_PERMITE_RE = re.compile(r'\b(?:allow|trust|fast[ -]?path|permit|monitor|inspect)')
-ACCION_DUDOSA_RE = re.compile(r'\b(?:not|would|without|non|never)\b')
-
-
-def flow_action(texto):
-    """'allow', 'block' o '' si el evento no dice qué se hizo."""
-    t = ' '.join((texto or '').lower().split())
-    if ACCION_DUDOSA_RE.search(t):
-        return ''
-    if ACCION_BLOQUEA_RE.search(t):
-        return 'block'
-    return 'allow' if ACCION_PERMITE_RE.search(t) else ''
-
-
-class SinEvaluar(object):
-    """Los eventos que una verificación no pudo evaluar: cuántos y por qué. Cada evento cuenta una vez."""
-
-    def __init__(self):
-        self.n = 0
-        self.motivos = collections.Counter()
-        self.lados = collections.Counter()
-
-    def agrega(self, motivos, lados=()):
-        self.n += 1
-        self.motivos.update(set(motivos))
-        self.lados.update(set(lados))
-
-    def texto(self):
-        if not self.n:
-            return ''
-
-        def orden(c):
-            return [k for k, _n in sorted(c.items(), key=lambda x: (-x[1], x[0]))]
-
-        partes = orden(self.motivos)
-        if self.lados:
-            partes.append(SIN_DOMINIO_DE + _nombres(orden(self.lados)))
-        return '%d %s not evaluated: %s' % (self.n, 'flow' if self.n == 1 else 'flows', '; '.join(partes))
-
-
-def _sin_dominio(r):
-    """Zonas (o direcciones, si el evento no trae la zona) del evento que no tienen dominio."""
-    return [r[z] or r[ip] or 'an empty address' for d, z, ip in (('src_domain', 'src_zone', 'src_ip'),
-                                                                 ('dst_domain', 'dst_zone', 'dst_ip'))
-            if r[d] == UNKNOWN_DOMAIN]
-
-
-def _servicio(r, puertos):
-    """('tcp/22 (ssh)' o '', True si falta el puerto y el evento podría ser de uno de los servicios). Un evento sin
-    protocolo vale por su puerto, y el texto lo dice."""
-    proto, port = r['protocol'], r['dst_port']
-    if not isinstance(port, int):
-        return '', any(proto in (p, '') for p, _port, _name in puertos)
-    for p, q, name in puertos:
-        if q == port and proto in (p, ''):
-            return ('%s/%d (%s)' % (p, port, name) if proto else
-                    '%d (%s; the event has no protocol)' % (port, name)), False
-    return '', False
-
-
 FLOW_REMOTE_PORTS = [x for x in REMOTE_ACCESS_PORTS if x[:2] not in _SIN_CIFRAR]   # los demás los da FL-02
 
 
@@ -370,16 +282,3 @@ class AccesoOT(object):
                         '/'.join(sorted(set(r['dst_domain'] for r in filas))),
                         _nombres([x[2] for x in sorted(set(_puerto(r) for r in filas))]),
                         sum(r['connections'] or 0 for r in filas)), filas[0]['ref'], nota(filas))
-
-    # Copia de verificaciones.eventos.Eventos hasta el enganche: una fila del CSV que no se pudo leer no dice de qué equipo
-    # era, y deja sin completar las verificaciones de eventos de todos
-    def _filas_perdidas(self):
-        n = getattr(self.run, 'fmc_lost_rows', 0)
-        return '%d CSV %s could not be read' % (n, 'row' if n == 1 else 'rows') if n else ''
-
-    def cover_events(self, did, check, sin):
-        partes = [x for x in (sin.texto(), self._filas_perdidas()) if x]
-        self.cover(did, check, not partes, PARTE + '; '.join(partes) if partes else 'evaluated')
-
-    def _sin_eventos(self, did, check, motivo):
-        self.cover(did, check, False, '; '.join(x for x in (motivo, self._filas_perdidas()) if x))

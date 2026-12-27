@@ -525,6 +525,10 @@ class TestFW13(_OT):
         # aplicada también a la entrada de otra: por ahí sale hacia cualquier lado
         self.assertEqual(len(self.textos('SALE permit tcp any any eq 22', aplicadas=[
             'access-group SALE in interface INSIDE_IT', 'access-group SALE out interface INSIDE_IT'])), 1)
+        # a la salida de dos: any son esas dos, no OT
+        for cualquiera in ('any', 'any6'):
+            self.assertEqual(self.textos('SALE permit tcp any %s eq 22' % cualquiera, aplicadas=[
+                'access-group SALE out interface INSIDE_IT', 'access-group SALE out interface outside']), [], cualquiera)
 
     def test_acl_de_salida_por_una_interfaz_sin_dominio(self):
         """La regla nombra la red de destino: la interfaz solo acota un destino any."""

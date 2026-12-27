@@ -85,7 +85,7 @@ def _leer_csv(path):
 
 class TestColumnas(unittest.TestCase):
     def test_los_28_en_la_posicion_del_viejo(self):
-        self.assertEqual((len(COLUMNAS), len(TAMANOS), len(TABLE_COLUMNS)), (28, 13, 48))
+        self.assertEqual((len(COLUMNAS), len(TAMANOS), len(TABLE_COLUMNS)), (28, 13, 49))
         for tabla, i, viejo, nuevo, _etiqueta in COLUMNAS:
             with self.subTest(tabla=tabla, columna=viejo):
                 self.assertEqual(TABLE_COLUMNS[tabla][i], nuevo)

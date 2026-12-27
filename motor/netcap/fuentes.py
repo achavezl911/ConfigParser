@@ -179,6 +179,7 @@ FAMILIAS = {
     'conns': ('parse_swanctl_conns',),
     'wireguard': ('parse_wireguard',),
     'vlans': ('parse_vlan_brief',),
+    'http': ('parse_http_server_status',),
 }
 
 # Verificación -> familias que mira. Una salida incompleta de cualquiera la deja evaluada en parte.
@@ -187,7 +188,7 @@ _FW_DOM = _FW + ('addresses', 'pf_tables')   # comparan dominios, y un dominio s
 USA = {
     'FW-01': _FW + ('pf_tables',), 'FW-02': _FW, 'FW-03': _FW, 'FW-05': _FW, 'FW-09': _FW, 'FW-04': _FW_DOM, 'FW-06': _FW_DOM, 'FW-10': _FW_DOM,
     'FW-07': ('nat', 'config', 'addresses'), 'FW-08': ('nat', 'config'), 'FW-11': ('config',), 'FW-12': ('config',),
-    'MG-01': ('config',), 'MG-02': ('config', 'addresses', 'routes'), 'MG-03': ('config',), 'MG-04': ('config', 'snmp'),
+    'MG-01': ('config',), 'MG-02': ('config', 'addresses', 'routes'), 'MG-03': ('config', 'http'), 'MG-04': ('config', 'snmp'),
     'MG-05': ('config', 'ntp'), 'MG-06': ('config',), 'MG-07': ('config',), 'MG-08': ('config',),
     'MG-09': ('config', 'pf', 'addresses', 'routes'), 'MG-10': ('config',),
     'ST-01': ('ospf_neighbors', 'bgp_neighbors'), 'ST-02': ('failover',), 'ST-03': ('interfaces', 'addresses'),
@@ -195,13 +196,15 @@ USA = {
     'ST-07': ('bgp_detail',), 'ST-08': ('config', 'sa'), 'ST-09': ('config', 'conns'),
     'HA-01': ('failover', 'failover_history'), 'HA-02': ('interfaces',),
     'RT-01': ('arp', 'routes', 'addresses', 'config'), 'RT-02': ('addresses', 'config'), 'RT-03': ('routes', 'addresses'),
+    'RT-04': ('config', 'routes', 'addresses'), 'FW-13': _FW_DOM, 'FW-14': _FW_DOM,
     'L2-01': ('config', 'vlans', 'trunks'),
 }
 
 # Las que no pasan por USA, con el motivo
 SIN_FUENTE = {
     'FL-01': 'FMC events', 'FL-02': 'FMC events', 'FL-03': 'FMC events', 'FL-04': 'FMC events',
-    'FL-05': 'FMC events and policy PDF', 'SEC-01': 'counts the secrets of whatever was delivered',
+    'FL-05': 'FMC events and policy PDF', 'FL-06': 'FMC events', 'FL-07': 'FMC events',
+    'SEC-01': 'counts the secrets of whatever was delivered',
     # deciden solas si lo que se ve alcanza: parsers.sistema (MG-11) y analisis (las demás)
     'MG-11': 'own rule', 'MG-12': 'own rule', 'MG-13': 'own rule', 'L2-02': 'own rule', 'L2-03': 'own rule',
 }
@@ -225,7 +228,7 @@ SIN_VERIFICACION = (
     'parse_route_lookup', 'parse_route_summary',
     # capa 2 y contadores que solo van a las tablas
     'parse_interface_errors', 'parse_mac_table', 'parse_port_channel', 'parse_stp', 'parse_ros_vlans',
-    'parse_conn_count', 'parse_xlate_count', 'parse_pf_info', 'parse_http_server_status',
+    'parse_conn_count', 'parse_xlate_count', 'parse_pf_info',
     # VRF: con una lista cortada el dato queda en duda por su cuenta (analisis.interface_vrfs)
     'parse_ios_vrf', 'parse_vrf_other',
     # hora y puertos espejo: los miran MG-11, L2-02 y L2-03
@@ -240,6 +243,7 @@ UNA_COPIA = ('parse_asa_access_list', 'parse_ftd_acc', 'parse_pf_rules', 'parse_
 SOLO_EN = {'MG-02': (('addresses', 'routes'), ('cisco_asa', 'cisco_ftd')), 'MG-09': (('pf', 'addresses', 'routes'), ('pfsense',))}
 SIN_SUPLENTE = ('FW-02',)            # la configuración trae las mismas reglas que la lista, pero no sus contadores
 SOLO_SALIDA = ('MG-02', 'MG-09')     # de las rutas solo miran la ruta por defecto
+TUNNELED = 'tunneled'                # tabla de la ruta por defecto de ASA para lo que sale de los túneles: no es la del equipo
 PRUEBAN = ('ntp', 'sa', 'arp', 'vlans', 'pf')   # de estas se afirma que algo no está (prueba_ausencia)
 # Si estas quedaron evaluadas es que la configuración ya respondió, o que esa familia lo prueba: su propia regla lo decidió
 CONFIG_RESPONDE = {'MG-05': 'ntp', 'L2-01': 'vlans'}
@@ -251,9 +255,11 @@ FUNCIONES = {
     'ospf': (r'(?:router ospf|set protocols ospf)\b', ('ospf_neighbors', 'ospf_interfaces')),
     'bgp': (r'(?:router bgp|set protocols bgp)\b', ('bgp_neighbors', 'bgp_detail')),
     'wireguard': (r'set interfaces wireguard\b', ('wireguard',)),
-    'ipsec': (r'crypto map\b|tunnel-group \S+ type ipsec-l2l|set vpn ipsec site-to-site|crypto isakmp', ('sa', 'conns')),
+    'ipsec': (r'crypto map\b|tunnel-group \S+ type ipsec-l2l|set vpn ipsec site-to-site|crypto isakmp|'
+              r'tunnel protection ipsec\b', ('sa', 'conns')),
     'failover': (r'failover\b', ('failover', 'failover_history')),
 }
+_TUNEL_RE = re.compile(r'interface\s+tunnel|set interfaces tunnel\b|tunnel \S+ \{', re.I)
 _FUNCIONES_RE = dict((k, re.compile(v[0])) for k, v in FUNCIONES.items())
 
 
@@ -319,11 +325,14 @@ def necesarias(dev, check, familias=None):
     if dev.platform not in plataformas:
         familias = [f for f in familias if f not in solo]
     if _hay_config_entera(dev):
-        sobra = {'config', 'addresses', 'trunks'}
+        sobra = {'config', 'addresses', 'trunks', 'http'}
         if check not in SIN_SUPLENTE and 'acl_in_config' in dev.flags:
             sobra.add('acl')
+        if check == 'RT-04' and not any(_TUNEL_RE.match(t.strip()) for cb in dev.config_blocks for _, t in cb.get('lines', ())):
+            sobra.add('routes')   # sin túneles no hay nada que buscar en las rutas
         familias = [f for f in familias if f not in sobra]
-    if check in SOLO_SALIDA and any(r['prefix'] == '0.0.0.0' and str(r['prefix_len']) == '0' for r in dev.routes):
+    if check in SOLO_SALIDA and any(r['prefix'] == '0.0.0.0' and str(r['prefix_len']) == '0' and r.get('table') != TUNNELED
+                                    for r in dev.routes):
         familias = [f for f in familias if f != 'routes']
     return familias
 

@@ -40,6 +40,8 @@ ESPERADO = sorted([
     ('FW-01', PLANTA, '5', 'critical'),
     # 2 Modbus-IT-OT: Modbus de IT a OT
     ('FW-10', PLANTA, '2', 'high'),
+    # 7 Historiador-FQDN: cualquier puerto de IT a OT
+    ('FW-13', PLANTA, '7', 'medium'),
     # 3 Telnet-DMZ-Planta y 15 Telnet-Posterior: Telnet entre OT-DMZ y OT
     ('FW-04', PLANTA, '3', 'high'),
     ('FW-04', PLANTA, '15', 'high'),
@@ -184,7 +186,7 @@ class TestFixtureV2(unittest.TestCase):
             self.assertIn('has no NAT rules', self.cov(PLANTA, chk)['reason'])
         n = sum(1 for c in self.t['checks_coverage'] if c['device_id'] == PLANTA)
         self.assertEqual(n, len(N.CHECKS))
-        self.assertEqual(len(N.CHECKS), 48)
+        self.assertEqual(len(N.CHECKS), 53)
 
     def test_tablas(self):
         d = [x for x in self.t['devices'] if x['device_id'] == PLANTA][0]
@@ -264,7 +266,8 @@ class TestAnyAbsorbeNoResuelto(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
         obtenido = sorted((r['check'], r['device_id'], r['object'], r['severity']) for r in items
                           if r['device_id'].startswith('acp-') or r['device_id'] in ('lab-ftd-11', 'lab-ftd-12'))
-        self.assertEqual(obtenido, sorted(ESPERADO + [
+        # la regla 7 pasa a ser any-any: FW-01 en vez de FW-13
+        self.assertEqual(obtenido, sorted([x for x in ESPERADO if x[0] != 'FW-13'] + [
             ('FW-01', PLANTA, '7', 'critical'),   # any-any de IT a OT
             ('FW-03', PLANTA, '7', 'medium'),     # sombreada (redundante) por 5 AnyAny-IT-OT
             ('FL-03', 'lab-ftd-12', '10.10.10.41 -> 10.20.30.60/443', 'high'),   # su flujo del CSV (D18)

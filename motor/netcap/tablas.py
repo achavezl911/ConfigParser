@@ -15,6 +15,7 @@ from .fabricantes import fill_vendors
 from .inventario_ip import inventario_ip_rows
 from .verificaciones.ayudas import afirma_ausencia
 from .verificaciones.edgeos_modelo import sin_lector
+from .verificaciones.tuneles import filas as filas_tuneles
 
 
 # (tabla, atributo de DeviceData) de las tablas de la fase 2
@@ -158,6 +159,7 @@ def build_tables(run, devices, flows, findings, coverage, topology, segmentation
             t['objects'].append({'device_id': did, 'kind': o['kind'], 'name': o['name'], 'members': o['members'],
                                  'source_ref': o.get('ref', '')})
         t['mgmt_plane'].extend(mgmt_plane_rows(dev))
+        t['tunnels'].extend(filas_tuneles(run, dev))   # 1.8.0 (R-07)
         for table, attr in PHASE2_TABLES:
             cols = [k for k in TABLE_COLUMNS[table] if k not in ('device_id', 'source_ref')]
             for rec in getattr(dev, attr):
@@ -254,9 +256,6 @@ def a_dst_text(a):
 def mgmt_plane_rows(dev):
     """Filas de mgmt_plane.csv: una por evidencia; si no hay, una fila que dice si se evaluó."""
     cfg = dev.cfg
-    has_cfg = 'config' in dev.flags
-    full = 'config_complete' in dev.flags
-    filtered = dev.config_scope() == 'filtrada'
     rows = []
     items = collections.OrderedDict((k, []) for k in ('ssh_access', 'telnet_access', 'http_access', 'http_server',
                                                       'snmp', 'ntp', 'logging_host', 'aaa', 'timezone',
@@ -312,10 +311,9 @@ def mgmt_plane_rows(dev):
         else:
             if item == 'snmp' and 'snmp_evidence' in dev.flags:
                 ev = True
-            elif filtered:
-                ev = afirma_ausencia(dev, item)   # D26: la misma regla que las verificaciones
             else:
-                ev = full and not sin_lector(dev) if item in ('ntp', 'logging_host') else has_cfg   # VyOS 1.4 (D-112)
+                # D26: la misma regla que las verificaciones; una parte no prueba que algo falte, ni VyOS 1.4, que los escribe en otro nodo
+                ev = afirma_ausencia(dev, item) and not (item in ('ntp', 'logging_host') and sin_lector(dev))
             rows.append({'device_id': dev.device_id, 'item': item,
                          'value_sanitized': TEXTOS_VALOR['not_configured' if ev else 'no_evidence'], 'evaluated': si_no(ev),
                          'evidence': ''})
