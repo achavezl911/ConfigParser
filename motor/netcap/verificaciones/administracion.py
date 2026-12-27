@@ -525,13 +525,17 @@ class Administracion(object):
             why = '; '.join(_unique(dudas)) or ('' if ok else MOTIVO_FILTRO if oculta else no_ev('MG-02', nofull))
             self.cover(did, 'MG-02', not why, parte + why if why else 'evaluated')
         elif edge and afirma_ausencia(dev, 'MG-02'):
-            self.cover(did, 'MG-02', True, 'evaluated')
-            local_fw = bool(cfg['edgeos_fw_local'])
+            local_fw, duda = (True, '') if cfg['edgeos_fw_local'] else self._zona_local(dev)
+            abiertos = []
             for svc in ('ssh', 'gui'):
                 entries = [e for e in cfg['edgeos_services'] if e['svc'] == svc]
                 if entries and not any(e['path'][:1] == ['listen-address'] for e in entries) and not local_fw:
-                    self.add('MG-02', 'high', did, 'service %s' % svc, 'Service %s without listen-address and without a '
-                             'local firewall: reachable from any source.' % svc, entries[0]['ref'])
+                    abiertos.append((svc, entries[0]['ref']))
+            duda = abiertos and duda   # solo cuenta si cambia lo que se dice
+            self.cover(did, 'MG-02', not duda, fuentes.PARTE + duda if duda else 'evaluated')
+            for svc, r in () if duda else abiertos:
+                self.add('MG-02', 'high', did, 'service %s' % svc, 'Service %s without listen-address and without a '
+                         'local firewall: reachable from any source.' % svc, r)
         else:
             self.cover(did, 'MG-02', False, (no_ev('MG-02', nofull) if (lineas or edge) else nocfg)
                        if (cisco_fw or lineas or edge or plat == 'unknown') else noplat)

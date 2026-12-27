@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Ubiquiti EdgeOS / VyOS"""
 
+import collections
 import re
 
 from ..util import norm_space
@@ -18,8 +19,8 @@ from .nat_edgeos import es_nat, reglas_nat
 # =============================================================================
 
 def _split_quoted(s):
-    """Divide respetando comillas simples o dobles (sin quitar el contenido)."""
-    return [a or b or c for a, b, c in re.findall(r"'([^']*)'|\"([^\"]*)\"|(\S+)", s)]
+    """Divide respetando comillas simples (dentro, una comilla sale como '\\'') o dobles, sin quitar el contenido."""
+    return [a.replace("'\\''", "'") or b or c for a, b, c in re.findall(r"'((?:[^']|'\\'')*)'|\"([^\"]*)\"|(\S+)", s)]
 
 
 @register(('edgeos',), 'show:2 version:2')
@@ -139,26 +140,169 @@ def parse_edgeos_routes(block, dev, ctx):
     return n
 
 
-def _edgeos_braces_to_set(lines):
-    """'show configuration' de EdgeOS/VyOS en formato de llaves -> líneas 'set ...' con su número de línea."""
+_CIERRA_RE = {'"': re.compile(r'(?<!\\)"(?=\s|$)'), "'": re.compile(r"'(?=\s|$)")}
+
+
+def _palabras_llaves(s):
+    """Palabras de una línea en llaves: (texto, iba entre comillas). Con la comilla sin cerrar, todo lo que quede es el valor."""
+    out, i = [], 0
+    while i < len(s):
+        q = s[i]
+        if q.isspace():
+            i += 1
+        elif q in _CIERRA_RE:
+            m = _CIERRA_RE[q].search(s, i + 1)
+            fin = m.start() if m else len(s)
+            texto = s[i + 1:fin]
+            if m is None and texto.endswith(q):
+                texto = texto[:-1]   # "C:\\": la diagonal es del valor, no protege la comilla
+            out.append((texto.replace('\\"', '"') if q == '"' else texto, True))
+            i = fin + 1
+        else:
+            w = s[i:].split(None, 1)[0]
+            i += len(w)
+            if len(w) > 1 and w.endswith('{') and not s[i:].strip():
+                out.append((w[:-1], False))
+                w = '{'
+            out.append((w, False))
+    return out
+
+
+def _linea_set(palabras):
+    """Línea 'set ...' como la escribe el equipo: comillas simples en lo que iba entre comillas, y solo ahí."""
+    def escrita(texto, comillas):
+        if not comillas:
+            return texto
+        if "'" in texto and '"' not in texto:
+            return '"%s"' % texto
+        return "'%s'" % texto.replace("'", "'\\''")
+    return 'set ' + ' '.join(escrita(t, c) for t, c in palabras)
+
+
+def _sin_comentarios(lines):
+    """[(número, texto sin sangría, sangría)] de las líneas que no están en blanco ni son un comentario."""
+    lines = [(ln, t.strip(), len(t) - len(t.lstrip())) for ln, t in lines]
+    out, i = [], 0
+    while i < len(lines):
+        ln, s, sangria = lines[i]
+        i += 1
+        while s.startswith('/*'):
+            fin = s.find('*/', 2)
+            if fin < 0:
+                # comentario de varias líneas; si no se ve su cierre antes de otro comentario, solo se salta esta línea
+                j = next((j for j in range(i, len(lines)) if lines[j][1].startswith('/*') or lines[j][1].endswith('*/')), None)
+                if j is not None and not lines[j][1].startswith('/*'):
+                    i = j + 1
+                s = ''
+            else:
+                s = s[fin + 2:].strip()
+        if s and not s.startswith(('//', '#')):
+            out.append((ln, s, sangria))
+    return out
+
+
+def forma_edgeos(lines):
+    """En qué forma viene una configuración: 'llaves' (show configuration), 'set' (show configuration commands) o '' si no trae
+    nada de ninguna. Es la única que lo decide: 'set {' es un nodo ('policy route-map X rule 10 set'), no una línea set, y lo que
+    dice un comentario no cuenta. Entre las dos, la que tenga más líneas: un texto ajeno no la cambia."""
+    textos = [s for _ln, s, _sangria in _sin_comentarios(lines)]
+    abren = sum(s.endswith('{') for s in textos)
+    puestas = sum(s.startswith('set ') and not s.endswith('{') for s in textos)
+    return 'llaves' if abren > puestas else 'set' if puestas else ''
+
+
+def _convertir(lines):
+    """(líneas de llaves_a_set, True si está en orden: cada línea con la sangría de su nivel y todas las llaves cerradas)."""
+    out, pila, orden = [], [], True   # pila: [palabras del nodo, número de línea, tiene algo dentro]
+    lines = _sin_comentarios(lines)
+    # La sangría de un nodo de primer nivel: toda la captura puede traer un margen. Si la perdió, no dice nada
+    margen = min([n for _ln, s, n in lines if s == '}' or s.endswith('{')] or [0])
+    con_sangria, paso = any(n > margen for _ln, _s, n in lines), 0
+
+    def emite(ln, palabras):
+        out.append((ln, _linea_set([p for nodo in pila for p in nodo[0]] + palabras)))
+        if pila:
+            pila[-1][2] = True
+
+    def cierra():
+        palabras, ln, lleno = pila.pop()
+        if not lleno:
+            emite(ln, palabras)
+
+    for i, (ln, s, sangria) in enumerate(lines):
+        sangria -= margen
+        palabras, leidas = [], _palabras_llaves(s)
+        if len(leidas) > 1 and leidas[-1][0].startswith('<REDACTED') and lines[i + 1:] and lines[i + 1][2] - margen > sangria:
+            leidas[-1] = ('{', False)
+        if con_sangria:
+            if sangria <= 0 and ('{', False) not in leidas and leidas[0] != ('}', False):
+                out.append((ln, s))   # un nodo de primer nivel siempre abre: es un texto ajeno, y se deja como llegó
+                continue
+            nivel = len(pila) - (leidas[0] == ('}', False))
+            paso = paso or (sangria // nivel if nivel > 0 else 0)
+            orden = orden and sangria == paso * nivel
+            while pila and not sangria and leidas[0] != ('}', False):   # el nodo de primer nivel anterior no cerró
+                cierra()
+        for p in leidas:
+            if p == ('{', False):
+                if pila:
+                    pila[-1][2] = True
+                pila.append([palabras, ln, False])
+                palabras = []
+            elif p == ('}', False):
+                if palabras:
+                    emite(ln, palabras)
+                    palabras = []
+                if pila:
+                    cierra()
+                else:
+                    orden = False
+            else:
+                palabras.append(p)
+        if palabras:
+            emite(ln, palabras)
+    orden = orden and not pila
+    while pila:
+        cierra()
+    return out, orden
+
+
+def llaves_a_set(lines):
+    """'show configuration' de EdgeOS/VyOS (en llaves) -> las líneas de 'show configuration commands', [(número, texto)].
+
+    Cada una lleva el número de la línea original donde está su valor; un nodo vacío, el de la línea que lo abre. Los
+    comentarios no salen. Lo que un corte deja abierto y sin nada dentro sale como nodo vacío: se vio. Si el redactor tomó por
+    contraseña la llave que abre un nodo ('authentication <REDACTED:password>', con sus líneas debajo), el nodo se abre igual:
+    sin eso, todo lo que sigue quedaría en otro sitio. Un texto ajeno metido en medio queda como llegó, sin 'set', igual que
+    en la otra forma.
+    """
+    return _convertir(lines)[0]
+
+
+_edgeos_braces_to_set = llaves_a_set   # el nombre que importan verificaciones/tuneles.py (P-J) y copias.py (COR-5)
+
+
+def _ruta_estatica(p, r, rutas):
+    """Junta en `rutas` las líneas de cada siguiente salto de una ruta estática: destino, distancia y si está apagado (D-80, D-92).
+    'set protocols static route|interface-route RED next-hop|next-hop-interface SALTO [distance N|description X|disable]'."""
+    salto = rutas.setdefault(tuple(p[2:6]), {'ref': r, 'distancia': '1', 'apagado': False})
+    if p[6:7] == ['disable']:
+        salto['apagado'] = True
+    elif p[6:7] == ['distance'] and len(p) > 7:
+        salto['distancia'] = p[7]
+
+
+def _rutas_estaticas(rutas):
+    """Una ruta por siguiente salto, aunque venga en varias líneas; la que está apagada no es una ruta."""
     out = []
-    stack = []   # [tokens del nodo, tuvo_hijos]
-    for ln, t in lines:
-        s = t.strip()
-        if not s or s.startswith(('/*', '//', '#')):
-            continue
-        if s == '}':
-            if stack:
-                toks, had = stack.pop()
-                if not had:
-                    out.append((ln, 'set ' + ' '.join([x for nd in stack for x in nd[0]] + toks)))
-            continue
-        if stack:
-            stack[-1][1] = True
-        if s.endswith('{'):
-            stack.append([_split_quoted(s[:-1].strip()), False])
-            continue
-        out.append((ln, 'set ' + ' '.join([x for nd in stack for x in nd[0]] + [s])))
+    for (tipo, red, _que, salto), v in rutas.items():
+        net = make_net(red)
+        if net is not None and not v['apagado']:
+            por_interfaz = tipo == 'interface-route'
+            out.append(RouteRec(table='static_config', code='S', protocol='static', prefix=str(net.network_address),
+                                prefix_len=net.prefixlen, next_hop='' if por_interfaz else salto,
+                                interface=salto if por_interfaz else '', ad=v['distancia'], metric='', age='', selected='',
+                                ecmp_index='', ref=v['ref'], data_source='config', artifact=''))
     return out
 
 
@@ -167,23 +311,24 @@ def parse_edgeos_config(block, dev, ctx):
     """show configuration [commands] (EdgeOS/VyOS): router-id, servicios, ntp, syslog, firewall, interfaces."""
     complete = not block.has_filter() and not block.truncated and not block.no_end and \
         len(command_tokens('edgeos', block.cmd)) <= 3
-    lines = list(block.lines)
-    head = [t for _, t in lines[:300] if t.strip()]
-    if not any(t.lstrip().startswith('set ') for t in head) and any(t.rstrip().endswith('{') for t in head):
-        lines = _edgeos_braces_to_set(lines)   # formato de llaves (OTR-7)
-    if not any(t.lstrip().startswith('set ') for _, t in lines):
+    lines, forma = list(block.lines), forma_edgeos(block.lines)
+    fuente, orden = {}, True
+    if forma == 'llaves':
+        lines, orden = _convertir(lines)   # las verificaciones solo conocen las líneas 'set' (D-79)
+        fuente = {'source_lines': list(block.lines), 'sin_cerrar': not orden}
+    if not forma:
         complete = False   # sin ninguna línea de configuración reconocible no se afirma nada por ausencia
     dev.flags.add('config')
-    closed = complete and config_cerrada('edgeos', lines)
+    closed = complete and orden and config_cerrada('edgeos', lines)
     if closed:
         dev.flags.add('config_complete')
-    dev.config_blocks.append({'file': block.file, 'start': block.line_start, 'end': block.line_end,
-                              'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': list(block.lines),
-                              'complete': complete, 'closed': closed, 'filtered': block.has_filter(),
-                              'visto': visto_edgeos(lines) if complete else ''})
+    dev.config_blocks.append(dict({'file': block.file, 'start': block.line_start, 'end': block.line_end,
+                                   'cmd': block.cmd, 'omitted': list(block.omitted), 'family': block.family, 'lines': lines,
+                                   'complete': complete, 'closed': closed, 'filtered': block.has_filter(),
+                                   'visto': visto_edgeos(lines) if complete else ''}, **fuente))
     ctx.platform('edgeos')
     n = 0
-    lineas_nat = []
+    lineas_nat, rutas = [], collections.OrderedDict()
     for ln, t in lines:
         s = t.strip()
         if not s.startswith('set '):
@@ -200,22 +345,11 @@ def parse_edgeos_config(block, dev, ctx):
             dev.cfg['edgeos_services'].append({'svc': p[1], 'path': p[2:], 'value': s, 'ref': r})
             if p[1] == 'snmp' and len(p) > 2 and p[2] == 'community':
                 dev.cfg['snmp_v12'].append({'value': s, 'ref': r})
-        elif p[:3] == ['protocols', 'static', 'route'] and len(p) >= 6 and p[4] == 'next-hop':
-            net = make_net(p[3])
-            if net is not None:
-                dist = p[p.index('distance') + 1] if 'distance' in p[5:] and p.index('distance') + 1 < len(p) else '1'
+        elif p[:2] == ['protocols', 'static'] and len(p) >= 6 and (p[2], p[4]) in (
+                ('route', 'next-hop'), ('interface-route', 'next-hop-interface')):
+            _ruta_estatica(p, r, rutas)
+            if p[2] == 'route':
                 dev.cfg['static_routes'].append({'value': s, 'ref': r})
-                dev.routes.append(RouteRec(table='static_config', code='S', protocol='static',
-                                           prefix=str(net.network_address), prefix_len=net.prefixlen, next_hop=p[5],
-                                           interface='', ad=dist, metric='', age='', selected='', ecmp_index='',
-                                           ref=r, data_source='config', artifact=''))
-        elif p[:3] == ['protocols', 'static', 'interface-route'] and len(p) >= 6 and p[4] == 'next-hop-interface':
-            net = make_net(p[3])
-            if net is not None:
-                dev.routes.append(RouteRec(table='static_config', code='S', protocol='static',
-                                           prefix=str(net.network_address), prefix_len=net.prefixlen, next_hop='',
-                                           interface=p[5], ad='1', metric='', age='', selected='', ecmp_index='',
-                                           ref=r, data_source='config', artifact=''))
         elif es_nat(p):
             lineas_nat.append((p, r))
         elif p[:3] == ['system', 'ntp', 'server'] and len(p) > 3:
@@ -256,4 +390,5 @@ def parse_edgeos_config(block, dev, ctx):
         elif p[:3] == ['protocols', 'static', 'route']:
             dev.cfg['static_routes'].append({'value': s, 'ref': r})
     dev.nat.extend(reglas_nat(lineas_nat))
+    dev.routes.extend(_rutas_estaticas(rutas))
     return n
